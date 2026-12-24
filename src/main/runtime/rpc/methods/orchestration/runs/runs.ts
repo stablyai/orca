@@ -1,10 +1,12 @@
-import { defineMethod } from '../../../core'
+import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-orchestration-work-read'
+import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run-binding'
 import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
 import { exposeRun } from './run-receipt'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationCallerIdentity } from '../../../../orchestration/orchestration-caller-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import { currentDispatchAssigneeRun } from '../messaging/recipient-routing'
 import {
   RunCreateParams,
@@ -12,7 +14,7 @@ import {
   RunListParams,
   RunShowParams,
   RunUseParams
-} from '../../../../../../shared/rpc-contract/orchestration-runs-params'
+} from '../../../../../../shared/rpc-contract/orchestration/orchestration-runs-params'
 
 function cancelBoundDispatchWaiters(
   runtime: OrcaRuntimeService,
@@ -26,10 +28,31 @@ function cancelBoundDispatchWaiters(
   }
 }
 
+/** Create a Run and bind it to the caller, as `run-create` does; one-step `worker-start` reuses it. */
+export function createBoundRun(
+  runtime: OrcaRuntimeService,
+  caller: OrchestrationCallerIdentity,
+  from: string,
+  objective: string
+): RunRow {
+  const run = runtime.getOrchestrationDb().createRun({
+    objective,
+    coordinatorHandle: caller.terminalHandle,
+    coordinatorPaneKey: caller.paneKey,
+    coordinatorOrcaSessionId: caller.orcaSessionId
+  })
+  // The earlier Run keeps this consumer, so only waiters that plain check now redirects end.
+  runtime.cancelMessageWaiters(from)
+  cancelBoundDispatchWaiters(runtime, caller, run.id)
+  return run
+}
+
 export const ORCHESTRATION_RUN_METHODS = [
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.runCreate',
+    access: { kind: 'localOnly', caller: 'from', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunCreateParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -38,25 +61,14 @@ export const ORCHESTRATION_RUN_METHODS = [
         callerSession: orchestrationCaller,
         requireStablePane: true
       })
-      const db = runtime.getOrchestrationDb()
-      const priorRun = db.getCurrentRunForCoordinator(caller)
-      const run = db.createRun({
-        objective: params.objective,
-        coordinatorHandle: caller.terminalHandle,
-        coordinatorPaneKey: caller.paneKey,
-        coordinatorOrcaSessionId: caller.orcaSessionId
-      })
-      runtime.cancelMessageWaiters(params.from)
-      cancelBoundDispatchWaiters(runtime, caller, run.id)
-      if (priorRun) {
-        runtime.cancelMessageWaiters(`run:${priorRun.id}`)
-      }
-      return { run: exposeRun(run) }
+      return { run: exposeRun(createBoundRun(runtime, caller, params.from, params.objective)) }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.runUse',
+    access: { kind: 'localOnly', caller: 'from', targets: { id: 'run' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunUseParams,
     handler: (
       params,
@@ -93,7 +105,7 @@ export const ORCHESTRATION_RUN_METHODS = [
         )
       }
       assertCallerHandleMatchesEvidence(runtime, params.from, orchestrationCompatibilityEvidence)
-      const priorRun = db.getCurrentRunForCoordinator(caller)
+      const priorRuns = db.runsBoundToCoordinator(caller)
       const run = db.bindRun({
         runId: params.id,
         coordinatorHandle: caller.terminalHandle,
@@ -110,16 +122,21 @@ export const ORCHESTRATION_RUN_METHODS = [
       }
       runtime.cancelMessageWaiters(params.from)
       cancelBoundDispatchWaiters(runtime, caller, run.id)
-      runtime.cancelMessageWaiters(`run:${params.id}`)
-      if (priorRun && priorRun.id !== params.id) {
-        runtime.cancelMessageWaiters(`run:${priorRun.id}`)
-      }
+      // run-use keeps only this Run, so every Run it held before has a new or no consumer.
+      const moved = [...new Set([params.id, ...priorRuns.map((prior) => prior.id)])].map(
+        (runId) => `run:${runId}`
+      )
+      moved.forEach((mailbox) => runtime.cancelMessageWaiters(mailbox))
+      // The former coordinator's waiting report cards are the new one's mail now.
+      runtime.withdrawStaleChatMail(moved)
       return { run: exposeRun(run) }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.runCurrent',
+    access: { kind: 'reads', caller: 'from', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunCurrentParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -128,22 +145,31 @@ export const ORCHESTRATION_RUN_METHODS = [
         callerSession: orchestrationCaller,
         requireStablePane: true
       })
-      const run = runtime.getOrchestrationDb().getCurrentRunForCoordinator(caller)
-      return { run: run ? exposeRun(run) : null }
+      const db = runtime.getOrchestrationDb()
+      const run = db.getCurrentRunForCoordinator(caller)
+      if (!run) {
+        return { run: null }
+      }
+      const next = boundRunWorkerNext(db, caller, run.id)
+      return { run: exposeRun(run), ...(next ? { next } : {}) }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.runList',
+    access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunListParams,
     handler: (params, { runtime }) => {
       const listed = runtime.getOrchestrationDb().listRuns(params)
       return { ...listed, runs: listed.runs.map(exposeRun) }
     }
   }),
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.runShow',
+    access: { kind: 'reads', targets: { id: 'run' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunShowParams,
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()

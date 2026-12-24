@@ -1,6 +1,13 @@
-import type { VirtualizedScrollAnchor } from '@/hooks/useVirtualizedScrollAnchor'
-import { setWithLRU } from '@/lib/scroll-cache'
-import type { DiffSection } from '../../diff-section-types'
+import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import {
+  inheritClosedDiffView,
+  type CombinedDiffViewSuccession,
+  type CombinedDiffViewSuccessionTag
+} from './combined-diff-view-succession'
+
+export type { CombinedDiffViewSuccession, CombinedDiffViewSuccessionTag }
 
 export type CachedCombinedDiffViewState = {
   entrySignature: string
@@ -8,26 +15,16 @@ export type CachedCombinedDiffViewState = {
   sections: DiffSection[]
   sectionHeights: Record<number, number>
   loadedIndices: number[]
-  sideBySide: boolean
+  /** A section reloads from disk, so a remount rebuilds the view and keeps only its unsaved sections. */
+  requiresReload?: true
 }
 
-type CombinedDiffViewMemory = {
+export type CombinedDiffViewMemory = {
   worktreeId: string
   succession?: CombinedDiffViewSuccessionTag
   view?: CachedCombinedDiffViewState
   scrollTop?: number
   scrollAnchor?: NonNullable<VirtualizedScrollAnchor>
-}
-
-/** The diff a tab-scoped key shows and the tab it belongs to. */
-export type CombinedDiffViewSuccessionTag = {
-  contentKey: string
-  scopeId: string
-}
-
-/** Lets a fresh tab inherit the view its closed predecessor left for the same diff. */
-export type CombinedDiffViewSuccession = CombinedDiffViewSuccessionTag & {
-  isScopeOpen: (scopeId: string) => boolean
 }
 
 /** A mounted viewer's write access to its key; revoked only when its workspace is forgotten. */
@@ -38,6 +35,11 @@ export type CombinedDiffViewLease = {
   revoked: boolean
 }
 
+// Drafts and mounted views are pinned, so the cache may exceed this while they are held.
+const MAX_CACHED_COMBINED_DIFF_VIEWS = 10
+const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 6_000_000
+
+const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
 
@@ -50,26 +52,29 @@ function isMountedViewKey(viewKey: string): boolean {
   return false
 }
 
-// Fresh tab IDs inherit only closed predecessors; inactive open tabs are unmounted too and must retain their own views.
-function findInheritableViewKeys(
-  viewKey: string,
-  worktreeId: string,
-  succession: CombinedDiffViewSuccession
-): string[] {
-  const keys: string[] = []
-  for (const [candidateKey, memory] of memoryByViewKey) {
-    if (
-      candidateKey !== viewKey &&
-      memory.worktreeId === worktreeId &&
-      memory.succession?.contentKey === succession.contentKey &&
-      !succession.isScopeOpen(memory.succession.scopeId) &&
-      !isMountedViewKey(candidateKey)
-    ) {
-      keys.push(candidateKey)
+// Unsaved section edits live only here once their tab unmounts, so evicting them loses user work.
+function canEvictCombinedDiffView(viewKey: string, memory: CombinedDiffViewMemory): boolean {
+  if (memory.view?.sections.some(hasUnsavedEdit)) {
+    return false
+  }
+  return !isMountedViewKey(viewKey)
+}
+
+function evictOldestReloadableViews(): void {
+  for (const [viewKey, memory] of memoryByViewKey) {
+    if (memoryByViewKey.size <= MAX_CACHED_COMBINED_DIFF_VIEWS) {
+      return
+    }
+    if (canEvictCombinedDiffView(viewKey, memory)) {
+      memoryByViewKey.delete(viewKey)
     }
   }
-  // Map order is LRU order, so the last key is the most recently written view.
-  return keys
+}
+
+function writeViewMemory(viewKey: string, memory: CombinedDiffViewMemory): void {
+  memoryByViewKey.delete(viewKey)
+  memoryByViewKey.set(viewKey, memory)
+  evictOldestReloadableViews()
 }
 
 /** Without `inherit` this reads only `viewKey`; with it, a key that has no view yet previews what it would inherit. */
@@ -81,10 +86,13 @@ export function readCombinedDiffViewMemory(
   if (own || !inherit) {
     return own
   }
-  const inheritedKey = findInheritableViewKeys(viewKey, inherit.worktreeId, inherit.succession).at(
-    -1
+  return inheritClosedDiffView(
+    memoryByViewKey,
+    inherit.worktreeId,
+    inherit.succession,
+    isMountedViewKey,
+    'preview'
   )
-  return inheritedKey === undefined ? undefined : memoryByViewKey.get(inheritedKey)
 }
 
 export function claimCombinedDiffView(
@@ -96,17 +104,6 @@ export function claimCombinedDiffView(
     memoryByViewKey.delete(viewKey)
   }
   const tag = succession ? { contentKey: succession.contentKey, scopeId: succession.scopeId } : null
-  if (succession && tag && !memoryByViewKey.has(viewKey)) {
-    const inheritableKeys = findInheritableViewKeys(viewKey, worktreeId, succession)
-    const inherited = memoryByViewKey.get(inheritableKeys.at(-1) ?? '')
-    // Move the newest closed view and release older snapshots whose file bodies are unreachable.
-    for (const key of inheritableKeys) {
-      memoryByViewKey.delete(key)
-    }
-    if (inherited) {
-      setWithLRU(memoryByViewKey, viewKey, { ...inherited, succession: tag })
-    }
-  }
   const lease: CombinedDiffViewLease = {
     viewKey,
     ...(tag ? { succession: tag } : {}),
@@ -114,12 +111,26 @@ export function claimCombinedDiffView(
     revoked: false
   }
   mountedLeases.add(lease)
+  if (succession && tag && !memoryByViewKey.has(viewKey)) {
+    const source = inheritClosedDiffView(
+      memoryByViewKey,
+      worktreeId,
+      succession,
+      isMountedViewKey,
+      'claim'
+    )
+    if (source) {
+      writeViewMemory(viewKey, { ...source, succession: tag })
+    }
+  }
   return lease
 }
 
-// Release mount tracking only; the unmount snapshot still needs this lease to write.
+// The unmount snapshot still needs this lease to write after mount tracking releases.
 export function releaseCombinedDiffView(lease: CombinedDiffViewLease): void {
   mountedLeases.delete(lease)
+  evictOldestReloadableViews()
+  trimInactiveDiffBodies()
 }
 
 export function rememberCombinedDiffView(
@@ -131,27 +142,99 @@ export function rememberCombinedDiffView(
   }
   const memory = memoryByViewKey.get(lease.viewKey)
   const owned = memory?.worktreeId === lease.worktreeId ? memory : { worktreeId: lease.worktreeId }
-  setWithLRU(memoryByViewKey, lease.viewKey, {
+  writeViewMemory(lease.viewKey, {
     ...owned,
     ...patch,
     ...(lease.succession ? { succession: lease.succession } : {})
   })
+  trimInactiveDiffBodies()
 }
 
-// Invalidate clean sections only; dirty cached edits survive until their guarded save or conflict action handles disk changes.
+/** Keeps the current sections by reference, so marking stays O(1) per reloaded section. */
+export function markCombinedDiffViewForReload(
+  lease: CombinedDiffViewLease | null,
+  sections: DiffSection[]
+): void {
+  const memory = lease ? memoryByViewKey.get(lease.viewKey) : undefined
+  const view = memory && memory.worktreeId === lease?.worktreeId ? memory.view : undefined
+  rememberCombinedDiffView(lease, { view: view && { ...view, sections, requiresReload: true } })
+}
+
+// Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
+function isReloadableSection(section: DiffSection): boolean {
+  return !hasUnsavedEdit(section) && !section.loading && section.loadOnDemand !== true
+}
+
+function reloadableBodyCharacters(section: DiffSection): number {
+  if (!isReloadableSection(section)) {
+    return 0
+  }
+  const result = section.diffResult
+  // Text results mirror the section strings; binary bodies live only in the result.
+  return (
+    section.originalContent.length +
+    section.modifiedContent.length +
+    (result && result.originalContent !== section.originalContent
+      ? result.originalContent.length
+      : 0) +
+    (result && result.modifiedContent !== section.modifiedContent
+      ? result.modifiedContent.length
+      : 0)
+  )
+}
+
+function cachedBodyCharacters(view: CachedCombinedDiffViewState): number {
+  let characters = bodyCharactersBySections.get(view.sections)
+  if (characters === undefined) {
+    characters = view.sections.reduce(
+      (total, section) => total + reloadableBodyCharacters(section),
+      0
+    )
+    bodyCharactersBySections.set(view.sections, characters)
+  }
+  return characters
+}
+
+function trimInactiveDiffBodies(): void {
+  let retainedCharacters = 0
+  for (const [viewKey, memory] of memoryByViewKey) {
+    const view = isMountedViewKey(viewKey) ? undefined : memory.view
+    // A remount rebuilds a reload-marked view from disk, so its clean bodies are already dead.
+    if (view?.requiresReload && cachedBodyCharacters(view) > 0) {
+      const sections = view.sections.filter(hasUnsavedEdit)
+      memoryByViewKey.set(viewKey, { ...memory, view: { ...view, sections } })
+    } else if (view) {
+      retainedCharacters += cachedBodyCharacters(view)
+    }
+  }
+  for (const [viewKey, memory] of memoryByViewKey) {
+    if (retainedCharacters <= MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS) {
+      break
+    }
+    if (!memory.view || isMountedViewKey(viewKey)) {
+      continue
+    }
+    const characters = cachedBodyCharacters(memory.view)
+    if (characters === 0) {
+      continue
+    }
+    const view = invalidateCleanSections(
+      memory.view,
+      (section) => reloadableBodyCharacters(section) > 0
+    )
+    memoryByViewKey.set(viewKey, { ...memory, view })
+    retainedCharacters -= characters
+  }
+}
+
+// Dirty cached edits survive until their guarded save or conflict action handles disk changes.
 function invalidateCleanSections(
   view: CachedCombinedDiffViewState,
   isStale: (section: DiffSection) => boolean
 ): CachedCombinedDiffViewState {
   let changed = false
   const sections = view.sections.map((section) => {
-    if (
-      section.dirty ||
-      section.saveConflict ||
-      section.loading ||
-      section.loadOnDemand === true ||
-      !isStale(section)
-    ) {
+    if (!isReloadableSection(section) || !isStale(section)) {
       return section
     }
     changed = true

@@ -1,17 +1,27 @@
+import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type {
-  PluginHostListEntry,
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
-} from '../../../../../preload/api-types'
+} from '../../../../../preload/api/plugins/plugin-host-api'
 import { satisfiesOrcaEngineRange } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import {
   pluginCatalogReleaseTypes,
   type PluginCatalogType
 } from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { compareAppVersions } from '../../../../../shared/app-version'
-import { gitRepositoryOwnerLabel } from '../../../../../shared/plugins/catalog/plugin-marketplace'
+import { compareAppVersions } from '../../../../../shared/app-lifecycle/identity/app-version'
+import {
+  gitRepositoryOwnerLabel,
+  splitQualifiedPluginKey
+} from '../../../../../shared/plugins/catalog/plugin-marketplace'
+import { isPublicCatalogListing } from './plugin-public-catalog'
+import { ownCatalogListing } from './plugin-own-catalog-listing'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
+import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifest/plugin-display-text'
 import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
+import { withDisambiguatedPluginNames } from '../presentation/plugin-name-disambiguation'
+import type { Translate } from '../../../i18n/use-translate'
+import { pluginCategoryLabel } from './plugin-category-label'
+import { pluginFilterKinds } from './plugin-list-filter'
 
 /** One plugin as the list and detail page show it, whether installed, listed, or both. */
 export type PluginListEntry = {
@@ -28,6 +38,8 @@ export type PluginListEntry = {
   minimumOrca: string | null
   /** A newer catalog version than the installed one that this Orca can run, if any. */
   updateVersion: string | null
+  /** Catalog release to reinstall over an installed copy that can't load: same version, other bytes. */
+  reinstallVersion?: string | null
   /** Every catalog that lists this plugin, for filtering by catalog. */
   catalogIds: readonly string[]
   /** The listing comes from the catalog this plugin was installed from, so it can update it. */
@@ -40,11 +52,26 @@ export type PluginListEntry = {
   verifiedSource: PluginVerifiedSource
   /** Other catalogs listing this installed plugin; none of them can update or replace it. */
   alsoListedBy: readonly string[]
+  /** `name` ends with " (publisher)" because another listed plugin shares the name. */
+  nameShowsPublisher?: boolean
+  /** Listed by (and if installed, installed from) the official or community catalog, so a public
+   *  install count may show. Never for dev, local or Git installs. */
+  installCountEligible?: boolean
 }
 
 export type PluginVerifiedSource =
   | { kind: 'official' | 'bundled' | 'dev' | 'unverified' }
   | { kind: 'catalog'; catalog: string | null; owner: string | null }
+
+export function pluginEntryManagingTeams(entry: PluginListEntry): string[] | undefined {
+  return entry.installed ? entry.installed.managedByTeams : entry.listing?.managedByTeams
+}
+
+/** Installed from a catalog or bundled (the official catalog's release), so a catalog lists it. */
+export function isCatalogInstall(entry: PluginListEntry): boolean {
+  const kind = entry.installed?.source?.kind
+  return kind === 'marketplace' || kind === 'bundled'
+}
 
 function installedVerifiedSource(
   plugin: PluginHostListEntry,
@@ -63,6 +90,11 @@ function installedVerifiedSource(
   return from
     ? { kind: 'catalog', catalog, owner: gitRepositoryOwnerLabel(from.reference) }
     : { kind: 'unverified' }
+}
+
+// Why again here: hosts sanitize these too, but the list is where every name is read.
+function listingText(value: string | undefined): string | null {
+  return (value && sanitizePluginDisplayText(value)) || null
 }
 
 type PluginEntryAutoUpdate = { updatedTo: string | null; needsReview: boolean }
@@ -116,6 +148,22 @@ function newerCatalogVersion(
   return compareAppVersions(version, plugin.version) > 0 ? version : null
 }
 
+function reinstallCatalogVersion(
+  plugin: PluginHostListEntry,
+  listing: PluginMarketplaceHostListing | null,
+  orcaVersion: string | null
+): string | null {
+  const release = listing?.release
+  if (plugin.status !== 'invalid' || plugin.source?.kind !== 'marketplace' || !release) {
+    return null
+  }
+  // Why bytes, not version: reinstalling the same bytes would fail the same way.
+  return needsNewerOrca(release.minimumOrca, orcaVersion) ||
+    release.contentHash === plugin.source.contentHash
+    ? null
+    : release.version
+}
+
 export function pluginListEntryFromInstalled(
   plugin: PluginHostListEntry,
   listing: PluginMarketplaceHostListing | null = null,
@@ -132,15 +180,16 @@ export function pluginListEntryFromInstalled(
   const updateVersion = newerCatalogVersion(plugin, listing, orcaVersion)
   return {
     pluginKey: plugin.pluginKey,
-    name: plugin.name,
+    name: sanitizePluginDisplayText(plugin.name) || pluginDisplayNameFromKey(plugin.pluginKey),
     publisher: plugin.publisher || null,
     version: plugin.version,
-    description: plugin.description ?? listing?.description ?? null,
+    description: listingText(plugin.description ?? listing?.description),
     official: plugin.official,
     categories: listing?.categories ?? [],
     types: listing?.release ? pluginCatalogReleaseTypes(listing.release) : (plugin.types ?? []),
     minimumOrca: listing?.release?.minimumOrca ?? null,
     updateVersion,
+    reinstallVersion: updateVersion ? null : reinstallCatalogVersion(plugin, listing, orcaVersion),
     catalogIds,
     updatable: plugin.source?.kind === 'marketplace' && listing !== null,
     autoUpdate: entryAutoUpdate(plugin, updateVersion, autoUpdates),
@@ -159,10 +208,14 @@ export function pluginListEntryFromListing(
   return {
     pluginKey: listing.pluginKey,
     // Why: older catalogs carry no release name; the key is the only name they have.
-    name: listing.name ?? listing.release?.name ?? pluginDisplayNameFromKey(listing.pluginKey),
-    publisher: listing.marketplaceOwner || null,
+    name:
+      listingText(listing.name ?? listing.release?.name) ??
+      pluginDisplayNameFromKey(listing.pluginKey),
+    // Why the key: it is what an install records, and a catalog's owner is not every entry's author.
+    publisher:
+      splitQualifiedPluginKey(listing.pluginKey)?.publisher || listing.marketplaceOwner || null,
     version: catalogVersion(listing),
-    description: listing.description ?? null,
+    description: listingText(listing.description),
     official: listing.official,
     categories: listing.categories,
     types: listing.release ? pluginCatalogReleaseTypes(listing.release) : [],
@@ -185,33 +238,6 @@ export function pluginListEntryFromListing(
 }
 
 /**
- * The listing from the catalog a plugin was installed from, else the first that lists it. Only a
- * listing from the plugin's own catalog may offer an update; another catalog's is display-only.
- */
-function sourceListing(
-  plugin: PluginHostListEntry,
-  candidates: readonly PluginMarketplaceHostListing[],
-  catalogById: ReadonlyMap<string, PluginMarketplaceHostSourceState>
-): { listing: PluginMarketplaceHostListing | null; ownCatalog: boolean } {
-  const installedFrom = plugin.source?.marketplace
-  // Why url+ref: that is how the host finds the catalog an update comes from; older hosts send no ref.
-  const own = installedFrom
-    ? candidates.find((listing) => {
-        const catalog = catalogById.get(listing.marketplaceSourceId)
-        return (
-          catalog?.source.url === installedFrom.reference &&
-          (installedFrom.ref === undefined || catalog.source.ref === installedFrom.ref)
-        )
-      })
-    : undefined
-  if (own) {
-    return { listing: own, ownCatalog: true }
-  }
-  // Why: with no recorded catalog (older installs) the first listing is the best guess.
-  return { listing: candidates[0] ?? null, ownCatalog: !installedFrom }
-}
-
-/**
  * Installed plugins first, each joined to the catalog it came from, then catalog plugins not
  * installed. A plugin listed by two catalogs shows once, under the first.
  */
@@ -226,7 +252,8 @@ export function buildPluginListEntries(
     sources?: readonly PluginMarketplaceHostSourceState[]
     orcaVersion?: string | null
     autoUpdates?: PluginAutoUpdateState | null
-  } = {}
+  } = {},
+  t?: Translate
 ): { installed: PluginListEntry[]; available: PluginListEntry[] } {
   const listingsByKey = new Map<string, PluginMarketplaceHostListing[]>()
   for (const listing of listings) {
@@ -236,61 +263,76 @@ export function buildPluginListEntries(
   const catalogIdsOf = (pluginKey: string): string[] =>
     (listingsByKey.get(pluginKey) ?? []).map((listing) => listing.marketplaceSourceId)
   const installedKeys = new Set(installed.map((plugin) => plugin.pluginKey))
-  return {
-    installed: installed.map((plugin) => {
-      const { listing, ownCatalog } = sourceListing(
-        plugin,
-        listingsByKey.get(plugin.pluginKey) ?? [],
-        catalogById
-      )
-      const entry = pluginListEntryFromInstalled(plugin, listing, {
-        catalogIds: catalogIdsOf(plugin.pluginKey),
-        orcaVersion,
-        autoUpdates
-      })
-      const own = ownCatalog && plugin.source?.marketplace ? listing : null
-      entry.alsoListedBy = (listingsByKey.get(plugin.pluginKey) ?? [])
-        .filter((candidate) => candidate !== own)
-        .map((candidate) => candidate.marketplaceName)
-      if (!own && entry.verifiedSource.kind === 'catalog') {
-        // Why: another catalog's listing must never lend the install its name.
-        const from = plugin.source?.marketplace?.reference
-        entry.verifiedSource.catalog =
-          sources.find((source) => source.source.url === from)?.marketplace?.name ?? null
-      }
-      return ownCatalog
-        ? entry
-        : {
-            ...entry,
-            updateVersion: null,
-            updatable: false,
-            autoUpdate: { ...entry.autoUpdate, needsReview: false }
-          }
-    }),
-    available: [...listingsByKey.entries()]
-      .filter(([pluginKey]) => !installedKeys.has(pluginKey))
-      .map(([pluginKey, candidates]) =>
-        pluginListEntryFromListing(
-          candidates[0],
-          catalogIdsOf(pluginKey),
-          catalogById.get(candidates[0].marketplaceSourceId)?.source.url ?? null
+  const installedCatalogs = new Map<string, PluginMarketplaceHostSourceState | undefined>()
+  return withDisambiguatedPluginNames(
+    {
+      installed: installed.map((plugin) => {
+        const pluginListings = listingsByKey.get(plugin.pluginKey) ?? []
+        const { listing, catalog, ownCatalog } = ownCatalogListing(
+          plugin,
+          pluginListings,
+          sources,
+          installedCatalogs
         )
-      )
-  }
+        const entry = pluginListEntryFromInstalled(plugin, listing, {
+          catalogIds: catalogIdsOf(plugin.pluginKey),
+          orcaVersion,
+          autoUpdates
+        })
+        const own = ownCatalog && plugin.source?.marketplace ? listing : null
+        // Why bundled too: it ships the official catalog's release, never local bytes.
+        entry.installCountEligible =
+          !plugin.isDev &&
+          ((plugin.source?.kind === 'marketplace' && isPublicCatalogListing(own, catalogById)) ||
+            (plugin.bundled && isPublicCatalogListing(listing, catalogById)))
+        entry.alsoListedBy = pluginListings
+          .filter((candidate) => candidate !== own)
+          .map((candidate) => candidate.marketplaceName)
+        if (!own && entry.verifiedSource.kind === 'catalog') {
+          // Why: another catalog's listing must never lend the install its name.
+          entry.verifiedSource.catalog = catalog?.marketplace?.name ?? null
+        }
+        return ownCatalog
+          ? entry
+          : {
+              ...entry,
+              updateVersion: null,
+              reinstallVersion: null,
+              updatable: false,
+              autoUpdate: { ...entry.autoUpdate, needsReview: false }
+            }
+      }),
+      available: [...listingsByKey.entries()]
+        .filter(([pluginKey]) => !installedKeys.has(pluginKey))
+        .map(([pluginKey, candidates]) => ({
+          ...pluginListEntryFromListing(
+            candidates[0],
+            catalogIdsOf(pluginKey),
+            catalogById.get(candidates[0].marketplaceSourceId)?.source.url ?? null
+          ),
+          installCountEligible: isPublicCatalogListing(candidates[0], catalogById)
+        }))
+    },
+    t
+  )
 }
 
 /** Search across what a user can see or would type: name, key, publisher, description, categories. */
-export function matchesPluginSearch(entry: PluginListEntry, search: string): boolean {
+export function matchesPluginSearch(entry: PluginListEntry, search: string, t: Translate): boolean {
   const query = search.trim().toLowerCase()
   if (!query) {
     return true
   }
-  return [
-    entry.name,
-    entry.pluginKey,
-    entry.publisher ?? '',
-    entry.description ?? '',
-    entry.listing?.marketplaceName ?? '',
-    ...entry.categories
-  ].some((value) => value.toLowerCase().includes(query))
+  const matches = (value: string): boolean => value.toLowerCase().includes(query)
+  return (
+    [
+      entry.name,
+      entry.pluginKey,
+      entry.publisher ?? '',
+      entry.description ?? '',
+      entry.listing?.marketplaceName ?? '',
+      ...entry.categories
+    ].some(matches) ||
+    [...pluginFilterKinds(entry)].some((kind) => matches(pluginCategoryLabel(kind, t)))
+  )
 }

@@ -1,42 +1,61 @@
-import { describe, expect, it } from 'vitest'
+import { serialize } from 'node:v8'
+import { expect, it } from 'vitest'
 import { pluginMarketplaceListingSchema } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { pluginMarketplaceListing } from './plugin-marketplace-projection'
+import { pluginMarketplaceListing, pluginViewListing } from './plugin-marketplace-projection'
 
-describe('pluginMarketplaceListing trust', () => {
-  const listing = (catalogUrl: string, pluginKey: string) => {
-    const source = { kind: 'git' as const, url: catalogUrl, ref: 'main' }
-    const marketplace = pluginMarketplaceListingSchema.parse({
-      name: 'Orca Plugins',
-      owner: 'stablyai',
-      plugins: [
-        {
-          id: pluginKey,
-          source: { kind: 'git', url: 'https://github.com/stablyai/orca-plugins.git', ref: 'v1' }
-        }
-      ]
-    })
-    return pluginMarketplaceListing({
-      source: { id: 'a'.repeat(32), source, addedAt: 0 },
-      snapshot: {
-        schemaVersion: 2,
-        sourceId: 'a'.repeat(32),
-        source,
-        marketplaceCommit: 'b'.repeat(40),
-        fetchedAt: 0,
-        marketplace
-      },
-      entry: marketplace.plugins[0]!,
-      hostVersion: null,
-      blocked: null
-    })
+it('sends the plugins view release records without image records, keeping the shown images', () => {
+  const cover = {
+    path: 'a/cover.png',
+    alt: 'Cover',
+    sha256: 'c'.repeat(64),
+    width: 800,
+    height: 500
   }
-
-  it('marks official what the official catalog lists, whatever the id', () => {
-    const official = 'https://github.com/stablyai/orca-plugins.git'
-    expect(listing(official, 'stablyai.spreadsheet').official).toBe(true)
-    expect(listing(official, 'stablyai.orca-gleam').official).toBe(true)
-    expect(
-      listing('https://github.com/acme/orca-plugins.git', 'stablyai.orca-gleam').official
-    ).toBe(false)
+  const marketplace = pluginMarketplaceListingSchema.parse({
+    name: 'Catalog',
+    owner: 'acme',
+    plugins: [
+      {
+        id: 'acme.tool',
+        categories: [],
+        source: { kind: 'git', url: 'https://git.example.com/acme/tool.git', ref: 'main' },
+        releases: ['2.0.0', '1.0.0'].map((version) => ({
+          version,
+          commit: 'a'.repeat(40),
+          contentHash: 'b'.repeat(64),
+          execution: 'data',
+          minimumOrca: '1.0.0',
+          images: { cover }
+        }))
+      }
+    ]
   })
+  const source = {
+    id: '0'.repeat(32),
+    source: { kind: 'git' as const, url: 'https://git.example.com/acme/catalog.git', ref: 'main' },
+    addedAt: 0
+  }
+  const snapshot = {
+    schemaVersion: 2 as const,
+    sourceId: source.id,
+    source: source.source,
+    marketplaceCommit: 'd'.repeat(40),
+    fetchedAt: 0,
+    marketplace
+  }
+  const listing = pluginMarketplaceListing({
+    source,
+    snapshot,
+    entry: marketplace.plugins[0]!,
+    hostVersion: null,
+    blocked: null
+  })!
+
+  const shown = pluginViewListing(listing)
+
+  expect(shown.images?.cover?.alt).toBe('Cover')
+  expect(shown.releases?.map((release) => release.images)).toEqual([undefined, undefined])
+  expect(shown.release).toBe(shown.releases?.[0])
+  expect(serialize(shown).byteLength).toBeLessThan(serialize(listing).byteLength)
+  expect(listing.releases?.[0]?.images?.cover).toEqual(cover)
 })

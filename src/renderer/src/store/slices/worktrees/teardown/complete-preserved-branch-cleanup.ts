@@ -1,8 +1,8 @@
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeSlice } from '../../worktree-helpers'
+import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
-import { showPreservedBranchToast } from '@/components/sidebar/preserved-branch-toast'
+import { showPreservedBranchToast } from '@/components/sidebar/workspace-actions/deletion/preserved-branch-toast'
 
 export async function completePreservedBranchCleanup({
   get,
@@ -23,8 +23,13 @@ export async function completePreservedBranchCleanup({
   if (!preservedBranch) {
     return false
   }
+  // A detached checkout's commits live only on the branch Orca just made, so the always-delete
+  // preference never applies to it.
+  const honorsAlwaysDelete = preservedBranch.reason !== 'detached-commits'
   const autoDeleted =
-    preservedBranch.head && get().settings?.alwaysForceDeletePreservedBranches === true
+    preservedBranch.head &&
+    honorsAlwaysDelete &&
+    get().settings?.alwaysForceDeletePreservedBranches === true
       ? (
           await get().forceDeletePreservedBranch(
             worktreeId,
@@ -46,7 +51,9 @@ export async function completePreservedBranchCleanup({
           branchCleanupOptions
         )
       },
-      () => get().updateSettingsOrThrow({ alwaysForceDeletePreservedBranches: true })
+      honorsAlwaysDelete
+        ? () => get().updateSettingsOrThrow({ alwaysForceDeletePreservedBranches: true })
+        : undefined
     )
   }
   return autoDeleted

@@ -1,10 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { ArrowUpRight } from 'lucide-react-native'
+import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { KnownAppUpdate } from '../storage/app-update-preferences'
-import { colors, spacing, typography } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { SettingsSection } from './settings-screen-frame'
 
 export type AppUpdateCheckRowStatus = 'idle' | 'checking' | 'up-to-date' | 'failed'
 
@@ -67,100 +67,50 @@ function checkRowValue(
 }
 
 export function AppUpdateSettingsRows(props: {
-  installedVersion: string | null
   available: KnownAppUpdate | null
   lastCheckedAt: number | null
   now: number
   checkStatus: AppUpdateCheckRowStatus
   onUpdate: (url: string) => void
-  onCheck: () => void
+  /** Omitted when the install has no update channel to ask; hides the check row. */
+  onCheck?: () => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
   const checkValue = checkRowValue(t, props.checkStatus, props.lastCheckedAt, props.now)
-  const { available, installedVersion, onUpdate } = props
-  const versionRow = available ? (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={t(
-        'settings.appUpdateSettingsRows.updateToVersion',
-        'Update to Orca {{version}}',
-        {
-          version: available.version
-        }
-      )}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-      onPress={() => onUpdate(available.url)}
-    >
-      <Text style={styles.rowLabel}>
-        {t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
-          version: available.version
-        })}
-      </Text>
-      <Text style={styles.actionValue}>{t('settings.appUpdateSettingsRows.update', 'Update')}</Text>
-    </Pressable>
-  ) : installedVersion ? (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>
-        {t('settings.appUpdateSettingsRows.installedVersion', 'Version {{version}}', {
-          version: installedVersion
-        })}
-      </Text>
-    </View>
-  ) : null
+  const { available, onUpdate } = props
+  if (!available && !props.onCheck) {
+    return null
+  }
   return (
-    <View style={styles.section}>
-      {versionRow}
-      {versionRow && <View style={styles.separator} />}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t(
-          'settings.appUpdateSettingsRows.checkUpdatesStatus',
-          'Check for updates, {{status}}',
-          {
-            status: checkValue
-          }
-        )}
-        accessibilityState={{ busy: props.checkStatus === 'checking' }}
-        disabled={props.checkStatus === 'checking'}
-        style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-        onPress={props.onCheck}
-      >
-        <Text style={styles.rowLabel}>
-          {t('settings.appUpdateSettingsRows.checkUpdates', 'Check for updates')}
-        </Text>
-        <Text style={styles.rowValue}>{checkValue}</Text>
-      </Pressable>
-    </View>
+    <SettingsSection>
+      {available ? (
+        <ListRow
+          key="update"
+          title={t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
+            version: available.version
+          })}
+          // Opens the store, so it ends in ↗ like Settings' other rows that leave the app.
+          accessory={<ArrowUpRight size={15} color={colors.textMuted} strokeWidth={2.2} />}
+          onPress={() => onUpdate(available.url)}
+        />
+      ) : null}
+      {props.onCheck ? (
+        <ListRow
+          key="check"
+          title={t('settings.appUpdateSettingsRows.checkUpdates', 'Check for updates')}
+          value={checkValue}
+          accessibilityLabel={t(
+            'settings.appUpdateSettingsRows.checkUpdatesStatus',
+            'Check for updates, {{status}}',
+            {
+              status: checkValue
+            }
+          )}
+          busy={props.checkStatus === 'checking'}
+          onPress={props.onCheck}
+        />
+      ) : null}
+    </SettingsSection>
   )
 }
-
-const styles = themedStyleSheet(() => ({
-  section: {
-    backgroundColor: colors.bgPanel,
-    borderRadius: 12,
-    overflow: 'hidden',
-    marginTop: spacing.md
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm + 2,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md + 2
-  },
-  rowPressed: { backgroundColor: colors.bgRaised },
-  rowLabel: {
-    flex: 1,
-    fontSize: typography.bodySize,
-    fontWeight: '500',
-    color: colors.textPrimary
-  },
-  rowValue: { fontSize: typography.metaSize, color: colors.textSecondary },
-  actionValue: { fontSize: typography.bodySize, fontWeight: '600', color: colors.textPrimary },
-  separator: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
-    marginHorizontal: spacing.md
-  }
-}))

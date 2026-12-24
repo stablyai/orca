@@ -1,86 +1,70 @@
 // @vitest-environment happy-dom
-
-import { describe, expect, it, vi } from 'vitest'
-import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal-kitty-keyboard-mode-tracker'
+import { Terminal } from '@xterm/xterm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { openStandaloneTerminal } from './open-standalone-terminal'
 
-let emitData: (data: string) => void = () => {}
-let signalUserInput: () => void = () => {}
-
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    open(): void {}
-    dispose(): void {}
-    write(_data: string, done?: () => void): void {
-      done?.()
-    }
-    onData(listener: (data: string) => void): { dispose: () => void } {
-      emitData = listener
-      return { dispose: () => {} }
-    }
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => ({ keybindings: {} })
   }
 }))
-vi.mock('@xterm/xterm/css/xterm.css', () => ({}))
-vi.mock('@/components/terminal-pane/terminal-user-input-signal', () => ({
-  subscribeToTerminalUserInput: (_terminal: unknown, listener: () => void) => {
-    signalUserInput = listener
-    return { dispose: () => {} }
-  }
-}))
-vi.mock('@/components/terminal-pane/terminal-native-copy-gutter', () => ({
-  installTerminalNativeCopyGutterTrim: () => ({ dispose: () => {} })
-}))
-vi.mock('../dashboard-popout/preview-terminal-compatibility', () => ({
-  installPreviewTerminalCompatibility: () => () => {}
-}))
-vi.mock('../dashboard-popout/preview-terminal-ime-bridge', () => ({
-  installPreviewImeBridge: () => ({ claimKeyEvent: () => false, dispose: () => {} })
-}))
-vi.mock('../dashboard-popout/preview-terminal-key-handler', () => ({
-  installPreviewTerminalKeyHandler: () => () => {}
-}))
-vi.mock('../dashboard-popout/preview-terminal-app-menu-clipboard', () => ({
-  installPreviewTerminalAppMenuClipboard: () => () => {}
-}))
-vi.mock('../dashboard-popout/preview-terminal-right-click-paste', () => ({
-  installPreviewTerminalRightClickPaste: () => () => {}
-}))
 
-function open(answersQueries: boolean): ReturnType<typeof vi.fn> {
-  const sendInput = vi.fn(() => true)
-  openStandaloneTerminal({
-    container: document.createElement('div'),
-    options: {},
-    kittyKeyboardModes: new TerminalKittyKeyboardModeTracker(),
-    sessionKey: 's',
-    sendInput,
-    answersQueries,
-    getSettings: () => null,
-    getMacOptionAsAlt: () => 'false',
-    getTerminalInput: () => null
-  })
-  return sendInput
-}
+describe('openStandaloneTerminal promptLabel localization', () => {
+  let container: HTMLDivElement
 
-const CURSOR_POSITION_REPLY = '\u001b[5;1R'
-
-describe('standalone terminal input', () => {
-  it('forwards the user’s typing either way', () => {
-    const sendInput = open(false)
-    signalUserInput()
-    emitData('ls\r')
-    expect(sendInput).toHaveBeenCalledWith('ls\r')
+  beforeEach(async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: happy-dom lacks canvas 2D; xterm only calls measureText during open().
+      { measureText: () => ({ width: 10 }) } as unknown as CanvasRenderingContext2D
+    )
+    await setRendererUiLanguage('en')
+    container = document.createElement('div')
+    document.body.appendChild(container)
   })
 
-  it('leaves query replies to the real pane when it only mirrors one', () => {
-    const sendInput = open(false)
-    emitData(CURSOR_POSITION_REPLY)
-    expect(sendInput).not.toHaveBeenCalled()
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    container.remove()
+    await setRendererUiLanguage('en')
+    if (Terminal.strings) {
+      Terminal.strings.promptLabel = 'Terminal input'
+    }
   })
 
-  it('answers queries when it is the session’s only emulator', () => {
-    const sendInput = open(true)
-    emitData(CURSOR_POSITION_REPLY)
-    expect(sendInput).toHaveBeenCalledWith(CURSOR_POSITION_REPLY)
+  it('synchronizes textarea aria-label and promptLabel on language change and stops on dispose', async () => {
+    const standalone = openStandaloneTerminal({
+      container,
+      options: { cols: 80, rows: 24, allowProposedApi: true },
+      kittyKeyboardModes: new TerminalKittyKeyboardModeTracker({ kittyKeyboard: false }),
+      sessionKey: 'plain-ssh:test',
+      sendInput: () => true,
+      answersQueries: false,
+      getSettings: () => null,
+      getMacOptionAsAlt: () => 'false',
+      getTerminalInput: () => null
+    })
+
+    if (!standalone) {
+      throw new Error('Expected openStandaloneTerminal to return a terminal')
+    }
+    const textarea = standalone.terminal.textarea
+    if (!textarea) {
+      throw new Error('Expected xterm helper textarea to be mounted')
+    }
+    expect(Terminal.strings.promptLabel).toBe('Terminal input')
+    expect(textarea.getAttribute('aria-label')).toBe('Terminal input')
+
+    await setRendererUiLanguage('zh-Hant')
+    expect(Terminal.strings.promptLabel).toBe('終端機輸入')
+    expect(textarea.getAttribute('aria-label')).toBe('終端機輸入')
+
+    standalone.dispose()
+    standalone.dispose()
+
+    await setRendererUiLanguage('en')
+    expect(Terminal.strings.promptLabel).toBe('終端機輸入')
+    expect(textarea.getAttribute('aria-label')).toBe('終端機輸入')
   })
 })

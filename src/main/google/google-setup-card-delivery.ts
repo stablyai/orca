@@ -1,0 +1,84 @@
+import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
+
+// Persist the journal identity first. After a crash the same append can safely finish the delivery.
+export function reserveGoogleSetupCards(
+  run: GoogleSetupRun,
+  chat: string,
+  refs: GoogleSetupCardRef[]
+): { next: GoogleSetupRun; cards: GoogleSetupCardRef[] } {
+  const revision = run.revision + 1
+  const cardCopies = { ...run.cardCopies }
+  const cardWrites = { ...run.cardWrites }
+  let changed = false
+  const cards = refs.map((ref) => {
+    const key = googleSetupCardKey(ref)
+    const pending = cardWrites[key]
+    const copy =
+      pending?.chat === chat ? pending.copy : (ref.copy ?? (key in cardCopies ? revision : 0))
+    changed ||= pending?.chat !== chat || !(key in cardCopies)
+    cardWrites[key] = { chat, copy }
+    cardCopies[key] ??= 0
+    return copy ? { ...ref, copy } : ref
+  })
+  return { next: changed ? { ...run, revision, cardCopies, cardWrites } : run, cards }
+}
+
+export function confirmGoogleSetupCards(
+  run: GoogleSetupRun,
+  chat: string,
+  refs: readonly GoogleSetupCardRef[]
+): GoogleSetupRun | null {
+  let changed = false
+  let replaced = false
+  const cardWrites = { ...run.cardWrites }
+  const cardCopies = { ...run.cardCopies }
+  const cardChats = { ...run.cardChats }
+  for (const ref of refs) {
+    if (ref.botId !== run.botId || ref.runId !== run.id) {
+      continue
+    }
+    const key = googleSetupCardKey(ref)
+    const copy = ref.copy ?? 0
+    const pending = cardWrites[key]
+    if (pending?.chat !== chat || pending.copy !== copy) {
+      continue
+    }
+    delete cardWrites[key]
+    cardCopies[key] = copy
+    cardChats[key] = chat
+    changed = true
+    replaced ||= copy > 0
+  }
+  if (!changed) {
+    return null
+  }
+  const revision = run.revision + (replaced ? 1 : 0)
+  return { ...run, cardWrites, cardCopies, cardChats, revision }
+}
+
+export function writeReservedSetupCards(
+  run: GoogleSetupRun | null,
+  chat: string,
+  queued: readonly { card: GoogleSetupCardRef; key: string }[],
+  append: (card: GoogleSetupCardRef) => Promise<boolean>,
+  release: (key: string, card: GoogleSetupCardRef) => void
+): Promise<{ card: GoogleSetupCardRef; written: boolean }[]> {
+  const active = queued.filter(({ card, key }) => {
+    const write = run?.id === card.runId ? run.cardWrites?.[googleSetupCardKey(card)] : undefined
+    const stillCurrent = write?.chat === chat && write.copy === (card.copy ?? 0)
+    if (!stillCurrent) {
+      release(key, card)
+    }
+    return stillCurrent
+  })
+  return Promise.all(
+    active.map(async ({ card, key }) => {
+      const written = await append(card)
+      if (!written) {
+        release(key, card)
+      }
+      return { card, written }
+    })
+  )
+}

@@ -10,7 +10,8 @@ import {
 import {
   isAllowedPluginGitUrl,
   PLUGIN_COMMIT_PATTERN,
-  pluginInstallSourceSchema
+  pluginInstallSourceSchema,
+  type PluginLockEntry
 } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
@@ -22,10 +23,19 @@ import {
 } from './plugin-install-staging'
 import { checkoutPluginGitSource } from './plugin-git-repository'
 import { findPluginRollbackCandidate } from './plugin-rollback-candidate'
+import { writePluginRolledBackFrom } from './plugin-current-pointer'
 import { readPluginInstallProvenance } from './plugin-install-provenance'
 import { publishPluginInstall } from './plugin-install-publication'
+import {
+  gitUrlPluginPublisher,
+  localPluginPublisher
+} from '../../../shared/plugins/installation/plugin-publisher-derivation'
+import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
+import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 
 export type { PluginInstallResult } from './plugin-install-staging'
+export { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 
 export { removeInstalledPlugin, retireBundledPlugin } from './plugin-removal'
 
@@ -47,12 +57,19 @@ export async function installPluginFromLocalPath(input: {
     if (!existsSync(join(input.sourcePath, PLUGIN_MANIFEST_FILENAME))) {
       return { ok: false, error: `no ${PLUGIN_MANIFEST_FILENAME} found in ${input.sourcePath}` }
     }
+    const reinstall = await installedPublisherFor(
+      input.pluginsDir,
+      (source) => source.kind === 'local-path' && source.path === input.sourcePath
+    )
     return installStagedPluginTree({
       pluginsDir: input.pluginsDir,
       stagingDir: input.sourcePath,
       hostVersion: input.hostVersion,
       source: { kind: 'local-path', path: input.sourcePath },
       resolvedCommit: null,
+      identity: {
+        publisher: reinstall ?? localPluginPublisher(await declaredPublisher(input.sourcePath))
+      },
       blockedPluginReason: input.blockedPluginReason
     })
   })
@@ -65,18 +82,23 @@ export async function installBundledPlugin(input: {
   expectedPluginKey: string
   blockedPluginReason?: (pluginKey: string) => string | null
 }): Promise<PluginInstallResult> {
-  return serializePluginMutation(input.pluginsDir, () =>
-    installStagedPluginTree({
+  return serializePluginMutation(input.pluginsDir, async () => {
+    const locked = (await readPluginLockfile(input.pluginsDir)).plugins[input.expectedPluginKey]
+    // Why inside the queue: a catalog install that just finished must not be downgraded.
+    if (locked && locked.source.kind !== 'bundled') {
+      return { ok: false, error: 'a catalog install of this plugin is kept' }
+    }
+    return installStagedPluginTree({
       pluginsDir: input.pluginsDir,
       stagingDir: input.sourcePath,
       hostVersion: input.hostVersion,
       source: { kind: 'bundled', bundleId: input.expectedPluginKey },
       resolvedCommit: null,
-      expectedPluginKey: input.expectedPluginKey,
+      identity: { pluginKey: input.expectedPluginKey },
       repairCorruptedVersion: true,
       blockedPluginReason: input.blockedPluginReason
     })
-  )
+  })
 }
 
 export async function installPluginFromGit(input: {
@@ -84,6 +106,8 @@ export async function installPluginFromGit(input: {
   url: string
   /** `#ref` suffix: branch, tag, or full commit SHA. Empty = default branch. */
   ref: string
+  /** Commit the user was shown before installing; a ref that moved since fails. */
+  expectedCommit?: string
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
 }): Promise<PluginInstallResult> {
@@ -91,6 +115,11 @@ export async function installPluginFromGit(input: {
     return { ok: false, error: 'plugin Git URL must use HTTPS or SSH' }
   }
   return serializePluginMutation(input.pluginsDir, async () => {
+    // Why reuse: an install from before derived publishers keeps the key its data is stored under.
+    const reinstall = await installedPublisherFor(
+      input.pluginsDir,
+      (source) => source.kind === 'git' && isSameGitRepository(source.url, input.url)
+    )
     const stagingDir = await mkdtemp(join(tmpdir(), 'orca-plugin-install-'))
     try {
       const ref = input.ref.trim()
@@ -100,12 +129,25 @@ export async function installPluginFromGit(input: {
         destination: stagingDir,
         workingDirectory: tmpdir()
       })
+      if (input.expectedCommit && resolvedCommit !== input.expectedCommit) {
+        return { ok: false, error: 'plugin Git ref moved after it was checked; try again' }
+      }
+      // Why the declared one last: a URL with no owner segment (`host/repo.git`) names nobody.
+      const publisher =
+        reinstall ?? gitUrlPluginPublisher(input.url) ?? (await declaredPublisher(stagingDir))
+      if (!publisher) {
+        return {
+          ok: false,
+          error: 'cannot name a publisher for this Git URL; use one with an owner (host/owner/repo)'
+        }
+      }
       return await installStagedPluginTree({
         pluginsDir: input.pluginsDir,
         stagingDir,
         hostVersion: input.hostVersion,
         source: { kind: 'git', url: input.url, ref },
         resolvedCommit,
+        identity: { publisher },
         blockedPluginReason: input.blockedPluginReason
       })
     } catch (error) {
@@ -122,12 +164,21 @@ export async function installPluginFromMarketplace(input: {
   expectedPluginKey: string
   expectedResolvedCommit: string
   marketplace: { url: string; ref: string; resolvedCommit: string }
+  /** Every configured catalog, so the takeover guard resolves the install's own catalog. */
+  registeredCatalogs: RegisteredCatalogs
   plugin: { url: string; ref: string; path?: string }
   release?: PluginCatalogRelease
   blockedPluginReason?: (pluginKey: string) => string | null
   manifestError?: (manifest: PluginManifest) => string | null
   /** Only replace an install from this marketplace; set by auto-update so Remove wins a race. */
   requireInstalled?: boolean
+  requireMissing?: boolean
+  expectedInstalledContentHash?: string
+  /**
+   * Runs inside the serialized install queue only after guards/checkout/validation pass, before
+   * publish. Must not wait on the plugin service queue: an uninstall holds it while waiting here.
+   */
+  beforePublish?: (priorEntry: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   const source = pluginInstallSourceSchema.parse({
     kind: 'marketplace',
@@ -140,21 +191,31 @@ export async function installPluginFromMarketplace(input: {
   if (!PLUGIN_COMMIT_PATTERN.test(input.expectedResolvedCommit)) {
     return { ok: false, error: 'invalid previewed plugin commit' }
   }
+  const { beforePublish } = input
   return serializePluginMutation(input.pluginsDir, async () => {
     const entry = (await readPluginLockfile(input.pluginsDir)).plugins[input.expectedPluginKey]
-    const installedFrom = entry?.source.kind === 'marketplace' ? entry.source.marketplace : null
-    if (input.requireInstalled && installedFrom?.url !== input.marketplace.url) {
+    if (input.requireMissing && entry) {
+      return { ok: false, error: 'plugin is already installed' }
+    }
+    if (
+      input.expectedInstalledContentHash &&
+      input.expectedInstalledContentHash !== entry?.contentHash
+    ) {
+      return { ok: false, error: 'plugin changed before its required release installed' }
+    }
+    // Why only the kind: the takeover guard below admits nothing but the install's own catalog.
+    if (input.requireInstalled && entry?.source.kind !== 'marketplace') {
       return { ok: false, error: 'plugin was removed before its update installed' }
     }
     // Why: a second catalog listing the same id must never take over an install silently.
-    if (
-      installedFrom &&
-      (installedFrom.url !== input.marketplace.url || installedFrom.ref !== input.marketplace.ref)
-    ) {
-      return {
-        ok: false,
-        error: `${input.expectedPluginKey} is installed from ${installedFrom.url}; remove it first to install it from another catalog`
-      }
+    const takeoverError = pluginCatalogTakeoverError(
+      input.expectedPluginKey,
+      entry?.source,
+      input.marketplace,
+      input.registeredCatalogs
+    )
+    if (takeoverError) {
+      return { ok: false, error: takeoverError }
     }
     const stagingDir = await mkdtemp(join(tmpdir(), 'orca-plugin-marketplace-install-'))
     try {
@@ -174,10 +235,11 @@ export async function installPluginFromMarketplace(input: {
         hostVersion: input.hostVersion,
         source,
         resolvedCommit,
-        expectedPluginKey: input.expectedPluginKey,
+        identity: { pluginKey: input.expectedPluginKey },
         ...(input.release ? { release: input.release } : {}),
         blockedPluginReason: input.blockedPluginReason,
-        manifestError: input.manifestError
+        manifestError: input.manifestError,
+        ...(beforePublish ? { beforePublish: () => beforePublish(entry ?? null) } : {})
       })
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }
@@ -219,7 +281,7 @@ export async function rollbackInstalledPlugin(input: {
     const inspection = await inspectPluginInstallTree({
       rootDir: join(pluginDir, contentHash),
       hostVersion: input.hostVersion,
-      expectedPluginKey: input.pluginKey
+      identity: { pluginKey: input.pluginKey }
     })
     if (!inspection.ok || inspection.contentHash !== contentHash) {
       return {
@@ -228,6 +290,8 @@ export async function rollbackInstalledPlugin(input: {
       }
     }
     try {
+      // Why before publish: a crash right after publishing must still hold this release back.
+      await writePluginRolledBackFrom(pluginDir, candidate.currentContentHash)
       await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry: provenance })
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) }

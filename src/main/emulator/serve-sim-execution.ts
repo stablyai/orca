@@ -2,7 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { platform, tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-environment'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { EmulatorError } from './emulator-errors'
 import { materializeServeSimRuntime } from './serve-sim-runtime-materializer'
 
@@ -19,7 +19,8 @@ for arg in "$@"; do
   esac
 done
 if [ "$has_simulator_target" = "1" ]; then
-  /usr/bin/open -gj -a Simulator 2>/dev/null || /usr/bin/open "$@"
+  # No fallback: Xcode 27 has no Simulator.app and retrying "$@" opens Device Hub (#48233).
+  /usr/bin/open -gj -a Simulator 2>/dev/null
   exit 0
 fi
 exec /usr/bin/open "$@"
@@ -52,6 +53,13 @@ function getServeSimEnv(executable: ServeSimExecutable): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = executable.usesElectronAsNode
     ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
     : { ...process.env }
+  // Why: serve-sim 0.1.50's control daemon would be a detached Electron outliving Orca's helper reaping.
+  env.SERVE_SIM_CONTROL = '0'
+  // Orca drives local simulators in the default set: no remote URL, saved `connect` profile, token or device set.
+  for (const name of ['SERVE_SIM_URL', 'SERVE_SIM_AUTH_TOKEN', 'SERVE_SIM_DEVICE_SET']) {
+    delete env[name]
+  }
+  env.XDG_CONFIG_HOME = '/dev/null'
   const openShimDir = ensureMacOpenShim()
   if (openShimDir) {
     // Why: serve-sim needs Simulator.app attached for display/rotation, but Orca embeds the stream.
@@ -69,7 +77,8 @@ function resolveMaterializedServeSimPackageDir(bundledPackageDir: string): strin
   materializedServeSimPackageDir = materializeServeSimRuntime({
     bundledPackageDir,
     targetRootDir: join(getAppEnvironment().getPath('userData'), 'serve-sim-runtime'),
-    version: getAppEnvironment().getVersion()
+    version: getAppEnvironment().getVersion(),
+    arch: process.arch
   })
   if (materializedServeSimPackageDir === null) {
     console.warn(
@@ -171,6 +180,12 @@ export function stripEmulatorTargetArgs(args: string[]): string[] {
   return stripped
 }
 
+function serveSimFailureMessage(output: string): string {
+  // Uncaught throws print serve-sim's minified source (every CLI message) first; keep the thrown error.
+  const thrown = /^\w*Error: [\s\S]*?(?=^\s+at |^Node\.js v)/m.exec(output)
+  return thrown?.[0].trim() || output.trim() || 'serve-sim command failed'
+}
+
 export async function execServeSimCommand(
   executable: ServeSimExecutable,
   args: string[],
@@ -198,11 +213,12 @@ export async function execServeSimCommand(
     )
   }
   if (result.code !== 0 || result.timedOut) {
-    const message = result.stdout || result.stderr || 'serve-sim command failed'
-    if (/no serve-sim server|not running/i.test(message)) {
+    const message = serveSimFailureMessage(result.stdout || result.stderr)
+    // Why: serve-sim also says "not running" for a missing camera helper; that needs its own message.
+    if (/^no serve-sim server/im.test(message)) {
       throw new EmulatorError(
         'emulator_no_active',
-        'No active emulator for this worktree — use orca emulator list/attach or open the pane'
+        'No active emulator for this worktree — use orca emulator devices/attach or open the pane'
       )
     }
     throw new EmulatorError('emulator_error', message)

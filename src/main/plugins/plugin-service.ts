@@ -1,4 +1,4 @@
-import type { PluginEventName } from '../../shared/plugins/manifest/plugin-manifest'
+import type { PluginEventName } from '../../shared/plugins/contributions/plugin-event-contribution'
 import {
   capabilityKinds,
   type PluginCapabilityKind
@@ -7,62 +7,68 @@ import type {
   PluginActivationState,
   PluginConsentLists
 } from '../../shared/plugins/approval/plugin-consent-state'
-import type {
-  PluginHostCallOutcome,
-  PluginSurface
-} from '../../shared/plugins/frames/plugin-protocol'
-import { createPluginExtensionRegistry } from '../../shared/plugins/contributions/plugin-extension-registry'
 import {
   discoverPlugins,
   getPluginsDataDir,
   getUserPluginsDir,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
-} from './plugin-discovery'
-import { PluginAuditLog } from './plugin-audit-log'
-import { executePluginHostCallRequest } from './workers/plugin-host-call-adapter'
-import { PluginContentVerifier } from './plugin-content-integrity'
+} from './discovery/plugin-discovery'
+import { PluginAuditLog, type PluginAuditEntry } from './logging/plugin-audit-log'
+import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
+import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
 import {
-  bindPluginHostServices,
-  type PluginRuntimeDelegate
-} from './workers/plugin-host-service-bindings'
-import { PluginPanelController } from './panels/plugin-panel-controller'
-import { PluginWorkerController } from './workers/plugin-worker-controller'
-import { PluginServiceHousekeeping } from './plugin-service-housekeeping'
+  createPluginServiceHostCall,
+  pluginPanelBridgeServices,
+  resolvePluginServiceHostCallPolicy,
+  type PluginServiceHostCall
+} from './runtime/plugin-service-host-call'
+import { LazyPluginPanelBridge } from './panels/lazy-plugin-panel-bridge'
+import { LazyPluginPanelController } from './panels/lazy-plugin-panel-controller'
+import { LazyPluginWorkerController } from './workers/lazy-plugin-worker-controller'
+import { PluginServiceHousekeeping } from './development/plugin-service-housekeeping'
 import {
   collectApprovedWorkerSpecs,
   isApprovedWorkerSpec
-} from './workers/plugin-worker-reconciliation'
-import type { PluginRunState } from './workers/plugin-supervisor'
+} from './workers/worker-admission/plugin-worker-reconciliation'
+import type { PluginRunState } from './workers/worker-supervision/plugin-supervisor'
 import {
   isPluginApproved,
   livePluginActivationState,
   pluginPolicyBlockError,
   snapshotPluginConsentLists
-} from './plugin-activation-policy'
-import { PluginContentPackRegistry } from './contributions/plugin-content-pack-registry'
+} from './activation/plugin-activation-policy'
+import { createPluginContentPacks } from './contributions/plugin-content-pack-registry'
 import type { PluginServiceOptions } from './plugin-service-options'
 import type { PluginChangeEvent } from '../../shared/plugins/events/plugin-change-event'
-import { waitForPluginRefreshSettlement } from './plugin-refresh-settlement'
-import { assertPluginWorkerCommand } from './plugin-command-invocation'
-import { deliverPluginEvent } from './plugin-event-delivery'
+import {
+  PluginDiscoveryTracker,
+  waitForPluginRefreshSettlement
+} from './activation/plugin-refresh-settlement'
+import { PluginReconciledRevisions } from './activation/plugin-reconciled-revisions'
+import { invokePluginWorkerCommand } from './commands/plugin-command-invocation'
+import { deliverPluginEvent, pluginWorkersWantEvent } from './events/plugin-event-delivery'
+import type { PluginEventDeliveryContext } from './events/plugin-event-delivery'
 import { PluginInstallationState } from './installation/plugin-installation-state'
 
 export class PluginService {
   readonly options: PluginServiceOptions
-  private readonly registry = createPluginExtensionRegistry()
   private readonly audit: PluginAuditLog
-  private readonly workerController: PluginWorkerController
+  private readonly workerController: LazyPluginWorkerController
   private readonly contentVerifier = new PluginContentVerifier()
-  readonly contentPacks: PluginContentPackRegistry
-  readonly panels: PluginPanelController
+  readonly contentPacks: ReturnType<typeof createPluginContentPacks>
+  readonly panels: LazyPluginPanelController
+  readonly panelBridge: LazyPluginPanelBridge
+  private readonly hostCall: PluginServiceHostCall
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
+  private readonly discovery = new PluginDiscoveryTracker()
   private readonly housekeeping = new PluginServiceHousekeeping()
   private runtimeDelegate: PluginRuntimeDelegate | null = null
   private initPromise: Promise<void> | null = null
   private refreshChain: Promise<void> = Promise.resolve()
-  private contentPacksReady = false
+  private latestRefresh: Promise<void> | null = null
   private disposed = false
+  private readonly reconciled: PluginReconciledRevisions
   private readonly installed = new PluginInstallationState({
     pluginsDir: () => getUserPluginsDir(this.options.userDataPath),
     deactivate: (pluginKey) => this.workerController.deactivate(pluginKey),
@@ -71,32 +77,53 @@ export class PluginService {
 
   constructor(options: PluginServiceOptions) {
     this.options = options
-    this.contentPacks = new PluginContentPackRegistry(this.contentVerifier, (pluginKey) =>
-      Boolean(this.options.getPluginKillListEntry?.(pluginKey))
-    )
+    this.contentPacks = createPluginContentPacks(this.contentVerifier, options)
+    this.reconciled = new PluginReconciledRevisions(this.contentPacks, options)
     this.audit = new PluginAuditLog(getPluginsDataDir(options.userDataPath))
     const resolveApproved = (pluginKey: string, allowRefreshPause = false) =>
       this.findApprovedPlugin(pluginKey, allowRefreshPause)
-    this.panels = new PluginPanelController({
+    this.panelBridge = new LazyPluginPanelBridge({
+      findApprovedPlugin: (pluginKey) => resolveApproved(pluginKey),
+      grantedCapabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
+      ensureWorker: (plugin) => this.workerController.ensure(plugin),
+      runningWorker: (pluginKey) => this.workerController.runningHandle(pluginKey),
+      log: (pluginKey) => this.installed.captureLog(pluginKey, 'warn'),
+      runtimeDelegate: () => this.runtimeDelegate
+    })
+    this.hostCall = createPluginServiceHostCall((pluginKey, caller) =>
+      resolvePluginServiceHostCallPolicy({
+        pluginKey,
+        caller,
+        findApprovedPlugin: resolveApproved,
+        runtimeDelegate: this.runtimeDelegate,
+        pluginsDataDir: getPluginsDataDir(this.options.userDataPath),
+        desktop: this.options.getDesktopFrameServices?.(),
+        panels: pluginPanelBridgeServices(this.panelBridge),
+        sinks: this.options,
+        audit: this.audit,
+        log: (pluginKey) => this.installed.captureLog(pluginKey, 'info')
+      })
+    )
+    this.panels = new LazyPluginPanelController({
       resolveApprovedPlugin: resolveApproved,
       contentVerifier: this.contentVerifier,
-      executeHostCall: (pluginKey, method, params, surface) =>
-        this.executeHostCall(pluginKey, method, params, surface),
-      log: (pluginKey) => this.installed.captureLog(pluginKey, 'error')
+      executeHostCall: (pluginKey, method, params, surface, caller) =>
+        this.executeHostCall(pluginKey, method, params, surface, caller),
+      log: (pluginKey) => this.installed.captureLog(pluginKey, 'error'),
+      onSessionClosed: (panelId) => this.panelBridge.close(panelId)
     })
-    this.workerController = new PluginWorkerController({
+    this.workerController = new LazyPluginWorkerController({
       entryPath: options.hostEntryPath ?? '',
       maxActive: options.maxActiveWorkers,
       idleReapMs: options.idleReapMs,
       workerFactory: options.workerFactory,
-      registry: this.registry,
       contentVerifier: this.contentVerifier,
       capabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
       isCurrentApproved: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey)),
       isApprovalKept: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey, true)),
-      invokeCommand: (pluginKey, commandId, args) => this.invokeCommand(pluginKey, commandId, args),
-      executeHostCall: (pluginKey, method, params) =>
-        this.executeHostCall(pluginKey, method, params, 'worker'),
+      executeHostCall: (pluginKey, method, params, signal) =>
+        this.executeHostCall(pluginKey, method, params, 'worker', signal ? { signal } : undefined),
+      onPanelPost: (pluginKey, post) => this.panelBridge.onWorkerPost(pluginKey, post),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)
     })
@@ -105,6 +132,14 @@ export class PluginService {
   setRuntimeDelegate(delegate: PluginRuntimeDelegate | null): void {
     this.runtimeDelegate = delegate
   }
+
+  readonly notifyAppearanceChanged = () => this.notifyChanged(true)
+
+  readonly getLatestEnqueuedScanId = this.discovery.getLatestEnqueuedScanId
+
+  readonly getCurrentDiscovery = this.discovery.getCurrentDiscovery
+
+  readonly onDiscoveryCompleted = this.discovery.subscribe
 
   onChanged(listener: (event: PluginChangeEvent) => void): () => void {
     this.changeListeners.add(listener)
@@ -117,10 +152,7 @@ export class PluginService {
     }
   }
 
-  async initialize(): Promise<void> {
-    this.initPromise ??= this.refresh()
-    return this.initPromise
-  }
+  readonly initialize = (): Promise<void> => (this.initPromise ??= this.refresh())
 
   async whenReady(): Promise<void> {
     await (this.initPromise ?? Promise.resolve()).catch(() => undefined)
@@ -128,12 +160,18 @@ export class PluginService {
     await waitForPluginRefreshSettlement(() => this.refreshChain)
   }
 
+  readonly getLatestRefresh = (): Promise<void> | null => this.latestRefresh
+
   refresh(): Promise<void> {
     // Snapshot off→on transitions so reconciliation cannot miss worker/panel revocation.
     const enabled = this.options.isPluginSystemEnabled()
     const devPaths = this.options.getDevPluginPaths()
     const consentLists = snapshotPluginConsentLists(this.options)
-    return this.enqueue(() => this.performRefresh(enabled, devPaths, consentLists))
+    const scanId = this.discovery.allocateScanId(enabled)
+    this.latestRefresh = this.enqueue(() =>
+      this.performRefresh(enabled, devPaths, consentLists, scanId)
+    )
+    return this.latestRefresh
   }
 
   /** Serializes discovery, removal, and reconciliation so none sees another's partial state. */
@@ -146,13 +184,13 @@ export class PluginService {
   private async performRefresh(
     enabled: boolean,
     devPaths: string[],
-    consentLists: PluginConsentLists
+    consentLists: PluginConsentLists,
+    scanId: number
   ): Promise<void> {
     if (this.disposed) {
       return
     }
-    this.contentPacksReady = false
-    this.contentVerifier.clear()
+    this.reconciled.beginRefresh()
     if (!enabled) {
       this.panels.revokeAll()
     }
@@ -160,7 +198,8 @@ export class PluginService {
       ? await discoverPlugins({
           pluginsDir: getUserPluginsDir(this.options.userDataPath),
           devPluginPaths: devPaths,
-          hostVersion: this.options.hostVersion
+          hostVersion: this.options.hostVersion,
+          requiredPluginKeys: consentLists.requiredPlugins
         })
       : []
     if (this.disposed) {
@@ -168,12 +207,9 @@ export class PluginService {
     }
     // Publish identity before shutdown so triggers cannot restart old code.
     this.installed.discovered = next
-    await this.contentPacks.reconcile(
-      next,
-      (plugin) => isPluginApproved(enabled, plugin, consentLists),
-      this.options.getKeybindings?.()
+    await this.reconciled.reconcile(next, (plugin) =>
+      isPluginApproved(enabled, plugin, consentLists)
     )
-    this.contentPacksReady = true
     const nextSpecs = collectApprovedWorkerSpecs(next, (plugin) => this.isRuntimeApproved(plugin))
     // Notify before slow shutdown so feature-off unmounts panels immediately.
     this.notifyChanged(true)
@@ -188,46 +224,49 @@ export class PluginService {
       refresh: () => void this.refresh()
     })
     this.notifyChanged(false)
+    this.discovery.recordCompleted(scanId, enabled)
   }
 
-  getDiscovered(): readonly DiscoveredPlugin[] {
-    return this.installed.discovered
-  }
+  readonly getDiscovered = (): readonly DiscoveredPlugin[] => this.installed.discovered
 
-  getLogs(pluginKey: string) {
-    return this.installed.logs.get(pluginKey)
-  }
+  readonly recordApprovalAudit = (entry: PluginAuditEntry): Promise<void> =>
+    this.audit.record(entry)
 
-  findValidPlugin(pluginKey: string): ValidDiscoveredPlugin | null {
-    return this.installed.findValid(pluginKey)
-  }
+  readonly getLogs = (pluginKey: string) => this.installed.logs.get(pluginKey)
+
+  readonly getLogsSince = (key: string, cursor?: string) => this.installed.logs.since(key, cursor)
+
+  /** A log writer for one plugin that goes inert once the plugin is removed. */
+  readonly captureLog = (pluginKey: string) => this.installed.logs.capture(pluginKey)
+
+  readonly findValidPlugin = (pluginKey: string): ValidDiscoveredPlugin | null =>
+    this.installed.findValid(pluginKey)
 
   /** Enabled, consented and not being removed: what may open frames or hand out its files. */
   findApprovedPlugin(pluginKey: string, allowRefreshPause = false): ValidDiscoveredPlugin | null {
     const plugin = this.findValidPlugin(pluginKey)
-    return plugin && this.canStartPluginWork(plugin, allowRefreshPause) ? plugin : null
+    return plugin && this.isApprovedPlugin(plugin, allowRefreshPause) ? plugin : null
   }
 
-  activationState(plugin: ValidDiscoveredPlugin): PluginActivationState {
-    return livePluginActivationState(this.options, plugin)
-  }
+  readonly activationState = (plugin: ValidDiscoveredPlugin): PluginActivationState =>
+    livePluginActivationState(this.options, plugin)
 
-  private canStartPluginWork(plugin: ValidDiscoveredPlugin, allowRefreshPause = false): boolean {
-    return !this.installed.isRemoving(plugin) && this.isRuntimeApproved(plugin, allowRefreshPause)
-  }
+  /** findApprovedPlugin for a plugin already in hand from getDiscovered, without the key lookup. */
+  readonly isApprovedPlugin = (plugin: ValidDiscoveredPlugin, allowRefreshPause = false): boolean =>
+    !this.installed.isRemoving(plugin) && this.isRuntimeApproved(plugin, allowRefreshPause)
 
   private isRuntimeApproved(plugin: ValidDiscoveredPlugin, allowRefreshPause = false): boolean {
     return (
-      (allowRefreshPause || this.contentPacksReady) &&
+      (!plugin.isDev || this.options.getDevPluginPaths().includes(plugin.rootDir)) &&
       this.activationState(plugin) === 'approved' &&
       !this.contentPacks.error(plugin.pluginKey) &&
-      !pluginPolicyBlockError(this.options, plugin.pluginKey)
+      !pluginPolicyBlockError(this.options, plugin.pluginKey) &&
+      (allowRefreshPause || this.reconciled.isReconciled(plugin))
     )
   }
 
-  workerState(pluginKey: string): { state: PluginRunState; restarts: number } {
-    return this.workerController.state(pluginKey)
-  }
+  readonly workerState = (pluginKey: string): { state: PluginRunState; restarts: number } =>
+    this.workerController.state(pluginKey)
 
   activationError(pluginKey: string): string | null {
     return (
@@ -237,68 +276,46 @@ export class PluginService {
     )
   }
 
-  /** Null uniformly denies unapproved plugins without exposing why. */
+  /** Null uniformly denies unapproved or departing plugins without exposing why. */
   getGrantedCapabilities(pluginKey: string): PluginCapabilityKind[] | null {
-    const plugin = this.findValidPlugin(pluginKey)
-    return plugin && this.isRuntimeApproved(plugin)
-      ? capabilityKinds(plugin.manifest.capabilities)
-      : null
+    const plugin = this.findApprovedPlugin(pluginKey)
+    return plugin ? capabilityKinds(plugin.manifest.capabilities) : null
   }
 
-  async executeHostCall(
-    pluginKey: string,
-    method: string,
-    params: unknown,
-    surface: PluginSurface
-  ): Promise<PluginHostCallOutcome> {
-    return executePluginHostCallRequest({
-      pluginKey,
-      request: { method, params },
-      surface,
-      resolvePolicy: (boundPluginKey) => ({
-        grantedCapabilities: this.getGrantedCapabilities(boundPluginKey),
-        services: this.runtimeDelegate
-          ? bindPluginHostServices({
-              delegate: this.runtimeDelegate,
-              pluginsDataDir: getPluginsDataDir(this.options.userDataPath)
-            })
-          : null,
-        audit: this.audit
-      })
-    })
+  readonly executeHostCall = (
+    ...args: Parameters<PluginServiceHostCall>
+  ): ReturnType<PluginServiceHostCall> => this.hostCall(...args)
+
+  invokeCommand(pluginKey: string, commandId: string, args?: unknown, startBy?: number) {
+    const [plugin, workers] = [this.findApprovedPlugin(pluginKey), this.workerController]
+    return invokePluginWorkerCommand(pluginKey, plugin, workers, commandId, args, startBy)
   }
 
-  async invokeCommand(pluginKey: string, commandId: string, args?: unknown): Promise<unknown> {
-    const plugin = this.findValidPlugin(pluginKey)
-    if (!plugin || !this.canStartPluginWork(plugin)) {
-      throw new Error(`plugin ${pluginKey} is not enabled`)
-    }
-    assertPluginWorkerCommand(plugin, commandId)
-    const handle = await this.workerController.ensure(plugin)
-    if (!handle.commands.includes(commandId)) {
-      throw new Error(`plugin ${pluginKey} registered no handler for ${commandId}`)
-    }
-    return handle.invokeCommand(commandId, args)
+  wantsEvent(event: PluginEventName): boolean {
+    return (
+      this.panelBridge.hasSubscribers(event) ||
+      pluginWorkersWantEvent(event, this.installed.discovered, (p) => this.isApprovedPlugin(p))
+    )
   }
 
   emitEvent(event: PluginEventName, payload: unknown): void {
-    if (!this.options.isPluginSystemEnabled() || this.disposed) {
-      return
+    if (this.options.isPluginSystemEnabled() && !this.disposed) {
+      deliverPluginEvent({ event, payload, ...this.eventDelivery })
+      this.panelBridge.publishEvent(event, payload)
     }
-    deliverPluginEvent({
-      event,
-      payload,
-      plugins: this.installed.discovered,
-      workerController: this.workerController,
-      isRuntimeApproved: (plugin) => this.canStartPluginWork(plugin),
-      grantedCapabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
-      logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
-    })
   }
 
-  removePlugin(pluginKey: string, remove: () => Promise<void>): Promise<void> {
-    return this.enqueue(() => this.installed.remove(pluginKey, remove))
+  /** The real event path; `orca plugin dev emit` reuses it for one development plugin. */
+  readonly eventDelivery: PluginEventDeliveryContext = {
+    plugins: () => this.installed.discovered,
+    ensureWorker: (plugin) => this.workerController.ensure(plugin),
+    isRuntimeApproved: (plugin) => this.isApprovedPlugin(plugin),
+    grantedCapabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
+    logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
   }
+
+  readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
+    this.enqueue(() => this.installed.remove(pluginKey, remove))
 
   async deactivatePlugin(pluginKey: string): Promise<void> {
     await this.workerController.deactivate(pluginKey)
@@ -306,18 +323,14 @@ export class PluginService {
   }
 
   /** Reconcile consent/enablement without rereading files or starting workers. */
-  async reconcileActivationState(): Promise<void> {
-    return this.enqueue(() => this.performActivationStateReconciliation())
-  }
+  readonly reconcileActivationState = (): Promise<void> =>
+    this.enqueue(() => this.performActivationStateReconciliation())
 
   private async performActivationStateReconciliation(): Promise<void> {
-    this.contentPacksReady = false
-    await this.contentPacks.reconcile(
+    await this.reconciled.reconcile(
       this.installed.discovered,
-      (plugin) => this.activationState(plugin) === 'approved',
-      this.options.getKeybindings?.()
+      (plugin) => this.activationState(plugin) === 'approved'
     )
-    this.contentPacksReady = true
     const nextSpecs = collectApprovedWorkerSpecs(this.installed.discovered, (plugin) =>
       this.isRuntimeApproved(plugin)
     )
@@ -329,6 +342,7 @@ export class PluginService {
     this.disposed = true
     this.housekeeping.dispose()
     this.panels.dispose()
+    this.panelBridge.dispose()
     // Why stop workers first: a refresh may be waiting on a worker slot only shutdown releases.
     await Promise.all([this.workerController.dispose(), this.refreshChain.catch(() => undefined)])
     await this.audit.flush()

@@ -1,9 +1,11 @@
 import type { Dirent } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
-  claudeSettingsMayPickModel,
-  codexConfigMayPickModel,
+  copilotSettingsMayPickModel,
+  cursorCliConfigMayPickModel,
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
@@ -78,13 +80,6 @@ const OPENCODE_PROJECT_MODEL_LAYERS: ProjectModelLayers = {
 }
 
 const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
-  codex: { files: files(['.codex/config.toml'], codexConfigMayPickModel) },
-  claude: {
-    files: files(
-      ['.claude/settings.json', '.claude/settings.local.json'],
-      claudeSettingsMayPickModel
-    )
-  },
   opencode: OPENCODE_PROJECT_MODEL_LAYERS,
   opencode2: OPENCODE_PROJECT_MODEL_LAYERS,
   // OMP also merges other agents' project settings.
@@ -109,6 +104,15 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
   pi: {
     files: files(['.pi/settings.json'], piSettingsMayPickModel),
     codeFolders: ['.pi/extensions']
+  },
+  // Cursor merges .cursor/cli.json from the project root down to the folder it runs in.
+  cursor: { files: files(['.cursor/cli.json'], cursorCliConfigMayPickModel) },
+  // Copilot layers repo settings over the user's own.
+  copilot: {
+    files: files(
+      ['.github/copilot/settings.json', '.github/copilot/settings.local.json'],
+      copilotSettingsMayPickModel
+    )
   }
 }
 
@@ -183,7 +187,7 @@ async function directoryMayOverride(
   return found.some(Boolean)
 }
 
-function ancestry(cwd: string): string[] {
+export function ancestry(cwd: string): string[] {
   const chain: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
     chain.push(dir)
@@ -193,9 +197,9 @@ function ancestry(cwd: string): string[] {
   }
 }
 
-// Grok uses user, managed and environment config, not project model settings.
+// Grok, Antigravity and Hermes pick models from user-level config, not project model settings.
 export function agentReadsProjectModelConfig(agent: string): boolean {
-  return agent !== 'grok'
+  return agent !== 'grok' && agent !== 'antigravity' && agent !== 'hermes'
 }
 
 export async function workspaceMayOverrideDefaultModel(input: {
@@ -203,8 +207,18 @@ export async function workspaceMayOverrideDefaultModel(input: {
   workspacePath: string
   accountHomePath: string | null
 }): Promise<boolean> {
-  if (!agentReadsProjectModelConfig(input.agent)) {
+  // Claude and Codex pickers follow the account wherever the chat runs.
+  if (!agentReadsProjectModelConfig(input.agent) || independentAgentModelCatalog(input.agent)) {
     return false
+  }
+  if (input.agent === 'dsh') {
+    // DSH layers the launch directory's .env over DSH_HOME. The probe launches in the user home.
+    const mayLoadEnv = (dir: string) =>
+      stat(join(resolve(dir), '.env')).then(
+        () => true,
+        (error: unknown) => !isMissing(error)
+      )
+    return (await mayLoadEnv(input.workspacePath)) || mayLoadEnv(homedir())
   }
   // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]

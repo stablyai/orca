@@ -1,67 +1,36 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
-const { detectCommandsMock } = vi.hoisted(() => ({
-  detectCommandsMock: vi.fn(async (_commands: readonly string[]) => new Set<string>())
-}))
-
-vi.mock('./agent-command-detection', () => ({
-  detectAgentCommandsOnHost: detectCommandsMock
-}))
-vi.mock('../ipc/agent-detection-shell-path', () => ({
-  hydrateShellPathForAgentDetection: vi.fn(async () => undefined)
-}))
-vi.mock('../ipc/preflight-runtime-target', () => ({
-  getPreflightWslTarget: vi.fn(() => null)
-}))
-
+import { afterEach, expect, it, vi } from 'vitest'
+import { detectAgentCommandsOnHost } from './agent-command-detection'
 import { detectInstalledAgents } from './installed-agent-detection'
 
-const originalPlatform = process.platform
+vi.mock('./agent-command-detection', () => ({
+  detectAgentCommandsOnHost: vi.fn(async () => new Set(['claude', 'codex', 'gemini']))
+}))
+vi.mock('./managed-agent-detection', () => ({
+  readInstalledManagedAgents: vi.fn(async () => [])
+}))
 
-describe('detectInstalledAgents disabled-agent filtering', () => {
-  beforeEach(() => {
-    detectCommandsMock.mockReset()
-  })
+const platform = process.platform
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: platform })
+  vi.mocked(detectAgentCommandsOnHost).mockClear()
+})
 
-  afterEach(() => {
-    Object.defineProperty(process, 'platform', { value: originalPlatform })
-  })
+const probed = () => vi.mocked(detectAgentCommandsOnHost).mock.calls[0]?.[0]
 
-  it('omits a disabled agent with a unique command from probes and results', async () => {
-    detectCommandsMock.mockImplementation(
-      async (commands) =>
-        new Set(commands.filter((command) => command === 'codex' || command === 'gemini'))
-    )
+it("checks one agent by probing only that agent's commands", async () => {
+  await expect(detectInstalledAgents(undefined, { onlyTuiAgent: 'codex' })).resolves.toEqual([
+    'codex'
+  ])
+  expect(probed()).toEqual(['codex'])
+})
 
-    await expect(detectInstalledAgents()).resolves.toEqual(['codex', 'gemini'])
-    await expect(
-      detectInstalledAgents(undefined, { disabledTuiAgents: ['codex'] })
-    ).resolves.toEqual(['gemini'])
-    expect(detectCommandsMock).toHaveBeenLastCalledWith(expect.not.arrayContaining(['codex']), {
-      context: undefined
-    })
-  })
-
-  it('keeps a shared command for an enabled agent without reporting the disabled agent', async () => {
-    Object.defineProperty(process, 'platform', { value: 'linux' })
-    detectCommandsMock.mockImplementation(
-      async (commands) =>
-        new Set(commands.filter((command) => command === 'claude' || command === 'orca'))
-    )
-
-    await expect(
-      detectInstalledAgents(undefined, { disabledTuiAgents: ['claude'] })
-    ).resolves.toEqual(['claude-agent-teams'])
-    expect(detectCommandsMock).toHaveBeenCalledExactlyOnceWith(
-      expect.arrayContaining(['claude', 'orca']),
-      { context: undefined }
-    )
-
-    await expect(
-      detectInstalledAgents(undefined, { disabledTuiAgents: ['claude-agent-teams'] })
-    ).resolves.toEqual(['claude'])
-    expect(detectCommandsMock).toHaveBeenLastCalledWith(expect.not.arrayContaining(['orca']), {
-      context: undefined
-    })
+it("checks one agent in a WSL project by probing only that agent's commands in the guest", async () => {
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+  await expect(
+    detectInstalledAgents({ wslDistro: 'Ubuntu' }, { onlyTuiAgent: 'claude' })
+  ).resolves.toEqual(['claude'])
+  expect(probed()).toEqual(['claude'])
+  expect(vi.mocked(detectAgentCommandsOnHost).mock.calls[0]?.[1]).toEqual({
+    context: { wslDistro: 'Ubuntu' }
   })
 })

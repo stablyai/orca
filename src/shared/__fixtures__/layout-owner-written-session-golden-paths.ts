@@ -1,4 +1,4 @@
-// Layout-owner main writes this command fixture; switch-off builds must restore it unchanged.
+// Representative workspace session written by the main-owned layout path, which release builds must restore unchanged.
 
 import { join } from 'node:path'
 
