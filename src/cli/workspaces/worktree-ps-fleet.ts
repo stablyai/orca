@@ -39,6 +39,12 @@ export type PairedWorktreePsClient = {
   ): Promise<RuntimeRpcSuccess<RuntimeWorktreePsResult>>
 }
 
+export type NamedPairedRows = {
+  rows: RuntimeWorktreePsSummary[]
+  /** Hosts whose rows are missing: they failed, or were still answering when the reader stopped. */
+  unreadHostIds: ExecutionHostId[]
+}
+
 export type ServerRowsDependencies = {
   findEnvironmentId: (environmentId: string) => Promise<string | null>
   createClient: (environmentId: string) => PairedWorktreePsClient
@@ -106,9 +112,10 @@ export async function readPairedRowsUntilFound(
   params: PsParams,
   foundIn: (rows: RuntimeWorktreePsSummary[]) => 'none' | 'maybe-ambiguous' | 'all',
   readRows: typeof serverRows = serverRows
-): Promise<RuntimeWorktreePsSummary[]> {
+): Promise<NamedPairedRows> {
   const controller = new AbortController()
   const rows: RuntimeWorktreePsSummary[] = []
+  const unread = new Set(hostIds)
   let settleTimer: ReturnType<typeof setTimeout> | undefined
   try {
     await new Promise<void>((resolve, reject) => {
@@ -126,12 +133,15 @@ export async function readPairedRowsUntilFound(
       Promise.all(
         hostIds.map(async (hostId) => {
           const read = await readRows(hostId, params, controller.signal)
-          rows.push(...(read?.worktrees ?? []))
+          if (read) {
+            unread.delete(hostId)
+            rows.push(...read.worktrees)
+          }
           stopWhenFound()
         })
       ).then(() => resolve(), reject)
     })
-    return [...rows]
+    return { rows: [...rows], unreadHostIds: [...unread] }
   } finally {
     clearTimeout(settleTimer)
     controller.abort()
