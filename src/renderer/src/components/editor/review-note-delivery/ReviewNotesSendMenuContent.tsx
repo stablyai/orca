@@ -47,14 +47,11 @@ export type NotesSendDeliveryOutcome = (
   status: NotesSendOutcomeStatus
 ) => void
 
-function observeExistingDelivery(
-  delivery: Promise<ActiveAgentNotesSendResult>,
-  onOutcome?: NotesSendDeliveryOutcome
-): void {
-  if (onOutcome) {
-    void delivery.then(
-      ({ status }) => onOutcome('existing', status),
-      () => onOutcome('existing', 'delivery_rejected')
+function trackExisting(p: Promise<ActiveAgentNotesSendResult>, on?: NotesSendDeliveryOutcome) {
+  if (on) {
+    void p.then(
+      ({ status }) => on('existing', status),
+      () => on('existing', 'delivery_rejected')
     )
   }
 }
@@ -107,7 +104,7 @@ export function ReviewNotesSendMenuContent({
       )
 
       const delivery = Promise.resolve().then(send)
-      observeExistingDelivery(delivery, onDeliveryOutcome)
+      trackExisting(delivery, onDeliveryOutcome)
 
       const sending = delivery
         .then((result) => {
@@ -166,12 +163,11 @@ export function ReviewNotesSendMenuContent({
       return
     }
     if (mode === 'add-to-chat') {
-      const adding = Promise.resolve().then(() =>
-        addQuoteToAgent(workspaceId, target.messageTarget, prompt)
-      )
-      observeExistingDelivery(adding, onDeliveryOutcome)
-      const settled = adding.catch(() => null)
-      void settled.then((result) => {
+      const adding = onDeliveryOutcome
+        ? Promise.resolve().then(() => addQuoteToAgent(workspaceId, target.messageTarget, prompt))
+        : addQuoteToAgent(workspaceId, target.messageTarget, prompt)
+      trackExisting(adding, onDeliveryOutcome)
+      void (onDeliveryOutcome ? adding.catch(() => null) : adding).then((result) => {
         if (result && result.status !== 'sent') {
           toast.info(
             activeAgentNotesSendFailureMessage(result.status, {
@@ -201,15 +197,30 @@ export function ReviewNotesSendMenuContent({
     )
   }
 
+  const effectivePromptDelivery = mode === 'add-to-chat' ? 'draft' : promptDelivery
+  // Only submit-after-ready waits for a post-spawn receipt; draft/auto-submit CLI launches can invoke
+  // onPromptDelivered synchronously right after createTab before spawn can fail.
   const quickLaunchCallbacks = useMemo(() => {
     if (!onDeliveryOutcome) {
-      return { onPromptDelivered, onPromptDeliveryUnconfirmed: onUnconfirmed }
+      return { canSendPrompt, onPromptDelivered, onPromptDeliveryUnconfirmed: onUnconfirmed }
     }
     // Terminal fallback writes invoke unconfirmed before delivered; keep one outcome per launch.
     let unconfirmed = false
+    let inSyncLaunch = false
     return {
+      canSendPrompt: () => {
+        if (canSendPrompt && !canSendPrompt()) {
+          return false
+        }
+        unconfirmed = false
+        inSyncLaunch = true
+        queueMicrotask(() => {
+          inSyncLaunch = false
+        })
+        return true
+      },
       onPromptDelivered: () => {
-        if (!unconfirmed) {
+        if (effectivePromptDelivery === 'submit-after-ready' && !unconfirmed && !inSyncLaunch) {
           onDeliveryOutcome('new', 'sent')
         }
         unconfirmed = false
@@ -221,7 +232,7 @@ export function ReviewNotesSendMenuContent({
         onUnconfirmed?.()
       }
     }
-  }, [onDeliveryOutcome, onPromptDelivered, onUnconfirmed])
+  }, [canSendPrompt, effectivePromptDelivery, onDeliveryOutcome, onPromptDelivered, onUnconfirmed])
 
   return (
     <>
@@ -248,9 +259,9 @@ export function ReviewNotesSendMenuContent({
         groupId={groupId}
         onFocusTerminal={focusTerminalTabSurface}
         prompt={prompt}
-        promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
+        promptDelivery={effectivePromptDelivery}
         launchSource={launchSource}
-        canSendPrompt={canSendPrompt}
+        canSendPrompt={quickLaunchCallbacks.canSendPrompt}
         onPromptDelivered={quickLaunchCallbacks.onPromptDelivered}
         onPromptDeliveryUnconfirmed={quickLaunchCallbacks.onPromptDeliveryUnconfirmed}
         onPromptHandedOff={onPromptHandedOff}

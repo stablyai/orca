@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useMemo, useState } from 'react'
 import { EyeOff, Quote, Send, X } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -48,31 +48,18 @@ export function CustomEditorPromptBar({
   onClearSelection: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [instruction, setInstruction] = useState('')
-  const [draftRevision, setDraftRevision] = useState(0)
-  const draftRevisionRef = useRef(0)
+  const [draft, setDraft] = useState({ text: '', revision: 0 })
   const [sendMenuOpen, setSendMenuOpen] = useState(false)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
-
-  const updateInstruction = (next: string): void => {
-    draftRevisionRef.current += 1
-    setDraftRevision(draftRevisionRef.current)
-    setInstruction(next)
-  }
-
   const groupId = useAppStoreFields(
     ['activeGroupIdByWorktree', 'groupsByWorktree'],
-    (state) =>
-      state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
+    (s) => s.activeGroupIdByWorktree[worktreeId] ?? s.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
-
   const { prompt, selectionLabel, hasInstruction, hiddenCharactersRemoved } = useMemo(
-    () => formatCustomEditorPrompt({ relativePath, selection, instruction }),
-    [relativePath, selection, instruction]
+    () => formatCustomEditorPrompt({ relativePath, selection, instruction: draft.text }),
+    [relativePath, selection, draft.text]
   )
-
   const canSend = hasInstruction && prompt.length > 0
-  const canAddToChat = prompt.length > 0
   const placeholder = t(
     'auto.components.editor.CustomEditorPromptBar.placeholder',
     'Describe a change...'
@@ -110,6 +97,12 @@ export function CustomEditorPromptBar({
       </Suspense>
     </DropdownMenuContent>
   )
+  const clearSubmittedDraft = (): void =>
+    setDraft((prev) =>
+      shouldClearSubmittedDraft(draft.revision, prev.revision)
+        ? { text: '', revision: prev.revision + 1 }
+        : prev
+    )
 
   return (
     <div
@@ -137,16 +130,13 @@ export function CustomEditorPromptBar({
       ) : null}
       <input
         type="text"
-        value={instruction}
-        onChange={(event) => updateInstruction(event.target.value)}
-        onKeyDown={(event) => {
-          if (
-            !isImeOwnedKeyboardEvent(event) &&
-            event.key === 'Enter' &&
-            !event.shiftKey &&
-            canSend
-          ) {
-            event.preventDefault()
+        value={draft.text}
+        onChange={(event) =>
+          setDraft((prev) => ({ text: event.target.value, revision: prev.revision + 1 }))
+        }
+        onKeyDown={(e) => {
+          if (!isImeOwnedKeyboardEvent(e) && e.key === 'Enter' && !e.shiftKey && canSend) {
+            e.preventDefault()
             setSendMenuOpen(true)
           }
         }}
@@ -157,7 +147,7 @@ export function CustomEditorPromptBar({
       <div className="flex shrink-0 items-center gap-1">
         <DropdownMenu modal={false} open={addMenuOpen} onOpenChange={setAddMenuOpen}>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost-muted" size="toolbar" disabled={!canAddToChat}>
+            <Button type="button" variant="ghost-muted" size="toolbar" disabled={!prompt}>
               <Quote className="size-3.5" />
               {t('components.native-chat.addSelectionToChat', 'Add to chat')}
             </Button>
@@ -171,13 +161,7 @@ export function CustomEditorPromptBar({
               {t('auto.components.editor.CustomEditorPromptBar.send', 'Send')}
             </Button>
           </DropdownMenuTrigger>
-          {sendMenuOpen
-            ? renderMenuContent('send', reportSendOutcome, () => {
-                if (shouldClearSubmittedDraft(draftRevision, draftRevisionRef.current)) {
-                  updateInstruction('')
-                }
-              })
-            : null}
+          {sendMenuOpen ? renderMenuContent('send', reportSendOutcome, clearSubmittedDraft) : null}
         </DropdownMenu>
       </div>
     </div>
