@@ -36,7 +36,7 @@ import {
 import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
-import { formatUsageChipTitle } from './usage-chip-title'
+import { formatUsageChipReading, usageChipReadingProps } from './usage-chip-title'
 import { ApiSpendChip } from './ApiSpendChip'
 import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compact-extra-usage'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
@@ -298,8 +298,7 @@ export function ProviderSegment({
   }
 
   const description = getUsageChipDescription(p, t)
-  const chipTitle =
-    description && !measuring ? [description, hostLabel].filter(Boolean).join('\n') : undefined
+  const noticeReading = usageChipReadingProps(measuring ? null : description, hostLabel)
 
   // Why before "--": an API-key login has no plan windows, so today's spend from local logs stands in.
   if (p.apiSpend) {
@@ -318,9 +317,9 @@ export function ProviderSegment({
 
   const chatBilling = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
   if (chatBilling) {
-    const title = [`${getProviderDisplayName(provider)} · ${chatBilling.label}`, hostLabel]
+    const reading = `${getProviderDisplayName(provider)} · ${chatBilling.label}`
     return (
-      <span className={chipClass} title={measuring ? undefined : title.filter(Boolean).join('\n')}>
+      <span className={chipClass} {...usageChipReadingProps(measuring ? null : reading, hostLabel)}>
         <ProviderIcon provider={provider} size={12} />
         <span>{compact ? chatBilling.short : chatBilling.name}</span>
       </span>
@@ -329,7 +328,7 @@ export function ProviderSegment({
 
   if (p.status === 'unavailable') {
     return (
-      <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+      <span className={`${chipClass} text-muted-foreground`} {...noticeReading}>
         <ProviderIcon provider={provider} size={12} />
         <span>--</span>
       </span>
@@ -340,14 +339,14 @@ export function ProviderSegment({
     // Why "--", not the alert: not set up, unavailable and similar states are not failures to fix.
     if (isUsageStatusNotice(p)) {
       return (
-        <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+        <span className={`${chipClass} text-muted-foreground`} {...noticeReading}>
           <ProviderIcon provider={provider} size={12} />
           <span>--</span>
         </span>
       )
     }
     return (
-      <span className={`${chipClass} text-muted-foreground`} title={chipTitle}>
+      <span className={`${chipClass} text-muted-foreground`} {...noticeReading}>
         <ProviderIcon provider={provider} size={12} />
         <UsageErrorAlert label={description} />
       </span>
@@ -383,16 +382,11 @@ export function ProviderSegment({
 
   const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
 
-  // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
-  const compactTitle =
-    mode === 'compact' && (tightest || balanceLabel) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), earlierReading, hostLabel]
-          .filter(Boolean)
-          .join('\n')
-      : (!measuring && earlierReading) || undefined
+  const reading = measuring ? '' : formatUsageChipReading(p, tightest, earlierReading, display, t)
+  const agentName = tightest ? getProviderDisplayName(provider) : undefined
 
   return (
-    <span className={chipClass} title={compactTitle}>
+    <span className={chipClass} {...usageChipReadingProps(reading, hostLabel, agentName)}>
       <ProviderIcon provider={provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
         <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />

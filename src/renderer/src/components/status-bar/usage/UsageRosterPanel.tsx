@@ -24,7 +24,7 @@ import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
-import { formatScopedUsageTitle } from './usage-percentage-label'
+import { formatUsageReading } from './usage-percentage-label'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
@@ -196,7 +196,6 @@ export function UsageRow({
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
             const blocker = blocked?.get(section.window)
-            const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
             const reason = formatBlockedUsageReason(p, blocker, now, t)
             return (
               <DetailMetric
@@ -204,7 +203,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
-                title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
+                reading={formatUsageReading(p, section, display, t, reason)}
                 blocked={blocker !== undefined}
               />
             )

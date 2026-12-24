@@ -28,6 +28,7 @@ import {
   type UsageRowLayout
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
+import { UsageReadingTooltip } from './usage/UsageReadingTooltip'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
@@ -43,11 +44,15 @@ const StatusBarUsageMenuPanel = lazyWithPreload(
 )
 
 /** The status bar's usage chips, their roster popover and the refresh button. */
-export function StatusBarUsageArea({
-  controller
-}: {
-  controller: StatusBarController
-}): React.JSX.Element {
+export function StatusBarUsageArea(props: { controller: StatusBarController }): React.JSX.Element {
+  return (
+    <UsageReadingTooltip>
+      <UsageArea {...props} />
+    </UsageReadingTooltip>
+  )
+}
+
+function UsageArea({ controller }: { controller: StatusBarController }): React.JSX.Element {
   const t = useTranslate()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
@@ -133,7 +138,7 @@ export function StatusBarUsageArea({
                   )}
                   aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                   aria-describedby={alertDescription ? alertDescriptionId : undefined}
-                  title={remoteOwner?.label}
+                  data-usage-reading={remoteOwner?.label}
                 >
                   {alertDescription ? (
                     <span id={alertDescriptionId} className="sr-only">

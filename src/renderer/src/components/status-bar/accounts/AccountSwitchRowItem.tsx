@@ -4,6 +4,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { useUsageReadingSurface } from '../usage/UsageReadingTooltip'
 import { PausedAccountBadge } from '../../settings/accounts/paused-account-badge'
 
 export function AccountSwitchRowItem({
@@ -29,6 +30,8 @@ export function AccountSwitchRowItem({
   action?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const inSurface = useUsageReadingSurface()
+  const fullName = detail ? `${label}\n${detail}` : label
   const [keyboardFocused, setKeyboardFocused] = useState(false)
   return (
     // Why the wrapper owns the fill: the row and its action are two menu items that must hover as one.
@@ -38,7 +41,13 @@ export function AccountSwitchRowItem({
       className="flex items-center rounded-[8px] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14"
     >
       <DropdownMenuItem
-        title={detail ? `${label}\n${detail}` : label}
+        // Why: a title on the whole row would open beside the usage tooltip, so there the name has it.
+        title={inSurface ? undefined : fullName}
+        data-usage-focus-reading={
+          inSurface && paused
+            ? t('accounts.pause.badgeTooltip', 'Paused from automatic switching')
+            : undefined
+        }
         {...props}
         onFocus={(event) => {
           onFocus?.(event)
@@ -67,8 +76,17 @@ export function AccountSwitchRowItem({
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className={cn('min-w-0 truncate', paused && 'opacity-60')}>{label}</span>
-            {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused} /> : null}
+            <span
+              title={inSurface ? fullName : undefined}
+              className={cn(
+                'min-w-0 truncate',
+                inSurface && 'pointer-events-auto',
+                paused && 'opacity-60'
+              )}
+            >
+              {label}
+            </span>
+            {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused && !inSurface} /> : null}
           </span>
           {detail ? (
             <span className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}>

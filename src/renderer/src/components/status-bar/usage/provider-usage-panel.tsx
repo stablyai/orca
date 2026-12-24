@@ -35,12 +35,16 @@ import {
 import { formatResetsInCaption } from './usage-reset-caption'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { UsageBar, UsageValue } from './usage-meter'
+import { isUsageDimmed } from './usage-health-tone'
+import { formatUsageReading } from './usage-percentage-label'
+import { usageReadingProps, useUsageReadingSurface } from './UsageReadingTooltip'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
 // Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 
 function ProviderRateLimitWindowSection({
+  p,
   window,
   label,
   textClass,
@@ -50,6 +54,7 @@ function ProviderRateLimitWindowSection({
   now,
   blockedReason
 }: {
+  p: ProviderRateLimits
   window: RateLimitWindow | null
   label: string
   textClass: string
@@ -62,16 +67,19 @@ function ProviderRateLimitWindowSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const inSurface = useUsageReadingSurface()
   if (!window) {
     return null
   }
   const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
+  const blocked = blockedReason !== undefined
+  const reading = formatUsageReading(p, { label, window }, usagePercentageDisplay, t, blockedReason)
 
   return (
     <div
-      className={`space-y-1.5 ${blockedReason !== undefined ? 'opacity-50' : ''}`}
+      className={`space-y-1.5 ${isUsageDimmed(window.usedPercent, blocked) ? 'opacity-50' : ''}`}
       data-usage-window={label}
-      title={blockedReason ?? undefined}
+      {...usageReadingProps(inSurface, reading, blockedReason ?? undefined)}
     >
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate">
@@ -90,7 +98,8 @@ function ProviderRateLimitWindowSection({
       <UsageBar
         usedPercent={window.usedPercent}
         display={usagePercentageDisplay}
-        tone={blockedReason !== undefined ? 'plain' : 'health'}
+        tone="health"
+        blocked={blocked}
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
       />
@@ -249,6 +258,7 @@ export function ProviderPanel({
       {windowSections.map((s) => (
         <ProviderRateLimitWindowSection
           key={s.label}
+          p={p}
           window={s.window}
           label={s.label}
           textClass={textClass}

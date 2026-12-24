@@ -281,10 +281,9 @@ it.each([
         expect(row.getAttribute('aria-disabled')).toBeNull()
         if (enabled && !pending) {
           expect(within(row).getByRole('img', { name: 'Paused' })).toBeDefined()
-          expect(screen.getByRole('tooltip').textContent).toBe('Paused from automatic switching')
-          await act(async () => press(row, 'Escape'))
-          expect(screen.queryByRole('tooltip')).toBeNull()
-          expect(document.activeElement).toBe(row)
+          expect(screen.getByRole('tooltip').textContent).toContain(
+            'Paused from automatic switching'
+          )
         } else {
           expect(within(row).queryByRole('img', { name: 'Paused' })).toBeNull()
         }
@@ -302,6 +301,7 @@ it.each([
           await new Promise((resolve) => setTimeout(resolve, 0))
         })
         expect(parent.getAttribute('aria-expanded')).toBe('false')
+        expect(screen.queryByRole('tooltip')).toBeNull()
       }
     }
     // Existing Antigravity follows relist on open and login changes. One extra login event arrives above.

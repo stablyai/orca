@@ -7,6 +7,7 @@ import {
   getTopScopedSection,
   getUrgentScopedSection,
   getUsageHeadlineSection,
+  isUsageNearlySpent,
   type UsageSection
 } from './usage-headline-sections'
 import {
@@ -15,9 +16,9 @@ import {
   validResetAt
 } from './usage-reset-caption'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
-import { getUsageHealthTone } from './usage-health-tone'
+import { formatBareUsagePercentage, formatUsageReading } from './usage-percentage-label'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
 
@@ -37,7 +38,7 @@ function ScopedUsageFlag({
   return (
     <span
       data-usage-scoped-urgent
-      title={formatScopedUsageTitle(p, section, display, t)}
+      data-usage-reading={formatUsageReading(p, section, display, t)}
       className={
         className
           ? `shrink-0 text-2xs tabular-nums text-muted-foreground ${className}`
@@ -84,7 +85,7 @@ export function UsageRosterRowSummary({
         {only ? (
           <span
             data-usage-scoped-only
-            title={formatScopedUsageTitle(p, only, display, t)}
+            data-usage-reading={formatUsageReading(p, only, display, t)}
             className="text-right text-[12px] font-medium tabular-nums"
           >
             <span className="text-[11px] font-normal text-muted-foreground">{only.label}</span>{' '}
@@ -99,9 +100,8 @@ export function UsageRosterRowSummary({
     )
   }
   const poolLabel = formatSummaryPoolGroupLabel(p, headline.window)
-  const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
-  // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
-  const scoped = headlineUrgent
+  // Show Antigravity's secondary pool whenever either pool is nearly spent; other providers keep the reset then.
+  const scoped = isUsageNearlySpent(headline.window)
     ? p.provider === 'antigravity'
       ? getTopScopedSection(p, t)
       : null
@@ -114,8 +114,12 @@ export function UsageRosterRowSummary({
       ? null
       : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
         t('auto.components.status.bar.InlineUsageBars.now', 'now'))
+  const blockedReason = formatBlockedUsageReason(p, blocker, now, t)
   return (
-    <span className="ml-auto flex shrink-0 items-center gap-2">
+    <span
+      data-usage-reading={formatUsageReading(p, headline, display, t, blockedReason)}
+      className="ml-auto flex shrink-0 items-center gap-2"
+    >
       {scoped ? (
         <>
           <ScopedUsageFlag
@@ -143,9 +147,7 @@ export function UsageRosterRowSummary({
         </span>
       ) : null}
       {poolLabel ? (
-        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
-          {poolLabel}
-        </span>
+        <span className="max-w-24 truncate text-2xs text-muted-foreground">{poolLabel}</span>
       ) : null}
       <UsageBar
         usedPercent={headline.window.usedPercent}

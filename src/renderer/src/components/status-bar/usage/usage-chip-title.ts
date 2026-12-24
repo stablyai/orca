@@ -11,7 +11,12 @@ import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/d
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
-import { formatUsagePercentageLabel } from './usage-percentage-label'
+import {
+  formatBareUsagePercentage,
+  formatUsagePercentageLabel,
+  usageLimitName
+} from './usage-percentage-label'
+import { getHeadlineLimits, type UsageSection } from './usage-headline-sections'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 
 /**
@@ -33,6 +38,54 @@ export function formatUsageChipTitle(
   const subject =
     !name || name.startsWith(providerName) ? name || providerName : `${providerName} ${name}`
   return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
+}
+
+/** A chip's two limits: "5h 12% · Weekly 100% used". The chip's own number is always one of them. */
+function formatUsageChipLimits(
+  p: ProviderRateLimits,
+  headline: UsageSection,
+  display: UsagePercentageDisplay,
+  t: Translate
+): string {
+  const limits = getHeadlineLimits(p, headline.window, t)
+  if (!limits.some(({ window }) => Number.isFinite(window.usedPercent))) {
+    return t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')
+  }
+  return limits
+    .map((limit, index) => {
+      const format =
+        index === limits.length - 1 ? formatUsagePercentageLabel : formatBareUsagePercentage
+      return `${usageLimitName(p, limit, t)} ${format(limit.window.usedPercent, display, t)}`
+    })
+    .join(' · ')
+}
+
+/** Hover text for a chip with a reading: its limits, or its balance when it has none. */
+export function formatUsageChipReading(
+  p: ProviderRateLimits,
+  headline: UsageSection | null,
+  earlierReading: string | null,
+  display: UsagePercentageDisplay,
+  t: Translate
+): string {
+  const now = headline
+    ? formatUsageChipLimits(p, headline, display, t)
+    : formatBalanceOnlyLabel(p, t) && formatUsageChipTitle(p, undefined, display, t)
+  return [now, earlierReading].filter(Boolean).join('\n')
+}
+
+/** Hover names the machine; keyboard focus lists every chip, so there each one names its agent. */
+export function usageChipReadingProps(
+  reading: string | null,
+  hostLabel: string | undefined,
+  agentName?: string
+): { 'data-usage-reading'?: string; 'data-usage-focus-reading'?: string } {
+  return reading
+    ? {
+        'data-usage-reading': hostLabel ? `${reading}\n${hostLabel}` : reading,
+        'data-usage-focus-reading': agentName ? `${agentName}: ${reading}` : reading
+      }
+    : {}
 }
 
 /** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */

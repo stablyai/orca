@@ -28,15 +28,15 @@ const FABLE: ProviderRateLimits = {
 beforeEach(() => vi.mocked(usageSections.getStatusBarUsageSections).mockClear())
 afterEach(cleanup)
 
-function chipTitle(container: HTMLElement): string | null {
-  return container.firstElementChild?.getAttribute('title') ?? null
+function chipReading(container: HTMLElement): string | null {
+  return container.firstElementChild?.getAttribute('data-usage-reading') ?? null
 }
 
-it('titles a compact chip from the sections it already derived', () => {
+it('reads a compact chip from the sections it already derived', () => {
   const { container } = render(
     <ProviderSegment p={FABLE} mode="compact" display="used" hostLabel="build-box" />
   )
-  expect(chipTitle(container)).toBe('Claude Fable 96% used\nbuild-box')
+  expect(chipReading(container)).toBe('Fable weekly 96% used\nbuild-box')
   expect(usageSections.getStatusBarUsageSections).toHaveBeenCalledTimes(1)
 })
 
@@ -44,7 +44,7 @@ it('builds no tooltip for an off-layout measuring chip', () => {
   const { container } = render(
     <ProviderSegment p={FABLE} mode="compact" display="used" measuring countdownActive={false} />
   )
-  expect(chipTitle(container)).toBeNull()
+  expect(chipReading(container)).toBeNull()
   expect(usageSections.getStatusBarUsageSections).toHaveBeenCalledTimes(1)
 })
 
@@ -52,10 +52,10 @@ it('keeps naming hidden providers in the overflow chip tooltip', () => {
   const { container } = render(
     <UsageOverflowChip hidden={[FABLE]} providerCount={2} display="used" />
   )
-  expect(chipTitle(container)).toBe('Also: Claude Fable 96% used')
+  expect(chipReading(container)).toBe('Also: Claude Fable 96% used')
 })
 
-it('renders provider icon before 11px alert with hover title on refresh errors', () => {
+it('renders provider icon before 11px alert with hover text on refresh errors', () => {
   const opencodeError: ProviderRateLimits = {
     provider: 'opencode-go',
     status: 'error',
@@ -66,7 +66,7 @@ it('renders provider icon before 11px alert with hover title on refresh errors',
   }
   const { container } = render(<ProviderSegment p={opencodeError} mode="compact" display="used" />)
   const chip = container.firstElementChild
-  expect(chip?.getAttribute('title')).toBe('OpenCode Go: Refresh failed')
+  expect(chip?.getAttribute('data-usage-reading')).toBe('OpenCode Go: Refresh failed')
   const svgs = [...(chip?.querySelectorAll('svg') ?? [])]
   expect(svgs).toHaveLength(2)
   // Provider icon precedes the alert icon, and the OpenCode icon uses currentColor without duplicate clip/mask IDs.
@@ -111,7 +111,7 @@ it('shows -- for Antigravity on switch/sign-out and keeps ··· for other provi
 
   const signedOut = render(<ProviderSegment p={agySignedOut} mode="compact" display="used" />)
   expect(signedOut.container.textContent).toBe('--')
-  expect(chipTitle(signedOut.container)).toBe('Antigravity: not signed in')
+  expect(chipReading(signedOut.container)).toBe('Antigravity: not signed in')
   signedOut.unmount()
 
   const claude = render(<ProviderSegment p={claudeSwitching} mode="compact" display="used" />)
@@ -132,7 +132,7 @@ it('renders a theme-aware SVG icon for Grok instead of an opaque favicon img', (
   expect(container.querySelector('svg')).not.toBeNull()
 })
 
-it('keeps a regular window countdown out of the compact title', () => {
+it('keeps a regular window countdown out of the compact hover text', () => {
   const { container } = render(
     <ProviderSegment
       p={{
@@ -149,7 +149,7 @@ it('keeps a regular window countdown out of the compact title', () => {
       display="used"
     />
   )
-  expect(chipTitle(container)).toBe('Claude 96% used')
+  expect(chipReading(container)).toBe('Weekly 96% used')
 })
 
 const ZEN_BALANCE: ExtraUsageBalance = {
@@ -180,7 +180,7 @@ it('shows an extra-usage balance when there is no usage window to show (#62244)'
   )
   const balance = `${formatCurrencyAmount(12, 'USD')} bal`
   expect(container.textContent).toBe(balance)
-  expect(chipTitle(container)).toBe(`OpenCode Go ${balance}`)
+  expect(chipReading(container)).toBe(`OpenCode Go ${balance}`)
 })
 
 it('hides a disabled extra-usage balance on a balance-only chip', () => {
@@ -190,5 +190,5 @@ it('hides a disabled extra-usage balance on a balance-only chip', () => {
   }
   const { container } = render(<ProviderSegment p={disabled} mode="compact" display="used" />)
   expect(container.textContent).not.toContain('bal')
-  expect(chipTitle(container)).toBeNull()
+  expect(chipReading(container)).toBeNull()
 })

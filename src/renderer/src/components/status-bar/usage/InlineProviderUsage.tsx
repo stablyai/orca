@@ -9,17 +9,19 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import {
-  getDisplayedUsagePercentage,
-  normalizeUsagePercentageDisplay,
-  clampUsedPercent
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
-import { usageBarClass } from './usage-health-tone'
+import { isUsageDimmed } from './usage-health-tone'
+import { UsageBar } from './usage-meter'
+import { usageReadingProps, useUsageReadingSurface } from './UsageReadingTooltip'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
+import {
+  formatBareUsagePercentage,
+  formatUsagePercentageLabel,
+  formatUsageReading
+} from './usage-percentage-label'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -49,6 +51,7 @@ export function InlineUsageBars({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const inSurface = useUsageReadingSurface()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
   const now = useResetCountdownClock([
@@ -62,7 +65,7 @@ export function InlineUsageBars({
     limits.session
       ? {
           key: 'session',
-          used: clampUsedPercent(limits.session.usedPercent),
+          used: limits.session.usedPercent,
           label: formatWindowLabel(limits.session.windowMinutes),
           resetsAt: limits.session.resetsAt,
           source: limits.session
@@ -71,7 +74,7 @@ export function InlineUsageBars({
     limits.weekly
       ? {
           key: 'weekly',
-          used: clampUsedPercent(limits.weekly.usedPercent),
+          used: limits.weekly.usedPercent,
           label: t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk'),
           resetsAt: limits.weekly.resetsAt,
           source: limits.weekly
@@ -80,7 +83,7 @@ export function InlineUsageBars({
     limits.fableWeekly
       ? {
           key: 'fableWeekly',
-          used: clampUsedPercent(limits.fableWeekly.usedPercent),
+          used: limits.fableWeekly.usedPercent,
           label: t('auto.components.status.bar.StatusBar.54e8d6bb2d', 'Fable'),
           resetsAt: limits.fableWeekly.resetsAt,
           source: limits.fableWeekly
@@ -90,7 +93,7 @@ export function InlineUsageBars({
     limits.monthly && !limits.session && !limits.weekly
       ? {
           key: 'monthly',
-          used: clampUsedPercent(limits.monthly.usedPercent),
+          used: limits.monthly.usedPercent,
           label: formatWindowLabel(limits.monthly.windowMinutes),
           resetsAt: limits.monthly.resetsAt,
           source: limits.monthly
@@ -131,12 +134,17 @@ export function InlineUsageBars({
                 )
         const blocker = blocked.get(window.source)
         const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
+        const section = { label: window.label, window: window.source }
         return (
           <div
             key={window.key}
             role="img"
-            className={`col-span-full grid min-w-0 grid-cols-subgrid items-center text-3xs text-muted-foreground ${blocker ? 'opacity-50' : ''}`}
-            title={blockedReason ?? undefined}
+            className={`col-span-full grid min-w-0 grid-cols-subgrid items-center text-3xs text-muted-foreground ${isUsageDimmed(window.used, blocker !== undefined) ? 'opacity-50' : ''}`}
+            {...usageReadingProps(
+              inSurface,
+              formatUsageReading(limits, section, display, t, blockedReason),
+              blockedReason ?? undefined
+            )}
             aria-label={`${window.label}: ${formatUsagePercentageLabel(window.used, display, t)}${
               resetsAt == null
                 ? ''
@@ -146,12 +154,13 @@ export function InlineUsageBars({
             }${blockedReason ? `, ${blockedReason}` : ''}`}
           >
             <span className="truncate">{window.label}</span>
-            <div className="h-1 overflow-hidden rounded-full bg-muted">
-              <div
-                className={`h-full rounded-full ${usageBarClass(window.used, blocker ? 'plain' : 'health')}`}
-                style={{ width: `${getDisplayedUsagePercentage(window.used, display)}%` }}
-              />
-            </div>
+            <UsageBar
+              usedPercent={window.used}
+              display={display}
+              tone="health"
+              blocked={blocker !== undefined}
+              className="h-1 [&>span]:transition-none"
+            />
             <span className="text-right tabular-nums">
               {formatBareUsagePercentage(window.used, display, t)}
             </span>

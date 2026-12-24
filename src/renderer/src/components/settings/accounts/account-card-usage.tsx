@@ -33,7 +33,7 @@ import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-ex
 import { formatSummaryPoolGroupLabel } from '../../status-bar/usage/usage-pool-label'
 import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
 import { UsageBar } from '../../status-bar/usage/usage-meter'
-import { getUsageHealthTone } from '../../status-bar/usage/usage-health-tone'
+import { isUsageDimmed, usageFill } from '../../status-bar/usage/usage-health-tone'
 import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
@@ -258,7 +258,7 @@ function AccountLimit({
   )
   const stale =
     limits.status === 'error' || !Number.isFinite(usedPercent) || (elapsed && usedPercent > 0)
-  const tone = getUsageHealthTone(usedPercent)
+  const tone = usageFill(usedPercent, display, 'health', blocker !== undefined)?.tone
   const period =
     section.window === limits.weekly
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
@@ -267,7 +267,7 @@ function AccountLimit({
     <span
       className={cn(
         'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
-        blocker && 'opacity-50'
+        isUsageDimmed(usedPercent, blocker !== undefined) && 'opacity-50'
       )}
       title={blockedReason ?? undefined}
     >
@@ -281,16 +281,17 @@ function AccountLimit({
           <UsageBar
             usedPercent={usedPercent}
             display={display}
-            tone={blocker ? 'plain' : 'health'}
+            tone="health"
+            blocked={blocker !== undefined}
             className="h-1 w-full motion-reduce:[&>span]:transition-none"
             trackClassName="bg-foreground/10"
           />
           <span
             className={cn(
               'text-right font-medium [overflow-wrap:anywhere]',
-              tone === 'healthy' && 'text-foreground',
+              (tone === 'healthy' || tone === 'plain') && 'text-foreground',
               tone === 'warning' && 'text-status-warning-foreground',
-              tone === 'urgent' && 'text-destructive'
+              tone === 'spent' && 'text-destructive'
             )}
           >
             {formatUsagePercentageLabel(usedPercent, display, t)}

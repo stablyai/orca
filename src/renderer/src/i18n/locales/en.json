@@ -36050,6 +36050,8 @@
     "usage": {
       "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
       "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
+      "limitReached": "{{limit}} limit reached · {{usage}}",
+      "modelWeekly": "{{model}} weekly",
       "cursorModelsPool": "Cursor Models"
     }
   },

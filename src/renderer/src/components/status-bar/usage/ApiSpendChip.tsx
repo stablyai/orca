@@ -6,7 +6,11 @@ import type {
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { ProviderIcon } from './provider-usage-labels'
-import { formatApiSpendChipTitle, formatApiSpendUnit } from './usage-chip-title'
+import {
+  formatApiSpendChipTitle,
+  formatApiSpendUnit,
+  usageChipReadingProps
+} from './usage-chip-title'
 
 /** "~$4.20 today" for an API-key login; the amount is muted when nothing ran today. */
 export function ApiSpendChip({
@@ -30,9 +34,7 @@ export function ApiSpendChip({
   const t = useTranslate()
   const locale = useIntlLocale()
   const display = formatApiSpend(spend, locale)
-  const title = measuring
-    ? undefined
-    : [formatApiSpendChipTitle(p, spend, t, locale), hostLabel].filter(Boolean).join('\n')
+  const reading = measuring ? null : formatApiSpendChipTitle(p, spend, t, locale)
   const unit = formatApiSpendUnit(display, t, compact)
   const amountClass = display.idle
     ? 'text-muted-foreground'
@@ -40,7 +42,7 @@ export function ApiSpendChip({
       ? 'text-foreground'
       : undefined
   return (
-    <span className={className} title={title}>
+    <span className={className} {...usageChipReadingProps(reading, hostLabel)}>
       <ProviderIcon provider={p.provider} size={12} />
       <span className="tabular-nums">
         <span className={amountClass}>{display.amount}</span>

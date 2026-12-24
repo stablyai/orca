@@ -4,10 +4,6 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
-  clampUsedPercent,
-  getDisplayedUsagePercentage
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import {
   formatCreditCount,
   roundCreditCount
 } from '../../../../../shared/agent-usage/display/credit-count-format'
@@ -17,15 +13,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
-import { getUsageHealthTone, PLAIN_USAGE_BAR_CLASS, usageBarClass } from './usage-health-tone'
-
-// Why no green: this is overage spend against a money cap, not an allowance; only warn near the cap.
-type SpendBarTone = 'plain' | 'warning' | 'urgent'
-
-function getSpendBarTone(spentPct: number): SpendBarTone {
-  const tone = getUsageHealthTone(spentPct)
-  return tone === 'healthy' ? 'plain' : tone
-}
+import { usageFill } from './usage-health-tone'
 
 export function getExtraUsageLabel(
   provider: ProviderRateLimits['provider'],
@@ -157,8 +145,11 @@ export function ProviderExtraUsageSection({
     )
   }
 
-  const spentPct = clampUsedPercent(balance.spentPercent ?? 0)
-  const tone = getSpendBarTone(spentPct)
+  const spentPct = balance.spentPercent ?? 0
+  const health = usageFill(spentPct, usagePercentageDisplay)
+  // Why no green: this is overage spend against a money cap, not an allowance; only warn near the cap.
+  const fill =
+    health?.tone === 'healthy' ? usageFill(spentPct, usagePercentageDisplay, 'plain') : health
   const spent = formatCurrencyAmount(balance.spent ?? 0, balance.currencyCode)
   const limit = formatCurrencyAmount(balance.spendLimit ?? 0, balance.currencyCode)
   return (
@@ -166,12 +157,12 @@ export function ProviderExtraUsageSection({
       <div className={`font-medium ${textClass}`}>{label}</div>
       <div
         data-usage-bar
-        data-usage-tone={tone}
-        className={`h-[6px] w-full overflow-hidden rounded-full ${emptyBarClass}`}
+        data-usage-tone={fill?.tone}
+        className={`h-[6px] w-full overflow-hidden rounded-full ${fill ? emptyBarClass : ''}`}
       >
         <div
-          className={`h-full rounded-full ${tone === 'plain' ? PLAIN_USAGE_BAR_CLASS : usageBarClass(spentPct)} transition-all duration-300`}
-          style={{ width: `${getDisplayedUsagePercentage(spentPct, usagePercentageDisplay)}%` }}
+          className={`h-full rounded-full ${fill?.className ?? ''} transition-all duration-300`}
+          style={{ width: `${fill?.width ?? 0}%` }}
         />
       </div>
       <div className={`flex justify-between ${mutedClass}`}>
