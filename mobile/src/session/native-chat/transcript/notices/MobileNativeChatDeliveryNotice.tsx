@@ -7,6 +7,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileNativeChatSendNowContext } from './mobile-native-chat-send-now'
 import {
   MobileNativeChatDeliveryContext,
   type MobileNativeChatDeliveryNotice as Notice
@@ -17,6 +18,7 @@ export function MobileNativeChatMessageDelivery({ message }: { message: NativeCh
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const held = useContext(MobileNativeChatDeliveryContext)?.notices.get(message.id)
+  const sendNow = useContext(MobileNativeChatSendNowContext)
   if (message.notAnswered && !message.from) {
     // A quiet word, never the red Not sent state: the agent has this message.
     return (
@@ -29,10 +31,12 @@ export function MobileNativeChatMessageDelivery({ message }: { message: NativeCh
       </View>
     )
   }
+  const { sendNowId } = message
   const notice = message.unreadSteer
     ? {
         text: t('components.native-chat.steer.unread', 'Waiting to be read'),
-        waiting: true
+        waiting: true,
+        ...(sendNow && sendNowId ? { onSendNow: () => sendNow(sendNowId) } : {})
       }
     : held
   return notice ? (
@@ -47,7 +51,7 @@ export function MobileNativeChatDeliveryNotice({ notice }: { notice: Notice }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [sending, setSending] = useState(false)
-  const { onSendAgain } = notice
+  const { onSendAgain, onSendNow } = notice
   return (
     <View style={styles.row}>
       <View style={styles.pill}>
@@ -58,6 +62,19 @@ export function MobileNativeChatDeliveryNotice({ notice }: { notice: Notice }) {
         )}
         <Text style={styles.text}>{notice.text}</Text>
       </View>
+      {onSendNow ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={sending}
+          hitSlop={8}
+          onPress={() => {
+            setSending(true)
+            void onSendNow().finally(() => setSending(false))
+          }}
+        >
+          <Text style={styles.action}>{t('components.native-chat.steer.sendNow', 'Send now')}</Text>
+        </Pressable>
+      ) : null}
       {onSendAgain ? (
         <Pressable
           accessibilityRole="button"

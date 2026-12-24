@@ -24,6 +24,7 @@ import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
+import { ChatGentleSteerSetting } from './ChatGentleSteerSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
@@ -72,6 +73,7 @@ export function ChatBehaviorSetting({
     entries.claudeArtifactTool,
     entries.sendShortcut,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
+    entries.gentleSteer,
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
     entries.linkPreviews,
@@ -257,6 +259,12 @@ export function ChatBehaviorSetting({
           />
         </SearchableSetting>
       ) : null}
+      <ChatGentleSteerSetting
+        entry={entries.gentleSteer}
+        settings={settings}
+        hostScope={hostScope}
+        forceVisible={forceVisible}
+      />
       <SearchableSetting
         {...entries.scrollToLatestOnSend}
         id={entries.scrollToLatestOnSend.targetSectionId}

@@ -101,6 +101,21 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.queueSearchSteer', 'steer']
     ])
   },
+  gentleSteer: {
+    targetSectionId: 'chat-gentle-steer',
+    title: translate(
+      'components.settings.nativeChat.gentleSteerTitle',
+      'Let Claude finish its current step'
+    ),
+    description: translate(
+      'components.settings.nativeChat.gentleSteerCopy',
+      "A message sent into a running Claude turn, with Send now or while follow-ups don't queue, waits until Claude finishes the step it is on, such as a reply or a command, instead of stopping it."
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.gentleSteerSearchSteer', 'steer'],
+      ['components.settings.nativeChat.gentleSteerSearchInterrupt', 'interrupt']
+    ])
+  },
   scrollToLatestOnSend: {
     targetSectionId: 'chat-scroll-to-latest-on-send',
     title: translate(

@@ -19,7 +19,7 @@ export type JournalWorkAuthority = {
   record: StructuredAgentSessionWorkEvidence['record']
   ended?: StructuredAgentSessionWorkEvidence['ended']
   replaced?: StructuredAgentSessionWorkEvidence['replaced']
-  child?: { fence: number; heldSends?: string[] } | null
+  child?: { fence: number; heldSends?: string[]; waitingSends?: string[] } | null
   handingOver: string[]
   continuingUnadmitted: string[]
   finalizing: string[]
@@ -124,7 +124,8 @@ export function copyJournalCurrentWorkAuthority(
         ? child
         : {
             fence: child.fence,
-            heldSends: child.heldSends === undefined ? undefined : [...child.heldSends].sort()
+            heldSends: child.heldSends === undefined ? undefined : [...child.heldSends].sort(),
+            ...(child.waitingSends ? { waitingSends: [...child.waitingSends].sort() } : {})
           },
     handingOver: [...authority.handingOver].sort(),
     continuingUnadmitted: [...authority.continuingUnadmitted].sort(),
@@ -213,6 +214,9 @@ export function sameJournalCurrentWorkAuthority(
         b.child.heldSends === undefined ||
         !sameStringMultiset(a.child.heldSends, b.child.heldSends))
     ) {
+      return false
+    }
+    if (!sameStringMultiset(a.child.waitingSends ?? [], b.child.waitingSends ?? [])) {
       return false
     }
   }

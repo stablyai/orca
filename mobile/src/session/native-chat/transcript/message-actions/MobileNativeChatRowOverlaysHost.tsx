@@ -33,6 +33,10 @@ import { recomputeOn } from '../../../../hooks/recompute-on'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileNativeChatRewindDialog } from './use-mobile-native-chat-rewind-dialog'
 import { MobileNativeChatRewindDialog } from './MobileNativeChatRewindDialog'
+import {
+  MobileNativeChatSendNowContext,
+  mobileNativeChatSendNow
+} from '../notices/mobile-native-chat-send-now'
 
 export function MobileNativeChatRowOverlaysHost({
   conversation,
@@ -105,6 +109,11 @@ export function MobileNativeChatRowOverlaysHost({
     }),
     [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca]
   )
+  const client = imageSource?.client
+  const sendNow = useMemo(
+    () => mobileNativeChatSendNow(client, conversation.sessionId),
+    [client, conversation.sessionId]
+  )
   const openLink = useCallback(
     (url: string) => routeLink(url, (link) => setShown({ link })),
     [routeLink, setShown]
@@ -134,7 +143,9 @@ export function MobileNativeChatRowOverlaysHost({
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
         <MobileNativeChatRewindContext.Provider value={rewind}>
-          {children}
+          <MobileNativeChatSendNowContext.Provider value={sendNow}>
+            {children}
+          </MobileNativeChatSendNowContext.Provider>
           {opened}
         </MobileNativeChatRewindContext.Provider>
       </MarkdownLinkHandlerContext.Provider>

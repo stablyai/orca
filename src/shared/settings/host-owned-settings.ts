@@ -13,8 +13,10 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
-import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
-import * as promptSuggestionsHost from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
+import {
+  NATIVE_CHAT_HOST_SETTING_FALLBACKS,
+  nativeChatHostSettingSchema
+} from './native-chat-host-settings'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../orchestration/workers/nested-worker-depth'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -150,17 +152,7 @@ const HostOwnedSettingsSchema = z.object({
   deleteChatHistoryWithWorkspace: z.boolean(),
   deleteOrcaChatsWithWorkspace: z.boolean(),
   deleteAgentTranscriptsWithWorkspace: z.boolean(),
-  nativeChatAutoName: z.boolean(),
-  antigravityChatNaming: z.boolean(),
-  nativeChatAutoContinueAfterUsageLimit: z.boolean(),
-  nativeChatIdleStopMinutes: z.number().min(0),
-  nativeChatIdleCompaction: z.boolean(),
-  nativeChatBackgroundCompaction: z.boolean(),
-  nativeChatClaudeArtifactTool: z.boolean(),
-  ...promptSuggestionsHost.PROMPT_SUGGESTIONS_HOST_SETTING_SCHEMA,
-  nativeChatInheritShellEnvironment: z.boolean(),
-  // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
-  nativeChatShellEnvironmentVariables: z.array(z.string()),
+  ...nativeChatHostSettingSchema(),
   // Launches the host starts itself (CLI, orchestration workers); desktop launches send their own.
   agentDefaultSurface: z.enum(['chat', 'terminal']),
   terminalScopeHistoryByWorktree: z.boolean(),
@@ -199,16 +191,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   deleteChatHistoryWithWorkspace: false,
   deleteOrcaChatsWithWorkspace: false,
   deleteAgentTranscriptsWithWorkspace: false,
-  nativeChatAutoName: true,
-  antigravityChatNaming: false,
-  nativeChatAutoContinueAfterUsageLimit: true,
-  nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
-  nativeChatIdleCompaction: true,
-  nativeChatBackgroundCompaction: false,
-  nativeChatClaudeArtifactTool: false,
-  ...promptSuggestionsHost.PROMPT_SUGGESTIONS_HOST_SETTING_FALLBACKS,
-  nativeChatInheritShellEnvironment: true,
-  nativeChatShellEnvironmentVariables: [],
+  ...NATIVE_CHAT_HOST_SETTING_FALLBACKS,
   agentDefaultSurface: 'terminal',
   terminalScopeHistoryByWorktree: true,
   terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,

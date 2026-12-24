@@ -92,6 +92,20 @@ export class AcpPendingSteers {
     return this.queue.length > 0 || this.inFlight !== null
   }
 
+  /** The next held steer, where nothing but the running turn's end would send it. */
+  get awaitingTurnEnd(): string | undefined {
+    const next = this.queue[0]
+    return this.deps.dialect?.promptSteers !== true && !this.inFlight && next?.mode === 'wait'
+      ? next.send.clientMessageId
+      : undefined
+  }
+
+  /** Cancels the running turn for that steer, as an agent with no steering does on every send. */
+  cancelTurnForNext(): void {
+    this.queue[0]!.mode = 'cancel'
+    this.advance()
+  }
+
   submit(send: AcpTurnSend, steer: AcpSteerMode): void {
     // Concurrent-prompt dialects steer via session/prompt without cancelling the active turn.
     const mode =

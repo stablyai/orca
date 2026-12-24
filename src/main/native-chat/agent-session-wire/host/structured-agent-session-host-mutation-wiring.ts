@@ -20,6 +20,7 @@ import { applyStructuredAgentSessionLaunchOptionsBatch } from '../options/struct
 
 import type { StructuredAgentSessionOptionsReader } from '../options/structured-agent-session-resting-options'
 import { IN_PROCESS_OPTIONS_READER } from '../options/structured-agent-session-option-observation'
+import { sendStructuredAgentSessionMessageNow } from '../operations/structured-agent-session-send-now'
 import { approveStructuredAutoReviewDenial } from '../operations/structured-auto-review-approval'
 import { settleStructuredAgentSessionLateDispatch } from '../operations/structured-agent-session-late-dispatch'
 import {
@@ -195,6 +196,8 @@ export function structuredAgentSessionMutationDelegates(
     ) => readStructuredAgentSessionOptions(context(), sessionId, reader),
     settleLateDispatch: (input: Parameters<typeof settleStructuredAgentSessionLateDispatch>[1]) =>
       settleStructuredAgentSessionLateDispatch(context(), input),
+    sendNow: (sessionId: string, clientMessageId: string) =>
+      sendStructuredAgentSessionMessageNow(context(), sessionId, clientMessageId),
     removeStatus: (sessions: readonly RemovedStatusSession[]) => context().removeStatus(sessions)
   }
 }

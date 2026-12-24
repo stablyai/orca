@@ -1,3 +1,4 @@
+import { piDeliverNowOf } from './rpc-send-now'
 import { stopAgentSessionProviderRoot } from '../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { randomUUID } from 'node:crypto'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
@@ -241,6 +242,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   endedBeforeAcquire = (id: string, generation: string): boolean =>
     this.ended.get(id) === generation
   heldSends = (id: string): ReadonlySet<string> | undefined => this.sessions.get(id)?.heldSends
+  deliverNow = piDeliverNowOf(this.sessions)
   startupEnding = (id: string, generation: string) => this.endings.get(id, generation)
   retireStartup = (id: string, generation: string) => this.endings.retire(id, generation)
   holdsLiveProviderProcess = (id: string, generation: string): boolean => {

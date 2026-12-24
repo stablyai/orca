@@ -1,6 +1,7 @@
 // Which saved account a child launched on, for an agent whose saved accounts swap one login inside
 // one home, so the home alone can't tell them apart.
 
+import type { StructuredAgentSessionAdapterSendNow } from './structured-agent-session-adapter-send-now'
 import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
 import type { StructuredAgentSessionExternalHistoryAdvanceInput } from '../host/structured-agent-session-idle-child-history-refresh'
 import type { StructuredAgentSessionAdapterPermission } from './structured-agent-session-adapter-permission'
@@ -27,4 +28,5 @@ export type StructuredAgentSessionAdapterAccount = {
 /** How a provider stops, changes the permission mode of, and names the account of its children. */
 export type StructuredAgentSessionAdapterControls = StructuredAgentSessionAdapterStop &
   StructuredAgentSessionAdapterPermission &
+  StructuredAgentSessionAdapterSendNow &
   StructuredAgentSessionAdapterAccount

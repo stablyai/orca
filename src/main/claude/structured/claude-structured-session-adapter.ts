@@ -226,6 +226,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   liveTurnId = (id: string) => this.sessions.get(id)?.translator?.currentTurnId
   promptCacheClock = (id: string) => this.sessions.get(id)?.translator?.promptCache.current ?? null
   heldSends = liveChild.claudeHeldSendsOf(this.sessions, this.exits, this.settledExitErrors)
+  deliverNow = liveChild.claudeDeliverNowOf(this.sessions, () => this.deps)
   holdsLiveProviderProcess = liveChild.claudeHoldsLiveProviderProcess(this.sessions)
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (request) =>
     settleClaudePromptFreeingChild(this.asker(request), answerClaudeStructuredPrompt)

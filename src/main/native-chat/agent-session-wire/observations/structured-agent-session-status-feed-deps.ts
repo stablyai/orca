@@ -30,7 +30,7 @@ export type StatusFeedSession = {
   }
   child?: Pick<
     StructuredAgentSessionProviderChild,
-    'phase' | 'generation' | 'fence' | 'heldSends'
+    'phase' | 'generation' | 'fence' | 'heldSends' | 'waitingSends'
   > | null
   lastEndedChild?: Pick<StructuredAgentSessionEndedChild, 'fence' | 'rootGone' | 'cause'>
   operationalRevision?: number

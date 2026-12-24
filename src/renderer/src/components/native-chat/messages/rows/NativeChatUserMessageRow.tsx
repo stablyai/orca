@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { NativeChatSendNowContext } from '../actions/native-chat-send-now-context'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -146,8 +147,10 @@ export function NativeChatUserMessageRow({
   deliveryNotice?: NativeChatDeliveryNotice
 }): React.JSX.Element {
   const t = useTranslate()
+  const sendNow = useContext(NativeChatSendNowContext)
   // Agent-authored input belongs to the turn but uses a left-aligned sender row instead of the person’s bubble.
   const from = message.from
+  const sendNowId = message.sendNowId
   const sending = deliveryNotice?.sending === true
   const temporary = isNativeChatTemporaryUserMessage(message)
   // Only the transcript's own message keeps its id: a pending send or launch prompt loses it on
@@ -266,7 +269,8 @@ export function NativeChatUserMessageRow({
         <NativeChatDeliveryLine
           notice={{
             waiting: true,
-            text: t('components.native-chat.steer.unread', 'Waiting to be read')
+            text: t('components.native-chat.steer.unread', 'Waiting to be read'),
+            ...(sendNow && sendNowId ? { onSendNow: () => void sendNow(sendNowId) } : {})
           }}
           rowId={message.id}
         />
@@ -342,6 +346,11 @@ function NativeChatDeliveryLine({
       {notice.onSend ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onSend}>
           {t('components.native-chat.queuedMessages.send', 'Send')}
+        </Button>
+      ) : null}
+      {notice.onSendNow ? (
+        <Button type="button" variant="ghost" size="xs" onClick={notice.onSendNow}>
+          {t('components.native-chat.steer.sendNow', 'Send now')}
         </Button>
       ) : null}
       {notice.onSendAgain ? (

@@ -52,6 +52,8 @@ export type ClaudeAutoUnsettled =
   | { kind: 'time'; retryAt: number }
   | { kind: 'model'; model: string | undefined }
   | { kind: 'fast-mode'; fastMode: string | undefined }
+type ClaudePersistedHandle = { sessionId: string; providerSessionId: string; fence: number }
+
 export type ClaudeStructuredSessionAdapterDeps = {
   namingInputs?: (record: AgentSessionRecord) => Promise<ClaudeNamingInputs>
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
@@ -74,27 +76,19 @@ export type ClaudeStructuredSessionAdapterDeps = {
     producer?: StructuredAgentSessionChildWorkProducer
   ) => void
   openConnection?: typeof openClaudeStreamJsonConnection
+  /** This host's preference, read per send: a steer lets the running step finish (`next`). */
+  gentleSteer?: () => boolean
   readProcessStartTime?: (pid: number) => Promise<number | null>
   mintLinkId?: () => string
   mintAcquisitionGeneration?: () => string
   now?: () => number
   requestTimeoutMs?: number
-  persistHandle?: (input: {
-    sessionId: string
-    providerSessionId: string
-    leafUuid: string | null
-    fence: number
-  }) => Promise<void>
+  persistHandle?: (input: ClaudePersistedHandle & { leafUuid: string | null }) => Promise<void>
   logger?: StructuredAgentSessionLogger
   /** Host opt-in for Claude native precompute compaction; read at startup and before fresh turns. */
   backgroundCompaction?: () => boolean
   /** Advance the durable resume point in place at a turn end; bookkeeping, never a turn failure. */
-  persistResumePoint?: (input: {
-    sessionId: string
-    providerSessionId: string
-    leafUuid: string
-    fence: number
-  }) => Promise<void>
+  persistResumePoint?: (input: ClaudePersistedHandle & { leafUuid: string }) => Promise<void>
 }
 
 export type ClaudeSession = {

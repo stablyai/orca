@@ -1,11 +1,16 @@
 import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 import { stopAgentSessionProviderRoot } from '../termination/structured-agent-session-provider-exit-proof'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'
-import type { StructuredAgentRegistration } from './structured-agent-registry'
+import type {
+  StructuredAgentRegistration,
+  StructuredAgentRegistry
+} from './structured-agent-registry'
+import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   StructuredAgentSessionAcquireInput,
   StructuredAgentSessionAdapter
 } from './structured-agent-session-adapter'
+import type { StructuredAgentSessionAdapter as Adapter } from './structured-agent-session-adapter'
 
 export type SessionRoute = {
   registration: StructuredAgentRegistration
@@ -166,4 +171,24 @@ export function acknowledgeSessionRouteRelease(
     routes.get(sessionId)?.registration.adapter.acknowledgeSessionRelease?.(sessionId, acquisition)
     routes.delete(sessionId)
   }
+}
+
+export function routeDeliverNow(
+  live: (sessionId: string) => Adapter | null | undefined
+): NonNullable<Adapter['deliverNow']> {
+  return {
+    waiting: (sessionId) => live(sessionId)?.deliverNow?.waiting(sessionId),
+    send: async (input) => (await live(input.sessionId)?.deliverNow?.send(input)) ?? false
+  }
+}
+
+export function requireRouteAgent(
+  agents: StructuredAgentRegistry,
+  identity: Pick<AgentSessionJournalIdentity, 'agent'>
+): StructuredAgentRegistration {
+  const registration = agents.registration(identity.agent)
+  if (!registration) {
+    throw new Error(`structured sessions do not support ${identity.agent}`)
+  }
+  return registration
 }

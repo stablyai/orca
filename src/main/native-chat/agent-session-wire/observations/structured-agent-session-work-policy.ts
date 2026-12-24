@@ -128,7 +128,9 @@ export class StructuredAgentSessionWorkPolicy {
     replaced?: StructuredAgentSessionReplacedEnd,
     private readonly ownerUnverifiable = false,
     /** Missing child evidence conservatively holds every unanswered send. */
-    private readonly heldSends?: () => ReadonlySet<string> | undefined
+    private readonly heldSends?: () => ReadonlySet<string> | undefined,
+    /** Sends the live child holds for its running step and can take now. */
+    private readonly waitingSends?: () => ReadonlySet<string>
   ) {
     this.liveFence = keptWriterLiveFence(facts, liveFence, replaced)
     if (!replaced?.kept) {
@@ -163,17 +165,27 @@ export class StructuredAgentSessionWorkPolicy {
   /** Include held sends/working state; viewKey separately identifies published request markers. */
   workViewKey(): string {
     const sends = this.unansweredSends().map(
-      (submission) => `${submission.clientMessageId}:${this.holds(submission) ? 1 : 0}`
+      (submission) =>
+        `${submission.clientMessageId}:${this.holds(submission) ? 1 : 0}${this.waits(submission) ? 'w' : ''}`
     )
     return `${this.viewKey()}|${this.working() ? 1 : 0}|${sends.join(',')}`
   }
 
   /** A send as clients are told it. One handed to the live child that it no longer holds, with no
    *  answer, reads in doubt: no client counts it as work, and its echo or refusal still settles it. */
-  publishedSubmission = (submission: AgentJournalSubmission): AgentJournalSubmission =>
-    this.unanswered(submission) && !this.holds(submission)
-      ? admittedStructuredSubmission(submission, this.generationEnded(submission))
-      : submission
+  publishedSubmission = (submission: AgentJournalSubmission): AgentJournalSubmission => {
+    if (this.unanswered(submission) && !this.holds(submission)) {
+      return admittedStructuredSubmission(submission, this.generationEnded(submission))
+    }
+    return this.waits(submission) ? { ...submission, sendNow: true } : submission
+  }
+
+  private waits(submission: AgentJournalSubmission): boolean {
+    return (
+      submission.dispatchState === 'pending' &&
+      this.waitingSends?.().has(submission.clientMessageId) === true
+    )
+  }
 
   private unanswered(submission: AgentJournalSubmission): boolean {
     return (

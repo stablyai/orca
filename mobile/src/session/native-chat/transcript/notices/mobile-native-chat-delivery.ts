@@ -9,6 +9,7 @@ export type MobileNativeChatDeliveryNotice = {
   waiting: boolean
   /** Resolves false when it couldn't be sent again. */
   onSendAgain?: () => Promise<boolean>
+  onSendNow?: () => Promise<unknown>
 }
 
 export type MobileNativeChatDelivery = {

@@ -7,6 +7,7 @@ import { agentSessionFailureWords } from '../../../../shared/agent-session/failu
 import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
+import { JsonlRpcResponseError } from '../../../jsonl-rpc/peer-reply'
 import { piRpcPromptReplySchema } from '../rpc-protocol'
 import { PI_RPC_PEER_OPTIONS } from './rpc-prompt'
 import { MISSING_KEY_PREFIX, piRpcFailureFact } from './rpc-provider-failure'
@@ -15,6 +16,8 @@ type Submission = {
   id: string
   at: number
   frame?: JsonlRpcRecord
+  /** Kept until Pi reads the prompt, so it can be written again after `clear_queue`. */
+  unread?: JsonlRpcRecord
   bytes: number
   accepted: boolean
   /** Rows Pi sent while running this prompt's command, before its reply; they follow its opener. */
@@ -85,6 +88,7 @@ export class PiRpcPromptDelivery {
       id,
       at,
       frame,
+      unread: frame,
       bytes,
       accepted: false,
       held: [],
@@ -119,6 +123,39 @@ export class PiRpcPromptDelivery {
     const submission = this.waiting[0]
     submission?.held.push(...events)
     return submission !== undefined
+  }
+
+  /** Prompts Pi has not read, oldest first. */
+  unread(): { id: string; frame: JsonlRpcRecord }[] {
+    return this.waiting.flatMap(({ id, unread }) => (unread ? [{ id, frame: unread }] : []))
+  }
+
+  /** Pi echoes prompts in the order it reads them; this one is now first. */
+  readsFirst(id: string): void {
+    const index = this.waiting.findIndex((submission) => submission.id === id)
+    if (index > 0) {
+      this.waiting.unshift(...this.waiting.splice(index, 1))
+    }
+  }
+
+  /** A prompt cleared from Pi's queue that could not be written again. */
+  abandon(id: string, error: unknown): void {
+    const submission = this.waiting.find((each) => each.id === id)
+    if (!submission) {
+      return
+    }
+    this.removeWaiting(submission)
+    submission.unread = undefined
+    this.releaseFrame(submission)
+    this.finishIfConsumed(submission)
+    // Only Pi's own refusal proves it did not take the prompt.
+    if (error instanceof JsonlRpcResponseError) {
+      const fact = piRpcFailureFact(error.message, 'providerRejected')
+      this.deps.settled(id, piRejection({ ...fact, neverReachedAgent: true }))
+    } else {
+      this.deps.settled(id, { state: 'unknown', reason: 'Pi prompt write did not settle' })
+    }
+    this.deps.refused?.(submission.held)
   }
 
   consumeNext(): boolean {
@@ -222,6 +259,7 @@ export class PiRpcPromptDelivery {
           reason: 'Pi ended before confirming delivery'
         })
       }
+      submission.unread = undefined
       this.releaseFrame(submission)
     }
     this.waiting.length = 0
@@ -234,6 +272,7 @@ export class PiRpcPromptDelivery {
       return
     }
     submission.accepted = true
+    submission.unread = undefined
     this.removeWaiting(submission)
     this.releaseFrame(submission)
     this.finishIfConsumed(submission)
@@ -246,6 +285,7 @@ export class PiRpcPromptDelivery {
         list.splice(index, 1)
       }
     }
+    submission.unread = undefined
     this.releaseFrame(submission)
     this.pending.delete(submission)
   }
@@ -256,9 +296,11 @@ export class PiRpcPromptDelivery {
     }
   }
   private releaseFrame(submission: Submission): void {
-    if (submission.frame) {
+    submission.frame = undefined
+    // An acknowledged prompt Pi has not read is still retained, so it still counts.
+    if (!submission.unread) {
       this.heldBytes -= submission.bytes
-      submission.frame = undefined
+      submission.bytes = 0
     }
   }
   private finishIfConsumed(submission: Submission): void {

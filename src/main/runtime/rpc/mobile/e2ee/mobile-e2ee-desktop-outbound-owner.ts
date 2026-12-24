@@ -41,6 +41,7 @@ const HIGH_PRIORITY_MOBILE_E2EE_RPC_METHODS = [
   'agentSession.queuedMessageDelete',
   'agentSession.queuedMessageMove',
   'agentSession.queuedMessageUpdate',
+  'agentSession.sendNow',
   'agentSession.queuedMessageEditHold',
   'agentSession.queuedMessagesResume',
   'agentSession.queuedMessagesSendAll',

@@ -16,6 +16,7 @@ export function readJournalSqlCurrentWork(
   const finalizing = new Set(authority.finalizing)
   const held =
     authority.child?.heldSends === undefined ? undefined : new Set(authority.child.heldSends)
+  const waiting = new Set(authority.child?.waitingSends)
   const evidence = {
     record: authority.record,
     ended: authority.ended,
@@ -45,6 +46,7 @@ export function readJournalSqlCurrentWork(
     authority.ended,
     authority.replaced,
     structuredAgentSessionOwnerUnverifiable(evidence),
-    () => held
+    () => held,
+    () => waiting
   )
 }

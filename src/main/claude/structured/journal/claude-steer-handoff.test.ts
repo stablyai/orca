@@ -29,9 +29,10 @@ function sentUuid(message: Record<string, unknown> | undefined): string {
   return message.uuid
 }
 
-function openHarness(options?: { holdInterrupt?: boolean }) {
+function openHarness(options?: { holdInterrupt?: boolean; gentleSteer?: boolean }) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
+  const backgrounded: string[] = []
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
   const itemsById = new Map<string, AgentJournalItemBody>()
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
@@ -48,6 +49,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   let tick = 10_000
   const adapter = new ClaudeStructuredSessionAdapter({
     now: () => tick,
+    gentleSteer: () => options?.gentleSteer === true,
     onDispatchSettledLate: (settlement) => {
       lateSettlements.push(settlement)
     },
@@ -83,7 +85,10 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
         setPermissionMode: async () => {},
         applyFlagSettings: async () => {},
         stopTask: async () => {},
-        backgroundTask: async () => false,
+        backgroundTask: async (toolUseId) => {
+          backgrounded.push(toolUseId)
+          return false
+        },
         supportedModels: async () => [],
         mcpServerStatus: async () => [],
         initializationResult: async () => ({
@@ -221,6 +226,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   return {
     adapter,
     sent,
+    backgrounded,
     emit,
     startSession,
     openFirstTurn,
@@ -674,4 +680,100 @@ describe('Claude steer during automatic compaction', () => {
     observeClaudeCompaction(session, frame)
     expect(session.compacting).toBe(false)
   })
+})
+
+describe('Claude gentle steer', () => {
+  it.each([
+    { gentleSteer: false, priority: 'now', backgrounded: ['toolu_bash_1'] },
+    { gentleSteer: true, priority: 'next', backgrounded: [] }
+  ])(
+    'gentleSteer=$gentleSteer steers with $priority while a command runs',
+    async ({ gentleSteer, priority, backgrounded }) => {
+      const h = openHarness({ gentleSteer })
+      await h.startSession()
+      const promptUuid = await h.openFirstTurn()
+      h.emit(11_900, {
+        type: 'assistant',
+        uuid: 'asst-1',
+        message: {
+          id: 'msg_1',
+          role: 'assistant',
+          model: 'claude-haiku-4-5-20251001',
+          content: [
+            { type: 'tool_use', id: 'toolu_bash_1', name: 'Bash', input: { command: 'sleep 6' } }
+          ]
+        }
+      })
+      h.emit(11_901, {
+        type: 'system',
+        subtype: 'task_started',
+        task_id: 'task-1',
+        tool_use_id: 'toolu_bash_1',
+        task_type: 'local_bash',
+        description: 'sleep 6'
+      })
+
+      await h.adapter.dispatch({
+        sessionId: 'chat-1',
+        clientMessageId: 'client-2',
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'say PINEAPPLE' }] },
+        fence: 1
+      })
+      const steerUuid = sentUuid(h.sent[1])
+      expect(h.sent[1]).toMatchObject({ uuid: steerUuid, priority })
+      expect(h.backgrounded).toEqual(backgrounded)
+      if (!gentleSteer) {
+        return
+      }
+
+      // Captured from claude 2.1.340: `next` lets the command finish, then echoes the steer.
+      h.emit(17_400, {
+        type: 'user',
+        uuid: 'tool-result-1',
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'toolu_bash_1', content: 'one' }]
+        }
+      })
+      h.emit(17_401, {
+        type: 'user',
+        uuid: steerUuid,
+        isReplay: true,
+        message: { role: 'user', content: [{ type: 'text', text: 'say PINEAPPLE' }] }
+      })
+      h.emit(19_500, {
+        type: 'assistant',
+        uuid: 'asst-2',
+        message: {
+          id: 'msg_2',
+          role: 'assistant',
+          model: 'claude-haiku-4-5-20251001',
+          content: [{ type: 'text', text: 'PINEAPPLE, the command printed one.' }]
+        }
+      })
+      h.emit(19_600, {
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        terminal_reason: 'completed',
+        num_turns: 2,
+        result: 'PINEAPPLE, the command printed one.',
+        uuid: 'res-1',
+        user_message_uuid: promptUuid,
+        user_message_uuids: [promptUuid, steerUuid]
+      })
+      h.emit(19_601, {
+        type: 'system',
+        subtype: 'session_state_changed',
+        state: 'idle',
+        uuid: 'st-2'
+      })
+
+      expect(h.finalTurns()).toHaveLength(1)
+      expect(h.finalTurns()[0]).toMatchObject({ state: 'completed', outcome: 'success' })
+      expect(
+        h.lateSettlements.find((settlement) => settlement.clientMessageId === 'client-2')
+      ).toMatchObject({ answeredInTurn: { via: 'steer' } })
+    }
+  )
 })

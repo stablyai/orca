@@ -43,6 +43,9 @@ export function observeClaudeCommandLifecycle(
     return
   }
   const state = message.state
+  if (waiter.sendingNow === 'withdrawing' && isTerminalState(state)) {
+    return
+  }
   if (state === 'started' || (state === 'queued' && waiter.commandLifecycle !== 'started')) {
     // Redelivery can emit queued again after started.
     waiter.commandLifecycle = state

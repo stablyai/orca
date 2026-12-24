@@ -70,6 +70,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   piExtensionPolicy?: () => PiExtensionPolicy
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
+  /** This host's preference for Claude steers that let the running step finish, read per send. */
+  claudeGentleSteer?: () => boolean
   /** Opt-in sidecar prompt suggestions for ACP and other non-native structured agents. */
   sidecarPromptSuggestions?: {
     isEnabled: () => boolean

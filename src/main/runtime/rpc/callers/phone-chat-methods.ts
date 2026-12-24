@@ -32,6 +32,7 @@ export const PHONE_CHAT_METHODS: ReadonlySet<string> = new Set([
   'agentSession.setOption',
   'agentSession.setTargetSelection',
   'agentSession.queuedMessageUpdate',
+  'agentSession.sendNow',
   'agentSession.queuedMessageEditHold',
   'agentSession.queuedMessageSend',
   'agentSession.queuedMessageDelete',

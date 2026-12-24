@@ -31,6 +31,7 @@ export function structuredAgentSettingGates(
   | 'nativeChatPromptSuggestions'
   | 'sidecarPromptSuggestions'
   | 'sharedCodexServers'
+  | 'claudeGentleSteer'
 > {
   return {
     resolveAgentFullAccess: (agent) =>
@@ -49,6 +50,7 @@ export function structuredAgentSettingGates(
       }
     },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
+    claudeGentleSteer: () => getSettings().nativeChatGentleSteer === true,
     sidecarPromptSuggestions: {
       isEnabled: () => nativeChatUsesSidecarPromptSuggestions(getSettings()),
       getSettings: () => getSettings(),

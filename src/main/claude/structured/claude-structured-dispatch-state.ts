@@ -31,6 +31,10 @@ export type ClaudeDispatchWaiter = {
   settledUuid?: string
   /** Sent as a steer: the open turn carries on with this send. */
   steers?: true
+  /** The written frame of a steer waiting for the running step, which Send now can re-write. */
+  held?: Record<string, unknown> | false
+  /** Send now under way; `withdrawing` while the CLI's `cancelled` frame is our own doing. */
+  sendingNow?: 'started' | 'withdrawing'
   /** Settled with no echo (failed write, child exit, doubt after start); a replay may name it. */
   retired?: boolean
   /** The CLI's last non-terminal `command_lifecycle` state for this send; in memory only. */

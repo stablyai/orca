@@ -30,8 +30,8 @@ import { AcpSideChannelCompaction } from './acp-side-channel-compaction'
 
 export class AcpStructuredTurns {
   readonly steerCancel: AcpSteerCancel<Send>
-  private readonly steers: AcpPendingSteers
-  private readonly flight: AcpTurnFlight
+  readonly steers: AcpPendingSteers
+  readonly flight: AcpTurnFlight
   /** Mail and a person's Steer join a running prompt via steering extension or concurrent prompt instead of cancelling. */
   get steersMail(): boolean {
     return this.deps.steering !== undefined || this.deps.dialect?.promptSteers === true
@@ -46,7 +46,7 @@ export class AcpStructuredTurns {
   private promptsDone = false
   private readonly compaction = new AcpSideChannelCompaction()
 
-  constructor(private readonly deps: AcpStructuredTurnsDeps) {
+  constructor(readonly deps: AcpStructuredTurnsDeps) {
     this.steerCancel = new AcpSteerCancel(
       deps,
       () => this.holdsSteers(),

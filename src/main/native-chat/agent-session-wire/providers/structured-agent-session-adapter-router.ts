@@ -1,6 +1,5 @@
 import type { StructuredAgentSessionAtRestCommands } from '../options/structured-agent-session-at-rest-commands'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter as Adapter } from './structured-agent-session-adapter'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -13,6 +12,8 @@ import {
   acknowledgeSessionRouteRelease,
   acquireSessionRoute,
   releaseSessionRoute,
+  requireRouteAgent,
+  routeDeliverNow,
   routeInterruptTurn,
   routeSupportsTurnInterrupt,
   stopSessionRoute,
@@ -40,7 +41,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     if (this.allAdaptersClosed) {
       throw new Error('structured session adapter router is closed')
     }
-    const registration = this.requireAgent(input.identity)
+    const registration = requireRouteAgent(this.agents, input.identity)
     return acquireSessionRoute(input, registration, this.routes, () => this.allAdaptersClosed)
   }
 
@@ -173,6 +174,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   capturePendingOutput: Adapter['capturePendingOutput'] = (i) =>
     this.live(i.sessionId)?.capturePendingOutput?.(i)
   heldSends = (id: string) => this.live(id)?.heldSends?.(id)
+  deliverNow = routeDeliverNow((id) => this.live(id))
   holdsLiveProviderProcess = (id: string, gen: string): boolean =>
     this.live(id)?.holdsLiveProviderProcess?.(id, gen) ?? false
 
@@ -247,7 +249,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   generateText: NonNullable<Adapter['generateText']> = (input) => {
-    const { adapter } = this.requireAgent(input)
+    const { adapter } = requireRouteAgent(this.agents, input)
     if (!adapter.generateText) {
       return Promise.reject(new Error(`${input.agent} cannot run an independent text task`))
     }
@@ -255,7 +257,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   }
 
   copyConversation: NonNullable<Adapter['copyConversation']> = (input) => {
-    const { adapter } = this.requireAgent(input.identity)
+    const { adapter } = requireRouteAgent(this.agents, input.identity)
     if (!adapter.copyConversation) {
       return Promise.reject(new Error(`${input.identity.agent} cannot copy a conversation`))
     }
@@ -354,16 +356,6 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   private liveOwnerOrNull(sessionId: string): Adapter | null {
     const route = this.routes.get(sessionId)
     return route?.state === 'live' ? route.registration.adapter : null
-  }
-
-  private requireAgent(
-    identity: Pick<AgentSessionJournalIdentity, 'agent'>
-  ): StructuredAgentRegistration {
-    const registration = this.agents.registration(identity.agent)
-    if (!registration) {
-      throw new Error(`structured sessions do not support ${identity.agent}`)
-    }
-    return registration
   }
 
   private adapters = (): Adapter[] => this.agents.registrations().map((r) => r.adapter)

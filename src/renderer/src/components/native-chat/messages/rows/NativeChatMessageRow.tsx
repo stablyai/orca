@@ -61,6 +61,7 @@ export type NativeChatDeliveryNotice =
       onRetry?: never
       onSend?: never
       onSendAgain?: never
+      onSendNow?: never
       waiting?: never
       detail?: never
       failureKind?: never
@@ -80,6 +81,7 @@ export type NativeChatDeliveryNotice =
       onRetry?: () => void
       onSend?: () => void
       onSendAgain?: () => void
+      onSendNow?: () => void
       /** Not a failure: the message waits for its host or upload, so the line reads quiet. */
       waiting?: true
     }

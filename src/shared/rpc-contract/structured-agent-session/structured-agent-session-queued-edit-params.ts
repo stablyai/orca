@@ -56,3 +56,7 @@ export const QueuedMessageEditHoldParams = lazyZodSchema(() =>
     QueuedMessageEditIdentity.extend({ action: z.literal('release') }).strict()
   ])
 )
+
+export const SendNowParams = lazyZodSchema(() =>
+  z.object({ sessionId: SessionId, clientMessageId: Identifier('Invalid message id') }).strict()
+)

@@ -3,6 +3,7 @@ import type { JournalWorkAuthority } from '../../agent-session-journal/journal-o
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
+import { structuredAgentSessionChildAuthority } from './structured-agent-session-child-authority'
 import { structuredAgentSessionHandoverAuthority } from '../delivery/structured-agent-session-handing-over'
 import type { StructuredAgentSessionStatusFeedDeps } from './structured-agent-session-status-feed-deps'
 
@@ -27,7 +28,6 @@ export function captureStructuredAgentSessionWorkAuthority(
   }
   const record = deps.getConversation(sessionId)
   const child = session.child
-  const heldSends = child?.heldSends?.()
   return {
     contextId: record?.providerContextBoundary?.operationId ?? null,
     authority: {
@@ -35,10 +35,7 @@ export function captureStructuredAgentSessionWorkAuthority(
       record,
       ended: session.lastEndedChild,
       replaced: deps.replacedRuntime?.(sessionId),
-      child:
-        child === undefined || child === null
-          ? child
-          : { fence: child.fence, heldSends: heldSends && [...heldSends] },
+      child: child && structuredAgentSessionChildAuthority(child),
       ...structuredAgentSessionHandoverAuthority(journal),
       openedThrough: journal.openingCursor(),
       reopenFloor: journal.reopenFloor(),
