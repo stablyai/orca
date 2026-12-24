@@ -163,6 +163,7 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
     useAppStore.getState().retireAgentStatusProcess(session.cacheKey, ptyId)
     useAppStore.getState().clearPaneForegroundAgent(session.cacheKey)
+    useAppStore.getState().setTerminalProgress(session.cacheKey, null)
     // Republish PTY loss to the runtime graph immediately; CLI bindings cannot wait for an unrelated layout change.
     scheduleRuntimeGraphSync()
     if (isUnverifiedExit && !isSuppressedExit) {

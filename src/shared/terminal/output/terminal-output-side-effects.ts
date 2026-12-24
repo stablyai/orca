@@ -29,6 +29,11 @@ import {
   type TerminalGitHubPRLink
 } from '../links/terminal-github-pr-link-detector'
 import { createOsc133CommandFinishedScanner } from './terminal-osc133-command-finished'
+import {
+  createTerminalProgressScanner,
+  terminalProgressEqual,
+  type TerminalProgress
+} from './terminal-progress'
 
 /** Ms of title-less output after a working title before it is cleared. */
 export const STALE_WORKING_TITLE_TIMEOUT_MS = 3000
@@ -66,6 +71,8 @@ export type TerminalTitleTrackerCallbacks = {
   onCommandFinished?: (bestEffortExitCode: number | null) => void
   /** Fired per complete OSC 133;C: the shell exec'd a command, so the pane's foreground changed. */
   onCommandStarted?: () => void
+  /** Fired when the pane's OSC 9;4 progress changes; null clears it. */
+  onProgress?: (progress: TerminalProgress | null) => void
   /** Fired once per newly observed GitHub PR URL (chunk-boundary-safe, deduplicated per tracker). */
   onPrLink?: (link: TerminalGitHubPRLink) => void
   /** Report the chunk-final subscription so hidden views can track it without receiving bytes. */
@@ -110,6 +117,7 @@ export function createTerminalTitleTracker(
     onBell,
     onCommandFinished,
     onCommandStarted,
+    onProgress,
     onPrLink,
     onMode2031Subscribe,
     onMode2031Unsubscribe
@@ -123,6 +131,9 @@ export function createTerminalTitleTracker(
           onCommandStarted ? () => onCommandStarted() : undefined
         )
       : null
+  const progressScanner = onProgress ? createTerminalProgressScanner() : null
+  // Undefined until known: a tracker taking over mid-program must still report the clear.
+  let lastProgress: TerminalProgress | null | undefined
   let prLinkDetector = onPrLink ? createTerminalGitHubPRLinkDetector() : null
   let transientSideEffectScanningEnabled = true
   let transientFactScanningSuppressed = false
@@ -150,6 +161,11 @@ export function createTerminalTitleTracker(
       clearTimeout(staleTitleTimer)
       staleTitleTimer = null
     }
+  }
+
+  function resetProgress(): void {
+    progressScanner?.reset()
+    lastProgress = undefined
   }
 
   function applyObservedTitle(rawTitle: string): void {
@@ -228,9 +244,20 @@ export function createTerminalTitleTracker(
         }
       }, STALE_WORKING_TITLE_TIMEOUT_MS)
     }
-    // Fact order (matches renderer drain): titles → command-finished → pr-link → 2031-subscribe → bell; bell last.
+    // Fact order (matches renderer drain): titles → command-finished → progress → pr-link → 2031-subscribe → bell; bell last.
     if (!transientFactScanningSuppressed) {
-      commandFinishedScanner?.scan(data)
+      const commandFinishedEnd = commandFinishedScanner?.scan(data) ?? -1
+      if (transientSideEffectScanningEnabled && progressScanner) {
+        const progress = progressScanner.scan(data, commandFinishedEnd)
+        // A consumer clears its progress at the finish mark, so a report after it is news even if equal.
+        if (
+          progress !== undefined &&
+          ((progress && commandFinishedEnd >= 0) || !terminalProgressEqual(progress, lastProgress))
+        ) {
+          lastProgress = progress
+          onProgress?.(progress)
+        }
+      }
       if (prLinkDetector) {
         for (const link of prLinkDetector(data)) {
           onPrLink?.(link)
@@ -304,6 +331,7 @@ export function createTerminalTitleTracker(
         // Cross-chunk carry predates the gapped span; reset it so stale state can't swallow real bells or mint phantom facts.
         bellDetector?.reset()
         commandFinishedScanner?.reset()
+        resetProgress()
         mode2031ReplyScanState = INITIAL_MODE_2031_REPLY_SCAN_STATE
         if (prLinkDetector) {
           prLinkDetector = createTerminalGitHubPRLinkDetector()
@@ -315,6 +343,7 @@ export function createTerminalTitleTracker(
         return
       }
       transientSideEffectScanningEnabled = enabled
+      resetProgress()
       bellDetector?.reset()
       bellDetector = enabled && onBell ? createBellDetector() : null
       prLinkDetector = enabled && onPrLink ? createTerminalGitHubPRLinkDetector() : null

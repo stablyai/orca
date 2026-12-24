@@ -32,6 +32,7 @@ import { createRuntimeEnvironmentSshSlice } from '../slices/ssh/runtime-environm
 import { createWslHostsSlice } from '../slices/wsl/wsl-hosts'
 import { createAgentStatusSlice } from '../slices/agent-status/agent-status'
 import { createPaneForegroundAgentSlice } from '../slices/agent-status/pane-authority/pane-foreground-agent'
+import { createTerminalProgressSlice } from '../slices/agent-status/pane-authority/terminal-progress'
 import { createDiffCommentsSlice } from '../slices/diff-comments/create-diff-comments-slice'
 import { createDetectedAgentsSlice } from '../slices/agent-inventory/create-detected-agents-slice'
 import { createRuntimeDetectedAgentsSlice } from '../slices/agent-inventory/runtime-detected-agents'
@@ -104,6 +105,7 @@ export function createTestStore(
         ...createWslHostsSlice(...a),
         ...createAgentStatusSlice(...a),
         ...createPaneForegroundAgentSlice(...a),
+        ...createTerminalProgressSlice(...a),
         ...createDiffCommentsSlice(...a),
         ...createDetectedAgentsSlice(...a),
         ...createRuntimeDetectedAgentsSlice(...a),

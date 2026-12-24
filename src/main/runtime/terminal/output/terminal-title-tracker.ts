@@ -215,6 +215,9 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
         onCommandFinished: (exitCode: number | null) => {
           this.noteCommandFinished(ptyId, exitCode)
         },
+        onProgress: (progress) => {
+          this.recordTerminalSideEffectFact(ptyId, { kind: 'progress', progress })
+        },
         onBell: () => {
           this.recordTerminalSideEffectFact(ptyId, { kind: 'bell' })
         },

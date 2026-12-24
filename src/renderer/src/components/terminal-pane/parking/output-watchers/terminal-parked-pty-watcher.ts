@@ -1,6 +1,9 @@
 import { getTerminalNoticeLifetime } from '../../provider-notices/terminal-notice-lifetime'
 import { prepareAcceptedTerminalNoticeExit } from '../../pty-transport/delivery/pty-notice-exit'
-import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import {
+  isTerminalLeafId,
+  makePaneKey
+} from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
@@ -30,6 +33,16 @@ import {
   type ParkedTerminalPaneCapture
 } from './terminal-parked-watcher-registry'
 
+/** No live pane remains to remove a dead process's working title or progress. */
+function clearDeadPaneStatus(tabId: string, pane: ParkedTerminalPaneCapture): void {
+  const state = useAppStore.getState()
+  state.clearRuntimePaneTitle(tabId, pane.paneId)
+  // Legacy leaf ids make pane keys throw, and never had progress.
+  if (isTerminalLeafId(pane.leafId)) {
+    state.setTerminalProgress(makePaneKey(tabId, pane.leafId), null)
+  }
+}
+
 export function startParkedPtyWatcher(args: {
   worktreeId: string
   tab: ParkableTerminalTabModel
@@ -44,8 +57,7 @@ export function startParkedPtyWatcher(args: {
   // Why: the tab model can change after the park decision, and legacy leaf ids make pane keys throw.
   // An exit can land between primary unmount and passive sidecar install; refusing its buffered tombstone prevents publishing a dead parked owner.
   if (ptyId && !entry.disposersByPtyId.has(ptyId) && hasPreHandlerPtyExit(ptyId)) {
-    // Clear dead runtime titles immediately; no live pane remains to remove a stale working status.
-    state.clearRuntimePaneTitle(tab.id, pane.paneId)
+    clearDeadPaneStatus(tab.id, pane)
     return
   }
   if (
@@ -61,7 +73,7 @@ export function startParkedPtyWatcher(args: {
   const notice = getTerminalNoticeLifetime(ptyId)
   const handlePtyExit = (code: number, { hadPrimary }: { hadPrimary: boolean }): void => {
     // Replacement waits for a future connect, but the dead process’s working title must clear now.
-    useAppStore.getState().clearRuntimePaneTitle(tab.id, pane.paneId)
+    clearDeadPaneStatus(tab.id, pane)
     if (isPtyExitReplacedByRestart(ptyId)) {
       // Why: the pane lives on under its replacement PTY; only this watcher's subscription ends.
       entry.disposersByPtyId.get(ptyId)?.()

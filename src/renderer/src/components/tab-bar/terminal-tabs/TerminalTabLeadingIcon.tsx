@@ -3,6 +3,7 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalProgress } from '../../../../../shared/terminal/output/terminal-progress'
 import '../../sidebar/workspace-card/activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '../../sidebar/workspace-card/identity/worktree-card-glyphs'
 import { ShellIcon } from '../../terminal/shells/ShellIcon'
@@ -10,6 +11,7 @@ import {
   terminalTabActivityToAgentDotState,
   type TerminalTabActivityStatus
 } from './terminal-tab-activity-status'
+import { TerminalProgressMark } from './TerminalProgressMark'
 import { useTranslate } from '@/i18n/use-translate'
 
 type TerminalTabLeadingIconProps = {
@@ -20,6 +22,8 @@ type TerminalTabLeadingIconProps = {
   isActive: boolean
   /** Program-reported 0–100 for the tab's live work; fills the state ring. */
   progress?: number
+  /** What a plain shell's program reports (OSC 9;4); an agent's own state outranks it. */
+  terminalProgress?: TerminalProgress | null
   /** Shown in place of the agent's icon: a bot's tabs show the bot's picture. */
   identity?: React.ReactNode
 }
@@ -53,6 +57,7 @@ export function TerminalTabLeadingIcon({
   showUnreadActivity,
   isActive,
   progress,
+  terminalProgress,
   identity
 }: TerminalTabLeadingIconProps): React.JSX.Element {
   const t = useTranslate()
@@ -75,7 +80,8 @@ export function TerminalTabLeadingIcon({
         className="mr-1 inline-flex shrink-0 items-center gap-1"
       >
         <FilledBellIcon className="size-3 text-amber-500 drop-shadow-sm" />
-        {identityIcon}
+        {identityIcon ??
+          (terminalProgress ? <TerminalProgressMark progress={terminalProgress} /> : null)}
       </span>
     )
   }
@@ -108,13 +114,26 @@ export function TerminalTabLeadingIcon({
     )
   }
 
-  return (
+  const shellIcon = (
     <span
-      className={`mr-1 inline-flex shrink-0 ${isActive ? '' : 'opacity-70'}`}
+      className={cn('inline-flex shrink-0', !terminalProgress && 'mr-1', !isActive && 'opacity-70')}
       data-shell-icon={shell ?? 'generic'}
       aria-hidden
     >
       <ShellIcon shell={shell} size={12} />
     </span>
+  )
+  return terminalProgress ? (
+    <span
+      data-testid="tab-terminal-progress"
+      data-tab-activity-mark=""
+      data-terminal-progress={terminalProgress.state}
+      className="mr-1 inline-flex shrink-0 items-center gap-1"
+    >
+      <TerminalProgressMark progress={terminalProgress} />
+      {shellIcon}
+    </span>
+  ) : (
+    shellIcon
   )
 }

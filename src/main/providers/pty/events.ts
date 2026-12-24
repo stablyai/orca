@@ -1,4 +1,5 @@
 import type { TerminalGitHubPRLink } from '../../../shared/terminal/links/terminal-github-pr-link-detector'
+import type { TerminalProgress } from '../../../shared/terminal/output/terminal-progress'
 
 export type PtyDataEvent = {
   id: string
@@ -14,6 +15,7 @@ export type PtyDataEvent = {
 export type PtyTransientFact =
   | { kind: 'bell' }
   | { kind: 'command-finished'; exitCode: number | null }
+  | { kind: 'progress'; progress: TerminalProgress | null }
   | { kind: 'pr-link'; link: TerminalGitHubPRLink }
   | { kind: '2031-subscribe' }
   | { kind: '2031-unsubscribe' }

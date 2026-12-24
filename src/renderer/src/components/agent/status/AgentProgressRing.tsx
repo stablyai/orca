@@ -1,7 +1,14 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
 
-export type AgentProgressRingTone = 'working' | 'attention'
+export type AgentProgressRingTone = 'working' | 'attention' | 'failed' | 'paused'
+
+const TONE_CLASS: Record<AgentProgressRingTone, string> = {
+  working: 'text-agent-working',
+  attention: 'text-agent-question',
+  failed: 'text-destructive',
+  paused: 'text-muted-foreground'
+}
 
 // Why a floor: a 1% arc on a small ring is invisible, which reads as "no progress shown".
 const MIN_VISIBLE_PERCENT = 8
@@ -17,14 +24,14 @@ export function AgentProgressRing({
   label,
   className
 }: {
-  /** 0–100. */
-  percent: number
+  /** 0–100; null draws a full ring and announces no value. */
+  percent: number | null
   tone?: AgentProgressRingTone
   /** Accessible name; defaults to the bare percentage. */
   label?: string
   className?: string
 }): React.JSX.Element {
-  const clamped = clampPercent(percent)
+  const clamped = clampPercent(percent ?? 100)
   const arc = clamped === 0 ? 0 : Math.max(MIN_VISIBLE_PERCENT, clamped)
   return (
     <svg
@@ -32,14 +39,10 @@ export function AgentProgressRing({
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={clamped}
-      aria-label={label ?? formatAgentProgressPercent(clamped)}
+      aria-valuenow={percent === null ? undefined : clamped}
+      aria-label={label ?? (percent === null ? undefined : formatAgentProgressPercent(clamped))}
       data-agent-progress-ring=""
-      className={cn(
-        'block shrink-0 -rotate-90',
-        tone === 'working' ? 'text-agent-working' : 'text-agent-question',
-        className
-      )}
+      className={cn('block shrink-0 -rotate-90', TONE_CLASS[tone], className)}
     >
       <circle
         cx="8"

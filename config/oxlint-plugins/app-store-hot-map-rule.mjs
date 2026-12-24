@@ -7,6 +7,7 @@ export const HOT_STORE_FIELDS = new Set([
   'agentStatusByPaneKey',
   'acknowledgedAgentsByPaneKey',
   'paneForegroundAgentByPaneKey',
+  'terminalProgressByPaneKey',
   'runtimeAgentOrchestrationByPaneKey',
   'runtimePaneTitlesByTabId',
   'ptyIdsByTabId',

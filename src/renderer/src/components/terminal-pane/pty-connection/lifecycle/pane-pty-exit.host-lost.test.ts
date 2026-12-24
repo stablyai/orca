@@ -9,10 +9,12 @@ const storeState: {
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
   retireAgentStatusProcess: ReturnType<typeof vi.fn>
   clearPaneForegroundAgent: ReturnType<typeof vi.fn>
+  setTerminalProgress: ReturnType<typeof vi.fn>
 } = {
   terminalLayoutsByTabId: {},
   retireAgentStatusProcess: vi.fn(),
-  clearPaneForegroundAgent: vi.fn()
+  clearPaneForegroundAgent: vi.fn(),
+  setTerminalProgress: vi.fn()
 }
 
 vi.mock('@/store', () => ({

@@ -105,6 +105,10 @@ export function createAgentStatusAuthorityActions(
               s.paneForegroundAgentByPaneKey,
               retiredPaneKeySet
             ),
+            terminalProgressByPaneKey: removePaneKeys(
+              s.terminalProgressByPaneKey,
+              retiredPaneKeySet
+            ),
             ...removePanesAttention(s, retiredPaneKeySet),
             lastTerminalInputAtByPaneKey: removePaneKeys(
               s.lastTerminalInputAtByPaneKey,
@@ -243,6 +247,7 @@ export function createAgentStatusAuthorityActions(
             from,
             to
           ),
+          terminalProgressByPaneKey: movePaneKeyedRecord(s.terminalProgressByPaneKey, from, to),
           ...movePaneAttention(s, from, to),
           lastTerminalInputAtByPaneKey: movePaneKeyedRecord(
             s.lastTerminalInputAtByPaneKey,

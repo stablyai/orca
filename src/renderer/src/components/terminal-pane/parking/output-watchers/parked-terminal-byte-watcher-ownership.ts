@@ -8,7 +8,7 @@ import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-statu
 import { clearWorkingIndicators } from '../../../../../../shared/agent-status/title/agent-title-working-indicators'
 
 export type ActiveParkedByteWatcherCycle = {
-  detachForHandoff: () => void
+  detachForHandoff: (options?: { toOtherTab: boolean }) => void
   stop: () => void
 }
 
@@ -203,7 +203,7 @@ export function registerParkedByteWatcherOwner(args: {
   try {
     if (previousActive) {
       syncBucketTitleFromOutgoingOwner(bucket, previousActive)
-      previousActiveCycle?.detachForHandoff()
+      previousActiveCycle?.detachForHandoff({ toOtherTab: demotedOtherTab })
       clearOwnerRuntimeTitle(previousActive, { clearPreExisting: demotedOtherTab })
       if (demotedOtherTab) {
         clearDemotedStandbyWorkingTabTitle(previousActive)

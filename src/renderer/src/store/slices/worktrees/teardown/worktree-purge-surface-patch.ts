@@ -72,6 +72,7 @@ export function buildWorktreePurgeSurfacePatch(
     activityClearedAtByPaneKey: omitReadMarksByPaneKey('activityClearedAtByPaneKey'),
     manuallyUnreadTurnsByPaneKey: omitReadMarksByPaneKey('manuallyUnreadTurnsByPaneKey'),
     paneForegroundAgentByPaneKey: omitByPaneKey(s.paneForegroundAgentByPaneKey),
+    terminalProgressByPaneKey: omitByPaneKey(s.terminalProgressByPaneKey),
     sleepingAgentSessionsByPaneKey: sleeping.sleepingAgentSessionsByPaneKey,
     structuredChatSleptAtByPaneKey: omitByPaneKey(s.structuredChatSleptAtByPaneKey),
     unreadTerminalTabs: omitByTabId(s.unreadTerminalTabs),
