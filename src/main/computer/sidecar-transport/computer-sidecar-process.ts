@@ -216,7 +216,7 @@ export class ComputerSidecarProcess {
       child.on('error', ignoreStaleChildError)
     }
     this.child = child
-    this.health = trackComputerSidecarStartup(runtime !== null, child.pid)
+    this.health = trackComputerSidecarStartup(runtime !== null, child)
     this.unprovenBunChild = runtime !== null && !isBunAotExecutable()
     return child
   }
@@ -261,6 +261,7 @@ export class ComputerSidecarProcess {
     this.cleanupActiveChildListeners()
     this.child = null
     this.retireUnprovenBunRuntime('exit_before_ready', code)
+    this.health?.recordExit(code, signal)
     this.queueGeneration++
     const detail = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`
     const error = new RuntimeClientError(

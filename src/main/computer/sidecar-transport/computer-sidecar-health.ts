@@ -1,3 +1,4 @@
+import type { ChildProcess } from 'node:child_process'
 import {
   recordBunAotFallback,
   startBunAotHelperHealthProbe
@@ -6,17 +7,20 @@ import { RuntimeClientError } from '../runtime-client-error'
 
 export type ComputerSidecarHealth = {
   markAnswered: () => void
+  recordExit: (code: number | null, signal: NodeJS.Signals | null) => void
   recordFallback: (reason: string, exitCode?: number | null) => void
 }
 
 export function trackComputerSidecarStartup(
   usesBunRuntime: boolean,
-  pid: number | undefined
+  child: Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'>
 ): ComputerSidecarHealth {
   const startedAt = performance.now()
   const probe = startBunAotHelperHealthProbe('sidecar', usesBunRuntime)
   return {
-    markAnswered: () => probe.markReady(pid),
+    markAnswered: () =>
+      probe.markReady(child.pid, () => child.exitCode === null && child.signalCode === null),
+    recordExit: (code, signal) => probe.markExited({ code, signal }),
     recordFallback: (reason, exitCode) =>
       recordBunAotFallback('sidecar', reason, {
         elapsedMs: performance.now() - startedAt,
