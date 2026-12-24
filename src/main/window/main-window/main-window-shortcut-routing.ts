@@ -27,6 +27,7 @@ import {
   type TextShortcutInput
 } from '../../../shared/keybindings/text-input-shortcut-policy'
 import { resolveWindowShortcutDispatch } from '../../../shared/keybindings/window-shortcut-dispatch'
+import { claimChordForPlugin } from '../../plugins/commands/plugin-chord-claims'
 
 import type { MainKeyInput } from '../../../shared/keybindings/main-key-input'
 
@@ -64,6 +65,19 @@ export function installMainWindowShortcutRouting(args: {
     }
     event.preventDefault()
     if (dispatch === 'consume') {
+      return true
+    }
+    // Why here: a plugin's key replaces only what Orca would run.
+    if (
+      claimChordForPlugin({
+        action,
+        input: options.input,
+        keybindings: options.keybindings,
+        matchOptions: focusedShortcutContext,
+        isAutoRepeat,
+        target: mainWindow.webContents
+      })
+    ) {
       return true
     }
     if (

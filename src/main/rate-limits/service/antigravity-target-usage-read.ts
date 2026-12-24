@@ -152,6 +152,7 @@ export async function executeAntigravityTargetUsageRead(
       target: ctx.target,
       targetKey: ctx.targetKey,
       networkProxySettings: ctx.networkProxySettings,
+      refreshProxy: ctx.explicit,
       isStillValid
     }),
     combinedSignal
@@ -196,9 +197,7 @@ export async function executeAntigravityTargetUsageRead(
     return { reading: null, accounts: finish?.accounts ?? [], switched: true }
   }
   return {
-    reading: finish.account
-      ? stampAttributedAntigravityReading(rawReading, ctx.target, finish.account)
-      : rawReading,
+    reading: stampAttributedAntigravityReading(rawReading, ctx.target, finish.account),
     accounts: finish.accounts
   }
 }

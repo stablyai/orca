@@ -78,9 +78,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
 
   /** Share new-chat selection between create and createSupport so client pickers show what create will run. */
   structuredAgentSessionLaunchSeedOptions(
-    agent: StructuredAgentId
+    agent: StructuredAgentId,
+    source: 'chat' | 'configured' = 'configured'
   ): Record<string, string> | undefined {
-    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent)
+    return structuredLaunchSeedOptions(this.requireStore().getSettings(), agent, source)
   }
 
   async resolveStructuredAgentSessionCreateIntent(
@@ -97,7 +98,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
         })
       } catch (ownerConflict) {
         // Refuse transfer from a live terminal or the chat's first send starts a second writer.
-        await this.assertStructuredAdoptionTerminalWritersExited(input.agent, providerSessionId)
+        await this.assertStructuredResumeTerminalWritersExited(input.agent, input.resumeFrom)
         throw ownerConflict
       }
     }
@@ -175,11 +176,9 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const settings = this.requireStore().getSettings()
     const launchEnv = this.structuredAgentLaunchEnv(input.agent, settings)
     const options = structuredLaunchSeedOptions(
-      {
-        ...settings,
-        agentLaunchChoices: input.resumeFrom ? undefined : settings.agentLaunchChoices
-      },
-      input.agent
+      input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings,
+      input.agent,
+      input.seedSource ?? 'configured'
     )
     const location = await this.resolveStructuredAgentSessionLocation(input.worktree)
     const definition = this.requireRegisteredStructuredAgent(input.agent)
@@ -195,10 +194,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     }
     const resumeFrom = input.resumeFrom
     if (resumeFrom) {
-      await this.assertStructuredAdoptionTerminalWritersExited(
-        input.agent,
-        resumeFrom.providerSessionId
-      )
+      await this.assertStructuredResumeTerminalWritersExited(input.agent, resumeFrom)
     }
     const workspaceCwd = resumeFrom
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
@@ -223,7 +219,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
             prepareCodexResume: this.prepareAiVaultSessionResumeFn ?? undefined,
             selectedAccountHome,
             launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, settings),
-            workspaceCwd: workspaceCwd
+            workspaceCwd
           })
         : null
     return {

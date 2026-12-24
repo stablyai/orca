@@ -9,7 +9,7 @@ import BrowserTab from '../browser-tabs/BrowserTab'
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 import { resolveTerminalItemTab, type TabBarItem } from './tab-bar-item-model'
-import { getTabDragLabel } from './tab-bar-item-label'
+import { chatTabLabel, getTabDragLabel } from './tab-bar-item-label'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import {
   useStructuredChatTabNaming,
@@ -17,11 +17,7 @@ import {
   useStructuredChatTabPreWorkPresentation
 } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { readStructuredChatSessionNamingOnTabHost } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import {
-  forkMarkedNameText,
-  forkSourceTooltipText
-} from '../../native-chat/fork/fork-marked-name-text'
-import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
+import { forkSourceTooltipText } from '../../native-chat/fork/fork-marked-name-text'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -37,13 +33,12 @@ import {
   botSharePersonName,
   isOwnBotHome
 } from '../../../../../shared/bots/bot-home-of'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
-import { BotAvatar } from '../../bots/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
+import { BotAvatar } from '../../bots/avatars/BotAvatar'
+import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
@@ -129,7 +124,7 @@ function TabBarItemRow({
     bot && teammateOf && teammateOf !== 'owner'
       ? botSharePersonName(bot, teammateOf.accountId)
       : null
-  const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const sharedBot = useIsSharedBotHost(bot?.hostId)
   // Only the viewer's own Home is retitled here; a teammate's comes titled from the host's records.
   const conversationName = ownHome ? t('bots.tabs.homeTitle', 'Home') : chatNaming.name
   const preWork = useStructuredChatTabPreWorkPresentation(
@@ -141,13 +136,14 @@ function TabBarItemRow({
     isBotChat
   )
   const chatLabel = preWork?.label ?? liveTabLabel
+  const room = useBotGroupTabInfo(item.type === 'room' ? item.data.entityId : null, liveTabLabel, t)
   const effectiveItem: TabBarItem =
     item.type === 'terminal' && liveTerminalTitle !== item.data.title
       ? { ...item, data: { ...item.data, title: liveTerminalTitle } }
       : item.type === 'agent-session' && chatLabel !== item.data.label
         ? { ...item, data: { ...item.data, label: chatLabel } }
-        : item.type === 'room' && liveTabLabel !== item.data.label
-          ? { ...item, data: { ...item.data, label: liveTabLabel } }
+        : item.type === 'room' && room.label !== item.data.label
+          ? { ...item, data: { ...item.data, label: room.label } }
           : item.type === 'simulator' && liveTabLabel !== item.data.label
             ? { ...item, data: { ...item.data, label: liveTabLabel } }
             : item
@@ -158,7 +154,6 @@ function TabBarItemRow({
       sideChatPinRefusedByRule(item.data, pinRule) &&
       isPinRefusedSideChatTab(item.data, bot, hostlessChatsAreLocal(state, worktreeId))
   )
-  const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
   const roomUnread = useAppStoreFields(
     ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
@@ -178,6 +173,8 @@ function TabBarItemRow({
       : undefined
   const dragData: TabDragItemData = {
     kind: 'tab',
+    isPinned: item.isPinned,
+    pinEdge: () => actions.pinEdge(tabCount, item.isPinned, isBotChat),
     worktreeId,
     groupId,
     unifiedTabId: item.unifiedTabId,
@@ -240,14 +237,11 @@ function TabBarItemRow({
     const chatTab = effectiveItem.data
     const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
-    const customLabel = chatNaming.userNamed && conversationName ? null : chatTab.customLabel
+    const showsUserName = chatNaming.userNamed && conversationName !== null
+    const customLabel = showsUserName ? null : chatTab.customLabel
     const forkSourceId = chatNaming.forkSourceId
     const fork = forkSourceId
       ? {
-          markedTitle: forkMarkedNameText(
-            t,
-            customLabel ?? stripLeadingAgentTitleDecoration(conversationName ?? chatTab.label)
-          ),
           describeSource: () =>
             forkSourceTooltipText(
               t,
@@ -266,10 +260,11 @@ function TabBarItemRow({
         tab={{
           id: effectiveItem.id,
           worktreeId,
-          title: conversationName ?? chatTab.label,
+          title: conversationName ?? chatTabLabel(chatTab.label, t),
           customTitle: customLabel,
           color: chatTab.color
         }}
+        titleIsUserNamed={showsUserName}
         // Why: a chat records its provider, so its title or turn state must never re-identify it.
         agent={agentTypeToIconAgent(nativeChat.agent)}
         isExpanded={false}
@@ -289,7 +284,7 @@ function TabBarItemRow({
         }
         identityDetail={
           isBotChat
-            ? sharedHost !== null || bot?.shareViewer
+            ? sharedBot || bot?.shareViewer
               ? t(
                   'bots.tabs.teammateHomeDetail',
                   'Home: your main chat with this agent. Your requests and its replies to you land here.'
@@ -337,9 +332,9 @@ function TabBarItemRow({
             effectiveItem.data.customLabel ?? effectiveItem.data.label
           ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
         }}
-        identityIcon={<BotGroupTabIcon members={roomMembers} />}
+        identityIcon={<BotGroupTabIcon members={room.members} />}
         identityDetail={
-          roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : undefined
+          room.members.length > 0 ? room.members.map((member) => member.name).join(', ') : undefined
         }
         unread={roomUnread}
       />

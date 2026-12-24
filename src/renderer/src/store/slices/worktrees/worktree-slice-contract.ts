@@ -48,6 +48,7 @@ import type {
 import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
 import type { TerminalGitHubPRLink } from '../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
 import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type {
@@ -73,9 +74,17 @@ import type {
   WorktreeDeleteStateTarget
 } from './teardown/worktree-delete-state-types'
 
-import type { RendererRemoveWorktreeResult } from './teardown/renderer-remove-worktree-result'
+import type { WorktreeRemovalOutcome } from './teardown/renderer-remove-worktree-result'
+
+import type { PendingSidebarParents } from './metadata/pending-sidebar-parents'
 
 export type WorktreeSlice = {
+  pendingSidebarParents: PendingSidebarParents
+  withPendingSidebarParent: (
+    children: readonly Worktree[],
+    parent: Worktree | null,
+    save: () => Promise<void>
+  ) => Promise<void>
   worktreesByRepo: Record<string, Worktree[]>
   detectedWorktreesByRepo: Record<string, DetectedWorktreeListResult>
   /** Newest catalog version applied per repo and host; an older publication is never applied. */
@@ -109,7 +118,7 @@ export type WorktreeSlice = {
   sortOrderEpoch: number
   /** Session-only first-activation set; tag click-driven PTY reattach/spawn to suppress activity bumps (counts cover split remounts). Later real work must count normally. */
   everActivatedWorktreeIds: Set<string>
-  /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree (cmd-j-empty-query-ordering.md). */
+  /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree. */
   /** New host-qualified rows use `${host}|${worktreeId}`; legacy bare ids remain readable. */
   lastVisitedAtByWorktreeId: Record<string, number>
   /** Live worktree activity stamps; read through selectWorkspaceLastActivityAt, which falls back to the record. */
@@ -120,6 +129,8 @@ export type WorktreeSlice = {
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
   startupWorktreeRefreshCompleted: boolean
+  /** Session-only. False until startup applies the saved session; before then a null active workspace means not restored yet, not nothing to open. */
+  startupSessionHydrated: boolean
   fetchDetectedWorktrees: (repoId: string) => Promise<DetectedWorktreeListResult | null>
   fetchWorktrees: {
     (
@@ -227,7 +238,7 @@ export type WorktreeSlice = {
     target: WorktreeRemovalTarget,
     force?: boolean,
     options?: RemoveWorktreeOptions
-  ) => Promise<({ ok: true } & RendererRemoveWorktreeResult) | { ok: false; error: string }>
+  ) => Promise<WorktreeRemovalOutcome>
   markWorktreesDeleting: (worktrees: readonly (string | WorktreeDeleteStateTarget)[]) => void
   markWorktreesQueuedForDeletion: (
     worktrees: readonly (string | WorktreeDeleteStateTarget)[]
@@ -238,6 +249,7 @@ export type WorktreeSlice = {
     expectedHead: string,
     options?: {
       suppressToast?: boolean
+      confirmation?: PreservedBranchCleanup
       hostId?: ExecutionHostId
       runtimeEnvironmentId?: string
     }
@@ -264,7 +276,7 @@ export type WorktreeSlice = {
     context?: WorkspaceReferenceObservationContext
   ) => void
   bumpWorktreeActivity: (worktreeId: string) => void
-  /** User-activation-only recency stamp; ignore non-increasing timestamps (cmd-j-empty-query-ordering.md). */
+  /** User-activation-only recency stamp; ignore non-increasing timestamps. */
   markWorktreeVisited: (
     worktreeId: string,
     visitedAt?: number,
@@ -302,7 +314,7 @@ export type WorktreeSlice = {
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,
     executionHostId?: ExecutionHostId,
-    options?: { fromOwnerRouting?: boolean }
+    options?: { stateTransition?: ActiveWorktreeStateTransition; fromOwnerRouting?: boolean }
   ) => boolean
   setRenamingWorktreeId: (request: string | WorktreeRenameRequest | null) => void
   allWorktrees: () => Worktree[]

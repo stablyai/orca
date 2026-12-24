@@ -3,6 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { QODER_CN_ACP_DIALECT } from '../acp/acp-dialects/qoder-cn-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
+import { qoderUserConfigDir } from '../qoder/qoder-config-dir'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -70,14 +71,6 @@ export function parseQoderCnModelListing(stdout: string): AgentSessionModelOptio
   return [...models.values()]
 }
 
-function resolveQoderCnConfigDirForEnv(
-  env: Readonly<Record<string, string>>,
-  homePath: string
-): string {
-  const configured = env.QODERCN_CONFIG_DIR?.trim()
-  return configured ? configured : join(homePath, '.qoder-cn')
-}
-
 export function qoderCnInstallDirectories(
   homePath: string,
   platform: NodeJS.Platform = process.platform
@@ -103,7 +96,9 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   env: {},
   dialect: QODER_CN_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('qoder-cn')?.loginCommand ?? [],
-  account: directoryAccountBinding('QODERCN_CONFIG_DIR', (homePath) => join(homePath, '.qoder-cn')),
+  account: directoryAccountBinding('QODERCN_CONFIG_DIR', (homePath, env) =>
+    qoderUserConfigDir(env, homePath, '.qoder-cn')
+  ),
   installDirectories: ({ homePath }) => qoderCnInstallDirectories(homePath),
   modelDiscovery: {
     kind: 'command',
@@ -112,7 +107,7 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false
   },
   modelConfigFiles: ({ env, homePath }) => [
-    join(resolveQoderCnConfigDirForEnv(env, homePath), 'settings.json')
+    join(qoderUserConfigDir(env, homePath, '.qoder-cn'), 'settings.json')
   ],
   instructions: deliverAppendSystemPromptFileInstructions,
   // Its ACP server rejects non-absolute stdio MCP commands (e.g. `npx`), so resolve or omit them.

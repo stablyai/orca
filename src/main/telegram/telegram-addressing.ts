@@ -1,24 +1,24 @@
 // Conversation ID helpers, routing decision types, and Telegram addressing/callback helpers.
 import type { Bot } from '../../shared/bot-types'
-import {
-  localTurnAwayNotice,
-  takeLocalNotice
-} from '../external-conversations/local-connector-admission'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '../../shared/text/regex-escaping'
+import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
+export const telegramReplyAccount = (id: string): string => `telegram:${id}`
+
 export type TelegramBotRef = Pick<
   TelegramBotCredential,
-  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId'
+  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId' | 'installationId'
 >
 
 export const toTelegramBotRef = (c: TelegramBotCredential): TelegramBotRef => ({
   telegramBotId: c.telegramBotId,
   botId: c.botId,
   botUsername: c.botUsername,
-  ownerUserId: c.ownerUserId
+  ownerUserId: c.ownerUserId,
+  ...(c.installationId ? { installationId: c.installationId } : {})
 })
 
 export type TelegramConversationTarget = {
@@ -93,6 +93,49 @@ export function telegramConversationExternalId(t: TelegramConversationTarget): s
     : `${base}:${t.kind === 'topic' ? (t.threadId ?? 0) : (t.rootMessageId ?? 0)}`
 }
 
+/** Resolves the most recently used paired owner DM destination for proactive Telegram posts. */
+export async function resolveTelegramOwnerPlace(
+  botsCache: ReadonlyMap<string, TelegramBotCredential>,
+  credentialStore: { listBots(): Promise<readonly TelegramBotCredential[]> },
+  stateStore: {
+    listPeople(telegramBotId: string): readonly { userId: string; lastSeenAt: number }[]
+  },
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const byId = new Map<string, TelegramBotCredential>()
+  const eligible = (c: TelegramBotCredential) =>
+    c.botId === botId && Boolean(c.ownerUserId && isPrivateTelegramChatId(c.ownerUserId))
+  for (const cred of botsCache.values()) {
+    if (eligible(cred)) {
+      byId.set(cred.telegramBotId, cred)
+    }
+  }
+  for (const cred of await credentialStore.listBots().catch(() => [])) {
+    if (eligible(cred) && !byId.has(cred.telegramBotId)) {
+      byId.set(cred.telegramBotId, cred)
+    }
+  }
+  let best: OwnerPlaceTarget | null = null
+  for (const cred of byId.values()) {
+    const lastUsedAt =
+      stateStore.listPeople(cred.telegramBotId).find((p) => p.userId === cred.ownerUserId)
+        ?.lastSeenAt ?? 0
+    if (!best || lastUsedAt > best.lastUsedAt) {
+      best = {
+        source: 'telegram',
+        externalId: telegramConversationExternalId({
+          telegramBotId: cred.telegramBotId,
+          chatId: Number(cred.ownerUserId!),
+          kind: 'dm'
+        }),
+        label: 'your Telegram DM',
+        lastUsedAt
+      }
+    }
+  }
+  return best
+}
+
 export function parseTelegramConversationExternalId(id: string): TelegramConversationTarget | null {
   const [prefix, telegramBotId, chatRaw, kind, refRaw] = id.split(':')
   const chatId = Number(chatRaw)
@@ -123,7 +166,7 @@ export function getRealReply(msg: TelegramMessage) {
     return undefined
   }
   const forumRoot =
-    Boolean(msg.is_topic_message || msg.chat.is_forum) &&
+    msg.is_topic_message === true &&
     msg.message_thread_id !== undefined &&
     r.message_id === msg.message_thread_id
   return forumRoot ? undefined : r
@@ -141,8 +184,9 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
       (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
     )
   })
+  // `/@bot` is a link path; a real mention after a slash has its own entity.
   const mentionRe = new RegExp(
-    `(?:^|[^a-z0-9_]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
+    `(?:^|[^a-z0-9_/]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
   )
   return byEnt || mentionRe.test(text.toLowerCase())
 }
@@ -190,30 +234,73 @@ export function parseTelegramCallbackDecision(
     : { kind: 'ignore' }
 }
 
-/** The notice for a sender the bot won't answer, at most hourly per person per chat; a notice
- *  that could not be sent leaves the next message free to try again. */
-export function telegramNotice(
-  noticeAt: Map<string, number>,
+export const telegramGreetingNotice = (
   botRef: TelegramBotRef,
-  bot: Bot,
-  role: 'owner' | 'member' | null,
+  chatId: number,
+  name: string,
+  botName: string,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId,
+  ...(messageThreadId !== undefined ? { messageThreadId } : {}),
+  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+})
+
+export const telegramTurnAwayNotice = (
+  botRef: TelegramBotRef,
   msg: TelegramMessage,
-  now: number,
-  threadId?: number
-): TelegramRouteDecision {
-  const text = localTurnAwayNotice(bot, role)
-  const key = `${bot.paused ? 'paused:' : ''}${botRef.telegramBotId}:${msg.chat.id}:${msg.from?.id}`
-  if (!text || !takeLocalNotice(noticeAt, key, now)) {
-    return { kind: 'ignore' }
-  }
+  text: string,
+  unsent: () => void,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId: msg.chat.id,
+  chatType: msg.chat.type,
+  messageThreadId,
+  replyToMessageId: msg.message_id,
+  text,
+  unsent
+})
+
+export const telegramGroupBinding = (
+  telegramBotId: string,
+  botId: string,
+  msg: TelegramMessage,
+  topicId: number | undefined,
+  bound: { conversationId: string; rootMessageId?: number } | null,
+  now: number
+) => {
+  const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
+  const rootMessageId = bound?.rootMessageId ?? msg.message_id
+  const target: TelegramConversationTarget =
+    topicId !== undefined
+      ? { telegramBotId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
+      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId }
+  const externalId = telegramConversationExternalId(target)
+  const { id: chatId } = msg.chat
   return {
-    kind: 'notice',
-    botRef,
-    chatId: msg.chat.id,
-    chatType: msg.chat.type,
-    messageThreadId: threadId,
-    replyToMessageId: msg.message_id,
-    text,
-    unsent: () => noticeAt.delete(key)
+    target,
+    externalId,
+    itemIds,
+    place: {
+      kind: 'group' as const,
+      chatId: String(chatId),
+      threadId: bound?.conversationId,
+      externalId
+    },
+    thread: {
+      conversationId: externalId,
+      botId,
+      chatId,
+      kind: target.kind,
+      threadId: target.threadId,
+      rootMessageId: target.rootMessageId,
+      messageIds: [...new Set([rootMessageId, ...itemIds])],
+      lastHandledMessageId: msg.message_id,
+      updatedAt: now
+    }
   }
 }

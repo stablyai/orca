@@ -61,6 +61,7 @@ export const ptySessionControlApi = {
   spawn: (opts: {
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -93,6 +94,7 @@ export const ptySessionControlApi = {
   }): Promise<{
     id: string
     incarnationId?: string
+    appliedCell?: PtyCellSize
     launchConfig?: SleepingAgentLaunchConfig
     launchAgent?: TuiAgent
     snapshot?: string
@@ -141,7 +143,9 @@ export const ptySessionControlApi = {
     enter: boolean
   ): Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }> =>
     invokePty('pty:evaluateDraftHook', { id, data, inputKind, enter }),
-  onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
+  onWriteUnavailable: (
+    callback: (payload: { id: string; inputClosed?: true }) => void
+  ): (() => void) => {
     return subscribeToPty('pty:writeUnavailable', callback)
   },
   resize: (id: string, cols: number, rows: number, cell?: PtyCellSize): void => {

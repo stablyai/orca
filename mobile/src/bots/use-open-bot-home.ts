@@ -4,11 +4,15 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
+import {
+  mobileSessionAccessTarget,
+  mobileSessionItemsListTarget
+} from '../session/mobile-session-item-target'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-read'
+import { botHomeWorktreeId, ensureBotHomeChat, hostBotsKey, type HostBot } from './host-bots-read'
 import { Alert } from 'react-native'
 import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { translate } from '../i18n/mobile-i18n'
@@ -30,8 +34,13 @@ type OpenBotHomeOptions = {
   homeDraft?: string
   current?: () => boolean
   item?: number
+  accessRequestId?: string
+  /** Opens on the bot's Items list, as Feed's line for a bot with several asks does. */
+  itemsList?: boolean
   /** An existing pane in the bot's home (such as the side chat or thread a row previewed); opens it directly without ensuring Home Chat. */
   paneKey?: string
+  /** With `paneKey` or `accessRequestId`: opens only that, so its Back returns here past the bot. */
+  itemOnly?: boolean
   /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
   hostBots?: readonly HostBot[]
 }
@@ -51,7 +60,16 @@ export function useOpenBotHome({ standalone = false } = {}): (
   const clients = useRpcClientContext()
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
-      const { homeDraft, current, item, paneKey, hostBots = [] } = options
+      const {
+        homeDraft,
+        current,
+        item,
+        accessRequestId,
+        itemsList,
+        paneKey,
+        itemOnly,
+        hostBots = []
+      } = options
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
@@ -63,12 +81,18 @@ export function useOpenBotHome({ standalone = false } = {}): (
               ? { paneKey: targetPaneKey }
               : {}),
           standalone,
+          ...(accessRequestId
+            ? { botItem: mobileSessionAccessTarget(accessRequestId) }
+            : itemsList
+              ? { botItem: mobileSessionItemsListTarget() }
+              : {}),
           ...(homeDraft ? { homeDraft } : {}),
+          ...(itemOnly ? { itemOnly } : {}),
           ...(place.executionHost === LOCAL_EXECUTION_HOST_ID
             ? {}
             : { executionHost: place.executionHost })
         })
-      if (paneKey && item === undefined && !homeDraft) {
+      if ((accessRequestId || itemsList || paneKey) && item === undefined && !homeDraft) {
         if (current?.() !== false) {
           openHome(paneKey)
         }
@@ -88,7 +112,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       const scoped = botPlaceClient(client, place)
       if (item !== undefined) {
-        void readBotItemNumberTarget(scoped, item, bot, () => hostBots, translate).then(
+        const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
+        void readBotItemNumberTarget(scoped, hostKey, item, bot, () => hostBots, translate).then(
           (target) => {
             if (current?.() === false) {
               return
@@ -97,6 +122,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
               Alert.alert(target.line)
               return
             }
+            target.seed()
             openHome(null, target.uid, target.panel)
           }
         )

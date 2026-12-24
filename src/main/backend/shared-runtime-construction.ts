@@ -13,6 +13,10 @@ import {
   AgentStatusObservedPaneIdentities,
   type AgentStatusObservedPaneIdentityCapture
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
+import { ArtifactCloudService } from '../artifacts/artifact-cloud-service'
+import { SkillCloudService } from '../skills/cloud/skill-cloud-package-service'
+import { isArtifactSharingEnabled } from '../../shared/artifacts/artifact-sharing-gate'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
@@ -115,6 +119,10 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  // Fixed at startup: orcad has no desktop host, and Electron serve says so.
+  if (!options.desktopHost || options.desktopHost.headlessServer) {
+    runtime.markHeadlessServer()
+  }
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
     runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
   }
@@ -169,11 +177,22 @@ export function attachSharedRuntimeHostPorts(
   }
 }
 
-export function configureSharedBotShareClient(
+/** Desktop and headless hosts publish artifacts, skills and bots under their own Orca account. */
+export function configureSharedCloudServices(
   runtime: OrcaRuntimeService,
-  options: { userDataPath: string; isPackaged: boolean }
+  options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
-  const { userDataPath, isPackaged } = options
+  const { userDataPath, isPackaged, getSettings } = options
+  runtime.artifacts.setService(
+    new ArtifactCloudService(
+      userDataPath,
+      () => isArtifactSharingEnabled(getSettings()),
+      () => runtime.publishingServerName()
+    )
+  )
+  runtime.setSkillCloudService(
+    new SkillCloudService(userDataPath, () => runtime.publishingServerName())
+  )
   runtime.setBotShareClient(
     async () =>
       (await import('../bots/sharing/bot-share-client')).BotShareClient.forProfile(userDataPath),

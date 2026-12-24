@@ -110,7 +110,7 @@ export async function createRuntimeFolderWorktree(args: {
   const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
     deps.store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
       instanceId,
-      ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
+      ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups(), repo),
       ...taskFolderMetaFields(materializedTaskFolder, resolvedFolderDisplayName || request.name),
       ...(displayNameRequest.kind === 'user' && resolvedFolderDisplayName
         ? { displayNameIsPinned: true }
@@ -178,13 +178,13 @@ export async function createRuntimeFolderWorktree(args: {
         repo,
         worktree,
         settings,
-        runtimeTarget: deps.setup.runtimeTarget,
-        shouldUseSetupRunner: deps.setup.shouldUseSetupRunner
+        ...deps.setup,
+        store: deps.store
       })
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
   const warnings = (message?: string) => {
-    const warning = [message, materializedTaskFolder?.staleBaseWarning].filter(Boolean).join(' ')
+    const warning = [message, materializedTaskFolder?.warning].filter(Boolean).join(' ')
     return warning ? { warning } : {}
   }
   if (preparedSetup?.setup && deps.setup) {
@@ -209,7 +209,6 @@ export async function createRuntimeFolderWorktree(args: {
   }
   const shouldActivate = request.activate === true || request.runHooks === true
   let warning: string | undefined = setupResult?.warning
-  let didSpawnStartup = false
   let startupTerminal: CreateWorktreeResult['startupTerminal']
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
   if (args.startup) {
@@ -219,6 +218,7 @@ export async function createRuntimeFolderWorktree(args: {
         command: args.startup.command,
         ...(request.startupCwd ? { cwd: request.startupCwd } : {}),
         ...paneIdentity(request.startupPaneKey),
+        ...(request.startupTitle ? { title: request.startupTitle } : {}),
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
         appliedSessionOptions: args.startup.sessionOptions,
@@ -242,7 +242,6 @@ export async function createRuntimeFolderWorktree(args: {
       if (args.startupFollowup) {
         deps.terminals.sendFollowup(terminal.handle, args.startupFollowup, terminal)
       }
-      didSpawnStartup = true
       startupTerminal = {
         spawned: true,
         handle: terminal.handle,
@@ -267,7 +266,7 @@ export async function createRuntimeFolderWorktree(args: {
     deps.terminals.canSpawn &&
     shouldSeedWorktreePrimaryTerminal({
       // Failed agents retain their panes; do not seed a shell beside them.
-      hasPrimarySurface: didSpawnStartup || Boolean(args.startup),
+      hasPrimarySurface: args.startup !== undefined,
       // Background attribution-only creates have historically omitted the shell.
       callerProvidesSurface: args.promisedAgentChat === true || args.createdWithAgent !== undefined
     })

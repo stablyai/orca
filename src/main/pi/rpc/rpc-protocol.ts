@@ -12,6 +12,7 @@ export const piRpcStateSchema = lazyZodSchema(() =>
     sessionId: z.string().optional(),
     isStreaming: z.boolean(),
     isCompacting: z.boolean(),
+    autoCompactionEnabled: z.boolean().optional(),
     pendingMessageCount: z.number().int().nonnegative().optional()
   })
 )
@@ -42,6 +43,7 @@ export const piRpcMessageSchema = lazyZodSchema(() =>
     content: z.union([z.string(), z.array(piRpcContentSchema)]),
     stopReason: z.string().optional(),
     errorMessage: z.string().optional(),
+    provider: z.string().optional(),
     usage: piRpcUsageSchema.optional(),
     timestamp: z.number().optional()
   })
@@ -155,4 +157,3 @@ export const piRpcDialogSchema = lazyZodSchema(() =>
     })
   ])
 )
-export type PiRpcDialog = z.infer<typeof piRpcDialogSchema>

@@ -5,6 +5,7 @@ import { emitPtyListeners } from './daemon-pty-listener-emission'
 import { existsSync } from 'node:fs'
 import { getMacDaemonSystemResolverHealth } from '../../health/daemon-health'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
+import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import { isDaemonStaleForCurrentBundle } from '../../launch/daemon-bundle-staleness'
 import {
   isDaemonGoneError,
@@ -24,6 +25,7 @@ import type {
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 
 export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersistence {
+  private crashLoopThrottled = false
   abstract getDaemonIdentity(): DaemonEndpointIdentity | null
 
   async terminalLimit(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null> {
@@ -136,7 +138,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       : daemonConnectionOrdinal(this.client)
     for (const id of ids) {
       this.sessionsAwaitingDaemonRecovery.add(id)
-      this.emitWriteUnavailable(id, lostConnection)
+      this.emitWriteUnavailable({ id, lostConnection })
     }
   }
 
@@ -155,10 +157,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       return await operation()
     }
     const previous = this.historySpawnLocks.get(sessionId) ?? Promise.resolve()
-    let release!: () => void
-    const current = new Promise<void>((resolve) => {
-      release = resolve
-    })
+    const { promise: current, resolve: release } = Promise.withResolvers<void>()
     const tail = previous.then(
       () => current,
       () => current
@@ -175,37 +174,37 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
   }
 
-  protected async replaceUnhealthyMacResolverDaemonBeforeNewPty(): Promise<void> {
-    if (!this.respawnFn) {
-      return
+  protected async replaceIdleDaemon(
+    prefix: string,
+    respawnMessage: string,
+    reason: DaemonRespawnReason,
+    liveSuffix = ''
+  ): Promise<boolean> {
+    const count = this.respawnAdoptionClosed ? null : await this.getDaemonLiveSessionCount()
+    if (this.respawnAdoptionClosed) {
+      return false
     }
-
-    const health = await getMacDaemonSystemResolverHealth(
-      this.socketPath,
-      this.tokenPath,
-      this.protocolVersion
-    )
-    if (health !== 'unhealthy') {
-      return
+    const live = Math.max(this.activeSessionIds.size, count ?? 0)
+    if (count === null || live > 0) {
+      const detail =
+        count === null
+          ? 'live session state could not be verified'
+          : `it owns ${live} live session${live === 1 ? '' : 's'}${liveSuffix}`
+      console.warn(`${prefix} - preserving daemon because ${detail}`)
+      return false
     }
-
-    const daemonLiveSessionCount = await this.getDaemonLiveSessionCount()
-    const liveSessionCount = Math.max(this.activeSessionIds.size, daemonLiveSessionCount ?? 0)
-    if (daemonLiveSessionCount === null || liveSessionCount > 0) {
-      console.warn(
-        daemonLiveSessionCount === null
-          ? '[daemon] macOS system resolver unavailable - preserving daemon because live session state could not be verified'
-          : `[daemon] macOS system resolver unavailable - preserving daemon because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
-      )
-      return
-    }
-
-    // Replacement has no exit fanout; notify panes before their PTYs disappear.
     this.fanoutSyntheticExits(-1)
-    await this.respawnOnce(
-      '[daemon] macOS system resolver unavailable - respawning daemon',
-      'unhealthy_resolver'
-    )
+    await this.respawnOnce(respawnMessage, reason)
+    return true
+  }
+
+  protected async replaceUnhealthyMacResolverDaemonBeforeNewPty(): Promise<void> {
+    const args = [this.socketPath, this.tokenPath, this.protocolVersion] as const
+    if (!this.respawnFn || (await getMacDaemonSystemResolverHealth(...args)) !== 'unhealthy') {
+      return
+    }
+    const prefix = '[daemon] macOS system resolver unavailable'
+    await this.replaceIdleDaemon(prefix, `${prefix} - respawning daemon`, 'unhealthy_resolver')
   }
 
   /** Re-checks a stale daemon kept for its sessions until it drains (DaemonPtyPreservedHostLoss). */
@@ -216,91 +215,64 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
       return
     }
-    if (!this.staleBundleReplacementPromise) {
-      this.staleBundleReplacementPromise = this.replaceStaleBundleDaemonOnce(
-        this.runtimeDir,
-        this.packagedAppVersion
-      ).finally(() => {
-        this.staleBundleReplacementPromise = null
-      })
-    }
+    this.staleBundleReplacementPromise ??= this.replaceStaleBundleDaemonOnce(
+      this.runtimeDir,
+      this.packagedAppVersion
+    ).finally(() => {
+      this.staleBundleReplacementPromise = null
+    })
     await this.staleBundleReplacementPromise
   }
 
-  protected async replaceStaleBundleDaemonOnce(
-    runtimeDir: string,
-    packagedAppVersion: string
-  ): Promise<void> {
-    const stale = await isDaemonStaleForCurrentBundle(
-      runtimeDir,
-      this.socketPath,
-      this.tokenPath,
-      packagedAppVersion,
-      this.protocolVersion
-    )
-    if (!stale) {
+  protected async replaceStaleBundleDaemonOnce(dir: string, version: string): Promise<void> {
+    const args = [dir, this.socketPath, this.tokenPath, version, this.protocolVersion] as const
+    if (!(await isDaemonStaleForCurrentBundle(...args))) {
       return
     }
-
-    const daemonLiveSessionCount = await this.getDaemonLiveSessionCount()
-    const liveSessionCount = Math.max(this.activeSessionIds.size, daemonLiveSessionCount ?? 0)
-    if (daemonLiveSessionCount === null || liveSessionCount > 0) {
-      console.warn(
-        daemonLiveSessionCount === null
-          ? '[daemon] Packaged daemon is stale - preserving it because live session state could not be verified'
-          : `[daemon] Packaged daemon is stale - preserving it because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
-      )
+    const prefix = '[daemon] Packaged daemon is stale'
+    const msg = `${prefix} - respawning from the current app bundle`
+    if (
+      !(await this.replaceIdleDaemon(prefix, msg, 'stale_bundle')) &&
+      !this.respawnAdoptionClosed
+    ) {
       this.watchStaleBundleDaemon()
-      return
     }
-
-    this.fanoutSyntheticExits(-1)
-    await this.respawnOnce(
-      '[daemon] Packaged daemon is stale - respawning from the current app bundle',
-      'stale_bundle'
-    )
   }
 
   /** Replace a TCC-severed daemon only after its live sessions drain. */
   protected async replaceSeveredMacTccDaemonBeforeNewPty(): Promise<void> {
-    // Attribution health returns unknown off macOS.
     if (!this.respawnFn || !this.runtimeDir) {
       return
     }
-
-    const health = await getMacDaemonTccAttributionHealth(
-      this.runtimeDir,
-      this.socketPath,
-      this.tokenPath,
-      this.protocolVersion
-    )
-    if (health !== 'severed') {
+    const args = [this.runtimeDir, this.socketPath, this.tokenPath, this.protocolVersion] as const
+    if ((await getMacDaemonTccAttributionHealth(...args)) !== 'severed') {
       return
     }
-
-    const daemonLiveSessionCount = await this.getDaemonLiveSessionCount()
-    const liveSessionCount = Math.max(this.activeSessionIds.size, daemonLiveSessionCount ?? 0)
-    if (daemonLiveSessionCount === null || liveSessionCount > 0) {
-      console.warn(
-        daemonLiveSessionCount === null
-          ? '[daemon] macOS TCC attribution severed - preserving daemon because live session state could not be verified'
-          : `[daemon] macOS TCC attribution severed - preserving daemon because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}; restart from Manage Sessions when ready`
-      )
-      return
-    }
-
-    this.fanoutSyntheticExits(-1)
-    await this.respawnOnce(
-      '[daemon] macOS TCC attribution severed - respawning daemon under the current app binary',
-      'severed_tcc_attribution'
+    const prefix = '[daemon] macOS TCC attribution severed'
+    await this.replaceIdleDaemon(
+      prefix,
+      `${prefix} - respawning daemon under the current app binary`,
+      'severed_tcc_attribution',
+      '; restart from Manage Sessions when ready'
     )
   }
 
   protected async getDaemonLiveSessionCount(): Promise<number | null> {
+    if (this.respawnAdoptionClosed || this.clientDisconnectedForTeardown) {
+      return null
+    }
     try {
       await this.client.ensureConnected()
-      const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
-      return countLiveDaemonSessions(result)
+      this.releasePendingRespawnAdoptionLease()
+      const result =
+        this.clientDisconnectedForTeardown || this.respawnAdoptionClosed
+          ? null
+          : await this.client.request<ListSessionsResult>('listSessions', undefined)
+      if (this.clientDisconnectedForTeardown) {
+        this.client.disconnect()
+        return null
+      }
+      return this.respawnAdoptionClosed || !result ? null : countLiveDaemonSessions(result)
     } catch {
       return null
     }
@@ -320,22 +292,39 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     message = '[daemon] Daemon died — respawning',
     reason: DaemonRespawnReason = 'daemon_died'
   ): Promise<void> {
-    console.warn(message)
+    if (this.respawnAdoptionClosed) {
+      throw new Error('Daemon adapter closed before respawn')
+    }
+    if (reason !== 'daemon_died' || !this.crashLoopThrottled) {
+      try {
+        console.warn(message)
+      } catch {
+        // Broken stderr must never block daemon recovery.
+      }
+    }
     this.removeEventListener?.()
     this.removeEventListener = null
     this.client.disconnect()
-    const releaseAdoptionLease = await this.respawnFn!(reason)
+    this.releasePendingRespawnAdoptionLease()
+    let lease: (() => void) | void
+    try {
+      lease = await this.respawnFn!(reason)
+      this.crashLoopThrottled = false
+    } catch (error) {
+      this.crashLoopThrottled = error instanceof DaemonCrashLoopError
+      throw error
+    }
+    const release = typeof lease === 'function' ? lease : null
     if (this.respawnAdoptionClosed) {
-      // Teardown can win during respawn; release a late lease instead of leaving it unowned.
-      releaseAdoptionLease?.()
+      release?.()
       throw new Error('Daemon adapter closed during respawn')
     }
-    this.pendingRespawnAdoptionRelease = releaseAdoptionLease ?? null
+    this.releasePendingRespawnAdoptionLease(release)
   }
 
-  protected releasePendingRespawnAdoptionLease(): void {
+  protected releasePendingRespawnAdoptionLease(nextRelease: (() => void) | null = null): void {
     const release = this.pendingRespawnAdoptionRelease
-    this.pendingRespawnAdoptionRelease = null
+    this.pendingRespawnAdoptionRelease = nextRelease
     release?.()
   }
 }

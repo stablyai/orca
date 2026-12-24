@@ -174,7 +174,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       }
     }
     try {
-      const { channel } = this.options
+      const { channel, continuation } = this.options
       const kept = this.output.kept.wanted(this.output.holding)
       const result = await channel.attach(this.relayId, fromSeq, this.options.policy(), kept)
       assertValid()
@@ -182,7 +182,6 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       assertValid()
       this.output.deliveredPending.forgetSettled(fromSeq, result.pending)
       this.attachResult = result
-      const { continuation } = this.options
       if (continuation) {
         this.output.continueWith(attachContinuation(continuation, this.relayId, fromSeq, result))
       }
@@ -236,6 +235,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   noteOwnerExited = (): void => this.end({ code: null, signal: null }, true)
+  /** The daemon confirmed the close, but its `relayExit` never came: the code and signal are unknown. */
+  noteCloseConfirmed = (): void => this.end({ code: null, signal: null, closed: true }, false)
 
   /** Everything handed on is durable and acked, so a later attach replays nothing twice. */
   /** `waitMs`: a hand-off of this chat alone waits its own time for its reader, not quit's. */
@@ -251,6 +252,12 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
    *  before any attach). */
   replayAcked = (): boolean =>
     this.output.ackedThrough(this.attachResult?.replayThroughSeq ?? Infinity)
+
+  scheduleReplayAck(): void {
+    if (this.state === 'attached' && this.stdin.writableLength === 0 && !this.replayAcked()) {
+      this.output.scheduleAck()
+    }
+  }
 
   /** After a hand-back: output held for a chat that never opened goes (the daemon keeps it). */
   dropHeldOutput = (): void => void this.output.restartAt()
