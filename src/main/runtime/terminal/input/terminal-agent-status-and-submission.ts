@@ -1,5 +1,5 @@
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { OrcaRuntimeWithPluginHookedTerminalInput } from './terminal-plugin-hooked-input'
+import { OrcaRuntimeWithTerminalChatActivity } from './terminal-chat-activity'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   RuntimeTerminalAgentStatusOptions,
@@ -17,7 +17,7 @@ import type {
 import { readAgentPromptWaitText } from './agent-prompt-submission-verification'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 
-export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWithPluginHookedTerminalInput {
+export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWithTerminalChatActivity {
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
 
   async getTerminalAgentStatus(

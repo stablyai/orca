@@ -44,14 +44,12 @@ let stopping: Promise<void> | null = null
 // Attachments install only through the host assembly, so they need no stop before it loads.
 let stopAgentSessionAttachments: () => void = () => {}
 
-export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED =
-  'structured agent-session host requires a Claude auth policy resolver'
-
-export const STRUCTURED_AGENT_LAUNCH_ARGS_REQUIRED =
-  'structured agent-session host requires a launch arguments resolver'
-
-export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED =
-  'structured agent-session host requires a logger'
+// prettier-ignore
+export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED = 'structured agent-session host requires a Claude auth policy resolver'
+// prettier-ignore
+export const STRUCTURED_AGENT_LAUNCH_ARGS_REQUIRED = 'structured agent-session host requires a launch arguments resolver'
+// prettier-ignore
+export const STRUCTURED_AGENT_SESSION_LOGGER_REQUIRED = 'structured agent-session host requires a logger'
 
 /** As long as a chat's start may take; past it every caller would wait on one wedged install. */
 export const STRUCTURED_AGENT_SESSION_INSTALL_WAIT_MS = STRUCTURED_AGENT_SESSION_START_WAIT_MS

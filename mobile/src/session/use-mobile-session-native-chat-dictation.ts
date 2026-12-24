@@ -93,7 +93,7 @@ export function useMobileSessionNativeChatDictation(
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport,
-    hostCapabilities: runtimeProbe?.capabilities ?? null,
+    hostCapabilities: runtimeProbe?.capabilities ?? scope.hostCapabilities,
     hostAppVersion: runtimeProbe?.appVersion ?? null,
     clientAppVersion: Constants.expoConfig?.version ?? null,
     onSelectTerminalView: handleSelectTerminalView,
