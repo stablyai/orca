@@ -2,8 +2,9 @@ import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { access, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { createCancelledConnectAttemptError } from '../connection/reconnect/ssh-connect-attempt-cancellation'
 
-const SECURITY_KEY_PROBE_TIMEOUT_MS = 3_000
+const BINARY_PROBE_TIMEOUT_MS = 3_000
 const SECURITY_KEY_PROVIDER_CACHE_MAX = 64
 
 const securityKeySupportByProbeKey = new Map<string, Promise<boolean>>()
@@ -138,7 +139,7 @@ function probeBinarySecurityKeyProvider(sshPath: string, host: string): Promise<
   const pending = runProcess({
     program: sshPath,
     args: ['-G', '--', host],
-    timeoutMs: SECURITY_KEY_PROBE_TIMEOUT_MS
+    timeoutMs: BINARY_PROBE_TIMEOUT_MS
   })
     .then(async (result) => {
       if (result.code !== 0) {
@@ -178,13 +179,58 @@ export async function findSystemSshForSecurityKey(options?: {
     return process.env.ORCA_SYSTEM_SSH_PATH
   }
   const candidates = options?.candidates ?? (await listSystemSshCandidatesAsync(process.platform))
-  if (candidates.length === 0) {
-    return null
-  }
   const host = options?.host?.trim() || 'localhost'
-  const probe = options?.probe ?? ((candidate) => probeBinarySecurityKeyProvider(candidate, host))
+  return preferCapableBinary(
+    candidates,
+    options?.probe ?? ((candidate) => probeBinarySecurityKeyProvider(candidate, host))
+  )
+}
+
+async function binarySupportsKeyType(
+  sshPath: string,
+  keyType: string,
+  signal?: AbortSignal
+): Promise<boolean> {
+  try {
+    const result = await runProcess({
+      program: sshPath,
+      args: ['-Q', 'key'],
+      timeoutMs: BINARY_PROBE_TIMEOUT_MS,
+      signal
+    })
+    return result.code === 0 && result.stdout.split(/\r?\n/).includes(keyType)
+  } catch {
+    return false
+  }
+}
+
+/** Prefer an OpenSSH binary that can load this key type (Apple's /usr/bin/ssh lacks ML-DSA keys that Homebrew's supports). */
+export async function findSystemSshForKeyType(
+  keyType: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (process.env.ORCA_SYSTEM_SSH_PATH) {
+    return process.env.ORCA_SYSTEM_SSH_PATH
+  }
+  return preferCapableBinary(
+    await listSystemSshCandidatesAsync(process.platform),
+    (candidate) => binarySupportsKeyType(candidate, keyType, signal),
+    signal
+  )
+}
+
+/** Falls back to the first candidate, which can still log in with the host's other identities. */
+async function preferCapableBinary(
+  candidates: readonly string[],
+  probe: (sshPath: string) => Promise<boolean>,
+  signal?: AbortSignal
+): Promise<string | null> {
   for (const candidate of candidates) {
-    if (await probe(candidate)) {
+    const capable = await probe(candidate)
+    if (signal?.aborted) {
+      throw createCancelledConnectAttemptError()
+    }
+    if (capable) {
       return candidate
     }
   }

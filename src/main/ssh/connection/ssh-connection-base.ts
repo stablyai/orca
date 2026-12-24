@@ -45,6 +45,7 @@ export abstract class SshConnectionBase {
   protected systemSshControlMasterDisabledForSession = false
   protected systemSshGssapiOnlyForSession = false
   protected systemSshPath: string | null = null
+  protected systemSshHostKeyPinFiles: readonly string[] | null = null
   protected systemSshAskpassBridge: SystemSshAskpassBridge | null = null
   protected systemSshLoopbackRoute: SystemSshLoopbackRoute | null = null
   protected systemSshLoopbackRouteStartingGeneration: number | null = null
@@ -237,6 +238,9 @@ export abstract class SshConnectionBase {
     }
     if (this.systemSshPath) {
       options.sshPath = this.systemSshPath
+    }
+    if (this.systemSshHostKeyPinFiles) {
+      options.hostKeyPinFiles = this.systemSshHostKeyPinFiles
     }
     if (this.systemSshAskpassBridge && !this.systemSshGssapiOnlyForSession) {
       options.env = this.systemSshAskpassBridge.env

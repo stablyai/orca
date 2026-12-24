@@ -15,6 +15,7 @@ import {
 } from './system-ssh-askpass'
 import {
   findSystemSsh,
+  findSystemSshForKeyType,
   findSystemSshForSecurityKey,
   hasUsableSecurityKeyProvider
 } from './system-ssh-binary'
@@ -286,6 +287,47 @@ describe('findSystemSshForSecurityKey', () => {
     })
     expect(selected).toBe('/usr/bin/ssh')
   })
+})
+
+describe('findSystemSshForKeyType', () => {
+  it.skipIf(process.platform === 'win32')(
+    'skips an earlier ssh that cannot load the key type',
+    async () => {
+      const [older, newer] = ['ssh-ed25519', 'ssh-ed25519\\nssh-orca-test-key'].map((keyTypes) => {
+        const dir = makeTempDir('orca-ssh-key-type-')
+        writeFileSync(join(dir, 'ssh'), `#!/bin/sh\nprintf '${keyTypes}\\n'\n`, { mode: 0o700 })
+        return dir
+      })
+      vi.stubEnv('ORCA_SYSTEM_SSH_PATH', undefined)
+      vi.stubEnv('PATH', `${older}:${newer}`)
+
+      expect(await findSystemSshForKeyType('ssh-orca-test-key')).toBe(join(newer!, 'ssh'))
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'stops probing once the attempt is cancelled',
+    async () => {
+      const [hanging, next] = [makeTempDir('orca-ssh-hang-'), makeTempDir('orca-ssh-next-')]
+      const script = (dir: string, rest: string): void =>
+        writeFileSync(join(dir, 'ssh'), `#!/bin/sh\n: > '${join(dir, 'ran')}'\n${rest}\n`, {
+          mode: 0o700
+        })
+      script(hanging, 'exec /bin/sleep 30')
+      script(next, 'echo ssh-orca-test-key')
+      vi.stubEnv('ORCA_SYSTEM_SSH_PATH', undefined)
+      vi.stubEnv('PATH', `${hanging}:${next}`)
+      const controller = new AbortController()
+
+      const scan = findSystemSshForKeyType('ssh-orca-test-key', controller.signal)
+      const outcome = expect(scan).rejects.toThrow('SSH connection attempt was cancelled')
+      await vi.waitFor(() => expect(existsSync(join(hanging, 'ran'))).toBe(true))
+      controller.abort()
+
+      await outcome
+      expect(existsSync(join(next, 'ran'))).toBe(false)
+    }
+  )
 })
 
 describe('SshConnection system SSH askpass integration', () => {

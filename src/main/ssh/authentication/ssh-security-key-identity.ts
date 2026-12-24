@@ -7,6 +7,7 @@ const SECURITY_KEY_TYPES = new Set([
   'sk-ssh-ed25519@openssh.com',
   'sk-ecdsa-sha2-nistp256@openssh.com'
 ])
+const POST_QUANTUM_KEY_TYPES = new Set(['ssh-mldsa44-ed25519', 'ssh-mldsa87-p384'])
 
 type SshString = { value: Buffer; nextOffset: number }
 
@@ -48,60 +49,73 @@ function decodeOpenSshPrivateKey(contents: Buffer): Buffer | null {
   return decoded.subarray(0, OPENSSH_KEY_MAGIC.length).equals(OPENSSH_KEY_MAGIC) ? decoded : null
 }
 
-export function isOpenSshSecurityKeyPrivateKey(contents: Buffer): boolean {
+/** Key types from the clear public section, readable even when the key is encrypted; empty when malformed. */
+function readOpenSshPrivateKeyTypes(contents: Buffer): string[] {
   const decoded = decodeOpenSshPrivateKey(contents)
   if (!decoded) {
-    return false
+    return []
   }
 
   let offset = OPENSSH_KEY_MAGIC.length
   for (let field = 0; field < 3; field++) {
     const value = readSshString(decoded, offset)
     if (!value) {
-      return false
+      return []
     }
     offset = value.nextOffset
   }
   if (offset + 4 > decoded.length) {
-    return false
+    return []
   }
 
   const keyCount = decoded.readUInt32BE(offset)
   offset += 4
   if (keyCount === 0 || keyCount > MAX_PUBLIC_KEYS) {
-    return false
+    return []
   }
 
-  let hasSecurityKey = false
+  const keyTypes: string[] = []
   for (let keyIndex = 0; keyIndex < keyCount; keyIndex++) {
     const publicKey = readSshString(decoded, offset)
     if (!publicKey) {
-      return false
+      return []
     }
     offset = publicKey.nextOffset
     const keyType = readSshString(publicKey.value, 0)
     if (!keyType) {
-      return false
+      return []
     }
-    hasSecurityKey ||= SECURITY_KEY_TYPES.has(keyType.value.toString('ascii'))
+    keyTypes.push(keyType.value.toString('ascii'))
   }
 
-  const privateBlock = readSshString(decoded, offset)
-  return privateBlock !== null && hasSecurityKey
+  return readSshString(decoded, offset) ? keyTypes : []
+}
+
+function readOpenSshPublicKeyType(contents: Buffer): string | null {
+  if (contents.length > MAX_SSH_IDENTITY_FILE_BYTES) {
+    return null
+  }
+  const [declaredType, encoded] = contents.toString('ascii').trim().split(/\s+/, 3)
+  const decoded = encoded ? decodeBase64(encoded) : null
+  if (!declaredType || !decoded) {
+    return null
+  }
+  const keyType = readSshString(decoded, 0)
+  return keyType?.value.toString('ascii') === declaredType ? declaredType : null
+}
+
+export function isOpenSshSecurityKeyPrivateKey(contents: Buffer): boolean {
+  return readOpenSshPrivateKeyTypes(contents).some((keyType) => SECURITY_KEY_TYPES.has(keyType))
 }
 
 export function isOpenSshSecurityKeyPublicKey(contents: Buffer): boolean {
-  if (contents.length > MAX_SSH_IDENTITY_FILE_BYTES) {
-    return false
-  }
-  const [declaredType, encoded] = contents.toString('ascii').trim().split(/\s+/, 3)
-  if (!declaredType || !encoded || !SECURITY_KEY_TYPES.has(declaredType)) {
-    return false
-  }
-  const decoded = decodeBase64(encoded)
-  if (!decoded) {
-    return false
-  }
-  const keyType = readSshString(decoded, 0)
-  return keyType?.value.toString('ascii') === declaredType
+  const keyType = readOpenSshPublicKeyType(contents)
+  return keyType !== null && SECURITY_KEY_TYPES.has(keyType)
+}
+
+/** The post-quantum type of a private or public identity file, or null for any other file. */
+export function findOpenSshPostQuantumKeyType(contents: Buffer): string | null {
+  const publicType = readOpenSshPublicKeyType(contents)
+  const keyTypes = publicType ? [publicType] : readOpenSshPrivateKeyTypes(contents)
+  return keyTypes.find((keyType) => POST_QUANTUM_KEY_TYPES.has(keyType)) ?? null
 }
