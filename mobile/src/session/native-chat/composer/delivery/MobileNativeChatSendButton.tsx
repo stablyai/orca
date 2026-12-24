@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Pressable } from 'react-native'
 import { CircleStop, CornerDownRight, ListEnd } from 'lucide-react-native'
 import type {
@@ -16,6 +16,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
+import { MobileNativeChatHoldSendContext } from './mobile-native-chat-hold-send'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const FOLLOW_UP_ICON = { queue: ListEnd, steer: CornerDownRight } as const
@@ -37,6 +38,7 @@ export function MobileNativeChatSendButton({
   onSend: (intent?: MobileNativeChatSendIntent) => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  const onHoldSend = useContext(MobileNativeChatHoldSendContext)
   const [open, setOpen] = useState(false)
   const label = {
     queue: t('chat.composer.sendQueue', 'Queue'),
@@ -60,7 +62,7 @@ export function MobileNativeChatSendButton({
     <>
       <ComposerSendButton
         onPress={() => onSend()}
-        onLongPress={sendFollowUp?.offersChoice && canSend ? () => setOpen(true) : undefined}
+        onLongPress={sendFollowUp?.offersChoice && canSend ? () => setOpen(true) : onHoldSend}
         canSend={canSend}
         sending={sending}
         label={t('chat.composer.sendMessage', 'Send message')}

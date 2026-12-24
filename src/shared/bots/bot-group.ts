@@ -48,7 +48,8 @@ export {
   BotGroupReplyMode,
   botGroupOwnerMessageBlocks,
   botGroupTurnReplyText,
-  withBotGroupTurnAnswer
+  withBotGroupTurnAnswer,
+  withBotGroupTurnEdit
 } from './bot-group-schema'
 export type {
   BotGroup,
@@ -78,7 +79,7 @@ export function findBotGroupRoom(
   return null
 }
 
-/** The group as one room sees it: that room's member sessions in `members`. */
+/** The group as one room sees it: that room's member sessions in `members`, and who answers there. */
 export function botGroupRoom(group: BotGroup, threadId: string | undefined): BotGroup {
   if (!threadId) {
     return group
@@ -87,7 +88,10 @@ export function botGroupRoom(group: BotGroup, threadId: string | undefined): Bot
   if (!thread) {
     throw new Error('This thread is no longer in the group.')
   }
-  return { ...group, members: thread.members }
+  const { members, replyMode: own } = thread
+  // A bot that left the group no longer answers its thread.
+  const held = own?.kind !== 'bot' || members.some((member) => member.botId === own.botId)
+  return { ...group, members, replyMode: (held && own) || group.replyMode }
 }
 
 /** The room a current or former member session belongs to: the original room's (no threadId) or

@@ -29,7 +29,8 @@ export function useBotGroupComposerRoom(
   draftScope: string,
   group: BotGroup | undefined,
   bots: readonly Bot[],
-  onGroupChange: (group: BotGroup) => void
+  onGroupChange: (group: BotGroup) => void,
+  threadId?: string
 ): {
   room: NativeChatComposerRoom | undefined
   mentionNames: string[]
@@ -93,6 +94,7 @@ export function useBotGroupComposerRoom(
           render: (label) => (
             <BotGroupReplyPicker
               group={group}
+              threadId={threadId}
               bots={localBots}
               label={label}
               onChange={changeGroup}
@@ -113,7 +115,7 @@ export function useBotGroupComposerRoom(
         placeholder: t('bots.groups.composerPlaceholder', 'Message the group, @ to mention a bot'),
         holdsContextUsage: true
       },
-    [changeGroup, group, localBots, memberBots, sentDraft, t]
+    [changeGroup, group, localBots, memberBots, sentDraft, t, threadId]
   )
   return { room, mentionNames, recipientId, localBots }
 }

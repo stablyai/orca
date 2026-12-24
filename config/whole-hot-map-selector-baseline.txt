@@ -40,7 +40,7 @@
 2 src/renderer/src/components/automations/use-automations-page-store-state.ts:wildcard
 1 src/renderer/src/components/bots/BotChatTreeWorkerRow.tsx:wildcard
 1 src/renderer/src/components/bots/BotCollapsedPreview.tsx:wildcard
-2 src/renderer/src/components/bots/BotGroupPanelHeader.tsx:wildcard
+1 src/renderer/src/components/bots/BotGroupPanelHeader.tsx:wildcard
 1 src/renderer/src/components/bots/BotGroupRow.tsx:wildcard
 1 src/renderer/src/components/bots/BotGroupTranscriptOwner.tsx:wildcard
 1 src/renderer/src/components/bots/BotHomeChat.tsx:wildcard

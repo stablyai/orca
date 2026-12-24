@@ -28,8 +28,7 @@ import {
   botGroupTurnHasSavedEnd,
   readBotGroupDisplayTurn,
   type BotGroupMessage,
-  type BotGroupTurn as Turn,
-  withBotGroupTurnAnswer
+  type BotGroupTurn as Turn
 } from '../../../../shared/bots/bot-group'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
@@ -51,6 +50,9 @@ import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../shared/bots/bot-group-quiet-wake'
 import { BotGroupLimitLine } from './BotGroupLimitLine'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
+import { BotGroupPostActions, BotGroupPostMarks } from './BotGroupPostTools'
+import { useBotGroupTurnMessages } from './use-bot-group-marks'
+import { botGroupPostLandedProps } from './use-bot-group-post-landing'
 const noItems: never[] = []
 
 type BotGroupTurnProps = {
@@ -60,6 +62,8 @@ type BotGroupTurnProps = {
   threadId?: string
   turn: Turn
   line?: BotGroupMessage
+  /** A link or search just opened this reply. */
+  landed?: boolean
   detached?: true
   files: ReturnType<typeof useBotGroupFileContexts> extends Map<string, infer Context>
     ? Context | null
@@ -99,6 +103,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   threadId,
   turn,
   line,
+  landed,
   detached,
   journalItems,
   openerKeepsTurn,
@@ -201,14 +206,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     () => project(projection.messages, { items, submissions }),
     [project, projection.messages, items, submissions]
   )
-  const messages = useMemo(
-    () =>
-      withBotGroupTurnAnswer(
-        projected.conversation.filter((message) => message.role !== 'user'),
-        { operationId: turn.operationId, answer: turn.answer, reply: turn.reply }
-      ),
-    [projected.conversation, turn.operationId, turn.answer, turn.reply]
-  )
+  const messages = useBotGroupTurnMessages(projected.conversation, turn)
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.
   const subagentKey = `bot-group-turn:${turn.operationId}`
   const openId = useNativeChatOpenSubagent(subagentKey)?.agentId ?? null
@@ -346,7 +344,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
         <section
           data-group-turn={turn.operationId}
           data-group-bot={turn.botId}
-          className="space-y-4"
+          {...botGroupPostLandedProps(landed, 'space-y-4')}
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
           <NativeChatWorkingStatus
@@ -362,6 +360,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             }
             actions={
               <>
+                {finished ? <BotGroupPostActions postId={turn.operationId} /> : null}
                 {!turn.revoked && !rejection && (working || waiting) ? (
                   <Button
                     variant="ghost"
@@ -402,6 +401,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               <NativeChatTranscriptRowStack slots={rows} context={context} />
             </NativeChatReplyBotContext>
           </NativeChatBotAnswerContext>
+          <BotGroupPostMarks postId={turn.operationId} />
           <BotGroupLimitLine hostId={hostId} sessionId={turn.sessionId} items={items} />
         </section>
       </NativeChatLinkProviders>

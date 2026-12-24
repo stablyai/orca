@@ -15,6 +15,12 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import {
+  MobileBotGroupPostedRow,
+  MobileBotGroupPostMarks,
+  MobileBotGroupPostMenuButton
+} from './MobileBotGroupPostMarks'
+import { useMobileBotGroupPostMark } from './use-mobile-bot-group-marks'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 
 export function MobileBotGroupPost({
@@ -40,7 +46,8 @@ export function MobileBotGroupPost({
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
-  // Memoized on message alone so pinch-zoom fontScale steps never rescan text or rebuild blocks.
+  const edit = useMobileBotGroupPostMark(message.id)?.edit?.text
+  // Memoized on the message and its edit so pinch-zoom fontScale steps never rescan text or rebuild blocks.
   const ownerMessage = useMemo<NativeChatMessage | null>(() => {
     if (message.author.kind !== 'owner') {
       return null
@@ -51,13 +58,13 @@ export function MobileBotGroupPost({
       // The photos show under the words, so the [Image #N] the send wrote go, as on desktop.
       blocks: botGroupOwnerMessageBlocks({
         ...message,
-        text: stripSentImagePromptMarkers(message.text, message.images?.length ?? 0)
+        text: stripSentImagePromptMarkers(edit ?? message.text, message.images?.length ?? 0)
       }),
       timestamp: message.createdAt,
       source: 'transcript',
       ...(message.automationRun ? { automationRun: message.automationRun } : {})
     }
-  }, [message])
+  }, [message, edit])
   return (
     <View>
       {message.detached ? null : ownerMessage ? (
@@ -66,8 +73,15 @@ export function MobileBotGroupPost({
           {/* A room is read later, so your own posts keep their time, as the bots' turns do. */}
           <View style={[messageStyles.meta, styles.ownerTime]}>
             <MobileNativeChatMessageTime timestamp={message.createdAt} fontScale={fontScale} />
+            <MobileBotGroupPostMenuButton
+              postId={message.id}
+              editText={message.automationRun || message.command ? undefined : message.text}
+            />
           </View>
+          <MobileBotGroupPostMarks postId={message.id} alignEnd fontScale={fontScale} />
         </View>
+      ) : message.posted ? (
+        <MobileBotGroupPostedRow message={message} fontScale={fontScale} />
       ) : message.fromItems && message.turns.length === 1 ? null : (
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}

@@ -20,6 +20,11 @@ import {
   validLatestOrder
 } from './bot-group-reply-intents-db'
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
+import {
+  botGroupMarkDbMethods,
+  deleteBotGroupMarks,
+  ensureBotGroupMarkTables
+} from './bot-group-room-marks-db'
 
 export type { PendingGroupTurn, UnreadBotGroupRoomMailRow } from './bot-group-messages-db'
 export type BotGroupLatestOrder = { post: number } | { after: number; reply: number; tie?: number }
@@ -28,7 +33,8 @@ const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
-  ['bot_group_messages', 'mailFollowUp']
+  ['bot_group_messages', 'mailFollowUp'],
+  ['bot_group_messages', 'posted']
 ] as const
 
 function keepFieldTrigger(table: string, field: string): string {
@@ -100,6 +106,7 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
   ensureBotGroupReplyTables(this)
   ensureBotGroupReplyIntents(this)
+  ensureBotGroupMarkTables(this)
   for (const [table, field] of KEPT_FIELDS) {
     this.db.exec(keepFieldTrigger(table, field))
   }
@@ -118,7 +125,11 @@ export function listBotGroups(
 
 export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[] {
   const rows = this.db
-    .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
+    .prepare(
+      `SELECT sidebar.group_id, sidebar_order, latest, edits.text AS edited FROM bot_group_sidebar AS sidebar
+       LEFT JOIN bot_group_edits AS edits
+         ON edits.post_id = CASE WHEN json_valid(latest) THEN json_extract(latest, '$.postId') END`
+    )
     .all()
   const sidebar = new Map(rows.map((row) => [row.group_id, row]))
   return listBotGroups.call(this).map((group) => {
@@ -127,7 +138,14 @@ export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[]
     return {
       ...group,
       ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
-      ...(latest ? { latest } : {})
+      ...(latest
+        ? {
+            latest:
+              typeof row?.edited === 'string'
+                ? { ...latest, text: sidebarLine(row.edited) }
+                : latest
+          }
+        : {})
     }
   })
 }
@@ -144,13 +162,19 @@ export function setBotGroupSidebarOrder(
     .run(groupId, sidebarOrder)
 }
 
+function sidebarLine(text: string): string {
+  return sliceAtCodeUnitLimit(text.replace(/\s+/g, ' ').trim(), 500)
+}
+
 export function setBotGroupLatest(
   this: OrchestrationDbConnection,
   groupId: string,
   latest: BotGroupLatest,
-  order: BotGroupLatestOrder
+  order: BotGroupLatestOrder,
+  /** The post or reply it quotes, whose later edit the listing shows. */
+  postId?: string
 ): boolean {
-  const text = sliceAtCodeUnitLimit(latest.text.replace(/\s+/g, ' ').trim(), 500)
+  const text = sidebarLine(latest.text)
   const sequence = 'post' in order ? order.post : order.after
   const tie = 'post' in order ? -1 : order.reply
   const replyTie = 'post' in order ? undefined : order.tie
@@ -165,7 +189,7 @@ export function setBotGroupLatest(
          < (json_extract(excluded.latest, '$.sequence'), json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0))
        ELSE 1 END`
     )
-    .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie }))
+    .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie, postId }))
   return Number(result.changes) > 0
 }
 
@@ -217,6 +241,7 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   const ofGroup = 'SELECT id FROM bot_group_messages WHERE group_id = ?'
   const ops = `SELECT operation_id FROM bot_group_operations WHERE message_id IN (${ofGroup})`
   botGroupMessageDbMethods.runBotGroupTransaction.call(this, () => {
+    deleteBotGroupMarks(this, groupId)
     for (const statement of [
       `DELETE FROM bot_group_worker_operations WHERE operation_id IN (${ops})`,
       `DELETE FROM bot_group_peer_mail_operations WHERE operation_id IN (${ops})`,
@@ -243,6 +268,7 @@ const botGroupStoreDbMethods = {
   listBotGroupReplyIntents,
   deleteBotGroupReplyIntent,
   ...botGroupReplyDbMethods,
+  ...botGroupMarkDbMethods,
   listLegacyBotGroups,
   botGroupOwnsFolder,
   getBotGroup,

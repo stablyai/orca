@@ -62,7 +62,7 @@ export function scheduledFor(at: string | undefined, nowMs: number): { postAt?: 
   if (postAt > now + MAX_AHEAD_SECONDS) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Slack schedules a post at most 120 days ahead.'
+      'A post can be scheduled at most 120 days ahead.'
     )
   }
   return { postAt }

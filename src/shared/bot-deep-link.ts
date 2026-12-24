@@ -5,6 +5,7 @@ import {
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource
 } from './connectors/connector-return-link-url'
+import type { BotGroupPostLink } from './bots/bot-group-post-link'
 import { CONNECTOR_SOURCES, type ConnectorSource } from './connectors/external-conversation-link'
 
 /** `orca://bot/<botId>?conversation=<source>:<externalId>`, the "Open in Orca" link on bot thread posts; bare `orca://bot/<botId>` opens the bot's Home. `&botItem=<n>` opens that item instead. */
@@ -38,6 +39,7 @@ export type BotDeepLinkOutcome =
   | ({ kind: 'access-request' } & BotAccessRequestDeepLink)
   | { kind: 'bot-share'; shareId: string }
   | { kind: 'bot-item'; botId: string; botItem: number }
+  | ({ kind: 'group-post' } & BotGroupPostLink)
 
 const ACCESS_REQUEST_PATH = 'access-request'
 

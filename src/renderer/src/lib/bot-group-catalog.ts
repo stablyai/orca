@@ -101,8 +101,8 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
   return opened ? roomId : null
 }
 
-/** A new thread in the group, opened in its own room tab beside the others. */
-export async function startBotGroupThread(group: BotGroup): Promise<void> {
+/** A new thread in the group, or the one `rootPostId` has, opened in its own tab beside the others. */
+export async function startBotGroupThread(group: BotGroup, rootPostId?: string): Promise<void> {
   const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   const environmentId = runtimeTargetEnvironmentId(botTarget(group))
   const openTab =
@@ -110,7 +110,7 @@ export async function startBotGroupThread(group: BotGroup): Promise<void> {
   const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
     group,
     'bots.groups.newThread',
-    openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
+    { groupId: group.id, rootPostId, ...(openTab ? {} : { openTab: false }) }
   )
   await refreshBotHostGroups(group.hostId)
   await openBotGroupRoom(saved, threadId, botGroupRoomLabel(saved, threadId))
@@ -217,7 +217,9 @@ export async function openBotGroupRoom(
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */
-export function selectActiveBotGroupRoomId(state: AppState): string | null {
+export function selectActiveBotGroupRoomId(
+  state: Parameters<typeof selectFrontTab>[0]
+): string | null {
   const tab = selectFrontTab(state)
   return tab?.contentType === 'room' ? tab.entityId : null
 }

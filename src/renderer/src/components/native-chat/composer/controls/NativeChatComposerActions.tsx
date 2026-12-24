@@ -335,43 +335,52 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         ]
       : [])
   ]
+  const primary =
+    steerPreview && !editSession && (steerPreview === 'steer-queued' || !sendDisabled) ? (
+      <NativeChatComposerPrimaryButton
+        data-native-chat-steer-preview={steerPreview}
+        aria-label={steerPreviewLabel}
+        onClick={(event) => {
+          // As Send: the action can change between a double-click's presses (Steer, then Steer queued).
+          if (event.detail <= 1) {
+            onSteerPreview?.()
+          }
+        }}
+      >
+        {steerPreview === 'queue' ? (
+          <ListEnd className="size-4" />
+        ) : interruptsPreview ? (
+          <CircleStop className="size-4" />
+        ) : (
+          <CornerDownRight className="size-4" />
+        )}
+      </NativeChatComposerPrimaryButton>
+    ) : sendHint ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
+          <span className="inline-flex">{sendButton}</span>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {sendHint}
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      sendButton
+    )
   const toolbar = (
     <NativeChatComposerToolbar
       left={left}
       focusComposer={focusComposer}
       right={right}
       primary={
-        steerPreview && !editSession && (steerPreview === 'steer-queued' || !sendDisabled) ? (
-          <NativeChatComposerPrimaryButton
-            data-native-chat-steer-preview={steerPreview}
-            aria-label={steerPreviewLabel}
-            onClick={(event) => {
-              // As Send: the action can change between a double-click's presses (Steer, then Steer queued).
-              if (event.detail <= 1) {
-                onSteerPreview?.()
-              }
-            }}
-          >
-            {steerPreview === 'queue' ? (
-              <ListEnd className="size-4" />
-            ) : interruptsPreview ? (
-              <CircleStop className="size-4" />
-            ) : (
-              <CornerDownRight className="size-4" />
-            )}
-          </NativeChatComposerPrimaryButton>
-        ) : sendHint ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
-              <span className="inline-flex">{sendButton}</span>
-            </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
-              {sendHint}
-            </TooltipContent>
-          </Tooltip>
+        room?.sendMenu && !editSession ? (
+          <div className="flex items-center gap-0.5">
+            {primary}
+            {room.sendMenu}
+          </div>
         ) : (
-          sendButton
+          primary
         )
       }
     />

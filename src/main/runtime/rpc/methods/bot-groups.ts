@@ -14,6 +14,7 @@ import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registr
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
+import { BOT_GROUP_ROOM_METHODS } from './bot-group-room-methods'
 
 async function botGroups(runtime: OrcaRuntimeService) {
   return (await loadBotSubsystems()).runtimeBotGroups(runtime)
@@ -50,6 +51,7 @@ function opensRoomTabOnHost(
 }
 
 export const BOT_GROUP_METHODS = [
+  ...BOT_GROUP_ROOM_METHODS,
   defineMethod({
     name: 'bots.groups.list',
     permission: 'workspace',
@@ -167,6 +169,7 @@ export const BOT_GROUP_METHODS = [
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
       return groups.newThread(params.groupId, {
+        ...(params.rootPostId ? { rootPostId: params.rootPostId } : {}),
         openTab: opensRoomTabOnHost(context, params.openTab)
       })
     }

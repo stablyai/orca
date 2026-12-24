@@ -158,6 +158,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** A member's line for a worker report that landed after the request it served was stopped: a
      *  request of its own, as `fromItems` is. */
     fromReports: z.literal(true).optional(),
+    /** A bot's own post, sent with `orca bot room post`: a request of its own, in that bot's words. */
+    posted: z.literal(true).optional(),
     /** This mail wake can post its finished reply separately from the wake line. */
     mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */
@@ -189,12 +191,15 @@ export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>
 
 /** Whether a line starts a request of its own: a person's post, an item change made outside the
- *  room, or a worker report that landed after a Stop. */
+ *  room, a worker report that landed after a Stop, or a bot's own post. */
 export function startsBotGroupRequest(
-  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports'>
+  message: Pick<BotGroupMessage, 'author' | 'fromItems' | 'fromReports' | 'posted'>
 ): boolean {
   return (
-    message.author.kind === 'owner' || message.fromItems === true || message.fromReports === true
+    message.author.kind === 'owner' ||
+    message.fromItems === true ||
+    message.fromReports === true ||
+    message.posted === true
   )
 }
 
@@ -288,4 +293,33 @@ export function botGroupOwnerMessageBlocks(
       alt: name
     })) ?? [])
   ]
+}
+
+/** A finished turn's rows with its closing words replaced by an edit; its work rows stay. */
+export function withBotGroupTurnEdit(
+  messages: NativeChatMessage[],
+  operationId: string,
+  text: string | undefined
+): NativeChatMessage[] {
+  if (text === undefined) {
+    return messages
+  }
+  const at = messages.findLastIndex(
+    (message) => message.role === 'assistant' && message.blocks.some(isBotProseBlock)
+  )
+  const closing = messages[at]
+  const kept = closing?.blocks.filter((block) => !isBotProseBlock(block)) ?? []
+  const edited: NativeChatMessage = {
+    ...(closing ?? { role: 'assistant', timestamp: null, source: 'transcript' }),
+    id: `${operationId}:edit`,
+    blocks: [{ type: 'text', text }]
+  }
+  return closing
+    ? [
+        ...messages.slice(0, at),
+        ...(kept.length > 0 ? [{ ...closing, blocks: kept }] : []),
+        edited,
+        ...messages.slice(at + 1)
+      ]
+    : [...messages, edited]
 }

@@ -9,6 +9,8 @@ import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/st
 import { completedGroupReplies } from './bot-group-completed-replies'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { collectRemoteAnswers } from './bot-group-remote-answers'
+import { withGroupPostEdits } from './bot-group-post-edits'
+import { withGroupThreadRoot } from './bot-group-thread-root'
 
 /** One turn per bot in `botIds` that is a member, each with the room history its session has not
  *  seen (remote members' answers included), owed until native admission; and that history. */
@@ -29,7 +31,7 @@ export async function reserveGroupTurns(
 }> {
   const page = groups.store.roomMessages(group.id, threadId, 40)
   const neverReached = new Set<string>()
-  const completed = await completedGroupReplies(
+  const replies = await completedGroupReplies(
     groups,
     page,
     { groupId: group.id, threadId },
@@ -38,10 +40,14 @@ export async function reserveGroupTurns(
   )
   const contexts = new Map<string, string>()
   if (!isCurrent()) {
-    return { turns: [], contexts, history: [], completed }
+    return { turns: [], contexts, history: [], completed: replies }
   }
   // Remote answers are merged after that read, so one that arrived during it is in this context.
-  const history = collectRemoteAnswers(groups, page)
+  const { history, completed } = withGroupPostEdits(
+    groups,
+    withGroupThreadRoot(groups, group, threadId, collectRemoteAnswers(groups, page)),
+    replies
+  )
   const turns = botIds.flatMap((botId) => {
     const bot = bots.find((bot) => bot.id === botId)
     const member = group.members.find((member) => member.botId === botId)

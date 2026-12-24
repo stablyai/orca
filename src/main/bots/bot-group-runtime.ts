@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { createBotGroupThread } from './bot-group-thread-create'
 import type { BotGroupRead, BotGroupTurnRows } from '../../shared/bots/bot-group-command-schemas'
 import type {
   BotGroup,
@@ -26,7 +27,6 @@ import {
 import { retryBotGroupRecovery } from './bot-group-recovery'
 import {
   createBotGroup,
-  createBotGroupThread,
   deleteBotGroup,
   removeBotFromGroups,
   updateBotGroup
@@ -253,10 +253,13 @@ export class BotGroupRuntime {
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
-  newThread = async (groupId: string, options?: BotGroupRoomTabOptions) => {
-    const made = await createBotGroupThread(this, groupId)
+  newThread = async (
+    groupId: string,
+    options?: BotGroupRoomTabOptions & { rootPostId?: string }
+  ) => {
+    const { existing, ...made } = await createBotGroupThread(this, groupId, options?.rootPostId)
     const group = this.named(made.group)
-    if (options?.openTab) {
+    if (options?.openTab && !existing) {
       await openGroupRoomTabs(this, group, made.threadId)
     }
     return { ...made, group }

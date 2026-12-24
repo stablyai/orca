@@ -79,6 +79,10 @@ export const BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY = 'bots.group-attachments
 // them as words, a paid reply that shrinks nothing, so a client refuses it there.
 export const BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY = 'bots.group-compact.v1' as const
 
+// Host keeps reactions, edits, scheduled posts and a canvas for group rooms and searches them (bots.groups.marks,
+// react, editPost, search, schedule, canvas); an older host refuses the calls, so a client hides those controls.
+export const BOTS_GROUP_ROOM_MARKS_RUNTIME_CAPABILITY = 'bots.group-room-marks.v1' as const
+
 // Host keeps each bot's Home pinned first in what it serves and refuses clients' side-chat pins; an older
 // host leaves pins to each client, so a client shows the Home rule only where this is advertised.
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
@@ -185,6 +189,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
+  BOTS_GROUP_ROOM_MARKS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,

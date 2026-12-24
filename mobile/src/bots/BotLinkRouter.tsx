@@ -1,4 +1,5 @@
 import { BotSessionLinkResolver } from './BotSessionLinkResolver'
+import { BotGroupLinkResolver } from './BotGroupLinkResolver'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -129,6 +130,9 @@ function BotLinkSteps({
 }) {
   const gate = useBotLinkHostAnswers()
   const { target } = link
+  if (target.kind === 'group') {
+    return <BotGroupLinkResolver link={link} target={target} gate={gate} onDone={onDone} />
+  }
   if (target.kind === 'session') {
     return (
       <BotSessionLinkResolver
@@ -169,7 +173,7 @@ function BotLinkResolver({
   onDone
 }: {
   link: PendingBotLink
-  target: Exclude<BotLinkTarget, { kind: 'session' }>
+  target: Exclude<BotLinkTarget, { kind: 'session' | 'group' }>
   gate: BotLinkHostAnswers
   onOpen: (open: BotLinkOpen) => void
   /** A thread link goes on to look up its conversation on the chosen computer, keeping the link. */

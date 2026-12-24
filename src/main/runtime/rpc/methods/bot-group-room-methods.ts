@@ -1,0 +1,269 @@
+// Reactions, edits, search, scheduled posts and the canvas of group rooms. The owner calls them from
+// a window or phone; a bot only from its member chat, for the group that chat belongs to.
+import type { BotGroupActor } from '../../../../shared/bots/bot-group-room-marks'
+import {
+  BOT_GROUP_ROOM_LIMITS,
+  BotGroupCanvasRead,
+  BotGroupCanvasWrite,
+  BotGroupEditPost,
+  BotGroupMarks,
+  BotGroupPost,
+  BotGroupReact,
+  BotGroupSchedule,
+  BotGroupScheduled,
+  BotGroupSearch,
+  BotGroupUnschedule,
+  BotGroupView
+} from '../../../../shared/bots/bot-group-room-marks'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import type { BotGroupRuntime } from '../../../bots/bot-group-runtime'
+import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
+import { isPersonRpcCaller } from '../callers/rpc-caller-identity'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+
+type RoomCaller = {
+  groups: BotGroupRuntime
+  actor: BotGroupActor
+  groupId: string
+  threadId: string | undefined
+}
+
+const loadPosts = () => import('../../../bots/bot-group-room-posts')
+const loadScheduled = () => import('../../../bots/bot-group-scheduled-posts')
+const loadCanvas = () => import('../../../bots/bot-group-canvas')
+
+/** Who calls and which room: the session the host verified decides a bot's group, never its params. */
+export async function roomCaller(
+  params: { groupId?: string; threadId?: string },
+  context: Pick<RpcContext, 'runtime' | 'caller' | 'orchestrationCaller' | 'plugin'>
+): Promise<RoomCaller> {
+  context.runtime.bots.assertEnabled()
+  const threadId = params.threadId === 'main' ? undefined : params.threadId
+  const groups = (await loadBotSubsystems()).runtimeBotGroups(context.runtime)
+  const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  if (!sessionId && isPersonRpcCaller(context)) {
+    if (!params.groupId) {
+      throw new InvalidArgumentError('Missing group')
+    }
+    groups.store.room(params.groupId, threadId)
+    return { groups, actor: { id: null, name: 'Owner' }, groupId: params.groupId, threadId }
+  }
+  const found = isBotGroupMemberSession(sessionId) ? groups.store.memberOf(sessionId) : null
+  const bot = found && context.runtime.bots.list().find((entry) => entry.id === found.member.botId)
+  if (!found || !bot || (params.groupId && params.groupId !== found.group.id)) {
+    throw new InvalidArgumentError(
+      'Only a bot in the group can do this, from its chat in one of the group’s rooms.'
+    )
+  }
+  const place = params.threadId === undefined ? found.threadId : threadId
+  // Refuses a thread that is no longer in the group.
+  groups.store.room(found.group.id, place)
+  return {
+    groups,
+    actor: { id: bot.id, name: bot.name },
+    groupId: found.group.id,
+    threadId: place
+  }
+}
+
+export const BOT_GROUP_ROOM_METHODS = [
+  defineMethod({
+    name: 'bots.groups.marks',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupMarks,
+    handler: async (params, context) => {
+      const { groups, groupId, threadId } = await roomCaller(params, context)
+      const marks = groups.db.listBotGroupMarks(groupId, threadId)
+      return {
+        marks: threadId ? marks : groups.db.withBotGroupThreads(groups.store.get(groupId), marks)
+      }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.view',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupView,
+    handler: async (params, context) => {
+      const { groups, groupId, threadId } = await roomCaller(params, context)
+      const { findGroupPost, groupThreads, viewGroupPosts } = await loadPosts()
+      const group = groups.store.get(groupId)
+      const room = { groupId, groupName: group.name, threads: groupThreads(group) }
+      if (params.postId) {
+        const { message } = findGroupPost(groups, groupId, params.postId)
+        const place = { groupId, threadId: message.threadId }
+        return {
+          ...room,
+          threadId: message.threadId,
+          posts: viewGroupPosts(groups, place, [message]).filter(
+            (post) => post.postId === params.postId
+          )
+        }
+      }
+      const messages = groups.store.roomMessages(groupId, threadId, 40, params.beforeSequence)
+      const first = messages[0]?.sequence
+      const earlier =
+        first !== undefined && groups.store.roomMessages(groupId, threadId, 1, first).length > 0
+      return {
+        ...room,
+        threadId,
+        posts: viewGroupPosts(groups, { groupId, threadId }, messages),
+        ...(earlier ? { beforeSequence: first } : {})
+      }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.search',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupSearch,
+    handler: async (params, context) => {
+      const { groups, groupId } = await roomCaller(params, context)
+      const { searchGroupPosts } = await loadPosts()
+      return { groupId, hits: searchGroupPosts(groups, groupId, params.query, params.limit) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.post',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupPost,
+    handler: async (params, context) => {
+      const { groups, actor, groupId, threadId } = await roomCaller(params, context)
+      if (actor.id === null) {
+        throw new InvalidArgumentError('Post as yourself from the room’s message box.')
+      }
+      const { postAsGroupBot } = await loadPosts()
+      const bot = { id: actor.id, name: actor.name }
+      let place = { groupId, threadId }
+      // A retried call finds its post already stored and starts no second thread.
+      const sent = groups.store.message(params.postId)
+      if (sent) {
+        place = { groupId, threadId: sent.threadId }
+      } else if (params.rootPostId) {
+        const { rootPostId } = params
+        const { threadId: opened } = await groups.newThread(groupId, { openTab: true, rootPostId })
+        place = { groupId, threadId: opened }
+      } else if (params.newThread) {
+        const made = await groups.newThread(groupId, { openTab: true })
+        await groups.renameThread({ groupId, threadId: made.threadId, title: params.newThread })
+        place = { groupId, threadId: made.threadId }
+      }
+      const message = await postAsGroupBot(groups, place, bot, params.postId, params.text)
+      return {
+        ...place,
+        postId: message.id,
+        woke: message.turns.map((turn) => turn.botName)
+      }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.react',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupReact,
+    handler: async (params, context) => {
+      const { groups, actor, groupId } = await roomCaller(params, context)
+      const { reactToGroupPost } = await loadPosts()
+      reactToGroupPost(groups, groupId, actor, params)
+      return { ok: true }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.editPost',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupEditPost,
+    handler: async (params, context) => {
+      const { groups, actor, groupId } = await roomCaller(params, context)
+      const { editGroupPost } = await loadPosts()
+      editGroupPost(groups, groupId, actor, params.postId, params.text)
+      return { ok: true }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.schedule',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupSchedule,
+    handler: async (params, context) => {
+      const { groups, actor, groupId, threadId } = await roomCaller(params, context)
+      const { armGroupScheduledPosts } = await loadScheduled()
+      if (params.dueAt <= Date.now()) {
+        throw new InvalidArgumentError('Pick a time that has not passed.')
+      }
+      if (
+        groups.db.listBotGroupScheduled(groupId).length >= BOT_GROUP_ROOM_LIMITS.scheduledPerGroup
+      ) {
+        throw new InvalidArgumentError('This group has as many scheduled posts as it can hold.')
+      }
+      const post = {
+        id: params.postId,
+        groupId,
+        ...(threadId ? { threadId } : {}),
+        author: actor,
+        text: params.text,
+        dueAt: params.dueAt
+      }
+      groups.db.addBotGroupScheduled(post)
+      armGroupScheduledPosts(groups)
+      groups.changed(groupId)
+      return { post }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.scheduled',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupScheduled,
+    handler: async (params, context) => {
+      const { groups, groupId } = await roomCaller(params, context)
+      return { posts: groups.db.listBotGroupScheduled(groupId) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.unschedule',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupUnschedule,
+    handler: async (params, context) => {
+      const { groups, actor, groupId } = await roomCaller(params, context)
+      const post = groups.db
+        .listBotGroupScheduled(groupId)
+        .find((entry) => entry.id === params.postId)
+      if (!post) {
+        throw new InvalidArgumentError('That scheduled post was already sent or removed.')
+      }
+      if (actor.id !== null && post.author.id !== actor.id) {
+        throw new InvalidArgumentError('Only its author or the owner can remove a scheduled post.')
+      }
+      groups.db.removeBotGroupScheduled(post.id)
+      groups.changed(groupId)
+      return { ok: true }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.canvas',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupCanvasRead,
+    handler: async (params, context) => {
+      const { groups, groupId, threadId } = await roomCaller(params, context)
+      const { readGroupCanvas } = await loadCanvas()
+      return readGroupCanvas(groups, { groupId, threadId }, params.create)
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.canvasWrite',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupCanvasWrite,
+    handler: async (params, context) => {
+      const { groups, groupId, threadId } = await roomCaller(params, context)
+      const { writeGroupCanvas } = await loadCanvas()
+      return writeGroupCanvas(groups, { groupId, threadId }, params)
+    }
+  })
+]
