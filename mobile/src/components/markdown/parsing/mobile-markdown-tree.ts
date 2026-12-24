@@ -23,7 +23,7 @@ import {
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
-import { mobileMarkdownUnknownTags, restoreTypedTags } from './mobile-markdown-unknown-tags'
+import { mobileMarkdownUnknownTags, showTags } from './mobile-markdown-unknown-tags'
 import { withLastBlockClosed } from './mobile-markdown-forming-tail'
 
 // Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
@@ -286,7 +286,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
         return [{ type: 'text', value: text }]
       }
       if (nested) {
-        return [{ type: 'paragraph', children: [{ type: 'text', value: text }] }]
+        return [{ type: 'paragraph', children: [{ type: 'text', value: showTags(text, env) }] }]
       }
       const blocks = toTree(markdown.parse(text, env), text, env)
       withoutHtml(blocks, true, env, images)
@@ -325,7 +325,7 @@ export function parseMobileMarkdownTree(
   const root = toTree(tokens, text, env)
   const images: Image[] | null = documentImages ? [] : null
   withoutHtml(root, false, env, images)
-  return restoreTypedTags(restoreImageTokens(root, images), env)
+  return restoreImageTokens(root, images)
 }
 
 /** markdown-it's tokens for the text, as every parse here reads them. */
