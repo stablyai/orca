@@ -62,7 +62,12 @@ const CandidateSchema = z.looseObject({
       })
     ),
     schedules: z.array(
-      z.looseObject({ automationId: z.string(), name: z.string(), rrule: z.string() })
+      z.looseObject({
+        automationId: z.string(),
+        name: z.string(),
+        rrule: z.string(),
+        precheckNotShared: z.literal(true).optional()
+      })
     ),
     eventSuggestions: z.array(
       z.looseObject({

@@ -29,12 +29,15 @@ export async function availableParts(
       homePath,
       ...(optInFrom === undefined ? {} : { optInFrom, optInKey })
     })),
-    schedules: shareable.schedules.map(({ automationId, name, rrule, timezone }) => ({
-      automationId,
-      name,
-      rrule,
-      ...(timezone ? { timezone } : {})
-    })),
+    schedules: shareable.schedules.map(
+      ({ automationId, name, rrule, timezone, precheckNotShared }) => ({
+        automationId,
+        name,
+        rrule,
+        ...(timezone ? { timezone } : {}),
+        ...(precheckNotShared ? { precheckNotShared } : {})
+      })
+    ),
     eventSuggestions: shareable.eventSuggestions.map(({ automationId, name, source, event }) => ({
       automationId,
       name,

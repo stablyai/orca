@@ -32,7 +32,13 @@ const ReviewSchema = z.looseObject({
     tools: z.array(z.looseObject({ id: z.string(), name: z.string(), url: z.string() })),
     connectors: z.array(z.looseObject({ kind: z.string() })),
     schedules: z.array(
-      z.looseObject({ id: z.string(), name: z.string(), prompt: z.string(), rrule: z.string() })
+      z.looseObject({
+        id: z.string(),
+        name: z.string(),
+        prompt: z.string(),
+        rrule: z.string(),
+        precheckNotShared: z.literal(true).optional()
+      })
     ),
     eventSuggestions: z.array(
       z.looseObject({

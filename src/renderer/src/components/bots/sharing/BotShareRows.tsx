@@ -208,6 +208,18 @@ export function BotShareFlagNote({
   )
 }
 
+export function MissingPrecheckNote(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <BotShareFlagNote kind="warning">
+      {t(
+        'bots.share.checkCommandNotShared',
+        'Check command not shared. Without one, every run starts an agent.'
+      )}
+    </BotShareFlagNote>
+  )
+}
+
 /** The back arrow at the top of a page, named for the page it returns to. */
 export function BotShareBack({
   label,

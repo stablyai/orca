@@ -16,7 +16,7 @@ import {
   type ReviewContext,
   type ReviewPage
 } from './MobileBotShareReview'
-import { FlagLine, FlagRow, ShareFileList } from './MobileBotShareFiles'
+import { FlagLine, FlagRow, missingPrecheckProps, ShareFileList } from './MobileBotShareFiles'
 import { eventWhen, scheduleWhen, type SharePartPage } from './mobile-share-pages'
 
 export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewContext }) {
@@ -72,7 +72,8 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
           })}
         </SettingsSection>
       )
-    case 'automations':
+    case 'automations': {
+      const off = t('bots.share.review.off', 'Off')
       return (
         <SettingsSection first>
           {bot.schedules.map((schedule) => (
@@ -80,7 +81,8 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
               key={schedule.id}
               title={schedule.name}
               subtitle={scheduleWhen(schedule.rrule, t, intlLocale)}
-              value={t('bots.share.review.off', 'Off')}
+              {...missingPrecheckProps(schedule, t, off)}
+              value={off}
               navigates
               onPress={part({
                 part: `schedule:${schedule.id}`,
@@ -105,6 +107,7 @@ export function MobileBotShareReviewPage(props: { page: ReviewPage; ctx: ReviewC
           })}
         </SettingsSection>
       )
+    }
     case 'tools':
       return ctx.consent ? (
         <ReviewToolTicks review={review} {...ctx.consent} first />

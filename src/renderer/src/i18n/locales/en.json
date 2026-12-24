@@ -33649,6 +33649,7 @@
       "stopped": "Stopped sharing {{name}}",
       "webhookNotShared": "Webhook · not shared",
       "commandNotShared": "Command · not shared",
+      "checkCommandNotShared": "Check command not shared. Without one, every run starts an agent.",
       "fileLinkNotShared": "Has a symlink or hard link · not shared",
       "outsideSkill": "From outside {{project}}",
       "outsideSkillWith": "From outside {{project}} · {{description}}",

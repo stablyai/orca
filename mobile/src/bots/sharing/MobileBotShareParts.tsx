@@ -19,7 +19,7 @@ import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { botShareFlagLabel, botShareLines } from './bot-share-copy'
-import { FlagLine, FlagRow } from './MobileBotShareFiles'
+import { FlagLine, FlagRow, missingPrecheckProps } from './MobileBotShareFiles'
 import {
   notShared,
   eventWhen,
@@ -47,6 +47,7 @@ export function ShareTickRow(props: {
   subtitle?: string
   subtitleMono?: boolean
   detail?: ReactNode
+  accessibilityLabel?: string
   on: boolean
   disabled?: boolean
   onToggle?: (on: boolean) => void
@@ -63,6 +64,7 @@ export function ShareTickRow(props: {
       subtitleMono={props.subtitleMono}
       subtitleLines={1}
       detail={props.detail}
+      accessibilityLabel={props.accessibilityLabel}
       disabled={props.disabled || !props.onToggle}
       accessibilityRole="checkbox"
       checked={props.on}
@@ -183,6 +185,7 @@ function AutomationsList({ ctx }: { ctx: ShareContext }) {
             key={schedule.automationId}
             title={schedule.name}
             subtitle={when}
+            {...missingPrecheckProps(schedule, t)}
             on={pickedSchedules.includes(schedule.automationId)}
             onToggle={(on) =>
               ctx.select({ schedules: toggled(pickedSchedules, schedule.automationId, on) })

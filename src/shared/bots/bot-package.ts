@@ -99,6 +99,9 @@ export const BotPackageV1Schema = lazyZodSchema(() =>
           prompt: Prompt,
           rrule: z.string().min(1).max(512),
           timezone: z.string().min(1).max(64).optional(),
+          /** The sharer's schedule runs a check command first. Commands are never shared, so the
+           *  recipient must set one before turning this on. */
+          precheckNotShared: z.literal(true).optional(),
           results: z.enum(BOT_PACKAGE_RESULTS)
         })
       )
@@ -311,7 +314,13 @@ export type BotShareAvailable = {
     optInFrom?: string
     optInKey?: string
   }[]
-  schedules: { automationId: string; name: string; rrule: string; timezone?: string }[]
+  schedules: {
+    automationId: string
+    name: string
+    rrule: string
+    timezone?: string
+    precheckNotShared?: true
+  }[]
   eventSuggestions: { automationId: string; name: string; source: string; event: string }[]
   tools: { name: string; url: string }[]
   memory: { topic: string; lines: number }[]
