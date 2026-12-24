@@ -90,6 +90,7 @@ export class ClaudeLiveUsageSessionReports {
     kind: ClaudeLiveUsageWindowKind,
     incoming: RateLimitWindow,
     sinceMs: number,
+    activityAt: number,
     apiDurationMs?: number
   ): boolean {
     const last = this.lastReport(sessionId, configDir)
@@ -99,7 +100,7 @@ export class ClaudeLiveUsageSessionReports {
       return false
     }
     if (
-      observedAt <= sinceMs ||
+      activityAt <= sinceMs ||
       previous.resetsAt === null ||
       incoming.resetsAt === null ||
       !isSameClaudeUsageReset(previous.resetsAt, incoming.resetsAt)
@@ -110,7 +111,7 @@ export class ClaudeLiveUsageSessionReports {
       apiDurationMs !== undefined &&
       last.apiDurationMs !== undefined &&
       apiDurationMs > last.apiDurationMs
-    return apiAdvanced || incoming.usedPercent > previous.usedPercent
+    return apiAdvanced || (observedAt > sinceMs && incoming.usedPercent > previous.usedPercent)
   }
 
   // Usage normally grows within a window, so a session's own drop is a redeemed/credited reset.

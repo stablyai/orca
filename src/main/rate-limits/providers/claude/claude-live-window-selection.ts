@@ -59,6 +59,8 @@ export function selectLiveClaudeWindows(args: {
     if (
       !current ||
       previous?.status !== 'ok' ||
+      current.resetsAt === null ||
+      incoming.resetsAt === null ||
       !isSameClaudeUsageReset(current.resetsAt, incoming.resetsAt) ||
       // Ignore 1-point rounding/truncation skew between OAuth integers and fractional stream frames.
       incoming.usedPercent >= current.usedPercent - 1
@@ -75,6 +77,7 @@ export function selectLiveClaudeWindows(args: {
         kind,
         incoming,
         freshAfter,
+        activityAt,
         event.apiDurationMs
       )
     )

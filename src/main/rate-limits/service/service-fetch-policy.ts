@@ -209,7 +209,10 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     if (fresh.status === 'ok') {
       this.claudeSessionReports.reconcileAuthoritative(
         this.lastClaudeAuthSnapshot?.configDir ?? null,
-        fresh,
+        {
+          session: settled.session === fresh.session ? fresh.session : null,
+          weekly: settled.weekly === fresh.weekly ? fresh.weekly : null
+        },
         current ?? previous,
         now
       )

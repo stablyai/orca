@@ -1,6 +1,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { isSameClaudeUsageWindow } from '../providers/claude/claude-usage-window'
+import { isStaleClaudeUsageWindow } from '../providers/claude/claude-usage-window'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 
@@ -27,7 +27,7 @@ export function keepLiveClaudeOnMissingOAuthScope(
   return retryAtMs ? { ...live, usageMetadata: { ...live.usageMetadata, retryAtMs } } : live
 }
 
-/** Sync cached live-only fallback windows with a settled OAuth merge so stale pre-credit windows cannot resurface. */
+/** A poll can invalidate a pre-credit terminal reading, but cannot supply a terminal-only fallback. */
 export function reconcileLiveClaudeCache(
   liveClaudeUsage: ProviderRateLimits | null,
   settled: ProviderRateLimits,
@@ -47,15 +47,17 @@ export function reconcileLiveClaudeCache(
   if (settled.status !== 'ok') {
     return withoutResetWindows(liveClaudeUsage, now)
   }
-  if (!settled.session && !settled.weekly) {
-    return null
+  const live = withoutResetWindows(liveClaudeUsage, now)
+  const keep = (kind: 'session' | 'weekly') => {
+    const terminal = live[kind]
+    const observed = settled[kind]
+    return terminal && observed && isStaleClaudeUsageWindow(terminal, observed, now)
+      ? null
+      : terminal
   }
-  return {
-    ...liveClaudeUsage,
-    session: settled.session,
-    weekly: settled.weekly,
-    updatedAt: settled.updatedAt
-  }
+  const session = keep('session')
+  const weekly = keep('weekly')
+  return session || weekly ? { ...live, session, weekly } : null
 }
 
 /** Merge a completed fetch with a live-session reading that arrived while the fetch was in flight. */
@@ -90,18 +92,9 @@ export function mergeFetchAlongsideLive(options: {
   if (settled.status !== 'ok') {
     return settled
   }
-  const changedDuringFetch = (
-    liveWin: ProviderRateLimits['session'],
-    beforeWin: ProviderRateLimits['session'] | undefined
-  ): boolean =>
-    Boolean(
-      liveWin &&
-      (fresh.provider === 'claude'
-        ? !isSameClaudeUsageWindow(liveWin, beforeWin ?? null)
-        : liveWin !== beforeWin)
-    )
-  const keepSession = changedDuringFetch(live.session, before?.session)
-  const keepWeekly = changedDuringFetch(live.weekly, before?.weekly)
+  // Unchanged reports reuse the window object. A new one can return to the pre-fetch percentage.
+  const keepSession = Boolean(live.session && live.session !== before?.session)
+  const keepWeekly = Boolean(live.weekly && live.weekly !== before?.weekly)
   const keepMonthly = Boolean(live.monthly && live.monthly !== before?.monthly)
   if (!keepSession && !keepWeekly && !keepMonthly) {
     return settled
