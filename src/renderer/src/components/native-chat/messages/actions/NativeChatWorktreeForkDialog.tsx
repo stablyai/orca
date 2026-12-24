@@ -14,15 +14,13 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
-import { forkCreationHostId } from '@/lib/workspace/creation/fork-worktree'
 import { slugifyForWorkspaceName } from '../../../../../../shared/workspace/naming/workspace-name'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatForkRowAction, NativeChatWorktreeForkDialog } from './use-native-chat-fork'
 import {
   nativeChatWorktreeForkPlan,
-  nativeChatWorktreeForkSourceBranch,
+  nativeChatWorktreeForkSource,
   runNativeChatWorktreeFork,
   type NativeChatWorktreeForkBase
 } from './native-chat-worktree-fork'
@@ -54,16 +52,14 @@ function WorktreeForkDialog({
 }: DialogProps & { dialog: NativeChatWorktreeForkDialog }): React.JSX.Element {
   const t = useTranslate()
   const id = useId()
-  const [plan] = useState(() => nativeChatWorktreeForkPlan(sourceWorktreeId))
-  const [sourceHostId] = useState(() =>
-    forkCreationHostId(useAppStore.getState(), sourceWorktreeId)
-  )
+  const [forkSource] = useState(() => nativeChatWorktreeForkSource(sourceWorktreeId))
+  const [plan] = useState(() => (forkSource ? nativeChatWorktreeForkPlan(forkSource) : null))
   const [name, setName] = useState(plan?.name ?? '')
   const [base, setBase] = useState<NativeChatWorktreeForkBase>('main')
   const [task, setTask] = useState('')
   const [busy, setBusy] = useState(false)
   const busyRef = useRef(false)
-  const branch = nativeChatWorktreeForkSourceBranch(sourceWorktreeId)
+  const branch = forkSource?.branch ?? null
   const subagent = dialog.mode === 'subagent'
   const slug = slugifyForWorkspaceName(name)
   const ready = slug.length > 0 && (!subagent || task.trim().length > 0)
@@ -75,7 +71,7 @@ function WorktreeForkDialog({
       if (
         await runNativeChatWorktreeFork({
           sourceWorktreeId,
-          sourceHostId,
+          source: forkSource,
           base,
           agent,
           throughItemId: dialog.throughItemId,

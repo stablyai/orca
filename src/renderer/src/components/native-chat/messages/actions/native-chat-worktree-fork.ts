@@ -8,6 +8,7 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
   createForkWorktree,
+  forkCreationHostId,
   forkableWorktreeBranch,
   forkWorkspaceName
 } from '@/lib/workspace/creation/fork-worktree'
@@ -28,12 +29,32 @@ export type NativeChatWorktreeForkMode = 'worktree' | 'subagent'
 /** Where a fork's new worktree branches from: the project's main branch, or the source's own branch. */
 export type NativeChatWorktreeForkBase = 'main' | 'current'
 
-/** The source worktree's branch when it can be forked into a sibling worktree; null otherwise. */
-export function nativeChatWorktreeForkSourceBranch(sourceWorktreeId: string): string | null {
+/** The source a fork copies, read once from one worktree record so its host and branch always agree. */
+export type NativeChatWorktreeForkSource = {
+  hostId?: ExecutionHostId
+  repoId: string
+  displayName: string
+  branch: string
+}
+
+/** The source worktree when it can be forked into a sibling worktree; null otherwise. */
+export function nativeChatWorktreeForkSource(
+  sourceWorktreeId: string
+): NativeChatWorktreeForkSource | null {
   const state = useAppStore.getState()
   const worktree = state.getKnownWorktreeById(sourceWorktreeId)
   const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : undefined
-  return forkableWorktreeBranch(worktree, repo, sourceWorktreeId)
+  const branch = forkableWorktreeBranch(worktree, repo, sourceWorktreeId)
+  if (!worktree || !branch) {
+    return null
+  }
+  const hostId = forkCreationHostId(state, sourceWorktreeId)
+  return {
+    ...(hostId ? { hostId } : {}),
+    repoId: worktree.repoId,
+    displayName: worktree.displayName,
+    branch
+  }
 }
 
 /** Whether a menu should offer forking this worktree's chats: a git worktree whose host can fork into another.
@@ -90,17 +111,11 @@ function shortBranch(ref: string): string {
 
 /** The next free `<source>-fork`, `-fork-2`… among the project's worktrees, titled `Fork N of <source>`. */
 export function nativeChatWorktreeForkPlan(
-  sourceWorktreeId: string
-): NativeChatWorktreeForkPlan | null {
-  const state = useAppStore.getState()
-  const source = state.getKnownWorktreeById(sourceWorktreeId)
-  const branch = nativeChatWorktreeForkSourceBranch(sourceWorktreeId)
-  if (!source || !branch) {
-    return null
-  }
-  const sourceTitle = source.displayName || shortBranch(branch)
+  source: NativeChatWorktreeForkSource
+): NativeChatWorktreeForkPlan {
+  const sourceTitle = source.displayName || shortBranch(source.branch)
   const taken = new Set(
-    (selectWorktreesByRepo(state)[source.repoId] ?? []).flatMap((worktree) => [
+    (selectWorktreesByRepo(useAppStore.getState())[source.repoId] ?? []).flatMap((worktree) => [
       worktree.path.split(/[\\/]/).at(-1) ?? '',
       (worktree.branch ? shortBranch(worktree.branch) : '').split('/').at(-1) ?? ''
     ])
@@ -132,8 +147,8 @@ async function subagentFirstMessage(
  *  A subagent starts on its task in the background and you stay in this chat; the source is never touched. */
 export async function runNativeChatWorktreeFork(input: {
   sourceWorktreeId: string
-  /** The source's host as the dialog opened, so a later focus change never moves the fork. */
-  sourceHostId?: ExecutionHostId
+  /** The source as the dialog opened, so a later focus change never moves the fork or its branch. */
+  source: NativeChatWorktreeForkSource | null
   base: NativeChatWorktreeForkBase
   agent: TuiAgent
   throughItemId: string
@@ -146,10 +161,8 @@ export async function runNativeChatWorktreeFork(input: {
   /** With mode subagent: its task, and the chat it reports back to. */
   subagent?: { task: string; target: RuntimeClientTarget; sessionId: string; label: string }
 }): Promise<boolean> {
-  const state = useAppStore.getState()
-  const worktree = state.getKnownWorktreeById(input.sourceWorktreeId)
-  const branch = nativeChatWorktreeForkSourceBranch(input.sourceWorktreeId)
-  if (!worktree || !branch) {
+  const worktree = input.source
+  if (!worktree) {
     toast.error(
       translate(
         'components.native-chat.fork.worktree.notGit',
@@ -179,11 +192,11 @@ export async function runNativeChatWorktreeFork(input: {
   try {
     created = await createForkWorktree({
       sourceWorktreeId: input.sourceWorktreeId,
-      ...(input.sourceHostId ? { executionHostId: input.sourceHostId } : {}),
+      ...(worktree.hostId ? { executionHostId: worktree.hostId } : {}),
       repoId: worktree.repoId,
-      sourceName: worktree.displayName || branch,
+      sourceName: worktree.displayName || worktree.branch,
       sourceDisplayName: worktree.displayName,
-      ...(input.base === 'current' ? { baseBranch: branch } : {}),
+      ...(input.base === 'current' ? { baseBranch: worktree.branch } : {}),
       ...(input.name ? { name: input.name } : {}),
       ...(input.displayName ? { displayName: input.displayName } : {}),
       agent: input.agent,
