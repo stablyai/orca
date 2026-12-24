@@ -70,6 +70,12 @@ export const ITEM_CLIPPED_SQL = `CASE WHEN octet_length(payload_json)>${CONTINUE
         WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}))
   )
   THEN 1 ELSE 0 END`
+export const TASK_LIST_STATUS_FRAME = `(root=1 AND kind='status' AND (
+  (json_extract(payload_json,'$.body.providerFrame.provider')='codex'
+    AND json_extract(payload_json,'$.body.providerFrame.kind')='notification:turn/plan/updated')
+  OR (json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
+    AND json_extract(payload_json,'$.body.providerFrame.kind') IN ('plan','plan_update','plan_removed'))
+))`
 
 function excerptText(text: string, allowance: number): string {
   const buf = Buffer.from(text, 'utf8')
