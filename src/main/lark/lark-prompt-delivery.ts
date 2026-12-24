@@ -1,7 +1,6 @@
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import { randomUUID } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
@@ -137,8 +136,9 @@ function escapeLarkMarkdownInline(text: string): string {
 
 const inline = (text: string): string => escapeLarkMarkdownInline(truncateUtf8(text, 1024))
 
-const larkAnswerLine = (option: PendingPromptOption): LarkCardText =>
-  mapLarkCardText(larkOptionText(option), (label) => `✓ **${inline(label)}**`)
+/** `by`: who answered, or where. */
+const larkAnswerLine = (label: string, by?: string | null): string =>
+  `✓ **${inline(label)}**${by ? ` · ${inline(by)}` : ''}`
 
 export async function patchResolvedLarkPromptCard(
   client: LarkRestClient | null | undefined,
@@ -149,8 +149,9 @@ export async function patchResolvedLarkPromptCard(
   const option = prompt.options?.find((opt) => opt.id === optionId)
   const resolved = buildResolvedPromptCard({
     title: prompt.title,
-    text: larkAnswerLine(option ?? { id: optionId, label: optionId }),
-    note: actorName ? inline(actorName) : larkCardText((words) => words.answeredHere)
+    note: mapLarkCardText(option ? larkOptionText(option) : optionId, (label) =>
+      larkAnswerLine(label, actorName)
+    )
   })
   await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {
     console.warn('[lark-bridge] failed to patch resolved prompt card', {
@@ -175,13 +176,15 @@ export async function retireLarkPrompts(
 ): Promise<void> {
   for (const prompt of prompts) {
     const label = reason.kind === 'answered' ? reason.answeredWith : undefined
-    const option = prompt.options?.find((opt) => opt.label === label)
+    const own = prompt.options?.find((opt) => opt.label === label)?.own
     const resolved = buildResolvedPromptCard({
       title: prompt.title,
-      ...(label ? { text: larkAnswerLine(option ?? { id: label, label }) } : {}),
       note: larkCardText((words) => {
         const line = words[RETIRED_WORDS[reason.kind]]
-        return label || reason.kind === 'closed' ? line : `✓ ${line}`
+        if (label) {
+          return larkAnswerLine(own ? words[own] : label, line)
+        }
+        return reason.kind === 'closed' ? line : `✓ ${line}`
       })
     })
     await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {

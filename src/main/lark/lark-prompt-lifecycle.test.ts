@@ -327,8 +327,7 @@ describe('Lark prompt lifecycle', () => {
     expect(approvalCard.body?.elements?.some((el: { tag?: string }) => el.tag === 'button')).toBe(
       false
     )
-    expect(approvalPatch.content).toContain('✓ **Allow**')
-    expect(approvalPatch.content).toContain('Answered in Orca')
+    expect(approvalPatch.content).toContain('✓ **Allow** · Answered in Orca')
     expect(
       service.router.promptCards.find(`${APP_SCOUT}:${approvalOp.messageId}`) !== undefined
     ).toBe(false)

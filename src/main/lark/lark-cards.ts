@@ -180,24 +180,18 @@ export function buildPromptCard(input: {
   return fitCardBodyToLimit(fullBody, make)
 }
 
-/** `text`: the answer given, or the question still asked; `note`: who answered, or what to do. */
+/** `text`: a question still asked; `note`: how it was answered, or what to do. */
 export function buildResolvedPromptCard(input: {
   title: string | LarkCardText
-  text?: string | LarkCardText
-  note: string | LarkCardText
+  text?: string
+  note: LarkCardText
 }): LarkCard2 {
-  const { text = '' } = input
-  const make = (clipped: string): LarkCard2 => {
-    const shown = typeof text === 'string' ? clipped : text
-    return makeCard(
-      [...(shown ? [shown] : []), input.note].map((line) => ({
-        tag: 'markdown',
-        ...mapLarkCardText(line)
-      })),
+  const make = (text: string): LarkCard2 =>
+    makeCard(
+      [...(text ? [{ tag: 'markdown', content: text }] : []), { tag: 'markdown', ...input.note }],
       { title: { tag: 'plain_text', ...clipTitle(input.title) }, template: 'grey' }
     )
-  }
-  return fitCardBodyToLimit(typeof text === 'string' ? text : '', make)
+  return fitCardBodyToLimit(input.text ?? '', make)
 }
 
 /** `plain`: the same words without card tags, for the chat list; `file`: those for an attached file. */

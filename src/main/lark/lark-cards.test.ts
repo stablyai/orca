@@ -289,8 +289,7 @@ describe('Lark Card JSON 2.0 builder', () => {
 
     const resolved = buildResolvedPromptCard({
       title: 'Run shell command?',
-      text: '✓ **Allow**',
-      note: 'Ada'
+      note: { content: '✓ **Allow** · Ada' }
     })
     expect(resolved.body.elements.filter((el) => el.tag === 'button')).toHaveLength(0)
     expect(resolved.header?.template).toBe('grey')
@@ -445,7 +444,7 @@ describe('Lark Card JSON 2.0 builder', () => {
     const resolved = buildResolvedPromptCard({
       title: `Question ${'H'.repeat(40_000)}`,
       text: '"'.repeat(20_000),
-      note: 'Ada'
+      note: { content: 'Ada' }
     })
     expect(serializedCardByteLength(resolved)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
     expect(resolved.header?.title.content).toMatch(/…$/)
