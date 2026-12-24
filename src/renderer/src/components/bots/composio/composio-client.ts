@@ -7,8 +7,8 @@ import { botHostTarget, botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hos
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
-import { botToolErrorMessage } from '../bot-tools-client'
-import { retryBotToolCheck } from '../bot-tools-revision'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
+import { retryBotToolCheck } from '../tools/bot-tools-revision'
 import type {
   ComposioApp,
   ComposioAppPage,
