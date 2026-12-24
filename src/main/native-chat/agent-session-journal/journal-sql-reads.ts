@@ -175,6 +175,8 @@ export function journalSqlReads(
     historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,
     item,
     itemDetail: async (itemId) => (await read({ kind: 'item-detail', itemId })).item,
+    itemLaunchAccount: async (itemId) =>
+      (await read({ kind: 'item-launch-account', itemId })).account,
     itemBody: async (itemId) => (await item(itemId))?.body ?? null,
     itemFence: async (itemId) => {
       const { executionOwner, ownerFence } = await provenance(itemId)

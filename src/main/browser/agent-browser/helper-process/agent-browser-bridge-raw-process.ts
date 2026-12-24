@@ -5,13 +5,13 @@ import {
   parseAgentBrowserJsonOutput,
   UnreadableAgentBrowserReply
 } from '../protocol/agent-browser-batch-command'
-import { AgentBrowserBridgeElementCalls } from '../commands/agent-browser-bridge-element-calls'
+import { AgentBrowserBridgeExecution } from './agent-browser-bridge-execution'
 import {
   AGENT_BROWSER_EXEC_TIMEOUT_MS,
   type AgentBrowserExecOptions
 } from './agent-browser-exec-options'
 
-export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeElementCalls {
+export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeExecution {
   protected abstract destroySession(
     sessionName: string,
     options?: { closeTimeoutMs?: number }
