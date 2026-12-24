@@ -95,7 +95,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   })
 
   const coordinatorBranch = releasedWorker?.coordinatorBranch
-  const { repoRefs, reuse } = args.repoReads.forRepo(repo)
+  const { repoRefs, reuse } = args.repoReads.forRepo(repo, args.localGitOptions)
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
     : await withCompanionGitEvidence(

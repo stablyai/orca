@@ -119,7 +119,7 @@ export function readWorkspaceCleanupGitEvidence(
   // The runner's outer cause wins, so this names only dialog and RPC scans.
   return withRepositoryGitCause(
     args[0].path,
-    {},
+    args[8] ?? {},
     { family: 'cleanup', reason: 'cleanup-scan', cache: 'uncached' },
     () => readGitEvidence(...args)
   )
@@ -150,8 +150,10 @@ async function readGitEvidence(
   }
   const halves = await readHalves({
     readLocal: () => readLocalGitEvidence(worktree, repo, signal, localGitOptions),
-    readRefs: (local) =>
-      readRefGitEvidence(worktree, repo, prCache, repoRefs, local, signal, coordinatorBranch)
+    readRefs: (local) => {
+      const refArgs = [worktree, repo, prCache, repoRefs, local, signal] as const
+      return readRefGitEvidence(...refArgs, coordinatorBranch, localGitOptions)
+    }
   })
   if (halves === 'deferred') {
     // Unread is not an error: absent evidence keeps the workspace without blaming Git.
@@ -199,15 +201,20 @@ async function readLocalGitEvidence(
       missingCheckout: true
     }
   }
+  const gitOptions = {
+    ...localGitOptions,
+    admissionTier: 'background' as const,
+    ...(signal ? { signal } : {})
+  }
   const sharedLinkPaths = await getWorktreeSharedLinkPathsAsync(repo)
   let status: GitStatusResult
   try {
     status = await withWorkspaceCleanupTimeout(
-      (signal) =>
+      (timeoutSignal) =>
         getStatus(worktree.path, {
-          admissionTier: 'background',
+          ...gitOptions,
           includeLineStats: false,
-          signal,
+          signal: timeoutSignal,
           ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
         }),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
@@ -223,14 +230,22 @@ async function readLocalGitEvidence(
   if (status.upstreamStatus === undefined) {
     return null
   }
-  const { hasUpstream, ahead, behind } = status.upstreamStatus
+  const atRiskLocalFiles = await readWorktreeAtRiskLocalFiles({
+    worktreePath: worktree.path,
+    mainCheckoutPath: repo.path,
+    gitOptions,
+    deadlineMs: WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
+  }).catch((error) => {
+    throwIfWorkspaceCleanupScanAborted(signal)
+    throw error
+  })
   return {
     clean: status.entries.length === 0,
-    upstreamAhead: hasUpstream ? ahead : null,
-    upstreamBehind: hasUpstream ? behind : null,
+    upstreamAhead: status.upstreamStatus.hasUpstream ? status.upstreamStatus.ahead : null,
+    upstreamBehind: status.upstreamStatus.hasUpstream ? status.upstreamStatus.behind : null,
     checkedAt,
     dirtyFileCount: countWorkspaceCleanupDirtyFiles(status),
-    atRiskLocalFiles: await readCleanupAtRiskLocalFiles(worktree, repo, signal),
+    atRiskLocalFiles,
     branch: status.branch ?? ''
   }
 }
@@ -242,7 +257,8 @@ async function readRefGitEvidence(
   repoRefs: WorkspaceCleanupRepoRefs,
   local: WorkspaceCleanupLocalGitEvidence,
   signal: AbortSignal | undefined,
-  coordinatorBranch: string | null | undefined
+  coordinatorBranch: string | null | undefined,
+  localGitOptions: LocalProjectWorktreeGitOptions | undefined
 ): Promise<WorkspaceCleanupRefGitEvidence> {
   const missingCheckout = local.missingCheckout === true
   const effectiveWorktree =
@@ -254,7 +270,7 @@ async function readRefGitEvidence(
     repoRefs,
     signal,
     coordinatorBranch,
-    missingCheckout ? { missingCheckout: true } : undefined
+    { missingCheckout, localGitOptions }
   )
   const mergeField = merge ? { merge } : {}
   // Commits already in the base, a merged review or the coordinator's branch are not at risk, even after a squash rewrote them.
@@ -273,7 +289,8 @@ async function readRefGitEvidence(
     repo,
     repoRefs,
     missingCheckout,
-    signal
+    signal,
+    localGitOptions
   )
   return {
     ...mergeField,
@@ -308,23 +325,5 @@ function combineGitEvidence({
     ...(local.branch !== undefined ? { branch: local.branch } : {}),
     ...(local.missingCheckout ? { missingCheckout: true } : {}),
     blockers
-  }
-}
-
-async function readCleanupAtRiskLocalFiles(
-  worktree: Worktree,
-  repo: Repo,
-  signal?: AbortSignal
-): Promise<WorktreeAtRiskLocalFiles> {
-  try {
-    return await readWorktreeAtRiskLocalFiles({
-      worktreePath: worktree.path,
-      mainCheckoutPath: repo.path,
-      gitOptions: { admissionTier: 'background', ...(signal ? { signal } : {}) },
-      deadlineMs: WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
-    })
-  } catch (error) {
-    throwIfWorkspaceCleanupScanAborted(signal)
-    throw error
   }
 }

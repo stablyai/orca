@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { offlineGitEnv } from '../../git/command-runner/git-environment/git-process-env'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   withWorkspaceCleanupTimeout
@@ -11,7 +12,8 @@ export type WorkspaceCleanupRemoteRefs = { hash: string; oidsByBranch: Map<strin
 /** One listing per repo and pass: every remote ref's tip, hashed, and grouped by branch name. */
 export async function readWorkspaceCleanupRemoteRefs(
   repoPath: string,
-  signal: AbortSignal | undefined
+  signal: AbortSignal | undefined,
+  localGitOptions: LocalProjectWorktreeGitOptions = {}
 ): Promise<WorkspaceCleanupRemoteRefs | null> {
   try {
     const { stdout } = await withWorkspaceCleanupTimeout(
@@ -19,6 +21,7 @@ export async function readWorkspaceCleanupRemoteRefs(
         gitExecFileAsync(['for-each-ref', '--format=%(objectname) %(refname)', 'refs/remotes'], {
           cwd: repoPath,
           env: offlineGitEnv(),
+          ...localGitOptions,
           signal
         }),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,

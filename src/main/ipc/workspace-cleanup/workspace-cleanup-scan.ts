@@ -249,7 +249,7 @@ async function scanLocalRepoWorkspaces(
         targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent
       )
         ? persistedActivityWorktree
-        : await args.repoReads.forRepo(repo).readActivity(route, worktree)
+        : await args.repoReads.forRepo(repo, localGitOptions).readActivity(route, worktree)
       const isInactive = isWorkspaceInactiveForCleanup(worktreeWithActivity, scannedAt)
       if (!targetWorktreeIds && !includeAllWorkspaces && !isInactive) {
         return null

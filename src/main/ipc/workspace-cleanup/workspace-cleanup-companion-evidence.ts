@@ -6,6 +6,7 @@ import type { TaskFolderMemberCheckout } from '../../../shared/project/task-fold
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
@@ -54,10 +55,11 @@ export type CleanupCompanion = {
   listed?: GitWorktreeInfo
   /** Null when the repo could not be listed. */
   lockedByGit: boolean | null
+  localGitOptions?: LocalProjectWorktreeGitOptions
 }
 
 export type CleanupRepoReads = {
-  forRepo: (repo: Repo) => RepoReads
+  forRepo: (repo: Repo, localGitOptions?: LocalProjectWorktreeGitOptions) => RepoReads
   /** Read timeouts include the wait for Git, so companions must not add to the checkouts read at once. */
   inCheckoutSlot: <T>(read: () => Promise<T>) => Promise<T>
   companionsOf: (workspace: Worktree) => Promise<CleanupCompanion[]>
@@ -72,11 +74,11 @@ export function createCleanupRepoReads(
   signal?: AbortSignal
 ): CleanupRepoReads {
   const readsByRepoId = new Map<string, RepoReads>()
-  const forRepo = (repo: Repo): RepoReads => {
+  const forRepo = (repo: Repo, localGitOptions?: LocalProjectWorktreeGitOptions): RepoReads => {
     let reads = readsByRepoId.get(repo.id)
     if (!reads) {
-      const repoRefs = createWorkspaceCleanupRepoRefs(repo, signal)
-      const reuse = evidencePass?.forRepo(repo, prCache, repoRefs, signal)
+      const repoRefs = createWorkspaceCleanupRepoRefs(repo, signal, localGitOptions)
+      const reuse = evidencePass?.forRepo(repo, prCache, repoRefs, signal, localGitOptions)
       reads = { repoRefs, reuse, readActivity: createActivityReader(reuse, signal) }
       readsByRepoId.set(repo.id, reads)
     }
@@ -103,7 +105,7 @@ export function createCleanupRepoReads(
       const lockedByGit =
         listed !== undefined &&
         (await isWorkspaceCleanupLockedByGit(listed, { repo, localGitOptions }, signal))
-      return { member, repo, listed, lockedByGit }
+      return { member, repo, listed, lockedByGit, localGitOptions }
     } catch (error) {
       if (error instanceof WorkspaceCleanupScanCancelledError) {
         throw error
@@ -124,9 +126,15 @@ export function createCleanupRepoReads(
       }
     },
     companionsOf: (workspace) => Promise.all(listCompanionCheckouts(workspace).map(readCompanion)),
-    baseRefOf: async ({ member, repo }, workspace) =>
+    baseRefOf: async ({ member, repo, localGitOptions }, workspace) =>
       member.baseRef ??
-      resolveProjectMemberBase(store, member, workspace, forRepo(repo).repoRefs, signal)
+      resolveProjectMemberBase(
+        store,
+        member,
+        workspace,
+        forRepo(repo, localGitOptions).repoRefs,
+        signal
+      )
   }
 }
 
@@ -193,8 +201,8 @@ async function readCompanionEvidence(
   companion: CleanupCompanion,
   { repoReads, worktree, route, prCache, coordinatorBranch, signal }: CompanionEvidenceArgs
 ): Promise<WorkspaceCleanupGitEvidence> {
-  const { member, repo, listed, lockedByGit } = companion
-  const { repoRefs, reuse, readActivity } = repoReads.forRepo(repo)
+  const { member, repo, listed, lockedByGit, localGitOptions } = companion
+  const { repoRefs, reuse, readActivity } = repoReads.forRepo(repo, localGitOptions)
   const checkout: Worktree = {
     ...mergeWorktree(
       repo.id,
@@ -222,7 +230,8 @@ async function readCompanionEvidence(
     repoRefs,
     signal,
     coordinatorBranch,
-    reuse ? (parts) => reuse.read(current, coordinatorBranch, parts) : undefined
+    reuse ? (parts) => reuse.read(current, coordinatorBranch, parts) : undefined,
+    localGitOptions
   )
   const live = { ...current, branch: evidence.branch ?? current.branch }
   if (hasOpenCachedGitHubPR(live, repo, prCache)) {

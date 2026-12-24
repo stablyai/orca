@@ -15,6 +15,7 @@ import {
 } from '../../../shared/worktree/base-refs/base-ref'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorkspaceCleanupMergeEvidence } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
   WorkspaceCleanupScanCancelledError,
@@ -29,12 +30,17 @@ export type WorkspaceCleanupRepoRefs = {
   commitOid: (qualifiedRef: string) => Promise<string | null>
 }
 
-function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
+function cleanupGit(
+  cwd: string,
+  signal: AbortSignal | undefined,
+  localGitOptions: LocalProjectWorktreeGitOptions = {}
+): CleanupGit {
   const env = offlineGitEnv()
   return (argv) =>
     gitExecFileAsync(argv, {
       cwd,
       env,
+      ...localGitOptions,
       admissionTier: 'background',
       ...(signal ? { signal } : {})
     })
@@ -43,9 +49,10 @@ function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
 /** Runs under the scan's signal, not a row's deadline, so one slow row cannot leave a cancelled answer for the rest. */
 export function createWorkspaceCleanupRepoRefs(
   repo: Repo,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  localGitOptions: LocalProjectWorktreeGitOptions = {}
 ): WorkspaceCleanupRepoRefs {
-  const git = cleanupGit(repo.path, signal)
+  const git = cleanupGit(repo.path, signal, localGitOptions)
   let defaultBaseRef: Promise<string | null> | undefined
   const commitOids = new Map<string, Promise<string | null>>()
   return {
@@ -69,7 +76,7 @@ export async function readWorkspaceCleanupMergeEvidence(
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
   coordinatorBranch?: string | null,
-  options?: { missingCheckout?: boolean }
+  options?: { missingCheckout?: boolean; localGitOptions?: LocalProjectWorktreeGitOptions }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   try {
     return await withWorkspaceCleanupTimeout(
@@ -81,7 +88,8 @@ export async function readWorkspaceCleanupMergeEvidence(
           prCache,
           signal,
           coordinatorBranch,
-          options?.missingCheckout === true
+          options?.missingCheckout === true,
+          options?.localGitOptions
         ),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out reading merge evidence.',
@@ -121,10 +129,11 @@ async function readMergeEvidence(
   prCache: PRCacheView<PRInfo>,
   signal: AbortSignal,
   coordinatorBranch: string | null | undefined,
-  missingCheckout: boolean
+  missingCheckout: boolean,
+  localGitOptions: LocalProjectWorktreeGitOptions = {}
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   const gitCwd = missingCheckout ? repo.path : worktree.path
-  const git = cleanupGit(gitCwd, signal)
+  const git = cleanupGit(gitCwd, signal, localGitOptions)
   const baseOid = await resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs)
   // Read HEAD now: the listing's head can predate an agent's newest commit.
   const headOid = missingCheckout
@@ -160,7 +169,7 @@ async function readMergeEvidence(
       branchOid: headOid,
       targetRefs: [targetOid],
       refreshRemoteTargets: false,
-      options: { signal }
+      options: { ...localGitOptions, signal }
     })
   const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(baseOid))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
@@ -275,7 +284,8 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
   repo: Repo,
   repoRefs: WorkspaceCleanupRepoRefs,
   missingCheckout: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  localGitOptions: LocalProjectWorktreeGitOptions = {}
 ): Promise<number | null> {
   try {
     const cwd = missingCheckout ? repo.path : worktree.path
@@ -290,6 +300,7 @@ export async function readWorkspaceCleanupUnpushedCommitCount(
         return gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
           cwd,
           env: offlineGitEnv(),
+          ...localGitOptions,
           admissionTier: 'background',
           signal: timeoutSignal
         })
