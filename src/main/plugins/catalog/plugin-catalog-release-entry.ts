@@ -109,7 +109,7 @@ async function committedReleaseEntry(
         git: runGitBytes
       })
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       return { note: `no catalog release entry: HEAD has no installable plugin here (${detail})` }
     }
     // Why: the tree is a deleted temp copy, so its paths only confuse the author.
@@ -123,7 +123,7 @@ async function committedReleaseEntry(
         await readPluginManifestFileText(tree)
       ))
     } catch (error) {
-      const detail = withoutTree(error instanceof Error ? error.message : String(error))
+      const detail = withoutTree(errorMessage(error))
       return {
         note: `no catalog release entry: HEAD has no valid ${PLUGIN_MANIFEST_FILENAME} (${detail})`
       }

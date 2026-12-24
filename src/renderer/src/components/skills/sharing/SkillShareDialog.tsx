@@ -52,6 +52,12 @@ function nameTakenError(cause: unknown, name: string): string | null {
     : null
 }
 
+function blockedByTeamError(cause: unknown): string | null {
+  return String(cause).includes('Skill sharing is turned off by your team.')
+    ? translate('settings.shareSkills.teamDisabled', 'Skill sharing is turned off by your team.')
+    : null
+}
+
 export function SkillShareDialog({
   skills,
   skill,
@@ -216,10 +222,11 @@ export function SkillShareDialog({
               'auto.components.skills.SkillShareDialog.publishCancelled',
               'Upload cancelled. The prepared copy is still available to retry.'
             )
-          : t(
-              'auto.components.skills.SkillShareDialog.publishFailed',
-              'Could not publish this skill. The prepared copy is still available to retry.'
-            )
+          : (blockedByTeamError(cause) ??
+              t(
+                'auto.components.skills.SkillShareDialog.publishFailed',
+                'Could not publish this skill. The prepared copy is still available to retry.'
+              ))
       )
     } finally {
       cancellationRequested.current = false

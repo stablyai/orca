@@ -47,7 +47,10 @@ export async function localBranchHasNoUnmergedChanges(args: {
     ) => {
       const env = refreshRemoteTargets ? quarantineEnv : offlineGitEnv(quarantineEnv)
       const execOptionsForCwd = gitExecOptions(cwd, options)
-      if (options.backgroundBranchProof && argv[0] === 'merge-tree') {
+      if (
+        options.backgroundBranchProof &&
+        (argv[0] === 'merge-tree' || execOptions?.discardWrittenObjects)
+      ) {
         execOptionsForCwd.timeout = Math.min(
           execOptionsForCwd.timeout ?? Infinity,
           GIT_MERGE_PREVIEW_TIMEOUT_MS

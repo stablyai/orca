@@ -53,9 +53,9 @@ async function blockedDistro(
     startedAfter: performance.now() - leaseMs,
     retryUnverifiable: true
   })
-  // A distro woken during the read, or within a lease of the list that answered it (itself up to a
-  // lease old), may still be booting: a "stopped" probe that beat the boot keeps the lease, unheld.
-  const wokenSince = Math.min(readStartedAt, performance.now() - 2 * leaseMs)
+  // A fresh list has no cache lease but can still beat a boot Orca just started.
+  const bootMs = Math.max(WSL_UNC_RUNNING_LEASE_MS, leaseMs)
+  const wokenSince = Math.min(readStartedAt, performance.now() - leaseMs - bootMs)
   if (state === 'stopped' && !wasWslDistroWokenSince(distro, wokenSince)) {
     holdWslDistroStopped(distro)
   }

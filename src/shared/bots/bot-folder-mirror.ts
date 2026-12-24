@@ -16,6 +16,11 @@ type Folder = {
 }
 export type BotFolderMirror = { folders: Folder[] }
 
+export const BOT_FOLDER_FOLD_PREFIX = 'bot-folder:'
+
+/** A folder's fold in windows other than main, kept with that window's other folds. */
+export const botFolderFoldKey = (id: string): string => `${BOT_FOLDER_FOLD_PREFIX}${id}`
+
 function validId(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value.length <= 256
 }
