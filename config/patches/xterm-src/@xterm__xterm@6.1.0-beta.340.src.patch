@@ -96,7 +96,7 @@ index 873f7a55ecc2dd5f276ef09df79a652b7f41b990..b99a667ef444f44d4adb893885319286
        }
  
 diff --git a/src/browser/RenderDebouncer.ts b/src/browser/RenderDebouncer.ts
-index eeadbe01862f79c735cbfd1df8029e92ce2d2d24..1705e768944f7778586d1d741b0aa100f44d48bf 100644
+index eeadbe01862f79c735cbfd1df8029e92ce2d2d24..6ccd3eb75acc05bdc1d893c98712abb989e7e877 100644
 --- a/src/browser/RenderDebouncer.ts
 +++ b/src/browser/RenderDebouncer.ts
 @@ -15,6 +15,7 @@ export class RenderDebouncer implements IRenderDebouncerWithCallback {
@@ -107,7 +107,7 @@ index eeadbe01862f79c735cbfd1df8029e92ce2d2d24..1705e768944f7778586d1d741b0aa100
  
    constructor(
      private _renderCallback: (start: number, end: number) => void,
-@@ -51,8 +52,23 @@ export class RenderDebouncer implements IRenderDebouncerWithCallback {
+@@ -51,8 +52,30 @@ export class RenderDebouncer implements IRenderDebouncerWithCallback {
      this._animationFrame = this._coreBrowserService.window.requestAnimationFrame(() => this._innerRefresh());
    }
  
@@ -122,7 +122,14 @@ index eeadbe01862f79c735cbfd1df8029e92ce2d2d24..1705e768944f7778586d1d741b0aa100
 +    this._isFlushed = true;
 +    this._rowStart = undefined;
 +    this._rowEnd = undefined;
-+    this._renderCallback(0, this._rowCount - 1);
++    try {
++      this._renderCallback(0, this._rowCount - 1);
++    } catch (e) {
++      // Keep the rows queued so that the pending animation frame retries them
++      this._rowStart = 0;
++      this._rowEnd = this._rowCount - 1;
++      throw e;
++    }
 +  }
 +
    private _innerRefresh(): void {
@@ -131,7 +138,7 @@ index eeadbe01862f79c735cbfd1df8029e92ce2d2d24..1705e768944f7778586d1d741b0aa100
  
      // Make sure values are set
      if (this._rowStart === undefined || this._rowEnd === undefined || this._rowCount === undefined) {
-@@ -74,9 +90,20 @@ export class RenderDebouncer implements IRenderDebouncerWithCallback {
+@@ -74,9 +97,20 @@ export class RenderDebouncer implements IRenderDebouncerWithCallback {
    }
  
    private _runRefreshCallbacks(): void {
@@ -2239,20 +2246,26 @@ index 58a26ff24d79150dfd8ac3ee0acc8eeb4c21bd79..161e19841998cbab0a3c2abb55fa9bf5
        ctx.mouseupListener.value = addDisposableListener(listenerDocument, 'mouseup', ctx.requestedEvents.mouseup);
      }
 diff --git a/src/browser/services/RenderService.ts b/src/browser/services/RenderService.ts
-index 535b618ff5aaca4f8c6c8669274c1cdd71e69534..68cab75f6937c8a1c336228afac4fd3e9d6d129c 100644
+index 535b618ff5aaca4f8c6c8669274c1cdd71e69534..d2dd433e1970641e30cb6bed965e40ea77ffdbb8 100644
 --- a/src/browser/services/RenderService.ts
 +++ b/src/browser/services/RenderService.ts
-@@ -189,6 +189,16 @@ export class RenderService extends Disposable implements IRenderService {
+@@ -189,6 +189,22 @@ export class RenderService extends Disposable implements IRenderService {
      }
    }
  
 +  /**
-+   * Call before a synchronized frame opens: a render still queued by then belongs to finished
-+   * output, and would be dropped if its animation frame ran while the new frame is open.
++   * Call before a synchronized frame opens: a render still queued by then covers output from before
++   * that frame, and would be held back if its animation frame ran while the new frame is open.
 +   */
 +  public flushQueuedRender(): void {
-+    if (!this._isPaused && !this._coreService.decPrivateModes.synchronizedOutput) {
++    if (this._isPaused || this._coreService.decPrivateModes.synchronizedOutput) {
++      return;
++    }
++    try {
 +      this._renderDebouncer.flush();
++    } catch (e) {
++      // This runs inside the parser, where an exception would stall the write buffer
++      this._logService.error('Queued render threw an exception', e);
 +    }
 +  }
 +

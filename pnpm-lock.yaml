@@ -216,7 +216,7 @@ patchedDependencies:
   '@xterm/addon-serialize@0.15.0-beta.334': 6e39500f62a97193d9329739f8c6bf140ae275a1e861c429774a948d3fb2db77
   '@xterm/addon-webgl@0.20.0-beta.333': cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0
   '@xterm/headless@6.1.0-beta.338': ce9c8f1908d7c8fe15a6ab500718a50d808158abf72521f77b6ce6d5b9021dbe
-  '@xterm/xterm@6.1.0-beta.340': 9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf
+  '@xterm/xterm@6.1.0-beta.340': c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192
   app-builder-lib@26.15.3: 9f0d3984f8674cd743144772dd4585bc787803aa26b3389ec1f5a82ee6bdee52
   electron-updater@6.8.12: 10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae
   i18next-cli@1.74.2: 2ee32eef742615cd133e1a6940f027deb3723a8430bb7953bba3a6769b0aac47
@@ -435,34 +435,34 @@ importers:
         version: 0.3.1(patch_hash=5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd)
       '@xterm/addon-fit':
         specifier: 0.12.0-beta.336
-        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))
+        version: 0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))
       '@xterm/addon-image':
         specifier: 0.10.0-beta.335
-        version: 0.10.0-beta.335(patch_hash=54a986dd08a42852bd1de21e08ba99322ff64d4bf260908e41e9bbca02201381)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))
+        version: 0.10.0-beta.335(patch_hash=54a986dd08a42852bd1de21e08ba99322ff64d4bf260908e41e9bbca02201381)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.334
-        version: 0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))
+        version: 0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))
       '@xterm/addon-search':
         specifier: 0.17.0-beta.334
-        version: 0.17.0-beta.334(patch_hash=47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))
+        version: 0.17.0-beta.334(patch_hash=47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))
       '@xterm/addon-serialize':
         specifier: 0.15.0-beta.334
-        version: 0.15.0-beta.334(patch_hash=6e39500f62a97193d9329739f8c6bf140ae275a1e861c429774a948d3fb2db77)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))
+        version: 0.15.0-beta.334(patch_hash=6e39500f62a97193d9329739f8c6bf140ae275a1e861c429774a948d3fb2db77)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))
       '@xterm/addon-unicode11':
         specifier: 0.10.0-beta.334
-        version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))
+        version: 0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))
       '@xterm/addon-web-links':
         specifier: 0.13.0-beta.334
-        version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))
+        version: 0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))
       '@xterm/addon-webgl':
         specifier: 0.20.0-beta.333
-        version: 0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))
+        version: 0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))
       '@xterm/headless':
         specifier: 6.1.0-beta.338
         version: 6.1.0-beta.338(patch_hash=ce9c8f1908d7c8fe15a6ab500718a50d808158abf72521f77b6ce6d5b9021dbe)
       '@xterm/xterm':
         specifier: 6.1.0-beta.340
-        version: 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+        version: 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
       agent-browser:
         specifier: 0.45.0
         version: 0.45.0
@@ -10996,43 +10996,43 @@ snapshots:
 
   '@xmldom/xmldom@0.8.15': {}
 
-  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))':
+  '@xterm/addon-fit@0.12.0-beta.336(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
 
-  '@xterm/addon-image@0.10.0-beta.335(patch_hash=54a986dd08a42852bd1de21e08ba99322ff64d4bf260908e41e9bbca02201381)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))':
+  '@xterm/addon-image@0.10.0-beta.335(patch_hash=54a986dd08a42852bd1de21e08ba99322ff64d4bf260908e41e9bbca02201381)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
 
-  '@xterm/addon-ligatures@0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))':
+  '@xterm/addon-ligatures@0.11.0-beta.334(patch_hash=47405b9994b5acf1b4e90b49250358c1ca03649854d59560e7732b72fe336920)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
       lru-cache: 11.5.1
       opentype.js: 2.0.0
 
-  '@xterm/addon-search@0.17.0-beta.334(patch_hash=47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))':
+  '@xterm/addon-search@0.17.0-beta.334(patch_hash=47b5ecf0a54fde28696aa1cce20566cd26fcd64b8e7f661da71bf270225d2e21)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
 
-  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=6e39500f62a97193d9329739f8c6bf140ae275a1e861c429774a948d3fb2db77)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))':
+  '@xterm/addon-serialize@0.15.0-beta.334(patch_hash=6e39500f62a97193d9329739f8c6bf140ae275a1e861c429774a948d3fb2db77)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
 
-  '@xterm/addon-unicode11@0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))':
+  '@xterm/addon-unicode11@0.10.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
 
-  '@xterm/addon-web-links@0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))':
+  '@xterm/addon-web-links@0.13.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
 
-  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf))':
+  '@xterm/addon-webgl@0.20.0-beta.333(patch_hash=cdd0b6dec8baf85af31cacc3cb6a81b702a977175b916dc4dba7e9b70a3e36e0)(@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192))':
     dependencies:
-      '@xterm/xterm': 6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)
 
   '@xterm/headless@6.1.0-beta.338(patch_hash=ce9c8f1908d7c8fe15a6ab500718a50d808158abf72521f77b6ce6d5b9021dbe)': {}
 
-  '@xterm/xterm@6.1.0-beta.340(patch_hash=9325e1efbb2b76c30b8ba8a4b7c37255187a869763f8bd13892005b04f7edfdf)': {}
+  '@xterm/xterm@6.1.0-beta.340(patch_hash=c525f896f0838b9864336f8ceb574841bbc38b75814957a4a445c7e84815b192)': {}
 
   abbrev@4.0.0: {}
 
