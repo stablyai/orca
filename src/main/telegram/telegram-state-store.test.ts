@@ -148,7 +148,7 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
     expect(ctx.readExcluding('100001001', -10, 0, 5)).toEqual([
       {
         messageId: 3,
-        previousId: 2,
+        previousIds: [1, 2],
         senderId: '500001',
         senderName: 'Maya Lin',
         text: 'msg 3',
@@ -156,7 +156,7 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
       },
       {
         messageId: 4,
-        previousId: 3,
+        previousIds: [2, 3],
         senderId: '500001',
         senderName: 'Maya Lin',
         text: 'msg 4',

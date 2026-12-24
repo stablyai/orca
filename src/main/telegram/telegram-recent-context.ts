@@ -4,7 +4,7 @@ import type { ConnectorContextItem } from '../../shared/connectors/connector-clo
 import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import { canIncludeLocalGroupAttachments, localSenderRole } from '../local-connectors/sender-role'
+import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import type { TelegramMessage } from './telegram-api-types'
 import { TELEGRAM_MAX_INBOUND_FILE_BYTES } from './telegram-bot-api'
@@ -17,8 +17,8 @@ export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 2000
 
 export type TelegramRecentMessage = {
   messageId: number
-  /** The message kept before it, which may have been pushed out since. */
-  previousId?: number
+  /** The two messages kept before it, which may have been pushed out since. */
+  previousIds?: readonly number[]
   /** The reply chain it was posted in: a plain group's ring holds every chain. */
   chainRootId?: number
   senderId: string
@@ -84,7 +84,7 @@ export class TelegramRecentContext {
     const kept = existing.filter((m) => m.messageId !== entry.messageId)
     const clipped: TelegramRecentMessage = {
       ...entry,
-      previousId: kept.at(-1)?.messageId,
+      previousIds: kept.slice(-2).map((m) => m.messageId),
       attachments,
       text:
         text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
@@ -133,8 +133,10 @@ export class TelegramRecentContext {
     ownerUserId: string | null | undefined,
     afterMessageId?: number,
     chainRootId?: number,
-    /** Catching up in a topic the bot follows: a restart adds no note. */
-    following = false
+    /** A topic, not reopened: a note only when messages did not fit, none after a restart. */
+    following = false,
+    /** Handed over in full as the quoted message. */
+    quotedId?: number
   ): ConnectorContextItem[] {
     const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
     const chatStr = String(chatId)
@@ -151,7 +153,16 @@ export class TelegramRecentContext {
           afterMessageId,
           chainRootId
         )
-    const items: ConnectorContextItem[] = newer.map((m) => {
+    const unquoted = newer.filter((m) => m.messageId !== quotedId)
+    const items: ConnectorContextItem[] = unquoted.map((m) => {
+      const mayAsk = canIncludeLocalGroupAttachments(
+        bot,
+        'telegram',
+        telegramBotId,
+        ownerUserId,
+        chatStr,
+        m.senderId
+      )
       const files = m.attachments?.length
         ? formatConnectorFileLines(
             m.attachments.map(({ id, kind, name, mimeType: type, sizeBytes = 0 }) => ({
@@ -163,15 +174,7 @@ export class TelegramRecentContext {
                 unavailable: 'over the 20 MB download limit'
               })
             })),
-            !m.migrated &&
-              canIncludeLocalGroupAttachments(
-                bot,
-                'telegram',
-                telegramBotId,
-                ownerUserId,
-                chatStr,
-                m.senderId
-              )
+            !m.migrated && mayAsk
               ? formatTelegramMessageRef(telegramBotId, chatId, m.messageId, topicId)
               : null,
             'telegram'
@@ -183,14 +186,16 @@ export class TelegramRecentContext {
           name: m.senderName,
           text: [m.text, files].filter(Boolean).join('\n\n')
         },
-        localSenderRole(bot, 'telegram', telegramBotId, ownerUserId, m.senderId)
+        mayAsk ? 'member' : null
       )
     })
-    if (afterMessageId !== undefined && !list.some((m) => m.messageId === afterMessageId)) {
-      if (!following) {
-        items.unshift({ kind: 'unreadable' })
-      } else if (list[0]?.previousId !== undefined && list[0].previousId !== afterMessageId) {
+    if (!list.some((m) => m.messageId === afterMessageId)) {
+      const gone = list[0]?.previousIds ?? []
+      const unread = afterMessageId ? gone.slice(gone.indexOf(afterMessageId) + 1) : gone
+      if (following && unread.some((id) => id !== quotedId)) {
         items.unshift({ kind: 'more' })
+      } else if (!following && afterMessageId !== undefined) {
+        items.unshift({ kind: 'unreadable' })
       }
     }
     return items

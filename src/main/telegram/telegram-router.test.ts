@@ -720,7 +720,6 @@ describe('TelegramRouter', () => {
     const ask = { message_id: 102, chat: group, from: maya, text: '@scout_a8f29c10fe_bot fix this' }
     expect(await contextOf({ ...ask, reply_to_message: bug })).toEqual([
       { kind: 'earlier', userId: '600001', name: 'Daniel', text: 'Staging is slow.' },
-      { kind: 'earlier', userId: '600001', name: 'Daniel', text: 'Export is disabled.' },
       { kind: 'quoted', name: 'Daniel', text: 'Export is disabled.' }
     ])
 

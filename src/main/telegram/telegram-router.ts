@@ -247,6 +247,8 @@ export class TelegramRouter {
       msg,
       decision.reopenedLeftThread ? null : bound
     )
+    // A quote never says how to download its files, so a message with files is handed over as well.
+    const whole = !msg.quote && reply && !hasTelegramAttachments(reply)
     const recent =
       !bound || isTopic || decision.reopenedLeftThread
         ? this.deps.recentContext.readContextItems(
@@ -258,7 +260,8 @@ export class TelegramRouter {
             botRef.ownerUserId,
             bound || decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined,
             bound?.rootMessageId,
-            Boolean(bound) && !decision.reopenedLeftThread
+            isTopic && !decision.reopenedLeftThread,
+            whole && quoted.length > 0 ? reply.message_id : undefined
           )
         : []
     return {
