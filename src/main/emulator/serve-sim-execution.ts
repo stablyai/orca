@@ -53,6 +53,13 @@ function getServeSimEnv(executable: ServeSimExecutable): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = executable.usesElectronAsNode
     ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
     : { ...process.env }
+  // Why: serve-sim 0.1.50's control daemon would be a detached Electron outliving Orca's helper reaping.
+  env.SERVE_SIM_CONTROL = '0'
+  // Orca drives local simulators in the default set: no remote URL, saved `connect` profile, token or device set.
+  for (const name of ['SERVE_SIM_URL', 'SERVE_SIM_AUTH_TOKEN', 'SERVE_SIM_DEVICE_SET']) {
+    delete env[name]
+  }
+  env.XDG_CONFIG_HOME = '/dev/null'
   const openShimDir = ensureMacOpenShim()
   if (openShimDir) {
     // Why: serve-sim needs Simulator.app attached for display/rotation, but Orca embeds the stream.

@@ -51,7 +51,8 @@ import {
 import {
   DesktopBrowserBridgeAttachParams,
   DesktopBrowserBridgeResultChunkParams,
-  DesktopBrowserBridgeResultParams
+  DesktopBrowserBridgeResultParams,
+  DesktopBrowserBridgeSetUnroutedStatusParams
 } from '../browser/client-hosting/desktop-browser-bridge-protocol'
 import { MobileWebBundleChunkParamsSchema } from '../mobile-web-bundle/bundle-rpc-contract'
 import { MobileWebBundleLocaleCatalogParamsSchema } from '../mobile-web-bundle/locale-catalog-contract'
@@ -69,6 +70,7 @@ import {
   WorkerApprovalsUnsubscribeParams
 } from '../orchestration/orchestration-crew'
 import { PeerRunCancelParams } from '../orchestration/remote-owned-wire'
+import { RenewPhonePassParamsSchema } from '../phone-pass-contract'
 import {
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
@@ -99,6 +101,7 @@ import {
   AddDataAccountParams,
   BeginClaudeSignInParams,
   ConsumeCodexResetCreditParams,
+  ContinueLimitedAgentsParams,
   FinishClaudeSignInParams,
   HostAccountSignInCodeParams,
   HostAccountSignInFlowParams,
@@ -112,6 +115,7 @@ import {
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams,
+  UsageLimitedAgentsParams,
   UseClaudeResetGrantParams
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
@@ -162,6 +166,7 @@ import {
 import {
   ArtifactsDeleteParams,
   ListOptions,
+  MobileArtifactListParams,
   SourceRequest,
   WriteRequest
 } from './artifacts/artifacts-params'
@@ -293,6 +298,7 @@ import {
   BotChatSearch,
   BotChatTreeRead,
   BotChats,
+  BotChatsClose,
   BotChatsOwn,
   BotChatsSeen,
   BotMemoryEdit,
@@ -373,6 +379,7 @@ import {
   ProfileImportSitesFromBrowser,
   ProfileListSourceSites,
   ProfileRefreshCookies,
+  ProfileSetDefault,
   Scroll,
   Select,
   SelectorPath,
@@ -466,6 +473,7 @@ import {
 import {
   ConnectorAct,
   ConnectorLeaveThread,
+  ConnectorPostOwner,
   ConnectorReact,
   ConnectorReply,
   ConnectorSlackMirrorPost,
@@ -559,9 +567,9 @@ import {
 import {
   PRCommentReaction,
   PrForBranch,
-  PullRequest,
   PullRequestCheckDetails,
   PullRequestChecks,
+  PullRequestComments,
   PullRequestFileContents,
   PullRequestFileViewed,
   RerunPullRequestChecks,
@@ -582,7 +590,9 @@ import {
 } from './github/github-pull-request-update-params'
 import {
   GitHubRepoIssueSource,
+  RepoIdentityRead,
   RepoIssueCommandRead,
+  RepoLabelsParams,
   RepoSelector,
   RepoWithGitHubAccountExpectation,
   RepoWithHost,
@@ -595,7 +605,8 @@ import {
   WorkItemByOwnerRepo,
   WorkItemDetails,
   WorkItemsCount,
-  WorkItemsList
+  WorkItemsList,
+  WorkItemsListBatch
 } from './github/github-repo-work-item-params'
 import {
   DocsAppendParams,
@@ -685,6 +696,7 @@ import {
 import { RecipeVmWakeParams } from './host-management/recipe-vm-wake-params'
 import { ClientCapabilitiesUpdate } from './host-management/runtime-client-capabilities-params'
 import { StatusGetParams } from './host-management/status-params'
+import { WslHostReconnectParams } from './host-management/wsl-host-reconnect-params'
 import { JiraFavouriteFilterParams } from './jira/jira-favourite-filter-params'
 import {
   AssignableUsers,
@@ -977,6 +989,7 @@ import {
   GitDiff,
   GitFilePath,
   GitHistory,
+  GitLocalBranches,
   GitRefs,
   GitResolveConflict,
   GitSequencer,
@@ -1007,7 +1020,9 @@ import {
 import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
-  GitTaskFolderMemberDiff
+  GitTaskFolderMemberDiff,
+  GitTaskFolderPushMember,
+  GitTaskFolderStatus
 } from './source-control/git-task-folder-params'
 import {
   AddIssueComment,
@@ -1020,7 +1035,7 @@ import {
   JobTrace,
   MergeMr,
   MergeRequestsList,
-  RepoSelector as RepoSelectorOfGitlabParams,
+  RepoReadWithWslWake,
   ResolveMRDiscussion,
   RetryJob,
   UpdateIssue as UpdateIssueOfGitlabParams,
@@ -1141,6 +1156,7 @@ import {
 } from './terminal/terminal-daemon-params'
 import {
   TerminalAgentId,
+  TerminalAgentStatus,
   TerminalFocus,
   TerminalHandle,
   TerminalInspectProcess,
@@ -1251,7 +1267,7 @@ import {
   WorktreeListParams,
   WorktreePreviewNestedRemoval,
   WorktreePsParams,
-  WorktreeRemove,
+  WorktreeRemoveRequest,
   WorktreeResolveCallerParent,
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
@@ -1316,6 +1332,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,
+  'accounts.continueLimitedAgents': ContinueLimitedAgentsParams,
   'accounts.deepseekClearApiKey': null,
   'accounts.deepseekCredentialsStatus': null,
   'accounts.deepseekSaveApiKey': UsageCredentialApiKeyParams,
@@ -1343,6 +1360,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.usageLimitedAgents': UsageLimitedAgentsParams,
   'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
@@ -1461,6 +1479,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'artifacts.delete': ArtifactsDeleteParams,
   'artifacts.getPublishedLink': SourceRequest,
   'artifacts.list': ListOptions,
+  'artifacts.mobileAvailability': null,
+  'artifacts.mobileList': MobileArtifactListParams,
   'artifacts.publish': WriteRequest,
   'artifacts.share': WriteRequest,
   'artifacts.unshare': SourceRequest,
@@ -1493,6 +1513,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.chatTree': BotChatTreeRead,
   'bots.chats': BotChats,
   'bots.chats.adoptContinuedHome': BotChatAdoptContinuedHome,
+  'bots.chats.close': BotChatsClose,
   'bots.chats.open': BotChatOpen,
   'bots.chats.own': BotChatsOwn,
   'bots.chats.search': BotChatSearch,
@@ -1583,6 +1604,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.lark.connectManual': BotLarkConnectManual,
   'bots.lark.disconnect': BotLarkDisconnect,
   'bots.lark.exportDiagnostics': BotLarkAppId,
+  'bots.lark.hearsApps': BotLarkAppId,
   'bots.lark.people': BotLarkPeople,
   'bots.lark.pollQr': BotLarkQrSession,
   'bots.lark.startQr': BotLarkStartQr,
@@ -1757,6 +1779,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.profileList': null,
   'browser.profileListSourceSites': ProfileListSourceSites,
   'browser.profileRefreshCookies': ProfileRefreshCookies,
+  'browser.profileSetDefault': ProfileSetDefault,
   'browser.readImage': ReadImage,
   'browser.readPrintPdf': ReadPrintPdf,
   'browser.releaseDownloadCopy': ReleaseDownloadCopy,
@@ -1829,6 +1852,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'computer.typeText': TypeText,
   'connector.act': ConnectorAct,
   'connector.leaveThread': ConnectorLeaveThread,
+  'connector.postOwner': ConnectorPostOwner,
   'connector.react': ConnectorReact,
   'connector.reply': ConnectorReply,
   'connector.slackMirror.post': ConnectorSlackMirrorPost,
@@ -1843,6 +1867,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.fileRead': DesktopBrowserBridgeFileReadParams,
   'desktopBrowserBridge.result': DesktopBrowserBridgeResultParams,
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
+  'desktopBrowserBridge.setUnroutedStatus': DesktopBrowserBridgeSetUnroutedStatusParams,
   'diagnostics.memory': DiagnosticsMemoryParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
   'emulator.availability': EmulatorAvailabilityParams,
@@ -1947,7 +1972,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
   'git.localBaseBranchSyncStatus': GitLocalBaseBranchSyncOperation,
-  'git.localBranches': WorktreeSelectorOfGitCoreParams,
+  'git.localBranches': GitLocalBranches,
   'git.mutationInFlight': WorktreeSelectorOfGitCoreParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
@@ -1968,7 +1993,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.taskFolderCommitMember': GitTaskFolderCommitMember,
   'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
   'git.taskFolderPushMember': GitTaskFolderMember,
-  'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
+  'git.taskFolderPushReviewedMember': GitTaskFolderPushMember,
+  'git.taskFolderStatus': GitTaskFolderStatus,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitUpstreamStatusParams,
@@ -1981,14 +2007,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.listAssignableUsers': RepoWithGitHubAccountExpectation,
   'github.listBindableAccounts': BindableAccounts,
   'github.listIssues': IssuesList,
-  'github.listLabels': RepoWithGitHubAccountExpectation,
+  'github.listLabels': RepoLabelsParams,
   'github.listWorkItems': WorkItemsList,
+  'github.listWorkItemsBatch': WorkItemsListBatch,
   'github.markPRDraft': MarkPrDraft,
   'github.markPRReadyForReview': MarkPrReadyForReview,
   'github.mergePR': MergePr,
   'github.prCheckDetails': PullRequestCheckDetails,
   'github.prChecks': PullRequestChecks,
-  'github.prComments': PullRequest,
+  'github.prComments': PullRequestComments,
   'github.prFileContents': PullRequestFileContents,
   'github.prForBranch': PrForBranch,
   'github.project.addIssueCommentBySlug': SlugIssueComment,
@@ -2010,8 +2037,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.rateLimit': RateLimit,
   'github.removePRReviewers': RemovePrReviewers,
   'github.repoIssueSource': GitHubRepoIssueSource,
-  'github.repoSlug': RepoSelector,
-  'github.repoUpstream': RepoSelector,
+  'github.repoSlug': RepoIdentityRead,
+  'github.repoUpstream': RepoIdentityRead,
   'github.requestPRReviewers': RequestPrReviewers,
   'github.rerunPRChecks': RerunPullRequestChecks,
   'github.resolveReviewThread': ReviewThread,
@@ -2033,16 +2060,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.createIssue': CreateIssueOfGitlabParams,
   'gitlab.diagnoseAuth': EmptyParams,
   'gitlab.jobTrace': JobTrace,
-  'gitlab.listAssignableUsers': RepoSelectorOfGitlabParams,
+  'gitlab.listAssignableUsers': RepoReadWithWslWake,
   'gitlab.listIssues': IssuesListOfGitlabParams,
-  'gitlab.listLabels': RepoSelectorOfGitlabParams,
+  'gitlab.listLabels': RepoReadWithWslWake,
   'gitlab.listMRs': MergeRequestsList,
   'gitlab.listWorkItems': WorkItemsListOfGitlabParams,
   'gitlab.mergeMR': MergeMr,
   'gitlab.rateLimit': GitLabRateLimit,
   'gitlab.resolveMRDiscussion': ResolveMRDiscussion,
   'gitlab.retryJob': RetryJob,
-  'gitlab.todos': RepoSelectorOfGitlabParams,
+  'gitlab.todos': RepoReadWithWslWake,
   'gitlab.updateIssue': UpdateIssueOfGitlabParams,
   'gitlab.updateMR': UpdateMr,
   'gitlab.updateMRReviewers': UpdateMrReviewers,
@@ -2185,6 +2212,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'linear.testConnection': WorkspaceSelection,
   'linear.updateIssue': IssueUpdateOfLinearParams,
   'linkPreview.get': LinkPreviewGetParams,
+  'linkPreview.image': LinkPreviewGetParams,
   'managedRuntime.cancel': ManagedRuntimeCancelParams,
   'managedRuntime.install': ManagedRuntimeAgentParams,
   'managedRuntime.remove': ManagedRuntimeAgentParams,
@@ -2339,6 +2367,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.pairedDesktop.revokeMobile': PairedDesktopRevokeMobileParamsSchema,
   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+  'pairing.renewPhonePass': RenewPhonePassParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,
@@ -2431,6 +2460,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.clientEvents.claimLegacyJournalRetirement': ClaimLegacyJournalRetirementParams,
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
+  'runtimeEnvironment.reconnectWslHost': WslHostReconnectParams,
   'runtimeEnvironment.wakeRecipeVm': RecipeVmWakeParams,
   'session.readTerminalScrollback': SessionReadTerminalScrollbackParams,
   'session.tabs.activate': BotLinkActivateTab,
@@ -2517,7 +2547,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.ackOutput': TerminalAckOutput,
   'terminal.adoptOrphans': TerminalAdoptOrphans,
   'terminal.agentId': TerminalAgentId,
-  'terminal.agentStatus': TerminalHandle,
+  'terminal.agentStatus': TerminalAgentStatus,
   'terminal.clearBuffer': TerminalHandle,
   'terminal.close': TerminalHandle,
   'terminal.closeAll': TerminalCloseAll,
@@ -2644,7 +2674,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'worktree.resolveMrBase': WorktreeResolveMrBase,
   'worktree.resolvePrBase': WorktreeResolvePrBase,
   'worktree.restore': WorktreeRestore,
-  'worktree.rm': WorktreeRemove,
+  'worktree.rm': WorktreeRemoveRequest,
   'worktree.runApprovedSetup': WorktreeRunApprovedSetup,
   'worktree.set': WorktreeSet,
   'worktree.show': WorktreeShow,

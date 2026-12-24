@@ -62,19 +62,24 @@ export function sendAcpTurnPrompt(
     ? { promptId, requestId: promptId }
     : undefined
   let settled = false
-  const onResult = (result: PromptResponse): void => {
-    if (settled) {
-      return
+  const once =
+    <T>(handle: (answer: T) => void) =>
+    (answer: T): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      try {
+        // This prompt answered first, so text held for a hidden command's reply was its own.
+        deps.lane.translator.context.hidden.release()
+      } finally {
+        handle(answer)
+      }
     }
-    settled = true
-    handlers.onResult(result)
-  }
-  const onError = (error: unknown): void => {
-    if (settled) {
-      return
-    }
-    settled = true
-    handlers.onError(error)
+  const onResult = once(handlers.onResult)
+  const onError = once(handlers.onError)
+  if (!earlier) {
+    deps.lane.translator.context.hidden.makeWay()
   }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
   const answered = earlier
@@ -192,7 +197,11 @@ export function settleAcpUnexpectedError(
 export function settleAcpEndedTurns(
   deps: Pick<AcpStructuredTurnsDeps, 'dialect' | 'lane' | 'modelRefusal' | 'now'>,
   sink: AcpTurnSettlementSink,
-  inFlight: { active: AcpInFlightTurn | null; steering: readonly AcpInFlightTurn[] },
+  inFlight: {
+    active: AcpInFlightTurn | null
+    steering: readonly AcpInFlightTurn[]
+    steerStop: AgentJournalNotAnswered | undefined
+  },
   reason: string,
   cause: Error | undefined
 ): void {
@@ -203,7 +212,7 @@ export function settleAcpEndedTurns(
   for (const { entry, opened } of entries) {
     const { send } = entry
     if (entry.settled?.ok) {
-      sink.accept(send.clientMessageId)
+      sink.accept(send.clientMessageId, undefined, opened ? undefined : inFlight.steerStop)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {
         settleAcpActiveAgentFailure(deps, sink, send, cause)

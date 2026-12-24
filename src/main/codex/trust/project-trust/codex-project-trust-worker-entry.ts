@@ -1,3 +1,6 @@
+import { hasCustomCodexHomeOverrideForLaunch } from '../../configuration/homes/codex-real-home-path'
+import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
+import { assertNamedCodexHome } from './codex-project-trust-home-guard'
 import { parentPort, workerData } from 'node:worker_threads'
 import {
   runCodexHookPassRequest,
@@ -20,6 +23,16 @@ export function handleCodexProjectTrustRequest(
 ): CodexProjectTrustWorkerResponse | Promise<CodexProjectTrustWorkerResponse> {
   try {
     switch (request.kind) {
+      case 'homeOverride':
+        return {
+          id: request.id,
+          ok: true,
+          homeOverride: hasCustomCodexHomeOverrideForLaunch(request.env)
+        }
+      case 'mirrorResources':
+        assertNamedCodexHome(request.guard)
+        syncSystemCodexResourcesIntoManagedHome(request.guard.account.managedHomePath)
+        return { id: request.id, ok: true }
       case 'hookPass':
         return runCodexHookPassRequest(request).then(
           (hookPass) => ({ id: request.id, ok: true, hookPass }),

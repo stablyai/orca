@@ -1,3 +1,4 @@
+import { scheduleRebootRecovery } from './reboot-recovery'
 import { initializeAppProviderOwnerScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { app } from 'electron'
@@ -23,6 +24,7 @@ import {
 import { RetiredMacPrimaryBlockedError } from '../../daemon/executable-host/macos/macos-retired-primary'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
 import { repairExistingDaemonHistoryDirPermissions } from '../../daemon/launch/daemon-launch-paths'
+import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
 import { installDesktopDaemonProviderRoutes } from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
@@ -30,9 +32,10 @@ import { reconcileCodexPaneAccountsWithLivePtys } from '../../codex/configuratio
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
 import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-pane-account-registry-types'
 import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+  applyHookSettings,
+  hookServerSettings
+} from '../../agent-hooks/installation/agent-hook-host-settings'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createLocalTmuxManagedPtyResolver } from '../../agent-hooks/observations/local-tmux-managed-pty'
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
@@ -105,6 +108,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
     await state.core.runtime?.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
     return
   }
+  await scheduleRebootRecovery(state.core.runtime, store, agentHookServer, provider)
   const persistedPtyIdByPaneKey = indexPersistedPaneKeyPtyIds(
     store.getWorkspaceSession().terminalLayoutsByTabId ?? {}
   )
@@ -112,14 +116,7 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
     server: agentHookServer,
     probePtyLiveness: (ptyId) => provider.probePtyLiveness(ptyId),
     isLocalExecutionHost: (worktreeId) =>
-      isLocalExecutionHost(
-        resolveAgentWorkspaceExecutionHostId(worktreeId, {
-          getRepo: (repoId) => store.getRepo(repoId),
-          getWorktreeMeta: (resolvedWorktreeId) => store.getWorktreeMeta(resolvedWorktreeId),
-          getFolderWorkspace: (folderWorkspaceId) => store.getFolderWorkspace(folderWorkspaceId),
-          getProjectGroups: () => store.getProjectGroups()
-        })
-      ),
+      isLocalExecutionHost(resolveAgentWorkspaceExecutionHostId(worktreeId, store)),
     getBoundPtyIdForPaneKey: getPtyIdForPaneKey,
     getPersistedPtyIdForPaneKey: (paneKey) => persistedPtyIdByPaneKey.get(paneKey)
   })
@@ -128,9 +125,11 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
-  if (process.platform === 'linux' && !state.isServeMode) {
-    // Isolate direct app-launched providers on capable systemd hosts even while `orcad` is deferred.
-    void initializeAppProviderOwnerScope(null)
+  const macTerminalHostChoiceSaved = followMacTerminalHostIdentitySetting(state.store)
+  const initializeProviderScope = (): void => {
+    if (process.platform === 'linux' && !state.isServeMode) {
+      void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
+    }
   }
   // One inventory read serves hook acquisition and tmux status.
   agentHookServer.setTmuxManagedPtyResolver(
@@ -144,21 +143,24 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       service: 'daemon-pty-provider',
       ...(lazy ? { lazy: true } : {})
     })
+    await macTerminalHostChoiceSaved
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
-    await initDaemonPtyProvider(signal, {
-      macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
-      // Desktop and serve share one per-machine restore budget (D1 Q1).
-      spawnAdmission: resolveTerminalSpawnAdmissionMode(),
-      manualRestart: options.manualRestart,
-      shouldInstall: options.shouldInstall,
-      shouldKillOnAbort: options.shouldKillOnAbort,
-      onCommitted: lazy ? options.onCommitted : undefined
-    })
+    try {
+      await initDaemonPtyProvider(signal, {
+        macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
+        // Desktop and serve share one per-machine restore budget (D1 Q1).
+        spawnAdmission: resolveTerminalSpawnAdmissionMode(),
+        manualRestart: options.manualRestart,
+        shouldInstall: options.shouldInstall,
+        shouldKillOnAbort: options.shouldKillOnAbort,
+        onCommitted: lazy ? options.onCommitted : undefined
+      })
+    } finally {
+      // Failed and unscoped launches still need standalone provider isolation.
+      initializeProviderScope()
+    }
     if (!getDaemonProvider()) {
       return
-    }
-    if (process.platform === 'linux' && !state.isServeMode) {
-      void initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
     }
     if (!lazy) {
       const { restartLocalTerminalsAfterElevation } =
@@ -178,14 +180,20 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         if (hasRetainedManagedHostPane) {
           const runtimeHomePaths =
             state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
-          void Promise.all([
+          const birthProof = pendingAgentHookBirthProof()
+          const imports = Promise.all([
             import('../../codex/hooks/installation/retained-codex-hook-state'),
             import('../../codex/hooks/installation/hook-service')
           ])
+          const ready = birthProof
+            ? Promise.all([imports, birthProof]).then(([mods]) => mods)
+            : imports
+          void ready
             .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
               reconcileRetainedCodexHookHomes({
                 hookService: codexHookService,
-                hooksEnabled: isAgentStatusHooksEnabledForAgent(settings, 'codex'),
+                settings: birthProof ? state.store?.getSettings() : settings,
+                getSettings: () => state.store?.getSettings(),
                 runtimeHomePaths
               })
             )
@@ -240,6 +248,7 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
         return
       }
       if (deferStartup) {
+        initializeProviderScope()
         void repairExistingDaemonHistoryDirPermissions()
         armDeferredStartup()
         return
@@ -266,8 +275,14 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       agentHookServer.setTransportInterferenceListener((report) => {
         track('agent_hook_transport_blocked', { count: report.count })
       })
+      const proof = pendingAgentHookBirthProof()
+      if (proof) {
+        void proof.then(() => {
+          applyHookSettings(agentHookServer, state.store?.getSettings())
+        })
+      }
       await agentHookServer.start({
-        statusHooksEnabled: isAgentStatusHooksEnabled(settings),
+        ...hookServerSettings(settings, () => state.core.runtime),
         env: app.isPackaged ? 'production' : 'development',
         // Hooks read this file at invocation to reach the new process after restart; namespace dev worktrees sharing orca-dev.
         userDataPath: app.getPath('userData'),

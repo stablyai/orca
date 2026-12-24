@@ -6,6 +6,18 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 
 export const ACCOUNTS_ZCODE_SECTION_ID = 'accounts-zcode'
 
+export const ZCODE_SEARCH_KEYWORDS = [
+  'glm',
+  'zai',
+  'z.ai',
+  'zhipu',
+  'bigmodel',
+  'coding plan',
+  'usage',
+  'rate limit',
+  'zcode'
+]
+
 const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     targetSectionId: ACCOUNTS_ZCODE_SECTION_ID,
@@ -37,6 +49,14 @@ const getBaseAccountsZcodePlanSearchEntries = createLocalizedCatalog((): Setting
         'rate limit'
       )
     ]
+  },
+  {
+    targetSectionId: ACCOUNTS_ZCODE_SECTION_ID,
+    title: translate('auto.components.settings.ZcodePlanAccountsSection.siteTitle', 'Plan site'),
+    description: translate(
+      'auto.components.settings.ZcodePlanAccountsSection.siteDescription',
+      'Choose Z.AI for international plans or Zhipu BigModel for mainland China.'
+    )
   }
 ])
 

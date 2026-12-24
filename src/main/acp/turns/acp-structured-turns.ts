@@ -12,6 +12,7 @@ import {
 } from '../timeline/acp-session-title'
 import { ACP_PROMPT_REQUIRED_GRACE_MS, AcpPendingSteers } from './acp-pending-steers'
 import { AcpSteerCancel } from './acp-steer-cancel'
+import { stoppedSteerMarker } from './acp-steer-group'
 import { AcpTurnFlight } from './acp-structured-turn-flight'
 import {
   interruptAcpUnpromptedTurn,
@@ -39,13 +40,15 @@ export class AcpStructuredTurns {
   private stopCancel: Exclude<AcpPromptCancel, 'steer'> | null = null
   private preparingSteers = 0
   private withdrawals = 0
+  /** A prompt ended while a steer was held; reported once nothing waits. */
+  private promptsDone = false
   private readonly compaction = new AcpSideChannelCompaction()
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
     this.steersMail = deps.steering !== undefined || deps.dialect?.promptSteers === true
     this.steerCancel = new AcpSteerCancel(
       deps,
-      () => this.holdsSteers,
+      () => this.holdsSteers(),
       () => this.compaction.abort()
     )
     const joinableTurn = () =>
@@ -79,7 +82,7 @@ export class AcpStructuredTurns {
       isEnded: () => this.ended,
       stopCancel: () => this.stopCancel,
       isPreparingSteers: () => this.preparingSteers > 0,
-      holdsSteers: () => this.holdsSteers,
+      holdsSteers: () => this.holdsSteers(),
       markEnded: () => {
         this.ended = true
       },
@@ -88,7 +91,7 @@ export class AcpStructuredTurns {
         this.stopCancel = null
       },
       advanceSteers: () => this.steers.advance(),
-      notifyIdle: () => this.notifyIdle()
+      notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
     if (deps.dialect?.promptSteers) {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
@@ -141,6 +144,13 @@ export class AcpStructuredTurns {
     return null
   }
 
+  /** The running prompt is this command as the person sent it, whatever follows its name. */
+  typed(command: string): boolean {
+    const block = this.flight.active?.send.prompt.find(({ type }) => type === 'text')
+    const text = block?.type === 'text' ? block.text.trimStart() : ''
+    return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
+  }
+
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
   get acceptsRequests(): boolean {
     return (
@@ -156,7 +166,7 @@ export class AcpStructuredTurns {
   }
   /** One steer at a time, except where the agent reads every waiting steer together. */
   get takesSteerNow(): boolean {
-    return !this.holdsSteers || this.takesPromptSteer
+    return !this.holdsSteers() || this.takesPromptSteer
   }
   /** A send now goes straight to an agent that reads every waiting message together. */
   get takesPromptSteer(): boolean {
@@ -169,8 +179,9 @@ export class AcpStructuredTurns {
   syncQueueBoundary(): void {
     this.flight.queueBoundary.sync()
   }
-  get holdsSteers(): boolean {
-    return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > 0
+  /** Whether steers beyond the caller's own `ownHolds` preparing holds are held. */
+  holdsSteers(ownHolds = 0): boolean {
+    return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > ownHolds
   }
   get withdrawalEpoch(): number {
     return this.withdrawals
@@ -225,7 +236,7 @@ export class AcpStructuredTurns {
     const promptOnly = scope === 'prompt'
     const idle = () =>
       this.ended ||
-      (!this.running && !this.steerCancel.is('recycling') && (promptOnly || !this.holdsSteers))
+      (!this.running && !this.steerCancel.is('recycling') && (promptOnly || !this.holdsSteers()))
     return signal?.aborted || idle() ? Promise.resolve() : this.idleWaiters.wait(idle, signal)
   }
 
@@ -294,11 +305,12 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    const steerStop = stoppedSteerMarker(this.stopCancel, this.flight)
     this.flight.queueBoundary.clear()
     this.compaction.abort()
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
-    const inFlight = { active: this.flight.active, steering: this.flight.waiting.take() }
+    const inFlight = { active: this.flight.active, steering: this.flight.waiting.take(), steerStop }
     this.flight.active = null
     this.flight.joined = []
     this.stopAt = null
@@ -319,5 +331,12 @@ export class AcpStructuredTurns {
     }
   }
 
-  private notifyIdle = (): void => this.idleWaiters.wake()
+  private notifyIdle = (promptsDone = false): void => {
+    this.idleWaiters.wake()
+    this.promptsDone ||= promptsDone
+    if (this.promptsDone && !this.running && !this.holdsSteers() && !this.ended) {
+      this.promptsDone = false
+      this.deps.onPromptsDone?.()
+    }
+  }
 }

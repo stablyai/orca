@@ -15,6 +15,7 @@ import {
   type JournalOperationWindowAnchors
 } from '../native-chat/agent-session-journal/journal-domain-operation-window'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { readJournalSqlDatabase } from '../native-chat/agent-session-journal/journal-sql-database-read'
 import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
 import { botChatJournal, botChatReads } from './bot-chat-reads'
 import { ownerChatLines } from './bot-memory-tidy-up'
@@ -185,5 +186,124 @@ it('reads a real SQLite peer latest turn without hitting submissions or returnin
     expect(items?.[0]?.body.kind === 'turn' && items[0].body.turnId).toBe('t2')
   } finally {
     peerDb.close()
+  }
+})
+
+it('batches multi-session turnsRanSince and sourcesAfterMany in one SQLite read with unconverted fallback', async () => {
+  const batchDb = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(batchDb)
+    batchDb
+      .prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES('idle','workspace','e1',2,1),('active','workspace','e2',2,1),('pending','workspace',NULL,0,0)`)
+      .run()
+    const writeRow = (
+      sessionId: string,
+      epoch: string,
+      sequence: number,
+      body: AgentJournalItemBody
+    ) =>
+      writeJournalDomainCurrentItem(
+        batchDb,
+        { sessionId, epoch },
+        {
+          item: {
+            itemId: `${sessionId}-${sequence}`,
+            revision: 1,
+            sequence,
+            observedAt: 10,
+            body,
+            turnScope: { kind: 'thread' }
+          },
+          hidden: false,
+          ownerFence: 1
+        }
+      )
+    runJournalTransaction(batchDb, () => {
+      writeRow('idle', 'e1', 1, {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'old' }],
+        memorySource: 'Old Source'
+      })
+      writeRow('idle', 'e1', 2, {
+        kind: 'turn',
+        turnId: 't-idle',
+        state: 'completed',
+        completedAt: 50
+      })
+      writeRow('active', 'e2', 1, {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'new' }],
+        memorySource: 'Active Source'
+      })
+      writeRow('active', 'e2', 2, {
+        kind: 'turn',
+        turnId: 't-active',
+        state: 'running'
+      })
+    })
+    const journal = botChatJournal(
+      async () => ({
+        botMemorySources: async () => ({
+          places: [{ place: 'Pending Source', people: [] }],
+          urls: []
+        }),
+        turnRanSince: async () => true,
+        operationWindow: async () => {
+          throw new Error('unused')
+        }
+      }),
+      () => ({
+        database: async (operation) => readJournalSqlDatabase(batchDb, operation)
+      })
+    )
+    expect(await journal.turnsRanSince(['idle', 'active', 'pending'], 100, 9)).toEqual([
+      'active',
+      'pending'
+    ])
+    expect(await journal.turnsRanSince(['idle', 'active', 'pending'], 100, 1)).toEqual(['active'])
+    expect(
+      await journal.sourcesAfterMany([
+        { sessionId: 'idle', after: 2 },
+        { sessionId: 'active', after: null },
+        { sessionId: 'pending', after: null }
+      ])
+    ).toEqual({
+      places: [
+        { place: 'Active Source', people: [] },
+        { place: 'Pending Source', people: [] }
+      ],
+      urls: []
+    })
+
+    // Corrupt rows in one peer must not wipe labels from healthy peers in the same batch.
+    batchDb
+      .prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+        VALUES('corrupt','workspace','e3',1,1)`)
+      .run()
+    runJournalTransaction(batchDb, () => {
+      writeRow('corrupt', 'e3', 1, {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'corrupt' }],
+        memorySource: 'Corrupt Source'
+      })
+      batchDb
+        .prepare("UPDATE journal_items SET payload_json='{not-json' WHERE item_id='corrupt-1'")
+        .run()
+    })
+    expect(
+      await journal.sourcesAfterMany([
+        { sessionId: 'corrupt', after: null },
+        { sessionId: 'active', after: null }
+      ])
+    ).toEqual({
+      places: [{ place: 'Active Source', people: [] }],
+      urls: []
+    })
+  } finally {
+    batchDb.close()
   }
 })

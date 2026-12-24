@@ -580,6 +580,10 @@ function prunePackagedNodePty(resourcesDir, electronPlatformName, electronArch) 
   rmSync(join(nodePtyDir, 'third_party', 'conpty'), { recursive: true, force: true })
   rmSync(join(nodePtyDir, 'deps', 'winpty'), { recursive: true, force: true })
   rmSync(join(nodePtyDir, 'src'), { recursive: true, force: true })
+  const lib = join(nodePtyDir, 'lib')
+  if (existsSync(lib)) {
+    pruneMatchingFiles(lib, (filename) => filename.endsWith('.test.js'))
+  }
 }
 
 function prunePackagedParcelWatcher(resourcesDir, electronPlatformName, electronArch) {
@@ -638,6 +642,7 @@ function prunePackagedZodSources(resourcesDir) {
 
 function prunePackagedBuildOnlyArtifacts(resourcesDir) {
   const nodeModulesDir = join(resourcesDir, 'node_modules')
+  rmSync(join(nodeModulesDir, 'undici', 'docs'), { recursive: true, force: true })
   // koffi loads @koromix/koffi-<platform>-<arch> at runtime; its C++ sources, vendor libs, docs, and build tool are compile-only.
   const koffiDir = join(nodeModulesDir, 'koffi')
   if (existsSync(koffiDir)) {
@@ -729,16 +734,19 @@ function removeEmptyDirs(directory) {
   return hasEntries
 }
 
-/** Prune tsc-emitted out/shared/*.js files unreachable from unpacked CLI/main entries. */
+/** Prune tsc-emitted out/shared/*.js files unreachable from unpacked CLI/main entries and
+ * shared *-worker-entry.js files, which plain-Node clients spawn by path (#71406). */
 function prunePackagedUnusedSharedFiles(resourcesDir) {
   const unpackedOutDir = join(resourcesDir, 'app.asar.unpacked', 'out')
   const sharedDir = join(unpackedOutDir, 'shared')
   if (!existsSync(sharedDir)) {
     return
   }
+  const sharedFiles = collectJsFiles(sharedDir)
   const pending = [
     ...collectJsFiles(join(unpackedOutDir, 'cli')),
-    ...collectJsFiles(join(unpackedOutDir, 'main'))
+    ...collectJsFiles(join(unpackedOutDir, 'main')),
+    ...sharedFiles.filter((file) => file.endsWith('-worker-entry.js'))
   ]
   const visited = new Set()
   while (pending.length > 0) {
@@ -760,7 +768,7 @@ function prunePackagedUnusedSharedFiles(resourcesDir) {
       }
     }
   }
-  for (const sharedFile of collectJsFiles(sharedDir)) {
+  for (const sharedFile of sharedFiles) {
     if (!visited.has(sharedFile)) {
       rmSync(sharedFile, { force: true })
     }

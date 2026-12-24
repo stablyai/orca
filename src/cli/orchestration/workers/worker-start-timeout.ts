@@ -3,6 +3,10 @@ import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runti
 import type { RuntimeClient } from '../../runtime/client'
 import { isRequestUnsent } from '../../runtime/connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
+import {
+  isLocalEnvironmentSelector,
+  LOCAL_ENVIRONMENT
+} from '../../hosts/local-environment-selector'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import type { WorkerStartAgentReceipt } from './worker-start-agent-view'
@@ -11,6 +15,7 @@ const RECEIPT_READ_TIMEOUT_MS = 5_000
 
 export async function reconcileWorkerStartTimeout(
   client: Pick<RuntimeClient, 'call' | 'environmentSelector' | 'isRemote'>,
+  flags: ReadonlyMap<string, string | boolean>,
   error: unknown
 ): Promise<RuntimeRpcSuccess<WorkerStartAgentReceipt> | undefined> {
   if (
@@ -51,13 +56,21 @@ export async function reconcileWorkerStartTimeout(
   if (!dispatchId) {
     return undefined
   }
+  // An --on start ran on the caller's Orca; an ambient ORCA_ENVIRONMENT must not reroute its query.
+  const target = flags.has('on')
+    ? ['--environment', 'local']
+    : client.environmentSelector
+      ? ['--environment', client.environmentSelector]
+      : !on && isLocalEnvironmentSelector(flags.get('environment'))
+        ? ['--environment', LOCAL_ENVIRONMENT]
+        : []
   const queryCommand = [
     resolveOrchestrationCliExecutable(),
     'orchestration',
     ...(on
       ? ['request-show', '--request', request, '--on', on]
       : ['worker-show', '--dispatch', dispatchId]),
-    ...(client.environmentSelector ? ['--environment', client.environmentSelector] : []),
+    ...target,
     '--json'
   ]
   const connection = client.isRemote && !client.environmentSelector ? ' using the same pairing' : ''

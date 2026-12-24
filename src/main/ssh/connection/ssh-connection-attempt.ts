@@ -83,20 +83,28 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
   protected async attemptConnect(connectGeneration = ++this.connectGeneration): Promise<void> {
     this.credentialAbortController.abort()
     this.credentialAbortController = new AbortController()
+    const { signal } = this.credentialAbortController
     this.setState('connecting')
     this.killProxy()
     this.ssh2AgentForwardEnabled = false
     this.keyboardInteractiveCancelled = false
-    this.keyboardInteractivePasswordState = { passwordAutoAnswered: false }
+    this.keyboardInteractivePasswordState = {
+      passwordAutoAnswered: false,
+      unprovenNewPassword: null
+    }
 
     const resolved = await resolveWithSshG(this.target.configHost || this.target.label).catch(
       () => null
     )
+    if (!this.isCurrentConnectAttempt(connectGeneration)) {
+      throw createCancelledConnectAttemptError()
+    }
     this.hostKeyResolvedConfig = resolved
     const usesConfiguredSystemTransport = shouldUseSystemSshTransport(this.target, resolved)
     const requiresSecurityKeyTransport = await requiresSystemSshForSecurityKey(
       this.target,
-      resolved
+      resolved,
+      signal
     )
     if (!this.isCurrentConnectAttempt(connectGeneration)) {
       throw createCancelledConnectAttemptError()
@@ -222,6 +230,10 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     if (verdict.pinnedByOrcaStore && isCurrentAttempt()) {
       this.orcaStorePinnedGeneration = connectGeneration
     }
+    if (isCurrentAttempt()) {
+      // The handshake that asked for it failed, so the host never accepted it.
+      this.keyboardInteractivePasswordState.unprovenNewPassword = null
+    }
     return runSsh2Handshake(config, {
       label: this.target.label,
       pendingClients: this.pendingSsh2Clients,
@@ -245,7 +257,13 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
         this.proxyProcess = null
         this.setupDisconnectHandler(client)
       },
-      onConnected: () => this.setState('connected')
+      onConnected: () => {
+        const { unprovenNewPassword } = this.keyboardInteractivePasswordState
+        if (unprovenNewPassword) {
+          this.cachedPassword = unprovenNewPassword
+        }
+        this.setState('connected')
+      }
     })
   }
 }
