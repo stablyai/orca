@@ -54,7 +54,8 @@ export function useBrowserResumeHandoff({
       onResumedRef.current?.(handoff)
       return
     }
-    if (!pageId || inFlight.current === handoff) {
+    // Only a request that can reach the wire counts as sent; a reconnect reruns this.
+    if (!pageId || !client || client.getState() !== 'connected' || inFlight.current === handoff) {
       return
     }
     if (sent.current?.handoff === handoff && sent.current.fromUrl !== tabUrl) {
@@ -71,5 +72,5 @@ export function useBrowserResumeHandoff({
         onResumedRef.current?.(handoff)
       }
     })
-  }, [handoff, navigateTo, pageId, reconnects, tabUrl])
+  }, [client, handoff, navigateTo, pageId, reconnects, tabUrl])
 }
