@@ -36,10 +36,6 @@ function filterLocalRepos(repos: readonly Repo[]): Repo[] {
   return repos.filter((repo) => !hasRemoteFilesystemOwner(repo))
 }
 
-export function getLocalRepos(store: RuntimeStore) {
-  return filterLocalRepos(store.getRepos())
-}
-
 function isRemoteOnlyFolderScope(
   folderPath: string,
   projectGroupId: string,

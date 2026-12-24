@@ -6,6 +6,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'add'],
     summary: 'Add a managed agent account by signing in on this Orca host',
+    rootHelp: { section: 'Accounts', summary: 'Add a managed agent account on this Orca host' },
     usage:
       'orca account add [--agent claude|codex|opencode|devin|mistral|mistral-vibe] [--label <name>] [--integration <id>] [--method <id>] [--answer <key=value>]... [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'label', 'integration', 'method', 'answer'],
@@ -32,6 +33,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'list'],
     summary: 'List managed agent accounts on this Orca host',
+    rootHelp: { section: 'Accounts' },
     usage:
       'orca account list [--agent claude|codex|opencode|devin|mistral|mistral-vibe|antigravity] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
@@ -45,6 +47,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['account', 'select'],
     summary: 'Select the account new agent launches use on this Orca host',
+    rootHelp: { section: 'Accounts', summary: 'Select the account new agent launches use' },
     usage:
       'orca account select --agent claude|codex|opencode|devin|mistral|mistral-vibe|antigravity --account <id|email|label|system> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
@@ -64,6 +67,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     aliases: [['account', 'remove']],
     destructive: true,
     summary: 'Remove a managed agent account and its private data',
+    rootHelp: { section: 'Accounts' },
     usage:
       'orca account rm --agent claude|codex|opencode|devin|mistral|mistral-vibe|antigravity --account <id|email|label> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],

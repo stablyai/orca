@@ -807,12 +807,7 @@
         "modifierOnly": "보조 키만 누르지 말고 다른 키도 누르세요.",
         "invalidBindingValue": "문자열, 문자열 배열, null 또는 false를 사용하세요.",
         "stringArrayRequired": "문자열 배열을 사용하세요.",
-        "fileNotObject": "키바인딩 파일에는 JSON 객체가 있어야 합니다.",
-        "digitIndex": "Cmd+1 또는 Ctrl+1처럼 보조 키와 숫자 키 1–9를 조합하세요.",
-        "exampleChord": "Ctrl+Shift+P 또는 Cmd+K 같은 단축키를 사용하세요.",
-        "modOrPlatform": "Mod 또는 플랫폼별 보조 키 중 하나만 사용하세요.",
-        "needModifier": "보조 키를 하나 이상 포함하세요.",
-        "needNonModifier": "보조 키만 누르지 말고 다른 키도 누르세요."
+        "fileNotObject": "키바인딩 파일에는 JSON 객체가 있어야 합니다."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}}은(는) 객체여야 합니다.",
@@ -823,18 +818,6 @@
         "conflictingOverrides": "충돌하는 사용자 지정 단축키가 무시되었습니다: {{actions}}.",
         "readFailed": "키바인딩 파일을 읽지 못했습니다: {{reason}}"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "새 {{agent}} 탭",
-          "newAgent": "새 에이전트 탭(기본 에이전트)"
-        }
-      },
-      "filters": {
-        "all": "모두",
-        "modified": "변경됨",
-        "conflicts": "충돌"
-      },
-      "conflict": "{{binding}}이(가) {{titles}}와(과) 충돌합니다.",
       "dashboardOff": "대시보드 꺼짐",
       "groups": {
         "agents": "에이전트",
@@ -1167,12 +1150,10 @@
         "notInstalled": "Orca가 설치되지 않음"
       },
       "noGitHubBots": "아직 GitHub에 봇 없음",
-      "connectorPeopleCount": "접근 가능한 사람 {{count}}명",
       "whoCanAsk": "{{bot}}에게 요청할 수 있는 사람",
       "addConnector": "커넥터 추가",
       "connectorRequests": "요청 {{count}}개",
       "connectorRequests_other": "요청 {{count}}개",
-      "connectorOnlyYou": "나만",
       "memorySource": "출처: {{source}}",
       "tidyUp": {
         "readChats_other": "채팅 {{count}}개 읽음",
@@ -2948,20 +2929,6 @@
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI는 아직 PATH에 표시되지 않습니다.",
-              "e99d7dc36f": "Orca CLI 등록에 주의가 필요함",
-              "2db0bd7515": "Orca CLI 등록을 사용할 수 없습니다.",
-              "8d6eedf97e": "PATH에 Orca CLI를 등록하지 못했습니다.",
-              "0f116999f1": "설정하기 전에 셸을 다시 시작하거나 Orca CLI 디렉터리를 PATH에 추가하세요.",
-              "15cbedc3e3": "에이전트 스킬 설정을 실행하기 전에 Orca CLI를 설치하세요.",
-              "windowsPathUnknown": "Orca에서 Windows 사용자 PATH를 확인하지 못했습니다",
-              "refreshCliRegistration": "CLI 등록 상태를 새로고침한 후 다시 시도하세요."
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -3055,9 +3022,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "파일 탐색기",
-              "8247848395": "파일 관리자",
-              "85cc2c844c": "{{name}}에서 열기",
-              "57b632c0bd": "다음에서 열기: "
+              "8247848395": "파일 관리자"
             }
           }
         }
@@ -3712,10 +3677,6 @@
           "antigravityUnifiedSessionCliTooOld": "활성 통합 세션의 Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 정확한 할당량을 표시하려면 `agy update`를 실행하세요.",
           "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다"
         }
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "스킬 설정에서 Orca CLI 명령을 사용할 수 있도록 시스템 권한 요청을 승인하세요.",
-        "registrationToastTitle": "Orca가 PATH에 CLI를 등록해야 합니다."
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "웹 클라이언트의 플로팅 워크스페이스에서는 관리형 브라우저 탭을 사용할 수 없습니다.",
@@ -9059,7 +9020,6 @@
           "runtimeHostProject": "{{hostName}}의 프로젝트"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "외부 워크트리를 숨김 상태로 유지할 수 없습니다. 다시 시도하세요.",
           "b7e4d1a062": "외부 워크트리를 가져올 수 없습니다. 다시 시도하세요.",
           "c94f0b3a15": "외부 워크트리를 영구적으로 숨길 수 없습니다. 다시 시도하세요."
         },
@@ -9396,9 +9356,6 @@
           "inProgress": "진행 중",
           "inReview": "검토 중",
           "done": "완료"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "{{status}}에 새 워크스페이스"
         },
         "AddProjectMenu": {
           "changeProjectHost": "프로젝트 호스트: {{host}}",
@@ -10776,11 +10733,6 @@
           "6ef71985da": "엔드포인트 없음",
           "ed3e3f069d": "저장된 서버를 Orca에서 제거합니다. 새 프로젝트의 기본 호스트는 바뀌지 않습니다.",
           "d25f0688b1": "제거",
-          "9a91c4a0eb": "호환됨",
-          "86ed75bec8": "서버 업데이트",
-          "62ac182a27": "클라이언트 업데이트",
-          "c8791efc45": "상태를 사용할 수 없음",
-          "5120beaac6": "확인 중…",
           "4b5c6d7e8f": "보고된 기능 없음",
           "hostModelCapabilityUnknown": "호스트 모델 지원: 서버 기능 확인 중",
           "hostModelCapabilitySupported": "호스트 모델 지원: 준비됨",
@@ -13407,10 +13359,7 @@
           "modeTitle": "컴퓨터 절전 방지",
           "modeDescriptionWindows": "에이전트 모드는 에이전트가 작업하는 동안 절전을 방지합니다. 덮개를 닫을 때의 동작은 전원 설정을 따릅니다.",
           "modeDescriptionMac": "에이전트 모드는 에이전트가 작업하는 동안 유휴 절전을 방지합니다. 덮개를 열어 두세요.",
-          "modeDescriptionDefault": "에이전트 모드는 에이전트가 작업하는 동안 절전을 방지하며, 전원 설정에서 허용하면 덮개를 닫아도 유지됩니다.",
-          "lidNoteMac": "덮개를 닫으면 이 Mac은 여전히 절전 모드로 전환됩니다.",
-          "lidNoteWindows": "뚜껑 닫기 동작은 이 기기의 전원 설정을 따릅니다.",
-          "lidNoteDefault": "전원 설정에서 허용하면 덮개를 닫아도 기기가 깨어 있도록 Orca가 요청합니다."
+          "modeDescriptionDefault": "에이전트 모드는 에이전트가 작업하는 동안 절전을 방지하며, 전원 설정에서 허용하면 덮개를 닫아도 유지됩니다."
         },
         "AgentAwakeSetting": {
           "on": "켜짐",
@@ -16171,7 +16120,6 @@
             "286dbda4d6": "다시 시도",
             "476b77745b": "기준 참조 변경",
             "ed34038d0d": "브랜치 비교 새로고침",
-            "493f963029": "기준 참조 변경",
             "a9bf7c171a": "커밋 실패",
             "011f9713fc": "커밋이 차단되었습니다.",
             "cc199ccc5f": "더 많은 커밋 및 원격 작업",
@@ -16358,9 +16306,6 @@
             "branchFilesChangedVsBase_other": "{{ref}} 대비 파일 {{count}}개 변경됨",
             "noteCount_one": "메모 {{count}}개",
             "noteCount_other": "메모 {{count}}개",
-            "comparingAgainstRef": "{{ref}}과(와) 비교 중",
-            "commitsAheadShort_one": "{{count}}개 앞섬",
-            "commitsAheadShort_other": "{{count}}개 앞섬",
             "unresolvedConflictOfKind": "해결되지 않은 충돌 ({{kind}})",
             "unresolvedConflict": "해결되지 않은 충돌",
             "locallyResolvedConflictOfKind": "로컬에서 해결된 충돌 ({{kind}})",
@@ -17044,12 +16989,6 @@
                       "7a04c6f8b3": "자동 생성"
                     }
                   }
-                }
-              },
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{ref}}보다 {{count}}개 커밋 앞섬",
-                  "commitsAhead_other": "{{ref}}보다 커밋 {{count}}개 앞서 있음"
                 }
               },
               "conflict": {
@@ -21194,7 +21133,6 @@
           "clearSearch": "검색 지우기",
           "notInstalled": "설치되지 않음"
         },
-        "PluginListGroup": {},
         "PluginListRow": {
           "official": "공식"
         }
@@ -21366,7 +21304,6 @@
         "activityMidReply": "응답 중이었음",
         "activitySubagentOne": "하위 에이전트 실행 중: {{value0}}",
         "activityMonitorOne": "모니터링 중: {{value0}}",
-        "workspaceSelectedCount": "{{value0}}/{{value1}}",
         "collapseNode": "{{value0}} 축소",
         "expandNode": "{{value0}} 확장",
         "activitySubagentCount_other": "하위 에이전트 {{count}}개 실행 중",

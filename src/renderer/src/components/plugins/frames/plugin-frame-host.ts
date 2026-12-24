@@ -234,17 +234,15 @@ export function createPluginFrameEnvelopeHandler(
           options.declarative?.onError(message.payload)
         } else if (options.declarative && message.event.startsWith('ui.')) {
           options.declarative.onGuestEvent?.(message.event, message.payload)
-        } else {
+        } else if (
+          message.event === FRAME_EVENTS.editorSubscribed ||
+          message.event === FRAME_EVENTS.editorMerges ||
+          context.transport !== 'guest' ||
+          context.trustedChord === true
+        ) {
           // A guest's shell-posted chords are page-forgeable; only the preload's count there.
           // Why subscribed and merges pass: not input; page script posts both via `orca.document`.
-          if (
-            message.event === FRAME_EVENTS.editorSubscribed ||
-            message.event === FRAME_EVENTS.editorMerges ||
-            context.transport !== 'guest' ||
-            context.trustedChord === true
-          ) {
-            options.editor?.onEvent(message, context)
-          }
+          options.editor?.onEvent(message, context)
         }
         return
       case 'res':
