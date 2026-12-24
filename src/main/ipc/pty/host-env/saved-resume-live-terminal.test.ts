@@ -1,4 +1,10 @@
-import { expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
+import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { buildBody, postHookEvent } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import {
@@ -6,6 +12,12 @@ import {
   makeRow
 } from '../../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { admitColdRestoreReattach, admitResumeSpawn } from './saved-resume-admission'
+
+vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
+vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
+vi.mock('../../../../shared/agent-status/process/agent-process-presence-probe', () => ({
+  probeAgentProcessPresence: async () => 'exited'
+}))
 
 const RESTORING = 'tab-2:22222222-2222-4222-8222-222222222222'
 const OTHER = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -19,8 +31,10 @@ type OtherPane = {
   resumedHere?: true
 }
 
-async function verdicts(other: OtherPane, rowPaneKey = OTHER) {
+async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookServer) {
   const row = makeRow({ paneKey: rowPaneKey, providerSession, state: 'working', receivedAt: 1_000 })
+  const status =
+    hooks && agentHookRuntimeDeps(hooks, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
   const pty = { ...makePty('pty-other'), incarnationId: 'inc-1', paneKey: OTHER }
   const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
   runtime.setPtyController({
@@ -32,9 +46,10 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER) {
   Object.assign(runtime, {
     ptysById: new Map([[pty.ptyId, pty]]),
     captureTerminalPaneReader: () => (terminal: typeof pty) => terminal,
-    getAgentRowsForProviderSession: () => [row],
-    getAgentProviderSessionRows: () => [row],
-    checkHookAgentPresenceFn: async () => other.presence ?? null,
+    getAgentRowsForProviderSession: status?.getAgentProviderSessionRowsForSession ?? (() => [row]),
+    getAgentProviderSessionRows: status?.getAgentProviderSessionSnapshot ?? (() => [row]),
+    checkHookAgentPresenceFn:
+      status?.checkHookAgentPresence ?? (async () => other.presence ?? null),
     openAgentSessionRecordStore: async () => ({
       listConversations: () => [],
       getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
@@ -96,4 +111,33 @@ it.each<[string, OtherPane]>([
 
 it("does not hold a pane's restore against its own row", async () => {
   expect(await verdicts({ live: true }, RESTORING)).toEqual(['admitted', 'admitted'])
+})
+
+it('holds a conversation for a relaunched agent whose row still names its dead process', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relaunched-agent-'))
+  const hooks = new AgentHookServer()
+  try {
+    await hooks.start({ env: 'production', userDataPath })
+    const agentProcess = JSON.stringify({ pid: 4001, platform: process.platform, startTime: 'b' })
+    for (const hook_event_name of ['SessionStart', 'UserPromptSubmit']) {
+      await postHookEvent(
+        hooks,
+        buildBody(
+          { hook_event_name, source: 'startup', prompt: 'task', session_id: providerSession.id },
+          { paneKey: OTHER, agentProcess }
+        )
+      )
+    }
+    expect(hooks.hasVerifiableAgentProcess(OTHER)).toBe(true)
+
+    const [row] = hooks.getStatusSnapshot()
+    const relaunched = { live: true, startedAt: row!.receivedAt + 1, resumedHere: true } as const
+    expect(await verdicts(relaunched, OTHER, hooks)).toEqual(['unverifiable', 'unverifiable'])
+    expect(hooks.paneAgentIdentity(OTHER)?.ended).toBe(false)
+    // The same dead process frees a shell this run did not start.
+    expect(await verdicts({ live: true }, OTHER, hooks)).toEqual(['admitted', 'admitted'])
+  } finally {
+    hooks.stop()
+    rmSync(userDataPath, { recursive: true, force: true })
+  }
 })

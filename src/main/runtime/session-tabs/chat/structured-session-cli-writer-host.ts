@@ -96,21 +96,25 @@ export abstract class OrcaRuntimeWithStructuredSessionCliWriterHost extends Orca
       return false
     }
     const startedAt = this.terminalRunFacts.readProcessStartedAt(ptyId, pty?.incarnationId)
+    const describesReplacedProcess =
+      startedAt !== null && (row.evidenceObservedAt ?? row.receivedAt) < startedAt
     const resumed = this.getTerminalLaunchResult(ptyId)?.savedResumeDecision
     if (
-      startedAt !== null &&
-      (row.evidenceObservedAt ?? row.receivedAt) < startedAt &&
+      describesReplacedProcess &&
       !(
         resumed?.verdict === 'admitted' &&
         resumed.agent === session.agent &&
         agentProviderSessionsEqual(session.agent, resumed.providerSession, session.providerSession)
       )
     ) {
-      // The row describes the process this shell replaced.
       return false
     }
     if ((await this.ptyController?.probePtyLiveness?.(ptyId)) === false) {
       return false
+    }
+    // Until the resumed agent reports, a probe would find its predecessor gone and end this pane's agent.
+    if (describesReplacedProcess) {
+      return true
     }
     const presence = await this.checkHookAgentPresenceFn?.(row.paneKey, 0).catch(() => null)
     return presence !== 'exited'
