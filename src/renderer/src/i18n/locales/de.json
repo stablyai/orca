@@ -30907,6 +30907,22 @@
       "keywordCopy": "Kopieren",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android-Grafik",
+      "androidGpuDescription": "Renderer für virtuelle Android-Geräte, die Orca startet. „AVD-Einstellung“ folgt immer dem Grafikmodus des jeweiligen Geräts. „Automatisch“ ebenso, außer unter macOS: Dort wird die Host-GPU für Geräte verwendet, deren Modus automatisch oder nicht festgelegt ist.",
+      "gpuAuto": "Automatisch",
+      "gpuHost": "Host-GPU",
+      "gpuAvd": "AVD-Einstellung",
+      "androidGpuSearch": "Festlegen, ob virtuelle Android-Geräte auf der Host-GPU gerendert werden.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
+    },
+    "iosClipboard": {
+      "label": "Vom iOS Simulator auf diesen Computer kopieren",
+      "description": "Kopierten Simulatortext bei neu geöffneten Simulatoren mit diesem Computer synchronisieren.",
+      "searchDescription": "Auf einem iOS-Simulator kopierten Text in die Zwischenablage dieses Computers übernehmen.",
+      "keywordIos": "ios-simulator"
+    },
     "control": {
       "updateServer": "Aktualisiere Orca auf {{host}}, um dies zu verwenden.",
       "updateOrca": "Starte Orca neu, um dies zu verwenden."

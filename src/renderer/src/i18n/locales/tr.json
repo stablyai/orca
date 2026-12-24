@@ -30814,6 +30814,22 @@
       "keywordCopy": "kopyala",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android grafikleri",
+      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. “AVD ayarı” her zaman cihazın kendi grafik modunu izler. “Otomatik” de öyle yapar; ancak macOS'ta, modu otomatik olan veya ayarlanmamış cihazlar için ana makine GPU'sunu kullanır.",
+      "gpuAuto": "Otomatik",
+      "gpuHost": "Ana makine GPU'su",
+      "gpuAvd": "AVD ayarı",
+      "androidGpuSearch": "Android sanal cihazlarının ana makine GPU'sunda işlenip işlenmeyeceğini seçin.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "işleyici"
+    },
+    "iosClipboard": {
+      "label": "iOS Simulator'dan bu bilgisayara kopyala",
+      "description": "Bundan sonra açılan simülatörlerde kopyalanan metni bu bilgisayarla eşitler.",
+      "searchDescription": "iOS simülatöründe kopyalanan metni bu bilgisayarın panosuna koyar.",
+      "keywordIos": "ios simülatörü"
+    },
     "control": {
       "updateServer": "Bunu kullanmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "updateOrca": "Bunu kullanmak için Orca'yı yeniden başlatın."

@@ -30972,6 +30972,22 @@
       "keywordCopy": "复制",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android 图形",
+      "androidGpuDescription": "Orca 启动的 Android 虚拟设备所用的渲染器。“AVD 设置”始终遵循各设备自身的图形模式。“自动”也是如此，但在 macOS 上，如果设备的模式为自动或未设置，则使用主机 GPU。",
+      "gpuAuto": "自动",
+      "gpuHost": "主机 GPU",
+      "gpuAvd": "AVD 设置",
+      "androidGpuSearch": "选择是否使用主机 GPU 渲染 Android 虚拟设备。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "渲染器"
+    },
+    "iosClipboard": {
+      "label": "从 iOS Simulator 复制到此计算机",
+      "description": "将之后打开的模拟器中复制的文本同步到此计算机",
+      "searchDescription": "将在 iOS 模拟器上复制的文本放入此计算机的剪贴板",
+      "keywordIos": "ios 模拟器"
+    },
     "control": {
       "updateServer": "请更新 {{host}} 上的 Orca 以使用此功能",
       "updateOrca": "请重启 Orca 以使用此功能"

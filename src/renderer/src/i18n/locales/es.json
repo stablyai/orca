@@ -31536,6 +31536,22 @@
       "keywordCopy": "copiar",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Gráficos de Android",
+      "androidGpuDescription": "Renderizador de los dispositivos virtuales Android que inicia Orca. «Configuración del AVD» sigue siempre el modo gráfico de cada dispositivo. «Automático» también, salvo en macOS, donde usa la GPU del host en los dispositivos cuyo modo es automático o no está definido.",
+      "gpuAuto": "Automático",
+      "gpuHost": "GPU del host",
+      "gpuAvd": "Configuración del AVD",
+      "androidGpuSearch": "Elige si los dispositivos virtuales Android se renderizan en la GPU del host.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderizador"
+    },
+    "iosClipboard": {
+      "label": "Copiar del iOS Simulator a este equipo",
+      "description": "Sincroniza con este equipo el texto copiado en los simuladores que se abran a partir de ahora.",
+      "searchDescription": "Pone el texto copiado en un simulador de iOS en el portapapeles de este equipo.",
+      "keywordIos": "simulador ios"
+    },
     "control": {
       "updateServer": "Actualiza Orca en {{host}} para usar esto.",
       "updateOrca": "Reinicia Orca para usar esto."

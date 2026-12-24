@@ -30941,6 +30941,22 @@
       "keywordCopy": "コピー",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android のグラフィックス",
+      "androidGpuDescription": "Orca が起動する Android 仮想デバイスのレンダラーです。「AVD の設定」では、常に各デバイスのグラフィックモードに従います。「自動」も同様ですが、macOS では、モードが自動または未設定のデバイスにホスト GPU を使います。",
+      "gpuAuto": "自動",
+      "gpuHost": "ホスト GPU",
+      "gpuAvd": "AVD の設定",
+      "androidGpuSearch": "Android 仮想デバイスをホスト GPU でレンダリングするかどうかを選びます。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "レンダラー"
+    },
+    "iosClipboard": {
+      "label": "iOS Simulator からこのコンピューターにコピー",
+      "description": "新しく開いたシミュレータでコピーしたテキストを、このコンピューターに同期します。",
+      "searchDescription": "iOS シミュレータでコピーしたテキストを、このコンピューターのクリップボードに入れます。",
+      "keywordIos": "ios シミュレータ"
+    },
     "control": {
       "updateServer": "この機能を使うには、{{host}} の Orca を更新してください。",
       "updateOrca": "この機能を使うには、Orca を再起動してください。"

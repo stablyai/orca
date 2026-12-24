@@ -6,7 +6,7 @@ import {
   hasMetaExitFlag,
   parseBatchStepTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
-import { rawRoutePattern, type InstalledRoutes } from './agent-browser-raw-routes'
+import { rawRoutePattern, readRouteSteps, type InstalledRoutes } from './agent-browser-raw-routes'
 import { unconfirmedBatchStep } from './agent-browser-offline'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
 
@@ -111,6 +111,32 @@ async function visitSteps(
   return true
 }
 
+type Recovery = 'read' | 'repair' | false
+export async function interceptRecovery(args: readonly string[]): Promise<Recovery> {
+  let read = false
+  const allowed = await visitSteps(args, (tokens) => {
+    const [verb, subject, action] = tokens
+    const management = verb === 'network' && ['route', 'unroute'].includes(subject)
+    read ||= !management
+    return (
+      management ||
+      ['console', 'errors', 'snapshot', 'screenshot', 'get', 'is'].includes(verb) ||
+      (verb === 'wait' && !tokens.some((t) => /^--(fn|download)(=|$)/.test(t))) ||
+      (verb === 'find' &&
+        !action?.startsWith('--') &&
+        tokens[subject === 'nth' ? 4 : 3] === 'text') ||
+      (verb === 'cookies' && (subject === undefined || subject === 'get')) ||
+      (verb === 'clipboard' && subject === 'read') ||
+      (verb === 'storage' &&
+        (subject === 'local' || subject === 'session') &&
+        (action === 'get' || (tokens.length <= 3 && action !== 'set' && action !== 'clear'))) ||
+      (verb === 'network' &&
+        (['requests', 'request'].includes(subject) || (subject === 'har' && action === 'stop')))
+    )
+  })
+  return allowed && (read ? 'read' : 'repair')
+}
+
 // Keep saved routes for replay without removing a raw route that might have landed.
 export async function markLostRoutes(
   args: readonly string[],
@@ -131,6 +157,99 @@ export async function markLostRoutes(
     }
     return true
   })
+}
+
+export async function updateRoutesFromExec(
+  args: readonly string[],
+  result: unknown,
+  enabled: Set<string>,
+  active: Set<string>,
+  assertCurrent: () => void
+): Promise<{ enabled: Set<string>; active?: Set<string>; cleared?: boolean }> {
+  assertCurrent()
+  let cleared = false
+  const removed = new Set<string>()
+  const installed = new Set<string>()
+  const reinstalled = new Set<string>()
+  const unconfirmed = new Set<string | undefined>()
+  // Read backwards so a later plain route protects its earlier unroute in the same batch.
+  const steps = readRouteSteps(args, result)
+  for (let i = steps.length - 1; i >= 0 && enabled.size; i--) {
+    if ((steps.length - i) % 1024 === 0) {
+      await setImmediate()
+      assertCurrent()
+    }
+    const route = steps.at(i)
+    if (!route) {
+      continue
+    }
+    const { command, uncertain } = route
+    const [verb, action, operand] = command
+    if (verb !== 'network' || (action !== 'route' && action !== 'unroute')) {
+      continue
+    }
+    const pattern = operand?.toWellFormed()
+    if (removed.has(pattern) || (uncertain && reinstalled.has(pattern))) {
+      continue
+    }
+    if (uncertain) {
+      if (action === 'route') {
+        continue
+      }
+      if (pattern === undefined) {
+        unconfirmed.add(undefined)
+        active = installed
+      } else if (enabled.has(pattern)) {
+        unconfirmed.add(pattern)
+        active.delete(pattern)
+      }
+      continue
+    }
+    if (action === 'route' && pattern) {
+      if (command.length !== 3 || !enabled.has(pattern)) {
+        continue
+      }
+      reinstalled.add(pattern)
+      if (!unconfirmed.has(undefined) && !unconfirmed.has(pattern)) {
+        installed.add(pattern)
+        active.add(pattern)
+      }
+    } else if (action === 'unroute') {
+      if (pattern === undefined) {
+        cleared = true
+        break
+      }
+      if (enabled.has(pattern) && !reinstalled.has(pattern)) {
+        removed.add(pattern)
+      }
+    }
+  }
+  if (cleared && !reinstalled.size) {
+    return { enabled: reinstalled }
+  }
+  // Do not yield with a half-pruned page. A guest swap can replay the saved routes at any yield.
+  if (!cleared && removed.size <= 1024) {
+    for (const pattern of removed) {
+      enabled.delete(pattern)
+      active.delete(pattern)
+    }
+    return { enabled, active }
+  }
+  const keep = new Set<string>()
+  let visited = 0
+  for (const pattern of enabled) {
+    if (++visited % 1024 === 0) {
+      await setImmediate()
+      assertCurrent()
+    }
+    if (!removed.has(pattern) && (!cleared || reinstalled.has(pattern))) {
+      keep.add(pattern)
+      if (active.has(pattern)) {
+        installed.add(pattern)
+      }
+    }
+  }
+  return { enabled: keep, active: installed, cleared }
 }
 
 export async function toInterceptList(output: unknown): Promise<{ requests: unknown[] }> {

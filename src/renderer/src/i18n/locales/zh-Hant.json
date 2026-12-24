@@ -31066,6 +31066,22 @@
       "keywordCopy": "複製",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android 圖形",
+      "androidGpuDescription": "Orca 啟動的 Android 虛擬裝置所用的轉譯器。「AVD 設定」一律依照各裝置本身的圖形模式。「自動」也是如此，但在 macOS 上，若裝置的模式為自動或未設定，則使用主機 GPU。",
+      "gpuAuto": "自動",
+      "gpuHost": "主機 GPU",
+      "gpuAvd": "AVD 設定",
+      "androidGpuSearch": "選擇是否使用主機 GPU 轉譯 Android 虛擬裝置。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "轉譯器"
+    },
+    "iosClipboard": {
+      "label": "從 iOS Simulator 複製到此電腦",
+      "description": "將之後開啟的模擬器中複製的文字同步到此電腦。",
+      "searchDescription": "將在 iOS 模擬器上複製的文字放到此電腦的剪貼簿。",
+      "keywordIos": "ios 模擬器"
+    },
     "control": {
       "updateServer": "請更新 {{host}} 上的 Orca 以使用此功能。",
       "updateOrca": "請重新啟動 Orca 以使用此功能。"
