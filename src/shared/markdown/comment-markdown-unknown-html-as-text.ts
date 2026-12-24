@@ -55,10 +55,10 @@ function escapeHtmlText(value: string): string {
 export function replaceUnknownTags(
   html: string,
   allowedTagNames: ReadonlySet<string>,
-  replacement: (tag: string, offset: number) => string
+  replacement: (tag: string) => string
 ): string {
-  return html.replace(HTML_TAG_NAME_PATTERN, (match, name: string | undefined, offset: number) =>
-    isUnknownTag(name, allowedTagNames) ? replacement(match, offset) : match
+  return html.replace(HTML_TAG_NAME_PATTERN, (match, name?: string) =>
+    isUnknownTag(name, allowedTagNames) ? replacement(match) : match
   )
 }
 
