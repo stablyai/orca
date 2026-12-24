@@ -12,6 +12,7 @@ import {
 } from './codex-account-copies-worker'
 import { reportCodexHistoryCopiesCleanup } from '../../../telemetry/codex-history-copies-telemetry'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
+import { notifyCodexHistorySizeChanged } from '../disk-usage/codex-history-size-events'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
 // Once per run, a while after the launch's passes settle, and only while no pass runs.
@@ -125,13 +126,17 @@ export class CodexAccountCopiesCleanupRun {
     } catch (error) {
       warnFailed(error)
     } finally {
-      // Also when stopped midway: whatever was deleted no longer counts toward disk usage.
+      const ended = worker.stop().catch(() => {})
+      // Also when stopped midway, once the worker's last delete is done; a launch never waits for it.
       if (deletedAny) {
-        forgetCodexHistoryDiskUsage()
+        void ended.then(() => {
+          forgetCodexHistoryDiskUsage()
+          notifyCodexHistorySizeChanged()
+        })
       }
       if (this.worker === worker) {
         this.worker = null
-        await worker.stop()
+        await ended
       }
     }
   }
