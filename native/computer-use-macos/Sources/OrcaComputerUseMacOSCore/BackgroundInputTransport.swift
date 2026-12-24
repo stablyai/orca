@@ -155,6 +155,7 @@ public enum BackgroundInputTransport {
             // Why: only a button's labels and a combobox's page matter, so other presses cost one read per node.
             chain.append(ForegroundEffect.Node(
                 role: role,
+                roleDescription: role == kAXButtonRole as String ? stringAttribute(node, kAXRoleDescriptionAttribute as String) : nil,
                 labels: role == kAXButtonRole as String
                     ? [stringAttribute(node, kAXTitleAttribute as String), stringAttribute(node, kAXDescriptionAttribute as String)]
                     : [],

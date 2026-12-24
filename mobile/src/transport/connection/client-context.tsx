@@ -195,7 +195,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const disconnectHostClient = useCallback(
     (hostId: string) => {
       userDisconnectedRef.current.add(hostId)
-      closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
+      manualDemandRef.current.delete(hostId)
+      closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: true })
     },
     [closeEntry]
   )
