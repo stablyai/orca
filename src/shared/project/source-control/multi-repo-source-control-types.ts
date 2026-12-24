@@ -25,6 +25,7 @@ export type MultiRepoRepositoryStatus = {
   displayName: string
   memberId?: string
   statusToken?: string
+  headOid?: string
   branch: string | null
   upstream: string | null
   ahead: number

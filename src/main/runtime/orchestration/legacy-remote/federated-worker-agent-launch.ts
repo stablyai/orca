@@ -62,6 +62,7 @@ export async function launchFederatedWorkerAgent(args: {
   const agent = args.agent
   const launchPreferences = args.launchPreferences ?? args.launch?.preferences
   const acceptedEfforts = args.acceptedEfforts ?? args.launch?.acceptedEfforts
+  const terminalTitle = params.taskDisplayName || `worker-${params.taskId}`
   let created: { id: string } | undefined
   let terminalCreation: RuntimeTerminalCreate | undefined
   let createWarning: string | undefined
@@ -128,6 +129,7 @@ export async function launchFederatedWorkerAgent(args: {
           observeSetupCompletion: true,
           createdWithAgent: agent,
           startupAgent: agent,
+          startupTitle: terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
           ...(launchPreferences ? { startupLaunchPreferences: launchPreferences } : {}),
@@ -156,7 +158,8 @@ export async function launchFederatedWorkerAgent(args: {
           id: result.worktree.id,
           name: result.worktree.displayName,
           createdAt: result.worktree.createdAt ?? Date.now(),
-          hostScope: repoWorktreeHostScope(repoInfo)
+          hostScope: repoWorktreeHostScope(repoInfo),
+          baseRef: result.worktree.baseRef
         })
         db.recordRemoteAttachmentStage({
           dispatchId: params.dispatchId,
@@ -216,7 +219,7 @@ export async function launchFederatedWorkerAgent(args: {
           suppressStartupUpdatePrompt: true,
           ...(launchPreferences ? { launchPreferences } : {}),
           ...(acceptedEfforts ? { acceptedEfforts } : {}),
-          title: `worker-${params.taskId}`,
+          title: terminalTitle,
           presentation: 'background'
         })
         effects.push({ kind: 'terminal', role: 'agent', action: 'created', id: terminal.handle })

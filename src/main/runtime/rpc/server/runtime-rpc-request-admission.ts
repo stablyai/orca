@@ -8,9 +8,11 @@ import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
 import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
+import { isLocalChatAppSource } from '../../../../shared/connectors/chat-app-registry'
 
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
+  'agentTeams.tmuxCompat',
   'browser.eval',
   'google.docs.create',
   'google.drive.mkdir',
@@ -19,6 +21,21 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
   'linear.commentEdit',
   'linear.commentDelete'
 ])
+
+function stopsOnDisconnect({ method, params }: RpcRequest): boolean {
+  if (method.startsWith('linear.') || DISCONNECT_FORWARDED_METHODS.has(method)) {
+    return true
+  }
+  // Only chats this host sends to itself: a cloud post keeps running, so its outcome is still recorded.
+  return (
+    method === 'connector.act' &&
+    typeof params === 'object' &&
+    params !== null &&
+    'source' in params &&
+    typeof params.source === 'string' &&
+    isLocalChatAppSource(params.source)
+  )
+}
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
   // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
@@ -53,12 +70,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
 
     try {
       return await this.dispatcher.dispatch(request, {
-        signal:
-          longPoll ||
-          request.method.startsWith('linear.') ||
-          DISCONNECT_FORWARDED_METHODS.has(request.method)
-            ? context?.signal
-            : undefined,
+        signal: longPoll || stopsOnDisconnect(request) ? context?.signal : undefined,
         connectionSignal: context?.signal,
         caller: LOCAL_CLI_RPC_CALLER,
         callerScope,

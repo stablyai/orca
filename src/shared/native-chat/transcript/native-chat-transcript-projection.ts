@@ -59,6 +59,13 @@ export function compareNativeChatTranscriptMessages(
   ) {
     return a.transcriptOrder - b.transcriptOrder
   }
+  if (a.transcriptOrder !== undefined && b.transcriptOrder !== undefined) {
+    const aOrderIndex = a.transcriptOrderIndex ?? 0
+    const bOrderIndex = b.transcriptOrderIndex ?? 0
+    if (aOrderIndex !== bOrderIndex) {
+      return aOrderIndex - bOrderIndex
+    }
+  }
   if ((a.transcriptOrder === undefined) !== (b.transcriptOrder === undefined)) {
     return a.transcriptOrder === undefined ? 1 : -1
   }

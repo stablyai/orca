@@ -135,7 +135,7 @@ describe('checkAgentLaunchModelPreferences for OpenCode efforts', () => {
 })
 
 describe('checkAgentLaunchModelPreferences for Antigravity discovered efforts', () => {
-  it('emits verified xhigh, composes leveled ids, strips --effort on resume, and keeps unverified callers on static fallback', () => {
+  it('emits verified xhigh, composes leveled ids, preserves --effort on resume launchConfig, and keeps unverified callers on static fallback', () => {
     const rejected = checkAgentLaunchModelPreferences({
       agent: 'antigravity',
       model: 'gemini-4-neon',
@@ -177,8 +177,8 @@ describe('checkAgentLaunchModelPreferences for Antigravity discovered efforts', 
       ok: true,
       command: "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'",
       resumeLaunch: {
-        agentCommand: "agy '--model' 'gemini-4-neon'",
-        agentArgs: "'--model' 'gemini-4-neon'"
+        agentCommand: "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'",
+        agentArgs: "'--model' 'gemini-4-neon' '--effort' 'xhigh'"
       },
       appliedSessionOptions: { model: 'gemini-4-neon', effort: 'xhigh' }
     })
@@ -195,7 +195,7 @@ describe('checkAgentLaunchModelPreferences for Antigravity discovered efforts', 
     expect(releveled).toMatchObject({
       ok: true,
       command: "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'",
-      resumeLaunch: { agentCommand: "agy '--model' 'gemini-4-neon'" }
+      resumeLaunch: { agentCommand: "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'" }
     })
   })
 

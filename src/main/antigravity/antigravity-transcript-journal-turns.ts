@@ -240,7 +240,7 @@ export async function buildAntigravityJournalTurns(input: {
         hasProviderOutput:
           associated !== undefined &&
           input.turnsWithProviderOutput?.has(associated.itemId) === true,
-        hasFailedTurn: associated?.failed === true,
+        hasFailedTurn: associated ? associated.failed === true : undefined,
         hasErrorStatus: false
       }
       builders.push(entry)

@@ -18,28 +18,14 @@ import { hostDetectionOptions } from '../../../../preflight/preflight'
 import type { FederationAttachStartInput } from '../../../../../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
-  createWorkerLaunchReceipt,
-  formatDroppedInheritedLaunchWarning,
-  resolveWorkerLaunchPreferences
+  createWorkerLaunchReceipt
 } from './worker-launch-preferences'
-import { isAntigravityDiscoveredOnlyEffort } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import {
-  resolveAntigravityLaunchAcceptedEfforts,
-  type AntigravityLaunchTarget
-} from '../../../../../../agent-session/model-catalog/antigravity-launch-effort'
+  resolveWorkerStartAgentLaunch,
+  type WorkerStartLaunch,
+  type WorkerStartTarget
+} from './worker-antigravity-effort-preflight'
 import type { WorkerStartInput } from '../worker-start-input'
-
-type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
-type WorkerStartTarget = { repo?: string; worktree?: string }
-
-function toAntigravityLaunchTarget(
-  target: WorkerStartTarget | undefined
-): AntigravityLaunchTarget | undefined {
-  if (target?.repo) {
-    return { kind: 'repo', selector: target.repo }
-  }
-  return target?.worktree ? { kind: 'worktree-selector', selector: target.worktree } : undefined
-}
 
 const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>()
 
@@ -71,6 +57,51 @@ function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
 
+function rejectCreationAndSetupOptions(
+  params: {
+    name?: string
+    repo?: string
+    baseBranch?: string
+    setup?: string
+    setupSource?: string
+    terminal?: string
+  },
+  creation: { remote: boolean; selectors: readonly string[] }
+): void {
+  const options = [
+    ...(params.name ? ['--name'] : []),
+    ...(params.repo ? ['--repo'] : []),
+    ...(params.baseBranch ? ['--base-branch'] : []),
+    ...(params.setup ? ['--setup'] : []),
+    ...(params.setupSource ? ['setupSource'] : [])
+  ]
+  if (options.length === 0) {
+    return
+  }
+  const list = options.join(', ')
+  const target = `${creation.remote ? 'remote ' : ''}${creation.selectors.join(' or ')} worktrees`
+  const selectorHint = creation.selectors.map((selector) => `--worktree ${selector}`).join(' or ')
+  const extras = [
+    ...(creation.remote && !params.repo ? ['--repo <repo>'] : []),
+    ...(params.terminal ? ['--agent <agent>'] : [])
+  ]
+  const extraText = extras.length > 0 ? ` with ${extras.join(' and ')}` : ''
+  const folderRepoHint =
+    creation.remote || params.repo ? '' : ' A folder workspace also needs --repo <repo>.'
+  const createPrefix = params.terminal ? 'Or remove --terminal and pass' : 'Or pass'
+  throw new OrchestrationError(
+    'invalid_argument',
+    `Creation and setup options (${list}) apply only to ${target}.`,
+    {
+      invalidOptions: options,
+      nextSteps: [
+        `Remove ${list} when reusing an existing worktree or terminal.`,
+        `${createPrefix} ${selectorHint}${extraText} to create a new worktree.${folderRepoHint}`
+      ]
+    }
+  )
+}
+
 export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean
@@ -87,11 +118,11 @@ export function validateFederatedWorkerStartPlacement(
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-child or new-top-level worktrees.'
-    )
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(params, {
+      remote: true,
+      selectors: ['new-child', 'new-top-level']
+    })
   }
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
@@ -122,11 +153,11 @@ export async function prepareLocalWorkerStart(args: {
       '--terminal cannot combine with new-worktree creation.'
     )
   }
-  if (!createsWorktree && (params.name || params.repo || params.baseBranch || params.setup)) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to new-child or new-top-level worktrees.'
-    )
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(params, {
+      remote: false,
+      selectors: ['new-child', 'new-top-level']
+    })
   }
   const fallbackTarget = createsWorktree
     ? params.repo
@@ -169,14 +200,8 @@ export async function prepareFederationAttachmentWorkerStart(args: {
       '--terminal cannot combine with remote new-worktree creation.'
     )
   }
-  if (
-    !createsWorktree &&
-    (params.name || params.repo || params.baseBranch || params.setup || params.setupSource)
-  ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Creation and setup options apply only to remote new-top-level worktrees.'
-    )
+  if (!createsWorktree) {
+    rejectCreationAndSetupOptions(params, { remote: true, selectors: ['new-top-level'] })
   }
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
@@ -244,48 +269,18 @@ async function resolveWorkerStartAgent(args: {
   }
   if (agent) {
     args.runtime.validateOrchestrationAgentLauncher(agent)
-    const needsAntigravityCatalog =
-      agent === 'antigravity' &&
-      Boolean(args.model?.trim()) &&
-      isAntigravityDiscoveredOnlyEffort(args.effort?.trim())
-    const antigravityEffort = needsAntigravityCatalog
-      ? await resolveAntigravityLaunchAcceptedEfforts({
-          runtime: args.runtime,
-          agent,
-          model: args.model,
-          effort: args.effort,
-          target: toAntigravityLaunchTarget(await args.resolveTarget?.())
-        })
-      : { kind: 'not-needed' as const }
-    if (antigravityEffort.kind === 'refused') {
-      if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
-        return {
-          agent,
-          launch: {
-            preferences: undefined,
-            receipt: createWorkerLaunchReceipt({ agent }),
-            warning: formatDroppedInheritedLaunchWarning(
-              { model: args.model, effort: args.effort },
-              antigravityEffort.message
-            )
-          }
-        }
-      }
-      throw new OrchestrationError('invalid_argument', antigravityEffort.message)
-    }
     return {
       agent,
-      launch: resolveWorkerLaunchPreferences({
+      launch: await resolveWorkerStartAgentLaunch({
+        runtime: args.runtime,
         agent,
         openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
         createsWorktree: args.createsWorktree,
-        ...(args.surface ? { surface: args.surface } : {}),
+        surface: args.surface,
         model: args.model,
         effort: args.effort,
-        ...(antigravityEffort.kind === 'accepted'
-          ? { acceptedEfforts: antigravityEffort.acceptedEfforts }
-          : {}),
-        inheritedLaunchPreferences: args.inheritedLaunchPreferences
+        inheritedLaunchPreferences: args.inheritedLaunchPreferences,
+        resolveTarget: args.resolveTarget
       })
     }
   }

@@ -10,11 +10,10 @@ import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation
 import {
   createManagedCommandMatcher,
   hasNonEmptySiblingArgs,
-  removeManagedCommands,
+  stripManagedHookEntries,
   type ManagedCommandPredicate
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
@@ -28,6 +27,7 @@ import {
 } from '../agent-hooks/installation/scripts/grok-replay-guard'
 import { quoteStartupArg } from '../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getCursorHookResponse, type CursorEvent } from './hook-events'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export const CURSOR_HOOK_RESPONSE_ENV = 'ORCA_CURSOR_HOOK_RESPONSE'
 // Only beforeSubmitPrompt replies differently from {}; one wrapper avoids per-event PowerShell startup.
@@ -76,7 +76,7 @@ export function hasStaleManagedCursorCommand(
     }
     const expected = expectedByEvent.get(eventName)
     return definitions.some((definition) => {
-      if (!isPlainObject(definition)) {
+      if (!isPlainRecord(definition)) {
         return false
       }
       const commands = [
@@ -85,7 +85,7 @@ export function hasStaleManagedCursorCommand(
           : [definition.command, definition.bash, definition.powershell]),
         ...(Array.isArray(definition.hooks)
           ? definition.hooks.map((hook) =>
-              isPlainObject(hook) && !hasNonEmptySiblingArgs(hook) ? hook.command : undefined
+              isPlainRecord(hook) && !hasNonEmptySiblingArgs(hook) ? hook.command : undefined
             )
           : [])
       ]
@@ -98,22 +98,7 @@ export function stripManagedCursorHookEntries(
   hooks: Record<string, HookDefinition[] | undefined>,
   skipEvents?: ReadonlySet<string>
 ): boolean {
-  let changed = false
-  for (const [eventName, definitions] of Object.entries(hooks)) {
-    if (skipEvents?.has(eventName) || !Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isCursorManagedCommand)
-    if (cleaned.length !== definitions.length || cleaned.some((d, i) => d !== definitions[i])) {
-      changed = true
-    }
-    if (cleaned.length === 0) {
-      delete hooks[eventName]
-    } else {
-      hooks[eventName] = cleaned
-    }
-  }
-  return changed
+  return stripManagedHookEntries(hooks, isCursorManagedCommand, skipEvents)
 }
 
 export function getPosixManagedCommand(scriptPath: string, eventName: CursorEvent): string {

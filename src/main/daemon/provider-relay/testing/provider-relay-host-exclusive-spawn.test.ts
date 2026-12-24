@@ -157,7 +157,10 @@ describe('ProviderRelayHost.spawn for a chat that runs one agent at a time', () 
 
     // `unavailable` would let the app run the agent as its own child beside the one held here.
     expect(await spawn('chat-a', true)).toEqual({ refused: 'chat-running' })
-    expect(await spawn('chat-b', true)).toEqual({ refused: 'unavailable' })
+    expect(await spawn('chat-b', true)).toEqual({
+      refused: 'unavailable',
+      noSpawn: 'daemon-pre-spawn-refusal'
+    })
   })
 
   it('starts again once the chat’s agent has ended', async () => {

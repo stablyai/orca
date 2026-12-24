@@ -1,7 +1,7 @@
 import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
 import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
-import type { AppState } from '../../../types'
+import type { BrowserSlice } from '../browser-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {
   assignBrowserPageLoadingOwner,
   preserveBrowserPageLoadingOwner,
@@ -31,8 +31,8 @@ import {
 // change journal lets journal readers (the bot sidebar attention reader) skip a scan of every
 // browser workspace; the spread keeps surviving keys in order, as linkRecordWrite requires.
 export function createBrowserPageStateActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'updateBrowserTabPageState'
@@ -152,18 +152,17 @@ export function createBrowserPageStateActions(
         if (
           workspace.activePageId === pageId &&
           updates.title !== undefined &&
-          unifiedIndex !== -1
+          unifiedIndex !== -1 &&
+          (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title)
         ) {
-          if (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title) {
-            nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
-              [
-                workspace.worktreeId,
-                unifiedTabs.map((entry, index) =>
-                  index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
-                )
-              ]
-            ])
-          }
+          nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
+            [
+              workspace.worktreeId,
+              unifiedTabs.map((entry, index) =>
+                index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
+              )
+            ]
+          ])
         }
         return nextState
       })

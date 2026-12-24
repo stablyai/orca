@@ -188,7 +188,7 @@ it("records a Claude fork's parent and replays it when the fork's own id resumes
   expect(resumed!.launchConfig.forkParentSessionId).toBe('parent-1')
 })
 
-it('preserves verified Antigravity xhigh on follow-up resume while stripping --effort from recorded agentCommand', () => {
+it('preserves verified Antigravity xhigh on follow-up, cold restart, and live switches', () => {
   const launched = buildAgentStartupPlan({
     agent: 'antigravity',
     prompt: '',
@@ -225,5 +225,241 @@ it('preserves verified Antigravity xhigh on follow-up resume while stripping --e
     '--conversation',
     'saved-conv'
   ])
-  expect(resumed!.launchConfig.agentCommand).toBe("agy '--model' 'gemini-4-neon'")
+  expect(resumed!.launchConfig.agentCommand).toBe(
+    "agy '--model' 'gemini-4-neon' '--effort' 'xhigh'"
+  )
+
+  // Cold restart without sessionOptions replays recorded --effort xhigh verbatim.
+  const coldRestart = buildAgentResumeStartupPlan({
+    agent: 'antigravity',
+    providerSession: { key: 'conversation_id', id: 'saved-conv' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    ...recorded
+  })
+  const coldTokens = tokenizeStartupCommand(coldRestart!.launchCommand, 'posix')
+  expect(coldTokens.ok && coldTokens.tokens).toEqual([
+    'agy',
+    '--model',
+    'gemini-4-neon',
+    '--effort',
+    'xhigh',
+    '--conversation',
+    'saved-conv'
+  ])
+
+  // Live hook model in the same family replaces --model and strips recorded --effort xhigh.
+  const liveSwitched = buildAgentResumeStartupPlan({
+    agent: 'antigravity',
+    providerSession: { key: 'conversation_id', id: 'saved-conv', model: 'gemini-4-neon-medium' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    ...recorded
+  })
+  const liveTokens = tokenizeStartupCommand(liveSwitched!.launchCommand, 'posix')
+  expect(liveTokens.ok && liveTokens.tokens).toEqual([
+    'agy',
+    '--model',
+    'gemini-4-neon-medium',
+    '--conversation',
+    'saved-conv'
+  ])
+
+  // Follow-up override with a dash-leveled model strips stale recorded --effort xhigh.
+  const dashOverride = buildAgentResumeStartupPlan({
+    agent: 'antigravity',
+    providerSession: { key: 'conversation_id', id: 'saved-conv' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    ...recorded,
+    sessionOptions: { model: 'gemini-4-neon-low' },
+    sessionOptionsOverrideAgentArgs: true,
+    sessionOptionsOverrideRecordedCommand: true
+  })
+  const dashTokens = tokenizeStartupCommand(dashOverride!.launchCommand, 'posix')
+  expect(dashTokens.ok && dashTokens.tokens).toEqual([
+    'agy',
+    '--model',
+    'gemini-4-neon-low',
+    '--conversation',
+    'saved-conv'
+  ])
+})
+
+it.each([
+  ['darwin', 'posix', 'agy', []],
+  ['win32', 'powershell', '"C:\\Program Files\\agy\\agy.exe"', ['&']],
+  ['win32', 'cmd', '"C:\\Program Files\\agy\\agy.exe"', []]
+] as const)(
+  'preserves Antigravity launch effort and same-family live hook model on resume without conflicting --effort (%s, %s)',
+  (platform, shell, bin, headPrefix) => {
+    const expectedBin = bin.replace(/^"|"$/g, '')
+    const launched = buildAgentStartupPlan({
+      agent: 'antigravity',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { antigravity: bin },
+      platform,
+      shell,
+      agentArgs: '--dangerously-skip-permissions --dir "my work"',
+      sessionOptions: { model: 'gemini-helium', effort: 'low' },
+      sessionOptionsOverrideAgentArgs: true
+    })
+    const recorded = buildSleepingAgentLaunchConfig(
+      JSON.parse(JSON.stringify(launched!.launchConfig))
+    )
+
+    // Without live hook model, resume keeps both the launch model and effort.
+    const fromLaunch = buildAgentResumeStartupPlan({
+      agent: 'antigravity',
+      providerSession: { key: 'conversation_id', id: 'conv-1' },
+      cmdOverrides: {},
+      platform,
+      shell,
+      ...recorded
+    })
+    const launchTokens = tokenizeStartupCommand(fromLaunch!.launchCommand, shell)
+    expect(launchTokens.ok && launchTokens.tokens).toEqual([
+      ...headPrefix,
+      expectedBin,
+      '--dangerously-skip-permissions',
+      '--dir',
+      'my work',
+      '--model',
+      'gemini-helium',
+      '--effort',
+      'low',
+      '--conversation',
+      'conv-1'
+    ])
+
+    // When hooks report a changed effort in the same family, resume replaces --model and strips --effort.
+    const fromLive = buildAgentResumeStartupPlan({
+      agent: 'antigravity',
+      providerSession: { key: 'conversation_id', id: 'conv-1', model: 'gemini-helium-medium' },
+      cmdOverrides: {},
+      platform,
+      shell,
+      ...recorded
+    })
+    const liveTokens = tokenizeStartupCommand(fromLive!.launchCommand, shell)
+    expect(liveTokens.ok && liveTokens.tokens).toEqual([
+      ...headPrefix,
+      expectedBin,
+      '--dangerously-skip-permissions',
+      '--dir',
+      'my work',
+      '--model',
+      'gemini-helium-medium',
+      '--conversation',
+      'conv-1'
+    ])
+
+    // Follow-up override with a dash-leveled model strips stale recorded --effort.
+    const overridden = buildAgentResumeStartupPlan({
+      agent: 'antigravity',
+      providerSession: { key: 'conversation_id', id: 'conv-1', model: 'gemini-helium-medium' },
+      cmdOverrides: {},
+      platform,
+      shell,
+      ...recorded,
+      sessionOptions: { model: 'gemini-helium-low' },
+      sessionOptionsOverrideAgentArgs: true,
+      sessionOptionsOverrideRecordedCommand: true
+    })
+    const overrideTokens = tokenizeStartupCommand(overridden!.launchCommand, shell)
+    expect(overrideTokens.ok && overrideTokens.tokens).toEqual([
+      ...headPrefix,
+      expectedBin,
+      '--dangerously-skip-permissions',
+      '--dir',
+      'my work',
+      '--model',
+      'gemini-helium-low',
+      '--conversation',
+      'conv-1'
+    ])
+  }
+)
+
+it('keeps recorded Antigravity model/effort for bare launches, orchestrators, gateway :level ids, pinned --effort overrides, and explicit launchPreferences', () => {
+  const resumeTokens = (
+    id: string,
+    liveModel: string,
+    extra: Partial<Parameters<typeof buildAgentResumeStartupPlan>[0]>
+  ) => {
+    const plan = buildAgentResumeStartupPlan({
+      agent: 'antigravity',
+      providerSession: { key: 'conversation_id', id, model: liveModel },
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      ...extra
+    })
+    const parsed = tokenizeStartupCommand(plan!.launchCommand, 'posix')
+    return parsed.ok && parsed.tokens
+  }
+  const launchRecorded = (sessionOptions?: Record<string, string>) =>
+    buildSleepingAgentLaunchConfig(
+      JSON.parse(
+        JSON.stringify(
+          buildAgentStartupPlan({
+            agent: 'antigravity',
+            prompt: '',
+            allowEmptyPromptLaunch: true,
+            cmdOverrides: {},
+            platform: 'linux',
+            shell: 'posix',
+            ...(sessionOptions ? { sessionOptions, sessionOptionsOverrideAgentArgs: true } : {})
+          })!.launchConfig
+        )
+      )
+    )
+
+  // Bare launch, orchestrator, and gateway :level id keep their recorded launch flags.
+  expect(resumeTokens('conv-bare', 'gemini-4-neon-high', launchRecorded())).toEqual([
+    'agy',
+    '--conversation',
+    'conv-bare'
+  ])
+  expect(
+    resumeTokens(
+      'conv-orch',
+      'gemini-4-neon-high',
+      launchRecorded({ model: 'gemini-pro-orchestrator' })
+    )
+  ).toEqual(['agy', '--model', 'gemini-pro-orchestrator', '--conversation', 'conv-orch'])
+  expect(
+    resumeTokens(
+      'conv-gw',
+      'gateway/model:low',
+      launchRecorded({ model: 'gateway/model:low', effort: 'high' })
+    )
+  ).toEqual([
+    'agy',
+    '--model',
+    'gateway/model:low',
+    '--effort',
+    'high',
+    '--conversation',
+    'conv-gw'
+  ])
+
+  // Pinned --effort override falls back cleanly; explicit launchPreferences without recorded command are kept.
+  expect(
+    resumeTokens('conv-pin', 'gemini-helium-low', {
+      cmdOverrides: { antigravity: 'agy --effort high' },
+      agentCommand: 'agy --effort high --model gemini-helium'
+    })
+  ).toEqual(['agy', '--effort', 'high', '--model', 'gemini-helium', '--conversation', 'conv-pin'])
+  expect(
+    resumeTokens('conv-prefs', 'gemini-helium-medium', {
+      agentArgs: '--model gemini-helium',
+      sessionOptions: { model: 'gemini-helium', effort: 'high' },
+      sessionOptionsOverrideAgentArgs: true
+    })
+  ).toEqual(['agy', '--model', 'gemini-helium', '--effort', 'high', '--conversation', 'conv-prefs'])
 })

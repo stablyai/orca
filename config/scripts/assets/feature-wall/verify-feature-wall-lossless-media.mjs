@@ -12,6 +12,10 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, '../../..', '..')
 const ASSET_DIR = 'resources/onboarding/feature-wall'
+// tile-11 is a still, so it has no original recording to compare with.
+const RECORDED_TILES = FEATURE_WALL_TILES.filter(
+  (tile) => isFeatureWallMediaTile(tile) && tile.id !== 'tile-11'
+)
 
 function skipGifSubBlocks(bytes, offset) {
   while (offset < bytes.length && bytes[offset] !== 0) {
@@ -71,7 +75,7 @@ export async function verifyLosslessFeatureWallMedia(
   candidateDirectory = path.join(ROOT, ASSET_DIR)
 ) {
   const candidates = new Map()
-  for (const tile of FEATURE_WALL_TILES.filter(isFeatureWallMediaTile)) {
+  for (const tile of RECORDED_TILES) {
     const candidate = await readFile(path.join(candidateDirectory, tile.gifPath))
     const original = originals.get(tile.id)
     assert.ok(original, `${tile.id}: original GIF missing`)
@@ -102,7 +106,7 @@ export async function verifyLosslessFeatureWallMedia(
     const page = await browser.newPage()
     await page.goto(`http://127.0.0.1:${server.address().port}`)
     const results = []
-    for (const tile of FEATURE_WALL_TILES.filter(isFeatureWallMediaTile)) {
+    for (const tile of RECORDED_TILES) {
       const result = await page.evaluate(async ({ id, gifPath }) => {
         const makeDecoder = async (kind, type) =>
           new ImageDecoder({
@@ -195,10 +199,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
     'Usage: node config/scripts/assets/feature-wall/verify-feature-wall-lossless-media.mjs <base-ref>'
   )
   const originals = new Map(
-    FEATURE_WALL_TILES.filter(isFeatureWallMediaTile).map((tile) => [
-      tile.id,
-      readOriginalGif(baseRef, tile.id)
-    ])
+    RECORDED_TILES.map((tile) => [tile.id, readOriginalGif(baseRef, tile.id)])
   )
   await verifyLosslessFeatureWallMedia(originals)
 }

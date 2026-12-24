@@ -1,3 +1,4 @@
+import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { withOmpDraftCleanup } from './omp-draft-launch'
 import '../../agent-status/process/shell-process-detection'
@@ -58,7 +59,12 @@ type AgentStartupPlanArgs = {
 }
 
 export function buildAgentStartupPlan(args: AgentStartupPlanArgs): AgentStartupPlan | null {
-  return withPlanPowerShellCallOperator(planAgentStartup(args), args.shell)
+  const allowed = withoutBlockedFullAccess(args, {
+    agent: args.agent,
+    platform: args.platform,
+    shell: resolveStartupShell(args.platform, args.shell)
+  })
+  return withPlanPowerShellCallOperator(planAgentStartup(allowed), args.shell)
 }
 
 function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
@@ -107,18 +113,21 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const agentEnv = baseCommand.startupEnv
     ? { ...args.agentEnv, ...baseCommand.startupEnv }
     : args.agentEnv
+  const basePlan = {
+    agent,
+    expectedProcess: config.expectedProcess,
+    launchConfig,
+    ...appliedSessionOptionProps(baseCommand.appliedSessionOptions)
+  }
 
   if (!trimmedPrompt) {
     if (!allowEmptyPromptLaunch) {
       return null
     }
     return {
-      agent,
+      ...basePlan,
       launchCommand,
-      expectedProcess: config.expectedProcess,
       followupPrompt: null,
-      launchConfig,
-      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
   }
@@ -131,17 +140,17 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const windowsUnsafeInlinePrompt =
     (shell === 'cmd' || shell === 'powershell') && hasControlByte(quotedPrompt)
   if (config.promptInjectionMode === 'argv' && !windowsUnsafeInlinePrompt) {
-    const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
+    const promptSeparator =
+      config.argvPromptSeparatorDashPromptsOnly && !trimmedPrompt.startsWith('-')
+        ? ''
+        : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
     return {
-      agent,
+      ...basePlan,
       launchCommand:
         agent === 'omp'
           ? withFreshOmpLaunch(baseCommand.command, shell, `${promptSeparator} ${quotedPrompt}`)
           : `${launchCommand}${promptSeparator} ${quotedPrompt}`,
-      expectedProcess: config.expectedProcess,
       followupPrompt: null,
-      launchConfig,
-      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agent === 'codex' ? { startupCommandDelivery: 'shell-ready' as const } : {}),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
@@ -174,48 +183,36 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
       return null
     }
     return {
-      agent,
+      ...basePlan,
       // Hermes chat --query owns readiness/submission; Orca only bounds and quotes its native invocation.
       launchCommand: queryPlan.command,
-      expectedProcess: config.expectedProcess,
       followupPrompt: null,
-      launchConfig,
-      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(queryPlan.env ? { env: queryPlan.env } : {})
     }
   }
 
   if (config.promptInjectionMode === 'flag-prompt-interactive' && !windowsUnsafeInlinePrompt) {
     return {
-      agent,
+      ...basePlan,
       launchCommand: `${launchCommand} --prompt-interactive ${quotedPrompt}`,
-      expectedProcess: config.expectedProcess,
       followupPrompt: null,
-      launchConfig,
-      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
   }
 
   if (config.promptInjectionMode === 'flag-interactive' && !windowsUnsafeInlinePrompt) {
     return {
-      agent,
+      ...basePlan,
       launchCommand: `${launchCommand} -i ${quotedPrompt}`,
-      expectedProcess: config.expectedProcess,
       followupPrompt: null,
-      launchConfig,
-      ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
       ...(agentEnv ? { env: { ...agentEnv } } : {})
     }
   }
 
   return {
-    agent,
+    ...basePlan,
     launchCommand,
-    expectedProcess: config.expectedProcess,
     followupPrompt: trimmedPrompt,
-    launchConfig,
-    ...appliedSessionOptionProps(baseCommand.appliedSessionOptions),
     ...(agentEnv ? { env: { ...agentEnv } } : {})
   }
 }
@@ -235,7 +232,7 @@ export type AgentDraftLaunchPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-export function buildAgentDraftLaunchPlan(args: {
+export function buildAgentDraftLaunchPlan(requested: {
   agent: TuiAgent
   draft: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -248,8 +245,10 @@ export function buildAgentDraftLaunchPlan(args: {
   isRemote?: boolean
   acceptedEfforts?: readonly string[]
 }): AgentDraftLaunchPlan | null {
-  const { agent, draft, cmdOverrides, platform } = args
-  const shell = resolveStartupShell(platform, args.shell)
+  const { agent, draft, platform } = requested
+  const shell = resolveStartupShell(platform, requested.shell)
+  const args = withoutBlockedFullAccess(requested, { agent, platform, shell })
+  const { cmdOverrides } = args
   const config = TUI_AGENT_CONFIG[agent]
   const trimmed = draft.trim()
   if (!trimmed) {

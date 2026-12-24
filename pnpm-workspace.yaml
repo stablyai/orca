@@ -10,8 +10,6 @@ packages:
 
 minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
-  # Chromium 156.0.8078.129 and ANGLE/Chromium/Dawn/dxc/leveldb/Skia/V8 backports (electron#56144, #56151).
-  - 'electron@45.6.1'
   - '@xterm/xterm@6.1.0-beta.340'
   - '@xterm/headless@6.1.0-beta.338'
   - '@xterm/addon-fit@0.12.0-beta.336'
@@ -22,29 +20,6 @@ minimumReleaseAgeExclude:
   - '@xterm/addon-unicode11@0.10.0-beta.334'
   - '@xterm/addon-web-links@0.13.0-beta.334'
   - '@xterm/addon-webgl@0.20.0-beta.333'
-  - 'tsrs@7.1.0'
-  - '@tsrs/darwin-arm64@7.1.0'
-  - '@tsrs/darwin-x64@7.1.0'
-  - '@tsrs/linux-arm64-gnu@7.1.0'
-  - '@tsrs/linux-arm64-musl@7.1.0'
-  - '@tsrs/linux-x64-gnu@7.1.0'
-  - '@tsrs/linux-x64-musl@7.1.0'
-  - '@tsrs/win32-arm64@7.1.0'
-  - '@tsrs/win32-x64@7.1.0'
-  # Official Bun 1.5.0 release (AOT compiler + runtime parity with desktop orca-runtime).
-  - 'bun@1.5.0'
-  - '@oven/bun-darwin-aarch64@1.5.0'
-  - '@oven/bun-darwin-x64@1.5.0'
-  - '@oven/bun-freebsd-aarch64@1.5.0'
-  - '@oven/bun-freebsd-x64@1.5.0'
-  - '@oven/bun-linux-aarch64@1.5.0'
-  - '@oven/bun-linux-aarch64-android@1.5.0'
-  - '@oven/bun-linux-aarch64-musl@1.5.0'
-  - '@oven/bun-linux-x64@1.5.0'
-  - '@oven/bun-linux-x64-android@1.5.0'
-  - '@oven/bun-linux-x64-musl@1.5.0'
-  - '@oven/bun-windows-aarch64@1.5.0'
-  - '@oven/bun-windows-x64@1.5.0'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits

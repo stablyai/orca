@@ -5,7 +5,8 @@ import {
   slackErrorParts,
   type SlackErrorSource
 } from '../../../../../shared/connector-bot-slack-contract'
-import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
+import { slackOrcaLimit } from '../../../../../shared/bots/slack-orca-setup'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { hostSetupErrorMessage } from '../bot-host-copy'
 
 /** What to tell the owner for a Slack error code, failed result, or failed step; `hostName` names a
@@ -39,6 +40,12 @@ export function botSlackErrorMessage(
     case 'slack_unavailable':
       return translate('bots.slack.errors.slackUnavailable', 'Slack did not answer. Try again.')
     case 'slack_refused':
+      if (slackOrcaLimit(reason)) {
+        return translate(
+          'bots.slack.errors.orcaLimit',
+          'Orca can’t add more bots to this Slack workspace right now. You can still connect only this one.'
+        )
+      }
       return reason
         ? translate(
             'bots.slack.errors.slackRefusedReason',
