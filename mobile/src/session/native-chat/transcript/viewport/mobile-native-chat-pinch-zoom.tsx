@@ -14,12 +14,17 @@ export function useMobileNativeChatPinchGesture(): {
   fontScale: number
   pinchGesture: LegacyComposedGesture
 } {
-  const { size } = useNativeChatTextSettingsFollowingShell()
+  const { size, pinchToResize } = useNativeChatTextSettingsFollowingShell()
   const [pinched, setPinched] = useState<number | null>(null)
   const saved = useRef(size)
   useEffect(() => {
     saved.current = size
   }, [size])
+  // Off skips the resize instead of disabling the pinch: a disabled handler drops touch-action on web, so the page would zoom.
+  const resizes = useRef(pinchToResize)
+  useEffect(() => {
+    resizes.current = pinchToResize
+  }, [pinchToResize])
   const live = useRef<number | null>(null)
   const pinchBase = useRef(size)
   // Run callbacks on JS to access React state safely; simultaneous native scrolling keeps active lists from stealing pinch recognition.
@@ -33,13 +38,16 @@ export function useMobileNativeChatPinchGesture(): {
             pinchBase.current = live.current ?? saved.current
           })
           .onUpdate((e) => {
+            if (!resizes.current) {
+              return
+            }
             live.current = clampNativeChatTextSize(pinchBase.current * e.scale)
             setPinched(live.current)
           })
           .onFinalize(() => {
             const next = live.current
             live.current = null
-            if (next !== null && next !== saved.current) {
+            if (resizes.current && next !== null && next !== saved.current) {
               void updateNativeChatTextSettings({ size: next })
             }
             setPinched(null)
