@@ -5,6 +5,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'list'],
     summary: "List the worktree's attached emulator sessions (iOS and Android)",
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)' },
     usage: 'orca emulator list [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
@@ -17,6 +18,11 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'attach'],
     summary: 'Attach/start helper for a device and make it active for the worktree',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      args: '<device>',
+      summary: 'Attach/start helper and make active for the worktree'
+    },
     usage: 'orca emulator attach [device] [--worktree <selector>] [--share] [--focus] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'share', 'focus', 'device'],
     positionalArgs: ['device'],
@@ -27,6 +33,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'tap'],
     summary: 'Tap at normalized 0..1 coords (preferred for single taps)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<x> <y>' },
     usage: 'orca emulator tap <x> <y> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'x', 'y'],
     positionalArgs: ['x', 'y']
@@ -34,6 +41,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'type'],
     summary: 'Type any text (Android without a stream: US ASCII)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<text>' },
     usage: 'orca emulator type <text> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'device', 'emulator', 'worktree'],
     positionalArgs: ['text']
@@ -41,6 +49,11 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'gesture'],
     summary: 'Send a multi-point gesture sequence',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      args: '<json>',
+      summary: 'Send begin/move/end touch points'
+    },
     usage: "orca emulator gesture '<json>' [--device <id>] [--worktree <selector>] [--json]",
     allowedFlags: [...GLOBAL_FLAGS, 'points', 'device', 'emulator', 'worktree'],
     positionalArgs: ['points'],
@@ -57,6 +70,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'button'],
     summary: 'Hardware button (home, side_button, etc.)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<name>' },
     usage: 'orca emulator button <name> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'name'],
     positionalArgs: ['name']
@@ -64,6 +78,11 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'rotate'],
     summary: 'Rotate device',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      args: '<o>',
+      summary: 'Rotate device (portrait|landscape_left|...)'
+    },
     usage: 'orca emulator rotate <orientation> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'orientation'],
     positionalArgs: ['orientation']
@@ -72,6 +91,11 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     path: ['emulator', 'exec'],
     summary:
       'Raw passthrough (e.g. orca emulator exec --command "tap 0.5 0.7" or "ca-debug blended on")',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      args: '--command',
+      summary: 'Raw serve-sim subcommand passthrough (no "serve-sim" prefix)'
+    },
     usage: 'orca emulator exec --command <cmd> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'command', 'device', 'emulator', 'worktree']
   },
@@ -79,6 +103,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     path: ['emulator', 'kill'],
     destructive: true,
     summary: 'Stop helper for device',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)' },
     usage: 'orca emulator kill [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
   },
@@ -122,7 +147,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'ax'],
-    summary: 'Dump the accessibility tree (Android uiautomator; iOS serve-sim AX, frames 0..1)',
+    summary: 'Dump the accessibility tree with 0..1 frames (Android uiautomator; iOS serve-sim AX)',
     usage: 'orca emulator ax [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
   },

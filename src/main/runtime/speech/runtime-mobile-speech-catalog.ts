@@ -67,7 +67,9 @@ export class RuntimeMobileSpeechCatalog {
   }: { worktreeId?: string; locale?: string } = {}): Promise<RuntimeSpeechSetupState> {
     const store = this.requireStore()
     const voice = store.getSettings().voice ?? getDefaultVoiceSettings()
-    const states = await getSpeechModelManager(store).getModelStates()
+    const states = await getSpeechModelManager(store).getModelStates({
+      setup: voice.sttModel ?? ''
+    })
     const stateById = new Map(states.map((state) => [state.id, state]))
     const cloudBlocked = isCloudVoiceBlockedByTeam()
     // Omit unsupported status variants; older phones could treat them as pickable models.
@@ -90,6 +92,7 @@ export class RuntimeMobileSpeechCatalog {
         sizeBytes: manifest.sizeBytes ?? null,
         recommended: manifest.id === recommendedId,
         status: state?.status ?? 'not-downloaded',
+        ...(state?.restoring ? { restoring: true } : {}),
         progress: state?.progress ?? null
       }
     })

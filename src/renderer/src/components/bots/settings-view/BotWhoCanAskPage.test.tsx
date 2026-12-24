@@ -17,7 +17,7 @@ import {
   BotConnectorPageShown,
   BotConnectorRowKey,
   botConnectorRowKey
-} from '../bot-connector-page'
+} from '../connectors/bot-connector-page'
 import { BotLarkCard } from '../lark/BotLarkCard'
 import { BotTelegramCard } from '../telegram/BotTelegramCard'
 import { BotWhoCanAskPage } from './BotWhoCanAskPage'

@@ -1,20 +1,20 @@
 import { webContents } from 'electron'
 import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { onElectronDebuggerLeaseDetached } from '../../../cdp/debugger/electron-debugger-lease'
-import { runOutsideRemoteCliBrowserScope } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import {
+  remoteCliBrowserScopeWorkspaceId,
+  runOutsideRemoteCliBrowserScope,
+  assertRemoteCliBrowserAccess
+} from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
+import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import { BrowserManagerDevTools } from '../devtools/browser-manager-devtools'
-import type { HeldAgentViewport } from './browser-manager-viewport-scroll-state'
-
-/** A user pick drops an agent's size, a load keeps it, an agent's holds it, a reset restores the pane's. */
-export type BrowserViewportOverrideSource = 'user' | 'load' | 'agent' | 'reset'
-
-export type BrowserViewportOverrideOptions = {
-  source?: BrowserViewportOverrideSource
-  errors?: string[]
-  /** With source 'agent': keep the page's user agent, as `set device` sets its own. */
-  keepUserAgent?: boolean
-}
+import type {
+  HeldAgentViewport,
+  ApplyViewportOptions,
+  BrowserViewportOverrideOptions,
+  BrowserViewportOverrideSource
+} from './browser-manager-viewport-scroll-state'
 
 export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools {
   // Electron's 'detach' event also fires while a guest dies; a lease's detach is safe. Process-lifetime.
@@ -30,41 +30,125 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
   /** Never detach here: other CDP clients, including the agent bridge, would lose their state. */
   async setViewportOverride(
     browserTabId: string,
-    requestedOverride: BrowserViewportOverride | null,
+    requested: BrowserViewportOverride | null,
     options?: BrowserViewportOverrideOptions
   ): Promise<boolean> {
-    const override = this.noteViewportRequest(
-      browserTabId,
-      requestedOverride,
-      options?.source ?? 'user'
-    )
-    const expectedWebContentsId = this.webContentsIdByTabId.get(browserTabId)
-    const previous = this.viewportPresetByTabId.get(browserTabId)
-    if (expectedWebContentsId !== undefined) {
-      // Record intent now for panning; update applied metrics only after CDP accepts them.
-      this.viewportPresetByTabId.set(browserTabId, {
-        guestWebContentsId: expectedWebContentsId,
-        requested: override,
-        applied: previous?.guestWebContentsId === expectedWebContentsId ? previous.applied : null
-      })
+    const override = this.noteViewportRequest(browserTabId, requested, options?.source ?? 'user')
+    const guestId = this.webContentsIdByTabId.get(browserTabId)
+    const remote = remoteCliBrowserScopeWorkspaceId() !== undefined
+    if (!remote) {
+      this.recordViewport(browserTabId, override, remote, guestId)
     }
-    // Discard stale wheel bounds until the renderer re-reports them; a same-size request never would.
-    if (
-      previous?.requested?.width !== override?.width ||
-      previous?.requested?.height !== override?.height
-    ) {
-      this.viewportScrollStateByTabId.delete(browserTabId)
-    }
-    return this.enqueueViewportOp(browserTabId, () =>
-      this.runViewportRequest(browserTabId, requestedOverride, expectedWebContentsId, options)
-    )
+    return this.enqueueAgentViewport(browserTabId, guestId, (attempt) => {
+      if (remote) {
+        if (this.webContentsIdByTabId.get(browserTabId) !== guestId) {
+          options?.errors?.push('The page was replaced or closed')
+          return Promise.resolve(false)
+        }
+        this.recordViewport(browserTabId, override, remote, guestId)
+      }
+      return this.runViewportRequest(browserTabId, requested, guestId, options, attempt)
+    })
+  }
+
+  private enqueueAgentViewport(
+    browserTabId: string,
+    guestId: number | undefined,
+    apply: (attempt: cdp.ViewportAttempt) => Promise<boolean>,
+    kind: 'held' | 'transient' = 'held'
+  ): Promise<boolean> {
+    return this.enqueueViewportOp(browserTabId, async () => {
+      assertRemoteCliBrowserAccess(guestId)
+      const start = cdp.readSettingsEpoch()
+      let committed = false
+      let appliedEpoch: number | undefined
+      let late: (() => void) | undefined
+      const attempt: cdp.ViewportAttempt = {
+        onMetricsApplied(epoch) {
+          appliedEpoch = epoch
+          late?.()
+        }
+      }
+      try {
+        committed = await apply(attempt)
+        return committed
+      } finally {
+        const currentGuest = this.webContentsIdByTabId.get(browserTabId)
+        if (!committed && guestId !== undefined && currentGuest === guestId) {
+          const guest = webContents.fromId(guestId)
+          if (guest) {
+            let revoked = false
+            try {
+              assertRemoteCliBrowserAccess(guestId)
+            } catch {
+              revoked = true
+            }
+            const restore = (metrics?: ApplyViewportOptions['metrics']): Promise<boolean> => {
+              // An older late acknowledgement can arrive after a second command timed out.
+              const current = this.viewportPresetByTabId.get(browserTabId)
+              const prior = current?.guestWebContentsId === guestId ? current : null
+              const held = this.agentViewportByTabId.get(browserTabId)
+              const transient = this.transientAgentViewportTabIds.has(browserTabId)
+              const requested = prior?.requested ?? null
+              const identityPreset = transient
+                ? (held?.override ?? this.paneViewportByTabId.get(browserTabId) ?? null)
+                : requested
+              const stale = prior?.stale
+              const finishLegacy = Boolean(
+                attempt.device || !!identityPreset?.mobile !== !!prior?.applied?.mobile
+              )
+              const finishPreset = metrics === 'only' && (finishLegacy || Boolean(stale))
+              const device = attempt.device ?? (stale?.device ? 'deferred' : undefined)
+              return this.doSetViewportOverrideImpl(browserTabId, requested, guestId, {
+                metrics: finishPreset ? undefined : metrics,
+                keepUserAgent: !device && held?.keepUserAgent,
+                restoreEpoch: appliedEpoch,
+                // A late retry can finish a newer desktop preset whose metrics timed out.
+                rollback: finishPreset
+                  ? finishLegacy
+                    ? { touch: start, identity: start, ...attempt, ...(device ? { device } : {}) }
+                    : { ...attempt, touch: stale?.touch, identity: stale?.identity, device }
+                  : device
+                    ? { ...attempt, device }
+                    : attempt,
+                identityPreset
+              })
+            }
+            const ownsMetrics = (): boolean =>
+              appliedEpoch !== undefined &&
+              cdp.canRestoreGuestMetrics(guest, appliedEpoch, () => retry, 'command')
+            const retry = (): void => {
+              const all = kind === 'transient' && attempt.touch !== undefined
+              const reapply = async (): Promise<boolean> =>
+                ownsMetrics() && restore(all ? undefined : 'only')
+              void this.enqueueViewportOp(browserTabId, reapply).catch(() => {})
+            }
+            // A live device is already active even if the duplicate hold fails.
+            if (revoked || attempt.device !== 'live') {
+              late = () => runOutsideRemoteCliBrowserScope(retry)
+              const mutated = attempt.touch !== undefined || attempt.identity !== undefined
+              if (
+                (revoked || attempt.device || mutated) &&
+                (kind === 'held' || appliedEpoch !== undefined)
+              ) {
+                await runOutsideRemoteCliBrowserScope(() =>
+                  restore(ownsMetrics() ? undefined : 'preserve')
+                )
+              } else if (appliedEpoch !== undefined) {
+                late()
+              }
+            }
+          }
+        }
+      }
+    })
   }
 
   protected abstract doSetViewportOverrideImpl(
     browserTabId: string,
     override: BrowserViewportOverride | null,
     expectedWebContentsId: number | undefined,
-    options?: { errors?: string[]; keepUserAgent?: boolean }
+    options?: ApplyViewportOptions
   ): Promise<boolean>
 
   /** Records the pane's own request and returns the size the page will get, for panning bounds. */
@@ -85,57 +169,69 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
   protected async runViewportRequest(
     browserTabId: string,
     requested: BrowserViewportOverride | null,
-    expectedWebContentsId: number | undefined,
-    options: BrowserViewportOverrideOptions = {}
+    guestId: number | undefined,
+    options: BrowserViewportOverrideOptions = {},
+    attempt: cdp.ViewportAttempt
   ): Promise<boolean> {
     const source = options.source ?? 'user'
-    const guest =
-      expectedWebContentsId === undefined ? null : webContents.fromId(expectedWebContentsId)
+    const guest = guestId === undefined ? null : webContents.fromId(guestId)
     const previousHeld = this.agentViewportByTabId.get(browserTabId)
     const held = source === 'load' ? this.currentHeldAgentViewport(browserTabId) : null
-    if (source === 'user' || source === 'reset') {
-      this.setHeldAgentViewport(browserTabId, null)
-      if (this.transientAgentViewportTabIds.delete(browserTabId)) {
-        this.sendHeldAgentViewport(browserTabId, null)
-      }
-    }
     const keepUserAgent =
-      source === 'agent' ? options.keepUserAgent === true : held?.keepUserAgent === true
+      source === 'agent' ? options.device !== undefined : held?.keepUserAgent === true
     let userAgentCleared = true
     if (guest && !guest.isDestroyed()) {
       if (previousHeld?.keepUserAgent && !keepUserAgent && source !== 'load') {
         // agent-browser's device user agent outlives the metrics; Orca's own identity takes over again.
         // A destroyed guest or detached debugger already dropped it.
+        attempt.identity = cdp.beginViewportSetting(guest, 'identity')
         userAgentCleared =
           (await this.writeCdpUserAgentOverride(guest, { userAgent: '' })) ||
           !this.canOverrideUserAgentOverCdp(guest)
-      } else if (keepUserAgent && source === 'agent') {
+      } else if (source === 'agent' && options.device) {
+        attempt.device = options.device.live ? 'live' : 'deferred'
+        attempt.identity = options.device.identity
+        attempt.touch = options.device.live ? cdp.readSettingsEpoch() : undefined
         this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
       }
-    }
-    const effective = held?.override ?? requested
-    const applied = await this.doSetViewportOverrideImpl(
-      browserTabId,
-      effective,
-      expectedWebContentsId,
-      { errors: options.errors, keepUserAgent }
-    )
-    const current = this.viewportPresetByTabId.get(browserTabId)
-    if (current && current.guestWebContentsId === expectedWebContentsId) {
-      const kept = this.agentViewportByTabId.get(browserTabId)?.override ?? null
-      const fallback = kept ?? this.paneViewportByTabId.get(browserTabId) ?? null
-      this.viewportPresetByTabId.set(browserTabId, {
-        ...current,
-        requested: applied ? effective : fallback
-      })
-    }
-    // A reloaded renderer's mirror catches up here; an older caller's size ends at this load.
-    if (source === 'load') {
-      if (held || this.transientAgentViewportTabIds.delete(browserTabId)) {
-        this.sendHeldAgentViewport(browserTabId, held?.override ?? null)
+      // A rejected replacement can leave the old preset in place without its device UA.
+      if (source !== 'load' && previousHeld?.keepUserAgent && userAgentCleared) {
+        previousHeld.keepUserAgent = false
+        attempt.device ??= 'cleared'
       }
     }
+    assertRemoteCliBrowserAccess(guestId)
+    const effective = held?.override ?? requested
+    const apply = { errors: options.errors, keepUserAgent, attempt }
+    const applied = await this.doSetViewportOverrideImpl(browserTabId, effective, guestId, apply)
+    assertRemoteCliBrowserAccess(guestId)
+    const currentGuest = this.webContentsIdByTabId.get(browserTabId) === guestId
+    if (source === 'user' || (source === 'reset' && currentGuest)) {
+      this.setHeldAgentViewport(browserTabId, null)
+      if (this.transientAgentViewportTabIds.delete(browserTabId)) {
+        this.sendHeldAgentViewport(browserTabId, null)
+      }
+    }
+    if (!currentGuest) {
+      return false
+    }
+    const current = this.viewportPresetByTabId.get(browserTabId)
+    if (current && current.guestWebContentsId === guestId) {
+      const kept = this.agentViewportByTabId.get(browserTabId)?.override ?? null
+      const fallback =
+        source === 'agent' && this.transientAgentViewportTabIds.has(browserTabId)
+          ? current.requested
+          : (kept ?? this.paneViewportByTabId.get(browserTabId) ?? null)
+      const next = applied ? effective : fallback
+      this.clearStaleScrollBounds(browserTabId, current.requested, next)
+      this.viewportPresetByTabId.set(browserTabId, { ...current, requested: next })
+    }
+    // A reloaded renderer's mirror catches up here; an older caller's size ends at this load.
+    if (source === 'load' && (this.transientAgentViewportTabIds.delete(browserTabId) || held)) {
+      this.sendHeldAgentViewport(browserTabId, held?.override ?? null)
+    }
     if (applied && source === 'agent' && requested && guest && !guest.isDestroyed()) {
+      this.transientAgentViewportTabIds.delete(browserTabId)
       this.setHeldAgentViewport(browserTabId, {
         override: requested,
         session: guest.session,
@@ -146,19 +242,29 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
   }
 
   /** An older caller's size (no `hold`): shown and pannable until the page's next load, as before. */
-  showAgentViewportInPane(guestWebContentsId: number, override: BrowserViewportOverride): void {
-    const browserTabId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
-    if (!browserTabId) {
-      return
+  applyTransientAgentViewport(
+    target: { browserPageId: string; webContentsId: number },
+    override: BrowserViewportOverride,
+    apply: (attempt: cdp.ViewportAttempt) => Promise<void>
+  ): Promise<boolean> {
+    const { browserPageId: browserTabId, webContentsId: guestWebContentsId } = target
+    const run = async (attempt: cdp.ViewportAttempt): Promise<boolean> => {
+      const current = (): boolean =>
+        this.webContentsIdByTabId.get(browserTabId) === guestWebContentsId
+      if (!current()) {
+        return false
+      }
+      await apply(attempt)
+      assertRemoteCliBrowserAccess(guestWebContentsId)
+      if (!current()) {
+        return false
+      }
+      this.recordTransientViewport(browserTabId, guestWebContentsId, override)
+      this.transientAgentViewportTabIds.add(browserTabId)
+      this.sendHeldAgentViewport(browserTabId, override)
+      return true
     }
-    const previous = this.viewportPresetByTabId.get(browserTabId)
-    this.viewportPresetByTabId.set(browserTabId, {
-      guestWebContentsId,
-      requested: override,
-      applied: previous?.guestWebContentsId === guestWebContentsId ? previous.applied : null
-    })
-    this.transientAgentViewportTabIds.add(browserTabId)
-    this.sendHeldAgentViewport(browserTabId, override)
+    return this.enqueueAgentViewport(browserTabId, guestWebContentsId, run, 'transient')
   }
 
   /** Drops an agent's size and restores the pane's own request in one queued op. */
