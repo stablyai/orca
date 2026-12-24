@@ -87,10 +87,7 @@ import {
   featureWallTileClickedSchema,
   featureWallTileFocusedSchema,
   mobileSessionOpenedSchema,
-  nativeChatMessageSentSchema,
-  nativeChatPickerItemAcceptedSchema,
-  nativeChatPickerAcceptsDailySchema,
-  nativeChatToggledSchema,
+  nativeChatEventSchemas,
   orcaCliFeatureTipSetupClickedSchema,
   orcaCliFeatureTipSetupResultSchema,
   orcaCliFeatureTipShownSchema,
@@ -221,12 +218,7 @@ export const eventSchemas = {
   app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
   app_rail_intro_action: appRailIntroActionSchema,
 
-  native_chat_toggled: nativeChatToggledSchema,
-  native_chat_message_sent: nativeChatMessageSentSchema,
-  // Main-owned provider-accepted prompts; legacy message_sent includes commands and queued writes.
-  native_chat_prompt_submitted: nativeChatMessageSentSchema,
-  native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
-  native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
+  ...nativeChatEventSchemas,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,
