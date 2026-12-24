@@ -46,6 +46,9 @@ import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hid
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
+const lastSwitchIn = (menu: Element | null): HTMLElement | undefined =>
+  Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]') ?? []).at(-1)
+
 type SidebarFilterProps = {
   preserveWorkspaceBoardOpen?: boolean
   tooltipSide?: 'top' | 'right' | 'bottom' | 'left'
@@ -182,6 +185,11 @@ const SidebarFilter = React.memo(function SidebarFilter({
         align="start"
         sideOffset={8}
         className="w-72"
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' && event.target === lastSwitchIn(event.currentTarget)) {
+            event.currentTarget.querySelector('input')?.focus()
+          }
+        }}
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
         <FilterToggleRow
@@ -294,7 +302,14 @@ const SidebarFilter = React.memo(function SidebarFilter({
                   setCommandValueOverride(null)
                   setQuery(nextQuery)
                 }}
-                onKeyDown={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  event.stopPropagation()
+                  // Search takes focus on open, so Arrow Up is the way to the switches above it.
+                  if (event.key === 'ArrowUp') {
+                    event.preventDefault()
+                    lastSwitchIn(event.currentTarget.closest('[role="menu"]'))?.focus()
+                  }
+                }}
                 className="h-8 py-2 text-xs"
                 wrapperClassName="mx-1 rounded-[7px] border border-border/70 px-2"
                 iconClassName="h-3.5 w-3.5"
