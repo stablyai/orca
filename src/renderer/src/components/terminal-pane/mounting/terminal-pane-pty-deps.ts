@@ -54,6 +54,7 @@ export function createTerminalPanePtyDeps(args: {
     onPtyErrorRef: deps.onPtyErrorRef,
     onPtyErrorClearedRef: deps.onPtyErrorClearedRef,
     onPaneProcessDied: deps.onPaneProcessDied,
+    clearPaneProcessExit: deps.clearPaneProcessExit,
     onPtyRecoveryStateRef: deps.onPtyRecoveryStateRef,
     clearTabPtyId: deps.clearTabPtyId,
     consumeSuppressedPtyExit: deps.consumeSuppressedPtyExit,
