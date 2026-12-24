@@ -77,8 +77,9 @@ async function scanRoot(
       isRealDirectory: isRealLocalDirectory,
       joinPath: join,
       basename,
-      hasGitMarker: isCandidate,
-      // A dotfiles repo at home would otherwise make every root look like one checkout.
+      // The root is never a checkout itself: a dotfiles repo at home, or a root named like the
+      // project, would otherwise stand for every checkout under it.
+      hasGitMarker: (path) => path !== root && isCandidate(path),
       isSelectedPathGitRepo: () => false
     }
   }).then(

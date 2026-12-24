@@ -25,7 +25,8 @@ import {
 } from '../../shared/backend/backend-runtime-contract'
 import {
   setFullWindowBroadcaster,
-  setFullWindowLiveChecker
+  setFullWindowLiveChecker,
+  setFullWindowVisibilityChecker
 } from '../host/full-window-broadcast-port'
 import type { IpcHandleRegistrar, registerLazyIpcHandleGroup } from '../ipc/lazy-ipc-handle-group'
 import { registerRepoCatalogHandlers } from '../ipc/repos/repo-catalog-handlers'
@@ -68,7 +69,6 @@ export async function installBackendWindowsGitEnvironment(
 export function registerBackendCatalogIpcHandlers(options: {
   registrar: AgentHookIpcRegistrar
   userDataPath: string
-  rewatchMountedPaths: (paths: ReadonlySet<string>) => void
   store: Store
   runtime: OrcaRuntimeService
   hostSend: (
@@ -91,16 +91,11 @@ export function registerBackendCatalogIpcHandlers(options: {
       }
     }
   }
-  const watchers = installBackendWorktreeWatchers(
-    store,
-    runtime,
-    reconcile,
-    registrar,
-    options.rewatchMountedPaths
-  )
+  const watchers = installBackendWorktreeWatchers(store, reconcile, registrar)
   const hasLiveDesktopRenderer = watchers.hasLiveWindow
   installProjectRuntimeGitRouter(store)
   setFullWindowLiveChecker(hasLiveDesktopRenderer)
+  setFullWindowVisibilityChecker(watchers.anyWindowVisible)
   setFullWindowBroadcaster((_fallback, channel, ...args) => {
     if (!isCatalogBroadcast(channel)) {
       return 0
@@ -182,6 +177,7 @@ export function registerBackendCatalogIpcHandlers(options: {
     runtime.setCatalogDesktopSink(null)
     setFullWindowBroadcaster(null)
     setFullWindowLiveChecker(null)
+    setFullWindowVisibilityChecker(null)
     shutdown = watchers.dispose()
     return shutdown
   }

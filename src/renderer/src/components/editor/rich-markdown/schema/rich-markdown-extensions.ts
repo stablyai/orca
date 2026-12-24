@@ -5,18 +5,18 @@ import {
   type AnyExtension,
   type Editor
 } from '@tiptap/core'
-import StarterKit from '@tiptap/starter-kit'
 import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragraph'
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
-import Image from '@tiptap/extension-image'
+import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable } from '../tables/rich-markdown-table'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
-import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
+import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
+import { RichMarkdownInlineMath } from './rich-markdown-inline-math'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
   acquireLocalImageSrcLease,
@@ -45,6 +45,7 @@ import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-m
 import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
 import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
+import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
@@ -81,7 +82,7 @@ export function createRichMarkdownExtensions({
   }
   const extensions: AnyExtension[] = [
     // Eligibility and live editing must share extensions or a document deemed safe could still lose syntax on save.
-    StarterKit.configure({
+    ...starterKitWithEmphasisShortcuts({
       link: false,
       code: false,
       codeBlock: false,
@@ -110,12 +111,11 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownLink.configure({
       openOnClick: false,
-      autolink: true,
-      linkOnPaste: true
+      autolink: true
     }),
     RichMarkdownClipboardLinkOrigin,
     // Load local images through IPC/blob URLs so dev-server cross-origin restrictions cannot block file URLs.
-    Image.extend({
+    RichMarkdownImage.extend({
       addStorage() {
         return {
           contextVersion: 0,
@@ -271,9 +271,7 @@ export function createRichMarkdownExtensions({
     TableRow,
     TableHeader,
     TableCell,
-    InlineMath.configure({
-      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, throwOnError: false }
-    }),
+    RichMarkdownInlineMath,
     BlockMath.extend({
       markdownTokenizer:
         BlockMath.config.markdownTokenizer &&

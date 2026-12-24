@@ -1,46 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { nativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import {
-  mobileNativeChatLooksLikeCommand,
+  mobileNativeChatFirstSentence,
   mobileNativeChatStepCommandDetail,
-  mobileNativeChatStepDescription,
-  mobileNativeChatStepHasHiddenCommand,
-  mobileNativeChatTidyCommand
+  mobileNativeChatStepHasHiddenCommand
 } from './mobile-native-chat-step-words'
-
-describe('mobileNativeChatTidyCommand', () => {
-  it('cuts a command to what it runs', () => {
-    expect(mobileNativeChatTidyCommand(`TMPDIR=$(mktemp -d) trap 'rm -rf "$TMPDIR"' EXIT`)).toBe(
-      `trap 'rm -rf "$TMPDIR"' EXIT`
-    )
-    expect(mobileNativeChatTidyCommand('cd /repo && pnpm test --filter mobile')).toBe(
-      'pnpm test --filter mobile'
-    )
-    expect(
-      mobileNativeChatTidyCommand(
-        'R=/a/b; end=$(( $(date +%s) + 600 )); while [ 1 ]; do sleep 30; done'
-      )
-    ).toBe('while [ 1 ]; do sleep 30; done')
-    expect(mobileNativeChatTidyCommand('FOO="a b" BAR=1 node x.js')).toBe('node x.js')
-    expect(mobileNativeChatTidyCommand('\n\ngit log --oneline -5\ngit status')).toBe(
-      'git log --oneline -5'
-    )
-  })
-
-  it('keeps assignment-only commands and clipped remainders non-blank', () => {
-    expect(mobileNativeChatTidyCommand('FOO=bar')).toBe('FOO=bar')
-    expect(mobileNativeChatTidyCommand('FOO=bar &')).toBe('FOO=bar &')
-    expect(mobileNativeChatTidyCommand('FOO=bar # note')).toBe('FOO=bar # note')
-    const clippedAtBoundary = `FOO=${'a'.repeat(74)} …`
-    expect(mobileNativeChatTidyCommand(clippedAtBoundary)).toBe(clippedAtBoundary)
-  })
-
-  it('tells a label from a command', () => {
-    expect(mobileNativeChatLooksLikeCommand('Sleep 20 seconds then print done')).toBe(false)
-    expect(mobileNativeChatLooksLikeCommand('R=/Users/a/readiness-scan')).toBe(true)
-    expect(mobileNativeChatLooksLikeCommand('sleep 20 && echo done')).toBe(true)
-  })
-})
 
 describe('mobileNativeChatStepCommandDetail', () => {
   it('preserves a short shell command hidden behind its description or tidied prefix', () => {
@@ -51,15 +15,14 @@ describe('mobileNativeChatStepCommandDetail', () => {
       input: describedInput,
       state: 'running'
     })
-    expect(describedLabel.commandDetail).toBeNull()
     const commandDetail = mobileNativeChatStepCommandDetail(describedLabel)
-    const description = mobileNativeChatStepDescription(describedInput)
+    expect(describedLabel).toMatchObject({ target: 'Check working tree', described: true })
     expect(commandDetail).toBe('git status')
     expect(
       mobileNativeChatStepHasHiddenCommand({
         commandDetail,
-        description,
-        target: description ?? describedLabel.target
+        description: describedLabel.target,
+        target: describedLabel.target
       })
     ).toBe(true)
 
@@ -73,7 +36,7 @@ describe('mobileNativeChatStepCommandDetail', () => {
       mobileNativeChatStepHasHiddenCommand({
         commandDetail: mobileNativeChatStepCommandDetail(tidiedLabel),
         description: null,
-        target: mobileNativeChatTidyCommand(tidiedLabel.target)
+        target: tidiedLabel.target
       })
     ).toBe(true)
 
@@ -87,7 +50,7 @@ describe('mobileNativeChatStepCommandDetail', () => {
       mobileNativeChatStepHasHiddenCommand({
         commandDetail: mobileNativeChatStepCommandDetail(plainLabel),
         description: null,
-        target: mobileNativeChatTidyCommand(plainLabel.target)
+        target: plainLabel.target
       })
     ).toBe(false)
   })
@@ -100,8 +63,43 @@ describe('mobileNativeChatStepCommandDetail', () => {
       input: { command: `bash -lc "${inner}"` },
       state: 'completed'
     })
-    expect(label.commandDetail).toBeNull()
-    expect(label.target).not.toBe(inner)
     expect(mobileNativeChatStepCommandDetail(label)).toBe(inner)
+  })
+
+  it('opens a generic row to the full command it carries, so its chevron never leads to an empty sheet', () => {
+    const command = 'echo '.padEnd(160, 'x')
+    const label = nativeChatToolLineLabel({
+      type: 'tool-call',
+      name: 'Run long shell',
+      input: { command },
+      state: 'running'
+    })
+    expect(label.command).toBe(false)
+    expect(label.target).not.toBe(command)
+    expect(mobileNativeChatStepCommandDetail(label)).toBe(command)
+
+    const plain = nativeChatToolLineLabel({
+      type: 'tool-call',
+      name: 'Run long shell',
+      input: { query: 'nothing to run' },
+      state: 'running'
+    })
+    expect(plain.commandDetail).toBeNull()
+    expect(mobileNativeChatStepCommandDetail(plain)).toBeNull()
+  })
+})
+
+describe('mobileNativeChatFirstSentence', () => {
+  it('does not end the sentence at a list number, and keeps every number', () => {
+    expect(mobileNativeChatFirstSentence('1. Fixed the login bug.\n2. Added a test.')).toBe(
+      '1. Fixed the login bug.'
+    )
+    expect(mobileNativeChatFirstSentence('Did two things:\r\n\r\n1. Fixed the bug.')).toBe(
+      'Did two things: 1. Fixed the bug.'
+    )
+    expect(mobileNativeChatFirstSentence('The total is\n42. Tests pass.')).toBe(
+      'The total is 42. Tests pass.'
+    )
+    expect(mobileNativeChatFirstSentence('3.5 seconds saved. Done.')).toBe('3.5 seconds saved.')
   })
 })

@@ -23,6 +23,7 @@ import type { useWorkItemSourceFoundation } from './use-work-item-source-foundat
 
 export function useSmartWorkspaceSecondarySearches({
   foundation,
+  excludedBranchCount = 0,
   shouldQueryLinear,
   linearQuery,
   linearUrlIntent,
@@ -31,6 +32,7 @@ export function useSmartWorkspaceSecondarySearches({
   jiraSearchQuery
 }: {
   foundation: ReturnType<typeof useWorkItemSourceFoundation>
+  excludedBranchCount?: number
   shouldQueryLinear: boolean
   linearQuery: string
   linearUrlIntent: Parameters<typeof lookupLinearIssueUrl>[0]['intent'] | null
@@ -40,13 +42,7 @@ export function useSmartWorkspaceSecondarySearches({
 }): void {
   const {
     disabled,
-    jiraSource,
-    branchesEnabled,
-    repoBackedSourcesDisabled,
-    textOnly,
-    mode,
     selectedRepo,
-    debouncedQuery,
     setBranches,
     setBranchResultsSource,
     setBranchesLoading,
@@ -77,24 +73,26 @@ export function useSmartWorkspaceSecondarySearches({
   const branchSearchRequest = useMemo(
     () =>
       getBranchSearchRequest({
-        disabled: disabled || jiraSource.intent || linearUrlIntentOwnsInput,
-        branchesEnabled: branchesEnabled && !repoBackedSourcesDisabled,
-        textOnly,
-        mode,
+        disabled: disabled || foundation.jiraSource.intent || linearUrlIntentOwnsInput,
+        branchesEnabled: foundation.branchesEnabled && !foundation.repoBackedSourcesDisabled,
+        textOnly: foundation.textOnly,
+        mode: foundation.mode,
         selectedRepoId: selectedRepo?.id ?? null,
-        query: debouncedQuery,
-        limit: RESULT_LIMIT
+        query: foundation.debouncedQuery,
+        limit: RESULT_LIMIT,
+        excludedCount: excludedBranchCount
       }),
     [
-      branchesEnabled,
-      debouncedQuery,
+      foundation.branchesEnabled,
+      foundation.debouncedQuery,
       disabled,
-      jiraSource.intent,
+      excludedBranchCount,
+      foundation.jiraSource.intent,
       linearUrlIntentOwnsInput,
-      mode,
-      repoBackedSourcesDisabled,
+      foundation.mode,
+      foundation.repoBackedSourcesDisabled,
       selectedRepo?.id,
-      textOnly
+      foundation.textOnly
     ]
   )
 
@@ -262,16 +260,15 @@ export function useSmartWorkspaceSecondarySearches({
       jiraConnectionStatus?.selectedSiteId ??
       jiraConnectionStatus?.activeSiteId ??
       null
-    void searchJiraIssuesByKeyOrText(jiraSearchQuery, (jql) =>
-      searchJiraIssues(
-        jiraProject ? restrictJiraQueryToProject(jql, jiraProject) : jql,
-        RESULT_LIMIT,
-        {
-          sourceContext: jiraSourceContext,
-          siteId,
-          signal: controller.signal
-        }
-      )
+    void searchJiraIssuesByKeyOrText(
+      jiraSearchQuery,
+      (jql) =>
+        searchJiraIssues(
+          jiraProject ? restrictJiraQueryToProject(jql, jiraProject) : jql,
+          RESULT_LIMIT,
+          { sourceContext: jiraSourceContext, siteId, signal: controller.signal }
+        ),
+      jiraProject ? [jiraProject.key] : undefined
     )
       .then((issues) => {
         if (!stale) {

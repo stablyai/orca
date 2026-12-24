@@ -1,6 +1,16 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { mapWithConcurrency } from '../../../src/shared/concurrency/map-with-concurrency'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
-import { saveMobileClipboardImageAsTempFile } from '../files/attachments/mobile-clipboard-image'
+import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
+import {
+  saveMobileChatImage,
+  NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
+} from './native-chat/composer/attachments/mobile-native-chat-image-attachment'
+import { useOptionalRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import {
+  AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
+} from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
@@ -26,7 +36,8 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 
 async function prepareMessageDraft(
   controller: MobileSessionController,
-  message: NativeChatMessage
+  message: NativeChatMessage,
+  phoneAttachments: boolean
 ): Promise<{ draft: MobileCreatedSessionMessageDraft; fallbackText: string } | null> {
   const report = (text: string) => {
     triggerError()
@@ -56,31 +67,44 @@ async function prepareMessageDraft(
       translate('chat.newChat.fullMessageUnavailable', "Couldn't load the full message.")
     )
   }
-  let connId: Promise<string | null> | undefined
+  const tab = controller.activeSessionTab
+  const attachmentSessionId =
+    phoneAttachments && tab?.type === 'agent-session' ? tab.sessionId : null
+  let connection: Promise<string | null> | undefined
+  let reconnectDeadline: number | undefined
   let uncopyableImages = 0
-  const blocks = await Promise.all(
-    rawBlocks.map(async (block) => {
-      if (block.type === 'text') {
-        return { ...block, text: journalRowReplyText(message.id, message.role, block.text) }
-      }
-      if (block.type !== 'image-ref' || block.path) {
-        return block
-      }
-      if (block.url && MOBILE_DATA_IMAGE_URL_RE.test(block.url) && controller.client) {
-        try {
-          connId ??= controller.getActiveWorktreeConnectionId()
-          return {
-            ...block,
-            path: await saveMobileClipboardImageAsTempFile(controller.client, block.url, {
-              connectionId: await connId
-            })
-          }
-        } catch {}
-      }
-      uncopyableImages += 1
+  // A message can contain more images than the host has upload slots.
+  const blocks = await mapWithConcurrency(rawBlocks, 2, async (block) => {
+    if (block.type === 'text') {
+      return { ...block, text: journalRowReplyText(message.id, message.role, block.text) }
+    }
+    if (block.type !== 'image-ref' || block.path) {
       return block
-    })
-  )
+    }
+    const client = controller.client
+    if (block.url && MOBILE_DATA_IMAGE_URL_RE.test(block.url) && client) {
+      try {
+        connection ??= controller.getActiveWorktreeConnectionId()
+        const connectionId = await connection
+        return {
+          ...block,
+          path: await saveMobileChatImage(client, block.url, {
+            attachmentSessionId: connectionId ? null : attachmentSessionId,
+            connectionId,
+            waitForReconnect: () => {
+              reconnectDeadline ??= Date.now() + NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
+              return waitForRpcClientReconnected(
+                client,
+                Math.max(0, reconnectDeadline - Date.now())
+              )
+            }
+          })
+        }
+      } catch {}
+    }
+    uncopyableImages += 1
+    return block
+  })
   const fallbackText = nativeChatMessageCopyText({ role: message.role, blocks })
   const hasImage = blocks.some((b) => b.type === 'image-ref' && Boolean(b.path))
   if (uncopyableImages > 0 && !hasImage && !fallbackText.trim()) {
@@ -106,6 +130,10 @@ export function MobileNativeChatForkProvider({
 }): React.JSX.Element {
   const { client, nativeChatController: chat, openNativeSession, worktreeId } = controller
   const { statusPending } = useHostProtocolGates()
+  const supportsPasteId = useOptionalRouteCapability(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY)
+  const phoneAttachments = useOptionalRouteCapability(
+    AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY
+  )
   const tab = controller.activeSessionTab
   const draftTarget =
     tab?.type === 'agent-session'
@@ -134,9 +162,14 @@ export function MobileNativeChatForkProvider({
   const createNewChat = useCallback(
     (agent: TuiAgent, msg: NativeChatMessage, onCopy?: (text: string) => void) => {
       const c = latestController.current
-      return startMobileChatWithMessage(c, agent, () => prepareMessageDraft(c, msg), onCopy)
+      return startMobileChatWithMessage(
+        c,
+        agent,
+        () => prepareMessageDraft(c, msg, phoneAttachments && supportsPasteId),
+        onCopy
+      )
     },
-    []
+    [phoneAttachments, supportsPasteId]
   )
   const fork = useMobileNativeChatFork({
     client,

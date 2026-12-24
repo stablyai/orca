@@ -10,12 +10,22 @@ import { routeBotOpen, type RoutableBotHome } from '@/lib/workspace/ownership/ro
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../shared/agent-session/agent-session-attachments'
 import { NativeChatLinkClickContext } from '@/components/native-chat/links/actions/native-chat-link-click-context'
+import { nativeChatLinkActions } from '@/components/native-chat/links/actions/native-chat-link-target-actions'
+import { nativeChatImageFileLinkContext } from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
 import { useNativeChatFileLinkClick } from '@/components/native-chat/links/actions/use-native-chat-file-link-click'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
-import { useBotItemFileContext } from './BotItemLinks'
+import {
+  BotItemRoomContext,
+  useBotItemFileContext,
+  useBotItemViewFileContext,
+  useBotItemWebLinkSource
+} from './bot-item-link-context'
 import { handleBotItemFileLinkClick } from './bot-item-file-open'
+import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/use-native-chat-link-actions'
+import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
+import * as links from '@/lib/browser/navigation/http-link-destinations'
 
 const sibling = { ...fixtureCos, id: 'sibling', folderWorkspaceId: 'other' }
 vi.mock('@/lib/bot-catalog-snapshot', async (orig) => ({
@@ -68,10 +78,92 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   vi.unstubAllGlobals()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+it.each(['other window', 'owned', 'tab share', 'visible workspace', 'system'])(
+  'routes an Item URL to its browser owner (%s)',
+  (scenario) => {
+    const url = 'https://example.org/pull/7'
+    const local = vi.spyOn(links, 'openRoutedHttpLink').mockImplementation(() => {})
+    ownership(scenario === 'owned' ? 'folder:other' : home, scenario === 'tab share')
+    const visible = scenario === 'visible workspace'
+    useAppStore.setState({
+      activeView: visible ? 'terminal' : 'activity',
+      activeWorktreeId: visible ? 'folder:other' : null,
+      settings: createGlobalSettingsFixture({
+        terminalLinkClickBehavior: 'open',
+        openLinksInApp: scenario !== 'system',
+        openLinksInAppInBackground: true
+      })
+    })
+    function CommentLink() {
+      const context = useBotItemFileContext(fixtureCos)
+      const click = useNativeChatLinkClick(
+        context?.fileLinkContext ?? null,
+        vi.fn(),
+        { current: null },
+        useBotItemWebLinkSource(fixtureCos.hostId)
+      )
+      return (
+        <a href={url} onClick={(event) => click?.(event, url)}>
+          PR
+        </a>
+      )
+    }
+    fireEvent.click(render(<CommentLink />).getByRole('link'))
+    if (scenario === 'other window') {
+      expect(openBot).toHaveBeenCalledExactlyOnceWith({
+        botId: fixtureCos.id,
+        homeWorkspaceKey: home,
+        hostId: 'local',
+        target: { kind: 'web', url, background: true }
+      })
+      expect(local).not.toHaveBeenCalled()
+    } else {
+      expect(openBot).not.toHaveBeenCalled()
+      expect(local).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({
+          worktreeId: visible ? 'folder:other' : home,
+          forceDestination: scenario === 'system' ? 'system' : 'orca'
+        })
+      )
+    }
+  }
+)
+
+it('routes image actions from the visible workspace or the remote bot home', async () => {
+  const url = 'https://example.org/diagram.png'
+  const local = vi.spyOn(links, 'openRoutedHttpLink').mockImplementation(() => {})
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: 'folder:other',
+    settings: createGlobalSettingsFixture({
+      openLinksInApp: true,
+      openLinksInAppInBackground: true
+    })
+  })
+  const { result } = renderHook(() => useBotItemViewFileContext(fixtureCos))
+  const item = result.current!
+  const context = nativeChatImageFileLinkContext({ ...item, isVisible: true })
+  await nativeChatLinkActions(url, context)?.primary.run()
+  expect(local).toHaveBeenCalledWith(url, expect.objectContaining({ worktreeId: 'folder:other' }))
+  expect(openBot).not.toHaveBeenCalled()
+
+  useAppStore.setState({ activeView: 'activity' })
+  await nativeChatLinkActions(url, context)?.primary.run()
+  expect(openBot).toHaveBeenCalledExactlyOnceWith({
+    botId: fixtureCos.id,
+    homeWorkspaceKey: home,
+    hostId: 'local',
+    target: { kind: 'web', url, background: true }
+  })
+  expect(local).toHaveBeenCalledTimes(1)
 })
 
 function Comment({ request }: { request?: (row: LinkActionRequest) => void }) {
@@ -175,6 +267,70 @@ it.each([
     expect(openBot).not.toHaveBeenCalled()
     expect(openFileForLink.mock.calls[0]?.at(0)).toMatchObject({ worktreeId: key })
   }
+})
+
+it.each([
+  ['a member file', 'notes.md', '/home/bot/notes.md', false],
+  ['a comment attachment', attachment, attachment, false],
+  ['a member on another host', 'notes.md', '/home/bot/notes.md', true],
+  ['no room file outside the member folder', '../room/notes.md', null, false]
+])("opens %s from a group's panel beside the room", async (_, path, filePath, remote) => {
+  const room: RoutableBotHome = {
+    id: 'room',
+    hostId: remote ? 'runtime:paired' : 'local',
+    folderWorkspaceId: 'fw-room'
+  }
+  useAppStore.setState({
+    folderWorkspaces: [
+      ...useAppStore.getState().folderWorkspaces,
+      makeFolderWorkspace({ id: 'fw-room', name: 'Room', folderPath: '/home/room' })
+    ]
+  })
+  function Open() {
+    const context = useBotItemFileContext(fixtureCos)
+    const click = useNativeChatFileLinkClick(context?.fileLinkContext ?? null)
+    return path === attachment ? (
+      <NativeChatLinkClickContext.Provider value={click}>
+        <BotItemCommentFiles paths={[path]} />
+      </NativeChatLinkClickContext.Provider>
+    ) : (
+      <a onClick={(e) => context && handleBotItemFileLinkClick(path, context, e, null)}>Open</a>
+    )
+  }
+  const view = render(
+    <BotItemRoomContext value={room}>
+      <Open />
+    </BotItemRoomContext>
+  )
+  fireEvent.click(view.getByText(/notes\.md|Open/))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  if (!filePath) {
+    expect(toast.error).toHaveBeenCalledWith("../room/notes.md isn't in this bot's folder")
+    expect(openFileForLink).not.toHaveBeenCalled()
+  } else if (!remote) {
+    expect(openBot).not.toHaveBeenCalled()
+    expect(openFileForLink.mock.calls[0]?.at(0)).toMatchObject({
+      worktreeId: 'folder:fw-room',
+      filePath
+    })
+  } else {
+    expect(openFileForLink).not.toHaveBeenCalled()
+    expect(openBot).toHaveBeenCalledWith(expect.objectContaining({ homeWorkspaceKey: home }))
+  }
+})
+
+it("keeps a paired group's member files in the member's folder, which can read them", () => {
+  const paired = 'runtime:paired' as const
+  useAppStore.setState({
+    folderWorkspaces: ['fw-cos', 'fw-room'].map((id) =>
+      makeFolderWorkspace({ id, folderPath: `/home/${id}`, executionHostId: paired })
+    )
+  })
+  const room: RoutableBotHome = { id: 'room', hostId: paired, folderWorkspaceId: 'fw-room' }
+  const { result } = renderHook(() => useBotItemFileContext({ ...fixtureCos, hostId: paired }), {
+    wrapper: ({ children }) => <BotItemRoomContext value={room}>{children}</BotItemRoomContext>
+  })
+  expect(result.current?.fileLinkContext.worktreeId).toBe(home)
 })
 
 it.each(['reject', 'refuse'])(
