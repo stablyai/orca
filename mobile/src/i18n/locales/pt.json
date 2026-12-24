@@ -401,6 +401,14 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} · atualizada",
+      "automationCreated": "{{name}} · criada",
+      "title": "O que mudou",
+      "remembered_one": "{{count}} informação memorizada",
+      "remembered_other": "{{count}} informações memorizadas",
+      "remembered_many": "{{count}} informações memorizadas"
+    },
     "card": {
       "savedForLater": "{{what}} · salvo para depois",
       "moreOptions": "Mais opções",
@@ -8280,6 +8288,25 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "por você",
+          "byAnotherAgent": "por outro agente",
+          "inChat": "em {{chat}}",
+          "newStatus": "Novo · {{status}}",
+          "forOwner": "para {{name}}",
+          "commented": "Comentário adicionado · {{status}}",
+          "linkedTo": "Vinculado a {{name}} · {{status}}",
+          "linked": "Vinculado · {{status}}",
+          "itemsAdded_one": "{{count}} item adicionado",
+          "itemsAdded_other": "{{count}} itens adicionados",
+          "itemsAdded_many": "{{count}} itens adicionados",
+          "itemsDone_one": "{{count}} item concluído",
+          "itemsDone_other": "{{count}} itens concluídos",
+          "itemsDone_many": "{{count}} itens concluídos",
+          "itemsUpdated_one": "{{count}} item atualizado",
+          "itemsUpdated_other": "{{count}} itens atualizados",
+          "itemsUpdated_many": "{{count}} itens atualizados"
+        },
         "opensInItems": "Abre em Itens",
         "marked": "Marcou {{items}} como Concluído",
         "canceled": "Cancelou {{items}}",
