@@ -12,24 +12,6 @@ export function emitTouchEventsForMouseParams(mobile: boolean) {
   return mobile ? EMIT_TOUCH_FOR_MOUSE_MOBILE : EMIT_TOUCH_FOR_MOUSE_DISABLED
 }
 
-export async function applyTouchEmulation(
-  mobile: boolean,
-  send: (step: string, method: string, params: Record<string, unknown>) => Promise<boolean>
-): Promise<boolean> {
-  return (
-    (await send(
-      'touch emulation',
-      'Emulation.setTouchEmulationEnabled',
-      touchEmulationParams(mobile)
-    )) &&
-    (await send(
-      'mouse touch emulation',
-      'Emulation.setEmitTouchEventsForMouse',
-      emitTouchEventsForMouseParams(mobile)
-    ))
-  )
-}
-
 export async function sendTouchEmulation<T>(
   target: T,
   mobile: boolean,
@@ -37,4 +19,28 @@ export async function sendTouchEmulation<T>(
 ): Promise<void> {
   await send(target, 'Emulation.setTouchEmulationEnabled', touchEmulationParams(mobile))
   await send(target, 'Emulation.setEmitTouchEventsForMouse', emitTouchEventsForMouseParams(mobile))
+}
+
+export async function applyViewportTouchSettings(
+  mobile: boolean,
+  run: (
+    kind: 'touch' | 'mouse',
+    name: string,
+    method: string,
+    params: Record<string, unknown>
+  ) => Promise<boolean>
+): Promise<{ touchApplied: boolean; mouseApplied: boolean }> {
+  const touchApplied = await run(
+    'touch',
+    'touch emulation',
+    'Emulation.setTouchEmulationEnabled',
+    touchEmulationParams(mobile)
+  )
+  const mouseApplied = await run(
+    'mouse',
+    'mouse touch emulation',
+    'Emulation.setEmitTouchEventsForMouse',
+    emitTouchEventsForMouseParams(mobile)
+  )
+  return { touchApplied, mouseApplied }
 }

@@ -6,13 +6,20 @@ import type {
   ViewportPresetState
 } from './browser-manager-viewport-scroll-state'
 
-const deferredFailuresByOptions = new WeakMap<ApplyViewportOptions, Set<'touch' | 'identity'>>()
+const deferredFailuresByOptions = new WeakMap<ApplyViewportOptions, Set<cdp.ViewportSetting>>()
+
+export const settingRollbacks = (
+  source: number | { touch?: number; mouse?: number; identity?: number } | undefined
+) =>
+  typeof source === 'number'
+    ? { touch: source, mouse: source, identity: source }
+    : { touch: source?.touch, mouse: source?.mouse, identity: source?.identity }
 
 export function markDeferredSettingFailure(
   presets: Map<string, ViewportPresetState>,
   tab: string,
   guest: Electron.WebContents,
-  setting: 'touch' | 'identity',
+  setting: cdp.ViewportSetting,
   since: number,
   device?: boolean
 ): void {
@@ -49,7 +56,7 @@ export function withDeferredSettingFailure(
     return options
   }
   const device = Boolean(options.rollback.device)
-  const deferredFailures = new Set<'touch' | 'identity'>()
+  const deferredFailures = new Set<cdp.ViewportSetting>()
   const wrapped: ApplyViewportOptions = {
     ...options,
     rollback: {
@@ -72,7 +79,8 @@ export function recordViewportRecoveryOutcome(
   metricsApplied: boolean,
   touchApplied: boolean,
   identityApplied: boolean,
-  applied: boolean
+  applied: boolean,
+  mouseApplied = touchApplied
 ): void {
   const preset = presets.get(tab)
   if (preset?.guestWebContentsId !== guest.id) {
@@ -80,6 +88,7 @@ export function recordViewportRecoveryOutcome(
   }
   const deferredFailures = deferredFailuresByOptions.get(options)
   const touchDone = touchApplied && !deferredFailures?.has('touch')
+  const mouseDone = mouseApplied && !deferredFailures?.has('mouse')
   const identityOk = identityApplied && !deferredFailures?.has('identity')
   const allApplied = applied && !(deferredFailures && deferredFailures.size > 0)
   if (options.rollback && !guest.isDestroyed() && guest.debugger.isAttached()) {
@@ -89,6 +98,13 @@ export function recordViewportRecoveryOutcome(
         next.touch = undefined
       } else if (next.touch === undefined || options.rollback.touch >= next.touch) {
         next.touch = options.rollback.touch
+      }
+    }
+    if (options.rollback.mouse !== undefined) {
+      if (mouseDone) {
+        next.mouse = undefined
+      } else if (next.mouse === undefined || options.rollback.mouse >= next.mouse) {
+        next.mouse = options.rollback.mouse
       }
     }
     if (options.rollback.identity !== undefined) {
@@ -103,7 +119,7 @@ export function recordViewportRecoveryOutcome(
         next.device = Boolean(options.rollback.device) || undefined
       }
     }
-    if (next.touch === undefined && next.identity === undefined) {
+    if (next.touch === undefined && next.mouse === undefined && next.identity === undefined) {
       delete preset.stale
     } else {
       preset.stale = next
@@ -113,7 +129,9 @@ export function recordViewportRecoveryOutcome(
     allApplied &&
     options.metrics !== 'only' &&
     (!options.rollback ||
-      (options.rollback.touch !== undefined && options.rollback.identity !== undefined))
+      (options.rollback.touch !== undefined &&
+        options.rollback.mouse !== undefined &&
+        options.rollback.identity !== undefined))
   if (restoredDetached) {
     delete preset.detachedAt
   }
@@ -169,8 +187,9 @@ export function restoreViewerViewportOnRelease(deps: {
         const held = deps.heldByTab.get(tab)
         const detached = active.detachedAt
         const touch = detached ?? active.stale?.touch
+        const mouse = detached ?? active.stale?.mouse
         const identity = detached ?? active.stale?.identity
-        const needsSettings = touch !== undefined || identity !== undefined
+        const needsSettings = touch !== undefined || mouse !== undefined || identity !== undefined
         const restoreMetrics = Boolean(restorePreset || active.deferred)
         const device = detached === undefined && active.stale?.device ? 'deferred' : undefined
         return deps.apply(active.requested, {
@@ -182,7 +201,7 @@ export function restoreViewerViewportOnRelease(deps: {
               ? undefined
               : 'preserve',
           attempt: { onMetricsApplied },
-          rollback: { touch, identity, device, onMetricsApplied },
+          rollback: { touch, mouse, identity, device, onMetricsApplied },
           restoreEpoch: epoch
         })
       }

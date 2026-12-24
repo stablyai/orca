@@ -38,7 +38,7 @@ export type ViewportPresetState = {
   deferred?: boolean
   detachedAt?: number
   /** Settings mutated by a failed request whose rollback did not finish; cleared once restored. */
-  stale?: { touch?: number; identity?: number; device?: boolean }
+  stale?: { touch?: number; mouse?: number; identity?: number; device?: boolean }
   /** Metrics Chromium accepted for this guest, independent of the requested preset. */
   applied: BrowserViewportOverride | null
 }
@@ -224,7 +224,8 @@ export abstract class BrowserManagerViewportScrollState {
     metricsApplied: boolean,
     touchApplied: boolean,
     identityApplied: boolean,
-    applied: boolean
+    applied: boolean,
+    mouseApplied = touchApplied
   ): void {
     recordRecoveryOutcome(
       this.viewportPresetByTabId,
@@ -234,7 +235,8 @@ export abstract class BrowserManagerViewportScrollState {
       metricsApplied,
       touchApplied,
       identityApplied,
-      applied
+      applied,
+      mouseApplied
     )
   }
 

@@ -45,6 +45,7 @@ export async function applyAgentViewport(
       if (attempt) {
         assertRemoteCliBrowserAccess(guest.id)
         attempt.touch = beginViewportSetting(guest, 'touch')
+        attempt.mouse = beginViewportSetting(guest, 'mouse')
       }
       const mobile = override?.mobile === true
       const touch = 'Emulation.setTouchEmulationEnabled'

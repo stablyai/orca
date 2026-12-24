@@ -108,13 +108,15 @@ export function writeGuestMetrics(
     : commit()
 }
 
-type Setting = 'touch' | 'identity'
+export type ViewportSetting = 'touch' | 'mouse' | 'identity'
+type Setting = ViewportSetting
 type SettingWrites = { issued: number; confirmed: number; pending: number; settled?: () => void }
 const debuggerSettings = new WeakMap<WebContents, Partial<Record<Setting, SettingWrites>>>()
 let settingSequence = 0
 export const readSettingsEpoch = (): number => settingSequence
 const settingMethods = new Map<string, Setting>([
   ['Emulation.setTouchEmulationEnabled', 'touch'],
+  ['Emulation.setEmitTouchEventsForMouse', 'mouse'],
   ['Emulation.setUserAgentOverride', 'identity'],
   ['Network.setUserAgentOverride', 'identity']
 ])

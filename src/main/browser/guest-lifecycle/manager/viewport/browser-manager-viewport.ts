@@ -15,7 +15,7 @@ import * as viewport from '../../../cdp/debugger/guest-cdp-command'
 import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import { sendDebuggerCommand } from '../../../cdp/screencast/browser-screencast-debugger-command'
-import { applyTouchEmulation } from '../../../cdp/input/guest-touch-emulation'
+import { applyViewportTouchSettings } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
 import type { ApplyViewportOptions } from './browser-manager-viewport-scroll-state'
 
@@ -251,16 +251,17 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     if (metrics === 'only') {
       return metricsApplied
     }
-    assertRemoteCliBrowserAccess(webContentsId)
     const settingOptions = this.withDeferredSettingFailure(browserTabId, guest, options)
-    const touchApplied =
-      metricsApplied &&
-      (await cdp.applyViewportSetting(guest, 'touch', settingOptions, () =>
-        applyTouchEmulation(mobile, (name, method, params) => {
-          assertRemoteCliBrowserAccess(webContentsId)
-          return step(name, () => sendDebuggerCommand(guest.debugger, method, params))
-        })
-      ))
+    const { touchApplied, mouseApplied } = await applyViewportTouchSettings(mobile, (k, n, m, p) =>
+      Promise.resolve(
+        metricsApplied &&
+          current() &&
+          cdp.applyViewportSetting(guest, k, settingOptions, () => {
+            assertRemoteCliBrowserAccess(webContentsId)
+            return step(n, () => sendDebuggerCommand(guest.debugger, m, p))
+          })
+      )
+    )
     if (!current()) {
       return false
     }
@@ -279,7 +280,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
             : this.retargetTabIdentity(guest, url)
         })
       ))
-    const applied = metricsApplied && touchApplied && identityApplied && current()
+    const applied = metricsApplied && touchApplied && mouseApplied && identityApplied && current()
     this.recordViewportRecoveryOutcome(
       browserTabId,
       guest,
@@ -287,7 +288,8 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       metricsApplied,
       touchApplied,
       identityApplied,
-      applied
+      applied,
+      mouseApplied
     )
     return applied
   }
