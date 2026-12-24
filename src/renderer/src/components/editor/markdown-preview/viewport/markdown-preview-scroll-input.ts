@@ -28,3 +28,24 @@ export function listenMarkdownPreviewScrollInput(
     container.removeEventListener('keydown', keyboard)
   }
 }
+
+/** Calls back once the user moves the container; restoring a saved position is not the user. */
+export function listenMarkdownPreviewUserScroll(
+  container: HTMLDivElement,
+  onUserScroll: () => void
+): () => void {
+  let hasInput = false
+  const onScroll = (): void => {
+    if (hasInput) {
+      onUserScroll()
+    }
+  }
+  const stopInput = listenMarkdownPreviewScrollInput(container, () => {
+    hasInput = true
+  })
+  container.addEventListener('scroll', onScroll, { passive: true })
+  return () => {
+    stopInput()
+    container.removeEventListener('scroll', onScroll)
+  }
+}
