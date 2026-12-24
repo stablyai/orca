@@ -1,5 +1,5 @@
 import { areSameFilePaths } from './definition-candidate-ranking'
-import { extractPrecedingDocComment, MAX_DOC_COMMENT_LINES } from './hover-doc-comment'
+import { extractPrecedingDocComment } from './hover-doc-comment'
 import { countOpenParens } from './hover-signature-parens'
 import { extractImportSpecifierAtColumn } from './import-path-resolver'
 import { resolveGrammarForFile, type LanguageFamilyId } from './language-grammar-registry'
@@ -32,17 +32,9 @@ const HASH_COMMENT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'bash',
   'php'
 ])
-const MAX_LINE_WINDOW_BEFORE = MAX_DOC_COMMENT_LINES + 6
 
-/** Slices only the small window of lines around `line` (1-based) without splitting the entire file. */
-function extractLineWindow(
-  sourceText: string,
-  targetLine: number
-): { lines: string[]; targetIdx: number } | null {
-  if (targetLine < 1) {
-    return null
-  }
-  const startLine = Math.max(1, targetLine - MAX_LINE_WINDOW_BEFORE)
+/** Reads line 1 through the signature at `targetLine` (1-based): a block comment can open any distance above. */
+function readLinesThroughSignature(sourceText: string, targetLine: number): string[] {
   const endLine = targetLine + MAX_SIGNATURE_LINES - 1
   const lines: string[] = []
   let currentLine = 1
@@ -51,22 +43,15 @@ function extractLineWindow(
   while (pos <= sourceText.length && currentLine <= endLine) {
     const nextLf = sourceText.indexOf('\n', pos)
     const lineEnd = nextLf === -1 ? sourceText.length : nextLf
-    if (currentLine >= startLine) {
-      const raw = sourceText.slice(pos, lineEnd)
-      lines.push(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
-    }
+    const raw = sourceText.slice(pos, lineEnd)
+    lines.push(raw.endsWith('\r') ? raw.slice(0, -1) : raw)
     if (nextLf === -1) {
       break
     }
     pos = nextLf + 1
     currentLine += 1
   }
-
-  const targetIdx = targetLine - startLine
-  if (targetIdx < 0 || targetIdx >= lines.length) {
-    return null
-  }
-  return { lines, targetIdx }
+  return lines
 }
 
 /** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
@@ -75,11 +60,11 @@ export function extractDeclarationSnippet(
   line: number,
   family: LanguageFamilyId = 'ecmascript'
 ): { signature: string; docComment: string | null } | null {
-  const windowData = extractLineWindow(sourceText, line)
-  if (!windowData) {
+  const lines = readLinesThroughSignature(sourceText, line)
+  const startIdx = line - 1
+  if (startIdx < 0 || startIdx >= lines.length) {
     return null
   }
-  const { lines, targetIdx: startIdx } = windowData
 
   // Collect declaration signature lines up to the body opening (`{`, `=>`, or balanced `)`).
   const sigLines: string[] = []
