@@ -37,6 +37,7 @@ import {
   type WslMoveRowRef
 } from '../cutover-recovery/wsl-move-retained-source'
 import { collectWslMoveScope, type WslMoveScope, type WslMoveScopeDrives } from './wsl-move-scope'
+import { wslMoveOutsideWorkspaces, type WslMoveSessionTabs } from './wsl-move-outside-workspaces'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 
@@ -44,6 +45,8 @@ type WslMovePlanState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
+  /** This computer's saved session. */
+  workspaceSession: WslMoveSessionTabs
 }
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
@@ -182,8 +185,16 @@ export function planWslMove(
       fresh.push(ref)
     }
   }
+  const outsideWorkspaces = wslMoveOutsideWorkspaces(
+    state.workspaceSession,
+    distro,
+    drives.mappedDrives ?? []
+  )
+  const outsideOf = (ref: WslMoveRowRef): string[] | undefined =>
+    ref.kind === 'repo' ? outsideWorkspaces.get(ref.id) : undefined
+  const movable = fresh.filter((ref) => !outsideOf(ref))
   const conflicts = wslMoveHostPathConflicts(
-    fresh.flatMap((ref) => {
+    movable.flatMap((ref) => {
       const row = ref.kind === 'repo' ? rows.get(wslMoveRowKey(ref)) : undefined
       return row && 'path' in row ? [{ id: row.id, path: row.path }] : []
     }),
@@ -191,9 +202,22 @@ export function planWslMove(
     distro,
     drives.mappedDrives ?? []
   )
-  const moving = fresh.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
+  const moving = movable.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
   const refused: WslMoveScope['refused'] = [
     ...scope.refused,
+    ...fresh.flatMap((ref) => {
+      const paths = outsideOf(ref)
+      return paths
+        ? [
+            {
+              kind: 'repo' as const,
+              id: ref.id,
+              reason: 'outside-workspace-tabs' as const,
+              outsideWorkspaces: paths
+            }
+          ]
+        : []
+    }),
     ...[...conflicts].map(([id, reason]) => ({ kind: 'repo' as const, id, reason }))
   ]
   const removed: WslMoveRowRef[] = []

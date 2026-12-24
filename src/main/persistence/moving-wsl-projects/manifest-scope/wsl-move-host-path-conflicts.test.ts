@@ -36,7 +36,12 @@ describe('a move planned against the host it goes to', () => {
   const plan = (repos: Repo[], host: WslMoveHostHolding) =>
     planWslMove(
       userDataPath,
-      { repos, folderWorkspaces: [], projectGroups: [] },
+      {
+        repos,
+        folderWorkspaces: [],
+        projectGroups: [],
+        workspaceSession: { tabsByWorktree: {} }
+      },
       'Ubuntu',
       host,
       undefined,
