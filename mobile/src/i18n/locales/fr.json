@@ -3133,7 +3133,8 @@
       "updatedJustNow": "Mis à jour à l'instant",
       "pairComputer": "Appairez un ordinateur pour voir l'utilisation des comptes d'agent.",
       "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
-      "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
+      "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur",
+      "openHistoryHint": "Ouvre les détails et l’historique d’utilisation"
     },
     "bots": {
       "newGroupOn": "Créer un groupe sur",

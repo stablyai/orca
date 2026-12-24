@@ -1,5 +1,5 @@
 import { useContext, useMemo, useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View, type ViewStyle } from 'react-native'
 import { Check, ChevronRight, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTurnJournal } from '../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
@@ -90,9 +90,12 @@ function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Elemen
 /** The desktop's first screen as a setup card: the bot's face, its setup step by step, a failure inline
  *  with Sign in or Try again, and what it finds as it first looks around. */
 export function MobileBotFirstScreen({
-  firstScreen
+  firstScreen,
+  pad = null
 }: {
   firstScreen: NativeChatFirstScreen
+  /** Keeps the first screen clear of the Duo column, same inset as the transcript. */
+  pad?: ViewStyle | null
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -167,99 +170,102 @@ export function MobileBotFirstScreen({
   }
   const reading = rows.some((row) => row.state === 'running')
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <MobileNativeChatCard
-        icon={<MobileBotAvatar avatar={identity.avatar} size={CHAT_CARD_ICON} />}
-        title={t('bots.firstScreen.settingUp', 'Setting up {{name}}', { name: bot.name })}
-        text={stepFailed ? null : t('bots.firstScreen.fewMoments', 'This takes a few moments.')}
-        problem={stepFailed && retryError ? { tone: 'red', text: retryError } : null}
-        later={null}
-        actions={
-          stepFailed
-            ? [
-                signInCommand && runInTerminal
-                  ? {
-                      label: t('chat.notice.signIn', 'Sign in'),
-                      accessibilityHint: t(
-                        'chat.notice.signInHint',
-                        'Opens a terminal on the computer running this chat'
-                      ),
-                      onPress: () => runInTerminal(signInCommand)
-                    }
-                  : null,
-                {
-                  label: t('bots.firstScreen.tryAgain', 'Try again'),
-                  pending: asking,
-                  disabled: !client,
-                  onPress: tryAgain
-                }
-              ]
-            : []
-        }
-        fontScale={1}
-      >
-        <View style={styles.steps}>
-          <MobileBotCardSteps
-            steps={steps.map(({ id, step, label }) => ({
-              key: id,
-              label,
-              state: stepState(step.state),
-              note:
-                step.detail ??
-                (step.state === 'failed'
-                  ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
-                  : null)
-            }))}
-            fontScale={1}
-          />
-        </View>
-      </MobileNativeChatCard>
-      {stepFailed && failureBlock?.type === 'text' ? (
-        <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
-      ) : null}
-      {providerDetail ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: detailsOpen }}
-          onPress={() => setDetailsOpen(!detailsOpen)}
-          style={({ pressed }) => [styles.details, pressed && pressedStyle]}
+    <View style={[styles.frame, pad]}>
+      <ScrollView style={styles.root} contentContainerStyle={styles.content}>
+        <MobileNativeChatCard
+          icon={<MobileBotAvatar avatar={identity.avatar} size={CHAT_CARD_ICON} />}
+          title={t('bots.firstScreen.settingUp', 'Setting up {{name}}', { name: bot.name })}
+          text={stepFailed ? null : t('bots.firstScreen.fewMoments', 'This takes a few moments.')}
+          problem={stepFailed && retryError ? { tone: 'red', text: retryError } : null}
+          later={null}
+          actions={
+            stepFailed
+              ? [
+                  signInCommand && runInTerminal
+                    ? {
+                        label: t('chat.notice.signIn', 'Sign in'),
+                        accessibilityHint: t(
+                          'chat.notice.signInHint',
+                          'Opens a terminal on the computer running this chat'
+                        ),
+                        onPress: () => runInTerminal(signInCommand)
+                      }
+                    : null,
+                  {
+                    label: t('bots.firstScreen.tryAgain', 'Try again'),
+                    pending: asking,
+                    disabled: !client,
+                    onPress: tryAgain
+                  }
+                ]
+              : []
+          }
+          fontScale={1}
         >
-          <Text style={styles.detailsLabel}>{t('common.details', 'Details')}</Text>
-          <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
-            <ChevronRight size={14} color={colors.textMuted} strokeWidth={2.2} />
-          </DisclosureChevron>
-        </Pressable>
-      ) : null}
-      {providerDetail && detailsOpen ? (
-        <Text selectable style={styles.providerDetail}>
-          {providerDetail}
-        </Text>
-      ) : null}
-      {rows.length > 0 ? (
-        <>
-          <SectionHeader
-            title={
-              reading || !failed
-                ? t('bots.firstScreen.reading', 'Getting to know your setup…')
-                : t('bots.firstScreen.read', 'Getting to know your setup')
-            }
-          />
-          <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
-            {rows.map((row) => (
-              <ListRow
-                key={row.area}
-                title={firstLookRowText(row, t)}
-                leading={<LookMark state={row.state} />}
-              />
-            ))}
-          </ListGroup>
-        </>
-      ) : null}
-    </ScrollView>
+          <View style={styles.steps}>
+            <MobileBotCardSteps
+              steps={steps.map(({ id, step, label }) => ({
+                key: id,
+                label,
+                state: stepState(step.state),
+                note:
+                  step.detail ??
+                  (step.state === 'failed'
+                    ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
+                    : null)
+              }))}
+              fontScale={1}
+            />
+          </View>
+        </MobileNativeChatCard>
+        {stepFailed && failureBlock?.type === 'text' ? (
+          <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
+        ) : null}
+        {providerDetail ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: detailsOpen }}
+            onPress={() => setDetailsOpen(!detailsOpen)}
+            style={({ pressed }) => [styles.details, pressed && pressedStyle]}
+          >
+            <Text style={styles.detailsLabel}>{t('common.details', 'Details')}</Text>
+            <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
+              <ChevronRight size={14} color={colors.textMuted} strokeWidth={2.2} />
+            </DisclosureChevron>
+          </Pressable>
+        ) : null}
+        {providerDetail && detailsOpen ? (
+          <Text selectable style={styles.providerDetail}>
+            {providerDetail}
+          </Text>
+        ) : null}
+        {rows.length > 0 ? (
+          <>
+            <SectionHeader
+              title={
+                reading || !failed
+                  ? t('bots.firstScreen.reading', 'Getting to know your setup…')
+                  : t('bots.firstScreen.read', 'Getting to know your setup')
+              }
+            />
+            <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
+              {rows.map((row) => (
+                <ListRow
+                  key={row.area}
+                  title={firstLookRowText(row, t)}
+                  leading={<LookMark state={row.state} />}
+                />
+              ))}
+            </ListGroup>
+          </>
+        ) : null}
+      </ScrollView>
+    </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  frame: { flex: 1, position: 'relative' },
   root: { flex: 1 },
   // On the chat's own background, not a sheet's, so a step above it in both themes.
   group: { backgroundColor: colors.bgRaised },
