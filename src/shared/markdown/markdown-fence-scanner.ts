@@ -10,17 +10,11 @@ export type MarkdownFenceTracker = {
 // Top-level fence delimiters may be indented by at most three spaces.
 const FENCE_LINE = /[ ]{0,3}(`{3,}|~{3,})/y
 export function hasClosingFenceSuffix(content: string, start: number, end: number): boolean {
-  let sawWhitespace = false
   for (let index = start; index < end; index += 1) {
     const character = content.charCodeAt(index)
-    if (character === 32) {
-      sawWhitespace = true
-      continue
+    if (character !== 32 && character !== 9) {
+      return false
     }
-    if ((character === 126 || character === 96) && !sawWhitespace) {
-      continue
-    }
-    return false
   }
   return true
 }
