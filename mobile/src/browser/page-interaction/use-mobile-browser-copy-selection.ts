@@ -10,22 +10,28 @@ import {
 import { browserCopySelection } from './mobile-browser-command-operations'
 import type { BrowserPageCommandSend } from './use-mobile-browser-request'
 
-const NOTICES: Record<CopySelectionNotice, { key: string; fallback: string; ms?: number }> = {
-  copied: { key: 'browser.pageMenu.selectionCopied', fallback: 'Selection copied' },
-  tooLarge: {
-    key: 'browser.pageMenu.selectionTooLarge',
-    fallback: 'The selection is too large to copy.',
-    ms: 2500
-  },
-  unreadable: {
-    key: 'browser.pageMenu.copySelectionFailed',
-    fallback: "Couldn't copy the selection",
-    ms: 2000
-  },
-  empty: {
-    key: 'browser.pageMenu.noSelection',
-    fallback: 'Select text on the page first.',
-    ms: 2000
+function noticeMessage(notice: CopySelectionNotice): { text: string; ms?: number } {
+  switch (notice) {
+    case 'copied':
+      return { text: translate('browser.pageMenu.selectionCopied', 'Selection copied') }
+    case 'tooLarge':
+      return {
+        text: translate(
+          'browser.pageMenu.selectionTooLarge',
+          'The selection is too large to copy.'
+        ),
+        ms: 2500
+      }
+    case 'unreadable':
+      return {
+        text: translate('browser.pageMenu.copySelectionFailed', "Couldn't copy the selection"),
+        ms: 2000
+      }
+    case 'empty':
+      return {
+        text: translate('browser.pageMenu.noSelection', 'Select text on the page first.'),
+        ms: 2000
+      }
   }
 }
 
@@ -53,8 +59,8 @@ export function useMobileBrowserCopySelection({
       if (notice === 'unreadable') {
         triggerError()
       }
-      const { key, fallback, ms } = NOTICES[notice]
-      onToast(translate(key, fallback), ms)
+      const { text, ms } = noticeMessage(notice)
+      onToast(text, ms)
     }
     void sendBrowserRequest(
       async (rpc, page, options) => {
