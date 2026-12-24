@@ -1,8 +1,9 @@
 // The mail that came back for one ask to a paired computer's agent. An ask sent into a thread is
-// answered in that thread, so several asks can share one, and each reply goes to the ask it names.
+// answered in that thread, so several asks can share one, and each reply goes to the ask it names,
+// or, when it names this Orca's own reply, to the ask that reply was about.
 // A decline or unpair notice comes back in the thread named after the ask instead, so both are read.
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { isClientEnvironment } from './client-ask-environment'
+import { CLIENT_ENVIRONMENT_PREFIX, isClientEnvironment } from './client-ask-environment'
 
 export type ClientAskReply = { id: string; body: string; payload: string | null }
 
@@ -14,8 +15,10 @@ type SentClientAsk = {
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 
-/** A question or handoff this Orca sent, the two that have cards. */
-function sentClientAsk(db: OrchestrationDb, messageId: string): SentClientAsk | null {
+type SentClientItem = SentClientAsk | { repliedTo: string | null }
+
+/** A question or handoff this Orca sent, the two that have cards, or its reply to returned mail. */
+function sentClientItem(db: OrchestrationDb, messageId: string): SentClientItem | null {
   const question = db.db
     .prepare('SELECT thread_id, awaiting FROM peer_questions_out WHERE message_id = ?')
     .get(messageId)
@@ -23,17 +26,50 @@ function sentClientAsk(db: OrchestrationDb, messageId: string): SentClientAsk | 
     return { threadId: text(question.thread_id), question: { open: question.awaiting === 1 } }
   }
   // CROSS JOIN keeps the order: each conversation's index probe, never a scan of every relayed item.
-  const handoff = db.db
+  const item = db.db
     .prepare(
-      `SELECT json_extract(i.payload, '$.threadId') AS thread_id
+      `SELECT i.kind, json_extract(i.payload, '$.threadId') AS thread_id,
+         json_extract(i.payload, '$.replyTo') AS reply_to
        FROM peer_mail_conversations c
        CROSS JOIN federation_relay_items i ON i.dispatch_id = c.conversation_id
          AND i.direction = 'to_worker' AND i.message_id = ?
-       WHERE c.role = 'home' AND i.kind = 'client_ask'
-         AND json_extract(i.payload, '$.type') = 'handoff'`
+       WHERE c.role = 'home' AND c.environment_id LIKE '${CLIENT_ENVIRONMENT_PREFIX}%'
+         AND (i.kind = 'client_reply'
+           OR (i.kind = 'client_ask' AND json_extract(i.payload, '$.type') = 'handoff'))`
     )
     .get(messageId)
-  return handoff ? { threadId: text(handoff.thread_id), question: null } : null
+  if (!item) {
+    return null
+  }
+  return item.kind === 'client_reply'
+    ? { repliedTo: text(item.reply_to) }
+    : { threadId: text(item.thread_id), question: null }
+}
+
+/** The ask a named message is or continues, back through this Orca's replies and the mail each
+ *  answered; null when that ends at no known ask. */
+function askContinued(db: OrchestrationDb, named: string, known: Map<string, string | null>) {
+  const passed: string[] = []
+  let ask: string | null = null
+  for (let id: string | null = named; id !== null && !passed.includes(id);) {
+    const found = known.get(id)
+    if (found !== undefined) {
+      ask = found
+      break
+    }
+    passed.push(id)
+    const sent = sentClientItem(db, id)
+    if (sent && !('repliedTo' in sent)) {
+      ask = id
+      break
+    }
+    const answered = sent?.repliedTo
+      ? db.db.prepare('SELECT reply_to, payload FROM messages WHERE id = ?').get(sent.repliedTo)
+      : undefined
+    id = answered ? requestNamed(answered.reply_to, text(answered.payload)) : null
+  }
+  passed.forEach((id) => known.set(id, ask))
+  return ask
 }
 
 /** The request a reply names: older computers name it only on an answer or notice, or not at all. */
@@ -60,8 +96,10 @@ export function clientAskReplies(
   messageId: string
 ): { question: { open: boolean } | null; replies: ClientAskReply[] } {
   // A reset forgets handoffs but keeps their replies, so one without a record still reads its thread.
-  const ask = sentClientAsk(db, messageId)
+  const sent = sentClientItem(db, messageId)
+  const ask = sent && !('repliedTo' in sent) ? sent : null
   const question = ask?.question ?? null
+  const known = new Map<string, string | null>([[messageId, messageId]])
   const replies = db.db
     .prepare(
       `SELECT m.id, m.body, m.payload, m.reply_to, m.thread_id, c.environment_id
@@ -78,10 +116,12 @@ export function clientAskReplies(
         return false
       }
       const named = requestNamed(row.reply_to, text(row.payload))
-      if (named === messageId) {
-        return true
+      const about = named === null ? null : askContinued(db, named, known)
+      if (about === messageId) {
+        // A question's card shows its answer; what was said after it keeps its own row in the chat.
+        return named === messageId || !question
       }
-      return row.thread_id === messageId && (named === null || sentClientAsk(db, named) === null)
+      return about === null && row.thread_id === messageId
     })
   return {
     question,

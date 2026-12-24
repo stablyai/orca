@@ -4,7 +4,12 @@ import type { RpcContext } from '../../../core'
 import { settlePairedServerAsksOnRemoval } from '../../../../orchestration/federation/paired-server-asks/paired-server-ask-removal'
 import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { readClientAskOutcome } from '../messaging/client-ask-card'
-import { DOCS_HOME, sessionCaller, usePairedServerRig } from './paired-server-rig.test-fixture'
+import {
+  ASKER,
+  DOCS_HOME,
+  sessionCaller,
+  usePairedServerRig
+} from './paired-server-rig.test-fixture'
 
 vi.mock(
   '../../../../orchestration/federation/relay/federation-relay-scheduler',
@@ -84,6 +89,53 @@ describe('asks to a paired computer that share a thread', () => {
       threadId: 'local'
     })
     expect(card('local')).toMatchObject({ outcome: null, answer: null, mailIds: [] })
+  })
+
+  it('keeps a conversation that goes on past one reply on the ask it is about', async () => {
+    await rig.allowed()
+    const first = await rig.ask({ type: 'handoff', subject: 'Write the guide' })
+    await answer(first.message.id, 'Guide written.')
+
+    /** The asker replies to one mail it got, and the other agent answers that reply. */
+    async function goOn(from: string, reply: string, result: string): Promise<void> {
+      const mail = rig.server.db.getAllMessagesForHandle(ASKER).find((row) => row.body === from)!
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      const receipt = (await ORCHESTRATION_REPLY_METHOD.handler({ id: mail.id, body: reply }, {
+        runtime: rig.server.runtime,
+        orchestrationCaller: sessionCaller(ASKER)
+      } as RpcContext)) as { message: { id: string } }
+      await answer(receipt.message.id, result)
+    }
+
+    const thread = { threadId: first.message.id }
+    const question = await rig.ask({ ...thread, subject: 'Translate it?' })
+    await answer(question.message.id, 'Which language?')
+    await goOn('Which language?', 'Spanish', 'Which dialect?')
+    await goOn('Which dialect?', 'Any', 'Spanish is done.')
+    const followUp = await rig.ask({ ...thread, type: 'handoff', subject: 'Publish it' })
+    await answer(followUp.message.id, 'Where to?')
+    await goOn('Where to?', 'The site', 'Now, or tomorrow?')
+    await goOn('Now, or tomorrow?', 'Now', 'Published.')
+
+    expect(card(first.message.id)).toMatchObject({
+      answer: 'Guide written.',
+      mailIds: { length: 1 }
+    })
+    // A question's card keeps its answer, and lists no other mail, so the rest stays in the chat.
+    expect(card(question.message.id)).toMatchObject({
+      answer: 'Which language?',
+      mailIds: { length: 1 }
+    })
+    expect(card(followUp.message.id)).toMatchObject({
+      answer: 'Published.',
+      mailIds: { length: 3 }
+    })
+
+    await goOn('Guide written.', 'Add a summary', 'Summary added.')
+    expect(card(first.message.id)).toMatchObject({
+      answer: 'Summary added.',
+      mailIds: { length: 2 }
+    })
   })
 
   it('shows a declined or unpaired follow-up on its own card, and not on the first', async () => {
