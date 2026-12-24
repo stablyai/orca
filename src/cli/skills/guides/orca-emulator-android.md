@@ -66,7 +66,7 @@ device.
 | Install an APK       | `ORCA emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`.                                                                                                |
 | Launch an app        | `ORCA emulator launch com.acme.app --activity .MainActivity --json`             | Omit `--activity` to launch the default LAUNCHER activity.                                                                |
 | Runtime permission   | `ORCA emulator permissions grant com.acme.app android.permission.CAMERA --json` | Positional order is `<grant\|revoke> <package> <permission>`; `reset` takes no positionals and clears all runtime grants. |
-| Accessibility tree   | `ORCA emulator ax --json`                                                       | `uiautomator dump` parsed to a node tree.                                                                                 |
+| Accessibility tree   | `ORCA emulator ax --json`                                                       | `uiautomator dump` parsed to a node tree: `bounds` in pixels, `frame` normalized 0..1.                                    |
 | Logcat (one-shot)    | `ORCA emulator logcat --lines 200 --json`                                       | Dumps recent lines, parsed to entries.                                                                                    |
 | Raw adb shell        | `ORCA emulator exec --command "getprop ro.build.version.sdk" --json`            | Runs `adb -s <serial> shell <command>`.                                                                                   |
 | Stop the helper      | `ORCA emulator kill --json`                                                     | Leaves the device booted.                                                                                                 |
@@ -92,7 +92,8 @@ commands target it. Pass a selector only to override that or reach a second devi
 ## Constraints
 
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. Orca scales them
-  to the device's live resolution.
+  to the device's live resolution. Tap an `ax` element at its `frame` center, `x + width / 2`,
+  `y + height / 2`; its `bounds` are pixels.
 - Prefer `tap` over `gesture` for a single tap.
 - `type` goes over the attached emulator's stream: US keyboard text is typed as keys, and any
   other text is pasted through the device clipboard (replacing it). Trailing newlines press Enter.

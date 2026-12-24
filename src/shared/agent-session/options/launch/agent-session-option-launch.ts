@@ -1,3 +1,4 @@
+import { allowedAgentPermission } from '../../../agent-launch/permissions/agent-full-access-policy'
 import {
   agentChoiceSettingsOccurrences,
   rewriteAgentChoiceSettings,
@@ -139,7 +140,7 @@ export function resolveAgentSessionOptionLaunch(
     modelContext,
     effortContext
   )
-  const permission = readLaunchPermissionChoice(values)
+  const permission = allowedAgentPermission(readLaunchPermissionChoice(values))
   if (!permission || !isTuiAgent(agent) || !agentPermissionHasTerminalChoice(agent, permission)) {
     return resolved
   }

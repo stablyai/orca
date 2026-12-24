@@ -21,9 +21,46 @@ import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-nati
 import { mobileNativeChatOverlayInputLockReason } from './native-chat/status/mobile-native-chat-overlay-lock-reason'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
+import type { MobileScreenDictationScope } from './mobile-screen-dictation-scope'
+
+// noteExplicitTerminalOpen also reads fields later hooks assign to this object; naming those here would make the types circular.
+type MobileSessionNativeChatDictationScope = Pick<
+  MobileSessionFeedbackCapabilitiesModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'client'
+  | 'pairedHostClient'
+  | 'connState'
+  | 'agentSessionHostSupport'
+  | 'activeHandle'
+  | 'activeSessionTabId'
+  | 'diffComments'
+  | 'diffCommentsRef'
+  | 'deviceTokenRef'
+  | 'activeHandleRef'
+  | 'activeSessionTab'
+  | 'showToast'
+  | 'resetLiveInputFocus'
+  | 'sessionTabsRef'
+  | 'activeSessionTabIdRef'
+  | 'isFolderWorkspaceRoute'
+  | 'botItemsPageSlot'
+  | 'clientId'
+  | 'clientRef'
+  | 'viewportRef'
+  | 'terminalUnsubsRef'
+  | 'subscribingHandlesRef'
+  | 'leaseOnlyHandlesRef'
+  | 'subscribeSeqRef'
+  | 'explicitOpenHandlesRef'
+  | 'getTerminalPaneViewport'
+  | 'visibleTerminalHandlesRef'
+  | 'pendingSelectionRef'
+> &
+  MobileScreenDictationScope
 
 export function useMobileSessionNativeChatDictation(
-  scope: MobileSessionFeedbackCapabilitiesModel,
+  scope: MobileSessionNativeChatDictationScope,
   sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>,
   itemLink?: MobileSessionItemLink
 ) {
