@@ -168,6 +168,12 @@ export async function splitUsageCacheFileViaWorker(
   return (await getSharedClient()).splitCacheFile(request)
 }
 
+export async function splitAntigravityUsageCacheFileViaWorker(
+  request: UsageCacheSplitRequest
+): Promise<UsageCacheSplitResult> {
+  return (await getAntigravityClient()).splitCacheFile(request)
+}
+
 export async function stopUsageScanWorker(): Promise<void> {
   const openings = [sharedClient, antigravityClient]
   sharedClient = null

@@ -12,7 +12,7 @@ import type { UsageStoreHost } from '../usage/usage-store-host'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import {
   scanAntigravityUsageFilesViaWorker,
-  splitUsageCacheFileViaWorker
+  splitAntigravityUsageCacheFileViaWorker
 } from '../usage/scan-worker/usage-scan-worker-spawn'
 import {
   filterUsageDaily,
@@ -83,7 +83,7 @@ export class AntigravityUsageStore extends UsageProviderStoreLifecycle<
           homes: [dirname(antigravityChatBrainDir(host.userDataPath))],
           slotRoots: antigravitySessionSlotRoots(host.userDataPath)
         }),
-      splitCacheFile: splitUsageCacheFileViaWorker
+      splitCacheFile: splitAntigravityUsageCacheFileViaWorker
     })
   }
 
