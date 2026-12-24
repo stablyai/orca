@@ -248,6 +248,14 @@ export function useBotGroupComposerTransport(props: {
       activeRef.current = { id: messageId, decide: null }
       setPendingPost({ id: messageId, text, images, upload: 'uploading' })
       onSubmitted?.()
+      let uploading = true
+      // A pick that fails mid-upload stops the post now, not after files it will never carry.
+      void picksSaved()?.catch((error: unknown) => {
+        if (uploading && activeRef.current?.id === messageId) {
+          onError(botErrorText(error))
+          discardPendingPost()
+        }
+      })
 
       while (true) {
         const outcome = await prepareBotItemPendingUpload(messageId)
@@ -255,6 +263,7 @@ export function useBotGroupComposerTransport(props: {
           return abortPending(messageId)
         }
         if (outcome.status === 'prepared') {
+          uploading = false
           const prepared = { id: messageId, text: outcome.text, images: [...outcome.paths] }
           setPendingIfActive(messageId, prepared)
           const message = await postToGroup(sendGroup, sendThreadId, prepared, picksSaved)

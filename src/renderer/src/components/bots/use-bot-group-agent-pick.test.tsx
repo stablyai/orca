@@ -199,11 +199,12 @@ describe('useBotGroupAgentPick', () => {
     let uploaded!: (value: { text: string; attachments: [] }) => void
     const post = await room.post('@Scout look', new Promise((resolve) => (uploaded = resolve)))
     await answer(0, false)
-    await act(async () => uploaded({ text: '@Scout look', attachments: [] }))
-    expect(host.posts).toEqual([])
     expect(post.sent).toBe(false)
+    expect(host.errors).toHaveLength(1)
 
     await room.post('@Scout still Claude')
+    expect(host.posts).toEqual(['@Scout still Claude'])
+    await act(async () => uploaded({ text: '@Scout look', attachments: [] }))
     expect(host.posts).toEqual(['@Scout still Claude'])
   })
 
