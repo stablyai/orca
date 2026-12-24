@@ -1,3 +1,4 @@
+import { hostSnapshotAffirmsWorktreeContents } from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 
 export const CHAT_RETURN_VERIFY_MS = 5_000
@@ -79,10 +80,22 @@ export function withoutUnansweredLaunch(
     : selection
 }
 
-export function isRecoveringChatReturn(selection: PendingSessionSelection | null): boolean {
-  return selection?.kind === 'returned-file'
-    ? selection.until > Date.now()
-    : selection?.kind === 'tab' && !!selection.fallbackTabId
+export function isRecoveringChatReturn(
+  selection: PendingSessionSelection | null,
+  snapshot: SessionTabsResult
+): boolean {
+  if (selection?.kind === 'returned-file') {
+    return selection.until > Date.now()
+  }
+  if (selection?.kind !== 'tab' || !selection.fallbackTabId) {
+    return false
+  }
+  // Older hosts may only send placeholders. Local tab updates still cannot settle Back.
+  return (
+    selection.retryUntil === undefined ||
+    Date.now() < selection.retryUntil ||
+    hostSnapshotAffirmsWorktreeContents(snapshot)
+  )
 }
 
 // A deliberate file pick or edit cancels a late Back confirmation.

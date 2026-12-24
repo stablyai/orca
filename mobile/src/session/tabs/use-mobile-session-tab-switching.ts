@@ -14,16 +14,13 @@ import { activatedAtWorkspaceRoot } from '../../terminal/session/mobile-session-
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { MobileSessionKeyboardStateModel } from '../../terminal/session/input-controls/use-mobile-session-keyboard-state'
+import type {
+  MobileSessionTabSwitchingScope,
+  SwitchSessionTabOptions
+} from './mobile-session-tab-switching-scope'
+export type { SwitchSessionTabOptions } from './mobile-session-tab-switching-scope'
 
-export type SwitchSessionTabOptions = {
-  activate?: boolean
-  /** Verify a failed chat return against this file, even after a disconnect. */
-  fallbackTabId?: string
-  lateConfirmation?: LateChatConfirmation
-  onActivationFailed?: () => void
-}
-
-export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateModel) {
+export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingScope) {
   const {
     worktreeId,
     client,
@@ -168,10 +165,12 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       const prev = activeHandleRef.current
       activeHandleRef.current = handle
       setActiveHandle(handle)
-      if (prev && prev !== handle) {
-        if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-          unsubscribeTerminal(prev)
-        }
+      if (
+        prev &&
+        prev !== handle &&
+        !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)
+      ) {
+        unsubscribeTerminal(prev)
       }
       // Force a fresh subscribe even if eagerly subscribed without viewport
       if (
@@ -245,10 +244,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         activeSessionTabTypeRef.current = 'terminal'
         setActiveSessionTabId(tab.id)
         const prev = activeHandleRef.current
-        if (prev) {
-          if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-            unsubscribeTerminal(prev)
-          }
+        if (prev && !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
+          unsubscribeTerminal(prev)
         }
         activeHandleRef.current = null
         setActiveHandle(null)
@@ -263,10 +260,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       activeSessionTabTypeRef.current = tab.type
       setActiveSessionTabId(tab.id)
       const prev = activeHandleRef.current
-      if (prev) {
-        if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-          unsubscribeTerminal(prev)
-        }
+      if (prev && !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
+        unsubscribeTerminal(prev)
       }
       activeHandleRef.current = null
       setActiveHandle(null)
@@ -277,7 +272,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         return
       }
       if (tab.type === 'file') {
-        void readFileTab(tab)
+        void readFileTab(tab, options?.wakeWslDistro)
         return
       }
       if (tab.type === 'agent-session') {

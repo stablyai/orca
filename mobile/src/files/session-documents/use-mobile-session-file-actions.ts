@@ -8,7 +8,38 @@ import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 import type { MobileSessionTerminalInputModel } from '../../terminal/session/input-controls/use-mobile-session-terminal-input'
 import { isGestureMouseTrackingMode } from '../../terminal/session/input-controls/terminal-gesture-input-policy'
 
-export function useMobileSessionFileActions(scope: MobileSessionTerminalInputModel) {
+type MobileSessionFileActionsScope = Pick<
+  MobileSessionTerminalInputModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'sessionTabs'
+  | 'tabSwitchSeqRef'
+  | 'switchSessionTab'
+  | 'requestLeaveSession'
+  | 'dictationLeaveHold'
+  | 'getDirtyMarkdownDrafts'
+  | 'routeWorktreeName'
+  | 'client'
+  | 'sessionTabsRef'
+  | 'activeSessionTabIdRef'
+  | 'terminalCwdRef'
+  | 'activeHandleRef'
+  | 'activeSessionTab'
+  | 'activeSessionTabTypeRef'
+  | 'ptyModesRef'
+  | 'switchSessionTabRef'
+  | 'switchTab'
+  | 'scheduleDelayedAction'
+  | 'nativeChatSendError'
+  | 'fetchSessionTabs'
+  | 'getSendCompletionGeneration'
+  | 'getTerminalInteractionGeneration'
+  | 'getLiveInteractionGeneration'
+  | 'handleTerminalTap'
+  | 'handleTerminalInput'
+>
+
+export function useMobileSessionFileActions(scope: MobileSessionFileActionsScope) {
   const {
     hostId,
     worktreeId,

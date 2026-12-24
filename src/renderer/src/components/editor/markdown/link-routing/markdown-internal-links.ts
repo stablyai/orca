@@ -5,6 +5,7 @@ import {
   fileUriToFilesystemPath
 } from '../../../../../../shared/file-links/file-uri-path'
 import {
+  parseLineColumn,
   parseLineHashFragment,
   toSameFolderFileLinkHref
 } from '../../../../../../shared/file-links/file-link-location'
@@ -13,7 +14,7 @@ import {
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
 
-// Share classification across preview, rich-editor and link-bubble activation; see docs/markdown-internal-link-opening-design.md.
+// Share classification across preview, rich-editor and link-bubble activation.
 
 export type MarkdownLinkTarget =
   | { kind: 'anchor' }
@@ -64,19 +65,6 @@ export function hasMarkdownExtension(p: string): boolean {
     return false
   }
   return MARKDOWN_EXTENSIONS.has(p.slice(lastDot).toLowerCase())
-}
-
-// Require trailing numeric line/column syntax so filenames containing colons are not truncated.
-function extractTrailingLineCol(path: string): { path: string; line?: number; column?: number } {
-  const match = /:(\d+)(?::(\d+))?$/.exec(path)
-  if (!match) {
-    return { path }
-  }
-  return {
-    path: path.slice(0, match.index),
-    line: Number(match[1]),
-    column: match[2] ? Number(match[2]) : undefined
-  }
 }
 
 function hasEmptyBasename(path: string): boolean {
@@ -131,13 +119,15 @@ export function resolveMarkdownLinkTarget(
 
   // Leave non-line fragments such as heading anchors available to normal link handling.
   const hashParsed = parseLineHashFragment(resolved.hash)
-  // Why: a #L fragment wins for line/column, but a trailing :line suffix must still leave the path.
-  const { path: pathForClassification, ...trailing } = extractTrailingLineCol(rawAbsolutePath)
-  if (trailing.line !== undefined && hasEmptyBasename(pathForClassification)) {
+  const suffix = /:(\d+)(?::(\d+))?$/.exec(rawAbsolutePath)
+  const pathForClassification = suffix ? rawAbsolutePath.slice(0, suffix.index) : rawAbsolutePath
+  if (suffix && hasEmptyBasename(pathForClassification)) {
     return null
   }
-  const line = hashParsed?.line ?? trailing.line
-  const column = hashParsed ? (hashParsed.column ?? undefined) : trailing.column
+  // Why: a #L fragment wins, but one without a valid line (#L0) must not hide a :line:col suffix.
+  const location = hashParsed?.line != null ? hashParsed : parseLineColumn(suffix?.[1], suffix?.[2])
+  const line = location.line ?? undefined
+  const column = location.column ?? undefined
   // Why: a heading fragment such as #install; a #L line fragment is already in line/column.
   const anchor = hashParsed || resolved.hash.length < 2 ? undefined : resolved.hash.slice(1)
 
@@ -165,7 +155,7 @@ export function resolveMarkdownLinkTarget(
   // URL keeps a bare % from hrefs like 100%.md; the OS handoff needs it as %25.
   resolved.pathname = escapeLiteralPercent(resolved.pathname)
   // Strip line anchors before OS handoff; trailing-colon syntax requires rebuilding the file URL from its stripped path.
-  const cleanUri = line === undefined ? resolved.toString() : toFileUrl(pathForClassification)
+  const cleanUri = hashParsed || suffix ? toFileUrl(pathForClassification) : resolved.toString()
   return {
     kind: 'file',
     uri: cleanUri,

@@ -25,7 +25,10 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { MobileSessionOtherWorkspaces } from './MobileSessionOtherWorkspaces'
-import { MobileSessionSidebarPlaces } from './MobileSessionSidebarPlaces'
+import {
+  MobileSessionSidebarPlaces,
+  type MobileSessionSidebarPlacesController
+} from './MobileSessionSidebarPlaces'
 import { MobileSessionSidebarTabs } from './MobileSessionSidebarTabs'
 import {
   useTabSummaries,
@@ -46,6 +49,23 @@ import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-
 
 const PILL_HEIGHT = 48
 
+export type MobileSessionSidebarController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'worktreeId'
+  | 'pendingSelectionRef'
+  | 'worktreeName'
+  | 'client'
+  | 'activeSessionTabId'
+  | 'switchSessionTab'
+  | 'handleCloseSessionTab'
+  | 'handleOpenNewTab'
+  | 'createTabBusy'
+  | 'connState'
+  | 'statusDot'
+> &
+  MobileSessionSidebarPlacesController
+
 /** The sidebar's contents: the workspace, its places, its tabs (what needs you first), other workspaces. */
 export function MobileSessionSidebar({
   controller,
@@ -54,7 +74,7 @@ export function MobileSessionSidebar({
   place,
   connectionIssue
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionSidebarController
   sidebar: SidebarState
   /** The top bar's tab summaries, read here rather than built twice. */
   summaries: MobileSessionTabSummaryChannel
@@ -92,14 +112,14 @@ export function MobileSessionSidebar({
     if (tab.id !== activeSessionTabId) {
       // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
       triggerSelection()
-      switchSessionTab(tab)
+      switchSessionTab(tab, { wakeWslDistro: true })
     } else if (
       (tab.type === 'terminal' || tab.type === 'agent-session') &&
       pending?.kind === 'tab' &&
       pending.tabId === tab.id &&
       pending.fallbackTabId
     ) {
-      switchSessionTab(tab)
+      switchSessionTab(tab, { wakeWslDistro: true })
     } else {
       keepReturnedFile(controller.pendingSelectionRef, tab.id)
     }

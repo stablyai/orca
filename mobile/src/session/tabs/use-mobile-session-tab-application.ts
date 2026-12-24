@@ -51,8 +51,9 @@ import {
   releaseUnlistedActiveTerminal,
   setPendingOpenTarget
 } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import type { MobileSessionTabApplicationScope } from './mobile-session-tab-application-scope'
 
-export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
+export function useMobileSessionTabApplication(scope: MobileSessionTabApplicationScope) {
   const {
     hostId,
     worktreeId,
@@ -86,7 +87,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       listFence?: number
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
       const s = scopeRef.current
-      const recovering = isRecoveringChatReturn(pendingSelectionRef.current)
+      const recovering = isRecoveringChatReturn(pendingSelectionRef.current, result)
       if (!acceptSessionSnapshot(result, s.appliedSnapshotMarkerRef.current, recovering)) {
         applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
         return { accepted: false }
