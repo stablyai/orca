@@ -8575,7 +8575,8 @@
           "linked": "연결됨 · {{status}}",
           "itemsAdded_other": "항목 {{count}}개 추가됨",
           "itemsDone_other": "항목 {{count}}개 완료됨",
-          "itemsUpdated_other": "항목 {{count}}개 업데이트됨"
+          "itemsUpdated_other": "항목 {{count}}개 업데이트됨",
+          "fromChat": "‘{{chat}}’에서"
         },
         "opensInItems": "항목에서 열립니다",
         "marked": "완료로 표시함: {{items}}",
