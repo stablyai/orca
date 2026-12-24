@@ -1,6 +1,7 @@
 import {
   UsageLimitSweepSchedule,
-  publishScheduledUsageLimits
+  publishScheduledUsageLimits,
+  subscribeUsageLimitSettings
 } from './structured-agent-session-usage-limit-schedule'
 import type {
   AccountSwitchVerdict,
@@ -14,13 +15,13 @@ import {
   resolveUsageLimitReadState,
   retainUsageLimitShown,
   runUsageLimitContinueSweep,
-  subscribeUsageLimitSettings,
   updateUsageLimitCancel
 } from './structured-agent-session-usage-limit-sweep'
 import {
   AutomaticSwitchLimitReachedDeduper,
   noteChatUsageLimitReached
 } from '../../../telemetry/automatic-account-switch-limit-telemetry'
+import { NativeChatResetContinueTracker } from '../../../telemetry/native-chat-reset-continue-telemetry'
 import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
 import { followMove, timedQuota } from './structured-agent-session-usage-limit-account-cache'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -62,7 +63,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
-  private readonly startedAt: number
+  private readonly reset: NativeChatResetContinueTracker
   private readonly told = new Set<(sessionId?: string) => void>()
 
   recoverUnopenedRoots = (ids?: readonly string[]) =>
@@ -74,7 +75,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   constructor(private readonly deps: UsageLimitSweepDeps) {
-    this.startedAt = deps.now()
+    this.reset = new NativeChatResetContinueTracker(deps.now)
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
     const switchReset = (id: string, cut: HostUsageLimitCut) =>
       this.holds.withSwitchReset(id, timedQuota(deps, id, cut))
@@ -119,6 +120,7 @@ export class StructuredAgentSessionUsageLimitContinue {
           noteLimitedCut: this.noteLimitedCut,
           continuable: this.continuable,
           eligible: this.eligible,
+          resetContinue: this.reset,
           publishScheduled: this.publishScheduled
         })
     })
@@ -180,6 +182,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.schedule.dispose()
     this.limitedProviders.clear()
     this.limitReached.clear()
+    this.reset.clear()
     this.cold.clear()
     this.attempts.clear()
     this.restarts.clear()
@@ -195,7 +198,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       !read.signedOut &&
       !read.switchOnly &&
       read.turnEndedAt !== undefined &&
-      read.turnEndedAt >= this.startedAt
+      read.turnEndedAt >= this.reset.startedAt
     ) {
       noteChatUsageLimitReached(
         this.limitReached,
@@ -230,7 +233,7 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   private retainShown(visible: readonly string[]): void {
-    const { accountSwitch } = this.deps
+    const { accountSwitch: sw } = this.deps
     this.shown = retainUsageLimitShown({
       visible,
       prevShown: this.shown,
@@ -239,7 +242,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       told: this.told,
       attempts: this.attempts,
       hasRecord: (id) => !!this.deps.host.store.getRecord(id),
-      retainables: [this.selected, this.limitedProviders, this.cold, this.holds, accountSwitch]
+      retainables: [this.selected, this.limitedProviders, this.cold, this.holds, sw, this.reset]
     })
   }
 

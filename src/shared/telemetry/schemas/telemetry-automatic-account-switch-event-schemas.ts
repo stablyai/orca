@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { NATIVE_CHAT_AGENTS } from '../../agent-launch/permissions/agent-chat-permission-support'
 import { launchSourceSchema } from './telemetry-property-schemas'
 
 // Closed enums and bucketed durations only: never include account emails, ids, display names,
@@ -171,3 +172,47 @@ export const automaticAccountSwitchingSettingChangedSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+
+// Closed enums only; never include names, ids, paths or text.
+// Emits at most once per (chat, limit); a held chat sent later may also emit one "sent".
+export const NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS = [
+  'reading',
+  'switch_pending',
+  'binding',
+  'queue_or_busy',
+  'chain_limit',
+  'send_refused',
+  'not_eligible'
+] as const
+export const NATIVE_CHAT_RESET_CONTINUE_BUCKETS = ['<1m', '1-3m', '3-10m', '>10m'] as const
+export type ResetContinueHeldReason = (typeof NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS)[number]
+export type ResetContinueBucket = (typeof NATIVE_CHAT_RESET_CONTINUE_BUCKETS)[number]
+
+export const nativeChatResetContinueSchema = lazyZodSchema(() =>
+  z
+    .object({
+      provider: z.enum([...NATIVE_CHAT_AGENTS, 'other']),
+      bot: z.boolean(),
+      result: z.enum(['sent', 'held', 'ended']),
+      reason: z.enum(NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS).optional(),
+      bucket: z.enum(NATIVE_CHAT_RESET_CONTINUE_BUCKETS).optional()
+    })
+    .strict()
+    .refine(
+      ({ result: r, reason, bucket }) =>
+        r === 'sent'
+          ? Boolean(bucket && !reason)
+          : r === 'held'
+            ? Boolean(reason && !bucket)
+            : !reason && !bucket,
+      { message: 'reason and bucket must match result' }
+    )
+)
+
+export const automaticAccountSwitchEventSchemas = {
+  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
+  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
+  native_chat_reset_continue: nativeChatResetContinueSchema
+} as const

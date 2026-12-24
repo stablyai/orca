@@ -17,6 +17,11 @@ import {
   activeUsageLimitCut,
   type UsageLimitContinueAttempt
 } from './structured-agent-session-usage-limit-disposition'
+import {
+  readinessToResetGate,
+  type ResetContinueGate,
+  type ResetContinueHeld
+} from '../../../telemetry/native-chat-reset-continue-telemetry'
 
 /** Sends per 10 s pass; 64 limited chats freed by one reset start over about 5 minutes. */
 const USAGE_LIMIT_CONTINUE_SENDS_PER_PASS = 2
@@ -69,26 +74,37 @@ export async function sendUsageLimitContinue(args: {
   switched?: boolean
   onAccepted?: () => void
   onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
+  onResetGate?: (outcome: ResetContinueGate) => void
 }): Promise<void> {
   const { deps, holds, cold, attempts, eligible, id, cut, onAccepted, onTerminalFailure } = args
+  const reportGate = args.onResetGate
   // Earlier sends take time; moved sources resolve again, once per new witness for every chat.
   if (!holds.bindingHolds(id, deps.host, holds.attributionBinding(id))) {
     await holds.attribute(id, deps.host, cut, deps.now())
   }
+  const deferOrEnd = async (at: number, outcome: ResetContinueHeld) => {
+    if (await deferUnchangedCut(deps, cold, attempts, id, cut, at)) {
+      reportGate?.(outcome)
+    } else {
+      reportGate?.('ended')
+      await onTerminalFailure?.('superseded')
+    }
+  }
   // Still moving: yield without spending an attempt; a later pass resolves on settled sources.
   const binding = holds.attributionBinding(id)
   if (binding?.runtimeFence === undefined || !holds.bindingHolds(id, deps.host, binding)) {
-    if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, deps.now()))) {
-      await onTerminalFailure?.('superseded')
-    }
-    return
+    return deferOrEnd(deps.now(), { reason: 'binding' })
   }
   // The reading is live: one that arrived during earlier sends holds this one.
-  const ready = (current: UsageLimitContinueSendCut) =>
+  const check = (c: UsageLimitContinueSendCut) =>
     args.selected
-      ? args.selected() && holds.movedAndDue(id, current, deps.now())
-      : holds.ready(id, current, deps.now())
-  if (!ready(cut)) {
+      ? args.selected() && holds.movedAndDue(id, c, deps.now())
+        ? 'ready'
+        : 'send_refused'
+      : holds.readiness(id, c, deps.now())
+  const r = check(cut)
+  if (r !== 'ready') {
+    reportGate?.(readinessToResetGate(r))
     deps.publish(id)
     return
   }
@@ -118,34 +134,31 @@ export async function sendUsageLimitContinue(args: {
           !eligible(id, current) ||
           (await holds.moveBlocked(id, current)) ||
           !holds.bindingHolds(id, deps.host, binding) ||
-          !ready(current)
+          check(current) !== 'ready'
         ) {
           throw new RestartContinuationSupersededError()
         }
       }
     })
     if (result.ok) {
+      reportGate?.('sent')
       onAccepted?.()
       void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return
     }
     if (result.refusal.details?.reason === 'continuationSuperseded') {
-      if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
-        await onTerminalFailure?.('superseded')
-      }
-      return
+      return await deferOrEnd(at, { reason: 'queue_or_busy' })
     }
+    reportGate?.({ reason: 'send_refused' })
     attempts.set(id, attempt)
     if (attempt.count >= 5) {
       await onTerminalFailure?.('failed')
     }
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
-      if (!(await deferUnchangedCut(deps, cold, attempts, id, cut, at))) {
-        await onTerminalFailure?.('superseded')
-      }
-      return
+      return deferOrEnd(at, { reason: 'send_refused' })
     }
+    reportGate?.({ reason: 'send_refused' })
     // An exception cannot prove the message was refused before acceptance; never send it twice.
     const nextAttempt =
       error instanceof AgentSessionPreDispatchError ? attempt : { ...attempt, unconfirmed: true }
@@ -186,6 +199,7 @@ export function sendSwitchedUsageLimitContinue(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
   id: string
   cut: UsageLimitContinueSendCut & { resetFromSwitch?: true }
+  onResetGate?: (outcome: ResetContinueGate) => void
 }): Promise<void> {
   const { deps, holds, id, cut } = args
   const switchCut = cutRefForMovedCheck(cut)
@@ -209,8 +223,9 @@ export async function sendDueUsageLimitContinues<
   deps: Pick<UsageLimitContinueDeps, 'agentBusy' | 'hasLiveAgent' | 'now'>
   restarts: Map<string, UsageLimitRestart>
   send: (id: string, cut: T['cut'], entry: T) => Promise<boolean | void>
+  onDeferred?: (entry: T, reason: 'queue_or_busy') => void
 }): Promise<void> {
-  const { due, deps, restarts, send } = args
+  const { due, deps, restarts, send, onDeferred } = args
   due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
   const now = deps.now()
   for (const [id, restart] of restarts) {
@@ -227,11 +242,13 @@ export async function sendDueUsageLimitContinues<
   let sent = 0
   for (const next of due) {
     if (sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
-      break
+      onDeferred?.(next, 'queue_or_busy')
+      continue
     }
     let reservedRestart = false
     if (deps.agentBusy && !deps.hasLiveAgent?.(next.id) && !restarts.has(next.id)) {
       if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
+        onDeferred?.(next, 'queue_or_busy')
         continue
       }
       // Taken before the send: acceptance can precede delivery.
