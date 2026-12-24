@@ -31455,6 +31455,7 @@
       "scrcpyDownloadFailed": "Impossible de télécharger le serveur scrcpy : {{detail}}",
       "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué.",
       "simulatorNotResponding": "Le simulateur ne répond plus (délai dépassé pour simctl {{command}}). Redémarrez le simulateur, puis réessayez.",
+      "simulatorChanged": "Cet espace de travail n’utilise plus ce simulateur, rien n’a donc été modifié. Réessayez sur le simulateur actuel.",
       "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien.",
       "foldersUnsupported": "Les dossiers ne peuvent pas être ajoutés à un appareil.",
       "uninstallableFile": "Les fichiers {{extension}} ne peuvent pas être installés ici.",
@@ -31541,6 +31542,14 @@
       "recent": "Liens récents",
       "clearRecent": "Effacer",
       "invalid": "Saisissez un lien complet sans espaces, comme https://example.com ou myapp://path."
+    },
+    "keyboard": {
+      "menu": "Clavier",
+      "failed": "Impossible de modifier le clavier du simulateur.",
+      "sendEscape": "Envoyer Échap",
+      "toggleSoftware": "Afficher ou masquer le clavier virtuel",
+      "simulateHardware": "Simuler un clavier physique",
+      "capture": "Capture du clavier"
     },
     "frame": {
       "label": "Cadre de l'appareil",
