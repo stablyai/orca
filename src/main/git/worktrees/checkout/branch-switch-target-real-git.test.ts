@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { getStatus } from '../../source-control/status/status-read'
+import { switchBranchGuarded } from './branch-switch'
 import { resolveBranchSwitchTarget } from './branch-switch-target'
+import { checkoutBranch } from './checkout'
 
 installRealWorkerThreadChildProcesses()
 
@@ -53,16 +56,39 @@ describe('resolveBranchSwitchTarget against real Git', () => {
     ).resolves.toEqual({ branch: 'main' })
   })
 
-  it.each(['@', 'feat　space', 'a b'])('switches to the valid Git branch %j', async (name) => {
-    git(repoPath, 'branch', '--quiet', name)
-    await expect(resolveBranchSwitchTarget(repoPath, { kind: 'local', name }, {})).resolves.toEqual(
-      { branch: name }
+  function switchTo(name: string) {
+    return switchBranchGuarded(
+      repoPath,
+      { kind: 'local', name },
+      {},
+      {
+        getStatus: () => getStatus(repoPath, { includeLineStats: false }),
+        checkout: (branch, creation) => checkoutBranch(repoPath, branch, {}, creation),
+        getAgentBlocker: async () => null
+      }
     )
-  })
+  }
 
-  it('creates a new branch named @', async () => {
-    await expect(
-      resolveBranchSwitchTarget(repoPath, { kind: 'new', name: '@' }, {})
-    ).resolves.toEqual({ branch: '@', creation: { kind: 'new' } })
+  function readHeadRef(): string {
+    return execFileSync('git', ['symbolic-ref', 'HEAD'], { cwd: repoPath, encoding: 'utf8' })
+  }
+
+  it.each(['feat\u3000space', 'feat\u00a0space', 'feat\u3000'])(
+    'switches to the branch %j',
+    async (name) => {
+      git(repoPath, 'branch', '--quiet', '--no-track', name)
+
+      await expect(switchTo(name)).resolves.toMatchObject({ branch: name })
+      expect(readHeadRef()).toBe(`refs/heads/${name}\n`)
+    }
+  )
+
+  it('refuses the branch @, which git checkout reads as HEAD', async () => {
+    git(repoPath, 'update-ref', 'refs/heads/@', 'HEAD')
+
+    await expect(switchTo('@')).rejects.toThrow(
+      'This branch name is invalid. Choose a different name.'
+    )
+    expect(readHeadRef()).toBe('refs/heads/main\n')
   })
 })

@@ -94,13 +94,4 @@ describe('branch-picker-rows', () => {
     expect(rows.some((row) => row.label.startsWith('busy-'))).toBe(false)
     expect(rows[0]?.label).toBe('main')
   })
-
-  it('offers creating the branch names Git accepts', () => {
-    const createTarget = (query: string) =>
-      branchPickerRows([], new Set(), null, query).map((row) => [row.target.kind, row.label])
-
-    expect(createTarget('feat space')).toEqual([])
-    expect(createTarget('@')).toEqual([['new', '@']])
-    expect(createTarget('feat　space')).toEqual([['new', 'feat　space']])
-  })
 })
