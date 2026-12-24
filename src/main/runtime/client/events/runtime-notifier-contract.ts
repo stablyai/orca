@@ -224,7 +224,7 @@ export type RuntimeNotifier = {
     cols: number,
     rows: number
   ): void
-  // Publish driver/clientId so the lock banner distinguishes mobile actors; boolean lock state loses identity (docs/mobile-presence-lock.md).
+  // Publish driver/clientId so the lock banner distinguishes mobile actors; boolean lock state loses identity.
   terminalDriverChanged(ptyId: string, driver: RuntimeTerminalDriverState): void
   nativeChatLaunchDraftResolved?(
     tabId: string,

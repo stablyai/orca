@@ -101,6 +101,13 @@ export const RepoHooksRead = lazyZodSchema(() =>
   })
 )
 
+/** `wakeWslDistro`: the user's Retry, which may start a stopped WSL distro (E9); older hosts drop it. */
+export const RepoBaseRefDefault = lazyZodSchema(() =>
+  RepoSelector.extend({
+    wakeWslDistro: OptionalBoolean
+  })
+)
+
 export const RepoSearchRefs = lazyZodSchema(() =>
   z.object({
     namespace: z.literal('remote').optional(),
