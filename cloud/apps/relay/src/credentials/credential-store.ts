@@ -281,7 +281,7 @@ export class RelayCredentialStore {
     })
   }
 
-  // Step 6's one-read resume. Only `none` may fall through to the invite path: a device row
+  // The memory phone path's one-read resume. Only `none` may fall through to the invite path: a device row
   // that refuses this token closes the phone (4401), as reserveCredential would.
   async lookupResume(
     relayHostId: string,

@@ -53,7 +53,7 @@ export function tabStartRunsInMain(
 ): boolean {
   return (
     !tab.forceHostRuntime &&
-    // SSH and WSL starts keep the window's spawn and its prompts until L252.
+    // SSH and WSL starts keep the window's spawn and its prompts.
     !getRemoteConnectionIdForWorktree(state, tab.worktreeId) &&
     !worktreeUsesWslPath(state, tab.worktreeId) &&
     (tab.shellOverride === undefined || isSupportedWindowsShellOverride(tab.shellOverride)) &&

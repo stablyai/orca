@@ -549,7 +549,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
       agentStatusByPaneKey: acceptedAgentStatuses([
         [makePaneKey('tab-1', LEAF_1), makeDoneCodexStatus('tab-1', LEAF_1)],
         [makePaneKey('tab-2', LEAF_2), makeDoneCodexStatus('tab-2', LEAF_2)],
-        // Fresh-only idle pane (no providerSession) so wasFresh=true, wasBusyOrUncertain=false (C1).
+        // Fresh-only idle pane (no providerSession) so wasFresh=true, wasBusyOrUncertain=false.
         [
           makePaneKey('tab-3', LEAF_3),
           makeDoneCodexStatus('tab-3', LEAF_3, { providerSession: undefined })
@@ -595,7 +595,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
       }
     })
 
-    // Local-only recheck without host attention must still pass when no pane escalated (C1).
+    // Local-only recheck without host attention must still pass when no pane escalated.
     const cleanRecheck = revalidateFrozenCodexBulkRestart(useAppStore.getState(), snapshot)
     expect(cleanRecheck.kind).toBe('ready')
     if (cleanRecheck.kind === 'ready') {

@@ -98,7 +98,7 @@ const SeatFeedSchema = z.object({
   // The cell cut the page (2,000 changes); poll again at once.
   more: z.boolean().optional(),
   full: z.array(SeatSchema).optional(),
-  // Step 5, with `full`: the cell's leavers of the last 10 minutes.
+  // With `full`: the cell's leavers of the last 10 minutes.
   recentlyLeft: z.array(RecentlyLeftSchema).optional()
 })
 export type SeatFeedResponse = z.infer<typeof SeatFeedSchema>
@@ -161,7 +161,7 @@ export type SeatFeedCellState = {
   flagsIncarnation?: string
   admitModeEffective?: 'db' | 'reserve'
   admitModeRaw?: 'db' | 'reserve'
-  // Step 5: when the answered poll was sent, and the cell's own reserve numbers.
+  // When the answered poll was sent, and the cell's own reserve numbers.
   polledAt?: number
   bookings?: number
   units?: number

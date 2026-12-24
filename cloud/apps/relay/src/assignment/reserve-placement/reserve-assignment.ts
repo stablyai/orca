@@ -118,7 +118,7 @@ export class ReserveAssignment {
       readRow: (identity: Identity) => Promise<{ cellId: string; assignmentEpoch: number } | null>
       // Skip optional WRONG_CELL reads while pool waits, avoiding timed-out queries stacking behind a stall.
       databaseBusy?: () => boolean
-      // Step 1 C: rehome on reconnect; absent or at 0% it never runs.
+      // Rehome on reconnect; absent or at 0% it never runs.
       rehome?: ReserveRehome
       now?: () => number
       random?: () => number

@@ -229,7 +229,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       ]
     })
 
-    // Locally idle pane passes claim even without synchronous host attention (C1).
+    // Locally idle pane passes claim even without synchronous host attention.
     expect(
       verifyCodexBulkRestartConsentAtClaim(useAppStore.getState(), {
         ptyId: 'pty-1',
