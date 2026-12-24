@@ -173,6 +173,26 @@ describe('orca bot chats close', () => {
     ])
     d.db.prepare("DELETE FROM open_bot_requests WHERE message_id = 'msg-open'").run()
 
+    // Read but unanswered: its sender still waits, so the chat stays until someone replies.
+    const handoff = d.insertMessage({
+      from: formatOrcaSessionAddress(OTHER_HOME),
+      to: formatOrcaSessionAddress(TASK_CHAT),
+      type: 'handoff',
+      subject: 'Check the build'
+    })
+    d.db
+      .prepare(
+        `INSERT INTO bot_requests (message_id, root_key, purpose, from_bot_id, to_bot_id, depth, record)
+         VALUES (?1, ?1, 'handoff', 'bot-other', 'bot-2100', 1, '{}')`
+      )
+      .run(handoff.id)
+    expect(await close([TASK_CHAT])).toEqual([`It has unread mail (${handoff.id}).`])
+    d.markAsRead([handoff.id], { kind: 'session', sessionId: TASK_CHAT })
+    expect(await close([TASK_CHAT])).toEqual([
+      `It has not answered handoff ${handoff.id} "Check the build" from "bot:Other Bot". Answer it from any of this bot's chats with orca orchestration reply --id ${handoff.id} --body '<outcome>'.`
+    ])
+    d.recordBotRequestOutcome(handoff.id, 'answered')
+
     const item = addOpenItem(store, 'bot-2100', TASK_CHAT)
     expect(await close([TASK_CHAT])).toEqual(['It has open items.'])
     store.close(item, 'canceled', 'No longer needed', BOT_ACTOR, undefined)
@@ -192,6 +212,14 @@ describe('orca bot chats close', () => {
     await r.settleAccepted(turn, 'done')
     expect(r.host.hasSession(TASK_CHAT)).toBe(true)
     expect(place(TASK_CHAT)).toBe('tab')
+
+    vi.spyOn(d, 'listOpenBotHandoffs').mockImplementationOnce(() => {
+      throw new Error('database is locked')
+    })
+    expect(await close([TASK_CHAT, HOME])).toEqual([
+      'Orca hit an error on it. Run the close again to see where it stands.',
+      'It is a Home Chat.'
+    ])
 
     // One that stays open does not hold up the others.
     expect(await close([HOME, `chat:${TASK_CHAT}`, TASK_CHAT])).toEqual([

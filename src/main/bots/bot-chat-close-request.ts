@@ -20,6 +20,7 @@ import {
 import { resolveStructuredWorkerIdentityForSession } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { sessionTabPlaceCheck } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from './bot-background-run-records'
+import { sideChatDebtReason, unansweredHandoffReason } from './bot-chat-close-blockers'
 import { isThreadLinkedChat, sideChatOwesNothingSync } from './bot-finished-chat-close'
 import { hasQueuedRecoverableSubmission } from './bot-finished-chat-eligibility'
 import { sideChatBoundAutomations } from './bot-side-chat-handover'
@@ -97,11 +98,20 @@ export async function closeBotChatOnRequest(
       return 'An automation runs in it.'
     }
     if (!sideChatOwesNothingSync(runtime, bot.id, fromIds, matchIds)) {
-      return 'It has running workers, unread mail or an unanswered request.'
+      return sideChatDebtReason(runtime.getExistingOrchestrationDb(), fromIds)
     }
     const status = host.readStatusSummary(sessionId)
     if (status?.status === 'attention' || status?.awaitsAnswer || status?.usageLimitContinue) {
       return WORKING
+    }
+    const owed = unansweredHandoffReason(
+      runtime.getExistingOrchestrationDb(),
+      runtime.bots.list(),
+      bot.id,
+      fromIds
+    )
+    if (owed) {
+      return owed
     }
     return host.reads.subscriberCount(sessionId) > 0 ? 'Someone is looking at it.' : null
   }

@@ -52,7 +52,14 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       const id = raw.trim()
       const bare = id.startsWith(BOT_CHAT_ID_PREFIX) ? id.slice(BOT_CHAT_ID_PREFIX.length) : id
       const chatId = parseOrcaSessionAddress(bare) ?? bare
-      chats.push(await closeBotChatOnRequest(runtime, bot, chatId, asking))
+      // One chat's failure must not drop what already happened to the others.
+      chats.push(
+        await closeBotChatOnRequest(runtime, bot, chatId, asking).catch((error: unknown) => {
+          console.warn('[bots] could not close a chat on request', error)
+          const reason = 'Orca hit an error on it. Run the close again to see where it stands.'
+          return { chatId, title: null, status: 'refused' as const, reason }
+        })
+      )
     }
     return { bot: bot.name, chats }
   }
