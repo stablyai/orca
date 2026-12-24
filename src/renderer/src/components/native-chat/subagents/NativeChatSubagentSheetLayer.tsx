@@ -18,7 +18,11 @@ import {
   useNativeChatOpenSubagent
 } from './native-chat-open-subagent'
 import { NativeChatComposerTrayProvider } from '../composer/tray/NativeChatComposerTrayStack'
-import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
+import {
+  createNativeChatWaitingSubagents,
+  NativeChatInSubagentSheet,
+  NativeChatWaitingSubagents
+} from './native-chat-subagent-sheet-context'
 import { trapNativeChatSubagentSheetTab } from './native-chat-subagent-sheet-tab'
 
 export type NativeChatSubagentSheetHostValue = {
@@ -128,16 +132,21 @@ export function NativeChatSubagentSheetPromptSlot({
   )
 }
 
+const NOBODY_WAITING: readonly string[] = []
+
 /** Wraps a chat pane's content: a subagent sheet portals in above it and the content goes inert under it. */
 export function NativeChatSubagentSheetLayer({
   paneKey,
   sessionKey,
   stop,
   waiting,
+  waitingAgentIds = NOBODY_WAITING,
   children
 }: Pick<NativeChatSubagentSheetHostValue, 'paneKey' | 'stop' | 'waiting'> & {
   /** Changes when the pane switches sessions, which closes the sheet; null while not yet known. */
   sessionKey: string | null
+  /** Every subagent with a prompt open, for the rows; `waiting` names only the first prompt's. */
+  waitingAgentIds?: readonly string[]
   children: React.ReactNode
 }): React.JSX.Element {
   const [element, setElement] = useState<HTMLDivElement | null>(null)
@@ -146,6 +155,11 @@ export function NativeChatSubagentSheetLayer({
   const host = useMemo<NativeChatSubagentSheetHostValue>(
     () => ({ paneKey, element, setShown, promptSlot, setPromptSlot, stop, waiting }),
     [element, paneKey, promptSlot, stop, waiting]
+  )
+  const [waitingSubagents] = useState(() => createNativeChatWaitingSubagents(waitingAgentIds))
+  useLayoutEffect(
+    () => waitingSubagents.replace(waitingAgentIds),
+    [waitingAgentIds, waitingSubagents]
   )
   const sessionRef = useRef({ paneKey, sessionKey })
   useEffect(() => {
@@ -167,7 +181,9 @@ export function NativeChatSubagentSheetLayer({
       <NativeChatComposerTrayProvider>
         {/* Contents keeps the pane's flex layout; inert still reaches every descendant. */}
         <div className="contents" inert={shown}>
-          {children}
+          <NativeChatWaitingSubagents value={waitingSubagents}>
+            {children}
+          </NativeChatWaitingSubagents>
         </div>
         <div ref={setElement} className="contents" />
       </NativeChatComposerTrayProvider>

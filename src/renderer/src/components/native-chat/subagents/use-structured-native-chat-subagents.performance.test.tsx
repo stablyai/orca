@@ -38,6 +38,7 @@ function Chat(_props: { update: number }) {
       backgroundTasks: RUNNING,
       stopBackgroundTask: async () => null,
       prompts: [],
+      awaitingPromptAuthority: false,
       epoch: null,
       contextClear: NO_CLEARS
     }

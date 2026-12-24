@@ -29,6 +29,7 @@ export function useStructuredNativeChatSubagents({
     backgroundTasks: StructuredSessionBackgroundTasksView
     stopBackgroundTask: (taskId?: string) => Promise<AgentSessionCancelResult | null>
     prompts: readonly StructuredPromptItem[]
+    awaitingPromptAuthority: boolean
     epoch: string | null
     contextClear: { clears: number }
   }
@@ -94,7 +95,11 @@ export function useStructuredNativeChatSubagents({
             stop={stop}
           />
         ),
-      waiting: prompt === undefined ? undefined : (prompt.agentId ?? null)
+      waiting: prompt === undefined ? undefined : (prompt.agentId ?? null),
+      // After a reconnect nobody is known to wait until the host confirms its prompts.
+      waitingAgentIds: controller.awaitingPromptAuthority
+        ? []
+        : controller.prompts.flatMap((item) => item.agentId ?? [])
     },
     /** Draws the chat's prompt card in the open subagent's sheet when that subagent is the one waiting. */
     promptSlot: (card: React.ReactNode) => (

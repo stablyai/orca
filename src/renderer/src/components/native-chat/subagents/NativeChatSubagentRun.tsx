@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -18,6 +19,7 @@ import { formatNativeChatDuration } from '../../../../../shared/native-chat/tran
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
+import { useNativeChatSubagentNeedsYou } from './native-chat-subagent-sheet-context'
 import {
   sayNativeChatSubagentGroupTranslated as say,
   sayNativeChatSubagentGroupWith,
@@ -77,8 +79,12 @@ function NativeChatSubagentRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = normalizeSubagentState(agent.state)
-  const stateWord =
-    state === 'completed' || state === 'idle' ? null : sayNativeChatSubagentStateHeading(state)
+  const needsYou = useNativeChatSubagentNeedsYou([agent])
+  const stateWord = needsYou
+    ? t('components.native-chat.subagents.needsYou', 'Needs you')
+    : state === 'completed' || state === 'idle'
+      ? null
+      : sayNativeChatSubagentStateHeading(state)
   const details = subagentDetails(agent, t)
   const name = subagentGivenName(agent.label)
   const saysKind = !listed || name === '' || name !== agent.label.trim()
@@ -133,11 +139,40 @@ function NativeChatSubagentRow({
       {saysKind ? <span className="shrink-0">{kind}</span> : null}
       {name ? <span className="truncate text-chat-foreground">{name}</span> : null}
       {stateWord ? (
-        <span className={cn('shrink-0', state === 'failed' && 'text-destructive')}>
+        <span
+          className={cn(
+            'shrink-0',
+            needsYou && 'text-agent-question-text',
+            state === 'failed' && 'text-destructive'
+          )}
+        >
           {stateWord}
         </span>
       ) : null}
     </NativeChatEventRow>
+  )
+}
+
+/** The summary with each given phrase colored where the translation puts it. */
+function colorPhrases(
+  summary: string,
+  phrases: readonly [phrase: string | null, className: string][]
+): React.ReactNode[] {
+  return phrases.reduce<React.ReactNode[]>(
+    (parts, [phrase, className]) =>
+      parts.flatMap((part) => {
+        if (!phrase || typeof part !== 'string' || !part.includes(phrase)) {
+          return [part]
+        }
+        const at = part.lastIndexOf(phrase)
+        const colored = (
+          <span key={className} className={className}>
+            {phrase}
+          </span>
+        )
+        return [part.slice(0, at), colored, part.slice(at + phrase.length)]
+      }),
+    [summary]
   )
 }
 
@@ -157,6 +192,8 @@ export function NativeChatSubagentRun({
   // `t` changes with the UI language and its catalogs, so the derived words follow them.
   const t = useTranslate()
   const header = nativeChatSubagentGroupHeader(block.agents, sayNativeChatSubagentGroupWith(t))
+  // A lone subagent's own row watches for its prompt.
+  const needsYou = useNativeChatSubagentNeedsYou(header.total > 1 ? block.agents : [])
   if (header.total === 0) {
     return null
   }
@@ -166,7 +203,10 @@ export function NativeChatSubagentRun({
       <NativeChatSubagentRows block={block} disclosureId={disclosureId} onOpen={onOpenSubagent} />
     )
   }
-  const { working, headline, verdict, alertState, alert, clockStartedAt } = header
+  const { working, headline, alertState, alert, clockStartedAt } = header
+  const verdict = needsYou
+    ? t('components.native-chat.subagents.needsYou', 'Needs you')
+    : header.verdict
   const summary =
     alert === null
       ? verdict
@@ -174,8 +214,7 @@ export function NativeChatSubagentRun({
           verdict,
           alert
         })
-  const failed = (alertState ?? header.verdictState) === 'failed' ? (alert ?? verdict) : ''
-  const failedAt = failed ? summary.lastIndexOf(failed) : summary.length
+  const failed = (alertState ?? header.verdictState) === 'failed' ? (alert ?? verdict) : null
   return (
     // Closed until the reader opens it: a turn can start many subagents, and the reply matters more.
     <NativeChatEventRow
@@ -193,9 +232,10 @@ export function NativeChatSubagentRun({
       <span className="whitespace-normal [overflow-wrap:anywhere]">
         {headline}{' '}
         <span className="inline-block max-w-full align-top tabular-nums">
-          {`· ${summary.slice(0, failedAt)}`}
-          {failed ? <span className="text-destructive">{failed}</span> : null}
-          {summary.slice(failedAt + failed.length)}
+          {colorPhrases(`· ${summary}`, [
+            [needsYou ? verdict : null, 'text-agent-question-text'],
+            [failed, 'text-destructive']
+          ])}
         </span>
         {clockStartedAt !== null ? (
           <span className="hidden tabular-nums @sm/event-row:inline">
@@ -215,7 +255,8 @@ export function NativeChatSubagentRun({
   )
 }
 
-function NativeChatSubagentRows({
+// Memoized: the fold redraws when a wait starts or ends, and its other rows must not.
+const NativeChatSubagentRows = memo(function NativeChatSubagentRows({
   block,
   disclosureId,
   onOpen
@@ -241,4 +282,4 @@ function NativeChatSubagentRows({
       ))}
     </div>
   )
-}
+})
