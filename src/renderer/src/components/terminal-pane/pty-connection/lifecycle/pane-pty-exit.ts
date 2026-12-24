@@ -23,6 +23,12 @@ import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-defe
 import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
+export type PanePtyExit = {
+  handledExitPtyId: string | null
+  onExit: (ptyId: string, exitCode?: number, opts?: { preserveRendererBinding?: boolean }) => void
+  focusSurvivingPtyPaneAfterKeptExit: () => void
+}
+
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
     if (session.manager.getActivePane()?.id !== session.pane.id) {
@@ -114,6 +120,8 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       session.predictiveEcho?.setForegroundProgram(null)
     }
     session.handledExitPtyId = ptyId
+    // A replacement can reuse this id, so the notice must go with the process, not the id.
+    session.deps.clearPaneProcessExit?.(session.pane.id, ptyId)
     noteHiddenAgentResumePtyEnded(session)
     const processExitState =
       session.processExitStateByPtyId.get(ptyId) ?? session.currentProcessExitState

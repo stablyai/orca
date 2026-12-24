@@ -115,7 +115,7 @@ export function MobileBotGroupRoom({
     visible && connected,
     setError
   )
-  const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
   // Null until the paired desktop reports it, so the execution host applies its own.
   const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
   const botFolderById = useMemo(
@@ -136,7 +136,11 @@ export function MobileBotGroupRoom({
     draft: composerDraft,
     deferSetupSheet: itemsOpen
   })
-  const dockComposer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
+  const dockComposer = {
+    draftKey: composerDraft.key,
+    photos: { images: photos.images, uploading: photos.uploading },
+    mic: dictation.mic
+  }
   const selectedMember = group?.members.find((member) => member.botId === recipientId)
   const stop = async (botId?: string) => {
     try {
@@ -235,10 +239,10 @@ export function MobileBotGroupRoom({
           roomId={roomId}
           data={data}
           members={faces}
-          onLoadEarlier={() => void transcript.loadEarlier()}
+          onLoadEarlier={() => void loadEarlier()}
         >
           {(fontScale) =>
-            transcript.timeline.map((message) => (
+            timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
                 message={message}

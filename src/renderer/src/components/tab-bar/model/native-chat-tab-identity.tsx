@@ -1,4 +1,4 @@
-import { BotAvatar } from '../../bots/BotAvatar'
+import { BotAvatar } from '../../bots/avatars/BotAvatar'
 import { ClaudeSessionAccountIcon } from '../../provider-accounts/ClaudeSessionAccountPicker'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { Bot } from '../../../../../shared/bot-types'

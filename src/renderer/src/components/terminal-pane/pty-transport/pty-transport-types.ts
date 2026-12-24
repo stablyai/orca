@@ -75,7 +75,6 @@ export type PtyBufferSnapshot = {
 
 /** Metadata for one authoritative replay payload. */
 export type PtyReplayDataMeta = {
-  clearBeforeReplay?: boolean
   pendingEscapeTailAnsi?: string
   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
   kittyKeyboardFlags?: number
@@ -141,7 +140,7 @@ export type PtyConnectResult = TerminalLaunchResult & {
   pendingEscapeTailAnsi?: string
 }
 
-type PtyCallbacks = {
+export type PtyCallbacks = {
   onLaunchResult?: (result: TerminalAttachmentLaunchResult) => void
   /** Called before an adopted PTY can publish buffered/live bytes. */
   onReattachDetermined?: () => void
@@ -155,7 +154,8 @@ type PtyCallbacks = {
   onError?: (message: string, errors?: string[]) => void
   onErrorCleared?: (message: string) => void
   onExit?: (code: number) => void
-  onWriteUnavailable?: () => void
+  /** `inputClosed`: the program may still run, but no remount can give it input again. */
+  onWriteUnavailable?: (inputClosed?: boolean) => void
   onRecoveryStateChange?: (state: PtyTransportRecoveryState) => void
   /** `dropsReported`: the host sends onPausedOutputDropped, so a pause without one lost nothing. */
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
@@ -230,7 +230,6 @@ export type PtyTransport = {
     existingPtyId: string
     cols?: number
     rows?: number
-    isAlternateScreen?: boolean
     callbacks: PtyCallbacks
   }) => void
   disconnect: () => void
