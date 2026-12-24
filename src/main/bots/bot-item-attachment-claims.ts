@@ -7,8 +7,10 @@ import {
   getAgentSessionAttachmentStore,
   type AgentSessionAttachmentClaimer
 } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import { botItemCommentAttachmentBody } from './bot-item-comment-attachment-body'
+import { botItemCommentAttachmentBody, commentUploads } from './bot-item-comment-attachment-body'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { BotItemEvent } from '../../shared/bots/bot-items'
 
 export async function claimItemMailUploads(
   claim: AgentSessionAttachmentClaimer,
@@ -50,14 +52,13 @@ export async function itemCommentUploads(
   return root ? items.commentAttachmentUploads([...new Set(uids)], root) : []
 }
 
-/** As `itemCommentUploads`, for the `total` open items these chats hold. */
+/** As `itemCommentUploads`, for every open item these chats hold. */
 export async function openItemUploads(
   items: BotItemsRemote,
   botId: string,
-  chatIds: readonly string[],
-  total: number
+  chatIds: readonly string[]
 ): Promise<string[]> {
-  const open = await items.openInChats(botId, chatIds, total)
+  const open = await items.openInChats(botId, chatIds, Number.MAX_SAFE_INTEGER)
   return itemCommentUploads(
     items,
     open.items.map(({ uid }) => uid)
@@ -79,5 +80,35 @@ export async function claimTakenOverItemUploads(
   if (paths.length > 0) {
     const body = botItemCommentAttachmentBody(paths.join('\n'), [])
     await claimItemMailUploads(claim, store.rootDir, sessionId, body, new Set())
+  }
+}
+
+/** Lets a chat that is shown these events open the files their comments name. */
+export async function claimShownCommentUploads(
+  sessionId: string,
+  events: readonly BotItemEvent[]
+): Promise<void> {
+  const root = getAgentSessionAttachmentStore()?.rootDir
+  const uploads = root ? events.flatMap((event) => [...commentUploads(root, event)]) : []
+  await claimTakenOverItemUploads(sessionId, uploads).catch((error: unknown) =>
+    console.warn('[bots] could not claim a shown item’s files', error)
+  )
+}
+
+/** Lets the chat that replaces `replaced` open its open items' files. */
+export async function claimReplacedChatItemUploads(
+  botItems: OrcaRuntimeService['botItems'],
+  botId: string,
+  replaced: string,
+  sessionId: string
+): Promise<void> {
+  try {
+    const items = await botItems.existingStore()
+    if (items) {
+      const uploads = await openItemUploads(items, botId, [botItems.chatRootOf(replaced)])
+      await claimTakenOverItemUploads(sessionId, uploads)
+    }
+  } catch (error) {
+    console.warn('[bots] could not claim a replaced chat’s item files', error)
   }
 }

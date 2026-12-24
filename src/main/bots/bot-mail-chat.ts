@@ -53,9 +53,7 @@ export async function botHomeTakingItems(
     return null
   }
   const items = openItems > 0 ? await runtime.botItems.existingStore().catch(warn) : null
-  const uploadIds = items
-    ? ((await openItemUploads(items, bot.id, chatIds, openItems).catch(warn)) ?? [])
-    : []
+  const uploadIds = items ? ((await openItemUploads(items, bot.id, chatIds).catch(warn)) ?? []) : []
   for (let attempt = 0; ; attempt++) {
     const home = await botHomeMailSession(runtime, bot, homeOf).catch(() => null)
     const claimant = home ?? botHome(bot, homeOf)

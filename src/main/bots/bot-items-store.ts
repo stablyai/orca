@@ -13,8 +13,7 @@ import {
   type BotPrWatchSyncScope
 } from './bot-pr-watch-tables'
 import type { BotPrWatchPatch } from './bot-pr-watch-triggers'
-import { commentAttachmentBody } from './bot-item-comment-attachment-body'
-import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
+import { commentUploads } from './bot-item-comment-attachment-body'
 import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
@@ -144,11 +143,8 @@ export class BotItemsStore extends BotItemsOwner {
       .prepare(`SELECT ${this.columns.event} FROM item_events WHERE ${where} ORDER BY id`)
       .iterate(...args)
     for (const row of rows) {
-      const body = commentAttachmentBody(eventRecordOf(row))
-      if (body) {
-        for (const id of agentSessionAttachmentReferences(root, body)) {
-          uploads.add(id)
-        }
+      for (const id of commentUploads(root, eventRecordOf(row))) {
+        uploads.add(id)
       }
     }
     return [...uploads]

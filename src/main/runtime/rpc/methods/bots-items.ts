@@ -18,6 +18,7 @@ import {
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
 import {
+  claimShownCommentUploads,
   claimTakenOverItemUploads,
   itemCommentUploads
 } from '../../../bots/bot-item-attachment-claims'
@@ -34,7 +35,7 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
-import { itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
+import { attendedChatOf, itemsAccess, itemsReader, itemsWriter } from './bots-items-caller'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './bots-items-write-methods'
@@ -117,6 +118,10 @@ const SHOW = defineMethod({
     const { events } = view
     const page = events.slice(0, limit)
     const last = page.at(-1)
+    const chat = attendedChatOf(context)
+    if (chat) {
+      await claimShownCommentUploads(chat, page)
+    }
     return {
       item: item!,
       events: botItemEventsForClient(page, context),

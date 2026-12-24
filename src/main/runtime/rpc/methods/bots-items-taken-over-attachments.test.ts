@@ -7,6 +7,10 @@ import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orc
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
+import { handOverReplacedBotChatRuns } from '../../../bots/bot-chat-replacement'
+import { botItemViewsFromRows, type BotItemViewDeps } from '../../../bots/bot-item-views'
+import { eventViewOf } from '../../../bots/bot-items-rows'
+import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import { handOverBotChatToHome } from '../../../bots/bot-side-chat-handover'
 import { claimAgentSessionAttachmentsInTransaction } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
@@ -22,6 +26,7 @@ import { setStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { BOT_ITEMS_METHODS } from './bots-items'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
 import { memoryBotItemsRemote } from './orchestration/messaging/bot-recipient.test-fixture'
 
@@ -47,6 +52,13 @@ let attachments: AgentSessionAttachmentStore
 let claims: () => string[]
 let runtime: OrcaRuntimeService
 const closed = new Set<string>()
+const looks = new Map<string, string>()
+const VIEW_DEPS: BotItemViewDeps = {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these items have no links, so only the empty worker read runs.
+  join: { readLinkedWorkers: async () => new Map() } as unknown as BotItemViewDeps['join'],
+  bots: () => [MAKER, FIXER],
+  owningChat: () => ({ id: SIDE, kind: 'chat', title: null })
+}
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'orca-item-taken-over-'))
@@ -74,6 +86,7 @@ beforeEach(async () => {
       .map((row) => `${String(row.session_id)} ${String(row.upload_id)}`)
       .sort()
   closed.clear()
+  looks.clear()
   const chats = new Map(
     [
       [SIDE, 'maker-home'],
@@ -108,9 +121,15 @@ beforeEach(async () => {
     publishStructuredAgentSessionTab: async () => {},
     chatTabPersonOf: () => 'owner',
     notifyMessageArrived: () => {},
-    lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-    bots: { list: () => [MAKER, FIXER], setHome: async () => MAKER },
+    lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
+    bots: { list: () => [MAKER, FIXER], assertEnabled: () => {}, setHome: async () => MAKER },
     botItems: {
+      store: () => memoryBotItemsRemote(items),
+      showView: async (item: BotItemRecord, after: number, limit: number) => {
+        const { rows, events } = items.showRows(item.uid, after, limit)
+        const [view] = await botItemViewsFromRows(VIEW_DEPS, [item], rows, false)
+        return { item: view, events: events.map(eventViewOf) }
+      },
       openedStore: () => memoryBotItemsRemote(items),
       existingStore: async () => memoryBotItemsRemote(items),
       chatRootOf: (id: string) => id,
@@ -185,4 +204,31 @@ it("claims a closed side chat's item files for Home Chat", async () => {
     reason: 'closed'
   })
   expect(claims()).toEqual(claimedBy(HOME, uploads))
+})
+
+it("claims a replaced chat's item files for the chat that takes its place", async () => {
+  const { uploads } = await itemWithFiles('Keep the PR green')
+  await handOverReplacedBotChatRuns(runtime, MAKER, SIDE, HOME)
+  expect(claims()).toEqual(claimedBy(HOME, uploads))
+})
+
+it("claims a shown item's files only for the verified chat that reads it", async () => {
+  await itemWithFiles('Unrelated')
+  const { uid, uploads } = await itemWithFiles('Fix the header')
+  const show = BOT_ITEMS_METHODS.find((method) => method.name === 'bots.items.show')!
+  const showTo = (orchestrationCaller?: { sessionId: string }) =>
+    show.handler(
+      { item: uid, callerSessionId: OTHER_HOME },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
+      { runtime, orchestrationCaller } as never
+    )
+
+  await showTo()
+  looks.set(OTHER_HOME, 'fixer')
+  await showTo({ sessionId: OTHER_HOME })
+  expect(claims()).toEqual([])
+
+  looks.clear()
+  await showTo({ sessionId: OTHER_HOME })
+  expect(claims()).toEqual(claimedBy(OTHER_HOME, uploads))
 })
