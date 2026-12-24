@@ -3,111 +3,22 @@ import {
   browserPopupPageId,
   browserPopupPageWebContentsId
 } from '../../guest-lifecycle/popups/browser-popup-page-id'
+import type { BrowserRouteGuestPopupWindow } from './browser-route-guest-popup-window-options'
 import type {
-  BrowserRouteGuestLifecycleClaim,
-  BrowserRoutePageGuestIdentity
-} from './browser-route-page-authority'
-import type {
-  BrowserRouteGuestPopupController,
-  BrowserRouteGuestPopupWindow
-} from './browser-route-guest-popup-window-options'
+  BrowserRouteGuestPopupSnapshot,
+  BrowserRouteGuestPopupStateEvent
+} from './browser-route-popup-registry-access'
 
-export function resolveLiveBrowserRoutePopups<
-  TState extends { guestAuthority: unknown; popups: BrowserRouteGuestPopupController | null }
->(
-  guests: ReadonlyMap<number, TState>,
-  claim: BrowserRouteGuestLifecycleClaim,
-  isCurrent: (state: TState) => boolean
-): BrowserRouteGuestPopupController | null {
-  const state = guests.get(claim.registration.webContentsId)
-  return state && state.guestAuthority === claim.guestAuthority && isCurrent(state)
-    ? state.popups
-    : null
-}
+export {
+  BrowserRoutePopupStateNotifier,
+  createBrowserRoutePopupRegistryAccess,
+  resolveLiveBrowserRoutePopups,
+  type BrowserRouteGuestPopupSnapshot,
+  type BrowserRouteGuestPopupStateEvent,
+  type BrowserRoutePagePopupStateEvent
+} from './browser-route-popup-registry-access'
 
-export function createBrowserRoutePopupRegistryAccess<
-  TState extends { guestAuthority: unknown; popups: BrowserRouteGuestPopupController | null }
->(
-  guests: ReadonlyMap<number, TState>,
-  isCurrent: (state: TState, registration: BrowserRoutePageGuestIdentity) => boolean
-) {
-  const resolve = (claim: BrowserRouteGuestLifecycleClaim) =>
-    resolveLiveBrowserRoutePopups(guests, claim, (state) => isCurrent(state, claim.registration))
-  return {
-    listPopups: (claim: BrowserRouteGuestLifecycleClaim) => resolve(claim)?.listPopups() ?? [],
-    hasPopup: (claim: BrowserRouteGuestLifecycleClaim, popupPageId: string) =>
-      resolve(claim)?.hasPopup(popupPageId) ?? false,
-    closePopup: (claim: BrowserRouteGuestLifecycleClaim, popupPageId: string) =>
-      resolve(claim)?.closePopup(popupPageId) ?? false
-  }
-}
-
-export type BrowserRouteGuestPopupSnapshot = Readonly<{
-  browserPageId: string
-  webContentsId: number
-  url: string
-  title: string
-  loading: boolean
-  revision: number
-}>
-
-export type BrowserRouteGuestPopupStateEvent = BrowserRouteGuestPopupSnapshot &
-  Readonly<{
-    openerWebContentsId: number
-    state: 'open' | 'closed'
-  }>
-
-export type BrowserRoutePagePopupStateEvent = BrowserRouteGuestPopupStateEvent &
-  Readonly<{ registration: BrowserRoutePageGuestIdentity }>
-
-/** Keyed subscriber hub for route-guest popup lifecycle events. */
-export class BrowserRoutePopupStateNotifier {
-  private readonly listeners = new Map<
-    string,
-    Set<(event: BrowserRoutePagePopupStateEvent) => void>
-  >()
-
-  watch(
-    browserPageId: string,
-    listener: (event: BrowserRoutePagePopupStateEvent) => void
-  ): () => void {
-    let set = this.listeners.get(browserPageId)
-    if (!set) {
-      set = new Set()
-      this.listeners.set(browserPageId, set)
-    }
-    set.add(listener)
-    return () => {
-      const current = this.listeners.get(browserPageId)
-      if (!current) {
-        return
-      }
-      current.delete(listener)
-      if (current.size === 0) {
-        this.listeners.delete(browserPageId)
-      }
-    }
-  }
-
-  emit(
-    registration: BrowserRoutePageGuestIdentity | null,
-    event: BrowserRouteGuestPopupStateEvent
-  ): void {
-    if (!registration) {
-      return
-    }
-    const set = this.listeners.get(registration.browserPageId)
-    if (!set || set.size === 0) {
-      return
-    }
-    const payload: BrowserRoutePagePopupStateEvent = Object.freeze({ ...event, registration })
-    for (const listener of set) {
-      try {
-        listener(payload)
-      } catch {}
-    }
-  }
-}
+const DEFAULT_POPUP_CLOSE_TIMEOUT_MS = 5_000
 
 type TrackedPopup = {
   browserPageId: string
@@ -120,6 +31,8 @@ type TrackedPopup = {
   revision: number
   closed: boolean
   cleanupListeners: () => void
+  closeWaiters: Set<(closed: boolean) => void>
+  pendingClose?: Promise<boolean>
 }
 
 function isPopupContentsDestroyed(contents: WebContents): boolean {
@@ -153,7 +66,8 @@ export class BrowserRouteGuestPopupTracker {
   constructor(
     private readonly opener: WebContents,
     private readonly isDisposed: () => boolean,
-    private readonly onPopupState?: (event: BrowserRouteGuestPopupStateEvent) => void
+    private readonly onPopupState?: (event: BrowserRouteGuestPopupStateEvent) => void,
+    private readonly closeTimeoutMs = DEFAULT_POPUP_CLOSE_TIMEOUT_MS
   ) {}
 
   watch(contents: WebContents, popupWebContentsId: number): void {
@@ -167,7 +81,8 @@ export class BrowserRouteGuestPopupTracker {
       loading: initial.loading,
       revision: 1,
       closed: false,
-      cleanupListeners: () => {}
+      cleanupListeners: () => {},
+      closeWaiters: new Set()
     }
     const refresh = (overrides?: Partial<{ title: string; loading: boolean }>): void => {
       if (entry.closed || this.isDisposed()) {
@@ -231,6 +146,11 @@ export class BrowserRouteGuestPopupTracker {
     entry.cleanupListeners()
     entry.loading = false
     entry.revision += 1
+    const waiters = [...entry.closeWaiters]
+    entry.closeWaiters.clear()
+    for (const resolve of waiters) {
+      resolve(true)
+    }
     this.emit(entry, 'closed')
   }
 
@@ -268,30 +188,91 @@ export class BrowserRouteGuestPopupTracker {
     return wcId !== null && this.tracked.has(wcId)
   }
 
-  close(popupPageId: string): boolean {
+  async close(popupPageId: string, signal?: AbortSignal): Promise<boolean> {
     const wcId = browserPopupPageWebContentsId(popupPageId)
-    if (wcId === null) {
+    if (wcId === null || signal?.aborted) {
       return false
     }
     const entry = this.tracked.get(wcId)
     if (!entry || entry.closed) {
       return false
     }
-    let closeThrew = false
-    try {
-      if (entry.window) {
-        entry.window.close()
-      } else {
-        entry.contents.close()
-      }
-    } catch {
-      closeThrew = true
-    }
     if (isPopupContentsDestroyed(entry.contents)) {
       this.markClosed(wcId)
       return true
     }
-    return !closeThrew
+    let pending = entry.pendingClose
+    if (!pending) {
+      let settledSync = false
+      pending = this.startClose(wcId, entry, () => {
+        settledSync = true
+        if (entry.pendingClose === pending) {
+          entry.pendingClose = undefined
+        }
+      })
+      if (!settledSync && !entry.closed) {
+        entry.pendingClose = pending
+      }
+    }
+    if (!signal) {
+      return pending
+    }
+    return new Promise<boolean>((resolve) => {
+      const onAbort = (): void => resolve(false)
+      signal.addEventListener('abort', onAbort, { once: true })
+      void pending.then((confirmed) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(confirmed)
+      })
+    })
+  }
+
+  private startClose(wcId: number, entry: TrackedPopup, onSettled: () => void): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      let settled = false
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const onDestroyed = (): void => this.markClosed(wcId)
+      const finish = (confirmed: boolean): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        if (timer !== null) {
+          clearTimeout(timer)
+          timer = null
+        }
+        entry.closeWaiters.delete(finish)
+        try {
+          entry.contents.off?.('destroyed', onDestroyed)
+        } catch {}
+        onSettled()
+        resolve(confirmed)
+      }
+      entry.closeWaiters.add(finish)
+      try {
+        entry.contents.once?.('destroyed', onDestroyed)
+      } catch {}
+      let closeThrew = false
+      try {
+        if (entry.window) {
+          entry.window.close()
+        } else {
+          entry.contents.close()
+        }
+      } catch {
+        closeThrew = true
+      }
+      if (entry.closed || isPopupContentsDestroyed(entry.contents)) {
+        this.markClosed(wcId)
+        finish(true)
+        return
+      }
+      if (closeThrew) {
+        finish(false)
+        return
+      }
+      timer = setTimeout(() => finish(false), this.closeTimeoutMs)
+    })
   }
 
   private emit(entry: TrackedPopup, state: 'open' | 'closed'): void {

@@ -1,54 +1,32 @@
-import {
-  BROWSER_CLIENT_POPUP_STATE_METHOD,
-  type BrowserClientPopupStateParams,
-  type BrowserClientPopupStateSnapshot
+import type {
+  BrowserClientPopupStateParams,
+  BrowserClientPopupStateSnapshot
 } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { prepareBrowserClientPopupInventoryForAttach } from '../../client-pages/lifecycle/browser-client-popup-inventory'
+import {
+  classifyPopupStateCloseResponse,
+  invokePopupStateSend,
+  isRuntimeBusyValue,
+  popupByKeyMap,
+  popupKey,
+  popupStateParamsFromSnapshot,
+  waitReplayDelay
+} from './browser-client-host-popup-replay-codec'
+
+export { classifyPopupStateCloseResponse } from './browser-client-host-popup-replay-codec'
 
 const MAX_STALE_CLOSE_RETRIES = 2
+const MAX_OPEN_REPLAY_BUSY_RETRIES = 4
+const DEFAULT_OPEN_REPLAY_RETRY_DELAY_MS = 25
 
 type PendingCloseEntry = {
   snapshot: BrowserClientPopupStateSnapshot
   nextRevision: number
 }
 
-type PopupStateCloseOutcome =
-  | { kind: 'done' }
-  | { kind: 'retry' }
-  | { kind: 'stale'; storedRevision?: number }
-
-function popupStateParamsFromSnapshot(
-  authority: Pick<BrowserClientHostLeaseAuthority, 'browserHostClientId' | 'browserHostGeneration'>,
-  snapshot: BrowserClientPopupStateSnapshot,
-  state: 'open' | 'closed',
-  options?: { openerPageHostGeneration?: number; revision?: number }
-): BrowserClientPopupStateParams {
-  return {
-    browserHostClientId: authority.browserHostClientId,
-    browserHostGeneration: authority.browserHostGeneration,
-    browserPageId: snapshot.browserPageId,
-    openerBrowserPageId: snapshot.openerBrowserPageId,
-    openerPageHostGeneration:
-      options?.openerPageHostGeneration ?? snapshot.openerPageHostGeneration,
-    revision: options?.revision ?? snapshot.revision,
-    state,
-    url: snapshot.url,
-    title: snapshot.title,
-    loading: state === 'closed' ? false : snapshot.loading
-  }
-}
-
-function popupKey(
-  snapshot: Pick<BrowserClientPopupStateSnapshot, 'openerBrowserPageId' | 'browserPageId'>
-): string {
-  return `${snapshot.openerBrowserPageId}\0${snapshot.browserPageId}`
-}
-
-function popupByKeyMap(
-  popups: readonly BrowserClientPopupStateSnapshot[] | undefined
-): Map<string, BrowserClientPopupStateSnapshot> {
-  return new Map((popups ?? []).map((snapshot) => [popupKey(snapshot), snapshot]))
+export type PreReadyPopupReplayerOptions = {
+  openReplayRetryDelayMs?: number
 }
 
 function addPendingClose(
@@ -83,51 +61,6 @@ function addAttachedLiveSnapshot(
   byPopup.set(snapshot.browserPageId, snapshot)
 }
 
-function invokePopupStateSend(
-  send: (method: string, params: BrowserClientPopupStateParams) => Promise<unknown>,
-  params: BrowserClientPopupStateParams
-): Promise<unknown> {
-  try {
-    return Promise.resolve(send(BROWSER_CLIENT_POPUP_STATE_METHOD, params))
-  } catch (error) {
-    return Promise.reject(error)
-  }
-}
-
-function classifyAckPayload(payload: unknown): PopupStateCloseOutcome {
-  if (!payload || typeof payload !== 'object' || !('accepted' in payload)) {
-    return { kind: 'done' }
-  }
-  if (payload.accepted === true) {
-    return { kind: 'done' }
-  }
-  if (payload.accepted === false) {
-    const reason = 'reason' in payload ? payload.reason : undefined
-    if (reason === 'absent') {
-      return { kind: 'done' }
-    }
-    const storedRevision =
-      'storedRevision' in payload &&
-      typeof payload.storedRevision === 'number' &&
-      Number.isSafeInteger(payload.storedRevision) &&
-      payload.storedRevision >= 1
-        ? payload.storedRevision
-        : undefined
-    return { kind: 'stale', storedRevision }
-  }
-  return { kind: 'retry' }
-}
-
-export function classifyPopupStateCloseResponse(response: unknown): PopupStateCloseOutcome {
-  if (response && typeof response === 'object' && 'ok' in response) {
-    if (response.ok !== true) {
-      return { kind: 'retry' }
-    }
-    return classifyAckPayload('result' in response ? response.result : undefined)
-  }
-  return classifyAckPayload(response)
-}
-
 /** Reconciles popups opened, updated, or closed between attach snapshot capture and `ready`. */
 export class PreReadyPopupCloseReplayer {
   private readonly pendingByOpener = new Map<string, Map<string, PendingCloseEntry>>()
@@ -135,19 +68,26 @@ export class PreReadyPopupCloseReplayer {
     string,
     Map<string, BrowserClientPopupStateSnapshot>
   >()
+  private readonly openReplayRetryDelayMs: number
+  private replayEpoch = 0
 
   constructor(
     private readonly send: (
       method: string,
       params: BrowserClientPopupStateParams
-    ) => Promise<unknown>
-  ) {}
+    ) => Promise<unknown>,
+    options: PreReadyPopupReplayerOptions = {}
+  ) {
+    this.openReplayRetryDelayMs =
+      options.openReplayRetryDelayMs ?? DEFAULT_OPEN_REPLAY_RETRY_DELAY_MS
+  }
 
   replayOnReady(
     authority: BrowserClientHostLeaseAuthority,
     attachedPopups: readonly BrowserClientPopupStateSnapshot[] | undefined,
     livePopups: readonly BrowserClientPopupStateSnapshot[] | undefined
   ): void {
+    const epoch = ++this.replayEpoch
     this.pendingByOpener.clear()
     this.attachedLiveByOpener.clear()
     if (authority.popupStateProtocolVersion !== 1) {
@@ -181,12 +121,7 @@ export class PreReadyPopupCloseReplayer {
     }
     if (newlyOpenedOrUpdated.length > 0) {
       const sanitized = prepareBrowserClientPopupInventoryForAttach(newlyOpenedOrUpdated) ?? []
-      for (const live of sanitized) {
-        void invokePopupStateSend(
-          this.send,
-          popupStateParamsFromSnapshot(authority, live, 'open')
-        ).catch(() => undefined)
-      }
+      void this.replayOpenSnapshotsPaced(authority, sanitized, epoch)
     }
   }
 
@@ -226,8 +161,38 @@ export class PreReadyPopupCloseReplayer {
   }
 
   clear(): void {
+    this.replayEpoch += 1
     this.pendingByOpener.clear()
     this.attachedLiveByOpener.clear()
+  }
+
+  private async replayOpenSnapshotsPaced(
+    authority: BrowserClientHostLeaseAuthority,
+    snapshots: readonly BrowserClientPopupStateSnapshot[],
+    epoch: number
+  ): Promise<void> {
+    for (const live of snapshots) {
+      if (this.replayEpoch !== epoch) {
+        return
+      }
+      const params = popupStateParamsFromSnapshot(authority, live, 'open')
+      for (let attempt = 0; attempt <= MAX_OPEN_REPLAY_BUSY_RETRIES; attempt += 1) {
+        if (this.replayEpoch !== epoch) {
+          return
+        }
+        let busy = false
+        try {
+          const response = await invokePopupStateSend(this.send, params)
+          busy = isRuntimeBusyValue(response)
+        } catch (error) {
+          busy = isRuntimeBusyValue(error)
+        }
+        if (!busy || attempt === MAX_OPEN_REPLAY_BUSY_RETRIES) {
+          break
+        }
+        await waitReplayDelay(this.openReplayRetryDelayMs * (attempt + 1))
+      }
+    }
   }
 
   private async sendCloseWithStaleRetry(

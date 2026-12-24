@@ -343,7 +343,7 @@ describe('client-hosted ephemeral popups on remote host', () => {
       )
     ).toThrow()
 
-    // Top-level page id collision is rejected and never shadowed.
+    // Top-level page id collision never shadows the top-level page; popup gets a distinct public id.
     pages.publishClientPage({
       browserPageId: 'popup-99',
       workspaceId: 'repo::/worktree',
@@ -356,9 +356,21 @@ describe('client-hosted ephemeral popups on remote host', () => {
       active: false
     })
     expect(callPopupState({ ...baseParams, browserPageId: 'popup-99' }, validCtx)).toEqual({
-      accepted: false
+      accepted: true
     })
     expect(pages.popups.get('popup-99')).toBeUndefined()
+    const [disambiguated99] = pages.popups.forPages([{ browserPageId: 'tab-1' }])
+    expect(disambiguated99).toMatchObject({
+      remotePopupPageId: 'popup-99',
+      openerBrowserPageId: 'tab-1'
+    })
+    expect(disambiguated99.browserPageId).not.toBe('popup-99')
+    expect(
+      callPopupState(
+        { ...baseParams, browserPageId: 'popup-99', state: 'closed', revision: 2 },
+        validCtx
+      )
+    ).toEqual({ accepted: true })
 
     // Redaction strips Kagi bearer token and chrome-extension:// URLs/titles.
     expect(

@@ -406,4 +406,125 @@ describe('client-hosted popup collision guards, mixed-runtime disambiguation, an
     ).rejects.toMatchObject({ code: 'browser_error' })
     expect(pages.popups.get('popup-70')).toBeDefined()
   })
+
+  it('keeps popup registered on cancelled close until desktop confirms closure', async () => {
+    const { leases, pages, placement, delivered } = setupHostedOpener()
+    pages.popups.upsert('tab-1', placement, {
+      browserPageId: 'popup-71',
+      url: 'http://127.0.0.1:8000/beforeunload.html',
+      title: 'Beforeunload Popup',
+      loading: false,
+      revision: 1
+    })
+    const popup = pages.popups.get('popup-71')!
+
+    // Desktop reports browser_error (close cancelled/timed out while still alive) -> popup remains registered.
+    const cancelledClose = closeRuntimeBrowserClientPopup(
+      { getRuntimeBrowserPageRegistry: () => pages, getBrowserHostLeaseRegistry: () => leases },
+      popup
+    )
+    await vi.waitFor(() => expect(delivered).toHaveLength(1))
+    settleCommand(leases, delivered[0], {
+      status: 'failed',
+      errorCode: 'browser_error',
+      errorMessage: 'Failed to close browser popup popup-71'
+    })
+    await expect(cancelledClose).rejects.toMatchObject({ code: 'browser_error' })
+    expect(pages.popups.get('popup-71')).toMatchObject({ browserPageId: 'popup-71' })
+
+    // Once desktop confirms closure, runtime removes the popup and returns { closed: true }.
+    const confirmedClose = closeRuntimeBrowserClientPopup(
+      { getRuntimeBrowserPageRegistry: () => pages, getBrowserHostLeaseRegistry: () => leases },
+      popup
+    )
+    await vi.waitFor(() => expect(delivered).toHaveLength(2))
+    settleCommand(leases, delivered[1], { status: 'completed', value: { closed: true } })
+    await expect(confirmedClose).resolves.toEqual({ closed: true })
+    expect(pages.popups.get('popup-71')).toBeUndefined()
+  })
+
+  it('keeps updating and reconciling a disambiguated popup when a top-level page shares its desktop-local id', () => {
+    const { pages, placement } = setupHostedOpener()
+    pages.setLocalPopupConflictDetector({
+      hasLocalEngine: () => true,
+      hasLocalPopupId: () => false
+    })
+
+    // Mixed runtime allocates a distinct public selector for desktop-local popup-42.
+    expect(
+      pages.popups.upsert('tab-1', placement, {
+        browserPageId: 'popup-42',
+        url: 'http://127.0.0.1:8000/initial.html',
+        title: 'Initial',
+        loading: true,
+        revision: 1
+      })
+    ).toBe(true)
+    const [initialPopup] = pages.popups.forPages([{ browserPageId: 'tab-1' }])
+    expect(initialPopup.browserPageId).not.toBe('popup-42')
+    expect(initialPopup.remotePopupPageId).toBe('popup-42')
+
+    // A top-level page later takes browserPageId 'popup-42' (no public selector conflict).
+    pages.publishClientPage({
+      browserPageId: 'popup-42',
+      workspaceId: 'repo::/worktree',
+      browserProfileId: 'default',
+      executionHostKey: 'exec-1',
+      placement: { ...placement, pageHostGeneration: 9 },
+      pairedDeviceId: 'device-1',
+      url: 'https://top-level.example',
+      title: 'Top-Level Page',
+      loading: false,
+      active: false
+    })
+
+    // Live metadata updates for desktop-local popup-42 still apply to the disambiguated public id.
+    expect(
+      pages.popups.upsert('tab-1', placement, {
+        browserPageId: 'popup-42',
+        url: 'http://127.0.0.1:8000/post-done.html',
+        title: 'Updated After Top-Level',
+        loading: false,
+        revision: 2
+      })
+    ).toBe(true)
+    expect(pages.popups.get(initialPopup.browserPageId)).toMatchObject({
+      browserPageId: initialPopup.browserPageId,
+      remotePopupPageId: 'popup-42',
+      url: 'http://127.0.0.1:8000/post-done.html',
+      title: 'Updated After Top-Level',
+      metadataRevision: 2
+    })
+    expect(pages.getPage('popup-42')).toMatchObject({ title: 'Top-Level Page' })
+
+    // Reconnect reconciliation (adoption + finish) retains the disambiguated popup without dropping it.
+    const nextPlacement = { ...placement, pageHostGeneration: 5 }
+    pages.replaceClientPagePlacement('tab-1', placement, nextPlacement)
+    const sync = pages.popups.beginAttachSync(
+      nextPlacement.browserHostClientId,
+      nextPlacement.browserHostGeneration
+    )
+    const attachSnapshots = [
+      {
+        browserPageId: 'popup-42',
+        openerBrowserPageId: 'tab-1',
+        openerPageHostGeneration: placement.pageHostGeneration,
+        revision: 2,
+        url: 'http://127.0.0.1:8000/post-done.html',
+        title: 'Updated After Top-Level',
+        loading: false
+      }
+    ]
+    sync.adoptOpener('tab-1', placement.pageHostGeneration, attachSnapshots)
+    sync.finish(attachSnapshots)
+    const [reconciled] = pages.popups.forPages([{ browserPageId: 'tab-1' }])
+    expect(reconciled).toMatchObject({
+      remotePopupPageId: 'popup-42',
+      openerBrowserPageId: 'tab-1',
+      title: 'Updated After Top-Level',
+      placement: nextPlacement
+    })
+    expect(reconciled.browserPageId).not.toBe('popup-42')
+    expect(pages.popups.get('popup-42')).toBeUndefined()
+  })
 })

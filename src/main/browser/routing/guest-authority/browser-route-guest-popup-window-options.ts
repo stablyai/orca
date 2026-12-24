@@ -42,13 +42,14 @@ export type BrowserRouteGuestPopupDependencies = {
     targetUrl: string,
     prepareContent: (contents: WebContents) => boolean
   ) => BrowserRouteGuestPopupWindow
+  closePopupTimeoutMs?: number
 }
 
 export type BrowserRouteGuestPopupController = {
   windowOpenHandler: (details?: BrowserRouteGuestPopupRequest) => Electron.WindowOpenHandlerResponse
   listPopups: () => readonly BrowserRouteGuestPopupSnapshot[]
   hasPopup: (popupPageId: string) => boolean
-  closePopup: (popupPageId: string) => boolean
+  closePopup: (popupPageId: string, signal?: AbortSignal) => Promise<boolean>
   closeAll: () => void
   dispose: () => void
 }

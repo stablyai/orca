@@ -128,6 +128,14 @@ export async function closeRuntimeBrowserClientPopup(
       result.errorMessage ?? `Failed to close popup ${popup.browserPageId}`
     )
   }
+  if (
+    result.value &&
+    typeof result.value === 'object' &&
+    'closed' in result.value &&
+    result.value.closed === false
+  ) {
+    throw new BrowserError('browser_error', `Failed to close popup ${popup.browserPageId}`)
+  }
   removeLocalPopup()
   return { closed: true }
 }

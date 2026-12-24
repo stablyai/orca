@@ -253,9 +253,6 @@ export class RuntimeBrowserClientPopupStore {
     if (!Number.isSafeInteger(update.revision) || update.revision < 1) {
       throw new Error('browser_page_metadata_revision_invalid')
     }
-    if (this.pages.has(update.browserPageId)) {
-      return false
-    }
     const key = remotePopupKey(opener.browserPageId, update.browserPageId)
     const existingId = this.byRemoteKey.get(key)
     const existing = existingId ? this.popups.get(existingId) : undefined

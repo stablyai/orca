@@ -34,18 +34,13 @@ import {
   buildManagedGuestChildPopupResponse,
   resolveGuestNoOpenerPopup
 } from '../../guest-lifecycle/popups/browser-guest-noopener-popup'
-import {
-  BrowserRouteGuestPopupTracker,
-  type BrowserRouteGuestPopupSnapshot,
-  type BrowserRouteGuestPopupStateEvent
-} from './browser-route-guest-popup-tracker'
+import { BrowserRouteGuestPopupTracker } from './browser-route-guest-popup-tracker'
 
+export type { BrowserRouteGuestPopupController, BrowserRouteGuestPopupDependencies }
 export type {
-  BrowserRouteGuestPopupController,
-  BrowserRouteGuestPopupDependencies,
   BrowserRouteGuestPopupSnapshot,
   BrowserRouteGuestPopupStateEvent
-}
+} from './browser-route-guest-popup-tracker'
 
 export const MAX_BROWSER_ROUTE_GUEST_POPUPS = 4
 
@@ -69,7 +64,8 @@ export function createBrowserRouteGuestPopupController(input: {
   const tracker = new BrowserRouteGuestPopupTracker(
     input.opener,
     () => disposed,
-    input.dependencies.onPopupState
+    input.dependencies.onPopupState,
+    input.dependencies.closePopupTimeoutMs
   )
 
   const navigationAllowed = (url: string): boolean =>
@@ -306,7 +302,7 @@ export function createBrowserRouteGuestPopupController(input: {
     windowOpenHandler: buildWindowOpenHandler(input.opener, openerGesture),
     listPopups: () => tracker.list(),
     hasPopup: (popupPageId) => tracker.has(popupPageId),
-    closePopup: (popupPageId) => tracker.close(popupPageId),
+    closePopup: (popupPageId, signal) => tracker.close(popupPageId, signal),
     closeAll,
     dispose: () => {
       disposed = true

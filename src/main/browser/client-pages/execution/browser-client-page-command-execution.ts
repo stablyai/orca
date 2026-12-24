@@ -58,7 +58,13 @@ export async function closeBrowserClientPagePopupCommand(
   const page = requireCommandPage(pages, event)
   assertBrowserClientPageCommandNotAborted(signal)
   assertCurrentBrowserClientPageRenderer(page.renderer)
-  if (!routeWebContents.closePopup?.(page.lifecycleClaim, event.command.popupPageId)) {
+  const closed = await routeWebContents.closePopup?.(
+    page.lifecycleClaim,
+    event.command.popupPageId,
+    signal
+  )
+  assertBrowserClientPageCommandNotAborted(signal)
+  if (!closed) {
     if (routeWebContents.hasPopup?.(page.lifecycleClaim, event.command.popupPageId)) {
       throw new BrowserClientPageCommandError('browser_error', {
         detail: `Failed to close browser popup ${event.command.popupPageId}`

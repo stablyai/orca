@@ -748,4 +748,75 @@ describe('PairedRuntimeBrowserClientHost popup negotiation and attach sanitizati
       })
     )
   })
+
+  it('paces open-state replays sequentially, retries runtime_busy without dropping popups, and aborts on clear', async () => {
+    const authority = {
+      authorityRuntimeId: 'runtime-1',
+      authorityEpoch: 'epoch-1',
+      browserHostClientId: 'desktop-1',
+      browserHostGeneration: 2,
+      popupStateProtocolVersion: 1 as const
+    }
+    const makePopup = (id: string) => ({
+      browserPageId: id,
+      openerBrowserPageId: 'tab-1',
+      openerPageHostGeneration: 1,
+      revision: 1,
+      url: `http://127.0.0.1:8000/${id}.html`,
+      title: id,
+      loading: false
+    })
+    let inFlight = 0
+    let maxInFlight = 0
+    const attemptsById = new Map<string, number>()
+    const deliveredIds: string[] = []
+    const send = vi.fn(async (_method: string, params: { browserPageId: string }) => {
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      try {
+        await Promise.resolve()
+        const attempt = (attemptsById.get(params.browserPageId) ?? 0) + 1
+        attemptsById.set(params.browserPageId, attempt)
+        if (params.browserPageId === 'popup-40' && attempt === 1) {
+          return { ok: false, error: { code: 'runtime_busy', message: 'busy' } }
+        }
+        if (params.browserPageId === 'popup-41' && attempt === 1) {
+          throw Object.assign(new Error('runtime_busy'), { code: 'runtime_busy' })
+        }
+        deliveredIds.push(params.browserPageId)
+        return { ok: true, result: { accepted: true } }
+      } finally {
+        inFlight -= 1
+      }
+    })
+
+    const replayer = new PreReadyPopupCloseReplayer(send, { openReplayRetryDelayMs: 0 })
+    replayer.replayOnReady(
+      authority,
+      [],
+      [makePopup('popup-40'), makePopup('popup-41'), makePopup('popup-42')]
+    )
+    await vi.waitFor(() => expect(deliveredIds).toEqual(['popup-40', 'popup-41', 'popup-42']))
+    expect(maxInFlight).toBe(1)
+    expect(attemptsById.get('popup-40')).toBe(2)
+    expect(attemptsById.get('popup-41')).toBe(2)
+    expect(attemptsById.get('popup-42')).toBe(1)
+
+    // Disconnecting (clear) aborts any remaining queued replays from the previous epoch.
+    let releaseFirst!: () => void
+    const gatedSend = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          releaseFirst = () => resolve({ ok: true, result: { accepted: true } })
+        })
+    )
+    const abortable = new PreReadyPopupCloseReplayer(gatedSend, { openReplayRetryDelayMs: 0 })
+    abortable.replayOnReady(authority, [], [makePopup('popup-50'), makePopup('popup-51')])
+    expect(gatedSend).toHaveBeenCalledTimes(1)
+    abortable.clear()
+    releaseFirst()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(gatedSend).toHaveBeenCalledTimes(1)
+  })
 })

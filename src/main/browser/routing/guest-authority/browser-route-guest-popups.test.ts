@@ -75,7 +75,7 @@ describe('browser route guest popups lifecycle and executor dispatch', () => {
     resetBrowserRouteGuestPopupOwnership()
   })
 
-  it('tracks same-origin iframe POST-form window.open + form.submit() popup lifecycle and emits opened event', () => {
+  it('tracks same-origin iframe POST-form window.open + form.submit() popup lifecycle and emits opened event', async () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session identity is compared by reference only.
     const session = {} as Session
     const opener = createFakeWebContents(41, session, 'http://127.0.0.1:8000/')
@@ -169,7 +169,7 @@ describe('browser route guest popups lifecycle and executor dispatch', () => {
     ])
 
     // Closing popup via controller emits closed state and releases ownership.
-    expect(controller.closePopup('popup-88')).toBe(true)
+    await expect(controller.closePopup('popup-88')).resolves.toBe(true)
     expect(controller.hasPopup('popup-88')).toBe(false)
     expect(controller.listPopups()).toEqual([])
     expect(isBrowserRouteGuestPopup(88)).toBe(false)
@@ -189,7 +189,7 @@ describe('browser route guest popups lifecycle and executor dispatch', () => {
     const closedPopups: string[] = []
     Object.assign(harness.dependencies.routeWebContents, {
       hasPopup: vi.fn((_claim, popupPageId: string) => livePopups.has(popupPageId)),
-      closePopup: vi.fn((_claim, popupPageId: string) => {
+      closePopup: vi.fn(async (_claim, popupPageId: string) => {
         if (!livePopups.delete(popupPageId)) {
           return false
         }
@@ -616,7 +616,7 @@ describe('browser route guest popups lifecycle and executor dispatch', () => {
     } as unknown as Electron.BrowserWindowConstructorOptions)
 
     // First close throws while window is still alive -> handle is retained, no closed event emitted.
-    expect(controller.closePopup('popup-95')).toBe(false)
+    await expect(controller.closePopup('popup-95')).resolves.toBe(false)
     expect(controller.hasPopup('popup-95')).toBe(true)
     expect(controller.listPopups()).toHaveLength(1)
     expect(events.some((event) => event.state === 'closed')).toBe(false)
@@ -657,5 +657,76 @@ describe('browser route guest popups lifecycle and executor dispatch', () => {
       await harness.executor.close()
       controller.dispose()
     }
+  })
+
+  it('awaits native closed confirmation, coalesces concurrent closes, and keeps popup tracked when close is cancelled', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session identity is compared by reference only.
+    const session = {} as Session
+    const opener = createFakeWebContents(41, session, 'http://127.0.0.1:8000/')
+    const child = createFakeWebContents(96, session, 'http://127.0.0.1:8000/popup.html')
+    const events: BrowserRouteGuestPopupStateEvent[] = []
+    const closedListeners: (() => void)[] = []
+    let closeCalls = 0
+
+    const controller = createBrowserRouteGuestPopupController({
+      opener: opener.contents,
+      partition,
+      isNavigationAllowed: () => true,
+      dependencies: {
+        closePopupTimeoutMs: 25,
+        getPartitionForSession: (s) => (s === session ? partition : null),
+        onPopupState: (event) => events.push(event),
+        openPopupWindow: (_options, _targetUrl, prepareContent) => {
+          expect(prepareContent(child.contents)).toBe(true)
+          return {
+            contentWebContents: child.contents,
+            close: () => {
+              // Simulate beforeunload or async close: does not immediately destroy the window.
+              closeCalls += 1
+            },
+            onClosed: (listener) => closedListeners.push(listener)
+          }
+        }
+      }
+    })
+
+    opener.emitter.emit('before-mouse-event', {}, { type: 'mouseDown', button: 'left' })
+    opener.emitter.emit('before-mouse-event', {}, { type: 'mouseUp', button: 'left' })
+    const response = controller.windowOpenHandler({
+      url: 'about:blank',
+      frameName: 'popupWindow',
+      disposition: 'new-window',
+      features: 'width=600,height=400'
+    })
+    if (response.action !== 'allow' || !response.createWindow) {
+      throw new Error('expected createWindow callback')
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createWindow only inspects options.webContents and its opener reference.
+    response.createWindow({
+      webContents: Object.assign(child.contents, { opener: {} })
+    } as unknown as Electron.BrowserWindowConstructorOptions)
+
+    // Cancelled close (no closed/destroyed event before timeout) returns false and keeps popup tracked.
+    const firstAttempt = controller.closePopup('popup-96')
+    const coalescedAttempt = controller.closePopup('popup-96')
+    expect(closeCalls).toBe(1)
+    await expect(Promise.all([firstAttempt, coalescedAttempt])).resolves.toEqual([false, false])
+    expect(controller.hasPopup('popup-96')).toBe(true)
+    expect(events.some((event) => event.state === 'closed')).toBe(false)
+
+    // Retry succeeds when native closed fires asynchronously before timeout.
+    const retryClose = controller.closePopup('popup-96')
+    expect(closeCalls).toBe(2)
+    queueMicrotask(() => {
+      for (const listener of closedListeners.splice(0)) {
+        listener()
+      }
+      child.contents.close()
+    })
+    await expect(retryClose).resolves.toBe(true)
+    expect(controller.hasPopup('popup-96')).toBe(false)
+    expect(events.at(-1)).toMatchObject({ browserPageId: 'popup-96', state: 'closed' })
+
+    controller.dispose()
   })
 })

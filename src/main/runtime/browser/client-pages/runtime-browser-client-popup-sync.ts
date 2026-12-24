@@ -223,8 +223,7 @@ function applyAdoptedSnapshots(
   for (const snapshot of snapshots) {
     if (
       snapshot.openerBrowserPageId !== opener.browserPageId ||
-      snapshot.openerPageHostGeneration !== previousPageHostGeneration ||
-      hooks.pages.has(snapshot.browserPageId)
+      snapshot.openerPageHostGeneration !== previousPageHostGeneration
     ) {
       continue
     }
@@ -252,11 +251,7 @@ function syncForOpener(
       snapshot.openerPageHostGeneration === opener.placement.pageHostGeneration ||
       (adoptedPreviousGeneration !== undefined &&
         snapshot.openerPageHostGeneration === adoptedPreviousGeneration)
-    if (
-      snapshot.openerBrowserPageId === opener.browserPageId &&
-      matchesGeneration &&
-      !hooks.pages.has(snapshot.browserPageId)
-    ) {
+    if (snapshot.openerBrowserPageId === opener.browserPageId && matchesGeneration) {
       keepRemoteIds.add(snapshot.browserPageId)
       matchingSnapshots.push(snapshot)
     }
