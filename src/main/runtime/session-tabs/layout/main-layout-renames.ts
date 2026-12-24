@@ -1,4 +1,4 @@
-// COMPAT(layout-owner): translates session.tabs renames and tab props into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
+// COMPAT(session-tabs-clients): translates session.tabs renames and tab props into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Main-owned terminal names/props use layout commands for every view; null/false retains legacy routing for other workspaces.
 import type { RuntimeHeadlessTerminalTabTitles as PersistHeadlessTerminalTitleMethods } from '../publication/headless-terminal-tab-titles'
 import { OrcaRuntimeWithMainLayoutAgentLaunchTabs } from './main-layout-agent-launch-tabs'
@@ -34,10 +34,6 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
   protected abstract persistHeadlessTerminalTitle(
     ...args: Parameters<PersistHeadlessTerminalTitleMethods['persistHeadlessTerminalTitle']>
   ): ReturnType<PersistHeadlessTerminalTitleMethods['persistHeadlessTerminalTitle']>
-
-  protected abstract resolveMobileSessionHostTabId(
-    ...args: Parameters<PersistHeadlessTerminalTitleMethods['resolveMobileSessionHostTabId']>
-  ): ReturnType<PersistHeadlessTerminalTitleMethods['resolveMobileSessionHostTabId']>
 
   /** The pane a handle names in main's layout: its live terminal's pane, else the graph's. */
   private mainOwnedPaneOfHandle(handle: string): MainOwnedPane | null {
@@ -106,6 +102,10 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       kind: 'custom',
       title: written
     })
+    // The handle names this terminal even in a split, whose panes take no name from their tab.
+    if (pane.pty?.manualTitle !== undefined) {
+      pane.pty.manualTitle = written
+    }
     return { handle, tabId: pane.tabId, title }
   }
 

@@ -24,6 +24,7 @@ import { replaceLocalFileBytesIfUnchanged } from '../../../filesystem/local-file
 import type { FileBytesWritePrecondition } from '../../../../shared/file-write/file-bytes-write'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { TRASH_DELETE_FAILED_MESSAGE } from '../../../../shared/file-access/trash-delete-failure'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function registerFilesystemWriteHandlers(
   context: FilesystemHandlerContext,
@@ -63,7 +64,19 @@ export function registerFilesystemWriteHandlers(
           throw error
         }
       }
-      return writeLocalTextFileWithDiskPrecondition(filePath, args.content, args.diskPrecondition)
+      let saved: ((saved: string) => void) | null | undefined
+      const result = await writeLocalTextFileWithDiskPrecondition(
+        filePath,
+        args.content,
+        args.diskPrecondition,
+        async (path) => {
+          saved = await context.beforeEditorSave?.(path)
+        }
+      )
+      if (result.ok) {
+        saved?.(args.content)
+      }
+      return result
     }
   )
 
@@ -94,7 +107,7 @@ export function registerFilesystemWriteHandlers(
       const filePath = await resolveLocalWriteRequestPath(args.filePath, args.access, store)
       return replaceLocalFileBytesIfUnchanged(
         filePath,
-        (tempPath) => writeFile(tempPath, args.bytes),
+        (tempPath, options) => writeFile(tempPath, args.bytes, options),
         args.diskPrecondition ?? {}
       )
     }
@@ -140,7 +153,7 @@ export function registerFilesystemWriteHandlers(
           return
         }
         // Tagged so the renderer can offer permanent deletion (e.g. drive with Recycle Bin disabled).
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         throw new Error(`${TRASH_DELETE_FAILED_MESSAGE}: ${reason}`)
       }
     }

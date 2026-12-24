@@ -10,6 +10,7 @@ import {
   botToolsRevision,
   type BotLaunchedTools
 } from './bot-tools-revision'
+import { assertBotHomePresent } from './bot-home'
 import { botToolsPath } from './bot-tools-path'
 import { botToolEntryExtras, type BotToolEntry } from './bot-tool-entry-extras'
 import {
@@ -194,13 +195,14 @@ export async function readBotToolServers(folder: string): Promise<BotToolServer[
  * `credentials` are saved with the change, for servers that name them: headers from a source, or a
  * new signed-out sign-in (`{ url, signIn: true }`) for a tool Orca signs in to.
  */
-export function changeBotToolServers(
+export async function changeBotToolServers(
   folder: string,
   change: (servers: BotToolServer[]) => BotToolServer[],
   expectedVersion?: string,
   rename?: { from: string; to: string },
   credentials?: ReadonlyMap<string, BotToolNewCredential>
 ): Promise<void> {
+  await assertBotHomePresent(folder)
   // Each server's extras carry over from its previous entry inside the write.
   const changeServers = (snapshot: BotToolsSnapshot) =>
     change([...snapshot.servers]).map((server) => ({ server }))
@@ -295,15 +297,18 @@ export function botOwnTools(
 
 /**
  * `botOwnTools` for a tools list: a tool whose saved login is lost says how to replace it, as its
- * server last answered; the list never waits on a server.
+ * server last answered; the list never waits on a server. `unreadable` as in `botOwnTools`, so an
+ * entry that doesn't open here reads as lost whatever the server answered (a key server is also
+ * `keyMissing`), and Sign out and re-entering its values don't wait on that answer.
  */
 export async function listedBotOwnTools(
   servers: readonly BotToolServer[],
-  folder: string
+  folder: string,
+  { unreadable = false }: { unreadable?: boolean } = {}
 ): Promise<BotOwnTool[]> {
   const reader = await readBotToolCredentialsReader(folder, servers)
   const lost = knownLostBotToolLogins(reader, servers, folder)
-  return servers.map((server) => ownTool(server, reader, false, lost))
+  return servers.map((server) => ownTool(server, reader, unreadable, lost))
 }
 
 function ownTool(

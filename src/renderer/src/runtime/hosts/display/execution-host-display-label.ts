@@ -1,4 +1,8 @@
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  formatRelayedWslHostLabel,
+  relayedWslHostOf
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
@@ -17,9 +21,19 @@ import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runt
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
 
+/** Every store field the label reads, for a component that follows only these. */
+export const EXECUTION_HOST_LABEL_FIELDS = [
+  'settings',
+  'runtimeEnvironments',
+  'runtimeStatusByEnvironmentId',
+  'sshTargetLabels',
+  'removedSshTargetLabels',
+  'sshStateByEnvironment'
+] as const satisfies readonly (keyof AppState)[]
+
 /** Prefer the user rename, then published machine/SSH label, then raw host ID. */
 export function selectExecutionHostDisplayLabel(
-  state: AppState,
+  state: Pick<AppState, (typeof EXECUTION_HOST_LABEL_FIELDS)[number]>,
   hostId: ExecutionHostId,
   // SSH labels are published per runtime environment when the target is reached through one.
   options: {
@@ -49,10 +63,21 @@ export function selectExecutionHostDisplayLabel(
           state.runtimeEnvironments,
           relayed.pairedEnvironmentId
         )?.name.trim() || relayed.pairedName
-      return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
-        distro: relayed.distro,
-        machine
-      })
+      return formatRelayedWslHostLabel(relayed.distro, machine, options.t ?? translate)
+    }
+    const relayedTarget = parseRelayedWslHostEnvironmentId(parsed.environmentId)
+    if (relayedTarget) {
+      const machine = runtimeEnvironmentById(
+        state.runtimeEnvironments,
+        relayedTarget.pairedEnvironmentId
+      )?.name.trim()
+      const distro = relayedTarget.hostEnvironmentId.replace(/^wsl:/, '')
+      if (distro && machine) {
+        return (options.t ?? translate)('hosts.relayedWsl.label', '{{distro}} on {{machine}}', {
+          distro,
+          machine
+        })
+      }
     }
     const shared =
       options.sharedHost === undefined

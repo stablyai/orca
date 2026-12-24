@@ -11,6 +11,7 @@ import {
   type BotRequestCardReading
 } from '../../../../../../shared/bots/bot-request-card'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { clientAskReplies } from '../../../../orchestration/federation/client-asks/client-ask-replies'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
@@ -86,17 +87,7 @@ export function readClientAskOutcome(
   db: OrchestrationDb,
   messageId: string
 ): BotRequestCardReading {
-  const replies = db.db
-    .prepare('SELECT id, body, payload FROM messages WHERE thread_id = ? ORDER BY rowid')
-    .all(messageId)
-    .map((row) => ({
-      id: String(row.id),
-      body: String(row.body),
-      payload: typeof row.payload === 'string' ? row.payload : null
-    }))
-  const question = db.db
-    .prepare('SELECT awaiting FROM peer_questions_out WHERE message_id = ?')
-    .get(messageId)
+  const { question, replies } = clientAskReplies(db, messageId)
   const mailIds = replies.map((reply) => reply.id)
   const named = replies.findLast((reply) => isBotAnswer(reply, messageId))
   const botName = named ? answerSenderName(named.payload) : null
@@ -111,6 +102,10 @@ export function readClientAskOutcome(
   if (declined) {
     return reading('dropped', declined.body)
   }
+  const unpaired = replies.find((reply) => reply.id === `${messageId}_unpaired`)
+  if (unpaired) {
+    return reading('unanswered', unpaired.body)
+  }
   // The newest answer: a result can follow the acceptance.
   const answer = question
     ? replies.findLast((reply) => isBotAnswer(reply, messageId))
@@ -118,7 +113,5 @@ export function readClientAskOutcome(
   if (answer) {
     return reading('answered', answer.body)
   }
-  return question && question.awaiting !== 1
-    ? reading('dropped', replies.at(-1)?.body)
-    : reading(null)
+  return question && !question.open ? reading('unanswered', replies.at(-1)?.body) : reading(null)
 }

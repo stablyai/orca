@@ -1,4 +1,6 @@
+import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { RuntimeNotifier } from './runtime-notifier-contract'
+import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithPtyController } from '../../terminal/lifecycle/orca-runtime-pty-controller'
 import {
@@ -8,6 +10,7 @@ import {
   type WindowRelayLists
 } from './window-relay-guard'
 import { setRuntimeDesktopSurfaceGate } from '../../construction/runtime-desktop-surface'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 
@@ -15,6 +18,19 @@ import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 export type WindowTarget = string | Pick<RuntimePtyWorktreeRecord, 'worktreeId'>
 
 export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyController {
+  private readonly nativeChatLaunchDraftOwner = new NativeChatLaunchDraftOwner({
+    getHandle: (handle) => this.handles.get(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),
+    paneOf: (pty) => this.paneOfPty(pty)
+  })
+
+  protected resolveNativeChatLaunchDraftOwner(
+    handle: string
+  ): { tabId: string; worktreeId: string } | null {
+    return this.nativeChatLaunchDraftOwner.resolve(handle)
+  }
+
   setNotifier(notifier: RuntimeNotifier | null): void {
     const lists = this.windowRelayLists()
     this.notifier = notifier ? guardWindowRelays(notifier, lists) : null
@@ -24,6 +40,11 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
       this.repositoryForkBackfill.start()
       queueMicrotask(() => this.retrySleptMailboxWakes())
     }
+  }
+
+  /** The CLI hooks notice, for the window showing this terminal. */
+  sendAgentHookNotice = (ptyId: string, notice: AgentHookNotice): void => {
+    this.notifier?.agentHookNotice?.(ptyId, notice)
   }
 
   /** The window's notifier for a workspace's tabs, or a terminal's; none for a teammate's own
@@ -48,7 +69,25 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
 
   /** The terminal a pane's status is about, live or kept after it ended, for where it goes. */
   ptyOfStatusPane(paneKey: string): Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'worktreeId'> | null {
-    return this.getPtyRecordForPaneKey(paneKey)
+    const bound = this.getPtyRecordForPaneKey(paneKey)
+    if (bound) {
+      return bound
+    }
+    // Retired/re-filed PTYs leave live layout bindings while their records remain in ptysById.
+    const parsed = parsePaneKey(paneKey)
+    let fallback: RuntimePtyWorktreeRecord | null = null
+    for (const pty of this.ptysById.values()) {
+      if (
+        pty.paneKey === paneKey ||
+        (parsed && parsePaneKey(pty.paneKey ?? '')?.leafId === parsed.leafId)
+      ) {
+        if (pty.connected) {
+          return pty
+        }
+        fallback = pty
+      }
+    }
+    return fallback
   }
 
   protected countTerminalSideEffectConsumingClientEventListeners(): number {

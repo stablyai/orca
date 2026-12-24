@@ -1,6 +1,10 @@
+import {
+  endOrcadLaunchBlockStreaksOn,
+  orcadRecoveryRefusalError
+} from '../../managed-server/activation/orcad-launch-blocked'
 import type { WslHostDeferredUpdate } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadLaunch, WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
-/** D1/D2b/D8 reuse SSH installation, activation journals/fences and admission over wsl.exe. C5 pairs through the reported loopback port. */
+/** Reuses SSH installation, activation journals/fences and admission over wsl.exe. The connection pairs through the reported loopback port. */
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { ServeReadiness } from '../../server/serve-readiness'
@@ -56,7 +60,7 @@ import {
 import { withOwnBuildLaunchEnv } from './wsl-orcad-own-build-launch-env'
 import { WSL_NODE_RUNTIME_DOWNLOAD_BUDGET } from '../execution/wsl-node-runtime-download-budget'
 
-/** Until the persisted deployment record (C7) assigns one, the environment is keyed per distro. */
+/** Until the persisted deployment record assigns one, the environment is keyed per distro. */
 export { defaultWslOrcadEnvironmentId }
 const userDataPath = (): string => getAppEnvironment().getPath('userData')
 
@@ -100,7 +104,8 @@ async function launchOverTransport(
   const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, signal)
   const recovery = await recoverInterruptedOrcadActivation(slot, connectState ?? undefined)
   if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
-    throw new Error(recovery.reason)
+    // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
+    throw orcadRecoveryRefusalError(recovery)
   }
   if (recovery.outcome === 'recovered') {
     context = { ...context, activationRecord: await readOrcadActivationRecord(slot) }
@@ -154,6 +159,7 @@ async function launchOverTransport(
           context,
           slot,
           paired: options.pairedOffer ?? null,
+          assessChatRestart: intent !== 'connect',
           candidateVersion
         })
       : null
@@ -223,7 +229,13 @@ async function launchOverTransport(
       await pruneSupersededOrcadCandidates(slot, context.serverTarget, deployed.fullVersion)
       return { ...(await readyLaunch(serving)), deferredUpdate }
     }
-    return { outcome: 'deferred', distro: name, ...deferredUpdate }
+    const launchBlocked = incumbent?.launchBlocked
+    return {
+      outcome: 'deferred',
+      distro: name,
+      ...deferredUpdate,
+      ...(launchBlocked ? { launchBlocked } : {})
+    }
   }
   clearOrcadUpdateFailedThisLaunch(failureHost)
   options.onStage?.('connecting')
@@ -287,6 +299,8 @@ async function launchOverTransport(
     fullVersion: string
     readiness: ServeReadiness
   }): Promise<Extract<WslOrcadLaunch, { outcome: 'ready' }>> {
+    // Every ready connect ends here, adopted or already serving included: the host serves.
+    endOrcadLaunchBlockStreaksOn(transport)
     // The serving probe already read it; an admission that serves an incumbent did not.
     const pid =
       probed?.fullVersion === serving.fullVersion

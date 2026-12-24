@@ -5,6 +5,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   buildManagedCommandHook,
   MANAGED_HOOK_TIMEOUT_MILLISECONDS,
@@ -17,9 +18,15 @@ import {
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  hooksJsonErrorStatus,
+  readHooksJsonWithRaw
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  withoutManagedHooks,
+  writeHooksJson
+} from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
@@ -154,6 +161,8 @@ function remoteError(configPath: string, detail: string): AgentHookInstallStatus
   return { agent: 'gemini', state: 'error', configPath, managedHooksPresent: false, detail }
 }
 
+const PARSE_ERROR_DETAIL = 'Could not parse Gemini settings.json'
+
 export class GeminiHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
@@ -162,15 +171,9 @@ export class GeminiHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'gemini',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Gemini settings.json'
-      }
+      return hooksJsonErrorStatus('gemini', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const command = getManagedCommand(scriptPath)
@@ -206,15 +209,9 @@ export class GeminiHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'gemini',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Gemini settings.json'
-      }
+      return hooksJsonErrorStatus('gemini', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const command = getManagedCommand(scriptPath)
@@ -267,39 +264,26 @@ export class GeminiHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, raw, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'gemini',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Gemini settings.json'
-      }
+      return hooksJsonErrorStatus('gemini', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    const nextHooks = { ...config.hooks }
-    const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
-    for (const [eventName, definitions] of Object.entries(nextHooks)) {
-      if (!Array.isArray(definitions)) {
-        continue
-      }
-      const cleaned = removeManagedCommands(definitions, isManagedCommand)
-      if (cleaned.length === 0) {
-        delete nextHooks[eventName]
-      } else {
-        nextHooks[eventName] = cleaned
-      }
+    const next = withoutManagedHooks(
+      config,
+      raw,
+      createManagedCommandMatcher(getManagedScriptFileName())
+    )
+    if (next) {
+      writeHooksJson(configPath, next)
     }
-    config.hooks = nextHooks
-    writeHooksJson(configPath, config)
     return this.getStatus()
   }
 }

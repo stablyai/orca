@@ -7,9 +7,9 @@ import ts from 'typescript-api'
 import {
   diffCounts,
   formatCountBaseline,
-  listTrackedFiles,
   parseCountBaseline,
   pruneCountBaseline,
+  readTrackedSourcesMatching,
   totalCount
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
@@ -86,6 +86,7 @@ export const RATCHETS = [
       'setForWorktree',
       'persistPtyBinding',
       'retirePtyBinding',
+      'retireTerminalSurfaceRows',
       'moveTerminalLeafToNewTab',
       'admitTerminalPane',
       'withdrawTerminalPane',
@@ -99,7 +100,6 @@ export const RATCHETS = [
       'removeWorkspaceSessionOwnerEverywhere',
       'removeWorkspaceSessionOwnersEverywhere',
       'removeWorkspaceSessionOwnerInPartition',
-      'deleteScannedSessionFieldsForOwners',
       'removeRepoFromWorkspaceSession',
       'removeRepoFromHostWorkspaceSessions',
       'applyPreparedOrcadMigrationWorkspaceSession',
@@ -350,6 +350,24 @@ function isSeamFieldNameConstant(literal) {
   )
 }
 
+// Only exempt the key argument of a typed read. A string in its selector can still feed a write.
+function isSubscriptionField(literal) {
+  const fields = ts.isArrayLiteralExpression(literal.parent)
+  const argument = fields ? literal.parent : literal
+  const call = argument.parent
+  if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression)) {
+    return false
+  }
+  const hook = call.expression.text
+  const index = hook.endsWith('When') ? 1 : 0
+  return (
+    call.arguments[index] === argument &&
+    (fields
+      ? /^(?:useAppStoreFields(?:When)?|subscribeAppStoreKeys)$/.test(hook)
+      : /^(?:useAppStoreKey(?:When)?|(?:use|subscribe)AppStoreEntry)$/.test(hook))
+  )
+}
+
 /** Layout writes in one file under one ratchet's rules. */
 export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
   const names = [...ratchet.writerNames, ...ratchet.assignedFields]
@@ -424,7 +442,8 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
         node.parent.expression.name.text === 'hasOwn'
       ) &&
       !ts.isLiteralTypeNode(node.parent) &&
-      !isSeamFieldNameConstant(node)
+      !isSeamFieldNameConstant(node) &&
+      !isSubscriptionField(node)
     ) {
       count += 1
     }
@@ -436,17 +455,13 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
 
 export function collectCurrentCounts(ratchet, root = process.cwd()) {
   const counts = new Map()
-  for (const rel of listTrackedFiles(root, [ratchet.scanRoot]).filter(isScannedPath)) {
-    if (ratchet.allowed(rel)) {
-      continue
-    }
-    let text
-    try {
-      text = fs.readFileSync(path.join(root, rel), 'utf8')
-    } catch {
-      // Deleted in the working tree but still tracked.
-      continue
-    }
+  const needles = [...ratchet.writerNames, ...ratchet.assignedFields]
+  for (const [rel, text] of readTrackedSourcesMatching(
+    root,
+    [ratchet.scanRoot],
+    needles,
+    (file) => isScannedPath(file) && !ratchet.allowed(file)
+  )) {
     const found = countLayoutWrites(text, ratchet, rel)
     if (found > 0) {
       counts.set(rel, found)

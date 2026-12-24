@@ -113,7 +113,10 @@ function hasQuietPaintedOutput(
 }
 
 /** Why a missing clock is not quiet: an adopted or restored pane cannot measure it. */
-function hasQuietOutput(record: TuiIdleEvidenceRecord, quiescenceMs: number): boolean {
+export function hasQuietOutput(
+  record: Pick<TuiIdleEvidenceRecord, 'lastOutputAt'>,
+  quiescenceMs: number
+): boolean {
   return record.lastOutputAt !== null && Date.now() - record.lastOutputAt >= quiescenceMs
 }
 

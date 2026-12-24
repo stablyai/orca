@@ -128,12 +128,14 @@ export function useNativeChatPtyComposerSend(args: {
         return false
       }
       let pendingId: string | undefined
+      let pendingHandle: NativeChatSendHandle | null = null
       const sendOptions =
         args.agent === 'claude' && classification === 'chat'
           ? {
               ...launchSendOptions,
               onWriteRejected: () => {
-                if (pendingId) {
+                // A retry can still be uncertain if only Enter failed. Let its outcome settle it once.
+                if (pendingId && !(retry && pendingHandle?.outcome)) {
                   args.optimisticSendOutcome?.reject(pendingId)
                 }
               },
@@ -144,7 +146,6 @@ export function useNativeChatPtyComposerSend(args: {
               }
             }
           : launchSendOptions
-      let pendingHandle: NativeChatSendHandle | null = null
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
         pendingHandle =

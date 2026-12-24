@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { botChatFoldKey, type BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
 import { hostBotChatItems } from './host-bot-chat-items'
-import type { HostBotWorkerBranch } from './host-bot-worker-lines'
+import type { HostBotWorkerBranch } from './work/host-bot-worker-lines'
 
 function chat(chatId: string, tab: boolean, workers: string[]): BotChatTreeChat {
   return {
@@ -49,6 +49,7 @@ const item = (worktreeId: string, isActive = false): WorkspaceListItem => ({
 function items(activeId: string | null, closedWithChild = false): string[] {
   const branches: HostBotWorkerBranch[] = ['theirs', 'mine'].map((id) => ({
     id,
+    botOwner: { how: 'created' },
     lines: [item(id, id === activeId)]
   }))
   if (closedWithChild) {
@@ -59,6 +60,7 @@ function items(activeId: string | null, closedWithChild = false): string[] {
     ]
     branches.push({
       id: 'theirs',
+      botOwner: { how: 'created' },
       lines: [{ ...local, row: { ...local.row, hostId: 'runtime:remote' } }]
     })
   }
@@ -96,5 +98,31 @@ describe('hostBotChatItems', () => {
   it('keeps only the branch with the active worker child after its chat closes', () => {
     expect(items('child', true)).toEqual(['greeting', 'mine', 'theirs', 'child'])
     expect(items('mine', true)).toEqual(['greeting', 'mine'])
+  })
+
+  it('lists open read side chats older than Home Chat alongside Home Chat, while excluding closed or untabbed chats', () => {
+    const result = hostBotChatItems({
+      tree: {
+        chats: [
+          { ...chat('home-1', true, []), origin: 'home', live: 'idle', lastActiveAt: 500 },
+          { ...chat('side-read', true, []), live: 'idle', unread: false, lastActiveAt: 100 },
+          { ...chat('side-closed-tab', false, []), live: 'idle', unread: false, lastActiveAt: 400 },
+          { ...chat('side-closed', true, []), closed: true, live: 'idle', lastActiveAt: 450 }
+        ],
+        workspaceChats: {}
+      },
+      branches: [],
+      home: item('home'),
+      homeIdentity: 'home',
+      hostKey: 'host',
+      botId: 'agent',
+      folds: {},
+      steps: {},
+      dimmed: false
+    })
+    expect((result ?? []).map((entry) => entry.view.botChat?.chat.chatId)).toEqual([
+      'home-1',
+      'side-read'
+    ])
   })
 })

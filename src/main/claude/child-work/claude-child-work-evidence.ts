@@ -7,7 +7,11 @@ import type {
   AgentChildWorkEvidence,
   AgentChildWorkLiveObservation
 } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { taskText, taskUsageTotalTokens } from '../background-tasks/claude-background-task-frames'
+import {
+  taskAliasId,
+  taskText,
+  taskUsageTotalTokens
+} from '../background-tasks/claude-background-task-frames'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from '../structured/lifecycle/claude-structured-session-event'
 import { deriveToolInputPreview } from '../../../shared/agent-hook-listener/tool-input-preview'
@@ -43,6 +47,8 @@ export type DecodedClaudeTask = {
   uncertain?: true
   /** The tool call that started it has had its result: a foreground command must have ended by then. */
   answered?: true
+  /** Restated after a restart, before the journal had its start. */
+  startUnsaved?: true
 }
 
 export function claudeChildWorkObservation(
@@ -71,6 +77,7 @@ export function claudeChildWorkObservation(
     ...(task.parentTaskId ? { ownerId: task.parentTaskId } : {}),
     kind: task.kind,
     residency: task.backgrounded ? 'background' : 'foreground',
+    ...(task.startUnsaved ? { startUnsaved: true } : {}),
     state: waiting
       ? 'waiting'
       : task.uncertain
@@ -137,6 +144,22 @@ export function withClaudeChildWorkOwners(
   return evidence.map((edge) =>
     edge.type === 'live' ? { ...edge, child: owned(edge.child) } : edge
   )
+}
+
+export function claudeSpawnResultModel(
+  frame: Record<string, unknown>
+): { taskId: string; toolUseId: string; model: string } | null {
+  const result = claudeRecord(frame.tool_use_result)
+  const taskId = taskAliasId(result?.agentId)
+  const model = taskText(result?.resolvedModel)
+  if (!taskId || !model || model === '<synthetic>') {
+    return null
+  }
+  // A single tool_use_result cannot be attributed across multiple results.
+  const content = readClaudeMessageEnvelope(frame)?.content
+  const part = content?.length === 1 ? claudeRecord(content[0]) : null
+  const toolUseId = part?.type === 'tool_result' ? taskAliasId(part.tool_use_id) : undefined
+  return toolUseId ? { taskId, toolUseId, model } : null
 }
 
 /** The caller's spawn result is not the child's own tool operation. */

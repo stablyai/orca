@@ -1,13 +1,13 @@
 import { useEffect } from 'react'
 import type React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { RenderRow } from '../listing/render-row'
 import { getMountedWorktreeOptionsById } from '../rows/option-dom'
 
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_VISIBLE_REVIEW_IDS: string[] = []
 
 export function installWorktreeVisibleRefreshVisibilityListener(onChange: () => void): () => void {
@@ -76,8 +76,8 @@ export function useVisiblePrRefreshReporting(args: {
   virtualItems: readonly VirtualItem[]
   scrollRef: React.RefObject<HTMLDivElement | null>
 }): void {
-  const { setVisibleReviewCardWorktreeIds: publish } = getAppStoreState()
-  const cardProps = useAppStore((s) => s.worktreeCardProperties)
+  const { setVisibleReviewCardWorktreeIds: publish } = appStoreActions
+  const cardProps = useAppStoreKey('worktreeCardProperties')
   const enabled =
     args.groupBy === 'pr-status' ||
     (args.newCardStyle && !args.newCardStyleV2
@@ -85,9 +85,13 @@ export function useVisiblePrRefreshReporting(args: {
       : cardProps.includes('pr') || cardProps.includes('ci'))
 
   useEffect(() => {
+    if (!enabled) {
+      publish(EMPTY_VISIBLE_REVIEW_IDS)
+      return
+    }
     const update = (): void => {
       const scroll = args.scrollRef.current
-      if (!enabled || !scroll || document.visibilityState !== 'visible') {
+      if (!scroll || document.visibilityState !== 'visible') {
         publish(EMPTY_VISIBLE_REVIEW_IDS)
         return
       }

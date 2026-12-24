@@ -2,17 +2,16 @@ import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-ses
 import { shutdownBufferCaptures } from '@/components/terminal-pane/snapshots/shutdown-buffer-captures'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import '../../slices/agent-status/agent-status'
 import { collectSleepingAgentSessionRecordsForWorktree } from '../../slices/agent-status/sleep-recovery/agent-status-recovery-collection'
 import type { AgentStatusWorktreeShutdownReason } from '../../slices/agent-status/contracts/agent-status-contract'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identities'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { createTerminalShutdownGuardController } from './terminal-shutdown-guards'
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
@@ -22,8 +21,8 @@ type ExactTerminalStopResult = {
 }
 
 export function createTerminalShutdownActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'shutdownWorktreeTerminals'> {
   return {
     shutdownWorktreeTerminals: async (worktreeId, opts) => {
@@ -178,8 +177,8 @@ export function createTerminalShutdownActions(
       }
 
       guards.commitHandlerSnapshots()
-      // Switch point: main records a sleep's resumes once the terminals stopped (none on removal).
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && !hostStop) {
+      // Main records a sleep's resumes once the terminals stopped (none on removal).
+      if (!hostStop) {
         recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
       }
       commitTerminalShutdownState({

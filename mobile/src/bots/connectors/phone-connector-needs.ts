@@ -8,7 +8,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import {
   phoneConnectorEntries,
   type PhoneConnectorEntry,
@@ -51,6 +51,8 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
       return { kind: 'tool', name: entry.tool.name, signIn: false }
     case 'discord':
     case 'telegram':
+    case 'imessage':
+    case 'lark':
     case 'webhooks':
       return null
   }
@@ -107,7 +109,7 @@ export function usePhoneConnectorNeeds({
     hostKey,
     bot.id,
     again,
-    shown && botSlackApps(bot).length > 0
+    shown && (botSlackApps(bot).length > 0 || bot.slackPending !== undefined)
   )
   const linear = usePhoneLinearAccount(
     client,

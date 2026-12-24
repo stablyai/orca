@@ -67,12 +67,17 @@ export const AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY =
   'agent-session.queued-messages.v2' as const
 export const AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY = 'agent-session.queue-batch.v1' as const
+export const AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY =
+  'agent-session.queue-batch-live.v1' as const
 // Advertise in-place update/edit holds separately from mid-turn queueing: kept/mail cards remain editable while queueing is off. Never fall back to copy/delete.
 export const AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-edit.v1' as const
 // Strict update params accept skills only when advertised; omission keeps legacy editing.
 export const AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY =
   'agent-session.queued-message-skills-edit.v1' as const
+// Strict send params accept the reviewed draft's fingerprint only when advertised; otherwise Send names the card alone.
+export const AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY =
+  'agent-session.queued-message-send-fingerprint.v1' as const
 
 export const AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY =
   'agent-session.queued-message-reorder.v1' as const
@@ -133,6 +138,8 @@ export const AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY =
 // Why: hosts before this advertise attachments.v1 but refuse the upload methods from a phone.
 export const AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY =
   'agent-session.attachments.phone.v1' as const
+export const AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY =
+  'agent-session.phone-image-retry.v1' as const
 // Why: hosts before this report goals in options but refuse agentSession.threadGoal from a phone.
 export const AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY =
   'agent-session.thread-goal.phone.v1' as const
@@ -144,6 +151,9 @@ export const AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY =
 // Why: hosts before this advertise usage-limit auto-continue but refuse its cancel from a phone.
 export const AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY =
   'agent-session.usage-limit-auto-continue.phone-cancel.v1' as const
+// Why: hosts before this advertise phone-cancel.v1 but refuse resumeUsageLimitContinue from a phone.
+export const AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY =
+  'agent-session.usage-limit-auto-continue.phone-resume.v1' as const
 // The host saves Skip on an async question card for every device; older hosts hide it per screen.
 export const AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY =
   'agent-session.skip-async-questions.v1' as const
@@ -170,11 +180,22 @@ export const AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY =
 export const AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY =
   'agent-session.live-text-viewer.v1' as const
 
+// agentSession.subscribe installs the structured host itself, so phones need not await no-op agentSession.hold first.
+export const AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY =
+  'agent-session.subscribe-installs-host.v1' as const
+
 // The host appends CI result lines to chats that opened or pushed to a PR; older hosts write none.
 export const AGENT_SESSION_PR_EVENTS_RUNTIME_CAPABILITY = 'agent-session.pr-events.v1' as const
 
 // The host takes targetSelection on agentSession.send. v1 named the removed agentSession.switchProvider RPC; never advertise it.
 export const AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY = 'agent-session.switch-provider.v2' as const
+
+// The host persists a passive staged next-turn target via agentSession.setTargetSelection and mirrors it on status summaries.
+export const AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY =
+  'agent-session.staged-target-selection.v1' as const
+
+export const AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY =
+  'agent-session.picked-agent-commands.v1' as const
 
 // Individual client flags must not retain the unused host capability aggregate.
 export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
@@ -201,11 +222,13 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_SEND_ANSWERS_PROOF_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY,
     AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
+    AGENT_SESSION_QUEUED_MESSAGE_SEND_FINGERPRINT_RUNTIME_CAPABILITY,
     AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY,
     AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY,
@@ -230,10 +253,12 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_ATTACHMENT_PIPELINED_UPLOAD_RUNTIME_CAPABILITY,
     AGENT_SESSION_ATTACHMENT_STREAM_CAPABILITY,
     AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
+    AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY,
     AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY,
     AGENT_SESSION_MCP_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
+    AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY,
     AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_TURN_ITEM_CAPABILITY,
     AGENT_SESSION_BACKGROUND_TASK_ROW_STOP_CAPABILITY,
@@ -243,6 +268,13 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_TOOL_OUTPUT_APPEND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PROMPT_SUGGESTIONS_RUNTIME_CAPABILITY,
     AGENT_SESSION_LIVE_TEXT_VIEWER_RUNTIME_CAPABILITY,
-    ...(isAgentSessionProviderSwitchReleased() ? [AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY] : []),
+    AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+    ...(isAgentSessionProviderSwitchReleased()
+      ? [
+          AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+          AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+          AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY
+        ]
+      : []),
     ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES
   ] as const)()

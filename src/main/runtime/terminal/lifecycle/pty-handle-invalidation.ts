@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithResolveKnownWorkspaceFileTarget } from '../../workspaces/known-workspace-file-target'
+import { RuntimePreallocatedTerminalHandles } from '../identity/preallocated-terminal-handles'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRuntimeWithResolveKnownWorkspaceFileTarget {
+export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimePreallocatedTerminalHandles {
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
 
   protected retirePredecessorPtyExitEvidence(pty: RuntimePtyWorktreeRecord): void {
@@ -145,6 +145,10 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
     this.ptyControllerInventoryGenerationByProvider.set(providerKey, generation)
   }
 
+  isPtyRegistrationPending(ptyId: string): boolean {
+    return this.pendingPtyRegistrationIncarnations.has(ptyId)
+  }
+
   onPtySpawned(
     ptyId: string,
     incarnationId?: PtyIncarnationId,
@@ -169,7 +173,9 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
         this.retirePredecessorPtyExitEvidence(existingPty)
       }
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
+    if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
+      this.terminalIdentity.handleTouches.touchPty(ptyId)
+    }
     this.stopRequestedPtyIds.delete(ptyId)
     if (options.awaitsRegistration !== false) {
       // Why: surface absence cannot distinguish an in-flight admission from a completed headless lifecycle.

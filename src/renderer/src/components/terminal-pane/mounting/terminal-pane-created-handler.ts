@@ -166,7 +166,7 @@ export function createTerminalPaneCreatedHandler(
       ptyStartup: ptyDeps.startup
     })
 
-    context.applyAppearance(manager)
+    context.applyAppearance(manager, pane)
     const onQueuedStartupSpawned = createQueuedStartupConsumer(
       ptyDeps.startup,
       startup,
@@ -196,6 +196,11 @@ export function createTerminalPaneCreatedHandler(
             handoffForInput,
             claimedDeferredSplitHandoff?.preconnectInput
           )
+        : {}),
+      // A local split inherits its source cwd. A replayed split only carries placement.
+      ...(effectiveSpawnHints?.placement?.kind === 'split' &&
+      (effectiveSpawnHints.cwd || effectiveSpawnHints.cwdPromise)
+        ? { freshSplit: true }
         : {}),
       ...(effectiveSpawnHints?.cwd ? { cwd: effectiveSpawnHints.cwd } : {}),
       ...(effectiveSpawnHints?.cwdPromise ? { cwdPromise: effectiveSpawnHints.cwdPromise } : {}),
@@ -229,6 +234,6 @@ export function createTerminalPaneCreatedHandler(
     syncPaneOutputCadences(deps.panePtyBindingsRef.current)
     context.syncPaneCount()
     scheduleRuntimeGraphSync()
-    context.queueResizeAll(true)
+    context.queueResizeAll()
   }
 }

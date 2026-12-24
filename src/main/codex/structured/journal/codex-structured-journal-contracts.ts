@@ -1,3 +1,4 @@
+import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexJournalRequestOrigin } from './codex-structured-journal-translation-turn-state'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -31,6 +32,8 @@ export type CodexActiveJournalItem = {
 
 export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
+  /** The primary thread's model, for a rejection that names none. */
+  model?: () => string | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
   localClock?: boolean
   sink: StructuredAgentSessionEventSink
@@ -60,6 +63,10 @@ export type CodexJournalTranslatorDeps = {
   coalesceMs?: number
   maxRetainedBytes?: number
   schedule?: AgentSessionDeltaCoalescerDeps['schedule']
+  /** Live sessions only: history import has no app-server to read an app's document from. */
+  mcpApps?: CodexMcpAppCapture
+  /** Called when a terminal failure classifies as notSignedIn (including retry-correlated frames). */
+  onAuthFailure?: () => void
 }
 
 export type CodexJournalTranslator = {

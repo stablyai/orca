@@ -10,12 +10,13 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { MobileGoogleMark } from '../MobileConnectorSourceIcon'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
+import { MobileGoogleMark } from './MobileConnectorSourceIcon'
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import { HOST_OFFLINE } from './bot-slack-operations'
 import type { ConnectorPage, GoogleSignInAsk } from './connector-pages'
 import { ConnectorHandoff } from './MobileConnectorAccountParts'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import type { PhoneGoogle } from './phone-google-accounts'
 import { GOOGLE_SIGN_IN_FAILED } from './connect-host-trip'
 import { CONNECT_NOT_ROUTED, usePhoneConnectTrip, useSignInOnOpen } from './use-phone-connect-trip'
@@ -23,14 +24,19 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotToolSignInPage } from '../tools/MobileBotToolSignInPage'
 import { usePastedGoogleSignIn } from './connect-in-phone-browser'
 
-function signInError(code: string, hostName: string, t: Translate): string {
+function signInError(
+  code: string,
+  hostName: string,
+  t: Translate,
+  hostCode: string | undefined
+): string {
   if (code === HOST_OFFLINE || code === CONNECT_NOT_ROUTED) {
     return connectorAccountErrorMessage('google', code, hostName, t)
   }
-  // Otherwise the host's own sentence, as the desktop shows it.
+  // Otherwise the host's own sentence, as the desktop shows it, in the phone's language by its code.
   return code === GOOGLE_SIGN_IN_FAILED || code === 'expired'
     ? t('bots.google.signInRun.failed', 'The Google sign-in failed. Try again.')
-    : code
+    : (hostCopyCodeText(hostCode, t) ?? code)
 }
 
 export function MobileBotGoogleSignIn(props: {
@@ -90,7 +96,8 @@ export function MobileBotGoogleSignIn(props: {
     )
   }
 
-  const error = trip.status === 'failed' ? signInError(trip.error, hostName, t) : null
+  const error =
+    trip.status === 'failed' ? signInError(trip.error, hostName, t, trip.errorCode) : null
   return (
     <>
       <SheetHeader

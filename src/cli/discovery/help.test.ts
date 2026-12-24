@@ -3,6 +3,24 @@ import { describe, expect, it } from 'vitest'
 import { findCommandSpec, isCommandGroup } from '../arguments/args'
 import { COMMAND_SPECS } from '../specs'
 import { formatCommandHelp, formatGroupHelp } from './help'
+import { ROOT_HELP_GROUP_ROWS } from './root-help'
+
+describe('ROOT_HELP_GROUP_ROWS', () => {
+  it('names only real commands and groups', () => {
+    const commands = ROOT_HELP_GROUP_ROWS.flatMap(({ label }) => {
+      const words = label.split(' ')
+      const group = words.slice(0, -1)
+      return words
+        .at(-1)!
+        .split('|')
+        .map((name) => [...group, name])
+    })
+    const unknown = commands.filter(
+      (path) => !findCommandSpec(COMMAND_SPECS, path) && !isCommandGroup(COMMAND_SPECS, path)
+    )
+    expect(unknown).toEqual([])
+  })
+})
 
 describe('formatGroupHelp', () => {
   it('reaches every command, hidden ones included, from its group typed by name', () => {
@@ -21,19 +39,6 @@ describe('formatGroupHelp', () => {
 })
 
 describe('formatCommandHelp', () => {
-  it('documents every orchestration send option', () => {
-    const sendSpec = findCommandSpec(COMMAND_SPECS, ['orchestration', 'send'])
-    expect(sendSpec).toBeDefined()
-
-    const sendHelp = formatCommandHelp(sendSpec!)
-    const optionsBlock = sendHelp.split('\n\nNotes:')[0]?.split('\nOptions:\n')[1] ?? ''
-    const bareFlags = optionsBlock
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => /^--[a-z0-9-]+$/.test(line))
-    expect(bareFlags).toEqual([])
-  })
-
   it("shows terminal wait's --for conditions on terminal wait only", () => {
     const withConditions = COMMAND_SPECS.filter((spec) =>
       formatCommandHelp(spec).includes('exit|tui-idle')
@@ -48,6 +53,23 @@ describe('formatCommandHelp', () => {
     expect(withRemovalText).toEqual(['worktree rm'])
   })
 
+  it.each([
+    ['orchestration', 'send'],
+    ['worktree', 'create'],
+    ['worktree', 'rm'],
+    ['agent', 'launch']
+  ])('documents every %s %s option', (...path) => {
+    const spec = findCommandSpec(COMMAND_SPECS, path)
+    expect(spec).toBeDefined()
+    const optionsBlock =
+      formatCommandHelp(spec!).split('\n\nNotes:')[0]?.split('\nOptions:\n')[1] ?? ''
+    const bareFlags = optionsBlock
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /^--[a-z0-9-]+$/.test(line))
+    expect(bareFlags).toEqual([])
+  })
+
   it('describes --force on every command that accepts it', () => {
     const bareForce = COMMAND_SPECS.filter((spec) => spec.allowedFlags.includes('force'))
       .filter((spec) =>
@@ -57,5 +79,14 @@ describe('formatCommandHelp', () => {
       )
       .map((spec) => spec.path.join(' '))
     expect(bareForce).toEqual([])
+  })
+
+  it('lists valid --types names in orchestration check help', () => {
+    const spec = findCommandSpec(COMMAND_SPECS, ['orchestration', 'check'])
+    expect(spec).toBeDefined()
+    const help = formatCommandHelp(spec!)
+    expect(help).toContain(
+      'status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat'
+    )
   })
 })

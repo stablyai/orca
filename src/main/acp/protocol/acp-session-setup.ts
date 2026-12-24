@@ -117,13 +117,17 @@ async function authenticateAcpSession(
 
 // An absent field keeps every server, unlike the spec's stdio-only default:
 // Hermes and Droid omit it yet take http.
-function advertisedMcpServers(servers: McpServer[], initialized: InitializeResponse): McpServer[] {
+export function acpAgentTakesMcpServer(
+  server: McpServer,
+  initialized: InitializeResponse
+): boolean {
   const transports = initialized.agentCapabilities?.mcpCapabilities
-  if (!transports) {
-    return servers
-  }
+  return !transports || isStdioMcpServer(server) || transports[server.type] === true
+}
+
+function advertisedMcpServers(servers: McpServer[], initialized: InitializeResponse): McpServer[] {
   return servers.filter((server) => {
-    if (isStdioMcpServer(server) || transports[server.type] === true) {
+    if (isStdioMcpServer(server) || acpAgentTakesMcpServer(server, initialized)) {
       return true
     }
     console.warn(
@@ -131,6 +135,19 @@ function advertisedMcpServers(servers: McpServer[], initialized: InitializeRespo
     )
     return false
   })
+}
+
+function advertisedAdditionalDirectories(
+  directories: readonly string[] | undefined,
+  initialized: InitializeResponse
+): string[] | undefined {
+  if (
+    !directories?.length ||
+    initialized.agentCapabilities?.sessionCapabilities?.additionalDirectories == null
+  ) {
+    return undefined
+  }
+  return [...directories]
 }
 
 export async function setupAcpSession(
@@ -145,9 +162,18 @@ export async function setupAcpSession(
     authMethodId: _auth,
     authenticateBeforeSession: _before,
     authMethodUnavailableMessage: _unavailable,
+    additionalDirectories: requestedAdditionalDirectories,
     ...rest
   } = options
-  const params = { ...rest, mcpServers: advertisedMcpServers(rest.mcpServers, initialized) }
+  const additionalDirectories = advertisedAdditionalDirectories(
+    requestedAdditionalDirectories,
+    initialized
+  )
+  const params = {
+    ...rest,
+    ...(additionalDirectories ? { additionalDirectories } : {}),
+    mcpServers: advertisedMcpServers(rest.mcpServers, initialized)
+  }
   const setup = async (): Promise<AcpSessionStarted> => {
     if (sessionId === undefined) {
       const response = await request('session/new', params, newSessionSchema, (response) =>

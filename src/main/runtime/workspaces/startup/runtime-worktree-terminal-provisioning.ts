@@ -3,8 +3,8 @@ import type { CreateWorktreeResult } from '../../../../shared/worktree/create-ty
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { buildObservedSetupCommand } from '../../orchestration/workers/launch/setup-completion-signal'
 import { buildSetupRunnerCommand } from '../../../../shared/agent-launch/startup/setup-runner-command'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { DefaultTerminalTab } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 
 type TerminalResult = { handle: string }
@@ -14,7 +14,7 @@ type TerminalSurfacing = Pick<
 >
 
 export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
-  /** The pane main already wrote (layout-owner build): the terminal starts in it. */
+  /** The pane main already wrote: the terminal starts in it. */
   tabId?: string
   leafId?: string
   cwd?: string
@@ -81,12 +81,13 @@ export async function createWorktreeDefaultTabTerminals(
   if (startupHandle && first) {
     await dressAsDefaultTab(host, worktreeId, startupHandle, first)
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && host.applyDefaultTabs && !besideExisting) {
+  // The startup terminal's binding already marked the tabs applied; the layout would add none.
+  if (host.applyDefaultTabs && !besideExisting && !startupHandle) {
     return startDefaultTabsInLayout(
       host,
       host.applyDefaultTabs,
       { selector, worktreeId, defaultTabs, surfacing },
-      startupHandle ? rest : defaultTabs.tabs
+      defaultTabs.tabs
     )
   }
   const handles: string[] = []
@@ -267,7 +268,7 @@ export async function provisionWorktreeTerminals(
         command,
         env,
         // Keep failed setup in its pane to show the failure.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        keepPaneOnStartFailure: true as const,
         ...surfacing
       })
       setupTerminalHandle = setupTerminal.handle
@@ -279,7 +280,7 @@ export async function provisionWorktreeTerminals(
     }
   } catch (error) {
     failed = true
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     console.warn(
       `[worktree-create] Failed to create setup/default terminals for ${args.worktreePath}: ${message}`
     )

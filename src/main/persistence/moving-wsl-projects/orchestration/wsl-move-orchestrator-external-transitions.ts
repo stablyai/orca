@@ -1,6 +1,7 @@
 /**
  * The orchestrator's transitions for what happens outside a move step: the user's choices
- * (Retry, Not now, Don't ask again, a host Add or Remove), R38 distro verdicts, and startup settling.
+ * (Retry, Not now, Don't ask again, a host Add or Remove), gone or replaced distro verdicts, and
+ * startup settling.
  */
 import type {
   WslMoveNewDistroProject,
@@ -17,9 +18,15 @@ import {
   withWslMoveNewDistroProjects
 } from './wsl-move-orchestrator-new-distro-projects'
 import {
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS,
   withWslMoveOrchestratorState
 } from './wsl-move-orchestrator-transitions'
+import {
+  withoutWslMoveNeedsAttention,
+  withWslMoveNotice,
+  wslMoveNeedsAttention
+} from './wsl-move-orchestrator-notice'
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
@@ -41,7 +48,7 @@ function freed(record: WslMoveOrchestratorRecord, now: number): WslMoveOrchestra
   return keepingAnswer(record, answered ?? { kind: 'pending' }, now)
 }
 
-/** Whether a finished move's distro is still the one it moved into (R38). */
+/** Whether a finished move's distro is still the one it moved into. */
 export type WslMovedDistroVerdict =
   | 'present'
   /** Neither its name nor its recorded GUID is registered. */
@@ -137,15 +144,18 @@ export function applyWslMoveNewHostReleased(
 
 /**
  * A move the user started from a project's menu finished. A parked choice (Not now, a decline)
- * would keep R38 from checking the distro, so it becomes pending with the choice as its answer:
- * the prompt still honours it (a lapsed Not now asks again) and Stage 2 still never moves the
- * distro. A decline with no answer of its own (a release here, a host Remove) or a lost choice is
- * kept as Don't ask again. Every other state, and a pending host Remove, is left as it is.
+ * would keep the distro from being checked for replacement, so it becomes pending with the choice
+ * as its answer: the prompt still honours it (a lapsed Not now asks again) and Stage 2 still never
+ * moves the distro. A decline with no answer of its own (a release here, a host Remove) or a lost
+ * choice is kept as Don't ask again. Every other state, and a pending host Remove, is left as it
+ * is.
  */
 export function applyWslMoveMenuMove(
-  record: WslMoveOrchestratorRecord,
+  moved: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
+  // The user moved the distro's projects themselves: what Orca's own moves could not do is moot.
+  const record = withoutWslMoveNeedsAttention(moved)
   const { state } = record
   const choice =
     state.kind === 'parked' &&
@@ -178,6 +188,11 @@ export function applyWslMoveUserAction(
 ): WslMoveOrchestratorRecord {
   if (action === 'remove-not-found' || action === 'added-on-host') {
     return applyWslMoveNewDistroProjectsAction(record, action, keys, now)
+  }
+  // Only the notice: it outlives every state, a move under way included.
+  if (action === 'notice-seen') {
+    const { notice: _seen, ...seen } = record
+    return record.notice ? { ...seen, updatedAt: now } : record
   }
   if (record.state.kind === 'moving') {
     return record
@@ -275,6 +290,25 @@ export function applyWslMoveHostRemovalSettled(
   return keepingAnswer(record, { kind: 'parked', reason: 'declined', cause: 'removed' }, now)
 }
 
+/**
+ * An older build's backoff that already spent today's total of attempts (it counted per build,
+ * up to more) is exhausted now: nothing re-arms it, and the user is told.
+ */
+function withOlderBackoffExhausted(
+  record: WslMoveOrchestratorRecord,
+  now: number
+): WslMoveOrchestratorRecord {
+  if (record.state.kind !== 'backoff' || record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+    return record
+  }
+  const parked = withWslMoveOrchestratorState(
+    record,
+    { kind: 'parked', reason: 'attempts-exhausted' },
+    now
+  )
+  return withWslMoveNotice(parked, record.userAsked ? null : wslMoveNeedsAttention(record, parked))
+}
+
 /** A record read at startup, made true to what survived the last process. */
 export function settleWslMoveOrchestratorRecord(
   record: WslMoveOrchestratorRecord,
@@ -292,7 +326,7 @@ export function settleWslMoveOrchestratorRecord(
     ? withWslMoveOrchestratorState(record, { kind: 'pending' }, now)
     : restored
       ? applyWslMoveReleasedByUser(record, now, 'released-here')
-      : record
+      : withOlderBackoffExhausted(record, now)
   // Whatever stopped waiting (or an ask a week old) carries no ask or held automations on.
   return withWslMoveUserAskLapsed(withUserAskSettled(settled), now)
 }

@@ -3,7 +3,11 @@
  * reached the host yet, so every failure here is a refusal with its reason, never a put-back.
  */
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type {
+  WslMoveCutover,
+  WslMoveFocusBeforePause
+} from '../../../../shared/wsl-move/wsl-move-cutover'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { journalWslMove } from '../manifest-scope/wsl-move-delta-plan'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import {
@@ -25,7 +29,9 @@ export async function journalSleptWslMove(
   prepared: WslMovePrepared,
   migrationId: string,
   startedAt: Date,
-  slept: WslMoveSleptScrollback
+  slept: WslMoveSleptScrollback,
+  /** The local focus read before the pause cleared it. */
+  focusBeforePause?: WslMoveFocusBeforePause
 ): Promise<WslMoveCutover | WslMoveRefusal> {
   if (slept.problems.length > 0) {
     return refusal('wsl_move_export_incomplete', { reasons: [...slept.problems] })
@@ -50,6 +56,7 @@ export async function journalSleptWslMove(
       destinationName: prepared.host.name,
       automationsToReenable: exported.automationsToReenable,
       initiator: deps.initiator,
+      ...(focusBeforePause ? { focusBeforePause } : {}),
       now: () => startedAt
     })
   } catch (error) {
@@ -62,7 +69,7 @@ export async function journalSleptWslMove(
     if (tooLarge) {
       return tooLarge
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (message === 'wsl_move_already_in_flight') {
       return refusal('wsl_move_already_in_flight')
     }

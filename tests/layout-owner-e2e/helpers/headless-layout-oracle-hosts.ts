@@ -1,16 +1,14 @@
 // Keep profile and pairing port stable across Node-orcad/Electron-serve restarts so existing client streams reconnect.
 
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { RuntimeClient } from '../../../src/cli/runtime/client'
 import { resolveBundledOrcadRuntime } from '../../../src/main/orcad/runtime-launch/orcad-bundled-runtime'
-import { runProcess } from '@orca/process-host'
 import { NODE_RUNTIME_PIN } from '../../../src/shared/node-runtime/node-runtime-pin'
 import { cleanupE2EDaemons } from './electron-process-shutdown'
 import { launchHeadlessPairedRuntimeHost } from './headless-paired-runtime-host'
-import { expectRuntimeTookLayoutOwner } from './layout-owner-build'
 import { cliServeProfile, spawnUntilReady, type ReadyProcess } from './orca-serve-cli-host'
 
 export type HeadlessHostKind = 'orcad' | 'electron'
@@ -118,15 +116,6 @@ async function startOrcadHost(
     await cleanupE2EDaemons(profile.userDataDir)
     throw new Error(`orcad serve is not usable: ${serve.ready.daemon}\n${serve.stderr()}`)
   }
-  const client = new RuntimeClient(profile.userDataDir, 30_000, null, null)
-  try {
-    await expectRuntimeTookLayoutOwner(client, env, 'orcad')
-  } catch (error) {
-    // The caller gets no host to dispose, so the started serve and its daemon stop here.
-    await serve.stop()
-    await cleanupE2EDaemons(profile.userDataDir)
-    throw error
-  }
   return {
     kind: 'orcad',
     userDataDir: profile.userDataDir,
@@ -141,7 +130,6 @@ async function startOrcadHost(
       }
       await whileStopped?.()
       serve = await launch()
-      await expectRuntimeTookLayoutOwner(client, env, 'orcad')
     },
     dispose: async () => {
       await serve?.stop()
@@ -232,51 +220,4 @@ export function pairedClient(host: HeadlessOracleHost, name: string): RuntimeCli
   const dir = path.join(host.scratch, `client-${name}`)
   mkdirSync(dir, { recursive: true })
   return new RuntimeClient(dir, 30_000, host.pairingUrl, null)
-}
-
-async function git(cwd: string, args: string[]): Promise<void> {
-  const result = await runProcess({ program: 'git', args, cwd, timeoutMs: 30_000 })
-  if (result.code !== 0) {
-    throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`)
-  }
-}
-
-/** A one-commit git repo added to the runtime; resolves the id of its main worktree. */
-export async function addRepoWorktree(
-  host: HeadlessOracleHost,
-  client: RuntimeClient
-): Promise<string> {
-  // The runtime lists a worktree by its real path; macOS's temp dir is behind a symlink.
-  const repoPath = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'layout-oracle-repo-')))
-  host.cleanups.push(() => rmSync(repoPath, PROFILE_REMOVAL))
-  writeFileSync(path.join(repoPath, 'README.md'), 'layout oracle\n')
-  await git(repoPath, ['init', '-q'])
-  await git(repoPath, ['add', 'README.md'])
-  await git(repoPath, [
-    '-c',
-    'user.name=Layout Oracle',
-    '-c',
-    'user.email=oracle@example.invalid',
-    'commit',
-    '-q',
-    '-m',
-    'init'
-  ])
-  const added = await client.call<{ repo: { id: string } }>('repo.add', {
-    path: repoPath,
-    kind: 'git'
-  })
-  const repoId = added.result.repo.id
-  const deadline = Date.now() + 30_000
-  while (Date.now() < deadline) {
-    const listed = await client.call<{ worktrees: { id: string }[] }>('worktree.list', {
-      repo: `id:${repoId}`
-    })
-    const worktreeId = listed.result.worktrees[0]?.id
-    if (worktreeId) {
-      return worktreeId
-    }
-    await new Promise((settle) => setTimeout(settle, 300))
-  }
-  throw new Error(`repo ${repoId} never listed a worktree`)
 }

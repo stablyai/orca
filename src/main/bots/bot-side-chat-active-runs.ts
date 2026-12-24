@@ -1,16 +1,30 @@
 // Reads active vs finished Runs bound to a bot side chat and unbinds finished ones cleanly.
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { Automation } from '../../shared/automations/automation-definition'
+import { BOT_ADDRESS_PREFIX, botAddressArgument } from '../../shared/bot-roster'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
 } from '../../shared/agent-session/identity/orca-session-address'
 import { scopedCrewChange } from '../runtime/orchestration/crew/crew-changes'
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../runtime/orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
 export type SideChatRuns = {
   runIds: string[]
   finished: string[]
   workers: { id: string; title: string | null }[]
+}
+
+export type SideChatOpenQuestion = { id: string; to: string; subject: string | null }
+
+/** The work a handover notice names, as its payload lists it. */
+export type SideChatNoticeWork = {
+  runIds: readonly string[]
+  dispatchIds: readonly string[]
+  itemNumbers: readonly number[]
+  automationIds: readonly string[]
+  questionMessageIds: readonly string[]
 }
 
 const LIMIT = 10
@@ -33,9 +47,9 @@ const strCol = (row: unknown, key: string) => {
   return typeof v === 'string' ? v : null
 }
 
-const clip = (s: string | null | undefined, max = 80) => {
+export const clipTitle = (s: string | null | undefined, max = 80) => {
   const t = s?.replace(/\s+/g, ' ').trim()
-  return !t ? null : t.length > max ? `${t.slice(0, max - 1)}…` : t
+  return !t ? null : t.length > max ? `${sliceAtCodeUnitLimit(t, max - 1)}…` : t
 }
 
 export function unbindFinishedRuns(
@@ -84,6 +98,69 @@ export function sideChatBoundAutomations(
 const DIRECT_CHAT_DEBT_SQL = `SELECT 1 WHERE
   EXISTS (SELECT 1 FROM messages WHERE to_handle = ?1 AND read = 0)
   OR EXISTS (SELECT 1 FROM open_bot_requests WHERE from_handle = ?1)`
+
+const OPEN_QUESTION_SQL = `SELECT br.message_id AS id, br.to_bot_id AS toBotId, m.subject AS subject,
+    CASE WHEN json_valid(br.record) THEN json_extract(br.record, '$.toBotName') END AS toBotName
+  FROM open_bot_requests obr
+  JOIN bot_requests br ON br.message_id = obr.message_id
+  JOIN messages m ON m.id = obr.message_id
+  WHERE obr.from_handle ${J}
+  ORDER BY m.sequence`
+
+/** Open peer questions/handoffs sent from the chat's own address; Run-sent ones follow the Run. */
+export function readSideChatOpenQuestions(
+  db: OrchestrationDb | null,
+  fromIds: readonly OrcaSessionId[]
+): SideChatOpenQuestion[] {
+  if (!db) {
+    return []
+  }
+  const handles = fromIds.map((id) => formatOrcaSessionAddress(id))
+  return db.db
+    .prepare(OPEN_QUESTION_SQL)
+    .all(JSON.stringify(handles))
+    .flatMap((row) => {
+      const id = strCol(row, 'id')
+      const toBotId = strCol(row, 'toBotId')
+      if (!id || !toBotId) {
+        return []
+      }
+      const name = strCol(row, 'toBotName')
+      const to = name ? botAddressArgument(name) : `${BOT_ADDRESS_PREFIX}${toBotId}`
+      return [{ id, to, subject: clipTitle(strCol(row, 'subject')) }]
+    })
+}
+
+const fmtQuestion = (q: SideChatOpenQuestion) =>
+  q.subject ? `to ${q.to} "${q.subject}"` : `to ${q.to}`
+
+/** Handover notice line; answers still go to the asking address, so a closed chat keeps its own. */
+export const sideChatQuestionsLine = (questions: readonly SideChatOpenQuestion[]) => {
+  if (!questions.length) {
+    return ''
+  }
+  // Newest, so a repeat notice names the question that caused it.
+  const shown = questions.slice(-LIMIT)
+  const extra = questions.length > shown.length ? ` (+${questions.length - shown.length} more)` : ''
+  return `Open peer questions/handoffs: ${shown.map(fmtQuestion).join(', ')}${extra}. Answers addressed to the old chat stay there; ask again from here if still needed.`
+}
+
+const UNCOVERED_WORK_SQL = `SELECT path, atom FROM json_tree(?1) WHERE atom IS NOT NULL
+  EXCEPT
+  SELECT told.path, told.atom FROM messages m INDEXED BY idx_thread,
+    json_tree(CASE WHEN json_valid(m.payload) THEN m.payload ELSE '{}' END) told
+  WHERE m.thread_id = ?2 AND m.to_handle = ?3 AND m.from_handle = ?4 AND m.read = 0
+  LIMIT 1`
+
+/** Whether the unread notices on a thread already name all of this work, so another adds nothing. */
+export const unreadNoticesCover = (
+  db: OrchestrationDb,
+  { threadId, to }: { threadId: string; to: string },
+  work: SideChatNoticeWork
+): boolean =>
+  !db.db
+    .prepare(UNCOVERED_WORK_SQL)
+    .get(JSON.stringify(work), threadId, to, BOT_SIDE_CHAT_NOTICE_SENDER)
 
 export function sideChatOwesNoRunsOrAutomations(
   db: OrchestrationDb | null,
@@ -146,7 +223,7 @@ export function readSideChatRuns(
     .prepare(wSql)
     .all(aj, aj, LIMIT)
     .flatMap((row) =>
-      strCol(row, 'id') ? [{ id: strCol(row, 'id')!, title: clip(strCol(row, 'title')) }] : []
+      strCol(row, 'id') ? [{ id: strCol(row, 'id')!, title: clipTitle(strCol(row, 'title')) }] : []
     )
   return { runIds, finished, workers }
 }

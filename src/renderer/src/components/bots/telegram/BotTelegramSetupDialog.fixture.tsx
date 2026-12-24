@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { PortalContainerContext } from '../../ui/portal-container-context'
-import { base } from '../bot-connectors-host-fixture'
+import { base } from '../connectors/bot-connectors-host-fixture'
 import { BotTelegramSetupDialog } from './BotTelegramSetupDialog'
 import type { TelegramSetupStep } from './telegram-setup-step'
 
@@ -85,6 +85,32 @@ export const qrExpired = defineFixture({
   width: 520,
   render: () => (
     <Stage height={430} step={{ kind: 'qr', pairing: PAIRING, expired: true, error: null }} />
+  )
+})
+export const token = defineFixture({
+  width: 520,
+  render: () => <Stage height={300} step={{ kind: 'token', error: null }} />
+})
+export const tokenRejected = defineFixture({
+  width: 520,
+  render: () => <Stage height={320} step={{ kind: 'token', error: 'unauthorized' }} />
+})
+export const tokenInUse = defineFixture({
+  width: 520,
+  render: () => <Stage height={340} step={{ kind: 'token', error: 'conflict' }} />
+})
+export const claim = defineFixture({
+  width: 520,
+  render: () => (
+    <Stage
+      height={340}
+      step={{
+        kind: 'claim',
+        bot: { ...CONNECTED, ownerTelegramUserId: undefined },
+        code: 'pair 482913',
+        error: null
+      }}
+    />
   )
 })
 export const connected = defineFixture({

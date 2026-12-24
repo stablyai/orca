@@ -54,9 +54,10 @@ export function chatPersonOf(
   bots: readonly Bot[],
   sessionId: string
 ): { starter: string; tab: NewChatTabPerson } {
-  const db = sources.getOrchestrationDb()
+  // Tab writes and closes ask on every profile; with no database no chat has a Run or a record.
+  const db = sources.getExistingOrchestrationDb()
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const run = worker ? db.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
+  const run = worker ? db?.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
   if (worker && run) {
     const starter = runStarter(run)
     const agent = sharedHomeAgent(worker.worktreeId, bots)
@@ -74,7 +75,7 @@ export function chatPersonOf(
     return { starter: botHomeKey(of), tab }
   }
   const person = chatWorkPerson(
-    readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId))
+    readBotConversationActsFor(sources, createChatOrcaSessionIdResolver()(sessionId), db)
   )
   if (person === 'owner') {
     return { starter: 'owner', tab }

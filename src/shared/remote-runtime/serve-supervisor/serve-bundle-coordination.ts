@@ -1,6 +1,6 @@
 /** Keep bundle-keyed coordination outside the macOS app being replaced so desktop installs can park supervised serve processes. */
 import { createHash } from 'node:crypto'
-import { dirname, join } from 'node:path'
+import { dirname, join, win32 } from 'node:path'
 
 /** launchd label prefix `orca serve service install` writes; only those supervisors register. */
 export const SERVE_LAUNCHD_LABEL_PREFIX = 'com.stablyai.orca.serve'
@@ -182,4 +182,38 @@ export const bundleInfoPlistPath = (bundlePath: string): string =>
 /** ShipIt swaps the whole .app, so Info.plist size or mtime changes even for a same-version reinstall. */
 export function formatBundleIdentity(stat: { size: number; mtimeMs: number } | null): string {
   return stat ? `${stat.size}:${Math.trunc(stat.mtimeMs)}` : 'missing'
+}
+
+/** Match NSIS's current-user `$LOCALAPPDATA\Orca\install.lock` (config/nsis/orca-process-check.nsh). */
+export function windowsLocalAppDataRoot(
+  homeDir: string,
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const localAppData = env.LOCALAPPDATA?.trim()
+  return localAppData || win32.join(homeDir, 'AppData', 'Local')
+}
+
+export function windowsInstallLockPath(localAppDataRoot: string): string {
+  return join(localAppDataRoot, 'Orca', 'install.lock')
+}
+
+/** Pure ASCII PID written by NSIS; reject empty or malformed contents so stale bytes never hold. */
+export function parseWindowsInstallLockPid(raw: string): number | null {
+  const firstLine = raw.split(/\r?\n/, 1)[0]?.trim() ?? ''
+  if (!/^[1-9]\d*$/.test(firstLine)) {
+    return null
+  }
+  const pid = Number(firstLine)
+  return isPid(pid) ? pid : null
+}
+
+/** Hold while the NSIS installer that wrote the lock is alive and within the commit deadline. */
+export function decideWindowsInstallLockHold(
+  lock: { pid: number; mtimeMs: number } | null,
+  facts: { now: number; installerAlive: boolean }
+): 'hold' | 'release' {
+  if (!lock || !facts.installerAlive) {
+    return 'release'
+  }
+  return facts.now - lock.mtimeMs < SERVE_COMMIT_DEADLINE_MS ? 'hold' : 'release'
 }

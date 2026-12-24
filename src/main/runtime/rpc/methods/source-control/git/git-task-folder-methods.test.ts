@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { collectMultiRepoWorkspaceStatus } from '../../../../workspaces/source-control/multi-repo-status-aggregator'
 import type { RpcContext } from '../../../core'
 import { GIT_TASK_FOLDER_METHODS } from './git-task-folder-methods'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -64,6 +65,8 @@ describe('Task Folder Source Control RPCs', () => {
     }
     const store = {
       getRepos: () => [],
+      getProjects: () => [],
+      getProjectGroups: () => [],
       getSettings: () => ({ workspaceDir: '' }),
       getAllWorktreeMeta: () => ({ 'folder::task': meta }),
       getWorktreeMetaForHost: (id: string, host: string) =>
@@ -73,21 +76,35 @@ describe('Task Folder Source Control RPCs', () => {
       showManagedWorktree: vi.fn(async () => ({ id: 'folder::task', hostId })),
       requireStore: () => store
     }
-    return { runtime, memberPath }
+    return { runtime, memberPath, meta }
   }
 
-  it("reads the Task Folder's member repositories from this host's own metadata", async () => {
-    const { runtime, memberPath } = await setup('local')
+  async function readStatusToken(memberPath: string) {
+    const { repositories } = await collectMultiRepoWorkspaceStatus({ workspaceRoot: memberPath })
+    return repositories[0]?.statusToken
+  }
 
-    const snapshot = await callMethod(
-      'git.taskFolderStatus',
-      { worktree: 'id:folder::task' },
-      runtime
-    )
+  it('limits a member review to the selected host checkout without narrowing whole-task reads', async () => {
+    const { runtime, memberPath, meta } = await setup('local')
+    const sibling = path.join(meta.taskFolderRoot, 'web')
+    await initGitRepo(sibling)
+    meta.taskFolderMembers.push({
+      memberId: 'web',
+      displayName: 'web',
+      kind: 'git',
+      sourcePath: sibling,
+      checkoutPath: sibling,
+      relativePath: 'web'
+    })
+    const status = (memberRootPath?: string) =>
+      callMethod('git.taskFolderStatus', { worktree: 'id:folder::task', memberRootPath }, runtime)
 
-    expect(runtime.showManagedWorktree).toHaveBeenCalledWith('id:folder::task', 'local')
-    expect(snapshot).toMatchObject({
+    await expect(status(memberPath)).resolves.toMatchObject({
       repositories: [{ rootPath: memberPath, changes: [{ path: 'new.txt' }] }]
+    })
+    await expect(status(meta.taskFolderRoot)).rejects.toThrow(/not found/)
+    await expect(status()).resolves.toMatchObject({
+      repositories: [{ rootPath: memberPath }, { rootPath: sibling }]
     })
   })
 
@@ -99,7 +116,8 @@ describe('Task Folder Source Control RPCs', () => {
       {
         worktree: 'id:folder::task',
         memberRootPath: memberPath,
-        message: 'add new'
+        message: 'add new',
+        expectedStatus: await readStatusToken(memberPath)
       },
       runtime
     )
@@ -118,7 +136,11 @@ describe('Task Folder Source Control RPCs', () => {
 
     const result = await callMethod(
       'git.taskFolderPushMember',
-      { worktree: 'id:folder::task', memberRootPath: memberPath },
+      {
+        worktree: 'id:folder::task',
+        memberRootPath: memberPath,
+        expectedStatus: await readStatusToken(memberPath)
+      },
       runtime
     )
 
@@ -245,6 +267,8 @@ describe('Task Folder Source Control RPCs', () => {
     }
     const runtime = new OrcaRuntimeService(
       partialRuntimeStore({
+        getProjectGroups: () => [],
+        getProjects: () => [],
         getRepos: () => [repo],
         getRepo: (id) => (id === repo.id ? repo : undefined),
         getAllWorktreeMeta: () => rows,

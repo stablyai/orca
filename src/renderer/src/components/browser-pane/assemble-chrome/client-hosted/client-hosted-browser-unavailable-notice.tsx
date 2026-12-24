@@ -10,7 +10,6 @@ import {
   ReopenBrowserPageOnServerButton,
   reopenOnServerCaveat
 } from '../../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
-import '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
@@ -49,12 +48,12 @@ export function ClientHostedBrowserUnavailableNotice({
     }
   }, [onOtherDesktop, runtimeEnvironmentId])
   const teammateName = useViewedTeammateName(worktreeId)
-  // A viewed teammate's page is on their computer, by design; the server never takes it back.
-  if (teammateName !== null && onOtherDesktop) {
+  // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
+  if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
     return (
       <ClientHostedBrowserHostRowPane
         row={{ url: reopenUrl, hostAbsent: false, hostDeviceName: null }}
-        teammate={{ name: teammateName }}
+        teammate={teammateName === null ? undefined : { name: teammateName }}
       />
     )
   }
