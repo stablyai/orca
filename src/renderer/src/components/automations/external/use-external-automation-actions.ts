@@ -74,7 +74,8 @@ async function executeExternalAutomationAction({
               )
     )
   } catch (error) {
-    await scopedExternal.reload().catch(() => undefined)
+    // Not awaited: the reload starts CLI processes, and the failure must show at once.
+    void scopedExternal.reload().catch(() => undefined)
     toast.error(
       error instanceof Error
         ? getExternalAutomationErrorMessage(error.message, t)
