@@ -18,6 +18,7 @@ import { describeRendererWindowClaim } from '@/lib/workspace/ownership/describe-
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { getWindowMoveDestinations } from '@/lib/workspace/ownership/window-ownership-client'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
+import { orderHoldListOf } from '../../worktree-list/listing/use-order-hold'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import {
   WORKTREE_CONTEXT_MENU_SCOPE_ATTR,
@@ -102,7 +103,11 @@ export default function WorktreeContextMenuView({
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
     setOpenEvent(event.nativeEvent)
     setContextWorktrees(nextWorktrees)
-    setMenuPoint({ x: event.clientX, y: event.clientY })
+    setMenuPoint({
+      x: event.clientX,
+      y: event.clientY,
+      orderHoldList: orderHoldListOf(event.currentTarget)
+    })
 
     if (nextWorktrees.length > 1 || worktree.isArchived) {
       setOpenedWorkspaceClaim(null)
