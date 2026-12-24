@@ -63,11 +63,12 @@ export class ClaudeChildWake {
   }
 
   /** The provider says this owner runs: the guess was right, or an expired wake is undone and re-admitted. */
-  confirmRunning(id: string, runningFrame: Record<string, unknown>): void {
-    this.wakes.delete(id)
+  confirmRunning(id: string, runningFrame: Record<string, unknown>): boolean {
+    const confirmed = this.wakes.delete(id)
     if (this.expired.delete(id)) {
       this.host.revive(id, runningFrame)
     }
+    return confirmed
   }
 
   /** A real ending replaces the guess, and nothing of that run may be revived afterwards. */

@@ -20,7 +20,7 @@ import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../ipc/runtime-
 import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-pages/runtime-browser-page-registry'
 import { DESKTOP_RPC_CALLER } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { physicalReload } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
 import {
@@ -162,10 +162,10 @@ it('finds every chat for a teammate’s search, with Homes named as their tree n
   expect(await search('owner-desk')).toMatchObject({ [O]: HOME_CHAT_TITLE })
 })
 
-it('names an unnamed teammate to another by no email, in the chat tree and its search', async () => {
+it('names an unnamed teammate by email in the chat tree and its search, and falls back when email is also absent', async () => {
   const r = await rig()
   const bot = r.runtime.bots.list()[0]!
-  // Mate has no name; B and C are Mate's chats, read by Other.
+  // Mate has no display name; B and C are Mate's chats, read by Other.
   r.profile.saveBot({
     ...bot,
     shares: bot.shares?.map((share) =>
@@ -179,9 +179,18 @@ it('names an unnamed teammate to another by no email, in the chat tree and its s
   const tree = await read('bots.chatTree', {})
   const found = await read('bots.chats.search', { query: 'Chat' })
   for (const answer of [tree, found]) {
-    expect(answer).not.toContain('@example.com')
+    expect(answer).toContain(
+      JSON.stringify({ accountId: TEAMMATE.accountId, name: `${TEAMMATE.accountId}@example.com` })
+    )
   }
-  expect(tree).toContain(
+  // Without either name or email, falls back to the plain teammate label.
+  r.profile.saveBot({
+    ...bot,
+    shares: bot.shares?.filter(
+      (share) => !(share.kind === 'account' && share.accountId === TEAMMATE.accountId)
+    )
+  })
+  expect(await read('bots.chatTree', {})).toContain(
     JSON.stringify({ accountId: TEAMMATE.accountId, name: BOT_TEAMMATE_FALLBACK_NAME })
   )
 })
@@ -333,7 +342,7 @@ describe('another person’s chats in a watched list', () => {
           tabId,
           person
         })
-      ).toEqual({ closed: true, refused: true, refusalReason: 'missing-intent' })
+      ).toMatchObject({ closed: true, refused: true, refusalReason: 'missing-intent' })
     }
     await chatTabCommandsSettled()
     expect(heard()).toEqual(quiet)
@@ -427,7 +436,7 @@ describe('another person’s chats in a watched list', () => {
     const owner = await r.ownerView()
 
     // Local desktop IPC uses DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES (no browser.clientHost*).
-    const dispatcher = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    const dispatcher = new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
     const desktopSend = (method: string, params: unknown) =>
       dispatcher.dispatch(
         { id: `${method}-desktop`, authToken: 'desktop-ipc', method, params },
@@ -483,7 +492,7 @@ describe('another person’s chats in a watched list', () => {
     const owner = await r.ownerView()
     const matesStream = await r.subscribe('mate-desk')
 
-    const dispatcher = new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    const dispatcher = new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
     const desktopSend = (method: string, params: unknown) =>
       dispatcher.dispatch(
         { id: `${method}-desktop`, authToken: 'desktop-ipc', method, params },

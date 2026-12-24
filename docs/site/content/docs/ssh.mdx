@@ -131,6 +131,10 @@ If neither your computer nor the host can download the Node.js runtime, the conn
 
 Manage each server under **Settings → Orca on your SSH hosts**: see its version and running terminals, **Update** or **Roll back**, **Recover** an interrupted update, or **Stop…** / **Forget…** it. If terminals are running, **Update anyway** updates the server without closing them. The CLI mirrors those actions — `orca environment status|update|rollback|recover|stop|forget` — see the [CLI reference](/docs/cli/reference#automations-environments-and-hooks).
 
+### Alpine Linux hosts
+
+Orca's managed server needs `libstdc++`, which a stock Alpine install doesn't include. Run `apk add libstdc++` as root on the host, then connect again.
+
 ### Runtime choices
 
 The old per-host **Runtime** selector (Auto / Orca-managed Node / Host Node) and the relay-only lifecycle settings are gone: every SSH connection runs on the managed Orca server. If Orca cannot run the managed server on a host — an unsupported OS or CPU, a `noexec` home directory, or an SSH server that refuses port forwarding — the connect explains why in **Settings → SSH Hosts** instead of silently falling back.
@@ -141,6 +145,7 @@ When a Linux host does not match a prebuilt native `node-pty` binary, Orca compi
 
 - Debian/Ubuntu: `sudo apt-get install -y build-essential python3`
 - Fedora/RHEL: `sudo dnf install -y make gcc gcc-c++ python3`
+- SLES/openSUSE: `sudo zypper install -y make gcc gcc-c++ python3` (on SLES 15 / openSUSE Leap 15, install `gcc13 gcc13-c++` or newer and point `CC`/`CXX` or `/usr/bin/g++` at it, since Node 24 native addons require GCC 12.2+)
 - Alpine: `sudo apk add build-base python3`
 - Arch: `sudo pacman -S --needed base-devel python`
 

@@ -1,9 +1,11 @@
+import { SqlJournalAppends } from '../../native-chat/agent-session-journal/journal-sql-appends'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as sessionFileResolver from '../../native-chat/session-file-resolver'
+import { findClaudeSessionFile } from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -11,7 +13,10 @@ import {
   type AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { openTestAgentSessionDatabase } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase
+} from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { openStructuredAgentSessionConversationJournal } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import {
   recordingStructuredAgentSessionLogger,
@@ -29,6 +34,7 @@ import * as readerSpawn from '../../native-chat/agent-session-journal/journal-sq
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
+vi.mock('node:fs/promises', { spy: true })
 // A Claude run kept by the terminal host while Orca was closed, then ended before Orca came back.
 // Its transcript decides the turn: finished there, it is not cut, offered or resumed.
 
@@ -95,13 +101,16 @@ afterEach(async () => {
     await close()
   }
   for (const root of roots.splice(0)) {
+    await closeTestAgentSessionDatabase(join(root, 'state'))
     await rm(root, { recursive: true, force: true })
   }
 })
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {}
+  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {},
+  background?: true | typeof catchUpClaudeGoneRun,
+  newerHelper = false
 ) {
   const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
@@ -162,6 +171,13 @@ async function relaunchAfter(
       { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
     )
   }
+  if (newerHelper) {
+    await live.appendItem(
+      { provider: 'orca', clientMessageId: 'new-helper' },
+      { kind: 'turn', turnId: 'helper', state: 'running', startedAt: NOW + 4_000 },
+      { ...appendOptions, agentId: 'helper' }
+    )
+  }
   await live.close()
 
   const store = {
@@ -175,17 +191,21 @@ async function relaunchAfter(
       agent === 'claude'
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open reads only the adapter's gone-run catch-up.
           ({
-            adapter: { catchUpGoneRun: catchUpClaudeGoneRun }
+            adapter: {
+              catchUpGoneRun: typeof background === 'function' ? background : catchUpClaudeGoneRun
+            }
           } as unknown as StructuredAgentRegistration)
         : null
   }
   const journal = (
     await openStructuredAgentSessionConversationJournal(
       { journalDatabase, logger, agents, store },
-      view
+      view,
+      { skipStaleOnIncomplete: !!background }
     )
   ).session.journal
   closers.push(() => journal.close())
+  const settled = readAgentJournalTurn((await journal.reads.item(turn.itemId))?.body)
   const frame = await journal.history({ direction: 'tail' })
   const items: readonly AgentJournalRenderItem[] = frame.result.ok ? frame.result.page.items : []
   const text = (item: AgentJournalRenderItem) =>
@@ -199,7 +219,9 @@ async function relaunchAfter(
     assistantItems: items.filter(
       (item) => item.body.kind === 'message' && item.body.role === 'assistant'
     ),
-    state: readAgentJournalTurn(items.find((item) => item.itemId === turn.itemId)?.body)?.state,
+    state: settled?.state,
+    outcome: settled?.outcome,
+    cut: await journal.reads.usageLimitCut(),
     stopRows: items.filter((item) => item.body.kind === 'status' && item.body.tone === 'error'),
     replies: items.map(text).filter(Boolean),
     // The offer a crash cut leaves: it drives both the automatic resume and the Continue button.
@@ -229,6 +251,11 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   // The rest of the reply lands once, after the part saved live.
   expect(relaunched.replies.filter((text) => text.includes('600'))).toHaveLength(1)
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
+})
+
+it('settles the root even when a newer helper is running', async () => {
+  const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  expect((await relaunchAfter(transcript, {}, undefined, true)).state).toBe('completed')
 })
 
 it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {
@@ -336,6 +363,41 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   expect(miss.state).toBe('completed')
   expect(syncHomes).not.toHaveBeenCalled()
   expect(asyncHomes).toHaveBeenCalledTimes(1)
+  const cwd = '/abcdefghij'.repeat(30)
+  const projects = join(fallbackHome, 'projects')
+  const hashed = join(projects, `${cwd.replaceAll('/', '-').slice(0, 200)}-abcd1234`)
+  await rename(join(projects, '-workspace'), hashed)
+  const resolved = await findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
+  expect(resolved).toBe(join(hashed, `${PROVIDER}.jsonl`))
+  vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('io error'), { code: 'EIO' }))
+  expect((await relaunchAfter(finished, {}, true)).state).toBe('running')
+  const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
+  asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))
+  expect((await relaunchAfter([], {}, true)).state).toBe('running')
+  expect((await relaunchAfter([], {}, true)).state).toBe('interrupted')
+  expect(asyncHomes).toHaveBeenLastCalledWith({ strictErrors: true })
+  expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
+})
+
+it('admits no terminal append when retirement races the exact turn read', async () => {
+  const retired = new AbortController()
+  const assertCurrent = () => retired.signal.throwIfAborted()
+  using append = vi.spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
+  const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  const catchUp: typeof catchUpClaudeGoneRun = async (input) => {
+    const { item } = input.journal.reads
+    using _read = vi.spyOn(input.journal.reads, 'item').mockImplementationOnce(async (id) => {
+      const held = await item(id)
+      retired.abort()
+      return held
+    })
+    return await catchUpClaudeGoneRun({ ...input, assertCurrent })
+  }
+  const opened = await relaunchAfter(transcript, {}, catchUp)
+  expect(retired.signal.aborted).toBe(true)
+  expect(opened.state).toBe('running')
+  const writes = append.mock.calls.map(([batch]) => batch.settlementId)
+  expect(writes.some((id) => id.startsWith('claude-transcript-turn-end:'))).toBe(false)
 })
 
 it('a task-notification provider cycle after an interrupted user turn does not falsely complete the user turn', async () => {
@@ -718,4 +780,58 @@ it('rejects a posted SQL reader request immediately when its signal aborts behin
   })
   await expect(first).resolves.toMatchObject({ type: 'point' })
   expect(slot.pendingCount).toBe(0)
+})
+
+const limitRow = row('a-limit-err', 'u1', 5, {
+  type: 'assistant',
+  error: 'rate_limit',
+  isApiErrorMessage: true,
+  apiError: 'usage_limit_reached',
+  apiErrorStatus: 429,
+  message: {
+    id: 'msg-limit-err',
+    type: 'message',
+    role: 'assistant',
+    model: '<synthetic>',
+    stop_reason: 'stop_sequence',
+    content: [
+      { type: 'text', text: "You've hit your session limit · resets 3am (America/New_York)" }
+    ]
+  }
+})
+it('a usage-limit refusal in a gone Claude transcript settles the running turn as a failed usage-limit cut with original event time', async () => {
+  const relaunched = await relaunchAfter([...before, asked, limitRow])
+  expect(relaunched.warnings).toEqual([])
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.outcome).toBe('failure')
+  expect(relaunched.cut).toMatchObject({
+    turnItemId: relaunched.turnItemId,
+    turnEndedAt: Date.parse(String(limitRow.timestamp))
+  })
+  expect(relaunched.cut?.resetsAt).toBeGreaterThan(Date.parse(String(limitRow.timestamp)))
+})
+
+it('interrupts the running turn when Claude resumes work after a usage-limit refusal', async () => {
+  const resumed = reply('resumed', 'a-limit-err', 6, 'Resumed partial work', null)
+  const relaunched = await relaunchAfter([...before, asked, limitRow, resumed])
+  expect(relaunched.replies).toContain('Resumed partial work')
+  expect(relaunched.state).toBe('interrupted')
+  expect(relaunched.cut).toBeNull()
+})
+
+it('settles a refusal when later Claude output moves its status out of the history tail', async () => {
+  const followUp = prompt('u2', 'a-limit-err', 6, 'Follow-up outside Orca')
+  const later = Array.from({ length: 1100 }, (_, index) =>
+    reply(
+      `follow-up-${index}`,
+      index === 0 ? 'u2' : `follow-up-${index - 1}`,
+      7 + index,
+      `Output ${index}`,
+      null
+    )
+  )
+  const relaunched = await relaunchAfter([...before, asked, limitRow, followUp, ...later])
+  expect(relaunched.replies).toContain('Output 1099')
+  expect(relaunched.state).toBe('completed')
+  expect(relaunched.outcome).toBe('failure')
 })

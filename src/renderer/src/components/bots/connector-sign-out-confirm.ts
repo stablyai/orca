@@ -1,12 +1,13 @@
 import { useCallback } from 'react'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
-import { botLinearWorkspaces, type Bot } from '../../../../shared/bot-types'
+import { botDiscordServers, botLinearWorkspaces, type Bot } from '../../../../shared/bot-types'
 
-/** What "Not you?" signs out of: a Linear workspace, or the whole GitHub account. */
+/** What "Not you?" signs out of: a Linear workspace, GitHub, or Discord account. */
 export type ConnectorSignOut =
   | { source: 'linear'; workspaceId: string; workspaceName: string }
   | { source: 'github'; login: string }
+  | { source: 'discord'; username: string }
 
 /** This computer's bots that answer there now: on for it, and not paused. */
 export function botsAnsweringThere(
@@ -18,7 +19,9 @@ export function botsAnsweringThere(
       !bot.paused &&
       (signOut.source === 'github'
         ? bot.github !== null
-        : botLinearWorkspaces(bot).some((entry) => entry.workspaceId === signOut.workspaceId))
+        : signOut.source === 'discord'
+          ? botDiscordServers(bot).length > 0
+          : botLinearWorkspaces(bot).some((entry) => entry.workspaceId === signOut.workspaceId))
   )
 }
 
@@ -67,6 +70,25 @@ function signOutCopy(
             'bots.linear.signOut.many',
             '{{bots}} answer there now. They stop until you sign in to this workspace again.',
             { bots }
+          )
+    }
+  }
+  if (signOut.source === 'discord') {
+    const username = signOut.username
+    return {
+      title: translate('bots.discord.signOut.title', 'Sign out of Discord as @{{username}}?', {
+        username
+      }),
+      description: one
+        ? translate(
+            'bots.discord.signOut.one',
+            '{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.',
+            { bots, username }
+          )
+        : translate(
+            'bots.discord.signOut.many',
+            '{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again.',
+            { bots, username }
           )
     }
   }

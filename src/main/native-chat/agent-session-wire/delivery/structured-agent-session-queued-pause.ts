@@ -1,5 +1,3 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSubmissionSelector } from '../../agent-session-journal/journal-submission-selector'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -11,6 +9,7 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { DerivedQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import type { JournalQueueReopenCause } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
@@ -27,10 +26,11 @@ export async function markStructuredQueueReopen(
   journal: Pick<AgentSessionJournal, 'markQueueReopen'>,
   fence: number,
   logger: StructuredAgentSessionLogger,
+  cause: JournalQueueReopenCause,
   since?: number
 ): Promise<void> {
   try {
-    await journal.markQueueReopen(fence, since)
+    await journal.markQueueReopen(fence, cause, since)
   } catch (error) {
     logger.warn('marking a reopened queue failed', {
       scope: 'queue-reopen-mark',
@@ -70,6 +70,8 @@ export async function holdClosedStructuredAgentSessionSends(
   cause: UnsentSendHold['cause'] = 'chatClosed'
 ): Promise<boolean> {
   const fence = structuredAgentSessionConversationFence(deps.store, sessionId)
+  // Only a restart's hold may later be released for the person; a close waits for them.
+  const reopenCause = cause === 'hostRestarted' ? 'restart' : 'close'
   const settled = await journal
     .write({
       kind: 'hold-unsent',
@@ -97,10 +99,17 @@ export async function holdClosedStructuredAgentSessionSends(
       }
     )
   if (close.mark === 'always') {
-    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger)
+    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger, reopenCause)
   } else if (settled.newest !== null) {
     // Start the mark at settled sends so a later wake-up send is not held.
-    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger, settled.newest + 1)
+    await markStructuredQueueReopen(
+      sessionId,
+      journal,
+      fence,
+      deps.logger,
+      reopenCause,
+      settled.newest + 1
+    )
   }
   return settled.ok
 }
@@ -121,7 +130,7 @@ export async function holdRestartedStructuredAgentSessionSends(
   }
   const settled = result.value
   if (settled !== null) {
-    await markStructuredQueueReopen(sessionId, journal, fence, logger, settled + 1)
+    await markStructuredQueueReopen(sessionId, journal, fence, logger, 'restart', settled + 1)
   }
 }
 
@@ -131,79 +140,4 @@ export async function liftStructuredQueueRestartHold(
   fence: number
 ): Promise<void> {
   await journal.write({ kind: 'queue-resume', fence, onlyRestarted: true })
-}
-
-/** Whether a staged queued pick lost its claimed send to a Stop, restart or failure. */
-export async function pickedSendTakenBack(
-  journal: StructuredAgentSessionHostSession['journal'],
-  pending: { forSubmission?: string }
-): Promise<boolean> {
-  if (!pending.forSubmission) {
-    return false
-  }
-  // One point read: still owed is pending, or unknown and not yet recovered.
-  const submission = await journal.reads.submission(pending.forSubmission)
-  return !(
-    submission &&
-    (submission.dispatchState === 'pending' ||
-      (submission.dispatchState === 'unknown' && submission.recovered !== true))
-  )
-}
-
-/** Hold pre-switch pending submissions so none is handed to the new agent. Waiting cards are not
- *  held: each runs on the agent current when it dispatches, or switches to its own pick first. */
-export async function holdProviderSwitchQueuedTurns(
-  journal: StructuredAgentSessionHostSession['journal'],
-  /** A staged queued pick's own claimed send runs on the new agent instead of waiting. */
-  record: Pick<AgentSessionRecord, 'lease' | 'pendingProviderSwitch'>
-): Promise<boolean> {
-  const fence = record.lease.runtimeFence
-  const forSubmission = record.pendingProviderSwitch?.forSubmission
-  const hadPendingSubmission = (
-    await journal.reads.input({ kind: 'recoverable-submissions' })
-  ).submissions.some(
-    (submission) =>
-      isQueuedAgentJournalSubmission(submission) && submission.clientMessageId !== forSubmission
-  )
-  if (!hadPendingSubmission) {
-    return false
-  }
-  const hold = forSubmission
-    ? { cause: 'chatClosed' as const, select: { except: [forSubmission] } }
-    : { cause: 'chatClosed' as const }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold-unsent returns the settled newest sequence or writer failure.
-  const result = (await journal.write({ kind: 'hold-unsent', fence, hold }))
-    .value as JournalWriterSettled<number | null>
-  if ('failure' in result) {
-    throw restoreJournalSqlFailure(result.failure)
-  }
-  return result.value !== null
-}
-
-const PICK_REREAD_MS = 1_000
-
-/** Whether a claimed pick still holds delivery back; a send taken back (Stop, a failure) releases it. */
-export async function pickStillResolving(
-  session: Pick<StructuredAgentSessionHostSession, 'pickResolving' | 'journal'>,
-  retry: () => void
-): Promise<boolean> {
-  const forSubmission = session.pickResolving
-  if (!forSubmission) {
-    return false
-  }
-  let takenBack: boolean
-  try {
-    takenBack = await pickedSendTakenBack(session.journal, { forSubmission })
-  } catch {
-    // Unreadable stays parked and looks again soon, so the failure never lands on a later send.
-    setTimeout(retry, PICK_REREAD_MS).unref()
-    return true
-  }
-  if (takenBack) {
-    if (session.pickResolving === forSubmission) {
-      session.pickResolving = undefined
-    }
-    return false
-  }
-  return true
 }

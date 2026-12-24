@@ -65,3 +65,19 @@ it("reads a relative plan card file from the caller's directory, not the CLI pro
     plan: PLAN
   })
 })
+
+it('reads a bot file that Windows PowerShell saved as UTF-16', async () => {
+  const path = join(dir, 'SOUL.md')
+  await writeFile(path, Buffer.from('\uFEFFBe kind.\n', 'utf16le'))
+  const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true)
+
+  await BOT_IMPORT_HANDLERS['bot import read']({
+    flags: new Map([['path', path]]),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler never calls the client.
+    client: { call: vi.fn() } as unknown as HandlerContext['client'],
+    cwd: dir,
+    json: true
+  })
+
+  expect(write).toHaveBeenCalledWith('Be kind.\n\n')
+})

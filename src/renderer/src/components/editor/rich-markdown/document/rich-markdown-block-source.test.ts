@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
 import { expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
@@ -128,5 +129,67 @@ it.each([
     )
   } finally {
     editor.destroy()
+  }
+})
+
+it('keeps other blocks and cell indentation when a table with entity spaces is edited beyond the cap', () => {
+  const source = createBigSource([
+    'Sizes:',
+    '',
+    '| Key | Size |',
+    '|---|---|',
+    '| root | 10&nbsp;kg |',
+    '| &nbsp;&nbsp;sub | &emsp;**&nbsp;1** |',
+    '',
+    '__bold__ &#36;x&#36; foo&#64;ex.com &copy;',
+    ''
+  ])
+  const editor = createEditor(source)
+  try {
+    const refs = createCommitRefs(editor, source)
+    appendToText(editor, 'root', 'X')
+    const saved = commitRichMarkdownSerialization(editor, refs, roundTrip).markdown
+    const [before, after] = source.split(/\| Key[^]*?\*\* \|\n/)
+    expect(saved.startsWith(before)).toBe(true)
+    expect(saved.endsWith(after)).toBe(true)
+    const reopened = createEditor(saved)
+    try {
+      expect(reopened.state.doc.toJSON()).toEqual(editor.state.doc.toJSON())
+    } finally {
+      reopened.destroy()
+    }
+  } finally {
+    editor.destroy()
+  }
+})
+
+it('parses and round-trips list-nested tilde code fences like backtick fences', () => {
+  const backtickSource = [
+    '- item',
+    '',
+    '    ```ts',
+    '    const a = 1',
+    '      const b = 2',
+    '    ```',
+    ''
+  ].join('\n')
+  const tildeSource = [
+    '- item',
+    '',
+    '    ~~~ts',
+    '    const a = 1',
+    '      const b = 2',
+    '    ~~~',
+    ''
+  ].join('\n')
+
+  const backtickEditor = createEditor(backtickSource)
+  const tildeEditor = createEditor(tildeSource)
+  try {
+    expect(tildeEditor.state.doc.toJSON()).toEqual(backtickEditor.state.doc.toJSON())
+    expect(tildeEditor.getMarkdown()).toBe(backtickEditor.getMarkdown())
+  } finally {
+    backtickEditor.destroy()
+    tildeEditor.destroy()
   }
 })

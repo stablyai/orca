@@ -93,7 +93,6 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
     localAccountRuntimeSentenceLabel: 'this device',
     isRemoteAccountScope: false,
     remoteServerName: null,
-    remoteAccountScopeNotice: null,
     accountRuntime: { runtime: 'host', label: 'This device' },
     accountRuntimeSentenceLabel: 'this device',
     accountRuntimeUnavailable: false,
@@ -141,7 +140,6 @@ function AccountsSwitchFixture({ initialEnabled }: { initialEnabled: boolean }):
           title="AI provider accounts"
           description="Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them."
           forceVisible
-          hideHeaderDivider
         >
           <SettingsSectionStack
             sections={[

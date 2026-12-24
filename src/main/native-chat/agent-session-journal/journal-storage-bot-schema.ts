@@ -1,4 +1,5 @@
 import { BotMemoryUpdatedNoteSchema } from '../../../shared/bots/bot-memory-updated-note'
+import { BotLaunchSchema } from '../../../shared/bots/bot-launch'
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -89,7 +90,8 @@ export const storedBotCreateOffer = lazyZodSchema(() =>
       templateId: text,
       mascot: text,
       worktrees: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
-      agent: text
+      agent: text,
+      launch: BotLaunchSchema.optional()
     }),
     offeredAt: z.number()
   })

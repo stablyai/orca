@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { access, mkdtemp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../../../src/shared/filesystem/file-lock.ts'
 import { scavengeReleaseCheckoutStaging } from './release-checkout-tree.ts'
 import { releaseModuleLocation } from './release-module-locations.ts'
 

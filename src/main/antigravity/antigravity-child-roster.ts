@@ -140,7 +140,7 @@ export class AntigravityChildRoster {
         !isTerminalChildState(prevState) &&
         isTerminalChildState(member.state))
     const restarted =
-      prevState !== undefined && isTerminalChildState(prevState) && member.state === 'working'
+      !!prevState && isTerminalChildState(prevState) && !isTerminalChildState(member.state)
     child.state = member.state
     if (becameTerminal) {
       child.needsFinalDrain = true
@@ -169,6 +169,13 @@ export class AntigravityChildRoster {
     child.state = 'completed'
     child.finalDrainFailures = 0
     child.needsFinalDrain = !drained || child.tail.offset < child.tail.size
+  }
+
+  markFailed(child: TrackedAntigravityChild, error?: string): void {
+    child.state = 'failed'
+    child.error = error
+    child.finalDrainFailures = 0
+    child.needsFinalDrain = true
   }
 
   refreshFinalDrain(child: TrackedAntigravityChild): void {
@@ -215,33 +222,6 @@ export class AntigravityChildRoster {
       (child) =>
         child.kind === 'swarm' && !isTerminalChildState(child.state) && !presentIds.has(child.id)
     )
-  }
-
-  buildStatusNotification(
-    child: TrackedAntigravityChild,
-    forceStarted = false
-  ): Record<string, unknown> | null {
-    const unchanged =
-      child.reportedState === child.state &&
-      child.reportedLabel === child.label &&
-      (child.tokens === 0 || child.reportedTokens === child.tokens)
-    if (unchanged && !forceStarted) {
-      return null
-    }
-    const started = forceStarted || (!child.startedReported && child.state === 'working')
-    child.startedReported ||= started
-    child.reportedState = child.state
-    child.reportedLabel = child.label
-    child.reportedTokens = child.tokens
-    return {
-      type: 'status',
-      rootSessionId: this.rootSessionId,
-      childSessionId: child.id,
-      label: child.label,
-      state: child.state,
-      ...(started ? { started: true } : {}),
-      ...(child.tokens > 0 ? { tokens: child.tokens } : {})
-    }
   }
 
   // manage_subagents kill targets any subagent conversation, Swarm members included.

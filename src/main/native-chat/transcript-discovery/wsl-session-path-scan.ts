@@ -1,7 +1,13 @@
 import type { Dirent } from 'node:fs'
 import { walkSessionFiles } from '../../ai-vault/discovery/session-scanner-discovery'
+import {
+  COMPRESSED_ROLLOUT_SUFFIX,
+  preferPlainRolloutTwin,
+  rolloutTwinPath
+} from '../../codex/history/rollouts/codex-rollout-compressed-twin'
 import { SESSION_FILE_ID_LAYOUTS, type SessionIdLookupAgent } from './session-file-id-layouts'
-import { wslGatedReaddir } from '../transcript-filesystem/wsl-transcript-fs-access'
+import { isZstdTranscriptPath } from '../transcript-streaming/transcript-zstd-decompression'
+import { wslGatedReaddir, wslGatedStat } from '../transcript-filesystem/wsl-transcript-fs-access'
 
 type ScanWaiter = {
   sessionId: string
@@ -15,6 +21,7 @@ type ScanGeneration = {
   key: string
   agent: SessionIdLookupAgent
   root: string
+  includeCompressed: boolean
   controller: AbortController
   sessionIdRefCounts: Map<string, number>
   waiters: Set<ScanWaiter>
@@ -27,21 +34,42 @@ function readDirectory(dirPath: string, signal: AbortSignal): Promise<Dirent[]> 
   return wslGatedReaddir(dirPath, 'scan', signal)
 }
 
+function matchesSessionPath(
+  agent: SessionIdLookupAgent,
+  path: string,
+  sessionId: string,
+  includeCompressed: boolean
+): boolean {
+  const { fileMatchesId } = SESSION_FILE_ID_LAYOUTS[agent]
+  if (includeCompressed && path.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+    return (
+      path.endsWith(`.jsonl${COMPRESSED_ROLLOUT_SUFFIX}`) &&
+      fileMatchesId(rolloutTwinPath(path), sessionId)
+    )
+  }
+  return fileMatchesId(path, sessionId)
+}
+
 function matchesRequestedSession(scan: ScanGeneration, path: string): boolean {
-  const { fileMatchesId } = SESSION_FILE_ID_LAYOUTS[scan.agent]
   for (const sessionId of scan.sessionIdRefCounts.keys()) {
-    if (fileMatchesId(path, sessionId)) {
+    if (matchesSessionPath(scan.agent, path, sessionId, scan.includeCompressed)) {
       return true
     }
   }
   return false
 }
 
-function createScan(key: string, agent: SessionIdLookupAgent, root: string): ScanGeneration {
+function createScan(
+  key: string,
+  agent: SessionIdLookupAgent,
+  root: string,
+  includeCompressed: boolean
+): ScanGeneration {
   const scan: ScanGeneration = {
     key,
     agent,
     root,
+    includeCompressed,
     controller: new AbortController(),
     sessionIdRefCounts: new Map(),
     waiters: new Set(),
@@ -95,7 +123,9 @@ function startScan(scan: ScanGeneration): void {
     const wanted = (id: string): boolean => scan.sessionIdRefCounts.has(id)
     const scanAgent = scan.agent === 'grok-agent-host' ? 'grok' : scan.agent
     const promise = walkSessionFiles(scan.root, scanAgent, [], {
-      extensions: new Set(['.jsonl']),
+      extensions: new Set(
+        scan.includeCompressed ? ['.jsonl', COMPRESSED_ROLLOUT_SUFFIX] : ['.jsonl']
+      ),
       filePredicate: (path) => matchesRequestedSession(scan, path),
       directoryPredicate: directoryPredicate
         ? (name, depth) => directoryPredicate(name, depth, wanted)
@@ -147,12 +177,13 @@ async function scanRoot(
   agent: SessionIdLookupAgent,
   root: string,
   sessionId: string,
+  includeCompressed: boolean,
   signal?: AbortSignal
 ): Promise<{ paths: string[]; joined: boolean }> {
   signal?.throwIfAborted()
-  const key = `${agent}\0${root}`
+  const key = `${agent}\0${includeCompressed ? '1' : '0'}\0${root}`
   const existing = inFlightScans.get(key)
-  const scan = existing ?? createScan(key, agent, root)
+  const scan = existing ?? createScan(key, agent, root, includeCompressed)
   const pending = waitForScan(scan, sessionId, signal)
   if (!existing) {
     startScan(scan)
@@ -160,13 +191,25 @@ async function scanRoot(
   return { paths: await pending, joined: Boolean(existing) }
 }
 
-function findSessionPath(
+async function findSessionPath(
   agent: SessionIdLookupAgent,
   paths: string[],
-  sessionId: string
-): string | null {
-  const { fileMatchesId } = SESSION_FILE_ID_LAYOUTS[agent]
-  return paths.find((path) => fileMatchesId(path, sessionId)) ?? null
+  sessionId: string,
+  includeCompressed: boolean,
+  signal?: AbortSignal
+): Promise<string | null> {
+  const matches = paths.filter((path) =>
+    matchesSessionPath(agent, path, sessionId, includeCompressed)
+  )
+  const hit =
+    (includeCompressed ? matches.find((path) => !isZstdTranscriptPath(path)) : undefined) ??
+    matches[0] ??
+    null
+  if (!hit || !includeCompressed) {
+    return hit
+  }
+  signal?.throwIfAborted()
+  return preferPlainRolloutTwin(hit, (target) => wslGatedStat(target, 'scan', signal))
 }
 
 /** Share one walk per WSL root; refresh misses to discover transcripts created after startup. */
@@ -174,13 +217,15 @@ export async function findWslSessionPath(
   agent: SessionIdLookupAgent,
   root: string,
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  includeCompressed?: boolean
 ): Promise<string | null> {
-  const first = await scanRoot(agent, root, sessionId, signal)
-  const firstHit = findSessionPath(agent, first.paths, sessionId)
+  const compressed = agent === 'codex' && includeCompressed === true
+  const first = await scanRoot(agent, root, sessionId, compressed, signal)
+  const firstHit = await findSessionPath(agent, first.paths, sessionId, compressed, signal)
   if (firstHit || !first.joined) {
     return firstHit
   }
-  const refreshed = await scanRoot(agent, root, sessionId, signal)
-  return findSessionPath(agent, refreshed.paths, sessionId)
+  const refreshed = await scanRoot(agent, root, sessionId, compressed, signal)
+  return findSessionPath(agent, refreshed.paths, sessionId, compressed, signal)
 }

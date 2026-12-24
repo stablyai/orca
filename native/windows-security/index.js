@@ -31,6 +31,8 @@ module.exports = {
   isolatedSpawnBreaksAwayFromJob: () => getAddon().isolatedSpawnBreaksAwayFromJob(),
   tcpClientOwnerAsync: (clientHost, clientPort, serverHost, serverPort) =>
     getAddon().tcpClientOwnerAsync(clientHost, clientPort, serverHost, serverPort),
+  dpapiUnprotectData: (blob) => getAddon().dpapiUnprotectData(blob),
+  dpapiProtectData: (data) => getAddon().dpapiProtectData(data),
   // Reads the binding this package resolved, so a build probe tests the binary the app loads.
   hasNativeExport: (name) => typeof getAddon()[name] === 'function'
 }
