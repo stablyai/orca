@@ -21,7 +21,7 @@ export type ClaudeEnvPatch = {
 }
 
 /** Settings that send Claude to a gateway or cloud provider, whose credentials the shell supplies. */
-export const CLAUDE_PROVIDER_ROUTING_ENV_VARS = [
+const CLAUDE_PROVIDER_ROUTING_ENV_VARS = [
   'ANTHROPIC_BASE_URL',
   'CLAUDE_CODE_USE_BEDROCK',
   'CLAUDE_CODE_USE_VERTEX',
@@ -58,7 +58,12 @@ export function applyClaudeEnvPatch(
   if (options?.stripAuthEnv) {
     deleteClaudeAuthEnv(baseEnv, platform)
   } else if (patch[CLAUDE_INJECTED_CONFIG_DIR_ENV]) {
-    dropInheritedClaudeAuth(baseEnv, options?.explicitEnv, platform)
+    const readBase = envReader(baseEnv, platform)
+    if (!CLAUDE_PROVIDER_ROUTING_ENV_VARS.some((key) => readBase(key)?.trim())) {
+      // Inherited shell credentials would outrank the managed account's login.
+      const readExplicit = envReader(options?.explicitEnv ?? {}, platform)
+      deleteClaudeAuthEnv(baseEnv, platform, (key) => readExplicit(key) !== undefined)
+    }
   }
 
   for (const key of [
@@ -92,20 +97,6 @@ export function isHostManagedClaudeAccount(
   return (
     (accounts ?? []).find((account) => account.id === activeAccountId)?.managedAuthRuntime !== 'wsl'
   )
-}
-
-/** A managed account's launch: inherited shell credentials would outrank its login, unless the env
- *  routes Claude to a gateway or cloud provider that needs them. */
-export function dropInheritedClaudeAuth(
-  env: Record<string, string | undefined>,
-  explicitEnv: Readonly<Record<string, string>> | undefined,
-  platform: NodeJS.Platform
-): void {
-  const readBase = envReader(env, platform)
-  if (!CLAUDE_PROVIDER_ROUTING_ENV_VARS.some((key) => readBase(key)?.trim())) {
-    const readExplicit = envReader(explicitEnv ?? {}, platform)
-    deleteClaudeAuthEnv(env, platform, (key) => readExplicit(key) !== undefined)
-  }
 }
 
 function deleteClaudeAuthEnv(

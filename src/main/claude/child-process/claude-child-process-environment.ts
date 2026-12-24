@@ -1,4 +1,7 @@
-import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
+import {
+  CLAUDE_AUTH_ENV_VARS,
+  applyClaudeEnvPatch
+} from '../../claude-accounts/runtime-auth/environment'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -48,6 +51,19 @@ export function buildClaudeChildProcessEnv(
       platform
     }
   )
+  if (platform === 'win32') {
+    const authKeys = new Set(CLAUDE_AUTH_ENV_VARS.map((key) => key.toUpperCase()))
+    for (const [key, value] of Object.entries(env)) {
+      const normalized = key.toUpperCase()
+      if (
+        authKeys.has(normalized) ||
+        (normalized === 'ANTHROPIC_CUSTOM_HEADERS' &&
+          /authorization|x-api-key|api-key|bearer/i.test(value))
+      ) {
+        delete env[key]
+      }
+    }
+  }
   // Only the launch names a chat's scratch folder: an inherited one belongs to another chat.
   stripEnvKeys(env, [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV], platform)
   // Windows env names are case-insensitive, so a launch key replaces a differently cased inherited twin.

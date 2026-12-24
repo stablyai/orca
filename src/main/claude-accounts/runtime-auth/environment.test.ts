@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyClaudeEnvPatch } from './environment'
+import { prepareLocalCommitMessageAgentEnv } from '../../text-generation/execution/commit-message-agent-environment'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 
 const managed = { CLAUDE_CONFIG_DIR: '/acct', [CLAUDE_INJECTED_CONFIG_DIR_ENV]: '/acct' }
@@ -27,9 +28,31 @@ describe('applyClaudeEnvPatch auth precedence', () => {
     expect(env).toEqual({ Path: 'C:\\bin', ...managed })
   })
 
-  it('keeps inherited auth when a gateway needs it', () => {
-    const base = { ...shellAuth, ANTHROPIC_BASE_URL: 'https://gateway.example' }
-    const env = applyClaudeEnvPatch({ ...base }, managed, { platform: 'linux' })
-    expect(env).toEqual({ ...base, ...managed })
+  it.each([
+    ['ANTHROPIC_BASE_URL', 'https://gateway.example'],
+    ['CLAUDE_CODE_USE_BEDROCK', '1'],
+    ['CLAUDE_CODE_USE_VERTEX', '1']
+  ])('keeps inherited auth when %s routes Claude elsewhere', (key, value) => {
+    const env = applyClaudeEnvPatch({ ...shellAuth, [key]: value }, managed, { platform: 'linux' })
+    expect(env).toEqual({ ...shellAuth, [key]: value, ...managed })
+  })
+
+  it('keeps inherited auth on System default', () => {
+    const env = applyClaudeEnvPatch({ ...shellAuth }, {}, { platform: 'linux' })
+    expect(env).toEqual(shellAuth)
+  })
+})
+
+describe('prepareLocalCommitMessageAgentEnv', () => {
+  it('runs background Claude generation on the managed account, not a shell token', async () => {
+    const result = await prepareLocalCommitMessageAgentEnv('claude', {
+      resolveBaseEnvironment: async () => ({ ...shellAuth }),
+      prepareForClaudeLaunch: async () => ({
+        configDir: '/acct',
+        envPatch: managed,
+        provenance: 'profile:acct'
+      })
+    })
+    expect(result).toEqual({ ok: true, env: { PATH: '/bin', ...managed } })
   })
 })
