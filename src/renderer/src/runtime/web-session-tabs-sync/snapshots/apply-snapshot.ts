@@ -19,7 +19,7 @@ import { applyActiveStateUpdates } from './apply-active-state'
 import { buildWebSessionTabsFinalPatch } from './apply-final-patch'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { buildFrameDrawnWorkspaceStatusPatch } from '../frame-drawn/frame-drawn-workspace-status-patch'
-import { indexMirroredTerminalSurfaces } from '../terminal-handles/mirrored-terminal-handle-index'
+import { indexMirroredTerminalTabs } from '../terminal-handles/mirrored-terminal-tab-index'
 
 export function applyWebSessionTabsSnapshotWithContext(
   state: WebSessionTabsSyncState,
@@ -50,7 +50,7 @@ export function applyWebSessionTabsSnapshotWithContext(
   // Every mirror write (single, batch, operations) passes here.
   const previousSnapshotTabIds =
     options?.contentScope !== 'agent-session'
-      ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot)
+      ? indexMirroredTerminalTabs(environmentId, rawSnapshot)
       : null
   const frameDrawnPreviousTabIds =
     previousSnapshotTabIds && isFrameDrawnServerWorkspace(environmentId, worktreeId)
@@ -107,7 +107,7 @@ export function syncDrawnWebSessionTabsSnapshotLedgers(
   const worktreeId = rawSnapshot.worktree
   const previousSnapshotTabIds =
     options?.contentScope !== 'agent-session'
-      ? indexMirroredTerminalSurfaces(environmentId, rawSnapshot)
+      ? indexMirroredTerminalTabs(environmentId, rawSnapshot)
       : null
   if (previousSnapshotTabIds && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
     return

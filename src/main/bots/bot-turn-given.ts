@@ -125,13 +125,14 @@ export function launchedBotTurnGiven(launch: {
     turnActive: true,
     skillsNow: null,
     skills: fingerprint(null),
+    launchedSkills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules)
   }
 }
 
-/** Forget what the agent holds of home files and recent chats (compaction or rewind), keeping
- *  `lastHad` so the UI row names only files that actually changed. */
+/** Forget what the agent holds of home files, recent chats and skill updates (compaction or
+ *  rewind), keeping `lastHad` so the UI row names only files that actually changed. */
 export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
   return {
     soul: null,
@@ -142,6 +143,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     idleItems: null,
     personTurns: null,
     firstRunRulesGiven: false,
+    skills: entry.skills === entry.launchedSkills ? entry.skills : null,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
