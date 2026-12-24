@@ -33,7 +33,11 @@ async function openChat(eachStart: boolean) {
     undefined,
     undefined,
     undefined,
-    { projects: () => projects, launchScanned: () => null, listed: async () => SKILLS },
+    {
+      projects: () => projects,
+      launchScanned: () => null,
+      listed: async (_, ids) => (ids.length > 0 ? SKILLS : null)
+    },
     undefined,
     undefined,
     () => bot
@@ -70,6 +74,7 @@ async function openChat(eachStart: boolean) {
     start,
     rename: (name: string) => (bot = { ...bot, name }),
     link: () => (projects = ['p1']),
+    unlink: () => (projects = []),
     compact: () => {
       context.compacted?.(SESSION)
       record = withCompactedAgentSessionContext(record)
@@ -83,13 +88,14 @@ async function openChat(eachStart: boolean) {
       const text = plan?.text ?? ''
       return {
         name: /Your name is (\w+)\./.exec(text)?.[1] ?? null,
-        skills: text.includes(SKILLS)
+        skills: text.includes(SKILLS),
+        noSkills: text.includes('You have no skills from linked projects now')
       }
     }
   }
 }
 
-const NOTHING = { name: null, skills: false }
+const NOTHING = { name: null, skills: false, noSkills: false }
 
 it('sends a rename and linked skills once more after each compaction, only while they differ from the opening', async () => {
   const chat = await openChat(false)
@@ -99,11 +105,11 @@ it('sends a rename and linked skills once more after each compaction, only while
 
   chat.rename('Juno')
   chat.link()
-  expect(await chat.send()).toEqual({ name: 'Juno', skills: true })
+  expect(await chat.send()).toEqual({ ...NOTHING, name: 'Juno', skills: true })
   expect(await chat.send()).toEqual(NOTHING)
   for (let compaction = 0; compaction < 2; compaction += 1) {
     chat.compact()
-    expect(await chat.send()).toEqual({ name: 'Juno', skills: true })
+    expect(await chat.send()).toEqual({ ...NOTHING, name: 'Juno', skills: true })
     expect(await chat.send()).toEqual(NOTHING)
   }
 
@@ -120,6 +126,18 @@ it('sends a rename and linked skills once more after each compaction, only while
   expect((await chat.send()).name).toBe('Pip')
   chat.compact()
   expect((await chat.send()).name).toBe('Pip')
+})
+
+it('corrects a rename and linked skills undone right after a compaction, which the agent may still hold', async () => {
+  const chat = await openChat(false)
+  chat.rename('Juno')
+  chat.link()
+  await chat.send()
+  chat.compact()
+  chat.rename('Pip')
+  chat.unlink()
+  expect(await chat.send()).toEqual({ ...NOTHING, name: 'Pip', noSkills: true })
+  expect(await chat.send()).toEqual(NOTHING)
 })
 
 it('an agent given its instructions at every start keeps the latest start through a compaction', async () => {

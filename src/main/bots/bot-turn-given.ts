@@ -143,7 +143,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     idleItems: null,
     personTurns: null,
     firstRunRulesGiven: false,
-    skills: entry.launchedSkills,
+    skills: entry.skills === entry.launchedSkills ? entry.skills : null,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory

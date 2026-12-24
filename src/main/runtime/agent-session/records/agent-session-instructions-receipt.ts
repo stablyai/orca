@@ -115,21 +115,22 @@ export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): 
   return rest
 }
 
-/** Compaction drops earlier messages, and the updates they carried: the context holds only what its
- *  own prompt gave it. */
+/** Compaction keeps the agent's own prompt but may drop or keep an update a message carried, so a
+ *  context that was given one is unknown. */
 export function withCompactedAgentSessionContext(
   record: AgentSessionRecord,
   fence?: number
 ): AgentSessionRecord {
   const { instructionsKey, openedInstructionsKey, botContextKeys } = record
+  const heldKey = instructionsKey === openedInstructionsKey ? instructionsKey : undefined
   if (
-    (!botContextKeys && instructionsKey === openedInstructionsKey) ||
+    (!botContextKeys && instructionsKey === heldKey) ||
     (fence !== undefined && record.lease.runtimeFence !== fence)
   ) {
     return record
   }
   const { instructionsKey: _instructions, botContextKeys: _context, ...rest } = record
-  return openedInstructionsKey ? { ...rest, instructionsKey: openedInstructionsKey } : rest
+  return heldKey ? { ...rest, instructionsKey: heldKey } : rest
 }
 
 /** Merge self-edited home file keys into an already-receipted context. */
