@@ -7,6 +7,11 @@ import { escapeMarkdownAlt, unresolvedMediaPlaceholder } from '../adf-markdown'
 import { escapeMarkdownLinkDestination } from '../adf-media-destination'
 import { loadAttachmentDataUrlWithCache } from './image-cache'
 import {
+  groupJiraAttachmentsByFilename,
+  normalizeJiraAttachmentFilename,
+  pickFromSameNameGroup
+} from './normalize-filename'
+import {
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
   MAX_TOTAL_IMAGE_BYTES,
@@ -177,14 +182,8 @@ export function createMediaMarkdownResolver(
   files: readonly AttachmentMeta[] = []
 ): JiraAdfMediaResolver {
   const byId = new Map(images.map((image) => [image.id, image]))
-  const byFilename = new Map<string, JiraImageAttachment[]>()
+  const byFilename = groupJiraAttachmentsByFilename(images)
   const resolvedByMediaId = new Map<string, string | null>()
-  for (const image of images) {
-    const key = image.filename.toLowerCase()
-    const list = byFilename.get(key) ?? []
-    list.push(image)
-    byFilename.set(key, list)
-  }
 
   // Files and unloaded images keep their slot, or every later image would move up by one.
   const queue = [...new Set([...preferredAttachmentIds, ...byId.keys()])]
@@ -225,9 +224,12 @@ export function createMediaMarkdownResolver(
     let resolved: string | null = null
     // ADF media UUIDs are not attachment IDs; pair by filename or document order.
     if (attrs.alt?.trim()) {
-      const matches = byFilename.get(attrs.alt.trim().toLowerCase())
+      const matches = byFilename.get(normalizeJiraAttachmentFilename(attrs.alt))
       if (matches && matches.length > 0) {
-        const stillQueued = matches.find((image) => queue.includes(image.id))
+        const stillQueued = pickFromSameNameGroup(
+          matches.filter((image) => queue.includes(image.id)),
+          attrs.alt
+        )
         if (stillQueued) {
           resolved = take(stillQueued.id)
         }
@@ -235,8 +237,10 @@ export function createMediaMarkdownResolver(
     }
 
     // Jira's HTML can omit a file it cannot embed; such a file must not take the next image.
-    const altKey = attrs.alt?.trim().toLowerCase()
-    const sameName = files.filter((file) => file.filename.toLowerCase() === altKey)
+    const altKey = normalizeJiraAttachmentFilename(attrs.alt ?? '')
+    const sameName = files.filter(
+      (file) => normalizeJiraAttachmentFilename(file.filename) === altKey
+    )
     const slot =
       sameName.length > 0 ? sameName.find((file) => queue.includes(file.id))?.id : queue[0]
     // take() checks membership and removes; shifting first would make it fail.

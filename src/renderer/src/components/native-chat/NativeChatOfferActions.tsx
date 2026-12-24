@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot, useCardBot } from '@/lib/bot-catalog'
 import { callBotRpc, type BotOnHost } from '@/lib/bot-hosts'
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
@@ -57,7 +58,7 @@ function mayHaveReachedHost(error: unknown): boolean {
  *  window never reached the host, so it gives the card back. */
 export async function callOfferAnswer(
   bot: BotOnHost,
-  method: string,
+  method: RpcMethodName,
   params: unknown
 ): Promise<boolean> {
   let sending = false

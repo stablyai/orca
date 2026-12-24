@@ -347,8 +347,8 @@ export function NativeChatQuestionCard({
               {q.options.length > 0 ? (
                 // Padded so each tile's outside focus outline clears the scroll clip.
                 <div
-                  // The fit keeps option 1 whole before it lets the options shrink further.
-                  data-native-chat-dock-floor-first-item
+                  // Two choices stay in view to compare before the transcript keeps its larger share.
+                  data-native-chat-dock-floor-items={2}
                   className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3.5 pt-2.5 pb-1"
                 >
                   <div data-native-chat-dock-content className="flex flex-col gap-1.5">

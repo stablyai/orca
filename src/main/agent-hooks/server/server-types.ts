@@ -20,6 +20,8 @@ export type HookServerStartOptions = {
   statusHooksEnabled?: boolean
   allowLocalHook?: (agent: AgentHookSource | 'openclaude', paneKey?: string) => boolean
   hookPaneAgent?: (paneKey: string) => 'claude' | 'openclaude' | undefined
+  /** Set only while a new profile awaits its first CLI hook; hears the pane of each live local status row applied. */
+  firstLocalHook?: (paneKey: string) => void
   /** Restore state but accept no agent until `openHeldIngress`: an update candidate must not take work before its cutover commits. */
   holdIngress?: boolean
 }
@@ -42,7 +44,7 @@ export type AgentStatusDispositionEvent = {
   localProcess?: AgentProcessIdentity
   /** Execution host proved the sender is this pane's live foreground root agent process. */
   processRooted?: boolean
-  /** Execution host cannot bind process roots (e.g. Windows), so live SessionStart cannot prove root. */
+  /** This host could not read what binds the sender to its pane (e.g. on Windows), so a live SessionStart cannot prove root. */
   rootEvidenceUnavailable?: boolean
   /** Defers lifting a non-foreign restart fence until downstream admission commits the status row. */
   onDeferTokenlessFenceLift?: (lift: () => void) => void
@@ -104,6 +106,8 @@ export type PersistedAgentHookEventPayload = Omit<
   EnrichedAgentHookEventPayload,
   | 'authorityRestartId'
   | 'statusAdmissionSession'
+  | 'continuesOwnerSession'
+  | 'continuesFromSession'
   | 'launchToken'
   | 'hostTurnRevision'
   | 'promptInteractionKey'

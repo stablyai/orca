@@ -5,11 +5,12 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -20,9 +21,12 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { startAgentHookBirthProof } from './agent-hook-birth-proof'
+import { readLocalAgentHookFootprint } from './local-agent-hook-footprint'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import { claudeHookService } from '../../claude/hook-service'
+import { getManagedScriptPath } from '../../codex/hooks/definitions/codex-hook-definition'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { reconcileRetainedCodexHookHomes } from '../../codex/hooks/installation/retained-codex-hook-state'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
@@ -44,8 +48,11 @@ import {
   installManagedAgentHooks,
   refreshManagedAgentHookScripts
 } from './managed-agent-hook-controls'
+import { writeHooksJson } from './configuration/hooks-json-write'
+import { writeManagedScript } from './scripts/managed-hook-script-write'
 import {
   clearManagedAgentHookOutcomes,
+  errorStatus,
   recordManagedAgentHookOutcomes,
   mergeManagedAgentHookReport
 } from './managed-agent-hook-status-report'
@@ -300,7 +307,11 @@ describe('managed hook selection', () => {
     }
   )
 
-  function startAccount(home: string, getSettings: () => AgentHookConsentGlobalSettings) {
+  function startAccount(
+    home: string | null,
+    getSettings: () => AgentHookConsentGlobalSettings,
+    selectedHome = () => home
+  ) {
     vi.spyOn(hashes, 'resolveCodexHookAnswer').mockResolvedValue(hashes.CODEX_ANSWER_AWAITED)
     vi.spyOn(hashes, 'resolveCodexHookAnswerForLaunch').mockResolvedValue(
       hashes.CODEX_ANSWER_AWAITED
@@ -316,11 +327,166 @@ describe('managed hook selection', () => {
       isPackaged: false,
       installManagedHooks: false,
       isQuitting: () => false,
-      resolveCodexAccountHomes: () => [home],
-      resolveCodexLaunchHome: () => home
+      resolveCodexAccountHomes: () => (home ? [home] : []),
+      resolveCodexLaunchHome: selectedHome
     })
     return reconciliation.settledForTesting()
   }
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports unreadable real hooks when removing from an empty selected account',
+    async () => {
+      const { runtimeHomePath, systemHooks } = codexHomes()
+      await startAccount(runtimeHomePath, () => admitted)
+      chmodSync(systemHooks, 0)
+      try {
+        expect(await codexHookService.remove()).toMatchObject({
+          state: 'error',
+          failureKind: 'read',
+          errorCode: 'EACCES',
+          configPath: systemHooks
+        })
+      } finally {
+        chmodSync(systemHooks, 0o600)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    "names the user's own settings file, never Orca's script or staged copy",
+    () => {
+      const folder = join(testHome, 'dotfiles')
+      const link = join(testHome, 'hooks.json')
+      mkdirSync(folder)
+      writeFileSync(join(folder, 'settings-2026-122115304500.tmp'), '{}')
+      symlinkSync(join(folder, 'settings-2026-122115304500.tmp'), link)
+      writeFileSync(join(testHome, 'agent-hooks'), '')
+      const failed = (write: () => void) => {
+        try {
+          write()
+        } catch (error) {
+          return errorStatus('kimi', error)
+        }
+        throw new Error('expected the write to fail')
+      }
+      chmodSync(folder, 0o555)
+      try {
+        expect(failed(() => writeHooksJson(link, { hooks: {} }))).toMatchObject({
+          errorCode: 'EACCES',
+          configPath: join(folder, 'settings-2026-122115304500.tmp')
+        })
+        expect(
+          failed(() => writeManagedScript(join(testHome, 'agent-hooks', 'kimi-hook.sh'), ''))
+        ).toMatchObject({ errorCode: 'EEXIST', configPath: '' })
+      } finally {
+        chmodSync(folder, 0o755)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports the failed Codex destination only until the next successful edit',
+    async () => {
+      const home = join(testHome, '.codex')
+      mkdirSync(home)
+      let settings = admitted
+      createFakeBin(join(testHome, 'bin'), 'codex')
+      await startAccount(null, () => settings)
+      settings = allSelected
+      const denied = {
+        state: 'error',
+        errorCode: 'EACCES',
+        detail: expect.stringContaining('EACCES')
+      }
+      try {
+        chmodSync(home, 0o555)
+        expect(await codexHookService.reconcileHooks()).toMatchObject({
+          ...denied,
+          configPath: join(home, 'config.toml')
+        })
+        chmodSync(home, 0o755)
+        expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+        const script = getManagedScriptPath()
+        writeFileSync(script, 'stale')
+        chmodSync(dirname(script), 0o555)
+        try {
+          expect(await codexHookService.reconcileHooks()).toMatchObject({
+            ...denied,
+            managedHooksPresent: true,
+            configPath: ''
+          })
+        } finally {
+          chmodSync(dirname(script), 0o755)
+        }
+        expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+        rmSync(join(home, 'config.toml'))
+        chmodSync(home, 0o555)
+        expect(await codexHookService.reconcileHooks()).toMatchObject({
+          ...denied,
+          managedHooksPresent: true,
+          configPath: join(home, 'config.toml')
+        })
+        expect(await codexHookService.remove()).toMatchObject({
+          ...denied,
+          managedHooksPresent: true,
+          configPath: join(home, 'hooks.json')
+        })
+        chmodSync(home, 0o755)
+        expect((await codexHookService.remove()).state).toBe('not_installed')
+      } finally {
+        chmodSync(home, 0o755)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'returns a managed account write failure only for the repair that ran',
+    async () => {
+      const { runtimeHomePath } = codexHomes()
+      let settings = admitted
+      await startAccount(runtimeHomePath, () => settings)
+      settings = allSelected
+      try {
+        chmodSync(runtimeHomePath, 0o555)
+        expect(await codexHookService.reconcileHooks()).toMatchObject({
+          state: 'error',
+          errorCode: 'EACCES',
+          configPath: join(runtimeHomePath, 'config.toml')
+        })
+        settings = admitted
+        expect((await codexHookService.reconcileHooks()).state).toBe('not_installed')
+      } finally {
+        chmodSync(runtimeHomePath, 0o755)
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'reports a failed repair on the account it ran for after a switch',
+    async () => {
+      const { runtimeHomePath } = codexHomes()
+      let selected = runtimeHomePath
+      await startAccount(
+        runtimeHomePath,
+        () => allSelected,
+        () => selected
+      )
+      expect((await codexHookService.reconcileHooks()).managedHooksPresent).toBe(true)
+      const other = join(testHome, 'other-account')
+      mkdirSync(other, { mode: 0o555 })
+      try {
+        const repair = codexHookService.reconcileHooks()
+        selected = other
+        expect(await repair).toMatchObject({
+          state: 'error',
+          managedHooksPresent: false,
+          configPath: join(other, 'config.toml')
+        })
+      } finally {
+        chmodSync(other, 0o755)
+      }
+    }
+  )
 
   it('removes managed hooks from a separate account on explicit off, preserving user hooks', async () => {
     const { runtimeHomePath, runtimeHooks, systemHooks } = codexHomes()
@@ -422,11 +588,11 @@ describe('managed hook selection', () => {
     expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
   })
 
-  function configMirror() {
+  function configMirror(selection: AgentHookConsentGlobalSettings = admitted) {
     const { runtimeHomePath, systemHomePath, runtimeHooks } = codexHomes()
     const source = join(systemHomePath, 'config.toml')
     writeFileSync(source, 'model = "one"\n')
-    const settings = { ...getDefaultSettings(testHome), ...admitted }
+    const settings = { ...getDefaultSettings(testHome), ...selection }
     const launch = createCodexRuntimeHomeLaunchPreparation({
       getSettings: () => settings,
       getRuntimeHome: () => ({
@@ -438,6 +604,36 @@ describe('managed hook selection', () => {
     })
     return { runtimeHomePath, runtimeHooks, source, launch }
   }
+
+  it('finishes the first shell’s managed hooks when the held scan finds an existing marker', async () => {
+    const { runtimeHomePath, runtimeHooks, launch } = configMirror({})
+    writeFileSync(join(testHome, '.codex', 'hooks.json'), codexStopHook('echo user-stop'))
+    mkdirSync(join(testHome, '.grok', 'hooks'), { recursive: true })
+    writeFileSync(join(testHome, '.grok', 'hooks', 'orca-status.json'), '{}')
+    const gate = Promise.withResolvers<void>()
+    const proof = startAgentHookBirthProof(
+      { profileBornThisLoad: true, updateSettingsAndFlush: async () => {} },
+      {
+        rootTrace: 'absent',
+        readFootprint: async () => {
+          await gate.promise
+          return readLocalAgentHookFootprint({ homeDir: testHome })
+        }
+      }
+    )
+    try {
+      expect(await launch()).toBe(runtimeHomePath)
+      expect(existsSync(runtimeHooks)).toBe(false)
+    } finally {
+      gate.resolve()
+      await proof
+    }
+    await vi.waitFor(() => {
+      const hooks = readFileSync(runtimeHooks, 'utf8')
+      expect(hooks).toContain('echo user-stop')
+      expect(hooks).toContain(managedScriptFileName('codex'))
+    })
+  })
 
   it('mirrors and reuses unselected account config without a managed script', async () => {
     const { runtimeHomePath, runtimeHooks, source, launch } = configMirror()

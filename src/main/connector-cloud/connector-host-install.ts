@@ -24,8 +24,7 @@ import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
-import { PhoneAccountAccess } from '../phone-account-access/phone-account-access'
-import { displayText } from './connector-places'
+import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 
@@ -135,22 +134,8 @@ export function installConnectorHost({
   const stops: (() => void)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
-  const phoneAccess =
-    connector &&
-    new PhoneAccountAccess({
-      cloud: connector,
-      kind,
-      computer: () => {
-        const publicKey = runtime.botShareDevices?.getE2EEPublicKey()
-        const name = displayText(runtime.readMachineName())
-        return publicKey && name ? { name, platform: process.platform, publicKey } : null
-      },
-      onComputerReady: (listener) => runtime.onBotShareHostKeyReady(listener),
-      mintCode: async (deviceName) =>
-        await runtime.botShareDevices?.createAccountPhoneOffer(deviceName),
-      discardCode: (deviceId) =>
-        runtime.botShareDevices?.discardPendingMobilePairingDevice(deviceId)
-    })
+  const phoneAccess = createPhoneAccountAccess(runtime, kind, authConfig, userDataPath, account)
+  runtime.phoneAccess = phoneAccess
   stops.push(() => phoneAccess?.stop())
   if (connector) {
     runtime.setWebhooks(webhooks)
