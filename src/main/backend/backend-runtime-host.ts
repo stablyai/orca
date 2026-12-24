@@ -1,8 +1,7 @@
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
-import { setPairedRuntimeProxyResolver } from '../../shared/remote-runtime/requests/paired-runtime-websocket'
-import { lookupPairedRuntimeRoute } from '../network/websocket-proxy-route'
+import { installBackendPairedProxy } from './backend-paired-proxy'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
@@ -169,24 +168,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
-  setPairedRuntimeProxyResolver((target, environmentId) =>
-    lookupPairedRuntimeRoute(
-      target,
-      async (origin) => {
-        const decision = await control.call(
-          BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-          { op: 'pairedSystemProxy', origin },
-          abortSignal
-        )
-        if (typeof decision !== 'string') {
-          throw new Error('Desktop system proxy lookup unavailable')
-        }
-        return decision
-      },
-      environmentId
-    )
-  )
-  registerCleanup(() => setPairedRuntimeProxyResolver(null))
+  registerCleanup(installBackendPairedProxy(callHost))
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   terminalIpcHost.attachRuntime(runtime)
