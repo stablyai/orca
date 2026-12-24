@@ -94,7 +94,10 @@ function KeyCard({
         added && !changing ? (
           <MobileNativeChatSettledLine
             label={t('chat.botCards.composio.capsule.keyAdded', 'Composio key added')}
-            onPress={() => setChanging(true)}
+            onPress={() => {
+              setKey('')
+              setChanging(true)
+            }}
             accessibilityLabel={t(
               'chat.botCards.composio.capsule.keyAddedChange',
               'Composio key added, Change'

@@ -74,17 +74,19 @@ export function MobileNativeChatCardField({
   const clipboard = useClipboardReader()
   const [pastes, setPastes] = useState(false)
   useEffect(() => {
-    let live = true
-    const look = (): void =>
+    let latest = 0
+    const look = (): void => {
+      const asked = ++latest
       void clipboard.contents().then(
-        ({ text }) => live && setPastes(text),
+        ({ text }) => asked === latest && setPastes(text),
         () => {}
       )
+    }
     look()
     // Back from the page the words were copied on.
     const foreground = AppState.addEventListener('change', (state) => state === 'active' && look())
     return () => {
-      live = false
+      latest += 1
       foreground.remove()
     }
   }, [clipboard])
