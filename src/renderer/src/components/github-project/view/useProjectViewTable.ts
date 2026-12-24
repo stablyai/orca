@@ -64,18 +64,21 @@ export function useProjectViewTable(
   const tabKey = calendarActive ? `calendar:${currentProjectViewKey}` : currentProjectViewKey
   const request = tabKey ? requests[tabKey] : undefined
   const currentAppliedOverride = request?.queryOverride ?? (calendarActive ? '' : undefined)
-  const cacheKeyFor = (queryOverride?: string) =>
-    activeProject && viewId
-      ? projectViewCacheKey(
-          activeProject.ownerType,
-          activeProject.owner,
-          activeProject.number,
-          viewId,
-          queryOverride,
-          sourceScope,
-          activeProject.host
-        )
-      : null
+  const cacheKeyFor = useCallback(
+    (queryOverride?: string) =>
+      activeProject && viewId
+        ? projectViewCacheKey(
+            activeProject.ownerType,
+            activeProject.owner,
+            activeProject.number,
+            viewId,
+            queryOverride,
+            sourceScope,
+            activeProject.host
+          )
+        : null,
+    [activeProject, sourceScope, viewId]
+  )
   const currentCacheKey = cacheKeyFor(currentAppliedOverride)
   const cached = useAppStoreEntry('projectViewCache', currentCacheKey)
   const table = useGitHubTaskProjectTable(
@@ -120,14 +123,17 @@ export function useProjectViewTable(
       if (!mountedRef.current) {
         return
       }
-      setRequests((previous) => {
-        if (previous[tabKey] !== pending) {
-          return previous
-        }
-        return { ...previous, [tabKey]: settleProjectRequest(queryOverride, result) }
-      })
+      const failedKey = 'unavailable' in result ? cacheKeyFor(queryOverride) : null
+      const settled = settleProjectRequest(
+        queryOverride,
+        result,
+        failedKey ? useAppStore.getState().projectViewCache[failedKey]?.requestId : undefined
+      )
+      setRequests((previous) =>
+        previous[tabKey] === pending ? { ...previous, [tabKey]: settled } : previous
+      )
     },
-    [activeProject, calendarActive, mountedRef, sourceTarget, tabKey, viewId]
+    [activeProject, cacheKeyFor, calendarActive, mountedRef, sourceTarget, tabKey, viewId]
   )
 
   useEffect(() => {
@@ -138,14 +144,13 @@ export function useProjectViewTable(
     const refreshOnReturn =
       activated &&
       (failure
-        ? !calendarActive && retryOnReturn(failure, cached?.fetchedAt ?? 0)
+        ? retryOnReturn(failure, cached?.fetchedAt ?? 0)
         : cached && Date.now() - cached.fetchedAt >= WORK_ITEMS_CACHE_TTL)
     if (request?.status !== 'loading' && (needsFetch || picked || refreshOnReturn)) {
-      void load(currentAppliedOverride, { force: picked, noCache: retryInvalidated })
+      void load(currentAppliedOverride, { force: picked, noCache: retryInvalidated || !!failure })
     }
   }, [
     cached,
-    calendarActive,
     currentAppliedOverride,
     failure,
     load,

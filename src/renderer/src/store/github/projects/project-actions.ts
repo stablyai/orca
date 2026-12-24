@@ -128,6 +128,15 @@ export const createProjectActions = (
           }
         }
       }
+      if (
+        !envelope.ok &&
+        args.queryOverride === '' &&
+        envelope.error.type === 'too_large' &&
+        envelope.viewFilter === undefined
+      ) {
+        // Older servers may have counted a filtered subset. Only the lower bound is reliable.
+        envelope = { ...envelope, totalCount: undefined }
+      }
       if (envelope.ok) {
         const table = envelope.data
         get().githubTaskCache.observeProject(table, target)
