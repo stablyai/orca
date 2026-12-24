@@ -406,6 +406,10 @@
       "moveToWindow": "Переместить в окно",
       "showWindow": "Показать окно",
       "mainWindow": "Главное окно",
+      "andMore_one": "и ещё {{count}}",
+      "andMore_few": "и ещё {{count}}",
+      "andMore_many": "и ещё {{count}}",
+      "andMore_other": "и ещё {{count}}",
       "moveBackToMainWindow": "Переместить в главное окно",
       "moveAllBackToMainWindow": "Переместить все {{count}} в главное окно",
       "moveCountBackToMainWindow": "Переместить {{count}} в главное окно",
@@ -35771,6 +35775,7 @@
       "notFound": "Бот больше недоступен.",
       "failed": "Не удалось открыть бота в новом окне.",
       "moveBackFailed": "Не удалось вернуть бота в главное окно.",
+      "openItemsInNewWindow": "Открыть {{count}} в новом окне",
       "openCountInNewWindow_one": "Открыть {{count}} бота в новом окне",
       "openCountInNewWindow_few": "Открыть {{count}} бота в новом окне",
       "openCountInNewWindow_many": "Открыть {{count}} ботов в новом окне",
@@ -37270,6 +37275,8 @@
       "selected_many": "{{count}} из {{total}}",
       "selected_other": "{{count}} из {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca не удалось создать ссылки на некоторые файлы вне Git между разными дисками. Откройте их в папке проекта или создайте рабочее пространство на том же диске, что и проект.",
+    "looseFilesUnavailable": "Orca не удалось создать в этом рабочем пространстве ссылки на некоторые файлы вне Git. Откройте их в папке проекта.",
     "memberOnOtherFilesystem": "«{{member}}» находится на {{memberPlace}}, но папка этого рабочего пространства расположена на {{rootPlace}}, где его checkout не будет работать. Выберите папку рабочих пространств на {{memberPlace}} в настройках этого проекта или исключите «{{member}}», затем повторите попытку."
   },
   "hosts": {
