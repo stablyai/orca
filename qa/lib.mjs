@@ -1,3 +1,4 @@
+import { createServer } from 'node:net'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -33,11 +34,12 @@ export let CDP = existsSync(portFile) ? Number(readFileSync(portFile, 'utf8')) :
 export const bin = join(tmp, 'stand-in'), agentLog = join(bin, 'claude-stand-in.jsonl.turns.log')
 export function buildAgent() { mkdirSync(bin, { recursive: true }); return sh(join(root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(here, 'stand-in-claude.cjs'), '--outfile', join(bin, 'claude.exe')], 120000).slice(-200) + ' version: ' + sh(join(bin, 'claude.exe'), ['--version']) }
 let n = 0
+const free = (p) => new Promise((r) => { const s = createServer(); s.once('error', () => r(false)); s.listen(p, '127.0.0.1', () => s.close(() => r(true))) })
 export async function startApp(tag = 'a', extra = {}) {
   const h = join(tmp, `home-${tag}`), ud = join(tmp, `ud-${tag}`)
   for (const d of ['AppData/Roaming', 'AppData/Local', '.claude', '.codex']) mkdirSync(join(h, d), { recursive: true })
   mkdirSync(ud, { recursive: true }); writeFileSync(join(h, '.gitconfig'), '[user]\n\tname = qa\n\temail = qa@example.invalid\n')
-  CDP = 20000 + Math.floor(Math.random() * 20000); INSP = CDP + 1; writeFileSync(portFile, String(CDP))
+  for (let i = 0; i < 20; i++) { CDP = 20000 + Math.floor(Math.random() * 20000); INSP = CDP + 1; if (await free(CDP) && await free(INSP)) break; log(`test port ${CDP} is taken: ${sh('cmd', ['/c', `netstat -ano | findstr :${CDP}`])}`) } writeFileSync(portFile, String(CDP))
   const env = {}
   for (const [k, v] of Object.entries(process.env)) if (!/^(ORCA_|GITHUB_|ACTIONS_|RUNNER_|QA_|CI$|NODE_OPTIONS$|WSL_UTF8$|WSLENV$|GH_|PATH$)/i.test(k)) env[k] = v
   Object.assign(env, { PATH: `${bin};${process.env.PATH}`, USERPROFILE: h, HOME: h, APPDATA: join(h, 'AppData/Roaming'), LOCALAPPDATA: join(h, 'AppData/Local'), CLAUDE_CONFIG_DIR: join(h, '.claude'), CODEX_HOME: join(h, '.codex'), ORCA_BACKGROUND_LAUNCH: '1' }, extra)
@@ -45,6 +47,7 @@ export async function startApp(tag = 'a', extra = {}) {
   const p = spawn(join(root, 'node_modules/electron/dist/electron.exe'), [root, `--remote-debugging-port=${CDP}`, `--inspect=${INSP}`, `--user-data-dir=${ud}`], { cwd: root, env, detached: true, stdio: ['ignore', f, f] })
   p.unref(); writeFileSync(join(tmp, 'app.pid'), String(p.pid))
   const end = Date.now() + 120000; while (Date.now() < end) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(4000) })).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { await sleep(6000); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
+  log('NO PAGE: ' + sh('cmd', ['/c', `tasklist /FI "PID eq ${p.pid}" & netstat -ano | findstr ":${CDP} :${INSP}"`])); try { log('main process answers: ' + JSON.stringify(await mainJs(`return [process.uptime(),require('electron').BrowserWindow.getAllWindows().length]`))) } catch (e) { log('main process does not answer: ' + e) }
   return 'NO PAGE'
 }
 export async function quitApp() {
