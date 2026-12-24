@@ -1,2 +1,2 @@
 import { run } from '../../typing.mjs'
-await run('replaced')
+await run('windows')
