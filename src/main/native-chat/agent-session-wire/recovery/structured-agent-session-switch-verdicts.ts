@@ -26,19 +26,18 @@ import {
 } from '../../../telemetry/automatic-account-switch-telemetry'
 import type { AutomaticAccountSwitchContinuedResult as ContResult } from '../../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 
-export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold, AccountSwitchRuntimeHooks }
 
 type CutRef = Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'> | null | undefined
 
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
 export function createAccountSwitchVerdicts(
-  context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now'>,
+  { deps, now }: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now'>,
   reobserveTurnEnd: (id: string) => void | Promise<void>,
   warn: (error: unknown) => void,
-  defaultReadCut: (id: string) => Promise<HostUsageLimitCut | null>
+  defaultReadCut: (id: string) => Promise<HostUsageLimitCut | null>,
+  releaseNoteExcept: (id: string, turn?: string) => void
 ) {
-  const { deps, now } = context
   const continued = new AutomaticSwitchContinuationTracker(now)
   const {
     entries,
@@ -261,6 +260,7 @@ export function createAccountSwitchVerdicts(
   const retain = (shown: ReadonlySet<string>) => {
     for (const [sessionId, keys] of bySession) {
       if (!shown.has(sessionId)) {
+        releaseNoteExcept(sessionId)
         for (const key of keys) {
           const entry = entries.get(key)
           continued.emit(key, 'not_continued')
@@ -289,6 +289,7 @@ export function createAccountSwitchVerdicts(
   const failSwitched = (id: string, cut: NonNullable<CutRef>, reason: 'superseded' | 'failed') =>
     releaseSwitched(id, cut, reason === 'failed' ? 'failed_other' : 'not_continued')
   const releaseSwitchedExcept = (id: string, cut: CutRef) => {
+    releaseNoteExcept(id, cut?.turnItemId)
     const keep = cut ? cutKeyOf(id, cut) : undefined
     return abandonSwitched(bySession.get(id) ?? [], keep, continuedReleaseResult(cut))
   }

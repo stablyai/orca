@@ -17,13 +17,11 @@ import type {
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
-import {
-  createAccountSwitchVerdicts,
-  eligibleAccountSwitchCut
-} from './structured-agent-session-switch-verdicts'
+import { createAccountSwitchVerdicts } from './structured-agent-session-switch-verdicts'
 
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
+  eligibleAccountSwitchCut,
   switchBatches,
   switchRefusals,
   switchVerdictCutKey,
@@ -47,11 +45,17 @@ export function createAccountSwitchController(
   type Report = ReturnType<AutomaticSwitchLimitReachedDeduper['batch']>
   const skipped = new Map<
     AutomaticSwitchProvider,
-    { stamp: string; until: number; report: Report; missing: Map<string, string> }
+    { stamp: string; until: number; report: Report }
   >()
   const limits = new AutomaticSwitchLimitReachedDeduper()
-  const verdicts = createAccountSwitchVerdicts(context, reobserveTurnEnd, warn, readLoadedCut)
   const notes = createAutomaticSwitchNoteWriter(host, (id) => isUsageLimitChatOpen(store, id), warn)
+  const verdicts = createAccountSwitchVerdicts(
+    context,
+    reobserveTurnEnd,
+    warn,
+    readLoadedCut,
+    notes.releaseExcept
+  )
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     attributionCurrent: (id: string) => boolean,
@@ -186,16 +190,8 @@ export function createAccountSwitchController(
             )
             movedAny ||= changed
           }
-          const canRefuse = (c: AutomaticAccountSwitchCut) =>
-            c.cut.turnEndedAt > adapter.after() &&
-            isCurrent(c) &&
-            attributionCurrent(c.id) &&
-            !isMovedBySwitch(c.id, c.cut)
           const prior = skipped.get(provider)
           if (prior && prior.stamp === stamp && now < prior.until) {
-            if (prior.missing.size) {
-              await notes.deliverRefusals(candidates, prior.missing, canRefuse)
-            }
             record(candidates, prior.report)
             continue
           }
@@ -272,12 +268,14 @@ export function createAccountSwitchController(
               await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
-            const missing = switchRefusals(result, decided, stopped, failed)
-            await notes.deliverRefusals(decided, missing, canRefuse)
+            for (const { cut, text } of switchRefusals(result, decided, stopped, failed)) {
+              if (canNote(cut) && !isMovedBySwitch(cut.id, cut.cut)) {
+                await notes.writeRefusal(cut, text)
+              }
+            }
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {
               skipped.set(provider, {
                 report,
-                missing,
                 stamp,
                 until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
               })

@@ -154,25 +154,24 @@ export function switchBatches(
   }))
 }
 
-export function switchRefusals(
+export function* switchRefusals(
   result: AutomaticAccountSwitchResult | undefined,
   decided: readonly AutomaticAccountSwitchCut[],
   stopped: AutomaticSwitchStop | undefined,
   failed: boolean
 ) {
-  const missing = new Map<string, string>()
   const explained = new Set(
     result && 'reasons' in result ? result.reasons.map((r) => r.cut.id) : []
   )
-  for (const { record, id, cut, onward } of decided) {
+  for (const candidate of decided) {
+    const { record, id, cut, onward } = candidate
     if (!record || onward || cut.switchOnly || explained.has(id)) {
       continue
     }
     const { accountId } = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
     const text = automaticSwitchRefusalText(accountId, stopped, failed)
     if (text) {
-      missing.set(id, text)
+      yield { cut: candidate, text }
     }
   }
-  return missing
 }

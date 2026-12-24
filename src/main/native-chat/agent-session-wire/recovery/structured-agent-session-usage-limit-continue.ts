@@ -236,8 +236,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.shown = retainUsageLimitShown({
       visible,
       prevShown: this.shown,
-      unopenedRoots: this.deps.unopenedRoots,
-      releaseNote: accountSwitch?.notes?.releaseExcept,
+      onShown: this.deps.unopenedRoots?.mark,
+      onHidden: this.deps.unopenedRoots?.clear,
       told: this.told,
       attempts: this.attempts,
       hasRecord: (id) => !!this.deps.host.store.getRecord(id),

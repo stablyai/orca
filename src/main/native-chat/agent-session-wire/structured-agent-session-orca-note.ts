@@ -149,21 +149,8 @@ export function createAutomaticSwitchNoteWriter(
       const note = current(id, turn)?.get(undefined)
       return note?.refusal ? note.text : undefined
     },
-    deliverRefusals: async (
-      cuts: readonly AutomaticAccountSwitchCut[],
-      missing: Map<string, string>,
-      canWrite: (c: AutomaticAccountSwitchCut) => boolean
-    ) => {
-      if (!missing.size) {
-        return
-      }
-      for (const c of cuts) {
-        const text = missing.get(c.id)
-        if (text && canWrite(c) && (await write(c.id, c.cut, text, undefined, true))) {
-          missing.delete(c.id)
-        }
-      }
-    },
+    writeRefusal: (c: AutomaticAccountSwitchCut, text: string) =>
+      write(c.id, c.cut, text, undefined, true),
     /** Takes back the refusals of chats that moved after all without a note of their own. */
     retractRefusals: async (moved: readonly AutomaticAccountSwitchCut[]) => {
       for (const { id, cut } of moved) {
