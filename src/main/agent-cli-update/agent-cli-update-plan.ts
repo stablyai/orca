@@ -1,10 +1,18 @@
 // Composes the update plan for the CLI this host found, including an install it cannot replace.
 
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
-import { parseCliVersion } from '../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  parseCliVersion
+} from '../../shared/app-lifecycle/identity/app-version'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { OwnAgentCli } from './agent-cli-own-install'
-import { latestAgentCliRelease } from './agent-cli-latest-release'
+import {
+  latestAgentCliRelease,
+  npmReleaseNodeRange,
+  type AgentCliReleaseSource
+} from './agent-cli-latest-release'
+import { cliNodeSatisfies } from './agent-cli-node-engine'
 import { agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import {
   agentCliUpdateDefinition,
@@ -87,6 +95,24 @@ export function updatePlan(
   return { runnable: false, command: message, message }
 }
 
+/** Whether an npm install's own Node can run the newer `latest`; true when either side is unknown. */
+async function runsRelease(
+  cli: OwnAgentCli,
+  source: AgentCliReleaseSource,
+  installed: string,
+  latest: string
+): Promise<boolean> {
+  if (
+    source.kind !== 'npm' ||
+    !isNpmInstall(cli.realPath) ||
+    compareAppVersions(installed, latest) >= 0
+  ) {
+    return true
+  }
+  const range = npmReleaseNodeRange(source.package, latest)
+  return !range || cliNodeSatisfies(cli, range)
+}
+
 /** The release this install can move to: its package manager's, else the agent's own feed. */
 export async function latestReleaseFor(
   agent: AgentCliUpdateAgent,
@@ -99,7 +125,12 @@ export async function latestReleaseFor(
   if (!managedPackage) {
     // Grok is asked as its update starts, or another Node on PATH could answer for it.
     const launch = await agentCliUpdaterLaunch(agent, cli)
-    return latestAgentCliRelease(definition.latest(installed, cli.realPath, launch), afterUpdate)
+    const source = definition.latest(installed, cli.realPath, launch)
+    const latest = await latestAgentCliRelease(source, afterUpdate)
+    // An update that has run is judged by the release itself.
+    return latest && !afterUpdate && !(await runsRelease(cli, source, installed, latest))
+      ? null
+      : latest
   }
   const offered = await managedPackage.candidateVersion(installed)
   const latest = offered && asCliReports(agent, offered)

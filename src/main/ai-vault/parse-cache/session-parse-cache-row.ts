@@ -4,13 +4,13 @@ import {
   claudeTranscriptBucketName
 } from '../scanners/claude/claude-project-dir-encoding'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { parsePersistedSidecar } from './session-sidecar-stat'
 import {
   mergeSkippedTranscriptRecords,
   type SkippedTranscriptRecord
 } from '../transcripts/session-transcript-record-budget'
 import type { PersistedSessionParseCacheEntry } from './session-parse-cache-store'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 // Keep dependency metadata in the existing sidecar JSON. Older readers see no sidecar for revision-only rows.
 export function serializeSessionDependencies(
@@ -30,7 +30,7 @@ export function parsePersistedSessionParseCacheRow(
     return null
   }
   const [path, entry]: unknown[] = item
-  if (typeof path !== 'string' || !isRecord(entry)) {
+  if (typeof path !== 'string' || !isPlainRecord(entry)) {
     return null
   }
   const { mtimeMs, sizeBytes, platform, session } = entry
@@ -38,12 +38,12 @@ export function parsePersistedSessionParseCacheRow(
     typeof mtimeMs !== 'number' ||
     (sizeBytes !== null && typeof sizeBytes !== 'number') ||
     typeof platform !== 'string' ||
-    (session !== null && !isRecord(session))
+    (session !== null && !isPlainRecord(session))
   ) {
     return null
   }
   const sidecar = parsePersistedSidecar(entry.sidecar)
-  const contentRevision = isRecord(entry.sidecar) ? entry.sidecar.contentRevision : undefined
+  const contentRevision = isPlainRecord(entry.sidecar) ? entry.sidecar.contentRevision : undefined
   const skippedRecords: SkippedTranscriptRecord[] = []
   if (entry.skippedRecords !== undefined) {
     if (!Array.isArray(entry.skippedRecords)) {
@@ -51,7 +51,7 @@ export function parsePersistedSessionParseCacheRow(
     }
     for (const record of entry.skippedRecords) {
       if (
-        !isRecord(record) ||
+        !isPlainRecord(record) ||
         typeof record.byteOffset !== 'number' ||
         !Number.isSafeInteger(record.byteOffset) ||
         record.byteOffset < 0 ||
