@@ -9,6 +9,7 @@ import {
 } from '../simctl-simulator-devices'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
+  assertServeSimHostSupported,
   execServeSimCommand,
   isMissingFramebufferError,
   parseServeSimCommandArgs,
@@ -100,6 +101,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async checkServeSimAvailable(): Promise<void> {
+    assertServeSimHostSupported()
     await this.execServeSim(['--help'], { timeoutMs: 10_000 })
   }
 
@@ -206,6 +208,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async startSession(deviceId: string): Promise<EmulatorSessionInfo> {
+    assertServeSimHostSupported() // Fail before booting a simulator the helper cannot drive.
     const udid = await this.resolveDeviceId(deviceId)
     await this.bootOwnership.boot(udid)
     const startDetachedHelper = async (): Promise<EmulatorSessionInfo> => {

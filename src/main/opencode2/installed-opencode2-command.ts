@@ -4,7 +4,7 @@ import type {
 } from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultSearchResponse } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { buildAiVaultResumeCommand } from '../../shared/ai-vault/resume/ai-vault-resume-command'
-import { resolveCommandOnLocalPath } from '../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { probeOpenCodeLaunchCapabilities } from '../opencode/model-launch/opencode-launch-capabilities'
 import { blockedWslDistroForPath, wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
