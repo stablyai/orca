@@ -5350,7 +5350,7 @@
                 "58c5f88216": "GitHub API の使用枠",
                 "01f7323e58": "GraphQL API",
                 "1daf0f22a9": "GraphQL",
-                "1f2f28a4de": "検索API",
+                "1f2f28a4de": "検索 API",
                 "c377a4f06a": "検索",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
@@ -19854,15 +19854,15 @@
             "fa6ea61de3": "キャンセル",
             "c2ef0359b9": "コンテンツをコピー",
             "f2d0c22d67": "注釈 {{value0}} を削除",
-            "95af781091": "Agent にフィードバックを送信する",
+            "95af781091": "Agent にフィードバックを送信",
             "ac39b9366b": "送信",
             "366bf5d62c": "新規タブ",
             "781d6459ad": "再試行",
             "2fdca7df09": "閉じる",
             "0f41bf80c7": "デフォルトのブラウザで開く",
-            "ec75d0c412": "ブラウザの開発ツールを開く",
+            "ec75d0c412": "ブラウザの DevTools を開く",
             "fc9be38f6f": "ページ要素に注釈を付ける",
-            "fdfc7fe0ef": "ページ要素を取得する",
+            "fdfc7fe0ef": "ページ要素を取得",
             "1b179ab561": "ページの URL をコピー",
             "f7ab83f7ed": "デフォルトのブラウザでページを開く",
             "0e080d820e": "リロード",
@@ -19912,7 +19912,7 @@
             "pasteAndMatchStyle": "スタイルを合わせて貼り付け",
             "pasteAsPlainText": "プレーンテキストとして貼り付け",
             "selectAll": "すべて選択",
-            "openImageInNewTab": "画像を新しいタブで開く",
+            "openImageInNewTab": "画像を新規タブで開く",
             "saveImage": "画像を保存",
             "copyImage": "画像をコピー",
             "copyImageAddress": "画像アドレスをコピー",
@@ -19980,12 +19980,12 @@
                 "suggestions": {
                   "87fcdd0da9": "{{value0}} 検索"
                 },
-                "placeholder": "検索またはURLを入力"
+                "placeholder": "検索または URL を入力"
               }
             }
           },
           "download": {
-            "savedToRemote": "{{value2}} の {{value1}} に保存されました"
+            "savedToRemote": "{{value2}} の {{value1}} に保存しました"
           },
           "annotate": {
             "use": {
@@ -20024,7 +20024,7 @@
                 "page": {
                   "navigation": {
                     "downloads": {
-                      "8683b84b9e": "ブラウザページはファイルをドロップする準備ができていません。",
+                      "8683b84b9e": "ブラウザページはファイルのドロップを受け付ける準備ができていません。",
                       "22272f2784": "ツールバーではなく、ブラウザページ上にファイルをドロップしてください。"
                     }
                   }
@@ -32614,7 +32614,7 @@
         },
         "anotherChat": "別のチャット",
         "anotherAgent": "別の Agent",
-        "forBotLead": "担当:",
+        "forBotLead": "宛先:",
         "forBot": "{{name}} 宛て",
         "itemUpdate": "項目の更新",
         "itemUpdateForBot": "項目の更新、{{name}} 宛て"
@@ -32675,7 +32675,7 @@
         "pr": "PR #{{number}}",
         "serverPr": "サーバーでの作業の PR はまだ表示されません",
         "automation": "オートメーション",
-        "automationOn": "この項目のために Agent を起こします",
+        "automationOn": "この項目のために Agent を起動します",
         "watchingPr": "PR #{{number}} を監視中",
         "fileOpenFailed": "{{file}} を開けませんでした"
       },
