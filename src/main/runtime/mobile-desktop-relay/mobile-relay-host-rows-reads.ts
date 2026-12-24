@@ -48,6 +48,8 @@ export type ServerWorktreeRows = {
   receivedAt?: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
   /** True when exact and coarse rows are separate slots, each with its own fetch. */
   readonly separateModeSlots?: boolean
+  /** A shared producer may keep an answer from before a contact gap. */
+  rowsInContact?: (environmentId: string) => boolean
   /** A shared producer can restore withdrawn rows without a phone reading them. */
   onRowsPublished?: (listener: ServerRowsListener) => () => void
   /** Floors and refusals of row reads in parts; absent where rows are never read in parts. */
@@ -100,6 +102,12 @@ export function hasWithdrawnChatIcons(rows: ServerRows | null) {
   return !!rows && unconfirmed.has(rows) && withoutRelayedChatIcons(rows) !== rows
 }
 
+export function hasRelayedChatIcons(rows: ServerRows) {
+  return rows.some(
+    (row) => Array.isArray(row.emptyChatAgentTypes) && row.emptyChatAgentTypes.length > 0
+  )
+}
+
 function restoredChatIcons(
   current: ServerRows,
   previous: ServerRows | null,
@@ -107,12 +115,7 @@ function restoredChatIcons(
 ) {
   const restoring = hasWithdrawnChatIcons(previous) || hasWithdrawnChatIcons(snapshot)
   unconfirmed.delete(current)
-  return (
-    restoring &&
-    current.some(
-      (row) => Array.isArray(row.emptyChatAgentTypes) && row.emptyChatAgentTypes.length > 0
-    )
-  )
+  return restoring && hasRelayedChatIcons(current)
 }
 
 function publishedBy(
@@ -154,7 +157,7 @@ function publishedBy(
       }
       const current = serverRows.rows(id, fence, mode)
       // A shared producer reports its own restorations, including when a phone joined the read.
-      if (current) {
+      if (current && serverRows.rowsInContact?.(id) !== false) {
         if (serverRows.onRowsPublished) {
           unconfirmed.delete(current)
         } else if (restoredChatIcons(current, previous, snapshot)) {
@@ -181,7 +184,21 @@ export async function refreshRelayedRows(
   const deferred = !context && serverRows.reads?.deferred(host.environmentId) === true
   const refreshing = serverRows.refresh(host.environmentId, host, mode, retryTooLarge)
   const published = publishedBy(serverRows, host, mode, refreshing, !context)
-  const notice = { slot: slotOf(serverRows, mode), read: async () => Boolean(await published) }
+  const notice = {
+    slot: slotOf(serverRows, mode),
+    read: async () => {
+      const change = await published
+      if (change === 'icons' && announcer?.quietSince(host) === null) {
+        // A phone can restore icons before a reopened stream is ready to vouch for its rows.
+        const watch = announcer.watchFor(host.environmentId, 'held')
+        if (watch && relayHostFence(watch.host.identity) === relayHostFence(host.identity)) {
+          announcer.iconsChanged(host)
+        }
+        return false
+      }
+      return Boolean(change)
+    }
+  }
   if (deferred) {
     announcer?.announceAfterRead(host, notice)
     // A watch opened now still announces its ready; the notice goes out after the floor's read.
@@ -234,9 +251,9 @@ export function announceRowChanges(
     })
   ]
   const stopRows = serverRows.onRowsPublished?.((id, fence, previous, current) => {
-    const host = announcer.watchedHost(id)
+    const host = announcer.watchFor(id, 'held')?.host
     if (host && relayHostFence(host.identity) === fence && restoredChatIcons(current, previous)) {
-      announcer.announceAfterRead(host, { slot: '', read: async () => true })
+      announcer.iconsChanged(host)
     }
   })
   const dispose = (): void => {

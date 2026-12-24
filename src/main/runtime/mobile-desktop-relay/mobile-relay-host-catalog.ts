@@ -330,7 +330,12 @@ export class MobileRelayHostCatalog {
     return finalizeRelayedWorktreesResult(this.options, {
       environment: current,
       hostId: host.hostId,
-      cached: relayedChatRows(cached, postHost?.health === 'available'),
+      rowsAnnouncer: this.rowsAnnouncer,
+      cached: relayedChatRows(
+        cached,
+        postHost?.health === 'available' &&
+          this.options.serverRows.rowsInContact?.(host.environmentId) !== false
+      ),
       tooLarge,
       availableCheckedAt,
       coarseActivity: snapshotPoll,

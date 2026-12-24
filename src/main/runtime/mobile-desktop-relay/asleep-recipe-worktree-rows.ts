@@ -3,7 +3,7 @@ import {
   isEphemeralVmSuspended,
   isRecipeVmRuntimeEnvironment
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
-import { listEphemeralVmRuntimesCachedAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { readCachedEphemeralVmRuntimeStore } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
@@ -156,7 +156,7 @@ export function resolveRelayedWorktreesForPhone(
 
 export type MobileRelayAsleepRuntimesLookup = (
   environment: Pick<MobileDesktopRelayHostListing, 'id' | 'source' | 'orcadDeployment'>
-) => readonly EphemeralVmRuntimeRecord[] | Promise<readonly EphemeralVmRuntimeRecord[]>
+) => readonly EphemeralVmRuntimeRecord[] | Promise<readonly EphemeralVmRuntimeRecord[] | undefined>
 
 /** Async cached recipe-VM lookup + source-repo display name resolver for MobileRelayHostCatalog. */
 export function createRecipeVmRelayLookups(
@@ -164,10 +164,16 @@ export function createRecipeVmRelayLookups(
   getRepos: () => readonly { id: string; displayName: string }[] | undefined
 ) {
   return {
-    asleepRuntimesFor: ((environment) =>
-      isRecipeVmRuntimeEnvironment(environment)
-        ? listEphemeralVmRuntimesCachedAsync(userDataPath)
-        : []) satisfies MobileRelayAsleepRuntimesLookup,
+    asleepRuntimesFor: (async (environment) => {
+      if (!isRecipeVmRuntimeEnvironment(environment)) {
+        return []
+      }
+      const { runtimes, primaryMissing } = await readCachedEphemeralVmRuntimeStore(userDataPath)
+      return primaryMissing &&
+        !runtimes.some((entry) => entry.runtimeEnvironmentId === environment.id)
+        ? undefined
+        : runtimes
+    }) satisfies MobileRelayAsleepRuntimesLookup,
     repoNameFor: (repoId: string) => getRepos()?.find((repo) => repo.id === repoId)?.displayName
   }
 }

@@ -17,6 +17,9 @@ type FetchOptions = {
   unconfirm: (entry: ServerEntry) => void
 }
 
+export const rowsFromCurrentContact = (entry: ServerEntry | undefined) =>
+  entry?.inContact === true && entry.rowsContactGeneration === entry.contactGeneration
+
 export async function refreshPairedServerEntry(
   options: FetchOptions & { rowListeners: ReadonlySet<ServerRowsListener> }
 ) {
@@ -76,7 +79,8 @@ export async function fetchPairedServerEntry(params: FetchOptions): Promise<bool
   entry.rowsSentAt = fetched.sentAt
   entry.rowsReceivedAt = fetched.receivedAt
   // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
-  entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
+  entry.rowsContactGeneration = contactGeneration
+  entry.confirmed = rowsFromCurrentContact(entry)
   // Every answer moves the revision: rows carry activity that changes without a catalog event.
   bumpRevision()
   return true

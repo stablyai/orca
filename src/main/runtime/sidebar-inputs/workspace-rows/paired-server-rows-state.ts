@@ -12,6 +12,7 @@ export type ServerEntry = {
   inContact: boolean
   /** Moves on every contact change, so an answer can tell it predates a gap. */
   contactGeneration: number
+  rowsContactGeneration?: number
   /** Null until a fetch under this pairing answered. */
   rows: MobileRelayServerWorktreeRow[] | null
   /** performance.now() when the fetch behind rows was sent; null with them. */
