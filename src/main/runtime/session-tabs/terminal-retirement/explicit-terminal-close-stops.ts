@@ -75,12 +75,10 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       ) => this.applyLayoutCommand(...args),
       exited: (ptyId: string) => this.getPtyLivenessVerdict(ptyId)?.status === 'exited',
       connectedPtys: () => [...this.ptysById.values()].filter((pty) => pty.connected),
-      readInventory: async (worktreeId: string) => {
-        const inventory = await this.refreshMobileSessionPtyInventory(worktreeId)
-        // An SSH workspace's inventory is its relay's alone.
-        return inventory?.queriedHostIds.has(LOCAL_EXECUTION_HOST_ID)
-          ? inventory.allLivePtyIds
-          : null
+      readInventory: async () => {
+        const inventory = await this.listHostInventoryForExitProof(LOCAL_EXECUTION_HOST_ID)
+        // The in-process provider cannot vouch for a saved terminal that a daemon may still run.
+        return inventory && !inventory.inProcessOwner ? new Set(inventory.index.keys()) : null
       },
       controllerHasPty: (ptyId: string) => this.ptyController?.hasPty?.(ptyId) === true,
       stop: (ptyIds: string[], addressed: string) =>

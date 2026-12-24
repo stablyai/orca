@@ -81,14 +81,13 @@ export async function closeInMainLayout(
   const { liveness } = host
   const guard = liveness && (!addressedPtyId || liveness.exited(addressedPtyId)) ? liveness : null
   let refused: 'terminal_handle_stale' | 'terminal_tab_live' | null = null
-  const siblingPtyIds = closesTab
-    ? panes.flatMap(({ leafId, ptyId }) => (ptyId && leafId !== target.leafId ? [ptyId] : []))
-    : []
-  // Why all of them: reading the inventory can drop the exit verdicts it agrees with.
-  const absent =
-    guard && siblingPtyIds.some((ptyId) => !guard.exited(ptyId))
-      ? await guard.readAbsent(siblingPtyIds)
-      : null
+  const unprovenPtyIds =
+    guard && closesTab
+      ? panes.flatMap(({ leafId, ptyId }) =>
+          ptyId && leafId !== target.leafId && !guard.exited(ptyId) ? [ptyId] : []
+        )
+      : []
+  const absent = guard && unprovenPtyIds.length > 0 ? await guard.readAbsent(unprovenPtyIds) : null
   // Judged as main writes the close: a process can start while the command waits its turn.
   const admit = ({ exited, active }: NonNullable<typeof guard>): boolean => {
     const ended = (ptyId: string): boolean => exited(ptyId) || absent?.has(ptyId) === true

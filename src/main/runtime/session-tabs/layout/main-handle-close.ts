@@ -23,7 +23,7 @@ export type MainHandleCloseHost = {
   exited: (ptyId: string) => boolean
   connectedPtys: () => { ptyId: string; spawnPaneKey?: string | null }[]
   /** This machine's live terminals, asked afresh; null when it did not answer. */
-  readInventory: (worktreeId: string) => Promise<ReadonlySet<string> | null>
+  readInventory: () => Promise<ReadonlySet<string> | null>
   controllerHasPty: (ptyId: string) => boolean
   stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
   describe: (
@@ -91,7 +91,7 @@ export async function closeMainOwnedPaneByHandle(
             exited: host.exited,
             active: (tabId, leafId) => activeIn(host, surfaces, tabId, leafId),
             readAbsent: async (ptyIds) => {
-              const inventoryLivePtyIds = await host.readInventory(target.worktreeId)
+              const inventoryLivePtyIds = await host.readInventory()
               return new Set(
                 ptyIds.filter((ptyId) =>
                   provenAbsent(ptyId, {

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import {
   setupTerminals,
   WORKTREE_ID
@@ -55,24 +56,30 @@ async function splitTab(exited: number) {
 }
 
 /** A tab of `count` panes saved by an earlier run, whose terminals this run's host has not registered. */
-async function savedTab(count: 1 | 2) {
-  const earlier = await setupTerminals(1)
+async function savedTab(count: 1 | 2, worktreeId = WORKTREE_ID) {
+  const earlier = await setupTerminals(1, undefined, [worktreeId])
   if (count === 2) {
     await earlier.runtime.splitTerminal(earlier.terminals[0]!.handle, { direction: 'horizontal' })
   }
-  const { runtime, store } = await setupTerminals(0)
+  const { runtime, store } = await setupTerminals(0, undefined, [worktreeId])
   const listProcesses = vi.fn(async (): Promise<PtyProcessInfo[]> => [])
   runtime.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
-    listProcesses
+    // Knows only terminals attached in this run.
+    hasPty: () => false,
+    listProcesses,
+    listLocalProcessesForExitProof: async () => ({
+      processes: await listProcesses(),
+      inProcessOwner: false
+    })
   })
   const saved = earlier.store.getWorkspaceSession()
   store.setWorkspaceSession(saved)
   runtime.attachWindow(1)
   await runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
-  const panes = async () => (await runtime.listTerminals(`id:${WORKTREE_ID}`)).terminals
+  const panes = async () => (await runtime.listTerminals(`id:${worktreeId}`)).terminals
   const listed = await panes()
   if (listed.length !== count || listed.some(({ ptyId }) => ptyId !== null)) {
     throw new Error('the saved panes are not listed as ended')
@@ -143,8 +150,11 @@ describe('closing an exited pane by handle', () => {
     expect(await panes()).toHaveLength(left)
   })
 
-  it('refuses a saved tab whose sibling still runs, or may', async () => {
-    const { runtime, dead, siblingPtyId, listProcesses, panes } = await savedTab(2)
+  it.each([
+    ['worktree', WORKTREE_ID],
+    ['floating workspace', FLOATING_TERMINAL_WORKTREE_ID]
+  ])('refuses a saved %s tab whose sibling still runs, or may', async (_, worktreeId) => {
+    const { runtime, dead, siblingPtyId, listProcesses, panes } = await savedTab(2, worktreeId)
     if (!siblingPtyId) {
       throw new Error('the sibling has no saved terminal')
     }
