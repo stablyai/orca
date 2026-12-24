@@ -2000,6 +2000,9 @@
         "remoteHostUnsupported": "请更新此主机上的 Orca 或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以配置 Gitea 服务器 URL。",
         "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
         "retryLoad": "重试"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "如使用自托管的 Azure DevOps Server，还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL"
       }
     },
     "keepAwake": {
@@ -20311,7 +20314,7 @@
           "b11170a008": "无法保存自动化",
           "2a20596d6b": "自动化已保存",
           "244727e655": "自动化已更新",
-          "moved": "自动化已移动到 {host}",
+          "moved": "自动化已移动到 {{host}}",
           "moveOriginalKept": "已在 {host} 上创建，但无法删除原有自动化，请在原主机上删除它",
           "moveOriginalUnverified": "已在 {host} 上创建，但无法确认是否删除了原有自动化，重试前请检查原主机",
           "32534e7c9c": "保存前选择一个可用的工作区",
@@ -20484,8 +20487,8 @@
           "orphan": "没有主机的自动化无法容纳新的自动化，请选择要在其上创建此自动化的主机",
           "unavailable": "该主机尚无法容纳新的自动化，请选择另一台主机来创建它",
           "projectUnavailable": "保存前请在此主机上选择一个可用的项目",
-          "stale": "此表单打开期间 {host} 已更改，保存前请重新选择",
-          "projectStale": "此表单打开期间 {host} 已更改。保存前请重新选择项目",
+          "stale": "此表单打开期间 {{host}} 已更改，保存前请重新选择",
+          "projectStale": "此表单打开期间 {{host}} 已更改。保存前请重新选择项目",
           "projectMismatch": "该项目不在 {host} 上，请选择该主机上的项目，或选择另一台主机",
           "noProjects": "{host} 上未设置任何项目，请在该主机上添加一个，或选择另一台主机",
           "updateRequired": "更新 {hosts} 上的 Orca 服务器即可在其中存储自动化",
@@ -27529,7 +27532,9 @@
         "stackRegistrationFailed": "PR 已创建，但 GitHub 无法将其添加到堆栈。请重试以完成堆栈注册"
       },
       "baseHeadTitleRequired": "必须提供基础分支、源分支和标题",
-      "baseAndTitleRequired": "必须提供基础分支和标题。"
+      "baseAndTitleRequired": "必须提供基础分支和标题。",
+      "authRequiredAzureDevOps": "Azure DevOps 未通过身份验证。下一步：在此环境中设置 ORCA_AZURE_DEVOPS_TOKEN（自托管服务器还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL）",
+      "signInHintAzureDevOps": "设置 ORCA_AZURE_DEVOPS_TOKEN（自托管服务器还需设置 ORCA_AZURE_DEVOPS_API_BASE_URL）"
     },
     "model": {
       "auto": "自动",
@@ -30866,6 +30871,7 @@
       "noIosSimulators": "未找到 iOS 模拟器。请在 Xcode Settings > Platforms 中添加一个",
       "simctlUnavailable": "xcrun simctl 不可用",
       "simulatorToolsUnavailable": "Xcode Simulator 工具不可用。请安装完整版 Xcode，打开一次，然后使用 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 选择它",
+      "requiresMacos14": "iOS 模拟器需要 macOS 14 或更高版本",
       "requiresMacosXcode": "iOS 模拟器需要安装了 Xcode Command Line Tools 的 macOS",
       "simulatorNotFound": "未找到模拟器 {{udid}}。请通过 Xcode > Window > Devices and Simulators 创建一个",
       "serveSimUnavailable": "serve-sim 不可用",

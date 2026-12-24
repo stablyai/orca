@@ -2011,6 +2011,9 @@
         "remoteHostUnsupported": "Gitea 서버 URL을 구성하려면 이 호스트의 Orca를 업데이트하거나 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>을(를) 설정하세요.",
         "loadFailed": "이 호스트에 저장된 Gitea 서버 URL을 불러올 수 없습니다.",
         "retryLoad": "다시 시도"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "자체 호스팅 Azure DevOps Server를 사용하는 경우 ORCA_AZURE_DEVOPS_API_BASE_URL도 설정하세요."
       }
     },
     "shareSkills": {
@@ -8397,8 +8400,8 @@
           "newWorkspaceIn": "{{status}}에 새 워크스페이스"
         },
         "WorkspaceStatusAppearancePopover": {
-          "514be2f569": "{{value0}} 색상을 {{value1}}로 설정",
-          "setStatusIcon": "{{value0}} 아이콘을 {{value1}}로 설정",
+          "514be2f569": "{{value0}} 색상을 {{value1}}(으)로 설정",
+          "setStatusIcon": "{{value0}} 아이콘을 {{value1}}(으)로 설정",
           "8be427206b": "아이콘",
           "2ac106f6b2": "색상",
           "74b1413279": "모양",
@@ -20274,7 +20277,7 @@
           "b11170a008": "자동화를 저장하지 못했습니다.",
           "2a20596d6b": "자동화가 저장되었습니다.",
           "244727e655": "자동화가 업데이트되었습니다.",
-          "moved": "자동화를 {host}(으)로 이동했습니다.",
+          "moved": "자동화를 {{host}}(으)로 이동했습니다.",
           "moveOriginalKept": "{host}에 생성했지만 원본을 삭제하지 못했습니다. 이전 호스트에서 삭제하세요.",
           "moveOriginalUnverified": "{host}에 생성했지만 원본 삭제를 확인할 수 없습니다. 다시 시도하기 전에 이전 호스트를 확인하세요.",
           "32534e7c9c": "저장하기 전에 사용 가능한 워크스페이스를 선택하세요.",
@@ -20447,8 +20450,8 @@
           "orphan": "호스트가 없는 자동화는 새 자동화를 보유할 수 없습니다. 이 자동화를 만들 호스트를 선택하세요.",
           "unavailable": "해당 호스트는 아직 새 자동화를 보유할 수 없습니다. 이 자동화를 만들 다른 호스트를 선택하세요.",
           "projectUnavailable": "저장하기 전에 이 호스트에서 사용 가능한 프로젝트를 선택하세요.",
-          "stale": "이 양식이 열려 있는 동안 {host}이(가) 변경되었습니다. 저장하기 전에 다시 선택하세요.",
-          "projectStale": "이 양식이 열려 있는 동안 {host}이(가) 변경되었습니다. 저장하기 전에 프로젝트를 다시 선택하세요.",
+          "stale": "이 양식이 열려 있는 동안 {{host}}이(가) 변경되었습니다. 저장하기 전에 다시 선택하세요.",
+          "projectStale": "이 양식이 열려 있는 동안 {{host}}이(가) 변경되었습니다. 저장하기 전에 프로젝트를 다시 선택하세요.",
           "projectMismatch": "해당 프로젝트는 {host}에 없습니다. 그 호스트의 프로젝트를 선택하거나 다른 호스트를 선택하세요.",
           "noProjects": "{host}에 설정된 프로젝트가 없습니다. 거기에 추가하거나 다른 호스트를 선택하세요.",
           "updateRequired": "{hosts}의 Orca 서버를 업데이트하면 거기에 자동화를 저장할 수 있습니다.",
@@ -27480,7 +27483,9 @@
         "stackRegistrationFailed": "PR이 생성되었지만 GitHub가 스택에 추가하지 못했습니다. 다시 시도하여 스택 등록을 완료하세요."
       },
       "baseHeadTitleRequired": "기준 브랜치, 헤드 브랜치, 제목이 필요합니다.",
-      "baseAndTitleRequired": "베이스 브랜치와 제목이 필요합니다."
+      "baseAndTitleRequired": "베이스 브랜치와 제목이 필요합니다.",
+      "authRequiredAzureDevOps": "Azure DevOps가 인증되지 않았습니다. 다음 단계: 이 환경에서 ORCA_AZURE_DEVOPS_TOKEN을 설정하세요(자체 호스팅 서버는 ORCA_AZURE_DEVOPS_API_BASE_URL도 설정하세요).",
+      "signInHintAzureDevOps": "ORCA_AZURE_DEVOPS_TOKEN을 설정하세요(자체 호스팅 서버는 ORCA_AZURE_DEVOPS_API_BASE_URL도 설정)"
     },
     "model": {
       "auto": "자동",
@@ -30902,6 +30907,7 @@
       "noIosSimulators": "iOS 시뮬레이터를 찾을 수 없습니다. Xcode Settings > Platforms에서 추가하세요.",
       "simctlUnavailable": "xcrun simctl을 사용할 수 없습니다.",
       "simulatorToolsUnavailable": "Xcode Simulator 도구를 사용할 수 없습니다. Xcode 전체 버전을 설치하고 한 번 연 다음 `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` 명령으로 선택하세요.",
+      "requiresMacos14": "iOS 시뮬레이터를 사용하려면 macOS 14 이상이 필요합니다.",
       "requiresMacosXcode": "iOS 시뮬레이터를 사용하려면 macOS와 Xcode Command Line Tools가 필요합니다.",
       "simulatorNotFound": "{{udid}} 시뮬레이터를 찾을 수 없습니다. Xcode > Window > Devices and Simulators에서 생성하세요.",
       "serveSimUnavailable": "serve-sim을 사용할 수 없습니다.",

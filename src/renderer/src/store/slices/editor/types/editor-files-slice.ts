@@ -92,7 +92,7 @@ export type EditorFilesSlice = {
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options?: OpenFileOptions
   ) => string | Promise<string | undefined>
-  /** Open captured link intent; null on refusal. onShown receives actual view after drawing, which requires main frame in layout-owner builds. */
+  /** Open captured link intent; null on refusal. onShown receives actual view after drawing, which requires main's frame. */
   openFileForLink: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,

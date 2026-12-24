@@ -154,20 +154,19 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
       // A generic process name alone could be an ordinary tool, so those agents need title or hook evidence.
       const proof = agent && GENERIC_PROCESS_NAME_AGENTS.has(agent) ? null : foregroundProcess
       const presence = { retryForegroundWrappers: false, foregroundProcess: proof }
-      if (agent === undefined) {
-        return false
-      }
       if (
-        !(await this.isTerminalRunningAgent(handle, presence)) &&
-        (agent !== 'mistral-vibe' ||
-          trackedPty.launchAgent !== agent ||
-          this.getPtyWriteHostPlatform(ptyId) !== 'win32' ||
-          this.getTerminalPtyForHandle(handle).pty !== trackedPty ||
-          !isReadyVibeComposer(this.readCaughtUpRuledScreen(ptyId)?.lines ?? []))
+        agent === undefined ||
+        (!(await this.isTerminalRunningAgent(handle, presence)) &&
+          (agent !== 'mistral-vibe' ||
+            trackedPty.launchAgent !== agent ||
+            this.getPtyWriteHostPlatform(ptyId) !== 'win32' ||
+            this.getTerminalPtyForHandle(handle).pty !== trackedPty ||
+            !isReadyVibeComposer(this.readCaughtUpRuledScreen(ptyId)?.lines ?? [])))
       ) {
         return false
       }
       trackedPty.foregroundAgent = agent
+      this.releaseScreenIdle(ptyId, agent)
       return true
     } catch {
       return false

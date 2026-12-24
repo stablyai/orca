@@ -10,7 +10,7 @@ import {
   pathEnvRelativeTo,
   stripWindowsPathQuotes
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { resolveCommandOnLocalPath } from '../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 

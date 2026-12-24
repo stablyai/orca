@@ -6,7 +6,6 @@ import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { CreateTerminalTab } from '../../../../../shared/rpc-contract/session-tabs/session-tabs-schemas-params'
 import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/resume-invocations'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import { resolveSessionTabTarget } from './session-tab-target'
 
