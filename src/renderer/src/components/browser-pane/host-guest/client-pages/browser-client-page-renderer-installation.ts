@@ -30,7 +30,8 @@ type RendererPageRegistry = {
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
   mountPage(
     page: BrowserClientPageRendererRequest['page'],
-    metadataRevision?: number
+    metadataRevision?: number,
+    restoresHistory?: boolean
   ): Promise<{ webContentsId: number }>
   rekeyPage(
     previous: BrowserClientPageRendererRequest['page'],
@@ -216,7 +217,11 @@ async function handleRequest(
 ): Promise<BrowserClientPageRendererOutcome> {
   try {
     if (request.type === 'mountPage') {
-      const mounted = await registry.mountPage(request.page, request.metadataRevision)
+      const mounted = await registry.mountPage(
+        request.page,
+        request.metadataRevision,
+        request.restoresHistory
+      )
       return { type: 'mounted', webContentsId: mounted.webContentsId }
     }
     if (request.type === 'rekeyPage') {
