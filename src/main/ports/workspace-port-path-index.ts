@@ -1,3 +1,6 @@
+import path from 'node:path'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
+import { composeWorktreeId, splitWorktreeId } from '../../shared/worktree/id'
 import type { NormalizedWorkspacePortProbe } from './local-workspace-port-scan-state'
 
 type IndexedProbe = { probe: NormalizedWorkspacePortProbe; order: number }
@@ -94,17 +97,40 @@ function preferredProbe(
 
 export class WorkspacePortPathIndex {
   private readonly root: PathNode = {}
+  private readonly byWorktreeId = new Map<string, NormalizedWorkspacePortProbe>()
+  private readonly byNormalizedWorktreeId = new Map<string, NormalizedWorkspacePortProbe>()
   private commandPrepared = false
 
   constructor(probes: readonly NormalizedWorkspacePortProbe[]) {
     for (let order = 0; order < probes.length; order++) {
       const probe = probes[order]
+      if (!this.byWorktreeId.has(probe.worktree.id)) {
+        this.byWorktreeId.set(probe.worktree.id, probe)
+      }
+      const normalizedId = normalizeWorktreeIdKey(probe.worktree.id)
+      if (normalizedId && !this.byNormalizedWorktreeId.has(normalizedId)) {
+        this.byNormalizedWorktreeId.set(normalizedId, probe)
+      }
+      const fallbackId = composeWorktreeId(probe.worktree.repoId, probe.normalizedPath)
+      if (!this.byNormalizedWorktreeId.has(fallbackId)) {
+        this.byNormalizedWorktreeId.set(fallbackId, probe)
+      }
       let node = this.root
       for (let i = 0; i < probe.normalizedPath.length; i++) {
         node = getOrCreateChild(node, pathSymbolAt(probe.normalizedPath, i))
       }
       node.value ??= { probe, order }
     }
+  }
+
+  findWorktreeId(worktreeId: string): NormalizedWorkspacePortProbe | undefined {
+    const physical = physicalWorkspaceOf(worktreeId)
+    const exact = this.byWorktreeId.get(worktreeId) ?? this.byWorktreeId.get(physical)
+    if (exact) {
+      return exact
+    }
+    const normalizedId = normalizeWorktreeIdKey(physical)
+    return normalizedId ? this.byNormalizedWorktreeId.get(normalizedId) : undefined
   }
 
   findCwd(cwd: string): NormalizedWorkspacePortProbe | undefined {
@@ -191,4 +217,19 @@ export class WorkspacePortPathIndex {
     }
     this.commandPrepared = true
   }
+}
+
+function normalizeWorktreeIdKey(worktreeId: string): string | undefined {
+  const parsed = splitWorktreeId(worktreeId)
+  if (!parsed) {
+    return undefined
+  }
+  const resolved = parsed.worktreePath.startsWith('/')
+    ? path.posix.resolve(parsed.worktreePath)
+    : path.resolve(parsed.worktreePath)
+  const normalizedPath =
+    process.platform === 'win32'
+      ? resolved.replace(/[\\/]+/g, '/').toLowerCase()
+      : resolved.replace(/\/+/g, '/')
+  return composeWorktreeId(parsed.repoId, normalizedPath)
 }

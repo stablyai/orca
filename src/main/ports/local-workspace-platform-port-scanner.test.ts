@@ -1,5 +1,35 @@
-import { describe, expect, it } from 'vitest'
-import { parseNetstatListeningOutput } from './local-workspace-platform-port-scanner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { registerPty, unregisterPty } from '../memory/pty-registry'
+import {
+  attributePortsToWorkspaces,
+  normalizeWorkspacePortProbes
+} from './local-workspace-port-attribution'
+import {
+  parseNetstatListeningOutput,
+  scanPlatformListeningPorts
+} from './local-workspace-platform-port-scanner'
+
+type WinProcessRow = {
+  pid: number
+  ppid: number
+  name: string
+  command: string
+  creationTimeMs?: number
+}
+
+const winTestHost = vi.hoisted((): { netstatOutput: string; rows: WinProcessRow[] } => ({
+  netstatOutput: '',
+  rows: []
+}))
+
+vi.mock('./port-scan-command-client', () => ({
+  runPortScanCommand: async () => ({ stdout: winTestHost.netstatOutput, spawnMs: 5 })
+}))
+
+vi.mock('../windows/windows-process-table', () => ({
+  readWindowsProcessTable: async () => winTestHost.rows,
+  readWindowsProcessTableFresh: async () => winTestHost.rows
+}))
 
 describe('parseNetstatListeningOutput', () => {
   it('finds IPv4 and IPv6 listeners in localized netstat -ano output', () => {
@@ -44,6 +74,103 @@ describe('parseNetstatListeningOutput', () => {
       { host: '127.0.0.1', port: 5000, pid: 600 },
       { host: '127.0.0.1', port: 7000, pid: 700 },
       { host: '::1', port: 7000, pid: 701 }
+    ])
+  })
+})
+
+describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', () => {
+  const realPlatform = process.platform
+  const registeredPtyIds: string[] = []
+
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    winTestHost.netstatOutput = ''
+    winTestHost.rows = []
+  })
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
+    for (const ptyId of registeredPtyIds.splice(0)) {
+      unregisterPty(ptyId)
+    }
+  })
+
+  it('attributes relative-command dev servers via their workspace PTY ancestor and rejects recycled parents', async () => {
+    registeredPtyIds.push('pty-win-1', 'pty-win-recycled')
+    registerPty({
+      ptyId: 'pty-win-1',
+      worktreeId: 'repo1::D:\\work\\app',
+      sessionId: 'pty-win-1',
+      paneKey: null,
+      pid: 4000
+    })
+    registerPty({
+      ptyId: 'pty-win-recycled',
+      worktreeId: 'repo2::D:\\work\\other',
+      sessionId: 'pty-win-recycled',
+      paneKey: null,
+      pid: 8000
+    })
+
+    winTestHost.netstatOutput = [
+      '  TCP    127.0.0.1:43112        0.0.0.0:0              LISTENING       20396',
+      '  TCP    127.0.0.1:43113        0.0.0.0:0              LISTENING       20400'
+    ].join('\r\n')
+    winTestHost.rows = [
+      {
+        pid: 4000,
+        ppid: 1000,
+        name: 'powershell.exe',
+        command: 'powershell.exe -NoLogo',
+        creationTimeMs: 1000
+      },
+      {
+        pid: 15000,
+        ppid: 4000,
+        name: 'cmd.exe',
+        command: 'cmd.exe /c npm run dev',
+        creationTimeMs: 1100
+      },
+      {
+        pid: 20396,
+        ppid: 15000,
+        name: 'node.exe',
+        command: '"C:\\Program Files\\nodejs\\node.exe" srv.js',
+        creationTimeMs: 1200
+      },
+      // Child creationTimeMs precedes recycled parent 8000, so the ppid link must not cross to pty-win-recycled.
+      {
+        pid: 8000,
+        ppid: 1000,
+        name: 'powershell.exe',
+        command: 'powershell.exe',
+        creationTimeMs: 5000
+      },
+      {
+        pid: 20400,
+        ppid: 8000,
+        name: 'python.exe',
+        command: 'python -m http.server 43113',
+        creationTimeMs: 3000
+      }
+    ]
+
+    const scan = await scanPlatformListeningPorts({ requireMetadata: true })
+    const probes = normalizeWorkspacePortProbes([
+      { id: 'repo1::D:/work/app', repoId: 'repo1', displayName: 'app', path: 'D:/work/app' },
+      { id: 'repo2::D:/work/other', repoId: 'repo2', displayName: 'other', path: 'D:/work/other' }
+    ])
+    const attributed = attributePortsToWorkspaces(scan.ports, probes)
+
+    expect(attributed).toEqual([
+      expect.objectContaining({
+        port: expect.objectContaining({ port: 43112, pid: 20396 }),
+        owner: expect.objectContaining({ worktreeId: 'repo1::D:/work/app', confidence: 'command' })
+      }),
+      expect.objectContaining({
+        port: expect.objectContaining({ port: 43113, pid: 20400 }),
+        owner: undefined
+      })
     ])
   })
 })
