@@ -2401,6 +2401,7 @@
         "chatFrom": "{{chat}} · von {{source}}",
         "kept": "Orca · {{chat}} hat es überschrieben",
         "owner": "Du, in den Einstellungen",
+        "cli": "Über die Orca-CLI",
         "bot": "{{chat}} · Vergessen",
         "undo": "Rückgängig gemacht",
         "tidyUp": "Aufräumen · „Rückgängig“ stellt den vorherigen Zustand von MEMORY.md wieder her",
@@ -4743,6 +4744,7 @@
           "museApiKeySignIn": "Muse-Nutzung ist nicht verfügbar. Muse ist mit einem API-Schlüssel angemeldet, nicht mit einem Abonnement.",
           "museNoAllowance": "Muse-Nutzung ist nicht verfügbar. Dieses Konto hat kein Muse-Abonnementkontingent.",
           "museAllowanceNotReported": "Muse-Nutzung ist nicht verfügbar. Muse hat kein Abonnementkontingent gemeldet.",
+          "museUsageNotReported": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest.",
           "opencodeGoFailedStatus": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
           "opencodeGoFailedErrorName": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
@@ -7832,6 +7834,11 @@
                 "message": "Die Codex-Nutzung wird beim nächsten Start von Codex aktualisiert."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Noch keine Nutzung in diesem Zeitfenster"
+              }
+            },
             "justNow": "gerade eben",
             "minutesAgo": "vor {{minutes}} Min.",
             "hoursAgo": "vor {{hours}} Std.",
@@ -7890,6 +7897,7 @@
             "detailed": "Detailliert",
             "compact": "Kompakt",
             "notChecked": "Noch keine Nutzungsdaten",
+            "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
             "resetsNow": "Zurücksetzung jetzt",
@@ -24260,9 +24268,9 @@
         "expand": "Vollständiges Ziel anzeigen",
         "pause": "Ziel pausieren",
         "resume": "Ziel fortsetzen",
-        "pursuing": "Ziel wird verfolgt",
-        "set": "Ziel festgelegt",
-        "paused": "Pausiertes Ziel",
+        "pursuing": "Ziel",
+        "set": "Ziel",
+        "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
         "limited": "Ziel eingeschränkt",
         "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
@@ -29402,6 +29410,7 @@
       "blockedOtherRepo": "{{path}} (im Ordner liegt jetzt ein Worktree eines anderen Repositorys)",
       "blockedWindowsGit": "Alle Worktrees müssen reparierbar sein. Bei diesen ist das nicht möglich: {{list}}. Fehlt der Ordner eines Worktrees, führe im Projekt mit Git for Windows git worktree remove --force gefolgt vom Pfad des Worktrees aus. Prüfe in allen anderen Fällen dort die Ausgabe von git worktree list. Wähle dann erneut „Reparieren“.",
       "blockedWslGit": "Alle Worktrees müssen reparierbar sein. Bei diesen ist das nicht möglich: {{list}}. Fehlt der Ordner eines Worktrees, führe im Projekt aus WSL heraus git worktree remove --force gefolgt vom Pfad des Worktrees aus. Prüfe in allen anderen Fällen dort die Ausgabe von git worktree list. Wähle dann erneut „Reparieren“.",
+      "partial": "Einige Worktree-Links wurden repariert, diese aber nicht: {{paths}}. Wähle erneut „Reparieren“.",
       "done": "Worktree-Links repariert.",
       "failed": "Orca konnte diese Worktrees nicht reparieren. Es wurde nichts gelöscht. Prüfe sie mit git worktree list und versuche es erneut."
     },
@@ -30260,7 +30269,8 @@
       "unreadable": "Orca konnte diese Workspace-Ordner nicht lesen: {{paths}}. Prüfe, ob ihr Laufwerk verfügbar ist, und versuche es dann erneut.",
       "otherRepo": "Diese Workspace-Ordner gehören jetzt zu einem anderen Repository: {{paths}}. Korrigiere oder entferne sie mit git in einem WSL-Terminal und versuche es dann erneut."
     },
-    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen."
+    "reviewWorktreeLinks": "Orca pausiert die Terminals dieses Projekts, startet neu und öffnet es unter {{drivePath}} erneut. Tabs, Terminals mit ihrem Verlauf, Chats und Einstellungen werden übernommen.",
+    "reviewSiblings": "Auch die anderen Repositorys des Projekts werden unter ihren Windows-Pfaden wieder geöffnet: {{paths}}."
   },
   "native": {
     "about": {

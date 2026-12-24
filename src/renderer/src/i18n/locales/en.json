@@ -418,6 +418,10 @@
       "madeWithCli": "Made with the Orca CLI",
       "stopPort": "Stop",
       "stopNamedPort": "Stop {{name}}"
+    },
+    "workspaceDelete": {
+      "startFailed": "Couldn't start the delete",
+      "startFailedDetail": "Nothing was deleted. Try again."
     }
   },
   "app": {
@@ -1010,7 +1014,8 @@
         "cap": "You can choose up to {{max}} sites.",
         "cookieCount_one": "{{count}} cookie",
         "cookieCount_other": "{{count}} cookies"
-      }
+      },
+      "detectFailed": "Couldn't look for installed browsers."
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
@@ -1284,7 +1289,17 @@
         "increase": "Increase font size"
       },
       "manageSessions": {
-        "degraded": "New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals."
+        "currentHost": "On the current terminal host",
+        "degraded": "New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals.",
+        "hostStarted": "Host started {{when}}",
+        "olderHosts": "On older terminal hosts, kept from before an update",
+        "olderHostsRemaining": "Some sessions on older hosts may still be running.",
+        "olderHostsStopFailed": "Couldn’t stop sessions on older hosts.",
+        "olderHostsStopped": "Stopped all sessions on older hosts.",
+        "stopAll": "Stop all",
+        "stopAllOlderHosts": "Stop all on older hosts",
+        "stopOlderHostsDescription": "Force-quits every listed session on an older terminal host and its agents, including ones with an open tab. Any unsaved work is lost. This can’t be undone.",
+        "stopOlderHostsTitle": "Stop all sessions on older hosts?"
       }
     },
     "appearance": {
@@ -2203,6 +2218,7 @@
         "chatFrom": "{{chat}} · from {{source}}",
         "kept": "Orca · {{chat}} wrote over it",
         "owner": "You, in Settings",
+        "cli": "From the Orca CLI",
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
@@ -4798,6 +4814,7 @@
           "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
           "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
           "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
           "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
@@ -5744,6 +5761,26 @@
         "moreActions": "More actions",
         "markedReady": "Pull request marked ready",
         "markReadyFailed": "Failed to mark ready",
+        "reviewSubmitAction": "Submit a review",
+        "reviewPlaceholder": "Leave a comment",
+        "reviewSummary": "Review summary",
+        "reviewComment": "Comment",
+        "reviewCommentNote": "Leave feedback without approving.",
+        "reviewApprove": "Approve",
+        "reviewApproveNote": "These changes can merge.",
+        "reviewRequestChanges": "Request changes",
+        "reviewRequestChangesNote": "Feedback that must be addressed before merging.",
+        "reviewSubmit": "Submit review",
+        "reviewApproved": "Pull request approved",
+        "reviewChangesRequested": "Changes requested",
+        "reviewCommented": "Review submitted",
+        "reviewFailed": "Failed to submit review",
+        "approveCommentPlaceholder": "Leave a comment (optional)",
+        "approveSubmit": "Approve pull request",
+        "approvedState": "Approved",
+        "approvedByYou": "You approved this pull request",
+        "approveOwnUnavailable": "GitHub doesn't let you approve your own pull request",
+        "reviewOwnVerdictUnavailable": "Not available on your own pull request.",
         "filesTab": "Files",
         "hideWhitespace": "Hide whitespace",
         "diffUnified": "Unified",
@@ -7900,6 +7937,11 @@
                 "message": "Codex usage updates the next time Codex runs."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "No usage in this window yet"
+              }
+            },
             "justNow": "just now",
             "minutesAgo": "{{minutes}}m ago",
             "hoursAgo": "{{hours}}h ago",
@@ -7954,6 +7996,7 @@
             "detailed": "Detailed",
             "compact": "Compact",
             "notChecked": "No reading yet",
+            "earlierReading": "Earlier reading from {{time}}",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
             "resetsNow": "Resets now",
@@ -18354,7 +18397,9 @@
             "currentProjectLower": "current project",
             "project": "Project",
             "hostScopeAriaLabel": "Session History host: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "viewOptionsChangedAriaLabel": "Session History view options ({{count}} changed from default)",
+            "viewOptionsChanged": "View options ({{count}} changed)"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Latest turns",
@@ -24339,9 +24384,9 @@
         "expand": "Show full goal",
         "pause": "Pause goal",
         "resume": "Resume goal",
-        "pursuing": "Pursuing goal",
-        "set": "Goal set",
-        "paused": "Paused goal",
+        "pursuing": "Goal",
+        "set": "Goal",
+        "paused": "Goal paused",
         "blocked": "Goal blocked",
         "limited": "Goal limited",
         "attachmentsUnsupported": "Remove attachments before setting a goal.",
@@ -29529,6 +29574,7 @@
       "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
       "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
       "blockedWslGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.",
+      "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
       "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
     },
@@ -30387,7 +30433,8 @@
       "unreadable": "Orca couldn’t read these workspace folders: {{paths}}. Check that their drive is available, then try again.",
       "otherRepo": "These workspace folders now belong to another repository: {{paths}}. Fix or remove them with git in a WSL terminal, then try again."
     },
-    "reviewWorktreeLinks": "Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along."
+    "reviewWorktreeLinks": "Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along.",
+    "reviewSiblings": "The project’s other repositories reopen at their Windows paths too: {{paths}}."
   },
   "runtime": {
     "health": {
@@ -30887,7 +30934,11 @@
         "rerunPermissionDenied": "You don't have permission to rerun checks on this repository. Check your GitHub token scopes.",
         "rerunTargetNotFound": "GitHub resource to rerun was not found — it may have expired or been deleted.",
         "rerunRejected": "Could not rerun checks — {{detail}}",
-        "rerunFailed": "Failed to rerun checks: {{detail}}"
+        "rerunFailed": "Failed to rerun checks: {{detail}}",
+        "reviewBodyRequired": "Write a comment to submit this review.",
+        "reviewHeadChanged": "Refresh the pull request and review its latest commit before submitting.",
+        "reviewOwnPullRequest": "GitHub doesn't let you approve or request changes on your own pull request.",
+        "reviewPendingElsewhere": "You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first."
       },
       "gitlab": {
         "projectUnresolved": "Could not resolve GitLab project for this repository",

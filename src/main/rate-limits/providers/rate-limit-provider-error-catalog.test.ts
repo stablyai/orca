@@ -97,6 +97,11 @@ const CASES: Case[] = [
     'Muse usage is unavailable. Muse did not report a subscription allowance.'
   ],
   [
+    MUSE,
+    'museUsageNotReported',
+    'Muse has not reported usage in this window yet. Usage appears after you next use Muse.'
+  ],
+  [
     OC_API,
     'opencodeGoFailedStatus',
     'OpenCode Go usage request failed (502)',

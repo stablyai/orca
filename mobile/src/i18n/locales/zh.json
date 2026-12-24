@@ -1085,8 +1085,8 @@
       "chip": "目标",
       "exitMode": "退出目标模式",
       "placeholder": "描述你的目标，定义可衡量的结果以获得最佳结果",
-      "pursuing": "正在追求目标",
-      "set": "目标已设定",
+      "pursuing": "目标",
+      "set": "目标",
       "paused": "目标已暂停",
       "blocked": "目标受阻",
       "limited": "目标受限",
@@ -5238,6 +5238,7 @@
         "keptMany": "保留了被其他聊天覆盖的 {{count}} 行",
         "keptOne": "保留了被另一个聊天覆盖的一行",
         "owner": "你，在设置中",
+        "cli": "来自 Orca CLI",
         "secret": "{{author}} · 无法撤销：其中包含机密信息",
         "tidied_other": "整理了 {{count}} 行",
         "tidied_one": "整理了 {{count}} 行",
@@ -7080,6 +7081,11 @@
                 "message": "Codex 用量将在下次运行 Codex 时更新"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "此窗口暂无用量"
+              }
+            },
             "1804cd8c3f": "正在刷新登录",
             "bf2e739f18": "登录不可用",
             "f8f0f9d8cc": "网络问题",
@@ -7126,6 +7132,9 @@
           },
           "StatusBar": {
             "c676918adc": "系统默认"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "较早的读数：{{time}}"
           }
         }
       }
@@ -7226,6 +7235,7 @@
           "museApiKeySignIn": "Muse 用量不可用。Muse 当前使用 API 密钥登录，而非订阅。",
           "museNoAllowance": "Muse 用量不可用。此账号没有 Muse 订阅额度。",
           "museAllowanceNotReported": "Muse 用量不可用。Muse 未报告订阅额度。",
+          "museUsageNotReported": "Muse 尚未报告此窗口的用量。下次使用 Muse 后会显示。",
           "opencodeGoFailedStatus": "OpenCode Go 用量请求失败（{{status}}）",
           "opencodeGoFailedNetwork": "OpenCode Go 用量请求失败（网络错误）",
           "opencodeGoFailedErrorName": "OpenCode Go 用量请求失败（{{errorName}}）",
