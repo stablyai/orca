@@ -22,6 +22,7 @@ import {
   type AutomationRunsDashboardRun,
   type AutomationRunsDashboardFailure
 } from './automation-runs-dashboard-model'
+import { subscribeAutomationHostInvalidation } from '../hosts/automation-host-invalidation-window-events'
 
 const FETCH_CONCURRENCY = 4
 // Fetch the persistence bound of 100 final runs per automation to keep summary cards complete without another scan.
@@ -85,12 +86,25 @@ export function useAutomationRunsDashboard({
   useEffect(() => {
     stateRef.current = state
   }, [state])
+  // A session-only run write leaves the automation's updatedAt, so the key alone would miss it.
+  const [runWrites, setRunWrites] = useState(0)
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    return subscribeAutomationHostInvalidation((event) => {
+      if (event.reason === 'run') {
+        setRunWrites((count) => count + 1)
+      }
+    })
+  }, [enabled])
+  const reloadKey = `${reloadToken}:${runWrites}`
   const [loadMoreToken, setLoadMoreToken] = useState(0)
   const loadMore = useCallback(() => setLoadMoreToken((token) => token + 1), [])
   // Clear disabled-session generations so re-entry never reuses old load-more cursors.
   const generationRef = useRef<{
     queryKey: string
-    reloadToken: number
+    reloadKey: string
     loadMoreToken: number
   } | null>(null)
 
@@ -105,10 +119,10 @@ export function useAutomationRunsDashboard({
     const loadingMore =
       previous !== null &&
       previous.queryKey === queryKey &&
-      previous.reloadToken === reloadToken &&
+      previous.reloadKey === reloadKey &&
       previous.loadMoreToken !== loadMoreToken &&
       stateRef.current.entries.length > 0
-    generationRef.current = { queryKey, reloadToken, loadMoreToken }
+    generationRef.current = { queryKey, reloadKey, loadMoreToken }
     const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
     if (loadingMore) {
       for (const entry of stateRef.current.entries) {
@@ -183,7 +197,7 @@ export function useAutomationRunsDashboard({
     return () => {
       cancelled = true
     }
-  }, [enabled, loadMore, loadMoreToken, queryKey, reloadToken])
+  }, [enabled, loadMore, loadMoreToken, queryKey, reloadKey])
 
   const currentEntries = useMemo(() => {
     const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
