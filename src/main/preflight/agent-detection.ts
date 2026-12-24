@@ -25,8 +25,8 @@ import {
 } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
-import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
-import { isCliSelectionStale } from '../ipc/command-path/command-path-resolver'
+import { refreshAgentCommandSearchPath } from '../command-path/agent-detection-shell-path'
+import { isCliSelectionStale } from '../command-path/command-path-resolver'
 import {
   findRunnableLocalCommand,
   isCommandAvailable

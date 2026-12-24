@@ -1,12 +1,12 @@
 import { existsSync } from 'node:fs'
 import type { Worker } from 'node:worker_threads'
-import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
-import { LazyWorkerThreadHost } from '../../worker-threads/lazy-worker-thread-host'
-import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
+import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
+import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
+import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
-} from '../../worker-threads/worker-thread-entry-path'
+} from '../worker-threads/worker-thread-entry-path'
 import type {
   DetectionDirectoryRequest,
   DetectionDirectoryResponse
