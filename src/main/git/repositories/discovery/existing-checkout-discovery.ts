@@ -1,4 +1,4 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -18,7 +18,12 @@ import {
   readLocalDirectory,
   scanNestedReposWithFilesystem
 } from '../../../project-groups/nested-repo-discovery'
-import { findWslHostWindowsDrivePath } from '../../../runtime/terminal/launch/wsl-host-windows-drive-guard'
+import {
+  findWslHostWindowsDrivePath,
+  isSpelledOnWindowsDriveMount,
+  readWslHostWindowsDriveMounts
+} from '../../../runtime/terminal/launch/wsl-host-windows-drive-guard'
+import type { WindowsDriveMount } from '../../../wsl/filesystem/wsl-guest-drive-mountinfo'
 import { runGitProbeOnHost } from '../../../workspaces/catalog/repo-git-remote-identity'
 
 const HOME_CHECKOUT_ROOTS = ['git', 'orca', 'src', 'code', 'projects', 'repos', 'dev', 'work']
@@ -52,7 +57,8 @@ function checkoutRootsFor(
 
 async function scanRoot(
   root: string,
-  isCandidate: (path: string) => Promise<boolean>
+  isCandidate: (path: string) => Promise<boolean>,
+  mounts: readonly WindowsDriveMount[]
 ): Promise<NestedRepoCandidate[]> {
   const controller = new AbortController()
   let latest: NestedRepoCandidate[] = []
@@ -76,7 +82,14 @@ async function scanRoot(
       latest = progress.repos
     },
     filesystem: {
-      readDirectory: readLocalDirectory,
+      // Hidden folders and drive mounts are never walked, so they spend none of the scan's budget.
+      readDirectory: async (path) =>
+        (await readLocalDirectory(path)).filter(
+          (entry) =>
+            !entry.isDirectory ||
+            (!entry.name.startsWith('.') &&
+              !isSpelledOnWindowsDriveMount(join(path, entry.name), mounts))
+        ),
       isRealDirectory: isRealLocalDirectory,
       joinPath: join,
       basename,
@@ -160,8 +173,34 @@ async function mapWithinDeadline<T, R>(
 }
 
 /** WSL-host orcad refuses projects on Windows drive mounts, so they are neither scanned nor offered. */
-async function isOfferablePath(path: string): Promise<boolean> {
-  return (await findWslHostWindowsDrivePath(path).catch(() => null)) === null
+async function isOfferablePath(
+  path: string,
+  mounts: readonly WindowsDriveMount[]
+): Promise<boolean> {
+  if (mounts.length === 0) {
+    return true
+  }
+  const found = await findWslHostWindowsDrivePath(path, {
+    isWslHost: () => true,
+    readMounts: async () => mounts,
+    realpath: (target) => realpath(target)
+  }).catch(() => null)
+  return found === null
+}
+
+/** The offerable `paths`; a check unfinished at the deadline (a hung mount) counts as refused. */
+async function offerablePaths<T>(
+  items: readonly T[],
+  pathOf: (item: T) => string,
+  mounts: readonly WindowsDriveMount[]
+): Promise<T[]> {
+  if (mounts.length === 0) {
+    return [...items]
+  }
+  const checked = await mapWithinDeadline(items, PRIMARY_CHECK_DEADLINE_MS, false, (item) =>
+    isOfferablePath(pathOf(item), mounts)
+  )
+  return items.filter((_, index) => checked[index])
 }
 
 /** Finds checkouts of a project on this machine by scanning a few shallow, bounded roots. */
@@ -177,15 +216,22 @@ export async function findExistingCheckouts(
     args.kind === 'git'
       ? hasGitMarker
       : async (path: string) => isNamed(path) || (await hasGitMarker(path))
-  const allRoots = checkoutRootsFor(args.workspaceDir, args.extraRoots ?? [])
-  const offerableRoots = await Promise.all(allRoots.map(isOfferablePath))
-  const roots = allRoots.filter((_, index) => offerableRoots[index])
-  const found = (await Promise.all(roots.map((root) => scanRoot(root, isCandidate)))).flat()
+  const mounts = await readWslHostWindowsDriveMounts().catch(() => [])
+  const roots = await offerablePaths(
+    checkoutRootsFor(args.workspaceDir, args.extraRoots ?? []),
+    (root) => root,
+    mounts
+  )
+  const found = (await Promise.all(roots.map((root) => scanRoot(root, isCandidate, mounts)))).flat()
   const deduped = [...new Map(found.map((repo) => [repo.path, repo])).values()]
-  const unique =
+  // Refused before any remote probe, so a checkout setup can't take never spends that budget.
+  const unique = await offerablePaths(
     args.kind === 'git'
       ? await primaryCheckouts(deduped)
-      : deduped.filter((repo) => isNamed(repo.path))
+      : deduped.filter((repo) => isNamed(repo.path)),
+    (repo) => repo.path,
+    mounts
+  )
   const probeRemotes = Boolean(remoteUrl)
   // Same-named checkouts are the likeliest remote matches, so they are probed first.
   const ordered = unique.sort(
@@ -205,21 +251,10 @@ export async function findExistingCheckouts(
     folderName: basename(repo.path),
     remoteUrls: remoteUrls[index] ?? []
   }))
-  const ranked = rankExistingCheckouts({
+  return rankExistingCheckouts({
     candidates,
     projectName: args.projectName,
     remoteUrl,
-    limit: Number.POSITIVE_INFINITY
+    limit: EXISTING_CHECKOUT_SUGGESTION_LIMIT
   })
-  // A drive mounted inside a root is still refused by setup, so it is never offered either.
-  const offered: ExistingCheckoutSuggestion[] = []
-  for (const suggestion of ranked) {
-    if (offered.length === EXISTING_CHECKOUT_SUGGESTION_LIMIT) {
-      break
-    }
-    if (await isOfferablePath(suggestion.path)) {
-      offered.push(suggestion)
-    }
-  }
-  return offered
 }
