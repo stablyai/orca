@@ -40,6 +40,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     return {
       writePty: (ptyId, data) =>
         writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
+      getRunningTurnStart: (ptyId) => this.getRunningAgentTurnStart(ptyId),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>
@@ -68,6 +69,24 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
         ).catch(() => undefined)
       }
     }
+  }
+
+  /** A check took mail from this mailbox. */
+  mailReadFrom(mailbox: string): void {
+    this.orchestrationMailboxPointerDelivery.holds.mailRead(mailbox)
+  }
+
+  /** The main agent's turn by its fresh hook row, else by its title. */
+  private getRunningAgentTurnStart(ptyId: string): number | null {
+    const handle = this.getOrchestrationMailboxTerminal(ptyId)?.handle
+    const hook = handle ? this.getFreshExplicitAgentStatusForHandle(handle, ptyId) : null
+    if (hook) {
+      return hook.mainAgentWorkingStartedAt
+    }
+    const pty = this.ptysById.get(ptyId)
+    return pty?.lastAgentStatus === 'working'
+      ? (pty.lastAgentStatusWorkingStartedAtEpochMs ?? null)
+      : null
   }
 
   /** On a Windows host, a pointer's Enter waits as a sent prompt's does: an input-record TUI such as

@@ -192,9 +192,13 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
         // main is the single byte parser for local/SSH PTYs; the renderer
         // store handler decides what the facts mean (notification policy).
         onAgentBecameWorking: () => {
+          this.orchestrationMailboxPointerDelivery.holds.agentTurnChanged(ptyId)
           this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-working' })
         },
         onAgentBecameIdle: (title, meta) => {
+          if (meta?.status !== 'permission') {
+            this.orchestrationMailboxPointerDelivery.holds.titleRested(ptyId)
+          }
           this.recordTerminalSideEffectFact(ptyId, {
             kind: 'agent-idle',
             title,

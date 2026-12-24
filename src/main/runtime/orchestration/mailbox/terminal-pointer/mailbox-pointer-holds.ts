@@ -1,0 +1,155 @@
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { MessageType } from '../../db/orchestration-records'
+import { foldsWhileWorking } from '../structured-mail/structured-mail-coalesce'
+
+/** One mailbox's submitted pointer, whose mail its agent has not read yet. */
+type PointerHold = {
+  processIncarnation: string
+  messageIds: string[]
+  /** The turn the pointer was typed into, which queues it; null when typed at rest. */
+  queuedInTurn: number | null
+  /** The turn the pointer itself started, once seen. */
+  startedTurn: number | null
+  /** A turn whose title came to rest before its hook said so. */
+  endedTurn: number | null
+  /** Later mail came in behind it. */
+  heldMail: boolean
+}
+
+type PointerHoldDependencies = {
+  getDb: () => OrchestrationDb | null
+  /** When the agent's running turn began; null while it rests or nothing reports its turns. */
+  getRunningTurnStart: (ptyId: string) => number | null
+  resolveSubmitTarget: (ptyId: string) => { processIncarnation: string } | null
+}
+
+/** While an agent works with a pointer's mail unread, that pointer's `check` reads later mail too, so
+ *  no second pointer is typed (#41854). Mirrors a working chat's one waiting card. */
+export class OrchestrationMailboxPointerHolds {
+  private readonly byPtyId = new Map<string, Map<string, PointerHold>>()
+
+  constructor(
+    private readonly deps: PointerHoldDependencies,
+    private readonly redrive: (mailboxHandle: string, force: boolean) => void
+  ) {}
+
+  hasAny(): boolean {
+    return this.byPtyId.size > 0
+  }
+
+  /** The agent took this pointer. Escalations and a worker's steering hold nothing back. */
+  take(
+    ptyId: string,
+    mailboxHandle: string,
+    messages: readonly { id: string; type: string }[],
+    processIncarnation: string,
+    queuedInTurn: number | null
+  ): void {
+    if (
+      !foldsWhileWorking(mailboxHandle) ||
+      messages.every((message) => message.type === 'escalation')
+    ) {
+      return
+    }
+    const holds = this.byPtyId.get(ptyId) ?? new Map<string, PointerHold>()
+    this.byPtyId.set(ptyId, holds)
+    holds.set(mailboxHandle, {
+      processIncarnation,
+      messageIds: messages.map((message) => message.id),
+      queuedInTurn,
+      startedTurn: null,
+      endedTurn: null,
+      heldMail: false
+    })
+  }
+
+  /** The only types that may be typed now, or undefined when nothing holds this mailbox. */
+  typesPastHold(ptyId: string, mailboxHandle: string): MessageType[] | undefined {
+    const hold = this.byPtyId.get(ptyId)?.get(mailboxHandle)
+    if (!hold) {
+      return undefined
+    }
+    if (
+      hold.processIncarnation !== this.deps.resolveSubmitTarget(ptyId)?.processIncarnation ||
+      !this.deps.getDb()?.areUnreadMessages(mailboxHandle, hold.messageIds)
+    ) {
+      this.drop(ptyId, mailboxHandle)
+      return undefined
+    }
+    if (!this.coversTurn(hold, this.deps.getRunningTurnStart(ptyId))) {
+      return undefined
+    }
+    hold.heldMail = true
+    return ['escalation']
+  }
+
+  /** The agent's title came to rest, which its hook row may report later or never. */
+  titleRested(ptyId: string): void {
+    const holds = this.byPtyId.get(ptyId)
+    if (!holds) {
+      return
+    }
+    const endedTurn = this.deps.getRunningTurnStart(ptyId)
+    for (const [mailboxHandle, hold] of holds) {
+      hold.endedTurn = endedTurn
+      this.redriveHeldMail(mailboxHandle, hold)
+    }
+  }
+
+  /** The agent's turn may have started or ended: mail held for a turn that is over goes now. */
+  agentTurnChanged(ptyId: string): void {
+    const holds = this.byPtyId.get(ptyId)
+    if (!holds) {
+      return
+    }
+    const turn = this.deps.getRunningTurnStart(ptyId)
+    for (const [mailboxHandle, hold] of holds) {
+      if (!this.coversTurn(hold, turn)) {
+        this.redriveHeldMail(mailboxHandle, hold)
+      }
+    }
+  }
+
+  /** A check took mail from this mailbox: what it left unread needs a pointer of its own. */
+  mailRead(mailboxHandle: string): void {
+    for (const [ptyId, holds] of this.byPtyId) {
+      const hold = holds.get(mailboxHandle)
+      if (hold) {
+        this.drop(ptyId, mailboxHandle)
+        this.redriveHeldMail(mailboxHandle, hold)
+      }
+    }
+  }
+
+  /** The agent exited, or Orca pressed its Stop: nothing will run the queued check. */
+  forgetPty(ptyId: string): void {
+    this.byPtyId.delete(ptyId)
+  }
+
+  private redriveHeldMail(mailboxHandle: string, hold: PointerHold): void {
+    if (hold.heldMail) {
+      hold.heldMail = false
+      this.redrive(mailboxHandle, true)
+    }
+  }
+
+  private drop(ptyId: string, mailboxHandle: string): void {
+    const holds = this.byPtyId.get(ptyId)
+    holds?.delete(mailboxHandle)
+    if (holds?.size === 0) {
+      this.byPtyId.delete(ptyId)
+    }
+  }
+
+  /** A pointer covers the turn it was typed into and the one it starts, never a later one. */
+  private coversTurn(hold: PointerHold, turn: number | null): boolean {
+    if (turn === null || turn === hold.endedTurn) {
+      return false
+    }
+    if (turn === hold.queuedInTurn) {
+      return true
+    }
+    hold.startedTurn ??= turn
+    return turn === hold.startedTurn
+  }
+}

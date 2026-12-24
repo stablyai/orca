@@ -181,6 +181,15 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
   }
 
+  protected onAgentStatusRowChanged(paneKey: string): void {
+    this.agentProjections.orchestrationReply.invalidate()
+    const { holds } = this.orchestrationMailboxPointerDelivery
+    const ptyId = holds.hasAny() && this.getPtyRecordForPaneKey(paneKey)?.ptyId
+    if (ptyId) {
+      holds.agentTurnChanged(ptyId)
+    }
+  }
+
   /** The structured idle edge: any journal movement is a chance to redrive parked mail. */
   notifyStructuredSessionJournalActivity(sessionId: string): void {
     this.orchestrationStructuredMailboxPointerDelivery.onJournalActivity(sessionId)

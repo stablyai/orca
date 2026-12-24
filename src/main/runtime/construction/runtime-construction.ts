@@ -115,6 +115,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     worktreeId: string | null | undefined
   ): ProjectExecutionRuntimeResolution | undefined
   protected abstract ensureNativeWindowsConptyDa1Override(ptyId: string): void
+  protected abstract onAgentStatusRowChanged(paneKey: string): void
 
   readonly getSetupTerminalTitle: () => string
 
@@ -260,7 +261,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})
-    this.subscribeAgentStatusRowChanges(() => this.agentProjections.orchestrationReply.invalidate())
+    this.subscribeAgentStatusRowChanges((paneKey) => this.onAgentStatusRowChanged(paneKey))
     this.attestAgentHookCompatibilityAuthorityFn =
       deps?.attestAgentHookCompatibilityAuthority ?? null
     this.retireAgentHookCompatibilityAuthorityFn =
