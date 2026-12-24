@@ -22,6 +22,7 @@ afterEach(() => {
 
 const WORKING = '⠋ Codex'
 const IDLE = 'Codex done'
+const PERMISSION = 'Codex - action required'
 
 /** A Codex coordinator mid-turn, whose workers write to its Run. */
 async function setUp() {
@@ -224,6 +225,49 @@ it('takes a stale working title for a rest only when no hook reports the turn', 
     expect(hookless.pointers()).toEqual(['1', '1'])
   } finally {
     hookless.db.close()
+  }
+})
+
+it('takes a real idle title for a rest whatever title came before it', async () => {
+  const { db, title, titleGoesStale, hookTurn, send, pointers } = await setUp()
+  try {
+    await hookTurn('working', 1_000)
+    await title(WORKING)
+    await send()
+    await send()
+    await titleGoesStale()
+    expect(pointers()).toEqual(['1'])
+    await title(IDLE)
+    expect(pointers()).toEqual(['1', '1'])
+    await send()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(pointers()).toEqual(['1', '1', '1'])
+
+    await hookTurn('working', 3_000)
+    await title(WORKING)
+    await send()
+    await send()
+    await title(PERMISSION)
+    expect(pointers()).toEqual(['1', '1', '1'])
+    await title(IDLE)
+    expect(pointers()).toEqual(['1', '1', '1', '2'])
+  } finally {
+    db.close()
+  }
+})
+
+it('holds nothing for an ended turn that its hook row reports again', async () => {
+  const { db, title, hookTurn, send, pointers } = await setUp()
+  try {
+    await hookTurn('working', 1_000)
+    await title(WORKING)
+    await send()
+    await title(IDLE)
+    await hookTurn('working', 1_000)
+    await send()
+    expect(pointers()).toEqual(['1', '1'])
+  } finally {
+    db.close()
   }
 })
 

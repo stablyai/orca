@@ -85,13 +85,16 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     return this.getFreshHookStatusForPty(ptyId) !== null
   }
 
-  /** The main agent's turn by its fresh hook row, else by its title. */
+  /** The main agent's turn by its fresh hook row, unless a real idle title came later, else by its title. */
   private getRunningAgentTurnStart(ptyId: string): number | null {
+    const pty = this.ptysById.get(ptyId)
     const hook = this.getFreshHookStatusForPty(ptyId)
     if (hook) {
-      return hook.mainAgentWorkingStartedAt
+      const restedSince =
+        pty?.lastAgentStatus === 'idle' &&
+        (pty.lastAgentStatusStartedAtEpochMs ?? 0) > hook.updatedAt
+      return restedSince ? null : hook.mainAgentWorkingStartedAt
     }
-    const pty = this.ptysById.get(ptyId)
     return pty?.lastAgentStatus === 'working'
       ? (pty.lastAgentStatusWorkingStartedAtEpochMs ?? null)
       : null

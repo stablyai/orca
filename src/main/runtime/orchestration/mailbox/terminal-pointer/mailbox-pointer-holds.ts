@@ -89,9 +89,9 @@ export class OrchestrationMailboxPointerHolds {
     if (!holds) {
       return
     }
-    const endedTurn = this.deps.getRunningTurnStart(ptyId)
+    const runningTurn = this.deps.getRunningTurnStart(ptyId)
     for (const [mailboxHandle, hold] of holds) {
-      hold.endedTurn = endedTurn
+      hold.endedTurn = runningTurn ?? hold.startedTurn ?? hold.queuedInTurn
       this.redriveHeldMail(mailboxHandle, hold)
     }
   }
