@@ -81,6 +81,14 @@ function scheduleSessionTreeRemoval(dir: string): void {
   pendingSessionTreeRemovals.set(dir, removal)
 }
 
+/** Tombstone only the session directory, keeping its recovery quarantine. */
+export async function removeTerminalHistorySessionDir(
+  basePath: string,
+  sessionId: string
+): Promise<void> {
+  await removeSessionOwnedTree(basePath, join(basePath, getHistorySessionDirName(sessionId)))
+}
+
 /** Make session trees unreachable before return; successful renames defer physical deletion. */
 export async function removeTerminalHistorySessionTrees(
   basePath: string,
@@ -133,15 +141,6 @@ export function schedulePendingSessionTreeRemovals(basePath: string): void {
       }
     })
   pendingSessionTreeRemovals.set(scanKey, scan)
-}
-
-/** Tests only: prevent retry timers from reviving removals after fixture teardown. */
-export function cancelPendingSessionTreeRemovalRetries(): void {
-  for (const timer of sessionTreeRemovalRetryTimers.values()) {
-    clearTimeout(timer)
-  }
-  sessionTreeRemovalRetryTimers.clear()
-  sessionTreeRemovalAttempts.clear()
 }
 
 /** Tests only: wait for current removals; production reclaims asynchronously. */

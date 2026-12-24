@@ -88,17 +88,24 @@ describe('parseBunAotRolloutPolicy', () => {
         channel: 'staged-helpers/stable',
         baseRaw: JSON.stringify({
           revision: 1,
-          helpers: { 'macos-daemon': { rolloutPercent: 0 } }
+          helpers: { 'macos-computer-sidecar': { rolloutPercent: 0 } }
         }),
         candidateRaw: JSON.stringify({ revision, helpers })
       })
-    expect(() => validate(2, { 'macos-daemon': { killswitch: true } })).toThrow(/would ignore/)
+    expect(() => validate(2, { 'macos-computer-sidecar': { killswitch: true } })).toThrow(
+      /would ignore/
+    )
     expect(() => validate(2, { 'mac-daemon': { rolloutPercent: 5 } })).toThrow(/would ignore/)
-    expect(() => validate(2, { 'macos-daemon': { rolloutPercent: 101 } })).toThrow(/is invalid/)
-    expect(() => validate(1, { 'macos-daemon': { rolloutPercent: 5 } })).toThrow(
+    expect(() => validate(2, { 'macos-computer-sidecar': { rolloutPercent: 101 } })).toThrow(
+      /is invalid/
+    )
+    expect(() => validate(1, { 'macos-computer-sidecar': { rolloutPercent: 5 } })).toThrow(
       /without incrementing revision/
     )
-    expect(validate(2, { 'macos-daemon': { killSwitch: true } }).revision).toBe(2)
+    expect(() => validate(2, { 'macos-daemon': { rolloutPercent: 0 } })).toThrow(
+      /keep macos-daemon killed/
+    )
+    expect(validate(2, { 'macos-computer-sidecar': { killSwitch: true } }).revision).toBe(2)
   })
 
   it('requires incrementing revision whenever policy behavior changes', () => {
