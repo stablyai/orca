@@ -279,7 +279,10 @@ export function normalizeHookPayload(
       source === 'grok' ? (grokActiveTurn?.promptId ?? providerPromptId) : providerPromptId,
     grokPromptBoundary: grokActiveTurn ? true : undefined,
     compactTrigger,
-    toolUseId: readFirstString(turnOrder.hookPayload, ['tool_use_id', 'toolUseId']),
+    toolUseId:
+      source === 'polytoken'
+        ? readString(hookPayloadRecord, 'call_id')
+        : readFirstString(turnOrder.hookPayload, ['tool_use_id', 'toolUseId']),
     toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
     teammateName:
       source === 'claude' && eventName === 'TeammateIdle'

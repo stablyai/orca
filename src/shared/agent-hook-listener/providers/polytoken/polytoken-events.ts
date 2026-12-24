@@ -2,6 +2,7 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import { isPlainRecord } from '../../../validation/plain-record'
 import { clearActiveToolFieldsUpdate, extractToolResponseText } from '../../interactive-tool'
 import type { ToolSnapshot } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
@@ -20,6 +21,7 @@ export function extractPolytokenToolFields(
 ): ToolSnapshot {
   if (event === 'post_tool_use_failure') {
     const error =
+      (isPlainRecord(body.failure) ? readString(body.failure, 'error_message') : undefined) ??
       extractToolResponseText(body.error) ??
       readString(body, 'error') ??
       readString(body, 'message')
@@ -58,10 +60,18 @@ export function normalizePolytokenEvent(
       const hostKey = previous?.hostTurn?.currentTurnKey
       const activePromptId =
         previous?.nativeTurnKey ?? (hostKey?.startsWith('turn:') ? hostKey.slice(5) : undefined)
+      const sameCall =
+        !activePromptId &&
+        previous?.hookEventName === 'pre_tool_use' &&
+        previous.toolUseId &&
+        previous.toolUseId === readString(body, 'call_id') &&
+        previous.providerSession?.id &&
+        previous.providerSession.id === readString(body, 'session_id')
       if (
         previous?.payload.agentType === 'polytoken' &&
         !previous.providerSessionOnly &&
-        (previous.payload.state === 'done' || (promptId && promptId !== activePromptId))
+        (previous.payload.state === 'done' ||
+          (promptId && promptId !== activePromptId && !sameCall))
       ) {
         return null
       }

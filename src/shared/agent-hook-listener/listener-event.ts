@@ -47,7 +47,7 @@ export type AgentHookEventPayload = {
   grokPromptBoundary?: true
   /** Active Claude compact generation, keyed by provider prompt identity. */
   compactTrigger?: 'manual' | 'auto'
-  /** Claude tool-use identifier when the hook source exposes one. */
+  /** Provider tool call identifier when the hook source exposes one. */
   toolUseId?: string
   /** Requests a relay saw end, sent only beside a replayed row; never stored on a status row. */
   claudeSettledRequests?: readonly ClaudeSettledRequest[]

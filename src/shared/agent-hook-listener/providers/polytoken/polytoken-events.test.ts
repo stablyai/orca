@@ -63,4 +63,21 @@ it('keeps idle identity separate and tracks a question through failure and compl
   }
   upsertBoundedAgentHookStatus(state, opener)
   expect(post('post_tool_use_failure', { prompt_id: 'turn-2', error: 'late' })).toBeNull()
+  const question = post('pre_tool_use', { tool_name: 'ask_user_question', call_id: 'call-3' })
+  if (!question) {
+    throw new Error('Missing question')
+  }
+  upsertBoundedAgentHookStatus(state, question)
+  const failure = {
+    prompt_id: 'turn-3',
+    call_id: 'call-3',
+    tool_name: 'ask_user_question',
+    failure: { kind: 'execution', error_message: 'question failed' }
+  }
+  expect(post('post_tool_use_failure', { ...failure, call_id: 'old' })).toBeNull()
+  expect(post('post_tool_use_failure', { ...failure, session_id: 'another' })).toBeNull()
+  expect(post('post_tool_use_failure', failure)?.payload).toMatchObject({
+    state: 'working',
+    lastAssistantMessage: 'question failed'
+  })
 })
