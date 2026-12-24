@@ -402,8 +402,8 @@
   },
   "chat": {
     "turnEffects": {
-      "automationUpdated": "Automatisation mise à jour : {{name}}",
-      "automationCreated": "Automatisation créée : {{name}}",
+      "automationUpdated": "{{name}} · mise à jour",
+      "automationCreated": "{{name}} · créée",
       "title": "Ce qui a changé",
       "remembered_one": "{{count}} information mémorisée",
       "remembered_other": "{{count}} informations mémorisées",

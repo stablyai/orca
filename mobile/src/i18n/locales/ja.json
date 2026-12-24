@@ -8109,9 +8109,9 @@
     "items": {
       "chat": {
         "card": {
-          "byYou": "あなたが変更",
-          "byAnotherAgent": "別の Agent が変更",
-          "inChat": "{{chat}} で変更",
+          "byYou": "あなたによる操作",
+          "byAnotherAgent": "別の Agent による操作",
+          "inChat": "チャット：{{chat}}",
           "newStatus": "新規 · {{status}}",
           "forOwner": "{{name}} 宛て",
           "commented": "コメント追加 · {{status}}",

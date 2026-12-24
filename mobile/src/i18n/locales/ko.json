@@ -8613,9 +8613,9 @@
     "items": {
       "chat": {
         "card": {
-          "byYou": "내가 변경",
-          "byAnotherAgent": "다른 에이전트가 변경",
-          "inChat": "{{chat}}에서 변경",
+          "byYou": "내가 한 작업",
+          "byAnotherAgent": "다른 에이전트가 한 작업",
+          "inChat": "채팅: {{chat}}",
           "newStatus": "신규 · {{status}}",
           "forOwner": "{{name}} 대상",
           "commented": "댓글 추가됨 · {{status}}",

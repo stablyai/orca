@@ -402,8 +402,8 @@
   },
   "chat": {
     "turnEffects": {
-      "automationUpdated": "Automação atualizada: {{name}}",
-      "automationCreated": "Automação criada: {{name}}",
+      "automationUpdated": "{{name}} · atualizada",
+      "automationCreated": "{{name}} · criada",
       "title": "O que mudou",
       "remembered_one": "{{count}} informação memorizada",
       "remembered_other": "{{count}} informações memorizadas",
@@ -8314,7 +8314,7 @@
           "newStatus": "Novo · {{status}}",
           "forOwner": "para {{name}}",
           "commented": "Comentário adicionado · {{status}}",
-          "linkedTo": "Vínculo criado com {{name}} · {{status}}",
+          "linkedTo": "Vinculado a {{name}} · {{status}}",
           "linked": "Vinculado · {{status}}",
           "itemsAdded_one": "{{count}} item adicionado",
           "itemsAdded_other": "{{count}} itens adicionados",

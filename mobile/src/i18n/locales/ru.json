@@ -409,8 +409,8 @@
   },
   "chat": {
     "turnEffects": {
-      "automationUpdated": "Автоматизация обновлена: {{name}}",
-      "automationCreated": "Автоматизация создана: {{name}}",
+      "automationUpdated": "{{name}} · обновлена",
+      "automationCreated": "{{name}} · создана",
       "title": "Что изменилось",
       "remembered_one": "Сохранена {{count}} запись в памяти",
       "remembered_few": "Сохранено {{count}} записи в памяти",
@@ -8483,8 +8483,8 @@
       },
       "chat": {
         "card": {
-          "byYou": "изменено вами",
-          "byAnotherAgent": "изменено другим агентом",
+          "byYou": "автор: вы",
+          "byAnotherAgent": "автор: другой агент",
           "inChat": "в чате «{{chat}}»",
           "newStatus": "Новый · {{status}}",
           "forOwner": "владелец: {{name}}",
