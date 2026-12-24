@@ -1,9 +1,23 @@
+import { isSettingsFileActive } from '../../../../../shared/settings/settings-file/settings-file-types'
 import { shallow } from '@/store/shallow'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  useAppStoreWithHostStatuses,
+  useRuntimeHostStatusSelector
+} from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSupportedGroupHookSettings } from '../repository/hooks/use-supported-group-hook-settings'
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -12,7 +26,11 @@ import { useSettingsNavigationWindowsHost } from './use-settings-navigation-wind
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
 import {
   isWorktreeCardStyleInSettings,
@@ -49,11 +67,12 @@ export { buildSettingsNavigationMetadata }
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []
 
 /** `pickedHost`: Settings' own host picker, which can show MCP servers on a host the default isn't.
- *  `optInOnlyExperimentRows`: the Settings page's per-visit rows; elsewhere the live settings decide. */
+ *  `optInOnlyExperimentRows`, `sidebarAppearanceRow`: the Settings page's per-visit rows; elsewhere the live settings decide. */
 export function useSettingsNavigationMetadata(
   pickedHost?: RuntimeClientTarget,
   enabled = true,
-  optInOnlyExperimentRows?: OptInOnlyExperimentVisibility
+  optInOnlyExperimentRows?: OptInOnlyExperimentVisibility,
+  sidebarAppearanceRow?: boolean
 ): SettingsNavSection[] {
   const t = useTranslate()
   // The locale subscription must also invalidate the memo or labels retain the previous language.
@@ -76,9 +95,12 @@ export function useSettingsNavigationMetadata(
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
   const showPluginIconTheme = usePluginIconThemeStore((state) => state.entries.length > 0)
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
+  const sidebarAppearanceInSettings =
+    sidebarAppearanceRow ?? settings?.leftSidebarAppearanceMode === 'tinted'
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const groupingSettings = getProjectGroupingSettings(settings)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const skillsPageAvailable = settings?.skillsPageAvailable === true
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   const typedChatPermissions = useChatSettingsOwnPermissions()
   const hostQueuesMessages = useStructuredAgentSessionHostQueuesMessages({ kind: 'local' })
@@ -111,6 +133,39 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const browserHost = useAppStoreKey('browserSessionHostIdOverride')
+  // A removed host falls back to the default even before Browser settings mounts.
+  const checkOverride =
+    enabled &&
+    runtimeTarget.kind === 'local' &&
+    browserHost !== null &&
+    browserHost !== LOCAL_EXECUTION_HOST_ID
+  const override = checkOverride ? parseExecutionHostId(browserHost) : null
+  const listedByStatus = useRuntimeHostStatusSelector(
+    override?.kind === 'runtime' ? override.environmentId : null,
+    (entry) => !!entry && !entry.snapshot?.sharedHost
+  )
+  const browserCatalog = useAppStoreFieldsWhen(
+    checkOverride && !listedByStatus,
+    ['repos', 'runtimeEnvironments', 'sshTargetLabels'],
+    (fields) => fields,
+    null
+  )
+  const relay = useSyncExternalStore(subscribeRelayedWslHosts, () =>
+    browserCatalog ? relayedWslHostOf(browserHost) : null
+  )
+  const showLocalBrowserSettings = useMemo(() => {
+    if (browserCatalog) {
+      return recomputeOn(
+        [relay],
+        () =>
+          !buildExecutionHostRegistry({ ...browserCatalog, settings: null }).some(
+            (host) => host.id === browserHost
+          )
+      )
+    }
+    return browserHost ? browserHost === LOCAL_EXECUTION_HOST_ID : runtimeTarget.kind === 'local'
+  }, [browserCatalog, browserHost, relay, runtimeTarget.kind])
   const showLocalNotifications = isLocalNotificationsPaneVisible({
     isWebClient,
     pickedHost,
@@ -122,6 +177,7 @@ export function useSettingsNavigationMetadata(
       getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
     )
   )
+  const showSettingsFile = isSettingsFileActive(settings?.settingsFileState)
   const showRemoteServerUpdates = useAppStoreKey(
     'remoteServerUpdates',
     (remoteServerUpdates) => remoteServerUpdates.size > 0
@@ -157,9 +213,11 @@ export function useSettingsNavigationMetadata(
               showWorkspaceCardLayout,
               showPluginIconTheme,
               worktreeCardStyleInSettings,
+              sidebarAppearanceInSettings,
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
               workspaceBoardAvailable,
+              skillsPageAvailable,
               isDev: import.meta.env.DEV,
               showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
               isLinearConnected,
@@ -169,7 +227,9 @@ export function useSettingsNavigationMetadata(
               promptCacheTimerEnabled,
               showZcodeCliSetup,
               showLocalNotifications,
+              showLocalBrowserSettings,
               showUpdateDelay,
+              showSettingsFile,
               showRemoteServerUpdates,
               repos,
               bots,
@@ -198,9 +258,11 @@ export function useSettingsNavigationMetadata(
       showWorkspaceCardLayout,
       showPluginIconTheme,
       worktreeCardStyleInSettings,
+      sidebarAppearanceInSettings,
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
+      skillsPageAvailable,
       optInOnlyExperiments.agentDashboard,
       isLinearConnected,
       accountSelfDeleteAvailable,
@@ -209,7 +271,9 @@ export function useSettingsNavigationMetadata(
       promptCacheTimerEnabled,
       showZcodeCliSetup,
       showLocalNotifications,
+      showLocalBrowserSettings,
       showUpdateDelay,
+      showSettingsFile,
       showRemoteServerUpdates,
       repos,
       bots,

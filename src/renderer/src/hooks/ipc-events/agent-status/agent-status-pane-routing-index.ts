@@ -54,14 +54,6 @@ export const agentStatusPaneRoutingIndexCounters = {
   leafSetBuilds: 0
 }
 
-export function resetAgentStatusPaneRoutingIndexCounters(): void {
-  agentStatusPaneRoutingIndexCounters.indexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.tabIndexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.tabVisits = 0
-  agentStatusPaneRoutingIndexCounters.unifiedLabelIndexBuilds = 0
-  agentStatusPaneRoutingIndexCounters.leafSetBuilds = 0
-}
-
 // Immutable layout roots keep cached leaf membership valid without rewalking each commit.
 const leafIdsByRoot = new WeakMap<TerminalPaneLayoutNode, Set<string>>()
 const tabsByIdCache = new WeakMap<AppState['tabsByWorktree'], IndexedAgentStatusTabs>()

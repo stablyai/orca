@@ -1,12 +1,10 @@
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
-import type { StateCreator } from 'zustand'
 import { appliedWorktreeCatalogVersionPatch } from './worktree-catalog-version-state'
 import {
   appliedWorktreeCatalogAuthorityPatch,
   usesCachedWorktreeIdentity
 } from './worktree-catalog-absence'
-import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppState, AppStoreSet } from '../../../types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { routeListingBranchSwitchesThroughGitIdentity } from './worktree-listing-branch-switch'
 import {
@@ -47,7 +45,7 @@ import {
 } from './worktree-concurrent-field-preservation'
 
 export function mergeFetchedWorktrees(
-  _set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  _set: AppStoreSet,
   get: () => AppState,
   args: FencedWorktreeMergeArgs
 ): WorktreeListingMergeOutcome {
@@ -114,7 +112,8 @@ export function mergeFetchedWorktrees(
       incoming: toVisibleWorktrees(refreshResult, args.hostId, args.setup),
       refreshHostId: args.hostId,
       useCachedIdentity,
-      matchesRefreshHost,
+      // An unverified row's branch may predate the links it was joined with, so it proves no switch.
+      matchesRefreshHost: (worktree) => !worktree.unverified && matchesRefreshHost(worktree),
       hasBranchScopedReviewContext: hasBranchScopedHostedReviewContext,
       updateWorktreeGitIdentity: s.updateWorktreeGitIdentity
     })

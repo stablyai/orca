@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
 vi.mock('electron', async (original) => ({
@@ -34,10 +34,21 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import {
+  hasFullTrustWindow,
   registerAppWindow,
   resetAppWindowRegistryForTests,
+  windowOfSender,
   type AppWindowKind
 } from '../../window/app-window-registry'
+import type { SessionSenderResolver } from '../../ipc/session-write-trace'
+
+const resolveTestSender: SessionSenderResolver = (ev) => {
+  const s = ev?.sender ? windowOfSender(ev.sender) : null
+  if (s) {
+    return s.trust === 'full' ? { windowKey: s.windowKey, windowKind: s.kind } : null
+  }
+  return hasFullTrustWindow() ? null : { windowKey: MAIN_WINDOW_KEY }
+}
 import { WindowOwnershipService } from './window-ownership'
 import { createNoopWindowOwnershipPorts } from './window-ownership-validation'
 
@@ -393,7 +404,12 @@ describe('local project window move-in and move-back parked state preservation',
       closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
+    registerSessionHandlers(
+      store,
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
 
     // 1. Pop out repo-002 into a project window.
     const claimed = await ownership.claim(
@@ -782,7 +798,12 @@ describe('local project window move-in and move-back parked state preservation',
       closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
-    registerSessionHandlers(store, runtime as unknown as OrcaRuntimeService)
+    registerSessionHandlers(
+      store,
+      runtime as unknown as OrcaRuntimeService,
+      ipcMain,
+      resolveTestSender
+    )
 
     const claimed = await ownership.claim(
       { kind: 'project', hostId: runtimeHost, repoId: 'repo-rt' },

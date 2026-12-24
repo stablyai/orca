@@ -14,6 +14,7 @@ export type TerminalMultiplexEvent =
         outputPauseDropNotice?: 1
         inputAck?: 1
         outputCadence?: 1
+        previewPhoneFit?: 1
       }
       inputLedgerId?: string
     }
