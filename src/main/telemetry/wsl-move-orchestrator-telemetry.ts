@@ -12,7 +12,8 @@ import type {
 } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
-import { wslMovePauseReasonProps, wslMoveResetReason } from './wsl-move-telemetry'
+import { wslMoveResetReason } from './wsl-move-reset-reason'
+import { wslMovePauseReasonProps } from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
 
@@ -89,8 +90,10 @@ export function wslMoveOrchestratorEventProps(
       ? (WSL_MOVE_REFUSAL_VALUES.find((value) => value === cause.code.replace(/^wsl_move_/u, '')) ??
         'other')
       : 'none'
-  const resetDetail =
-    cause?.outcome === 'reset' || cause?.outcome === 'waiting-for-host' ? cause.detail : null
+  const resetReason =
+    cause?.outcome === 'reset' || cause?.outcome === 'waiting-for-host'
+      ? wslMoveResetReason(cause.detail, cause.errorCode)
+      : 'none'
   return {
     trigger: trigger === 'project-opened' ? 'project_opened' : trigger,
     transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
@@ -98,7 +101,7 @@ export function wslMoveOrchestratorEventProps(
       ? { presence: event.presence === 'idle-unreadable' ? 'idle_unreadable' : event.presence }
       : {}),
     refusal,
-    reset_reason: resetDetail === null ? 'none' : wslMoveResetReason(resetDetail),
+    reset_reason: resetReason,
     ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)

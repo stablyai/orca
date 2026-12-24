@@ -35,6 +35,7 @@ import {
   wslMoveOrchestratorEventProps
 } from '../../telemetry/wsl-move-orchestrator-telemetry'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
+import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
 import { followWslMovedHostHealth } from '../../telemetry/wsl-move-host-health-telemetry'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import {
@@ -123,11 +124,13 @@ function createOrchestrator(
       null,
     isHostReady: isWslMoveHostReady,
     presence: wslMoveUserPresence,
-    preview: async (distro, userAsked) =>
-      previewWslMove(
-        driverDeps(),
-        { distro, sleptPanes: await requestSleptPanes() },
-        { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
+    preview: (distro, userAsked, initiator) =>
+      runTrackedWslMovePreview(distro, initiator, async () =>
+        previewWslMove(
+          driverDeps(),
+          { distro, sleptPanes: await requestSleptPanes() },
+          { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
+        )
       ),
     start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
       const sleptPanes = await requestSleptPanes()

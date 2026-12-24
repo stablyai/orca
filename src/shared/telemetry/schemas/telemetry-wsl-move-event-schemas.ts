@@ -47,6 +47,17 @@ export const WSL_MOVE_RESET_REASON_VALUES = [
   'commit_rejected',
   'terminals_started',
   'exit_unverifiable',
+  // Failures of the move or its preview that older builds sent as `other`.
+  'window_unavailable',
+  'host_call_dropped',
+  'local_read_failed',
+  'source_changed',
+  'path_collision',
+  'key_collision',
+  'saved_state_invalid',
+  'journal_failed',
+  'host_rejected',
+  'pause_failed',
   'other'
 ] as const
 
@@ -70,10 +81,18 @@ export const WSL_MOVE_RECORDED_INITIATOR_VALUES = [...WSL_MOVE_INITIATOR_VALUES,
 export const WSL_MOVE_AGE_BUCKETS = ['lt_1h', '1h_24h', '1d_7d', '7d_30d', 'gte_30d'] as const
 
 // `started` counts attempts (it precedes refusals too) and carries placeholder buckets.
+// `preview_failed` is a preview that threw, before any `started`; a refused preview sends nothing.
 export const wslMoveSchema = lazyZodSchema(() =>
   z
     .object({
-      outcome: z.enum(['started', 'finished', 'reset', 'refused', 'waiting_for_host']),
+      outcome: z.enum([
+        'started',
+        'finished',
+        'reset',
+        'refused',
+        'waiting_for_host',
+        'preview_failed'
+      ]),
       refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
       phase: z.enum(WSL_MOVE_PHASE_VALUES),
       reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
