@@ -2289,7 +2289,21 @@
       "viewedFile": "{{path}}、閲覧済み"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "今日",
+        "yesterday": "昨日",
+        "didNotFinish": "未完了",
+        "finished": "完了",
+        "runs": "実行履歴",
+        "since": "{{time}} 以降に {{count}} 回実行",
+        "all": "すべて",
+        "count_other": "{{count}} 回実行"
+      },
       "botFold": {
+        "ranTimes": "{{count}} 回実行",
+        "didNotFinish": "未完了 {{count}} 件",
+        "messages": "メッセージ {{count}} 件",
+        "since": "{{time}} 以降",
         "count": "{{count}} 件の更新",
         "memoryUpdated": "メモリを更新しました",
         "toolAdded": "ツールを追加しました",

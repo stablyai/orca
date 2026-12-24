@@ -2306,7 +2306,21 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "今天",
+        "yesterday": "昨天",
+        "didNotFinish": "未完成",
+        "finished": "已完成",
+        "runs": "執行記錄",
+        "since": "自 {{time}} 起執行了 {{count}} 次",
+        "all": "全部",
+        "count_other": "{{count}} 次執行"
+      },
       "botFold": {
+        "ranTimes": "已執行 {{count}} 次",
+        "didNotFinish": "{{count}} 次未完成",
+        "messages": "{{count}} 則訊息",
+        "since": "自 {{time}} 起",
         "count": "{{count}} 則更新",
         "memoryUpdated": "記憶已更新",
         "toolAdded": "已新增工具",

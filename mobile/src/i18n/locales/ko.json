@@ -2284,7 +2284,21 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "오늘",
+        "yesterday": "어제",
+        "didNotFinish": "미완료",
+        "finished": "완료",
+        "runs": "실행 기록",
+        "since": "{{time}}부터 {{count}}회 실행",
+        "all": "전체",
+        "count_other": "{{count}}회 실행"
+      },
       "botFold": {
+        "ranTimes": "{{count}}회 실행",
+        "didNotFinish": "미완료 {{count}}건",
+        "messages": "메시지 {{count}}개",
+        "since": "{{time}}부터",
         "count": "업데이트 {{count}}개",
         "memoryUpdated": "메모리 업데이트됨",
         "toolAdded": "도구 추가됨",

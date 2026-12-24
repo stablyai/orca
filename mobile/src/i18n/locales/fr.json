@@ -2354,7 +2354,22 @@
       "viewedFile": "{{path}} consulté"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "Aujourd’hui",
+        "yesterday": "Hier",
+        "didNotFinish": "Inachevée",
+        "finished": "Terminée",
+        "runs": "Exécutions",
+        "since": "{{count}} exécutions depuis {{time}}",
+        "all": "Toutes",
+        "count_one": "{{count}} exécution",
+        "count_many": "{{count}} exécutions",
+        "count_other": "{{count}} exécutions"
+      },
       "botFold": {
+        "ranTimes": "{{count}} exécutions",
+        "didNotFinish": "Exécutions inachevées : {{count}}",
+        "since": "depuis {{time}}",
         "count": "{{count}} mises à jour",
         "memoryUpdated": "Mémoire mise à jour",
         "toolAdded": "Outil ajouté",
