@@ -149,7 +149,7 @@ export function droidSettingsMayPickModel(text: string): boolean {
 /** No model in valid settings retires a default. An unverified report leaves it alone. */
 export function confirmedDroidChoice(
   text: string,
-  choice: AgentModelCatalogConfiguredChoice
+  choice: AgentModelCatalogConfiguredChoice | null
 ): AgentModelCatalogConfiguredChoice | null | undefined {
   const errors: ParseError[] = []
   const settings = record(parseJsonc(text, errors, { allowTrailingComma: true }))
@@ -161,17 +161,20 @@ export function confirmedDroidChoice(
   if (!session) {
     return undefined
   }
+  const efforts = [settings.reasoningEffort, session.reasoningEffort].filter(
+    (value) => value !== undefined
+  )
+  if (efforts.some((value) => typeof value !== 'string' || value !== efforts[0])) {
+    return undefined
+  }
   const models = [settings.model, session.model].filter((value) => value !== undefined)
   if (!models.length) {
     return null
   }
-  const efforts = [settings.reasoningEffort, session.reasoningEffort].filter(
-    (value) => value !== undefined
-  )
   if (
-    !choice.modelId.trim() ||
+    !choice?.modelId.trim() ||
     models.some((value) => value !== choice.modelId) ||
-    efforts.some((value) => typeof value !== 'string' || value !== choice.effort)
+    (efforts.length > 0 && efforts[0] !== choice.effort)
   ) {
     return undefined
   }

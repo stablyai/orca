@@ -210,7 +210,6 @@ export async function workspaceMayOverrideDefaultModel(input: {
   agent: string
   workspacePath: string
   accountHomePath: string | null
-  purpose?: 'picker' | 'save'
 }): Promise<boolean> {
   // Claude and Codex pickers follow the account wherever the chat runs.
   if (!agentReadsProjectModelConfig(input.agent) || independentAgentModelCatalog(input.agent)) {
@@ -227,7 +226,7 @@ export async function workspaceMayOverrideDefaultModel(input: {
   }
   if (input.agent === 'droid') {
     return checkDroidSettings(
-      input.purpose ?? 'picker',
+      input.workspacePath,
       async (signal) => {
         const home = input.accountHomePath ? resolve(input.accountHomePath) : null
         for (const dir of await projectConfigDirectories(input.workspacePath, signal)) {

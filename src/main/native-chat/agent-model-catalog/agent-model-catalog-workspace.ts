@@ -29,7 +29,6 @@ export type AgentModelCatalogWorkspaceDeps = {
     agent: string
     workspacePath: string
     accountHomePath: string | null
-    purpose?: 'picker' | 'save'
   }) => Promise<boolean>
 }
 
@@ -43,8 +42,7 @@ export async function workspaceKeepsListedDefault(
   deps: AgentModelCatalogWorkspaceDeps,
   agent: string,
   workspacePath: string | null | undefined,
-  accountHomePath: string | null,
-  purpose: 'picker' | 'save' = 'picker'
+  accountHomePath: string | null
 ): Promise<boolean> {
   if (workspacePath === undefined || agentModelCatalogDefaultFollowsAccount(agent)) {
     return true
@@ -53,12 +51,7 @@ export async function workspaceKeepsListedDefault(
     return false
   }
   try {
-    return !(await deps.workspaceMayOverrideDefaultModel({
-      agent,
-      workspacePath,
-      accountHomePath,
-      purpose
-    }))
+    return !(await deps.workspaceMayOverrideDefaultModel({ agent, workspacePath, accountHomePath }))
   } catch {
     return false
   }
@@ -113,15 +106,7 @@ export async function recordConfiguredDefault(
       return
     }
     const check = sessionWorkspacePath(deps, record).then((path) =>
-      path
-        ? workspaceKeepsListedDefault(
-            deps,
-            record.provider,
-            path,
-            agentSessionAccountHomePath(accountHome),
-            'save'
-          )
-        : false
+      path ? agentModelCatalogListedDefault(deps, record.provider, path, accountHome) : false
     )
     // Bound only the check so a late result cannot overwrite a newer chat's default.
     const keep =
@@ -132,10 +117,9 @@ export async function recordConfiguredDefault(
       return
     }
   }
+  // Even an unlisted model needs account confirmation before clearing a shared default.
   const verified =
-    record.provider === 'droid' && choice !== null
-      ? await droidAccountDefault(accountHome, choice)
-      : choice
+    record.provider === 'droid' ? await droidAccountDefault(accountHome, choice) : choice
   if (verified === undefined) {
     return
   }
