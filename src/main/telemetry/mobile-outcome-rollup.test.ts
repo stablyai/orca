@@ -31,8 +31,9 @@ import { telemetryEventSampleRate } from './event-sampling'
 import { hasUnpersistedOptOut, runConsentTransition } from './opt-out-capture'
 import * as rollup from './mobile-outcome-rollup'
 
-const [RATE, DAY_MS, DAY1] = [MOBILE_OUTCOME_SAMPLE_RATE, 86_400_000, Date.UTC(2026, 11, 20, 10)]
-const [DAY2, CURSOR] = [DAY1 + DAY_MS, { lastEmittedDay: '2026-12-19' }]
+const [RATE, CAP] = [MOBILE_OUTCOME_SAMPLE_RATE, rollup.MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP]
+const [DAY_MS, DAY1, DAY2] = [86_400_000, Date.UTC(2026, 11, 20, 10), Date.UTC(2026, 11, 21, 10)]
+const CURSOR = { lastEmittedDay: '2026-12-19' }
 const [SAMPLED_ID, UNSAMPLED_ID] = ['07', '08'].map((p) => `${p}a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b`)
 const ENV_STR =
   'DO_NOT_TRACK ORCA_TELEMETRY_DISABLED CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION'
@@ -40,13 +41,11 @@ const [yes, noop, defer] = [() => true, () => {}, () => Promise.withResolvers<vo
 const boom = (m: string) => () => {
   throw new Error(m)
 }
-const relayMeta = (relayDeviceId: string): MobileSocketTransportMetadata => ({
-  transport: 'relay',
-  relayHostId: 'h1',
-  relayDeviceId,
-  basisConnId: 'c1',
-  credentialKind: 'resume'
-})
+const relayMeta = (relayDeviceId: string): MobileSocketTransportMetadata =>
+  Object.assign(
+    { transport: 'relay' as const, relayHostId: 'h1', relayDeviceId },
+    { basisConnId: 'c1', credentialKind: 'resume' as const }
+  )
 const sink = () => {
   const sent: unknown[] = []
   return { sent, emit: (_n: string, r: unknown) => sent.push(r) > 0 }
@@ -109,14 +108,12 @@ function mkStore(overrides: Partial<Telemetry> = {}, initial?: GlobalSettings): 
   }
   return store
 }
-
 beforeEach(() => {
   rollup.resetMobileOutcomeRollupForSession()
   resetBurstCapsForSession()
   ENV_STR.split(' ').forEach((name) => vi.stubEnv(name, ''))
 })
 afterEach(() => vi.unstubAllEnvs())
-
 describe('mobile outcome rollup', () => {
   it('gates installs on 8/256 (00-07), avoids double-sampling, and preserves rollover flush past ceiling', () => {
     const inSample = rollup.isInstallIdInMobileOutcomeSample
@@ -183,16 +180,9 @@ describe('mobile outcome rollup', () => {
     expect([flush(DAY2, live, emitLive) === p1, sent, flushes]).toEqual([true, [], 1])
     gate.resolve()
     expect([await p1, durableAtEmit]).toEqual([true, { lastEmittedDay: '2026-12-20' }])
-    expect(sent).toEqual([
-      {
-        usage_day: '2026-12-20',
-        sample_rate: MOBILE_OUTCOME_SAMPLE_RATE,
-        pair_exchange_success: 1,
-        pair_exchange_failure_ticket_window_closed: 1,
-        relay_connect_failure_registry_unavailable: 1,
-        switch_send_success: 1
-      }
-    ])
+    const r0 = { usage_day: '2026-12-20', sample_rate: RATE, pair_exchange_success: 1 }
+    const rF = { pair_exchange_failure_ticket_window_closed: 1, switch_send_success: 1 }
+    expect(sent).toEqual([{ ...r0, ...rF, relay_connect_failure_registry_unavailable: 1 }])
     expect(eventSchemas.mobile_outcomes_daily.safeParse(sent[0]).success).toBe(true)
     rollup.resetMobileOutcomeRollupForSession()
     const restarted = live.restore()
@@ -231,7 +221,6 @@ describe('mobile outcome rollup', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeStore implements Store methods used by runConsentTransition.
       runConsentTransition(s as unknown as Store, via, on, hooks, ack)
     const state = (s: FakeStore) => [tOf(s)?.optedIn, fakeSdk.optedOut, calls]
-
     const [race, fStart, fEnd] = [mkStore(), defer(), defer()]
     race.setFlush(async (c) => void (fStart.resolve(), await fEnd.promise, c()))
     const off = run(race, false)
@@ -278,8 +267,7 @@ describe('mobile outcome rollup', () => {
       await failStart.promise
       expect([fail.saves, fail.notified, pending]).toEqual([1, [], true])
       fGate.resolve()
-      await expect(p1).rejects.toThrow(errRe)
-      await expect(p2).rejects.toThrow(errRe)
+      await Promise.all([p1, p2].map((p) => expect(p).rejects.toThrow(errRe)))
       expect(warn.mock.calls).toEqual([['[telemetry] failed to persist telemetry opt-out']])
       const fs = [tOf(fail)?.optedIn, pending, fakeSdk.optedOut, hasUnpersistedOptOut()]
       const dur = fail.getDurable().telemetry?.optedIn
@@ -353,17 +341,14 @@ describe('mobile outcome rollup', () => {
     const ok = await rollup.flushMobileOutcomes(Date.UTC(2026, 11, 24, 12), store, emit, yes)
     expect([ok, sent, outOf(store)]).toEqual([true, [], { lastEmittedDay: '2026-12-19' }])
     const day = new Date(DAY1)
-    for (const [raw, expected] of [
-      [null, undefined],
-      ['corrupt', undefined],
-      [{ counts: null }, undefined],
-      [{ lastEmittedDay: 123 }, undefined],
-      [{ counts: null, lastEmittedDay: '2026-12-19' }, { lastEmittedDay: '2026-12-19' }]
-    ] as const) {
-      const [s1, s2] = [
-        mkStore({ optedIn: true }),
-        mkStore({ optedIn: false, sharingWasOff: true })
-      ]
+    const badMo: [unknown, unknown][] = [
+      ...[null, 'corrupt', { counts: null }, { lastEmittedDay: 123 }].map(
+        (r): [unknown, unknown] => [r, undefined]
+      ),
+      [{ counts: null, ...CURSOR }, CURSOR]
+    ]
+    for (const [raw, expected] of badMo) {
+      const [s1, s2] = [mkStore(), mkStore({ optedIn: false, sharingWasOff: true })]
       Reflect.set(tOf(s1)!, 'mobileOutcomes', raw)
       setT(s1, telemetryWithOptIn(s1.getSettings(), false, day))
       expect([tOf(s1)?.optedIn, outOf(s1)]).toEqual([false, expected])
@@ -376,18 +361,15 @@ describe('mobile outcome rollup', () => {
   })
   it('caps observations at 1,000 per process and rejects malformed, unknown, host-only, and free-form payloads', async () => {
     const [store, { sent, emit }] = [mkStore(), sink()]
-    const cap = rollup.MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP
     const sendOk = obs('send', 'success')
-    for (let i = 0; i < cap + 25; i++) {
-      expect(rollup.rollUpMobileOutcome(sendOk, DAY1, store, emit, yes)).toBe(i < cap)
+    for (let i = 0; i < CAP + 25; i++) {
+      expect(rollup.rollUpMobileOutcome(sendOk, DAY1, store, emit, yes)).toBe(i < CAP)
     }
-    expect([store.saves, outOf(store)?.counts?.send_success]).toEqual([cap, cap])
-    const rolled = defer()
-    const emitRolled = (_n: string, r: unknown) => (sent.push(r), rolled.resolve(), true)
-    expect(rollup.rollUpMobileOutcome(sendOk, DAY2, store, emitRolled, yes)).toBe(false)
+    expect([store.saves, outOf(store)?.counts?.send_success]).toEqual([CAP, CAP])
+    expect(rollup.rollUpMobileOutcome(sendOk, DAY2, store, emit, yes)).toBe(false)
     expect(outOf(store)).toEqual({ lastEmittedDay: '2026-12-20' })
-    await rolled.promise
-    expect(sent).toEqual([{ usage_day: '2026-12-20', sample_rate: RATE, send_success: cap }])
+    await rollup.flushMobileOutcomes(DAY2, store, emit, yes)
+    expect(sent).toEqual([{ usage_day: '2026-12-20', sample_rate: RATE, send_success: CAP }])
     sent.length = 0
     const parseDaily = eventSchemas.mobile_outcomes_daily.safeParse
     const baseRow = { usage_day: '2026-12-20', sample_rate: MOBILE_OUTCOME_SAMPLE_RATE }
@@ -452,41 +434,52 @@ describe('mobile outcome rollup', () => {
     }
     const [meta, getDevice, observed] = [relayMeta('missing'), vi.fn(() => null), new WeakSet()]
     const reg = { getDevice }
-    const auth: E2EEAuthenticatedDevice = {
-      deviceId: 'm1',
-      scope: 'mobile',
-      clientId: 'm1',
-      callerFingerprint: 'fp',
-      credentialRevision: 0
-    }
+    const mkObs = () => rollup.createRelayConnectOutcomeObserver({}, observed, meta, reg)
+    const auth: E2EEAuthenticatedDevice = Object.assign(
+      { deviceId: 'm1', scope: 'mobile' as const, clientId: 'm1' },
+      { callerFingerprint: 'fp', credentialRevision: 0 }
+    )
     for (const [s, on] of [
       [mkStore(), false],
       [mkStore({ installId: UNSAMPLED_ID }), true]
     ] as const) {
       rollup.bindSession(s, yes, () => on)
       relayErr(observed, 'missing', reg)
-      rollup.createRelayConnectOutcomeObserver({}, observed, meta, reg).onReady(auth)
+      mkObs().onReady(auth)
     }
     expect(getDevice).toHaveBeenCalledTimes(0)
     vi.useFakeTimers().setSystemTime(DAY1)
     try {
-      const sampled = mkStore()
-      rollup.bindSession(sampled, yes, yes)
-      const readyObs = rollup.createRelayConnectOutcomeObserver({}, observed, meta, reg)
+      const [sampled, { sent, emit }] = [mkStore(), sink()]
+      rollup.bindSession(sampled, emit, yes)
+      const readyObs = mkObs()
       readyObs.onReady(auth)
       readyObs.onError('handshake_invalid')
       const rHit = [getDevice.mock.calls.length, outOf(sampled)?.counts?.relay_connect_success]
       expect(rHit).toEqual([0, 1])
-      const sendOk = obs('send', 'success')
-      for (let i = 1; i < rollup.MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP; i++) {
-        expect(rollup.rollUpMobileOutcome(sendOk, DAY1, sampled, yes, yes)).toBe(true)
+      for (let i = 1; i < CAP; i++) {
+        mkObs().onReady(auth)
       }
       relayErr(observed, 'missing', reg)
-      expect(getDevice).toHaveBeenCalledTimes(0)
+      expect([getDevice.mock.calls.length, sent]).toEqual([0, []])
+      vi.setSystemTime(DAY2)
+      relayErr(observed, 'missing', reg)
+      mkObs().onReady(auth)
+      expect(outOf(sampled)).toEqual({ lastEmittedDay: '2026-12-20' })
+      await rollup.flush(DAY2)
+      const r1 = { usage_day: '2026-12-20', sample_rate: RATE, relay_connect_success: CAP }
+      expect([getDevice.mock.calls.length, sent]).toEqual([0, [r1]])
+      setT(sampled, { ...tOf(sampled)!, mobileOutcomes: mo('2026-12-21', { send_success: 1 }) })
+      vi.setSystemTime(DAY2 + DAY_MS)
+      mkObs().onReady(auth)
+      expect(outOf(sampled)).toEqual({ lastEmittedDay: '2026-12-21' })
+      await rollup.flush(DAY2 + DAY_MS)
+      const r2 = { usage_day: '2026-12-21', sample_rate: RATE, send_success: 1 }
+      expect([getDevice.mock.calls.length, sent]).toEqual([0, [r1, r2]])
       rollup.resetMobileOutcomeRollupForSession()
       await mutedWarn((warn) => {
-        const bad: RollupStore = { ...sampled, updateSettings: boom('secret') }
-        expect(rollup.rollUpMobileOutcome(sendOk, DAY1, bad, yes, yes)).toBe(false)
+        const bad: RollupStore = { ...mkStore(), updateSettings: boom('secret') }
+        expect(rollup.rollUpMobileOutcome(obs('send', 'success'), DAY1, bad, yes, yes)).toBe(false)
         expect(warn.mock.calls).toEqual([['[telemetry] failed to save mobile outcome counts']])
       })
     } finally {

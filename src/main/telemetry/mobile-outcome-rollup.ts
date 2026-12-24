@@ -26,7 +26,6 @@ type Telemetry = NonNullable<ReturnType<Store['getSettings']>['telemetry']>
 type EmitDailyRow = (name: 'mobile_outcomes_daily', row: DailyRow) => boolean
 
 export const MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP = 1_000
-
 let processObservationCount = 0
 let sessionEpoch = 0
 const inFlightFlushes = new WeakMap<SettingsStore, Promise<boolean>>()
@@ -53,7 +52,6 @@ export const flush = (now: number): Promise<boolean> =>
     : Promise.resolve(true)
 
 export const TELEMETRY_OPT_OUT_PERSIST_FAILED = 'telemetry_opt_out_persist_failed'
-
 export async function persistOptOut(
   store: Partial<SettingsStore>,
   optedIn: boolean
@@ -70,9 +68,7 @@ export async function persistOptOut(
 }
 
 export const isMobileOutcomeSampled = (): boolean =>
-  Boolean(boundSession?.isEnabled()) &&
-  isInstallIdInMobileOutcomeSample(boundSession?.store.getSettings().telemetry?.installId)
-
+  Boolean(boundSession && getSampledTelemetry(boundSession.store, boundSession.isEnabled))
 export function recordMobileOutcome(observation: MobileOutcomeObservation): boolean {
   try {
     const s = boundSession
@@ -81,9 +77,18 @@ export function recordMobileOutcome(observation: MobileOutcomeObservation): bool
     return false
   }
 }
-
-const canAdmitMobileOutcome = (): boolean =>
-  processObservationCount < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP && isMobileOutcomeSampled()
+function canAdmitMobileOutcome(): boolean {
+  const s = boundSession
+  const t = s && getSampledTelemetry(s.store, s.isEnabled)
+  if (!s || !t || processObservationCount < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP) {
+    return Boolean(t)
+  }
+  const [day, now] = [t.mobileOutcomes?.usageDay, Date.now()]
+  if (isValidUtcDay(day) && utcDayString(now) > day) {
+    startFlushMobileOutcomes(now, s.store, s.emit, s.isEnabled)
+  }
+  return false
+}
 
 /** Single-shot observer keyed to the relay socket; ignores post-ready, duplicate frames, and unadmitted hosts. */
 export function createRelayConnectOutcomeObserver(
