@@ -28838,6 +28838,8 @@
     "moreBranchActions": "More branch delete options",
     "alwaysForceDeleteBranches": "Always delete preserved branches",
     "alwaysForceDeleteBranchesDescription": "Applies to branches kept after future workspace deletions.",
+    "protectedBranchDescription": "Orca keeps the default branch.",
+    "unverifiedBranchDescription": "Orca couldn’t verify the default branch. Force Delete checks again.",
     "preservedBranchDescription": "Git couldn't safely delete it.",
     "detachedCommitsWorkspaceTitle": "Workspace deleted, commits saved",
     "detachedCommitsWorktreeTitle": "Worktree deleted, commits saved",

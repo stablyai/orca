@@ -1,6 +1,6 @@
 import {
-  isProtectedDefaultBranch,
-  protectedBranchResult
+  defaultBranchProtection,
+  retainedDefaultBranch
 } from '../../git/worktrees/removal/verified-merged-branch-guard'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
@@ -88,10 +88,11 @@ async function preservedBranchResult({
   if (!deleteBranch) {
     return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
-  if (await isProtectedDefaultBranch(repoPath, branchName, localWorktreeGitOptions)) {
-    return protectedBranchResult(branchName)
-  }
   const head = registeredWorktree.head
+  const protection = await defaultBranchProtection(repoPath, branchName, localWorktreeGitOptions)
+  if (protection) {
+    return retainedDefaultBranch(branchName, protection, head)
+  }
   return {
     branchDeleted: false,
     branchDeleteOutcome: 'preserved',

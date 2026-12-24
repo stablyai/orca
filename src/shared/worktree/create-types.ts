@@ -235,8 +235,9 @@ export type PreservedWorktreeBranch = {
   branchName: string
   head?: string
   /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
-   *  'protected': report the branch without offering a forced delete or attaching a fallback commit. */
-  reason?: 'detached-commits' | 'protected'
+   *  'protected': report the branch without offering a forced delete or attaching a fallback commit.
+   * 'unverified': the default check failed. Allow a manual retry only. */
+  reason?: 'detached-commits' | 'protected' | 'unverified'
 }
 
 export type WorktreeBranchDeleteOutcome =

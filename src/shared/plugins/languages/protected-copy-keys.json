@@ -2599,6 +2599,8 @@
     "workspaceDeletion.moreBranchActions",
     "workspaceDeletion.preferenceSaveFailed",
     "workspaceDeletion.preservedBranchDescription",
+    "workspaceDeletion.protectedBranchDescription",
+    "workspaceDeletion.unverifiedBranchDescription",
     "worktree.archiveTrust.deletedApproveBody",
     "worktree.archiveTrust.deletedApproveTitle",
     "worktree.delete.allVerb",

@@ -22,8 +22,8 @@ import {
   normalizeLocalBranchRef
 } from '../worktree-operation-options'
 import {
-  isProtectedDefaultBranch,
-  protectedBranchResult,
+  defaultBranchProtection,
+  retainedDefaultBranch,
   verifiedMergedBranchMatches
 } from './verified-merged-branch-guard'
 
@@ -86,13 +86,14 @@ export async function deleteBranchAfterWorktreeRemoval(
     }
   }
 
-  const protectedDefault = await isProtectedDefaultBranch(repoPath, branchName, options)
+  let protection: Awaited<ReturnType<typeof defaultBranchProtection>> = 'unverified'
   const runGit = (args: string[], cwd: string) =>
     gitExecFileAsync(args, gitExecOptions(cwd, options))
   try {
     if (await isLocalBranchCheckedOut(repoPath, branchName, runGit, options)) {
       return { branchDeleted: false, branchDeleteOutcome: 'checked-out' }
     }
+    protection = await defaultBranchProtection(repoPath, branchName, options)
     // Read live tip before proving merge so compare-and-delete rejects concurrent commits.
     const liveHead = await readLiveLocalBranchHead(repoPath, branchName, options)
     if (!liveHead) {
@@ -101,8 +102,8 @@ export async function deleteBranchAfterWorktreeRemoval(
       }
       throw new Error(`Could not resolve local branch "${branchName}".`)
     }
-    if (protectedDefault) {
-      return protectedBranchResult(branchName)
+    if (protection) {
+      return retainedDefaultBranch(branchName, protection, liveHead)
     }
     const merged =
       verifiedMergedBranchMatches(branchName, liveHead, options.verifiedMergedBranch) ||
@@ -114,7 +115,7 @@ export async function deleteBranchAfterWorktreeRemoval(
         options
       }))
     if (merged) {
-      await forceDeleteLocalBranch(repoPath, branchName, liveHead, runGit, options)
+      await deleteUnprotectedBranch(repoPath, branchName, liveHead, runGit, options)
       return { branchDeleted: true, branchDeleteOutcome: 'deleted' }
     }
     return await preserveLocalBranch(repoPath, branchName, liveHead, branchHead, options)
@@ -122,8 +123,8 @@ export async function deleteBranchAfterWorktreeRemoval(
     if (error instanceof BranchCheckedOutError || isBranchCheckedOutInWorktreeError(error)) {
       return { branchDeleted: false, branchDeleteOutcome: 'checked-out' }
     }
-    if (protectedDefault) {
-      return protectedBranchResult(branchName)
+    if (protection) {
+      return retainedDefaultBranch(branchName, protection, branchHead)
     }
     const preservedHead =
       (await readLiveLocalBranchHead(repoPath, branchName, options)) ?? branchHead
@@ -209,6 +210,24 @@ export async function forceDeleteLocalBranch(
   if (!expectedHead) {
     throw new Error(missingSavedCommitMessage(branchName))
   }
+  const protection = await defaultBranchProtection(repoPath, branchName, options)
+  if (protection) {
+    throw new Error(
+      protection === 'protected'
+        ? 'Orca keeps the default branch.'
+        : 'Could not check the default branch. Try again.'
+    )
+  }
+  await deleteUnprotectedBranch(repoPath, branchName, expectedHead, runGit, options)
+}
+
+async function deleteUnprotectedBranch(
+  repoPath: string,
+  branchName: string,
+  expectedHead: string,
+  runGit: (args: string[], cwd: string) => Promise<{ stdout: string; stderr: string }>,
+  options: GitWorktreeExecOptions
+): Promise<void> {
   if (await isLocalBranchCheckedOut(repoPath, branchName, runGit, options)) {
     throw new BranchCheckedOutError(branchName)
   }
