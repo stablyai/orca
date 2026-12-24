@@ -1,6 +1,7 @@
 // A status to a bot that is waiting on the sender is refused: the answer has to go as a reply,
 // which wakes it, never as a note it may not read. An ask waits for 24 hours after it was sent,
-// whatever was replied, unless the item it is about is closed.
+// whatever was replied, unless the item it is about is closed or a worker sent it: once answered,
+// a worker's ask no longer holds a status.
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -157,6 +158,21 @@ function askItemUid(ask: Ask): string | null {
   }
 }
 
+/** The answer to a worker's ask goes to that worker, so once answered its bot's chat waits on nothing. */
+function askFromWorker(ask: Ask): boolean {
+  try {
+    const parsed: unknown = JSON.parse(ask.record)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'fromWorker' in parsed &&
+      parsed.fromWorker === true
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Refuses a status from the asked chat while the recipient's ask still waits. */
 export async function assertNoWaitingAsk(
   db: OrchestrationDb,
@@ -172,6 +188,9 @@ export async function assertNoWaitingAsk(
     ? siblingAsks(db, asker.id, asker.sessionId, sessionId)
     : recentAsks(db, asker.id, askedBotId, sessionId)
   for (const ask of asks) {
+    if (askFromWorker(ask) && db.getBotRequestOutcome(ask.id) === 'answered') {
+      continue
+    }
     const uid = askItemUid(ask)
     if (uid) {
       if (closedItems.has(uid) || (namedItem && namedItem.uid !== uid)) {

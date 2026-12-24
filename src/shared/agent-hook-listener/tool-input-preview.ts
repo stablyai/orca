@@ -36,6 +36,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     search_file_content: ['pattern'],
     web_fetch: ['url'],
     google_web_search: ['query'],
+    list_directory: ['path'],
     exec_command: ['cmd', 'command'],
     shell_command: ['cmd', 'command'],
     run_terminal_cmd: ['command'],
