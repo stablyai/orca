@@ -1,3 +1,7 @@
+import {
+  decodeTerminalStreamFrame,
+  TerminalStreamOpcode
+} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { getEventListeners } from 'node:events'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -200,3 +204,34 @@ it.each(['detach', 'destroy', 'pending destroy'])(
     expect(transport.getRecoveryState?.().phase).toBe(before)
   }
 )
+
+it('keeps concurrent creates on their own prewarmed channels after a shared channel ends', async () => {
+  const { transport: first } = await createPane()
+  const { transport: second } = await createPane(wsl, true, 'tab-2')
+  onTestFinished(() => {
+    first.destroy?.()
+    second.destroy?.()
+  })
+  const { getRemoteRuntimeTerminalMultiplexer } =
+    await import('@/runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry')
+  const release = getRemoteRuntimeTerminalMultiplexer(wsl).prewarm()
+  callbacks?.onResponse({ ok: true, result: { type: 'end', streamId: 1, closedChannel: true } })
+  callbacks?.onClose?.()
+  release()
+  const channels: number[] = []
+  let opened = 0
+  bridge.runtimeSubscribe.mockImplementation(async (_, cb) => {
+    const channel = ++opened
+    cb.onResponse({ ok: true, result: { type: 'ready' } })
+    return {
+      unsubscribe() {},
+      sendBinary(bytes: Uint8Array) {
+        if (decodeTerminalStreamFrame(bytes)?.opcode === TerminalStreamOpcode.Subscribe) {
+          channels.push(channel)
+        }
+      }
+    }
+  })
+  await Promise.all([first, second].map((pane) => pane.connect({ url: '', callbacks: {} })))
+  expect(channels.sort()).toEqual([1, 2])
+})
