@@ -6,10 +6,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveConsent } from '../../telemetry/consent'
-import {
-  createOrcadProfileStateStartup,
-  setDesktopCoreWslStartup
-} from './orcad-profile-state-startup'
+import { createOrcadProfileStateStartup } from './orcad-profile-state-startup'
 
 let root: string
 let workerPath: string
@@ -33,7 +30,6 @@ beforeAll(async () => {
 })
 
 afterEach(() => {
-  setDesktopCoreWslStartup(undefined)
   vi.unstubAllEnvs()
   for (const path of userDataPaths.splice(0)) {
     rmSync(path, { recursive: true, force: true })
@@ -49,22 +45,21 @@ function newUserData(): string {
   return path
 }
 
-async function openThenClose<T>(userDataPath: string, read: (store: Store) => T): Promise<T> {
-  const { store } = await createOrcadProfileStateStartup(userDataPath)
+async function openThenClose<T>(
+  userDataPath: string,
+  read: (store: Store) => T,
+  desktopProfile = false
+): Promise<T> {
+  const { store } = await createOrcadProfileStateStartup(userDataPath, { desktopProfile })
   const value = read(store)
   await store.flushAsync()
   await store.freezeWritesAsync()
   return value
 }
 
-/** The desktop's backend core opens profiles through the same startup, with its WSL steps set. */
-function openAsDesktop(): void {
-  setDesktopCoreWslStartup({
-    beforeDriveAnswers: async () => {},
-    beforeStore: async () => {},
-    afterDrives: async () => {}
-  })
-}
+/** The desktop's backend core opens profiles through the same startup. */
+const openAsDesktop = <T>(userDataPath: string, read: (store: Store) => T): Promise<T> =>
+  openThenClose(userDataPath, read, true)
 
 it('stores no usage-sharing choice for a new server profile, and a desktop still applies its default', async () => {
   const userDataPath = newUserData()
@@ -78,20 +73,17 @@ it('stores no usage-sharing choice for a new server profile, and a desktop still
   const restarted = await openThenClose(userDataPath, (store) => store.getSettings().telemetry)
   expect(restarted).toEqual(first.telemetry)
 
-  openAsDesktop()
-  const desktop = await openThenClose(userDataPath, (store) => store.getSettings().telemetry)
+  const desktop = await openAsDesktop(userDataPath, (store) => store.getSettings().telemetry)
   expect(desktop).toEqual({ ...first.telemetry, optedIn: true })
 
   // Once saved, a choice survives a server opening the profile again.
-  setDesktopCoreWslStartup(undefined)
   expect(await openThenClose(userDataPath, (store) => store.getSettings().telemetry?.optedIn)).toBe(
     true
   )
 })
 
 it('keeps the desktop default when the desktop backend core creates the profile', async () => {
-  openAsDesktop()
-  const optedIn = await openThenClose(
+  const optedIn = await openAsDesktop(
     newUserData(),
     (store) => store.getSettings().telemetry?.optedIn
   )
