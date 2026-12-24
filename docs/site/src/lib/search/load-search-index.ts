@@ -7,7 +7,8 @@ async function fetchSearchIndex(): Promise<SearchIndex> {
   if (!response.ok) {
     throw new Error(`Search index request failed: ${response.status}`)
   }
-  return buildSearchIndex((await response.json()) as SearchPage[])
+  const pages: SearchPage[] = await response.json()
+  return buildSearchIndex(pages)
 }
 
 export function loadSearchIndex(): Promise<SearchIndex> {
