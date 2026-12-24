@@ -1,7 +1,7 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { CacheEntry } from '../../github/cache/cache-model'
-import type { JiraSlice, JiraSliceSet } from './jira-slice-contract'
+import type { JiraSlice } from './jira-slice-contract'
 import type {
   JiraConnectionStatus,
   JiraIssue,
@@ -230,7 +230,7 @@ function nextJiraConnectionRevisions(
   return { ...revisions, [contextKey]: (revisions[contextKey] ?? 0) + 1 }
 }
 
-export function markJiraConnectionLost(set: JiraSliceSet, scope: JiraReadScope): void {
+export function markJiraConnectionLost(set: AppStoreSet, scope: JiraReadScope): void {
   const revisionContextKey = jiraConnectionRevisionContextKey(scope.settings)
   set((state) => ({
     ...(scope.explicitSource ? {} : { jiraStatus: { connected: false, viewer: null } }),
