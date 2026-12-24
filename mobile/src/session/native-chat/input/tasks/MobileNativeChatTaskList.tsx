@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import {
+  Ban,
   ChevronRight,
   Circle,
   CircleCheck,
@@ -33,6 +34,7 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 const TASK_ICONS = {
   completed: CircleCheck,
   in_progress: CircleDot,
+  cancelled: Ban,
   skipped: CircleMinus,
   failed: CircleX,
   pending: Circle
@@ -55,10 +57,11 @@ function TaskRow({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const copy = nativeChatTaskListCopy(t)
-  const statusWord = {
+  const statusWord: Record<NativeChatTask['status'], string> = {
     completed: copy.completed,
     in_progress: copy.inProgress,
     pending: copy.pending,
+    cancelled: copy.cancelled,
     skipped: copy.skipped,
     failed: copy.failed
   }
@@ -86,7 +89,11 @@ function TaskRow({
             styles.taskText,
             toolType(fontScale).row,
             active && styles.taskActive,
-            !label && (task.status === 'completed' || task.status === 'skipped') && styles.struck
+            !label &&
+              (task.status === 'completed' ||
+                task.status === 'skipped' ||
+                task.status === 'cancelled') &&
+              styles.struck
           ]}
         >
           {text}

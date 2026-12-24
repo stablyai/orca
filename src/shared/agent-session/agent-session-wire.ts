@@ -1,3 +1,4 @@
+import type { AgentSessionHistoryDirection } from './agent-session-history-limits'
 import type { StructuredAgentSessionBotRequest } from './requests/structured-agent-session-bot-request'
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
 import type { AgentSessionNamingError } from './conversation-naming/agent-session-naming-error'
@@ -31,6 +32,7 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
+import type { NativeChatTaskSeedList } from '../native-chat/input/native-chat-claude-task-updates'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
@@ -61,20 +63,6 @@ export type AgentSessionLatestTurn = {
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
 
 export * from './agent-session-history-limits'
-
-export const AGENT_SESSION_HISTORY_DIRECTIONS = ['tail', 'before', 'after'] as const
-/** tail/before read reduced history and survive compaction; after catches up from replayable rows. */
-export type AgentSessionHistoryDirection = (typeof AGENT_SESSION_HISTORY_DIRECTIONS)[number]
-
-export type AgentSessionHistoryRequest = {
-  sessionId: string
-  direction: AgentSessionHistoryDirection
-  /** Required for `before` and `after`; ignored for `tail`. */
-  cursor?: AgentJournalCursor
-  limit?: number
-  /** Inclusive lower sequence for a `before` page. The cursor remains exclusive. */
-  fromSequence?: number
-}
 
 /** A subagent named by a roster row the page does not carry, while its own rows are on it. */
 export type AgentSessionSubagentRosterEntry = {
@@ -126,6 +114,8 @@ export type AgentSessionHistoryPage = {
   subagentRoster?: AgentSessionSubagentRosterEntry[]
   /** As of the page's read; a client applies it only from a page that replaces its state. */
   latestTurn?: AgentSessionLatestTurn | null
+  /** Tasks from the whole journal. Absent on older hosts and when the session has none. */
+  taskList?: NativeChatTaskSeedList
 } & AgentSessionCurrentWorkFields
 
 export type AgentSessionHistoryResult =

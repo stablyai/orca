@@ -1,4 +1,5 @@
 import {
+  Ban,
   Circle,
   CircleCheck,
   CircleDot,
@@ -32,6 +33,9 @@ function statusLabel(task: NativeChatTask, t: Translate = translate): string {
   if (task.status === 'in_progress') {
     return t('components.native-chat.taskList.inProgress', 'In progress')
   }
+  if (task.status === 'cancelled') {
+    return t('components.native-chat.taskList.cancelled', 'Cancelled')
+  }
   if (task.status === 'skipped') {
     return t('components.native-chat.taskList.skipped', 'Skipped')
   }
@@ -62,12 +66,17 @@ function changeLabel(change: NativeChatTaskChange, t: Translate = translate): st
       })
     case 'updated':
       return t('components.native-chat.taskList.updated', 'Updated {{task}}', { task })
+    case 'cancelledTask':
+      return t('components.native-chat.taskList.cancelledTask', 'Cancelled {{task}}', {
+        task
+      })
   }
 }
 
 const TASK_ICONS = {
   completed: CircleCheck,
   in_progress: CircleDot,
+  cancelled: Ban,
   skipped: CircleMinus,
   failed: CircleX,
   pending: Circle
@@ -91,7 +100,8 @@ function TaskRow({
     <li
       className={cn(
         'flex items-start gap-1.5',
-        task.status === 'in_progress' && 'font-medium text-chat-foreground-strong'
+        task.status === 'in_progress' && 'font-medium text-chat-foreground-strong',
+        !label && (task.status === 'completed' || task.status === 'cancelled') && 'line-through'
       )}
     >
       <Icon
@@ -105,7 +115,11 @@ function TaskRow({
         <span
           className={cn(
             'min-w-0 whitespace-pre-wrap break-words',
-            !label && (task.status === 'completed' || task.status === 'skipped') && 'line-through'
+            !label &&
+              (task.status === 'completed' ||
+                task.status === 'skipped' ||
+                task.status === 'cancelled') &&
+              'line-through'
           )}
         >
           {text}
