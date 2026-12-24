@@ -12,7 +12,8 @@ import {
   hasRetiringBrowserRoutePartitions,
   isBrowserRoutePartitionRetiring,
   listRetiringBrowserRoutePartitions,
-  waitForBrowserRoutePartitionRetirement
+  waitForBrowserRoutePartitionRetirement,
+  whenBrowserRoutePartitionsReady
 } from '../partitions/browser-route-partition-retirement-gate'
 import type { BrowserRouteSessionRegistryDependencies } from './browser-route-session-registry-contract'
 import type { BrowserRoutePreparePageInput } from './browser-route-session-state'
@@ -46,6 +47,11 @@ export async function resolveBrowserRouteSessionPartitionAfterRetirement(
   onWaited: () => void,
   metadata?: BrowserClientProfileMetadata
 ): Promise<ResolvedBrowserRoutePartition> {
+  const cleanup = whenBrowserRoutePartitionsReady()
+  if (cleanup) {
+    await cleanup
+    onWaited()
+  }
   dependencies.validateProfile(input.identity.browserProfileId, metadata)
   if (!hasRetiringBrowserRoutePartitions()) {
     return resolveBrowserRouteSessionPartition(dependencies, input, derivePartition)

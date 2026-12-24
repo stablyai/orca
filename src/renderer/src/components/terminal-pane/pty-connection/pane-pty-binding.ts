@@ -264,7 +264,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       }
       session.imeCompositionRouteDisposable.dispose()
       session.onDataDisposable.dispose()
-      session.userInputActivityDisposable?.dispose()
+      session.userInputActivity.dispose()
       session.terminalCapabilityRepliesDisposable.dispose()
       session.onResizeDisposable.dispose()
       session.pane.container.removeEventListener(

@@ -10,7 +10,7 @@ import {
   resendBotItemsCleared
 } from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
-import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
+import { isBotNeedsYouItemsReadCurrent } from './use-bot-needs-you-items'
 import { botHostTakes } from '@/components/bots/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -42,33 +42,35 @@ import { isBotDroppedByLiveHost } from './activity-inbox'
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>
 
-/** `previous` with one bot's reported items; the same map when nothing a reader uses changed. */
+/** Each frame has one final report per bot. Copy the previous map only on the first change. */
 export function withBotItemsNeedingYou(
   previous: BotItemsByBot,
-  key: string,
-  value: BotItemsNeedingYou | undefined
+  reports: ReadonlyMap<string, BotItemsNeedingYou | undefined>
 ): BotItemsByBot {
-  const current = previous.get(key)
-  if (
-    current === value ||
-    (current !== undefined &&
-      value !== undefined &&
-      current.items === value.items &&
-      current.open === value.open &&
-      current.seen === value.seen &&
-      current.landed === value.landed &&
-      current.current === value.current &&
-      current.source === value.source)
-  ) {
-    return previous
+  let next: Map<string, BotItemsNeedingYou> | undefined
+  for (const [key, value] of reports) {
+    const current = previous.get(key)
+    if (
+      current === value ||
+      (current !== undefined &&
+        value !== undefined &&
+        current.items === value.items &&
+        current.open === value.open &&
+        current.seen === value.seen &&
+        current.landed === value.landed &&
+        current.current === value.current &&
+        current.source === value.source)
+    ) {
+      continue
+    }
+    next ??= new Map(previous)
+    if (value) {
+      next.set(key, value)
+    } else {
+      next.delete(key)
+    }
   }
-  const next = new Map(previous)
-  if (value) {
-    next.set(key, value)
-  } else {
-    next.delete(key)
-  }
-  return next
+  return next ?? previous
 }
 
 /**
@@ -166,7 +168,7 @@ export function currentBotItems(
 ): (BotItemsNeedingYou & { items: BotItem[]; open: BotItem[] }) | null {
   const state = itemsByBot.get(botRefKey(bot))
   const { items, open, source } = state ?? {}
-  return state?.current && items && open && source && isBotItemsReadCurrent(bot, source)
+  return state?.current && items && open && source && isBotNeedsYouItemsReadCurrent(bot, source)
     ? { ...state, items, open }
     : null
 }

@@ -1,8 +1,8 @@
 import type { Worker } from 'node:worker_threads'
 import type { JournalSqlRequest, JournalSqlResponse } from './journal-sql-protocol'
 
-/** Retire the idle writer worker after 2m (matching the reader pool) so steady-state RSS drops to zero. */
-export const JOURNAL_SQL_WRITER_IDLE_STOP_MS = 2 * 60_000
+// Cover the first one-minute maintenance pass without closing and reopening the database.
+export const JOURNAL_SQL_WRITER_IDLE_STOP_MS = 75_000
 
 export type JournalSqlOwnerOptions = {
   /** Override idle-stop TTL in ms; <= 0 disables idle-stop. */
@@ -82,6 +82,7 @@ export function isJournalSqlMutatingCommand(command: JournalSqlRequest['command'
 
 export type IdleStopHost = {
   canStop: () => boolean
+  isBusy: () => boolean
   currentWorker: () => { worker: Worker; exited: Promise<void> } | undefined
   sendClose: (worker: Worker) => Promise<unknown>
   onCloseError: (worker: Worker, exited: Promise<void>, error: unknown) => Promise<void>
@@ -135,6 +136,11 @@ export class JournalSqlOwnerIdleController {
 
   private start(): void {
     if (this.idleStopMs <= 0 || this.stopping !== undefined || !this.host.canStop()) {
+      return
+    }
+    // A turn or maintenance pass can outlive its last SQL request.
+    if (this.host.isBusy()) {
+      this.schedule()
       return
     }
     const target = this.host.currentWorker()
