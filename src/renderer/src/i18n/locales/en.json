@@ -2808,6 +2808,11 @@
       "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}.",
       "teamDisabled": "Skill sharing is turned off by your team."
     },
+    "floatingWorkspace": {
+      "panelOpacity": "Floating panel opacity",
+      "transparency": "transparency",
+      "panelOpacityDescription": "Lower the opacity to see terminals and other content behind the floating panel."
+    },
     "navigation": {
       "browse": "Browse settings",
       "skip": "Skip to settings content",
