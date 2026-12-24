@@ -11,11 +11,27 @@ import type {
   CodexRuntimeLogoutMarkerStatus,
   CodexSharedRuntimeAuthProvenance
 } from '../runtime-home-service-types'
-import { CodexRuntimeHomeLegacyMigration } from '../legacy-host/runtime-home-service-legacy-migration'
+import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
+import type { SharedRuntimeAuthProvenance } from './shared-runtime-auth-provenance'
 
-export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMigration {
+/** The shared mirror's auth.json and the marker that records a logout from it. */
+export class SharedRuntimeAuthFile {
+  // Differences from this baseline indicate an external login or Codex token refresh.
+  lastWrittenAuthJson: string | null = null
+
+  constructor(
+    private readonly layout: Pick<
+      SharedCodexHomeLayout,
+      'getRuntimeAuthPath' | 'getRuntimeLogoutMarkerPath'
+    >,
+    private readonly provenance: Pick<
+      SharedRuntimeAuthProvenance,
+      'matches' | 'persist' | 'resolveStatus'
+    >
+  ) {}
+
   /** True only when ~/.codex/auth.json, or its link's target, is surely gone: unreadable is no logout. */
-  protected systemDefaultAuthIsGone(): boolean {
+  systemDefaultAuthIsGone(): boolean {
     try {
       statSync(join(getSystemCodexHomePath(), 'auth.json'))
       return false
@@ -23,22 +39,18 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
       return isDefinitiveAbsence(error)
     }
   }
-  /** Not found by a read, yet not definitely gone: an unreadable auth.json is no logout. */
-  protected systemAuthUnreadable(found: boolean): boolean {
-    return !found && !this.systemDefaultAuthIsGone()
-  }
 
-  protected readSystemDefaultAuth(): string | null {
+  readSystemDefaultAuth(): string | null {
     const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
     return existsSync(systemDefaultAuthPath) ? readFileSync(systemDefaultAuthPath, 'utf-8') : null
   }
 
-  protected writeRuntimeAuth(
+  write(
     contents: string,
     owner: { owner: 'system-default' } | { owner: 'managed'; accountId: string },
     options?: { expectedContents: string | null }
   ): boolean {
-    const runtimeAuthPath = this.getRuntimeAuthPath()
+    const runtimeAuthPath = this.layout.getRuntimeAuthPath()
     if (options && !this.fileContentsMatchExpected(runtimeAuthPath, options.expectedContents)) {
       return false
     }
@@ -52,17 +64,14 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
     const runtimeAuthAlreadyMatches = runtimeAuthComparison
     if (
       runtimeAuthAlreadyMatches &&
-      this.sharedRuntimeAuthProvenanceMatches(
-        this.resolveSharedRuntimeAuthProvenanceStatus(),
-        provenance
-      )
+      this.provenance.matches(this.provenance.resolveStatus(), provenance)
     ) {
       this.ensureOwnerOnlyMode(runtimeAuthPath)
       this.lastWrittenAuthJson = contents
-      this.clearRuntimeLogoutMarker()
+      this.clearLogoutMarker()
       return true
     }
-    this.persistSharedRuntimeAuthProvenance({
+    this.provenance.persist({
       owner: 'pending',
       next: provenance,
       runtimeAuthJson: contents
@@ -70,8 +79,8 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
     if (runtimeAuthAlreadyMatches) {
       this.ensureOwnerOnlyMode(runtimeAuthPath)
       this.lastWrittenAuthJson = contents
-      this.persistSharedRuntimeAuthProvenance(provenance)
-      this.clearRuntimeLogoutMarker()
+      this.provenance.persist(provenance)
+      this.clearLogoutMarker()
       return true
     }
     const replaced = options
@@ -84,13 +93,13 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
       return false
     }
     this.lastWrittenAuthJson = contents
-    this.persistSharedRuntimeAuthProvenance(provenance)
-    this.clearRuntimeLogoutMarker()
+    this.provenance.persist(provenance)
+    this.clearLogoutMarker()
     return true
   }
 
   /** Missing files compare false; null means an inconclusive read that cannot authorize a write. */
-  protected compareFileContents(targetPath: string, contents: string): boolean | null {
+  private compareFileContents(targetPath: string, contents: string): boolean | null {
     try {
       return readFileSync(targetPath, 'utf-8') === contents
     } catch (error) {
@@ -98,14 +107,11 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
     }
   }
 
-  protected fileContentsEqual(targetPath: string, contents: string): boolean {
+  private fileContentsEqual(targetPath: string, contents: string): boolean {
     return this.compareFileContents(targetPath, contents) === true
   }
 
-  protected fileContentsMatchExpected(
-    targetPath: string,
-    expectedContents: string | null
-  ): boolean {
+  private fileContentsMatchExpected(targetPath: string, expectedContents: string | null): boolean {
     if (expectedContents === null) {
       // This precheck can misread locks as absence; atomic publication still refuses to overwrite.
       return !existsSync(targetPath)
@@ -113,7 +119,7 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
     return this.fileContentsEqual(targetPath, expectedContents)
   }
 
-  protected ensureOwnerOnlyMode(targetPath: string): void {
+  ensureOwnerOnlyMode(targetPath: string): void {
     if (process.platform === 'win32') {
       return
     }
@@ -124,8 +130,8 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
     }
   }
 
-  protected getRuntimeLogoutMarkerStatus(): CodexRuntimeLogoutMarkerStatus {
-    const marker = this.readRuntimeLogoutMarker()
+  getLogoutMarkerStatus(): CodexRuntimeLogoutMarkerStatus {
+    const marker = this.readLogoutMarker()
     if (!marker) {
       return { kind: 'missing' }
     }
@@ -133,24 +139,28 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
     if (systemDefaultAuthJson === marker.systemDefaultAuthJson) {
       return { kind: 'applies' }
     }
-    this.clearRuntimeLogoutMarker()
+    this.clearLogoutMarker()
     return { kind: 'system-default-changed', systemDefaultAuthJson }
   }
 
-  protected persistRuntimeLogoutMarker(systemDefaultAuthJson = this.readSystemDefaultAuth()): void {
+  persistLogoutMarker(systemDefaultAuthJson = this.readSystemDefaultAuth()): void {
     const marker: CodexRuntimeLogoutMarker = {
       systemDefaultAuthJson,
       loggedOutAt: Date.now()
     }
-    writeFileAtomically(this.getRuntimeLogoutMarkerPath(), `${JSON.stringify(marker, null, 2)}\n`, {
-      mode: 0o600
-    })
+    writeFileAtomically(
+      this.layout.getRuntimeLogoutMarkerPath(),
+      `${JSON.stringify(marker, null, 2)}\n`,
+      {
+        mode: 0o600
+      }
+    )
   }
 
-  protected readRuntimeLogoutMarker(): CodexRuntimeLogoutMarker | null {
+  private readLogoutMarker(): CodexRuntimeLogoutMarker | null {
     let parsed: unknown
     try {
-      parsed = JSON.parse(readFileSync(this.getRuntimeLogoutMarkerPath(), 'utf-8')) as unknown
+      parsed = JSON.parse(readFileSync(this.layout.getRuntimeLogoutMarkerPath(), 'utf-8'))
     } catch {
       return null
     }
@@ -173,7 +183,7 @@ export abstract class CodexRuntimeHomeAuthCore extends CodexRuntimeHomeLegacyMig
     return marker as CodexRuntimeLogoutMarker
   }
 
-  protected clearRuntimeLogoutMarker(): void {
-    rmSync(this.getRuntimeLogoutMarkerPath(), { force: true })
+  clearLogoutMarker(): void {
+    rmSync(this.layout.getRuntimeLogoutMarkerPath(), { force: true })
   }
 }

@@ -1,27 +1,32 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type {
   CodexSharedRuntimeAuthPendingProvenance,
   CodexSharedRuntimeAuthProvenance,
   CodexSharedRuntimeAuthProvenanceFile,
-  CodexSharedRuntimeAuthProvenanceStatus,
-  CodexSystemDefaultSnapshot
+  CodexSharedRuntimeAuthProvenanceStatus
 } from '../runtime-home-service-types'
-import { CodexRuntimeHomeAuthCore } from './runtime-home-service-auth-core'
+import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
 
-export abstract class CodexRuntimeHomeAuthProvenance extends CodexRuntimeHomeAuthCore {
-  protected persistSharedRuntimeAuthProvenance(
-    provenance: CodexSharedRuntimeAuthProvenanceFile
-  ): void {
+/** Records whose login the shared mirror's auth.json holds, surviving a crash between writes. */
+export class SharedRuntimeAuthProvenance {
+  constructor(
+    private readonly layout: Pick<
+      SharedCodexHomeLayout,
+      'getRuntimeAuthPath' | 'getSharedRuntimeAuthProvenancePath'
+    >
+  ) {}
+
+  persist(provenance: CodexSharedRuntimeAuthProvenanceFile): void {
     writeFileAtomically(
-      this.getSharedRuntimeAuthProvenancePath(),
+      this.layout.getSharedRuntimeAuthProvenancePath(),
       `${JSON.stringify(provenance, null, 2)}\n`,
       { mode: 0o600 }
     )
   }
 
-  protected markSharedRuntimeAuthManaged(accountId: string): void {
-    const status = this.resolveSharedRuntimeAuthProvenanceStatus()
+  markManaged(accountId: string): void {
+    const status = this.resolveStatus()
     if (
       status.kind === 'committed' &&
       status.provenance.owner === 'managed' &&
@@ -29,24 +34,24 @@ export abstract class CodexRuntimeHomeAuthProvenance extends CodexRuntimeHomeAut
     ) {
       return
     }
-    const runtimeAuthJson = this.readRuntimeAuthForProvenance()
+    const runtimeAuthJson = this.readRuntimeAuth()
     const systemDefaultBaseline = this.getUntouchedSystemDefaultBaseline(status, runtimeAuthJson)
     const provenance: CodexSharedRuntimeAuthProvenance = {
       owner: 'managed',
       accountId,
       ...(systemDefaultBaseline ? { systemDefaultBaseline } : {})
     }
-    this.persistSharedRuntimeAuthProvenance({
+    this.persist({
       owner: 'pending',
       next: provenance,
       runtimeAuthJson
     })
-    if (this.readRuntimeAuthForProvenance() === runtimeAuthJson) {
-      this.persistSharedRuntimeAuthProvenance(provenance)
+    if (this.readRuntimeAuth() === runtimeAuthJson) {
+      this.persist(provenance)
     }
   }
 
-  protected getUntouchedSystemDefaultBaseline(
+  private getUntouchedSystemDefaultBaseline(
     status: CodexSharedRuntimeAuthProvenanceStatus,
     runtimeAuthJson: string | null
   ): { authJson: string | null } | null {
@@ -60,27 +65,27 @@ export abstract class CodexRuntimeHomeAuthProvenance extends CodexRuntimeHomeAut
     return baseline && runtimeAuthJson === baseline.authJson ? baseline : null
   }
 
-  protected restoreUntouchedSystemDefaultProvenance(
+  restoreUntouchedSystemDefault(
     provenance: Extract<CodexSharedRuntimeAuthProvenance, { owner: 'managed' }>
   ): Extract<CodexSharedRuntimeAuthProvenance, { owner: 'system-default' }> | null {
     const baseline = provenance.systemDefaultBaseline
-    if (!baseline || this.readRuntimeAuthForProvenance() !== baseline.authJson) {
+    if (!baseline || this.readRuntimeAuth() !== baseline.authJson) {
       return null
     }
     const restored = { owner: 'system-default' as const, authJson: baseline.authJson }
-    this.persistSharedRuntimeAuthProvenance({
+    this.persist({
       owner: 'pending',
       next: restored,
       runtimeAuthJson: baseline.authJson
     })
-    if (this.readRuntimeAuthForProvenance() !== baseline.authJson) {
+    if (this.readRuntimeAuth() !== baseline.authJson) {
       return null
     }
-    this.persistSharedRuntimeAuthProvenance(restored)
+    this.persist(restored)
     return restored
   }
 
-  protected sharedRuntimeAuthProvenanceMatches(
+  matches(
     status: CodexSharedRuntimeAuthProvenanceStatus,
     expected: CodexSharedRuntimeAuthProvenance
   ): boolean {
@@ -93,8 +98,8 @@ export abstract class CodexRuntimeHomeAuthProvenance extends CodexRuntimeHomeAut
       : status.provenance.owner === 'managed' && status.provenance.accountId === expected.accountId
   }
 
-  protected resolveSharedRuntimeAuthProvenanceStatus(): CodexSharedRuntimeAuthProvenanceStatus {
-    const provenancePath = this.getSharedRuntimeAuthProvenancePath()
+  resolveStatus(): CodexSharedRuntimeAuthProvenanceStatus {
+    const provenancePath = this.layout.getSharedRuntimeAuthProvenancePath()
     if (!existsSync(provenancePath)) {
       return { kind: 'missing' }
     }
@@ -109,18 +114,18 @@ export abstract class CodexRuntimeHomeAuthProvenance extends CodexRuntimeHomeAut
       return { kind: 'committed', provenance: committed }
     }
     const pending = this.parsePendingSharedRuntimeAuthProvenance(parsed)
-    if (!pending || this.readRuntimeAuthForProvenance() !== pending.runtimeAuthJson) {
+    if (!pending || this.readRuntimeAuth() !== pending.runtimeAuthJson) {
       return { kind: 'fenced' }
     }
     try {
-      this.persistSharedRuntimeAuthProvenance(pending.next)
+      this.persist(pending.next)
       return { kind: 'committed', provenance: pending.next }
     } catch {
       return { kind: 'fenced' }
     }
   }
 
-  protected parseSharedRuntimeAuthProvenance(
+  private parseSharedRuntimeAuthProvenance(
     value: unknown
   ): CodexSharedRuntimeAuthProvenance | null {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -151,7 +156,7 @@ export abstract class CodexRuntimeHomeAuthProvenance extends CodexRuntimeHomeAut
     }
   }
 
-  protected parseSystemDefaultBaseline(value: unknown): { authJson: string | null } | null {
+  private parseSystemDefaultBaseline(value: unknown): { authJson: string | null } | null {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
       return null
     }
@@ -161,7 +166,7 @@ export abstract class CodexRuntimeHomeAuthProvenance extends CodexRuntimeHomeAut
       : null
   }
 
-  protected parsePendingSharedRuntimeAuthProvenance(
+  private parsePendingSharedRuntimeAuthProvenance(
     value: unknown
   ): CodexSharedRuntimeAuthPendingProvenance | null {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -176,49 +181,11 @@ export abstract class CodexRuntimeHomeAuthProvenance extends CodexRuntimeHomeAut
       : null
   }
 
-  protected readRuntimeAuthForProvenance(): string | null {
+  readRuntimeAuth(): string | null {
     try {
-      return readFileSync(this.getRuntimeAuthPath(), 'utf-8')
+      return readFileSync(this.layout.getRuntimeAuthPath(), 'utf-8')
     } catch {
       return null
     }
-  }
-
-  protected readSystemDefaultSnapshot(snapshotPath: string): CodexSystemDefaultSnapshot | null {
-    let rawContents: string
-    try {
-      rawContents = readFileSync(snapshotPath, 'utf-8')
-    } catch {
-      return null
-    }
-    try {
-      const parsed = JSON.parse(rawContents) as unknown
-      if (
-        parsed &&
-        typeof parsed === 'object' &&
-        !Array.isArray(parsed) &&
-        'authJson' in parsed &&
-        (typeof (parsed as { authJson: unknown }).authJson === 'string' ||
-          (parsed as { authJson: unknown }).authJson === null)
-      ) {
-        return parsed as CodexSystemDefaultSnapshot
-      }
-      // Accept legacy raw-auth snapshots so upgrades retain credentials.
-      if (
-        parsed &&
-        typeof parsed === 'object' &&
-        !Array.isArray(parsed) &&
-        !('authJson' in parsed)
-      ) {
-        return { authJson: rawContents }
-      }
-    } catch {
-      return null
-    }
-    return null
-  }
-
-  clearSystemDefaultSnapshot(): void {
-    rmSync(this.getSystemDefaultSnapshotPath(), { force: true })
   }
 }
