@@ -4,8 +4,11 @@ Orca text copies on native Wayland use `orca-wayland-clipboard` instead of askin
 Electron to own the clipboard. A rejected or reused input serial can leave
 Chromium returning its own cached text after other applications copy something.
 After the helper acknowledges publication, the main process discards that source
-and cache. Ordinary UI copies and terminal copies share a bounded queue, preserving
-request order even when validation yields.
+and cache. Under WSLg the main process discards it before running the helper
+instead: a Chromium selection change while WSLg's compositor is converting the
+helper's Xwayland selection can abort the compositor. Ordinary UI copies and
+terminal copies share a bounded queue, preserving request order even when
+validation yields.
 
 The helper prefers `ext_data_control_v1`, then `zwlr_data_control_v1`. These
 protocols publish without an input serial. It loads the host's
@@ -36,7 +39,8 @@ affected runtime returns its own rejected text from the cache.
 
 Neither path requests window focus or displays a window. If neither data control
 nor the Xwayland/GTK path is available, the copy rejects without retrying through
-Electron or changing the existing clipboard. X11, macOS and Windows use their
+Electron. Elsewhere the existing clipboard is unchanged; under WSLg Chromium's
+own cached source has already been discarded. X11, macOS and Windows use their
 existing backend, including explicit `--ozone-platform=x11` launches in a Wayland
 session. PRIMARY, images, browser-native copy commands and file copies keep their
 existing paths; this helper accepts text for the regular clipboard only.
