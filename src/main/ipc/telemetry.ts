@@ -168,8 +168,8 @@ export function registerTelemetryHandlers(store: Store): void {
   })
 
   ipcMain.handle('telemetry:acknowledgeBanner', (_event): Promise<void> | void => {
-    // Silent banner acknowledgement must not emit telemetry_opted_in.
-    if (!storeRef) {
+    // Silent banner acknowledgement must not emit telemetry_opted_in or supersede an explicit opt-out.
+    if (!storeRef || hasUnpersistedOptOut()) {
       return
     }
     // Only a pending existing-user notice may silently opt in; resolved consent is immutable here.

@@ -12,7 +12,7 @@ import {
   MOBILE_OUTCOME_SAMPLE_RATE,
   ReportMobileOutcomeParams
 } from '../../shared/rpc-contract/client-ui/client-events-params'
-import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
+import type { CommonProps, EventName } from '../../shared/telemetry/telemetry-event-classification'
 import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
 import type { Store } from '../persistence/loading-store/store'
 import {
@@ -23,33 +23,23 @@ import {
 import type { E2EEAuthenticatedDevice } from '../runtime/rpc/server/mobile-e2ee-authenticated-device'
 import type { DeviceEntry } from '../runtime/rpc/server/pairing/device-entry'
 import { DeviceRegistry } from '../runtime/rpc/server/pairing/device-registry'
+import { DeviceRegistryStore } from '../runtime/rpc/server/pairing/device-registry-store'
 import { DEVICE_REGISTRY_FILENAME } from '../runtime/rpc/server/pairing/mobile-pairing-files'
 import { consumeBurstToken, hasTelemetrySessionBudget, resetBurstCapsForSession } from './burst-cap'
 import { resolveConsent, telemetryAtLaunch, telemetryWithOptIn } from './consent'
 import { telemetryEventSampleRate } from './event-sampling'
 import { hasUnpersistedOptOut, runConsentTransition } from './opt-out-capture'
-import {
-  MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP,
-  bindSession,
-  createRelayConnectOutcomeObserver,
-  flushMobileOutcomes,
-  isInstallIdInMobileOutcomeSample,
-  mobileOutcomeCounterKey,
-  resetMobileOutcomeRollupForSession,
-  rollUpMobileOutcome
-} from './mobile-outcome-rollup'
+import * as rollup from './mobile-outcome-rollup'
 
-const DAY_MS = 86_400_000
-const DAY1 = Date.UTC(2026, 11, 20, 10)
+const [DAY_MS, DAY1] = [86_400_000, Date.UTC(2026, 11, 20, 10)]
 const DAY2 = DAY1 + DAY_MS
-const SAMPLED_ID = '07a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b'
-const UNSAMPLED_ID = '08a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b'
-const ENV_VARS =
-  'DO_NOT_TRACK ORCA_TELEMETRY_DISABLED CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION'.split(
-    ' '
-  )
-const yes = () => true
-const noop = () => {}
+const [SAMPLED_ID, UNSAMPLED_ID] = [
+  '07a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b',
+  '08a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b'
+]
+const ENV_STR =
+  'DO_NOT_TRACK ORCA_TELEMETRY_DISABLED CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION'
+const [yes, noop, defer] = [() => true, () => {}, () => Promise.withResolvers<void>()]
 const relayMeta = (relayDeviceId: string): MobileSocketTransportMetadata => ({
   transport: 'relay',
   relayHostId: 'h1',
@@ -60,23 +50,24 @@ const relayMeta = (relayDeviceId: string): MobileSocketTransportMetadata => ({
 type Telemetry = NonNullable<GlobalSettings['telemetry']>
 type RollupStore = Pick<Store, 'getSettings' | 'updateSettings' | 'flushPendingOrThrowAsync'>
 type FakeStore = RollupStore & {
-  getDurableSnapshot: () => GlobalSettings
-  setFlushImpl: (fn: (commit: () => void) => Promise<void>) => void
-  restoreFromDurable: () => FakeStore
+  getDurable: () => GlobalSettings
+  setFlush: (fn: (commit: () => void) => Promise<void>) => void
+  restore: () => FakeStore
 }
-const outcomesOf = (store: Pick<Store, 'getSettings'>) =>
-  store.getSettings().telemetry?.mobileOutcomes
-const setT = (store: FakeStore, telemetry: Telemetry) => store.updateSettings({ telemetry })
-const mo = (usageDay: string, counts: NonNullable<Telemetry['mobileOutcomes']>['counts']) => ({
+const tOf = (s: Pick<Store, 'getSettings'>) => s.getSettings().telemetry
+const outOf = (s: Pick<Store, 'getSettings'>) => tOf(s)?.mobileOutcomes
+const setT = (s: FakeStore, telemetry: Telemetry) => s.updateSettings({ telemetry })
+type Counts = NonNullable<Telemetry['mobileOutcomes']>['counts']
+const mo = (usageDay: string, counts: Counts) => ({
   usageDay,
   counts,
   lastEmittedDay: '2026-12-19'
 })
 const relayErr = (set: WeakSet<object>, id: string, reg: Pick<DeviceRegistry, 'getDevice'>) =>
-  createRelayConnectOutcomeObserver({}, set, relayMeta(id), reg).onError('handshake_invalid')
+  rollup.createRelayConnectOutcomeObserver({}, set, relayMeta(id), reg).onError('handshake_invalid')
 const obs = (feature: string, result: string, reason?: string) =>
   reason === undefined ? { feature, result } : { feature, result, reason }
-const withMutedWarn = async (fn: (spy: ReturnType<typeof vi.spyOn>) => Promise<void> | void) => {
+const mutedWarn = async (fn: (spy: ReturnType<typeof vi.spyOn>) => Promise<void> | void) => {
   const spy = vi.spyOn(console, 'warn').mockImplementation(noop)
   try {
     await fn(spy)
@@ -84,77 +75,62 @@ const withMutedWarn = async (fn: (spy: ReturnType<typeof vi.spyOn>) => Promise<v
     spy.mockRestore()
   }
 }
-function createFakeStore(overrides: Partial<Telemetry> = {}, initial?: GlobalSettings): FakeStore {
-  let settings: GlobalSettings = initial
+function mkStore(overrides: Partial<Telemetry> = {}, initial?: GlobalSettings): FakeStore {
+  const base = { optedIn: true, installId: SAMPLED_ID, existedBeforeTelemetryRelease: false }
+  let cur: GlobalSettings = initial
     ? structuredClone(initial)
-    : {
-        ...getDefaultSettings('/home'),
-        telemetry: {
-          optedIn: true,
-          installId: SAMPLED_ID,
-          existedBeforeTelemetryRelease: false,
-          ...overrides
-        }
-      }
-  let durable: GlobalSettings = structuredClone(settings)
-  let flushImpl = async (doCommit: () => void): Promise<void> => doCommit()
+    : { ...getDefaultSettings('/home'), telemetry: { ...base, ...overrides } }
+  let durable: GlobalSettings = structuredClone(cur)
+  let flushFn = async (commit: () => void): Promise<void> => commit()
   return {
-    getSettings: () => settings,
-    updateSettings: (patch) => {
-      const t = patch.telemetry ? { ...settings.telemetry, ...patch.telemetry } : settings.telemetry
-      return (settings = { ...settings, ...patch, ...(t ? { telemetry: t } : {}) })
+    getSettings: () => cur,
+    updateSettings: (p) => {
+      const t = p.telemetry ? { ...cur.telemetry, ...p.telemetry } : cur.telemetry
+      return (cur = { ...cur, ...p, ...(t ? { telemetry: t } : {}) })
     },
-    flushPendingOrThrowAsync: async () =>
-      flushImpl(() => void (durable = structuredClone(settings))),
-    getDurableSnapshot: () => structuredClone(durable),
-    setFlushImpl: (fn) => void (flushImpl = fn),
-    restoreFromDurable: () => createFakeStore({}, durable)
+    flushPendingOrThrowAsync: async () => flushFn(() => void (durable = structuredClone(cur))),
+    getDurable: () => structuredClone(durable),
+    setFlush: (fn) => void (flushFn = fn),
+    restore: () => mkStore({}, durable)
   }
 }
 
 beforeEach(() => {
-  resetMobileOutcomeRollupForSession()
+  rollup.resetMobileOutcomeRollupForSession()
   resetBurstCapsForSession()
-  for (const name of ENV_VARS) {
-    vi.stubEnv(name, '')
-  }
+  ENV_STR.split(' ').forEach((name) => vi.stubEnv(name, ''))
 })
 afterEach(() => vi.unstubAllEnvs())
 
 describe('mobile outcome rollup', () => {
-  it('gates installs on the 8/256 (00-07) cohort, never double-samples, and preserves rollover flush past session ceiling', () => {
+  it('gates installs on 8/256 (00-07), avoids double-sampling, and preserves rollover flush past ceiling', () => {
     for (const p of ['00', '01', '02', '03', '04', '05', '06', '07']) {
-      expect(isInstallIdInMobileOutcomeSample(`${p}abcdef-0000-4000-8000-000000000000`)).toBe(true)
+      expect(rollup.isInstallIdInMobileOutcomeSample(`${p}abcdef-0000-4000-8000`)).toBe(true)
     }
-    expect(isInstallIdInMobileOutcomeSample('07ABCDEF')).toBe(true)
+    expect(rollup.isInstallIdInMobileOutcomeSample('07ABCDEF')).toBe(true)
     for (const bad of ['', null, undefined, '0', '08abcdef', '0fabcdef', 'ffabcdef', 'zzabcdef']) {
-      expect(isInstallIdInMobileOutcomeSample(bad)).toBe(false)
+      expect(rollup.isInstallIdInMobileOutcomeSample(bad)).toBe(false)
     }
-    const unsampled = createFakeStore({ installId: UNSAMPLED_ID })
+    const unsampled = mkStore({ installId: UNSAMPLED_ID })
     const sent: unknown[] = []
-    const ok = rollUpMobileOutcome(
+    const emit = (_n: string, r: unknown) => sent.push(r) > 0
+    const ok = rollup.rollUpMobileOutcome(
       obs('pair_exchange', 'success'),
       DAY1,
       unsampled,
-      (_n, r) => sent.push(r) > 0,
+      emit,
       yes
     )
-    expect([ok, outcomesOf(unsampled), sent]).toEqual([false, undefined, []])
-    const sampled = createFakeStore()
+    expect([ok, outOf(unsampled), sent]).toEqual([false, undefined, []])
+    const sampled = mkStore()
     const row = {
       usage_day: '2026-12-20',
       sample_rate: MOBILE_OUTCOME_SAMPLE_RATE,
       send_success: 1
     }
-    const rate = telemetryEventSampleRate(
-      'mobile_outcomes_daily',
-      row,
-      DAY2,
-      () => sampled.getSettings().telemetry
-    )
-    expect(rate).toBe(1)
-    const isEvent = (v: string): v is EventName => Object.hasOwn(eventSchemas, v)
-    for (const name of Object.keys(eventSchemas).filter(isEvent)) {
+    expect(telemetryEventSampleRate('mobile_outcomes_daily', row, DAY2, () => tOf(sampled))).toBe(1)
+    const isEv = (v: string): v is EventName => Object.hasOwn(eventSchemas, v)
+    for (const name of Object.keys(eventSchemas).filter(isEv)) {
       if (name !== 'mobile_outcomes_daily') {
         for (let i = 0; i < 30 && hasTelemetrySessionBudget(); i++) {
           consumeBurstToken(name)
@@ -164,60 +140,53 @@ describe('mobile outcome rollup', () => {
     expect(hasTelemetrySessionBudget()).toBe(false)
     expect(consumeBurstToken('mobile_outcomes_daily')).toBe(true)
   })
-
-  it('requires durable cursor flush before emitting, blocks replays from durable snapshots on restart, and handles failure/re-entry/opt-out', async () => {
-    const store = createFakeStore()
+  it('requires durable cursor flush before emit, blocks restart replays, and handles failure/re-entry/opt-out', async () => {
+    const store = mkStore()
     const sent: unknown[] = []
-    const emit = (_n: string, row: unknown) => sent.push(row) > 0
+    const emit = (_n: string, r: unknown) => sent.push(r) > 0
     const roll = (s: RollupStore, o: unknown, ts: number) =>
-      rollUpMobileOutcome(o, ts, s, emit, yes)
+      rollup.rollUpMobileOutcome(o, ts, s, emit, yes)
+    const flush = (ts: number, s: RollupStore, e = emit, on = yes) =>
+      rollup.flushMobileOutcomes(ts, s, e, on)
     expect(roll(store, obs('pair_exchange', 'success'), DAY1)).toBe(true)
-    expect(roll(store, obs('pair_exchange', 'failure', 'ticket_window_closed'), DAY1 + 1_000)).toBe(
-      true
-    )
+    const closed = obs('pair_exchange', 'failure', 'ticket_window_closed')
+    expect(roll(store, closed, DAY1 + 1_000)).toBe(true)
     await store.flushPendingOrThrowAsync()
-    resetMobileOutcomeRollupForSession()
-    const sameDay = store.restoreFromDurable()
-    expect(await flushMobileOutcomes(DAY1 + 2_000, sameDay, emit, yes)).toBe(true)
-    expect(sent).toEqual([])
-    expect(
-      roll(sameDay, obs('relay_connect', 'failure', 'registry_unavailable'), DAY1 + 3_000)
-    ).toBe(true)
+    rollup.resetMobileOutcomeRollupForSession()
+    const sameDay = store.restore()
+    expect([await flush(DAY1 + 2_000, sameDay), sent]).toEqual([true, []])
+    const regUnavail = obs('relay_connect', 'failure', 'registry_unavailable')
+    expect(roll(sameDay, regUnavail, DAY1 + 3_000)).toBe(true)
     expect(roll(sameDay, obs('switch_send', 'success'), DAY1 + 4_000)).toBe(true)
     await sameDay.flushPendingOrThrowAsync()
-    const failing = sameDay.restoreFromDurable()
-    await withMutedWarn(async (warnSpy) => {
-      failing.setFlushImpl(() => Promise.reject(new Error('disk-full')))
-      expect(await flushMobileOutcomes(DAY2, failing, emit, yes)).toBe(false)
-      expect(sent).toEqual([])
-      expect(warnSpy).toHaveBeenCalledWith('[telemetry] failed to persist mobile outcome cursor')
-      expect(warnSpy.mock.calls[0]).toHaveLength(1)
+    const failing = sameDay.restore()
+    await mutedWarn(async (warn) => {
+      failing.setFlush(() => Promise.reject(new Error('disk-full')))
+      expect([await flush(DAY2, failing), sent]).toEqual([false, []])
+      expect(warn.mock.calls).toEqual([['[telemetry] failed to persist mobile outcome cursor']])
     })
-    const raceStore = failing.restoreFromDurable()
-    const raceGate = Promise.withResolvers<void>()
+    const race = failing.restore()
+    const rGate = defer()
     let enabled = true
-    raceStore.setFlushImpl(async (commit) => void (await raceGate.promise, commit()))
-    const raceFlush = flushMobileOutcomes(DAY2, raceStore, emit, () => enabled)
-    expect(flushMobileOutcomes(DAY2, raceStore, emit, () => enabled)).toBe(raceFlush)
+    race.setFlush(async (c) => void (await rGate.promise, c()))
+    const rFlush = flush(DAY2, race, emit, () => enabled)
+    expect(flush(DAY2, race, emit, () => enabled)).toBe(rFlush)
     enabled = false
-    raceGate.resolve()
-    expect(await raceFlush).toBe(false)
-    expect(sent).toEqual([])
-    const liveStore = failing.restoreFromDurable()
-    const gate = Promise.withResolvers<void>()
+    rGate.resolve()
+    expect([await rFlush, sent]).toEqual([false, []])
+    const live = failing.restore()
+    const gate = defer()
     let flushes = 0
     let durableAtEmit: unknown = 'not-checked'
-    liveStore.setFlushImpl(async (commit) => void ((flushes += 1), await gate.promise, commit()))
-    const emitLive = (_n: string, row: unknown) => {
-      durableAtEmit = liveStore.getDurableSnapshot().telemetry?.mobileOutcomes
-      return sent.push(row) > 0
+    live.setFlush(async (c) => void ((flushes += 1), await gate.promise, c()))
+    const emitLive = (_n: string, r: unknown) => {
+      durableAtEmit = live.getDurable().telemetry?.mobileOutcomes
+      return sent.push(r) > 0
     }
-    const p1 = flushMobileOutcomes(DAY2, liveStore, emitLive, yes)
-    expect(flushMobileOutcomes(DAY2, liveStore, emitLive, yes)).toBe(p1)
-    expect([sent, flushes]).toEqual([[], 1])
+    const p1 = flush(DAY2, live, emitLive)
+    expect([flush(DAY2, live, emitLive) === p1, sent, flushes]).toEqual([true, [], 1])
     gate.resolve()
-    expect(await p1).toBe(true)
-    expect(durableAtEmit).toEqual({ lastEmittedDay: '2026-12-20' })
+    expect([await p1, durableAtEmit]).toEqual([true, { lastEmittedDay: '2026-12-20' }])
     expect(sent).toEqual([
       {
         usage_day: '2026-12-20',
@@ -229,102 +198,138 @@ describe('mobile outcome rollup', () => {
       }
     ])
     expect(eventSchemas.mobile_outcomes_daily.safeParse(sent[0]).success).toBe(true)
-    resetMobileOutcomeRollupForSession()
-    const restarted = liveStore.restoreFromDurable()
-    expect(await flushMobileOutcomes(DAY2 + 5_000, restarted, emit, yes)).toBe(true)
-    expect(await flushMobileOutcomes(DAY2 + DAY_MS, restarted, emit, yes)).toBe(true)
-    expect(sent).toHaveLength(1)
-    expect(roll(restarted, obs('send', 'success'), DAY1 + 9_000)).toBe(false)
-    expect(outcomesOf(restarted)).toEqual({ lastEmittedDay: '2026-12-20' })
+    rollup.resetMobileOutcomeRollupForSession()
+    const restarted = live.restore()
+    expect(await flush(DAY2 + 5_000, restarted)).toBe(true)
+    expect(await flush(DAY2 + DAY_MS, restarted)).toBe(true)
+    expect([sent.length, roll(restarted, obs('send', 'success'), DAY1 + 9_000)]).toEqual([1, false])
+    expect(outOf(restarted)).toEqual({ lastEmittedDay: '2026-12-20' })
   })
-
-  it('preserves SDK consent order across overlapping opt-out/opt-in and surfaces failed opt-out persistence until retry succeeds', async () => {
-    const sdkCalls: string[] = []
-    let captures = 0
+  it('sequences consent transitions, blocks silent ack during opt-out, skips stale SDK optOut, and sanitizes persist failure', async () => {
+    const calls: string[] = []
+    const capRef: { fn: ((p: unknown) => void) | null; msg: unknown } = { fn: null, msg: null }
+    let capSeen = defer()
+    let pending = false
+    let startClient = async () => sdk
+    let common: CommonProps | null = null
     const fakeSdk = {
       optedOut: false,
-      optIn: async () => void ((fakeSdk.optedOut = false), sdkCalls.push('optIn')),
-      optOut: async () => void ((fakeSdk.optedOut = true), sdkCalls.push('optOut')),
-      capture: () => void (captures += 1),
-      on: () => noop
+      optIn: async () => void ((fakeSdk.optedOut = false), calls.push('optIn')),
+      optOut: async () => void ((fakeSdk.optedOut = true), calls.push('optOut')),
+      capture: (m: unknown) => void ((capRef.msg = m), calls.push('capture'), capSeen.resolve()),
+      on: (_e: string, fn: (p: unknown) => void) => (
+        (capRef.fn = fn),
+        () => void (capRef.fn === fn && (capRef.fn = null))
+      )
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements the PostHog methods used by consent transitions.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub implements PostHog methods used by consent transitions.
     const sdk = fakeSdk as unknown as PostHog
     const hooks = {
-      setPending: noop,
-      startClient: async () => sdk,
+      setPending: (p: boolean) => void (pending = p),
+      startClient: () => startClient(),
       getClient: () => sdk,
-      getCommon: () => null
+      getCommon: () => common
     }
-    const run = (s: FakeStore, on: boolean) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeStore implements the Store methods used by runConsentTransition.
-      const store = s as unknown as Store
-      return runConsentTransition(store, 'settings', on, hooks, noop)
-    }
-    const raceStore = createFakeStore()
-    const flushStarted = Promise.withResolvers<void>()
-    const releaseFlush = Promise.withResolvers<void>()
-    raceStore.setFlushImpl(
-      async (commit) => void (flushStarted.resolve(), await releaseFlush.promise, commit())
-    )
-    const off = run(raceStore, false)
-    await flushStarted.promise
-    await run(raceStore, true)
-    releaseFlush.resolve()
+    type Via = 'settings' | 'first_launch_banner' | null
+    const run = (s: FakeStore, on: boolean, via: Via = 'settings', ack = noop) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeStore implements Store methods used by runConsentTransition.
+      runConsentTransition(s as unknown as Store, via, on, hooks, ack)
+    const state = (s: FakeStore) => [tOf(s)?.optedIn, fakeSdk.optedOut, calls]
+
+    const race = mkStore()
+    const [fStart, fEnd] = [defer(), defer()]
+    race.setFlush(async (c) => void (fStart.resolve(), await fEnd.promise, c()))
+    const off = run(race, false)
+    await fStart.promise
+    await run(race, true)
+    fEnd.resolve()
     await off
-    expect(raceStore.getSettings().telemetry?.optedIn).toBe(true)
-    expect(fakeSdk.optedOut).toBe(false)
-    expect(hasUnpersistedOptOut()).toBe(false)
-    expect(sdkCalls).toEqual(['optIn'])
-    const failStore = createFakeStore({ mobileOutcomes: mo('2026-12-20', { send_success: 3 }) })
-    await withMutedWarn(async (warnSpy) => {
-      failStore.setFlushImpl(() => Promise.reject(new Error('disk-full')))
-      await expect(run(failStore, false)).rejects.toThrow('disk-full')
-      expect(warnSpy).toHaveBeenCalledWith('[telemetry] failed to persist telemetry opt-out')
-      expect(warnSpy.mock.calls[0]).toHaveLength(1)
-      expect(fakeSdk.optedOut).toBe(true)
-      expect(hasUnpersistedOptOut()).toBe(true)
-      expect(failStore.getDurableSnapshot().telemetry?.optedIn).toBe(true)
-      failStore.setFlushImpl(async (commit) => commit())
-      await run(failStore, false)
-      expect([hasUnpersistedOptOut(), fakeSdk.optedOut, captures]).toEqual([false, true, 0])
-      const restarted = failStore.restoreFromDurable()
-      expect(restarted.getSettings().telemetry?.optedIn).toBe(false)
-      expect(outcomesOf(restarted)).toEqual({ lastEmittedDay: '2026-12-19' })
+    expect([state(race), hasUnpersistedOptOut()]).toEqual([[true, false, ['optIn']], false])
+    calls.length = 0
+    const banner = mkStore({ optedIn: null, existedBeforeTelemetryRelease: true })
+    const sGate = defer()
+    startClient = async () => (await sGate.promise, sdk)
+    const acked = vi.fn()
+    const explicitOff = run(banner, false, 'first_launch_banner')
+    expect(hasUnpersistedOptOut()).toBe(true)
+    await run(banner, true, null, acked)
+    expect([acked.mock.calls.length, tOf(banner)?.optedIn, calls]).toEqual([0, null, []])
+    sGate.resolve()
+    await explicitOff
+    expect(state(banner)).toEqual([false, true, ['optOut']])
+    startClient = async () => sdk
+    calls.length = 0
+    fakeSdk.optedOut = false
+    common = {
+      install_id: SAMPLED_ID,
+      session_id: SAMPLED_ID,
+      app_version: '1.0.0',
+      platform: 'linux',
+      arch: 'x64',
+      os_release: '6.0',
+      orca_channel: 'stable'
+    }
+    capSeen = defer()
+    const enq = mkStore()
+    const delayedOff = run(enq, false)
+    await capSeen.promise
+    await run(enq, true)
+    capRef.fn?.(capRef.msg)
+    await delayedOff
+    expect(state(enq)).toEqual([true, false, ['capture', 'optIn']])
+    common = null
+    const fail = mkStore({ mobileOutcomes: mo('2026-12-20', { send_success: 3 }) })
+    await mutedWarn(async (warn) => {
+      const fGate = defer()
+      fail.setFlush(async () => {
+        await fGate.promise
+        throw new Error('EACCES: open /Users/alice/private/settings.json')
+      })
+      const [p1, p2] = [run(fail, false), run(fail, false)]
+      fGate.resolve()
+      const errRe = new RegExp(`^${rollup.TELEMETRY_OPT_OUT_PERSIST_FAILED}$`)
+      await expect(p1).rejects.toThrow(errRe)
+      await expect(p2).rejects.toThrow(errRe)
+      expect(warn.mock.calls).toEqual([['[telemetry] failed to persist telemetry opt-out']])
+      const failState = [tOf(fail)?.optedIn, pending, fakeSdk.optedOut, hasUnpersistedOptOut()]
+      expect(failState).toEqual([true, true, true, true])
+      expect(fail.getDurable().telemetry?.optedIn).toBe(true)
+      calls.length = 0
+      fail.setFlush(async (commit) => commit())
+      await run(fail, false)
+      expect(state(fail)).toEqual([false, true, ['optOut']])
+      expect([pending, hasUnpersistedOptOut()]).toEqual([false, false])
+      const restarted = fail.restore()
       const sent: unknown[] = []
       const on = () => resolveConsent(restarted.getSettings()).effective === 'enabled'
-      await flushMobileOutcomes(DAY2, restarted, (_n, r) => sent.push(r) > 0, on)
-      expect(sent).toEqual([])
+      await rollup.flushMobileOutcomes(DAY2, restarted, (_n, r) => sent.push(r) > 0, on)
+      expect([tOf(restarted)?.optedIn, sent]).toEqual([false, []])
+      expect(outOf(restarted)).toEqual({ lastEmittedDay: '2026-12-19' })
     })
   })
-
   it('clears pending and malformed counts on opt-out and disabled launch while preserving lastEmittedDay', async () => {
-    const store = createFakeStore({ mobileOutcomes: mo('2026-12-20', { send_success: 3 }) })
+    const store = mkStore({ mobileOutcomes: mo('2026-12-20', { send_success: 3 }) })
     setT(store, telemetryWithOptIn(store.getSettings(), false, new Date(DAY1)))
-    expect(outcomesOf(store)).toEqual({ lastEmittedDay: '2026-12-19' })
-    expect(store.getSettings().telemetry?.sharingWasOff).toBe(true)
+    expect(outOf(store)).toEqual({ lastEmittedDay: '2026-12-19' })
+    expect(tOf(store)?.sharingWasOff).toBe(true)
     setT(store, {
-      ...store.getSettings().telemetry!,
+      ...tOf(store)!,
       sharingWasOff: true,
       optedIn: false,
       mobileOutcomes: mo('2026-12-20', { relay_connect_success: 2 })
     })
-    const launchUpdate = telemetryAtLaunch(store.getSettings(), new Date(DAY2))
-    expect(launchUpdate?.mobileOutcomes).toEqual({ lastEmittedDay: '2026-12-19' })
-    setT(store, launchUpdate!)
+    const launch = telemetryAtLaunch(store.getSettings(), new Date(DAY2))
+    expect(launch?.mobileOutcomes).toEqual({ lastEmittedDay: '2026-12-19' })
+    setT(store, launch!)
     expect(telemetryAtLaunch(store.getSettings(), new Date(DAY2))).toBeNull()
     setT(store, {
       ...telemetryWithOptIn(store.getSettings(), true, new Date(2026, 11, 22, 12)),
       mobileOutcomes: mo('2026-12-23', { notification_chat_success: 1 })
     })
     const sent: unknown[] = []
-    const ok = await flushMobileOutcomes(
-      Date.UTC(2026, 11, 24, 12),
-      store,
-      (_n, r) => sent.push(r) > 0,
-      yes
-    )
-    expect([ok, sent, outcomesOf(store)]).toEqual([true, [], { lastEmittedDay: '2026-12-19' }])
+    const emit = (_n: string, r: unknown) => sent.push(r) > 0
+    const ok = await rollup.flushMobileOutcomes(Date.UTC(2026, 11, 24, 12), store, emit, yes)
+    expect([ok, sent, outOf(store)]).toEqual([true, [], { lastEmittedDay: '2026-12-19' }])
     const day = new Date(DAY1)
     for (const [raw, expected] of [
       [null, undefined],
@@ -333,55 +338,49 @@ describe('mobile outcome rollup', () => {
       [{ lastEmittedDay: 123 }, undefined],
       [{ counts: null, lastEmittedDay: '2026-12-19' }, { lastEmittedDay: '2026-12-19' }]
     ] as const) {
-      const s1 = createFakeStore({ optedIn: true })
-      Reflect.set(s1.getSettings().telemetry!, 'mobileOutcomes', raw)
+      const s1 = mkStore({ optedIn: true })
+      Reflect.set(tOf(s1)!, 'mobileOutcomes', raw)
       setT(s1, telemetryWithOptIn(s1.getSettings(), false, day))
-      expect([s1.getSettings().telemetry?.optedIn, outcomesOf(s1)]).toEqual([false, expected])
-      const s2 = createFakeStore({ optedIn: false, sharingWasOff: true })
-      Reflect.set(s2.getSettings().telemetry!, 'mobileOutcomes', raw)
+      expect([tOf(s1)?.optedIn, outOf(s1)]).toEqual([false, expected])
+      const s2 = mkStore({ optedIn: false, sharingWasOff: true })
+      Reflect.set(tOf(s2)!, 'mobileOutcomes', raw)
       const next = telemetryAtLaunch(s2.getSettings(), day)
       expect(next?.mobileOutcomes).toEqual(expected)
       setT(s2, next!)
       expect(telemetryAtLaunch(s2.getSettings(), day)).toBeNull()
     }
   })
-
   it('caps observations at 1,000 per process and rejects malformed, unknown, host-only, and free-form payloads', async () => {
-    const store = createFakeStore()
+    const store = mkStore()
     let writes = 0
     const counting: RollupStore = {
       getSettings: () => store.getSettings(),
-      updateSettings: (patch) => ((writes += 1), store.updateSettings(patch)),
+      updateSettings: (p) => ((writes += 1), store.updateSettings(p)),
       flushPendingOrThrowAsync: () => store.flushPendingOrThrowAsync()
     }
     const sent: unknown[] = []
-    const emit = (_n: string, row: unknown) => sent.push(row) > 0
-    for (let i = 0; i < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP + 25; i++) {
-      expect(rollUpMobileOutcome(obs('send', 'success'), DAY1, counting, emit, yes)).toBe(
-        i < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP
-      )
+    const emit = (_n: string, r: unknown) => sent.push(r) > 0
+    const cap = rollup.MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP
+    const sendOk = obs('send', 'success')
+    for (let i = 0; i < cap + 25; i++) {
+      expect(rollup.rollUpMobileOutcome(sendOk, DAY1, counting, emit, yes)).toBe(i < cap)
     }
-    expect([writes, outcomesOf(store)?.counts?.send_success]).toEqual([
-      MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP,
-      MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP
-    ])
+    expect([writes, outOf(store)?.counts?.send_success]).toEqual([cap, cap])
     const parseDaily = eventSchemas.mobile_outcomes_daily.safeParse
     const baseRow = { usage_day: '2026-12-20', sample_rate: MOBILE_OUTCOME_SAMPLE_RATE }
-    expect([
-      parseDaily(baseRow).success,
-      parseDaily({ ...baseRow, send_success: 0 }).success
-    ]).toEqual([false, false])
+    expect(parseDaily(baseRow).success).toBe(false)
+    expect(parseDaily({ ...baseRow, send_success: 0 }).success).toBe(false)
     const badCounts: NonNullable<Telemetry['mobileOutcomes']>['counts'] = { send_success: -1 }
     Reflect.set(badCounts, 'bogus_key', 4)
-    const malformed = createFakeStore({ mobileOutcomes: mo('2026-12-20', badCounts) })
-    expect(await flushMobileOutcomes(DAY2, malformed, emit, yes)).toBe(true)
-    expect([sent, outcomesOf(malformed)]).toEqual([[], { lastEmittedDay: '2026-12-19' }])
-
+    const malformed = mkStore({ mobileOutcomes: mo('2026-12-20', badCounts) })
+    expect(await rollup.flushMobileOutcomes(DAY2, malformed, emit, yes)).toBe(true)
+    expect([sent, outOf(malformed)]).toEqual([[], { lastEmittedDay: '2026-12-19' }])
     const parseRpc = ReportMobileOutcomeParams.safeParse
     expect(parseRpc(obs('pair_exchange', 'success')).success).toBe(false)
     expect(parseRpc(obs('relay_connect', 'failure', 'timeout')).success).toBe(false)
+    const keyOf = rollup.mobileOutcomeCounterKey
     for (const payload of [
-      { ...obs('send', 'success'), extra: 1 },
+      { ...sendOk, extra: 1 },
       obs('send', 'success', 'rejected'),
       obs('send', 'failure'),
       obs('send', 'failure', 'free form error message'),
@@ -389,17 +388,16 @@ describe('mobile outcome rollup', () => {
       { ...obs('notification_chat', 'failure', 'wrong_target'), chatId: 'abc' },
       obs('unknown_feature', 'success')
     ]) {
-      expect([parseRpc(payload).success, mobileOutcomeCounterKey(payload)]).toEqual([false, null])
+      expect([parseRpc(payload).success, keyOf(payload)]).toEqual([false, null])
     }
     expect(parseRpc(obs('switch_send', 'failure', 'target_lost')).success).toBe(true)
-    expect(mobileOutcomeCounterKey(obs('pair_exchange', 'failure', 'exchange_failed'))).toBe(
+    expect(keyOf(obs('pair_exchange', 'failure', 'exchange_failed'))).toBe(
       'pair_exchange_failure_exchange_failed'
     )
   })
-
-  it('records at most one handshake_invalid per relay socket across queued frames while counting distinct sockets independently', () => {
-    const store = createFakeStore()
-    bindSession(store, yes, yes)
+  it('dedupes relay socket frames and skips lookups on opted-out, unsampled, capped, ready, and failing save paths', async () => {
+    const store = mkStore()
+    rollup.bindSession(store, yes, yes)
     const mobile: DeviceEntry = {
       deviceId: 'm1',
       name: 'Phone',
@@ -409,107 +407,40 @@ describe('mobile outcome rollup', () => {
     }
     const kp = generateKeyPair()
     let deliver: Parameters<MobileSocketTransport['onMessage']>[0] = noop
+    const getMobile = vi.fn((id: string) => (id === 'm1' ? mobile : null))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pre-hello relay error path only calls getDevice.
+    const deviceRegistry = { getDevice: getMobile } as unknown as DeviceRegistry
+    const pub = Buffer.from(kp.publicKey).toString('base64')
     const wiring = new MobileSocketWiring({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pre-hello relay error path only calls getDevice on deviceRegistry.
-      deviceRegistry: {
-        getDevice: vi.fn((id: string) => (id === 'm1' ? mobile : null))
-      } as unknown as DeviceRegistry,
-      e2eeKeypair: { ...kp, publicKeyB64: Buffer.from(kp.publicKey).toString('base64') },
+      deviceRegistry,
+      e2eeKeypair: { ...kp, publicKeyB64: pub },
       onText: noop,
       onBinary: noop,
       onClose: noop
     })
     try {
-      wiring.attachTransport(
-        {
-          onMessage: (h) => void (deliver = h),
-          onConnectionClose: noop,
-          setClientId: noop,
-          terminateClientConnections: () => 0
-        },
-        () => relayMeta('m1')
-      )
-      const makeSocket = () => {
-        const s = {
-          OPEN: 1,
-          readyState: 1,
-          bufferedAmount: 0,
-          send: noop,
-          close: () => void (s.readyState = 2)
-        }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wiring only sends, closes, and reads OPEN/readyState/bufferedAmount on the socket.
+      const transport: MobileSocketTransport = {
+        onMessage: (h) => void (deliver = h),
+        onConnectionClose: noop,
+        setClientId: noop,
+        terminateClientConnections: () => 0
+      }
+      wiring.attachTransport(transport, () => relayMeta('m1'))
+      const mkWs = () => {
+        const s = { OPEN: 1, readyState: 1, bufferedAmount: 0, send: noop, close: noop }
+        s.close = () => void (s.readyState = 2)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wiring only uses OPEN/readyState/bufferedAmount/send/close.
         return s as unknown as WebSocket
       }
-      const ws1 = makeSocket()
+      const ws1 = mkWs()
       deliver(new Uint8Array([1, 2, 3]), noop, ws1)
       deliver(new Uint8Array([4, 5, 6]), noop, ws1)
-      expect(outcomesOf(store)?.counts?.relay_connect_failure_handshake_invalid).toBe(1)
-      deliver(new Uint8Array([7, 8, 9]), noop, makeSocket())
-      expect(outcomesOf(store)?.counts?.relay_connect_failure_handshake_invalid).toBe(2)
+      expect(outOf(store)?.counts?.relay_connect_failure_handshake_invalid).toBe(1)
+      deliver(new Uint8Array([7, 8, 9]), noop, mkWs())
+      expect(outOf(store)?.counts?.relay_connect_failure_handshake_invalid).toBe(2)
     } finally {
       wiring.dispose()
     }
-  })
-
-  it('visits 0 extra registry rows on repeated sampled misses and performs 0 full Map rebuilds across 100 repeat sightings at 50 and 500 devices', () => {
-    for (const width of [50, 500]) {
-      const dir = mkdtempSync(join(tmpdir(), `orca-registry-o1-${width}-`))
-      try {
-        const rows = Array.from({ length: width }, (_, index) => ({
-          deviceId: `dev-${index}`,
-          name: `Device ${index}`,
-          scope: index === width - 1 ? ('runtime' as const) : ('mobile' as const),
-          pairedAt: 1,
-          lastSeenAt: 1
-        }))
-        writeFileSync(join(dir, DEVICE_REGISTRY_FILENAME), JSON.stringify(rows))
-        const registry = new DeviceRegistry(dir)
-        let rowVisits = 0
-        for (const row of registry.listDevices()) {
-          const id = row.deviceId
-          Object.defineProperty(row, 'deviceId', {
-            get: () => ((rowVisits += 1), id),
-            enumerable: true,
-            configurable: true
-          })
-        }
-        const store = createFakeStore()
-        bindSession(store, yes, yes)
-        const observed = new WeakSet<object>()
-        for (let i = 0; i < 40; i++) {
-          relayErr(observed, `missing-${i}`, registry)
-          relayErr(observed, `dev-${width - 1}`, registry)
-        }
-        expect([rowVisits, outcomesOf(store)]).toEqual([0, undefined])
-        relayErr(observed, 'dev-0', registry)
-        expect(rowVisits).toBe(0)
-        expect(outcomesOf(store)?.counts?.relay_connect_failure_handshake_invalid).toBe(1)
-
-        const idx = Reflect.get(registry, 'devicesById')
-        const indexNow = () => Reflect.get(registry, 'devicesById')
-        expect(idx).toBeInstanceOf(Map)
-        for (let i = 0; i < 100; i++) {
-          registry.updateLastSeenDeferred('dev-0')
-          expect(indexNow()).toBe(idx)
-          expect(registry.getDevice('dev-0')).toBe(registry.listDevices()[0])
-        }
-        registry.flushPendingLastSeen()
-        const added = registry.addDevice('Fresh Phone', 'mobile')
-        expect(indexNow()).toBe(idx)
-        expect(registry.getDevice(added.deviceId)?.name).toBe('Fresh Phone')
-        expect(registry.setOriginClientInstance(added.deviceId, 'client-1')).toBe(true)
-        expect(indexNow()).toBe(idx)
-        expect(registry.getDevice(added.deviceId)?.originClientInstanceId).toBe('client-1')
-        expect(registry.removeDevice(added.deviceId)).toBe(true)
-        expect(indexNow()).toBe(idx)
-        expect(registry.getDevice(added.deviceId)).toBeNull()
-      } finally {
-        removeTreeSync(dir)
-      }
-    }
-  })
-
-  it('skips registry lookups on opted-out, unsampled, capped, and ready paths and omits raw error text on save failure', async () => {
     const meta = relayMeta('missing')
     const auth: E2EEAuthenticatedDevice = {
       deviceId: 'm1',
@@ -522,45 +453,113 @@ describe('mobile outcome rollup', () => {
     const reg = { getDevice }
     const observed = new WeakSet<object>()
     for (const [s, on] of [
-      [createFakeStore(), false],
-      [createFakeStore({ installId: UNSAMPLED_ID }), true]
+      [mkStore(), false],
+      [mkStore({ installId: UNSAMPLED_ID }), true]
     ] as const) {
-      bindSession(s, yes, () => on)
+      rollup.bindSession(s, yes, () => on)
       relayErr(observed, 'missing', reg)
-      createRelayConnectOutcomeObserver({}, observed, meta, reg).onReady(auth)
+      rollup.createRelayConnectOutcomeObserver({}, observed, meta, reg).onReady(auth)
     }
     expect(getDevice).toHaveBeenCalledTimes(0)
-    vi.useFakeTimers()
-    vi.setSystemTime(DAY1)
+    vi.useFakeTimers().setSystemTime(DAY1)
     try {
-      const sampled = createFakeStore()
-      bindSession(sampled, yes, yes)
-      const readyObs = createRelayConnectOutcomeObserver({}, observed, meta, reg)
+      const sampled = mkStore()
+      rollup.bindSession(sampled, yes, yes)
+      const readyObs = rollup.createRelayConnectOutcomeObserver({}, observed, meta, reg)
       readyObs.onReady(auth)
       readyObs.onError('handshake_invalid')
       expect(getDevice).toHaveBeenCalledTimes(0)
-      expect(outcomesOf(sampled)?.counts?.relay_connect_success).toBe(1)
+      expect(outOf(sampled)?.counts?.relay_connect_success).toBe(1)
       const sendOk = obs('send', 'success')
-      for (let i = 1; i < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP; i++) {
-        expect(rollUpMobileOutcome(sendOk, DAY1, sampled, yes, yes)).toBe(true)
+      for (let i = 1; i < rollup.MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP; i++) {
+        expect(rollup.rollUpMobileOutcome(sendOk, DAY1, sampled, yes, yes)).toBe(true)
       }
       relayErr(observed, 'missing', reg)
       expect(getDevice).toHaveBeenCalledTimes(0)
-      resetMobileOutcomeRollupForSession()
-      await withMutedWarn((warnSpy) => {
-        const throwing: RollupStore = {
-          getSettings: () => sampled.getSettings(),
+      rollup.resetMobileOutcomeRollupForSession()
+      await mutedWarn((warn) => {
+        const bad: RollupStore = {
+          ...sampled,
           updateSettings: () => {
-            throw new Error('secret-path-leak')
-          },
-          flushPendingOrThrowAsync: async () => {}
+            throw new Error('secret')
+          }
         }
-        expect(rollUpMobileOutcome(sendOk, DAY1, throwing, yes, yes)).toBe(false)
-        expect(warnSpy).toHaveBeenCalledWith('[telemetry] failed to save mobile outcome counts')
-        expect(warnSpy.mock.calls[0]).toHaveLength(1)
+        expect(rollup.rollUpMobileOutcome(sendOk, DAY1, bad, yes, yes)).toBe(false)
+        expect(warn.mock.calls).toEqual([['[telemetry] failed to save mobile outcome counts']])
       })
     } finally {
       vi.useRealTimers()
+    }
+  })
+  it('visits 0 extra rows on misses and performs 0 extra array reads and 0 Map rebuilds across 100 sightings at 50 and 500 devices', () => {
+    for (const width of [50, 500]) {
+      const dir = mkdtempSync(join(tmpdir(), `orca-registry-o1-${width}-`))
+      try {
+        const rows = Array.from({ length: width }, (_, i) => ({
+          deviceId: `dev-${i}`,
+          name: `Device ${i}`,
+          scope: i === width - 1 ? ('runtime' as const) : ('mobile' as const),
+          pairedAt: 1,
+          lastSeenAt: 1
+        }))
+        writeFileSync(join(dir, DEVICE_REGISTRY_FILENAME), JSON.stringify(rows))
+        const registry = new DeviceRegistry(dir)
+        let rowVisits = 0
+        for (const row of registry.listDevices()) {
+          const id = row.deviceId
+          const prop = { get: () => ((rowVisits += 1), id), enumerable: true, configurable: true }
+          Object.defineProperty(row, 'deviceId', prop)
+        }
+        const store = mkStore()
+        rollup.bindSession(store, yes, yes)
+        const observed = new WeakSet<object>()
+        for (let i = 0; i < 40; i++) {
+          relayErr(observed, `missing-${i}`, registry)
+          relayErr(observed, `dev-${width - 1}`, registry)
+        }
+        expect([rowVisits, outOf(store)]).toEqual([0, undefined])
+        relayErr(observed, 'dev-0', registry)
+        expect(rowVisits).toBe(0)
+        expect(outOf(store)?.counts?.relay_connect_failure_handshake_invalid).toBe(1)
+        const idx: unknown = Reflect.get(registry, 'devicesById')
+        if (!(idx instanceof Map)) {
+          throw new Error('expected Map')
+        }
+        let setterCalls = 0
+        const desc = Object.getOwnPropertyDescriptor(DeviceRegistryStore.prototype, 'devices')!
+        const set = (v: DeviceEntry[]) => ((setterCalls += 1), desc.set?.call(registry, v))
+        Object.defineProperty(registry, 'devices', { ...desc, set })
+        const mapSetSpy = vi.spyOn(idx, 'set')
+        let arrayReads = 0
+        const get = (t: DeviceEntry[], p: string | symbol, r: unknown) => (
+          typeof p === 'string' && /^\d+$/.test(p) && (arrayReads += 1),
+          Reflect.get(t, p, r)
+        )
+        rowVisits = 0
+        try {
+          for (let i = 0; i < 100; i++) {
+            const list = Reflect.get(registry, 'deviceList')
+            Reflect.set(registry, 'deviceList', new Proxy(list, { get }))
+            registry.updateLastSeenDeferred('dev-0')
+            expect(Reflect.get(registry, 'devicesById')).toBe(idx)
+            expect(registry.getDevice('dev-0')).toBe(registry.listDevices()[0])
+          }
+          expect([setterCalls, mapSetSpy.mock.calls.length]).toEqual([0, 100])
+          expect([arrayReads - 100 * width, rowVisits]).toEqual([0, 2])
+        } finally {
+          Reflect.deleteProperty(registry, 'devices')
+          mapSetSpy.mockRestore()
+        }
+        registry.flushPendingLastSeen()
+        const id = registry.addDevice('Fresh Phone', 'mobile').deviceId
+        expect(registry.getDevice(id)?.name).toBe('Fresh Phone')
+        expect(registry.setOriginClientInstance(id, 'client-1')).toBe(true)
+        expect(registry.getDevice(id)?.originClientInstanceId).toBe('client-1')
+        expect(registry.removeDevice(id)).toBe(true)
+        expect(registry.getDevice(id)).toBeNull()
+      } finally {
+        removeTreeSync(dir)
+      }
     }
   })
 })

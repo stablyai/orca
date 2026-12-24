@@ -52,6 +52,8 @@ export const flush = (now: number): Promise<boolean> =>
     ? flushMobileOutcomes(now, boundSession.store, boundSession.emit, boundSession.isEnabled)
     : Promise.resolve(true)
 
+export const TELEMETRY_OPT_OUT_PERSIST_FAILED = 'telemetry_opt_out_persist_failed'
+
 export async function persistOptOut(
   store: Partial<SettingsStore>,
   optedIn: boolean
@@ -61,9 +63,9 @@ export async function persistOptOut(
   }
   try {
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-  } catch (err) {
+  } catch {
     console.warn('[telemetry] failed to persist telemetry opt-out')
-    throw err
+    throw new Error(TELEMETRY_OPT_OUT_PERSIST_FAILED)
   }
 }
 

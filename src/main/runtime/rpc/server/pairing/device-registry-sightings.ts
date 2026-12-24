@@ -80,7 +80,7 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     sourceClass?: NetworkSourceClass,
     framing?: DeviceSightingFraming
   ): DeviceEntry | null {
-    const existing = this.devices.find((d) => d.deviceId === deviceId)
+    const existing = this.getDevice(deviceId)
     if (!existing) {
       return null
     }
@@ -100,7 +100,10 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     const metadataChanged =
       updated.lastSourceClass !== existing.lastSourceClass ||
       usesLegacyE2EE(updated) !== usesLegacyE2EE(existing)
-    this.devices = this.devices.map((device) => (device === existing ? updated : device))
+    this.deviceList = this.deviceList.map((device) => (device === existing ? updated : device))
+    if (this.devicesById.get(existing.deviceId) === existing) {
+      this.devicesById.set(updated.deviceId, updated)
+    }
     this.dirtyGeneration++
     if (metadataChanged) {
       this.scheduleLastSeenFlush(LAST_SEEN_FLUSH_DELAY_MS, true)

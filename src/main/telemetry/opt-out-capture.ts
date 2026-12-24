@@ -5,7 +5,7 @@ import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property
 import type { Store } from '../persistence/loading-store/store'
 import { consumeBurstToken } from './burst-cap'
 import { isConsentEnvOverridden, resolveConsent, telemetryWithOptIn } from './consent'
-import { persistOptOut } from './mobile-outcome-rollup'
+import { TELEMETRY_OPT_OUT_PERSIST_FAILED, persistOptOut } from './mobile-outcome-rollup'
 import { waitForCaptureEnqueue } from './posthog-transport'
 import { validate } from './validator'
 
@@ -39,7 +39,8 @@ async function captureOptOutBeforeSdkOptOut(
 export async function captureOptOutThenOptOutSdk(
   client: PostHog,
   common: CommonProps | null,
-  via: OptInVia
+  via: OptInVia,
+  shouldOptOutSdk: () => boolean = () => true
 ): Promise<void> {
   try {
     if (common) {
@@ -48,16 +49,20 @@ export async function captureOptOutThenOptOutSdk(
   } catch (err) {
     console.warn('[telemetry] telemetry_opted_out capture failed before SDK opt-out:', err)
   } finally {
-    await client.optOut()
+    if (shouldOptOutSdk()) {
+      await client.optOut()
+    }
   }
 }
 
 let consentGeneration = 0
 let optOutPersistFailed = false
+let inFlightOptOut: Promise<void> | null = null
 
-export const hasUnpersistedOptOut = (): boolean => optOutPersistFailed
+export const hasUnpersistedOptOut = (): boolean => optOutPersistFailed || inFlightOptOut !== null
 export const resetConsentTransitions = (): number => (
   (optOutPersistFailed = false),
+  (inFlightOptOut = null),
   ++consentGeneration
 )
 
@@ -69,61 +74,78 @@ type ConsentHooks = {
 }
 
 /** Sequences overlapping consent changes so stale awaits never invert SDK state or hide failed opt-out writes. */
-export async function runConsentTransition(
+export function runConsentTransition(
   store: Store,
   via: OptInVia | null,
   optedIn: boolean,
   hooks: ConsentHooks,
   onOptedIn: () => void
 ): Promise<void> {
+  if (via === null && hasUnpersistedOptOut()) {
+    return Promise.resolve()
+  }
+  if (!optedIn && inFlightOptOut) {
+    return inFlightOptOut
+  }
+  const priorPersistFailed = optOutPersistFailed
   const generation = resetConsentTransitions()
-  const alreadyOptedOut = !optedIn && store.getSettings().telemetry?.optedIn === false
-  hooks.setPending(!optedIn)
-  let persistError: unknown = null
-  try {
-    if (via !== null) {
-      await hooks.startClient()
-      if (generation !== consentGeneration) {
-        return
+  const run = (async (): Promise<void> => {
+    const prev = store.getSettings().telemetry
+    const alreadyOptedOut = !optedIn && (prev?.optedIn === false || priorPersistFailed)
+    const write = (telemetry: NonNullable<typeof prev>) =>
+      store.updateSettings({ telemetry }, { notifyListeners: true })
+    hooks.setPending(!optedIn)
+    let persistFailed = false
+    try {
+      if (via !== null) {
+        await hooks.startClient()
+        if (generation !== consentGeneration) {
+          return
+        }
+      }
+      write(telemetryWithOptIn(store.getSettings(), optedIn))
+      try {
+        await persistOptOut(store, optedIn)
+      } catch {
+        persistFailed = true
+        if (generation === consentGeneration && !optedIn && prev) {
+          const { sharingWasOff, mobileOutcomes } = prev
+          write({ ...prev, sharingWasOff, mobileOutcomes })
+        }
+      }
+    } finally {
+      if (generation === consentGeneration && !optedIn && !persistFailed) {
+        hooks.setPending(false)
       }
     }
-    store.updateSettings(
-      { telemetry: telemetryWithOptIn(store.getSettings(), optedIn) },
-      { notifyListeners: true }
-    )
-    try {
-      await persistOptOut(store, optedIn)
-    } catch (err) {
-      persistError = err
-    }
-  } finally {
-    if (generation === consentGeneration && !optedIn) {
-      hooks.setPending(false)
-    }
-  }
-  const liveClient = () => (isConsentEnvOverridden() ? null : hooks.getClient())
-  if (generation === consentGeneration) {
-    const client = liveClient()
+    const ownsSdk = () => generation === consentGeneration && !isConsentEnvOverridden()
+    const liveClient = () => (isConsentEnvOverridden() ? null : hooks.getClient())
+    const client = generation === consentGeneration ? liveClient() : null
     if (client) {
       await (optedIn
         ? client.optIn()
         : alreadyOptedOut && client.optedOut
           ? client.optOut()
-          : captureOptOutThenOptOutSdk(client, hooks.getCommon(), via ?? 'settings'))
+          : captureOptOutThenOptOutSdk(client, hooks.getCommon(), via ?? 'settings', ownsSdk))
     }
-  }
-  if (generation !== consentGeneration) {
-    const live = liveClient()
-    const enabled = resolveConsent(store.getSettings()).effective === 'enabled'
-    if (live && enabled !== !live.optedOut) {
-      await (enabled ? live.optIn() : live.optOut())
+    if (generation !== consentGeneration) {
+      const live = liveClient()
+      const enabled = resolveConsent(store.getSettings()).effective === 'enabled'
+      if (live && enabled !== !live.optedOut) {
+        await (enabled ? live.optIn() : live.optOut())
+      }
+      return
     }
-    return
-  }
+    if (optedIn) {
+      onOptedIn()
+    } else if (persistFailed) {
+      optOutPersistFailed = true
+      throw new Error(TELEMETRY_OPT_OUT_PERSIST_FAILED)
+    }
+  })()
   if (optedIn) {
-    onOptedIn()
-  } else if (persistError !== null) {
-    optOutPersistFailed = true
-    throw persistError
+    return run
   }
+  const tracked = run.finally(() => void (inFlightOptOut === tracked && (inFlightOptOut = null)))
+  return (inFlightOptOut = tracked)
 }

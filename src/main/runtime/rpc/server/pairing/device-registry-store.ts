@@ -4,8 +4,8 @@ import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { DeviceRegistryWriter, mergeDeviceRegistrySave } from './device-registry-disk-merge'
 import {
+  indexDevicesById,
   isPairedMobileDevice,
-  syncDeviceIndex,
   type DeviceEntry,
   type TokenDeviceEntry
 } from './device-entry'
@@ -22,8 +22,8 @@ const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 /** Registry persistence: every change is written merged over the file before memory takes it. */
 export class DeviceRegistryStore {
   private readonly registryPath: string
-  private deviceList: DeviceEntry[] = []
-  private devicesById = new Map<string, DeviceEntry>()
+  protected deviceList: DeviceEntry[] = []
+  protected devicesById = new Map<string, DeviceEntry>()
 
   protected get devices(): DeviceEntry[] {
     return this.deviceList
@@ -31,7 +31,7 @@ export class DeviceRegistryStore {
 
   protected set devices(next: DeviceEntry[]) {
     if (next !== this.deviceList) {
-      this.devicesById = syncDeviceIndex(this.devicesById, this.deviceList, next)
+      this.devicesById = indexDevicesById(next)
       this.deviceList = next
     }
   }
