@@ -1,4 +1,3 @@
-import type { ProviderRateLimits as Limits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/claude-usage-holds'
 
@@ -7,6 +6,8 @@ export type ActivePass = {
   promise: Promise<void>
   generation: number
   nativeChatPreview: boolean
+  /** Set when a forced request joins, so the running pass still retries held 400s. */
+  force: boolean
   isAborted: () => boolean
   abort: () => void
 }
@@ -19,7 +20,9 @@ export type InactiveClaudeCoordinatorState = {
   sweepRetryAtMs: number
   explicitRunId: number
   explicitFreshDenial: { runId: number; at: number } | null
-  lastDeniedId: string | null
+  lastDeniedRetryId: string | null
+  /** Held 400s the last pass skipped because nobody asked; a Refresh may retry them inside the debounce. */
+  unretriedIds: ReadonlySet<string>
 }
 export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => ({
   activePass: null,
@@ -28,7 +31,8 @@ export const createInactiveClaudeCoord = (): InactiveClaudeCoordinatorState => (
   sweepRetryAtMs: 0,
   explicitRunId: 0,
   explicitFreshDenial: null,
-  lastDeniedId: null
+  lastDeniedRetryId: null,
+  unretriedIds: new Set()
 })
 
 type Coord = InactiveClaudeCoordinatorState
@@ -52,18 +56,11 @@ export function bindActiveClaudeOutcome(c: Coord, explicit: boolean, isCurrent =
   return { onFreshDenial: deny, onAdmissionOutcome }
 }
 
-/** Forced reads can retry a held 400, and a denial ends the pass, so failing accounts go last and take turns. */
-export function orderForcedInactiveClaudeAccounts(
+/** A denied retry ends the pass, so logins held on a 400 take turns, starting after the last one denied. */
+export function rotateHeldBadRequests(
   c: Coord,
-  accounts: InactiveClaudeAccount[],
-  cache: ReadonlyMap<string, Limits>
+  held: readonly InactiveClaudeAccount[]
 ): InactiveClaudeAccount[] {
-  const isFailing = (a: InactiveClaudeAccount) => cache.get(a.id)?.status === 'error'
-  const failing = accounts.filter(isFailing)
-  const next = failing.findIndex((a) => a.id === c.lastDeniedId) + 1
-  return [
-    ...accounts.filter((a) => !isFailing(a)),
-    ...failing.slice(next),
-    ...failing.slice(0, next)
-  ]
+  const next = held.findIndex((a) => a.id === c.lastDeniedRetryId) + 1
+  return [...held.slice(next), ...held.slice(0, next)]
 }
