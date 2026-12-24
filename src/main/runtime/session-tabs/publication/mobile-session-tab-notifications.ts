@@ -38,9 +38,9 @@ export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWi
     isTerminalCreatePending: (worktreeId, tabId) =>
       this.pendingMobileTerminalCreatesByKey.has(`${worktreeId}::${tabId}`),
     hasLiveRuntimeOwnedPty: (worktreeId, tab) =>
-      this.hasLiveRuntimeSessionOwnedPtyBinding(worktreeId, tab),
+      this.sessionPtyOwnership.hasLiveRuntimeSessionBinding(worktreeId, tab),
     clearRuntimeOwnership: (worktreeId, snapshot, parentTabId) =>
-      this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, parentTabId),
+      this.sessionPtyOwnership.releaseTab(worktreeId, snapshot, parentTabId),
     getPty: (ptyId) => this.ptysById.get(ptyId),
     paneOf: (pty) => this.paneOfPty(pty),
     setPairedRendererOwnership: (ptyId, owned) =>
@@ -58,9 +58,9 @@ export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWi
       isTerminalCreatePending: (worktreeId, tabId) =>
         this.pendingMobileTerminalCreatesByKey.has(`${worktreeId}::${tabId}`),
       hasLiveRuntimeOwnedPty: (worktreeId, tab) =>
-        this.hasLiveRuntimeSessionOwnedPtyBinding(worktreeId, tab),
+        this.sessionPtyOwnership.hasLiveRuntimeSessionBinding(worktreeId, tab),
       hasServeOrSshOwnedPty: (worktreeId, tab) =>
-        this.hasLiveOrPersistedServeOrSshOwnedPtyBinding(worktreeId, tab)
+        this.sessionPtyOwnership.hasLiveOrPersistedServeOrSshBinding(worktreeId, tab)
     }
   )
 
@@ -185,7 +185,7 @@ export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWi
       bridge: this.agentBrowserBridge,
       getSnapshot: (id) => this.mobileSessionTabsByWorktree.get(id),
       hydrate: (id, opts) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(id, opts),
-      reconcile: (id, snapshot) => this.reconcileHeadlessMobileSessionBrowserTabs(id, snapshot)
+      reconcile: (id, snapshot) => this.headlessBrowserTabs.reconcile(id, snapshot)
     })
     // Publish structural changes immediately and cancel superseded coalesced notices.
     this.cancelScheduledMobileSessionTabsChanged(worktreeId)

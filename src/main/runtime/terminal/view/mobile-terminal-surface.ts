@@ -48,7 +48,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
     getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
     storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
     publishTerminal: (worktreeId, pty, options) =>
-      this.publishPtyBackedMobileSessionTerminal(worktreeId, pty, options)
+      this.ptyBackedSessionTabs.publish(worktreeId, pty, options)
   })
 
   protected readonly rendererTerminalRescue = new RendererTerminalRescue({
@@ -244,7 +244,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
     if (!pty || !leafId) {
       return existing
     }
-    this.publishPtyBackedMobileSessionTerminal(worktreeId, pty, {
+    this.ptyBackedSessionTabs.publish(worktreeId, pty, {
       tabId,
       leafId,
       title: null,

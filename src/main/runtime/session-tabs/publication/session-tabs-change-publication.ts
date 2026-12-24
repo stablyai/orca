@@ -98,7 +98,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
           delivery
         ),
       source: (worktree) => this.sessionTabListDeliverySource(list, worktree),
-      epoch: () => this.getAuthoritativeSessionTabsInventoryEpoch(),
+      epoch: () => this.sessionTabsInventoryPublication.getAuthoritativeEpoch(),
       releaseHistory: () => this.releaseAgentSenderHistoryIfUnobserved()
     })
   }
@@ -196,7 +196,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
         : (() => {
             // A windowless desktop has no publisher coming, so its hydrated absence is the answer.
             const publishedEpoch =
-              this.getAuthoritativeSessionTabsInventoryEpoch() ??
+              this.sessionTabsInventoryPublication.getAuthoritativeEpoch() ??
               (this.authoritativeWindowId === null ? this.rendererGraphEpoch : null)
             if (publishedEpoch === null) {
               this.notifyEmptyWorktreeOnPublication(worktreeId)
@@ -245,10 +245,10 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
       return
     }
     this.worktreesAwaitingSessionTabsPublication.add(worktreeId)
-    const onPublished = (): void => {
-      this.sessionTabsInventoryWaiters.delete(onPublished)
+    const stopWaiting = this.sessionTabsInventoryPublication.onPublished(() => {
+      stopWaiting()
       this.worktreesAwaitingSessionTabsPublication.delete(worktreeId)
-      const publishedEpoch = this.getAuthoritativeSessionTabsInventoryEpoch()
+      const publishedEpoch = this.sessionTabsInventoryPublication.getAuthoritativeEpoch()
       if (
         publishedEpoch === null ||
         [...this.mobileSessionTabsByWorktree.keys()].some((id) => worktreeIdsEqual(id, worktreeId))
@@ -257,8 +257,7 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Ru
       }
       const result = this.emptyMobileSessionTabsResult(worktreeId, publishedEpoch, false)
       this.createMobileSessionTabsDelivery()(result, ++this.mobileSessionTabsChangeSequence)
-    }
-    this.sessionTabsInventoryWaiters.add(onPublished)
+    })
   }
 
   protected emitMobileSessionTabsSnapshotToClient(

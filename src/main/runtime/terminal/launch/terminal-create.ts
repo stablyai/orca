@@ -254,7 +254,7 @@ export abstract class OrcaRuntimeWithCreateTerminal extends OrcaRuntimeWithTermi
         const executionHostMetadata = this.getPtyExecutionHostMetadata(result.id)
         const launchIncarnationId = result.incarnationId ?? executionHostMetadata.incarnationId
         if (pty && !launch.adoptedStablePane && launchOpts.deferMobileSessionPublish !== true) {
-          this.publishPtyBackedMobileSessionTerminal(list, pty, {
+          this.ptyBackedSessionTabs.publish(list, pty, {
             tabId,
             leafId,
             title: launch.effectiveTitle ?? null,
