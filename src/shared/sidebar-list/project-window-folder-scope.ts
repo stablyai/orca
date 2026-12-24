@@ -29,7 +29,7 @@ export function scopeFolderWorkspacesForProjectWindow(args: {
   const { scope, folderWorkspaces, projectGroups } = args
   if (!scope) {
     return {
-      scopedFolderWorkspaces: [...folderWorkspaces],
+      scopedFolderWorkspaces: folderWorkspaces.filter((folder) => !folder.isArchived),
       scopedProjectGroups: [...projectGroups]
     }
   }

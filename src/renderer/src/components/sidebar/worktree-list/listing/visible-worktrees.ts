@@ -1,3 +1,7 @@
+import {
+  hiddenSidebarArchive,
+  withoutArchivedSidebarRows
+} from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
 import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
 
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -179,7 +183,10 @@ function computeUnmountedWorkspaceRows(
     relayedWslCopies: projectScope ? undefined : readRelayedWslCopies(state, statuses),
     ...(isTab ? { hiddenProjects: NO_HIDDEN_PROJECTS } : {})
   }
-  const visibleWorktrees = computeUnmountedVisibleWorktrees(state, options, projectScope)
+  const visibleWorktrees = withoutArchivedSidebarRows(
+    computeUnmountedVisibleWorktrees(state, options, projectScope),
+    hiddenSidebarArchive(state, projectScope)
+  )
   const rawRows = computeRenderedSidebarRows(
     state,
     statuses,

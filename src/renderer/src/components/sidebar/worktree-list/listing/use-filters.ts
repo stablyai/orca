@@ -16,7 +16,11 @@ import {
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  hiddenSidebarArchive,
+  isSidebarArchived
+} from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
+import { findFolderWorkspaceByKey } from '../navigation/folder-reveal'
 import {
   getWorktreeExecutionHostId,
   getSettingsFocusedExecutionHostId,
@@ -93,20 +97,20 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
 
 function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo | undefined) {
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
-  const workspaceScope = parseWorkspaceKey(worktree.id)
-  if (workspaceScope?.type === 'folder') {
-    const folderWorkspace = selectFolderWorkspaces(state).find(
-      (candidate) => candidate.id === workspaceScope.folderWorkspaceId
-    )
-    if (folderWorkspace) {
-      return getFolderWorkspaceExecutionHostIdForRows({
-        folderWorkspace,
-        projectGroup: state.projectGroups.find(
-          (candidate) => candidate.id === folderWorkspace.projectGroupId
-        ),
-        defaultHostId
-      })
-    }
+  const folderWorkspace = findFolderWorkspaceByKey(
+    worktree.id,
+    selectFolderWorkspaces(state),
+    worktree.hostId,
+    state.projectGroups
+  )
+  if (folderWorkspace) {
+    return getFolderWorkspaceExecutionHostIdForRows({
+      folderWorkspace,
+      projectGroup: state.projectGroups.find(
+        (candidate) => candidate.id === folderWorkspace.projectGroupId
+      ),
+      defaultHostId
+    })
   }
   return getWorktreeExecutionHostId(worktree, repo, defaultHostId)
 }
@@ -117,6 +121,9 @@ export function useSidebarWorktreeFilters() {
   const revealWorkspaceFilters = useCallback(
     (worktree: Worktree) => {
       const state = useAppStore.getState()
+      if (isSidebarArchived(worktree, hiddenSidebarArchive(state))) {
+        state.setShowArchivedWorkspaces(true)
+      }
       const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
       const targetHostId = getRevealTargetHostId(state, worktree, repo)
       const context = {

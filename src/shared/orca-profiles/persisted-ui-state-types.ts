@@ -98,6 +98,9 @@ export type PersistedUIState = {
   hideWorkspacesFromOtherDevices?: boolean
   /** Hide workspaces, folder workspaces, and projects owned by another desktop window. */
   hidePoppedOutWorkspaces?: boolean
+  /** Sidebar visibility only. Checkout archiving and restoration use separate worktree metadata. */
+  sidebarArchivedWorkspaceKeys?: string[]
+  showArchivedWorkspaces?: boolean
   /** Keep each project's main workspace out of the "Hide sleeping" sweep. Absent means on (#8873). */
   alwaysShowDefaultBranchWorkspace?: boolean
   /** Per-worktree Explorer dotfile visibility. Missing entries inherit the default: show. */
