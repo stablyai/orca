@@ -1,4 +1,4 @@
-import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-line-decoder-for-agent'
+import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-decoded-line'
 import type { NativeChatTurnLifecycle } from '../../../shared/native-chat/native-chat-types'
 import {
   boundaryFingerprint,

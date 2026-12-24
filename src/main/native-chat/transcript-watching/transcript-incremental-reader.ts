@@ -2,7 +2,7 @@ import type {
   NativeChatMessage,
   NativeChatTurnLifecycle
 } from '../../../shared/native-chat/native-chat-types'
-import { nativeChatDecodedMessages } from '../transcript-decoding/transcript-line-decoder-for-agent'
+import { nativeChatDecodedMessages } from '../transcript-decoding/transcript-decoded-line'
 import { transcriptFallbackId } from '../transcript-streaming/transcript-fallback-id'
 import { extendTranscriptBoundary } from './transcript-file-version'
 import { inTranscriptFileOrder } from '../transcript-streaming/transcript-file-order'

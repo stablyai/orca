@@ -4,7 +4,7 @@ import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-
 import {
   nativeChatDecodedMessages,
   type NativeChatDecodedLine
-} from '../transcript-decoding/transcript-line-decoder-for-agent'
+} from '../transcript-decoding/transcript-decoded-line'
 import { transcriptFallbackId } from './transcript-fallback-id'
 import { inTranscriptFileOrder } from './transcript-file-order'
 

@@ -1,7 +1,7 @@
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { nativeChatDecodedMessages } from '../../transcript-decoding/transcript-line-decoder-for-agent'
+import { nativeChatDecodedMessages } from '../../transcript-decoding/transcript-decoded-line'
 import { mayBeClaudeConversationRecord } from '../../transcript-decoding/transcript-line-decoders-claude'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'

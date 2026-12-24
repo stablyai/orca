@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
-import { nativeChatDecodedMessages } from './transcript-line-decoder-for-agent'
+import { nativeChatDecodedMessages } from './transcript-decoded-line'
 import { decodeMuseTranscriptLine } from './transcript-line-decoders-muse'
 
 // Muse Code 1.4.14 TUI session: approved bash, request_user_input, denied bash, Esc interrupt.

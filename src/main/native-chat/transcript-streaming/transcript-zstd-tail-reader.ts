@@ -6,7 +6,7 @@ import {
   nativeChatDecodedMessages,
   type NativeChatDecodedLine,
   type NativeChatLineDecoder
-} from '../transcript-decoding/transcript-line-decoder-for-agent'
+} from '../transcript-decoding/transcript-decoded-line'
 import {
   openTranscriptReadStream,
   readTranscriptSlice,

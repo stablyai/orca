@@ -10,10 +10,8 @@ import { errorMessage } from '../../shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
 import { openTranscriptReadStream } from './transcript-filesystem/wsl-transcript-fs-access'
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
-import {
-  nativeChatLineDecoderForAgent,
-  type NativeChatLineDecoder
-} from './transcript-decoding/transcript-line-decoder-for-agent'
+import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
+import type { NativeChatLineDecoder } from './transcript-decoding/transcript-decoded-line'
 import { decodeTranscriptStream } from './transcript-streaming/transcript-stream-lines'
 import {
   isZstdTranscriptPath,

@@ -1,4 +1,4 @@
-import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-line-decoder-for-agent'
+import type { NativeChatLineDecoder } from '../transcript-decoding/transcript-decoded-line'
 import { basename, dirname } from 'node:path'
 import { rolloutTwinPath } from '../../codex/history/rollouts/codex-rollout-compressed-twin'
 import { preferredRolloutTwinSwitch } from '../transcript-discovery/codex-transcript-path-resolution'

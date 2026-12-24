@@ -7,12 +7,12 @@ import type {
 } from '../../shared/native-chat/native-chat-types'
 import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat/native-chat-agent-support'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from './session-file-resolver'
+import { nativeChatLineDecoderForAgent } from './transcript-decoding/transcript-line-decoder-for-agent'
 import {
   nativeChatDecodedMessages,
-  nativeChatLineDecoderForAgent,
   type NativeChatDecodedLineObserver,
   type NativeChatLineDecoder
-} from './transcript-decoding/transcript-line-decoder-for-agent'
+} from './transcript-decoding/transcript-decoded-line'
 import { lineGroupPageStart } from './transcript-decoding/transcript-line-groups'
 import { transcriptFallbackId } from './transcript-streaming/transcript-fallback-id'
 import { orderTailTranscriptEntries } from './transcript-streaming/transcript-tail-chronological'

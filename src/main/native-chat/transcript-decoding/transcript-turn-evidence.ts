@@ -7,10 +7,7 @@ import { resolveNativeChatTranscriptAgent } from '../../../shared/native-chat/na
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
-import {
-  nativeChatDecodedMessages,
-  type NativeChatDecodedLine
-} from './transcript-line-decoder-for-agent'
+import { nativeChatDecodedMessages, type NativeChatDecodedLine } from './transcript-decoded-line'
 import { decodeClaudeTurnLifecycle, decodeCodexTurnLifecycle } from './transcript-turn-lifecycle'
 import {
   claudeMessageWithoutSyntheticText,

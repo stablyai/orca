@@ -7,7 +7,7 @@ import {
 } from '../../../../native-chat/transcript-tail-reader'
 import { TAIL_CHUNK_BYTES } from '../../../../native-chat/transcript-watching/transcript-tail-boundary'
 import type { nativeChatTurnEvidenceObserverForAgent } from '../../../../native-chat/transcript-decoding/transcript-turn-evidence'
-import { nativeChatDecodedMessages } from '../../../../native-chat/transcript-decoding/transcript-line-decoder-for-agent'
+import { nativeChatDecodedMessages } from '../../../../native-chat/transcript-decoding/transcript-decoded-line'
 import { wholeLineCount } from '../../../../native-chat/transcript-decoding/transcript-line-groups'
 import { transcriptFallbackId } from '../../../../native-chat/transcript-streaming/transcript-fallback-id'
 import {
