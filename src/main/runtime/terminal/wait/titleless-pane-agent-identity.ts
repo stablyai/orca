@@ -16,7 +16,7 @@ export abstract class OrcaRuntimeWithTitlelessPaneAgentIdentity extends OrcaRunt
       return (
         terminal.titleStatus === null &&
         detectTerminalWaitBlockedReason(
-          this.readLiveTerminalScreenLines(ptyId)?.join('\n') ?? terminal.waitText
+          this.terminalScreens.readLines(ptyId)?.join('\n') ?? terminal.waitText
         ) !== null
       )
     })

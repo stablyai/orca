@@ -16,6 +16,23 @@ import { randomUUID } from 'node:crypto'
 import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 
+export type HeadlessTerminalBuffer = {
+  data: string
+  cols: number
+  rows: number
+  cwd?: string | null
+  lastTitle?: string
+  seq?: number
+  source?: 'headless'
+  oscLinks?: TerminalOscLinkRange[]
+  alternateScreen?: boolean
+  scrollbackAnsi?: string
+  kittyKeyboardFlags?: number
+  terminalOwner?: 'shell'
+  // Restore dangling escapes last, after resets, so the next live chunk completes them (#7329).
+  pendingEscapeTailAnsi?: string
+}
+
 export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends OrcaRuntimeWithRestoredAgentDialogScreen {
   readonly kittyFiles = new RuntimeKittyFileReader({
     resolveLiveLeafForHandle: (handle) => this.resolveLiveLeafForHandle(handle),
@@ -58,22 +75,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
   protected async serializeHeadlessTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number; includeEmpty?: boolean } = {}
-  ): Promise<{
-    data: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    lastTitle?: string
-    seq?: number
-    source?: 'headless'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-    // Restore dangling escapes last, after resets, so the next live chunk completes them (#7329).
-    pendingEscapeTailAnsi?: string
-  } | null> {
+  ): Promise<HeadlessTerminalBuffer | null> {
     const state = this.readableHeadlessTerminal(ptyId)
     if (!state) {
       return null
@@ -101,7 +103,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
             frameRestoreAnsi: snapshot.frameRestoreAnsi,
             cols: snapshot.cols,
             rows: snapshot.rows,
-            cwd: snapshot.cwd ?? this.terminalCwdByPtyId.get(ptyId),
+            cwd: snapshot.cwd ?? this.terminalCwds.cwdOf(ptyId),
             lastTitle: snapshot.lastTitle,
             seq: state.outputSequence,
             source: 'headless' as const,
