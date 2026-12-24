@@ -16,6 +16,7 @@ import type {
   WorkspaceCleanupRunTrigger
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
+import * as bo from '../../telemetry/bot-outcomes'
 import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
@@ -29,22 +30,14 @@ import {
   resolveWorkspaceCleanupPreviewInput,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
-import {
-  createPassBotAutomationIndex,
-  type BotAutomationIndex
-} from './workspace-cleanup-bot-automation-index'
+import * as botAuto from './workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { OldOrcaChats } from './chat-history/old-orca-chats'
 import { runWithGitCause } from '../../observability/git-operation-cause'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import { WorkspaceCleanupScanCancelledError } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
 import { WorkspaceCleanupProgress } from './workspace-cleanup-progress'
-import {
-  filterScopedCleanupDecided,
-  WorkspaceCleanupRunGate,
-  type WorkspaceCleanupRuleApplyInput,
-  type WorkspaceCleanupScopedSelection
-} from './workspace-cleanup-run-gate'
+import * as gate from './workspace-cleanup-run-gate'
 import {
   deferStartupRun,
   reportedWorkspaceCleanupNextRunAt,
@@ -69,13 +62,14 @@ export class WorkspaceCleanupRunner {
   readonly oldOrcaChats: OldOrcaChats
   private unsubscribe: (() => void) | null = null
   private readonly abort = new AbortController()
-  private readonly runGate: WorkspaceCleanupRunGate
+  private readonly runGate: gate.WorkspaceCleanupRunGate
   private readonly progress: WorkspaceCleanupProgress
   private readonly chatHistory: ChatHistorySweepSchedule
   private readonly recordRun: ReturnType<typeof createWorkspaceCleanupRunRecorder>
+  private readonly trackBotCleanup = bo.createBotWorkspaceCleanupTracker()
 
   constructor(private readonly deps: WorkspaceCleanupRunnerDeps) {
-    this.runGate = new WorkspaceCleanupRunGate(deps.store, this.abort.signal)
+    this.runGate = new gate.WorkspaceCleanupRunGate(deps.store, this.abort.signal)
     this.progress = new WorkspaceCleanupProgress(deps.historyDirectory, this.abort.signal)
     this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
     this.oldOrcaChats = new OldOrcaChats(deps.store, this.abort.signal, this.chatHistory)
@@ -129,7 +123,7 @@ export class WorkspaceCleanupRunner {
     return this.runGate.runNow(trigger, () => this.execute(trigger))
   }
 
-  applyRules(input: WorkspaceCleanupRuleApplyInput): Promise<WorkspaceCleanupApplyResult> {
+  applyRules(input: gate.WorkspaceCleanupRuleApplyInput): Promise<WorkspaceCleanupApplyResult> {
     return this.runGate.apply(input, (selection) => this.execute('settings', selection))
   }
 
@@ -227,7 +221,7 @@ export class WorkspaceCleanupRunner {
     globalRules: WorkspaceCleanupRules,
     now: number,
     options: {
-      readAutomationIndex?: () => BotAutomationIndex
+      readAutomationIndex?: () => botAuto.BotAutomationIndex
       gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
       repoOverride?: WorkspaceCleanupRepoOverride
       onlyWorktreeIds?: ReadonlySet<string>
@@ -250,12 +244,17 @@ export class WorkspaceCleanupRunner {
 
   private async execute(
     trigger: WorkspaceCleanupRunTrigger,
-    only?: WorkspaceCleanupScopedSelection
+    only?: gate.WorkspaceCleanupScopedSelection
   ): Promise<WorkspaceCleanupRun> {
     const startedAt = Date.now()
     const rows: WorkspaceCleanupRunRow[] = []
     let error: string | undefined
-    const passAutomationIndex = createPassBotAutomationIndex(this.deps.store, this.deps.runtime)
+    let trackedRemovals: { reason: string }[] = []
+    let trackedResults: bo.BotCleanupResultRow[] = []
+    const passAutomationIndex = botAuto.createPassBotAutomationIndex(
+      this.deps.store,
+      this.deps.runtime
+    )
     try {
       const pass = only ? undefined : await this.progress.beginPass(trigger, startedAt)
       // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
@@ -268,8 +267,9 @@ export class WorkspaceCleanupRunner {
             })
           : []
       const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(
-        only ? filterScopedCleanupDecided(decided, only) : decided
+        only ? gate.filterScopedCleanupDecided(decided, only) : decided
       )
+      trackedRemovals = removals
       rows.push(...keptRows)
       pass?.commit(keptIds)
       await measureRemovalSizes(removals, this.abort.signal)
@@ -287,6 +287,7 @@ export class WorkspaceCleanupRunner {
           signal: this.abort.signal
         })
       )
+      trackedResults = removalResults
       for (const { ref, reason, outcome } of removalResults) {
         rows.push({ ...ref, reason, ...outcome })
       }
@@ -298,6 +299,7 @@ export class WorkspaceCleanupRunner {
       passAutomationIndex.dispose()
     }
     const stopped = this.abort.signal.aborted
+    this.trackBotCleanup(trigger, only, trackedRemovals, trackedResults, !!error, stopped)
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
     const sweep = stopped || only ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
     const run = summarizeWorkspaceCleanupRun({

@@ -16,10 +16,8 @@ import {
 import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usage-schema'
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
-import {
-  chatHistoryCleanupRunSchema,
-  deletedChatsDiscardSchema
-} from './schemas/telemetry-deleted-chats-event-schemas'
+import { botOutcomeEventSchemas } from './schemas/telemetry-bot-outcome-schemas'
+import * as deletedChats from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
   agentDashboardEnabledSchema,
@@ -305,8 +303,8 @@ export const eventSchemas = {
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
-  chat_history_cleanup_run: chatHistoryCleanupRunSchema,
-  deleted_chats_discard: deletedChatsDiscardSchema,
+  chat_history_cleanup_run: deletedChats.chatHistoryCleanupRunSchema,
+  deleted_chats_discard: deletedChats.deletedChatsDiscardSchema,
 
   plugin_installed: pluginInstalledSchema,
 
@@ -319,5 +317,6 @@ export const eventSchemas = {
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
+  ...botOutcomeEventSchemas,
   ...browserExtensionsEventSchemas
 } as const

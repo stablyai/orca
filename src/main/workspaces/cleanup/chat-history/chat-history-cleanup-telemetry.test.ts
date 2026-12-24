@@ -275,6 +275,33 @@ describe('chat_history_cleanup_run telemetry', () => {
     })
     expect(flatParts.telemetry?.outcome).toBe('skipped_no_nested_parents')
     expect(flatParts.telemetry?.nestedParents).toBe(0)
+
+    const base = {
+      trigger: 'hourly' as const,
+      orcaChatsOn: true,
+      transcriptsOn: true,
+      elapsedMs: 10
+    }
+    reportChatHistoryCleanupRun({
+      ...base,
+      outcome: 'skipped_no_nested_parents',
+      telemetry: flatParts.telemetry
+    })
+    expect(track).not.toHaveBeenCalled()
+
+    const kept = [
+      'completed',
+      'failed',
+      'timed_out',
+      'budget_resumed',
+      'skipped_catalog_incomplete'
+    ] as const
+    for (const outcome of kept) {
+      reportChatHistoryCleanupRun({ ...base, outcome })
+    }
+    expect(vi.mocked(track).mock.calls.map(([, p]) => p)).toEqual(
+      kept.map((outcome) => expect.objectContaining({ outcome }))
+    )
   })
 
   it('reports skipped_catalog_incomplete for symlink loops', async (ctx) => {

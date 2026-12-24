@@ -10,6 +10,8 @@ export function appOpenedSettingProps(settings: GlobalSettings) {
     automatic_account_switching: settings.automaticAccountSwitching === true,
     app_rail_enabled: appRail,
     activity_center_enabled: appRail && settings.experimentalActivityCenter === true,
-    app_rail_auto_hide: appRail && settings.appRailAutoHide === true
+    app_rail_auto_hide: appRail && settings.appRailAutoHide === true,
+    slack_question_cards_enabled: settings.experimentalSlackQuestionCards === true,
+    bot_workspace_cleanup_enabled: settings.workspaceCleanupPolicy?.botWorkspaces.enabled !== false
   }
 }

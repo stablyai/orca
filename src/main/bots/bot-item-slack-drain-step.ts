@@ -1,9 +1,5 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
-import {
-  CONNECTOR_ITEM_ASK_LIMITS,
-  type ConnectorItemAskSyncRequest,
-  type ConnectorItemAskTerminalReason
-} from '../../shared/connector-item-ask-contract'
+import * as ask from '../../shared/connector-item-ask-contract'
 import {
   sanitizeSlackItemAskPayload,
   sanitizeSlackItemAskTitle
@@ -20,13 +16,9 @@ import {
   type DrainPassCtx,
   type DrainRuntime
 } from './bot-item-slack-drain-confirm'
-import {
-  baseReq,
-  isValidOpenEvent,
-  isValidOpenItem,
-  openSyncRequest
-} from './bot-item-slack-drain-refresh'
+import * as dr from './bot-item-slack-drain-refresh'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
+import * as bo from '../telemetry/bot-outcomes'
 
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000] as const
 const PERMANENT_HTTP = new Set([400, 403, 404, 413, 422])
@@ -40,7 +32,7 @@ const recordRetry = (rt: DrainRuntime, rKey: string, after: number | null, exhau
   setBounded(rt.retries, rKey, { attempts: done ? d.length : n, nextAt, exhausted: done })
   return done
 }
-const retire = async (c: DrainPassCtx, i: Intent, r: ConnectorItemAskTerminalReason) => (
+const retire = async (c: DrainPassCtx, i: Intent, r: ask.ConnectorItemAskTerminalReason) => (
   c.rt.retries.delete(revKey(i.itemUid, i.cycle, i.revision)),
   await c.store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, r, c.rt.now()),
   c.rt.requestRerun(),
@@ -50,7 +42,7 @@ const retire = async (c: DrainPassCtx, i: Intent, r: ConnectorItemAskTerminalRea
 async function sendAndSettle(
   ctx: DrainPassCtx,
   i: Intent,
-  req: ConnectorItemAskSyncRequest,
+  req: ask.ConnectorItemAskSyncRequest,
   num?: number
 ) {
   const { rt, store, accountId, epoch, signal } = ctx
@@ -68,7 +60,8 @@ async function sendAndSettle(
       return false
     }
     const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
-    if (recordRetry(rt, rKey, res.retryAfterMs, perm) && num !== undefined) {
+    const done = recordRetry(rt, rKey, res.retryAfterMs, perm)
+    if (done && num !== undefined) {
       await noteOnce(
         rt,
         i,
@@ -76,14 +69,19 @@ async function sendAndSettle(
         perm ? (res.error ?? 'Slack refused it') : "Orca Cloud couldn't post it"
       )
     }
+    const r = bo.slackPostFailureReasonForHttpStatus(res.status)
+    ctx.postPass?.failIf(done && req.state === 'open' && !rt.stale(epoch, signal), rKey, r)
     return false
   }
   const { status, receiptId, error } = res.value
   const openOk = req.state === 'open' && (status === 'posted' || status === 'queued')
   if (status !== 'retired' && status !== 'stale' && !openOk) {
-    if (recordRetry(rt, rKey, null) && num !== undefined) {
+    const done = recordRetry(rt, rKey, null)
+    if (done && num !== undefined) {
       await noteOnce(rt, i, num, error ?? "Orca Cloud couldn't post it")
     }
+    const cause = status === 'active_cycle_conflict' ? 'active_cycle_conflict' : 'delivery_failed'
+    ctx.postPass?.failIf(done && req.state === 'open' && !rt.stale(epoch, signal), rKey, cause)
     return false
   }
   const acked = await store.ackSlackIntent(i.itemUid, i.cycle, i.revision)
@@ -99,7 +97,10 @@ async function sendAndSettle(
     setBounded(rt.receipts, cKey, receiptId)
   }
   return (
-    status === 'queued' ? scheduleConfirm(ctx, i, num!, req, 0) : cancelConfirm(rt, cKey), true
+    status === 'queued'
+      ? scheduleConfirm(ctx, i, num!, req, 0)
+      : (cancelConfirm(rt, cKey), !rt.stale(epoch, signal) && ctx.postPass?.notePosted(rKey)),
+    true
   )
 }
 
@@ -117,11 +118,11 @@ export async function executeTerminalIntent(ctx: DrainPassCtx, i: Intent): Promi
     item &&
     Number.isInteger(item.number) &&
     item.number >= 1 &&
-    item.number <= CONNECTOR_ITEM_ASK_LIMITS.maxItemNumber
+    item.number <= ask.CONNECTOR_ITEM_ASK_LIMITS.maxItemNumber
       ? item.number
       : undefined
   return await sendAndSettle(ctx, i, {
-    ...baseReq(i),
+    ...dr.baseReq(i),
     state: 'terminal',
     reason: i.terminalReason ?? 'moved_on',
     ...(title ? { title } : {}),
@@ -159,8 +160,8 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     rt.retries.delete(rKey)
     return false
   }
-  const badItem = !isValidOpenItem(item, i)
-  const badEv = !isValidOpenEvent(ev, i)
+  const badItem = !dr.isValidOpenItem(item, i)
+  const badEv = !dr.isValidOpenEvent(ev, i)
   if (!link || badItem || !botItemLinkMatchesOrigin(link, i) || badEv) {
     return await retire(
       ctx,
@@ -174,9 +175,8 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
     try {
       pending = await rt.deps.replyPending(link)
     } catch {
-      if (!rt.stale(epoch, signal)) {
-        recordRetry(rt, rKey, null)
-      }
+      const done = !rt.stale(epoch, signal) && recordRetry(rt, rKey, null)
+      ctx.postPass?.failIf(done, rKey, 'reply_check_failed')
       return false
     }
     if (rt.stale(epoch, signal)) {
@@ -204,6 +204,7 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
         'redacting local paths made choices indistinguishable — answer it in Orca'
       )
     }
+    ctx.postPass?.failIf(!rt.stale(epoch, signal), rKey, clean.reason)
     if (i.ackedRevision > 0) {
       return await retire(ctx, i, col ? 'continue_in_orca' : 'moved_on')
     }
@@ -214,7 +215,7 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
   return await sendAndSettle(
     ctx,
     i,
-    openSyncRequest(i, item.number, clean.title, clean.content),
+    dr.openSyncRequest(i, item.number, clean.title, clean.content),
     item.number
   )
 }
@@ -225,6 +226,7 @@ export async function drainDirtyPages(
   hostId: string,
   active: Set<string>
 ): Promise<{ seen: Set<string>; openExternalIds: Set<string> }> {
+  ctx = { ...ctx, postPass: bo.createSlackQuestionCardPostPass() }
   const { rt, store, accountId, epoch, signal } = ctx
   const seen = new Set<string>()
   const openExternalIds = new Set<string>()
@@ -279,7 +281,8 @@ export async function drainDirtyPages(
               } catch (error) {
                 if (!rt.stale(epoch, signal)) {
                   rt.warn(error)
-                  recordRetry(rt, rKey, null)
+                  const done = recordRetry(rt, rKey, null) && i.state === 'open'
+                  ctx.postPass?.failIf(done, rKey, 'drain_failed')
                 }
                 break
               }
@@ -295,5 +298,6 @@ export async function drainDirtyPages(
     }
     ;({ itemUid: afterUid, cycle: afterCycle } = page.at(-1)!)
   }
+  ctx.postPass?.flush(!rt.stale(epoch, signal))
   return { seen, openExternalIds }
 }

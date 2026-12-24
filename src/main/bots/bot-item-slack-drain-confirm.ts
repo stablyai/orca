@@ -10,6 +10,7 @@ import type { ConnectorResult } from '../connector-cloud/connector-cloud-request
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
 import type { BotItemsRemote } from './bot-items-ops'
+import * as bo from '../telemetry/bot-outcomes'
 
 const CONFIRM_MS = [2_000, 5_000, 10_000] as const
 const MAX_STATE_KEYS = 500
@@ -72,6 +73,7 @@ export type DrainPassCtx = {
   accountId: string
   epoch: number
   signal: AbortSignal
+  postPass?: bo.SlackQuestionCardPostPass
 }
 
 export const cycleKey = (uid: string, cycle: number) => `${uid}:${cycle}`
@@ -122,6 +124,7 @@ export function scheduleConfirm(
   const { rt, accountId, epoch } = ctx
   const delays = rt.deps.confirmDelaysMs ?? CONFIRM_MS
   const cKey = cycleKey(i.itemUid, i.cycle)
+  const rKey = revKey(i.itemUid, i.cycle, i.revision)
   const gen = bumpConfirmGen(rt, cKey)
   rt.confirmTimers.get(cKey)?.cancel()
   rt.confirmTimers.delete(cKey)
@@ -148,18 +151,40 @@ export function scheduleConfirm(
       return
     }
     if (!res.ok) {
-      return res.status !== 401 ? scheduleConfirm(ctx, i, num, req, attempt + 1) : undefined
+      return res.status === 401
+        ? void bo.reportSlackQuestionCardConfirm(
+            rKey,
+            'queued_unconfirmed',
+            'confirmation_unauthorized'
+          )
+        : attempt + 1 < delays.length
+          ? scheduleConfirm(ctx, i, num, req, attempt + 1)
+          : void bo.reportSlackQuestionCardConfirm(
+              rKey,
+              'queued_unconfirmed',
+              'confirmation_timeout'
+            )
     }
     const { status, receiptId, error } = res.value
     if (receiptId) {
       setBounded(rt.receipts, cKey, receiptId)
     }
-    if (status === 'retired') {
+    if (status === 'posted') {
+      bo.reportSlackQuestionCardConfirm(rKey, 'posted')
+    } else if (status === 'retired') {
       rt.receipts.delete(cKey)
-    } else if (status === 'failed') {
-      await noteOnce(rt, i, num, error ?? 'Slack delivery failed')
+    } else if (status === 'failed' || status === 'active_cycle_conflict') {
+      if (status === 'failed') {
+        await noteOnce(rt, i, num, error ?? 'Slack delivery failed')
+      }
+      const r = status === 'failed' ? 'delivery_failed' : 'active_cycle_conflict'
+      bo.reportSlackQuestionCardConfirm(rKey, 'failed', r)
     } else if (status === 'queued') {
-      scheduleConfirm(ctx, i, num, req, attempt + 1)
+      if (attempt + 1 < delays.length) {
+        scheduleConfirm(ctx, i, num, req, attempt + 1)
+      } else {
+        bo.reportSlackQuestionCardConfirm(rKey, 'queued_unconfirmed', 'confirmation_timeout')
+      }
     }
   }
   const timer = rt.setTimer(() => {

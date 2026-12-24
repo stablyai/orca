@@ -40,6 +40,15 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
 
+const BOT_CAPS = { bot_agent_switch: 4, slack_question_card: 8, bot_workspace_cleanup_run: 4 }
+export type BotOutcomeEvent = keyof typeof BOT_CAPS
+const botCounts = new Map<BotOutcomeEvent, number>()
+const sessionResets = new Set<() => void>()
+export const registerEventSamplingSessionReset = (fn: () => void) => void sessionResets.add(fn)
+export const hasBotOutcomeSessionBudget = (n: BotOutcomeEvent) =>
+  (botCounts.get(n) ?? 0) < BOT_CAPS[n]
+const isBotOutcomeEvent = (n: EventName): n is BotOutcomeEvent => n in BOT_CAPS
+
 function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string | undefined {
   if (props === null || typeof props !== 'object') {
     return undefined
@@ -83,6 +92,9 @@ export function telemetryEventSampleRate(
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
   }
+  if (isBotOutcomeEvent(name)) {
+    return hasBotOutcomeSessionBudget(name) ? 1 : 0
+  }
   return 1
 }
 
@@ -95,6 +107,10 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (isBotOutcomeEvent(name)) {
+    botCounts.set(name, (botCounts.get(name) ?? 0) + 1)
     return
   }
   if (name !== 'native_chat_message_sent') {
@@ -125,4 +141,6 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   unattributedHookReasonsSeen.clear()
+  botCounts.clear()
+  sessionResets.forEach((fn) => fn())
 }
