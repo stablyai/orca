@@ -16,6 +16,7 @@ import {
   isPiAgentTitle
 } from './agent-title-core'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
+import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
 import {
   getPiCompatibleSyntheticAgentLabel,
@@ -27,6 +28,10 @@ import { agentForWholeTitle } from './agent-title-name-anchoring'
 /** Scope prompt-cache timers to Claude title conventions. */
 function computeIsClaudeAgent(title: string): boolean {
   if (!title || isClaudeManagementTitle(title) || isOpenCodeNativeTitle(title)) {
+    return false
+  }
+  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
+  if (isDshTerminalTitle(title)) {
     return false
   }
   const lower = title.toLowerCase()
@@ -81,6 +86,10 @@ function computeAgentLabel(title: string): string | null {
   const piBrand = getPiStateTitleBrand(title) ?? getPiCompatibleTitleBrand(title)
   if (piBrand) {
     return piBrand
+  }
+  // Why before Gemini: see isDshTerminalTitle -- the two share the star glyph.
+  if (isDshTerminalTitle(title)) {
+    return 'DeepSeek Harness'
   }
   if (isQoderTerminalTitle(title)) {
     return title.includes('Qoder CLI CN') ? 'Qoder CLI CN' : 'Qoder CLI'
