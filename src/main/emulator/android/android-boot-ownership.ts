@@ -21,6 +21,12 @@ export type RecordedAvdLaunch = { connectedAs: (device: AndroidAdbDevice) => voi
 /** Which running emulators Orca started, by process: adb hands an exited emulator's serial to the next one. */
 export class AndroidBootOwnership {
   private launches: AvdLaunchRecord[] = []
+  private quitting = false
+
+  /** Nothing would power off an emulator started after the quit sweep. */
+  get isQuitting(): boolean {
+    return this.quitting
+  }
 
   record(avdName: string, state: () => AvdProcessState): RecordedAvdLaunch {
     const launch: AvdLaunchRecord = { avdName, state, device: null }
@@ -48,6 +54,7 @@ export class AndroidBootOwnership {
 
   /** At quit: Orca boots without a window, so one it no longer streams would run on unseen. */
   async powerOffOwned(runner: AndroidCommandRunner, sdk: AndroidSdkPaths): Promise<void> {
+    this.quitting = true
     const serials = await this.ownedSerials(runner, sdk)
     await Promise.all(serials.map((serial) => runner(sdk.adb, emuKillArgs(serial))))
   }

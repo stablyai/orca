@@ -27,7 +27,7 @@ export type AndroidBootOptions = {
   pollIntervalMs: number
   sleep: (ms: number) => Promise<void>
   /** Every emulator process started here, even one that later fails or outlasts the boot timeout. */
-  ownership: Pick<AndroidBootOwnership, 'record'>
+  ownership: Pick<AndroidBootOwnership, 'record' | 'isQuitting'>
 }
 
 type AvdLaunch = {
@@ -147,8 +147,9 @@ async function waitForNewBootedSerial(
       ) {
         // Our launch exits on the AVD lock when another instance is booting, so fail only when a
         // successful adb listing shows none.
-        // Past the deadline nobody would wait for the fallback, leaving it running unseen.
-        const fallback = performance.now() < deadline ? fallbacks.shift() : undefined
+        // Past the deadline or while quitting, a fallback would be left running unseen.
+        const mayRelaunch = performance.now() < deadline && !options.ownership.isQuitting
+        const fallback = mayRelaunch ? fallbacks.shift() : undefined
         if (!fallback) {
           throw new EmulatorError(
             'emulator_helper_failed',
