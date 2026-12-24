@@ -168,6 +168,7 @@ describe('claude continue resume-command-scope performance contract', () => {
       let getReposCalls = 0
       const runtime = new OrcaRuntimeService(
         partialRuntimeStore({
+          getProjects: () => [],
           getRepos: () => {
             getReposCalls += 1
             return [...repos]
@@ -264,6 +265,7 @@ describe('claude continue resume-command-scope performance contract', () => {
       let getReposCalls = 0
       const runtime = new OrcaRuntimeService(
         partialRuntimeStore({
+          getProjects: () => [],
           getRepos: () => {
             getReposCalls += 1
             return [...repos]

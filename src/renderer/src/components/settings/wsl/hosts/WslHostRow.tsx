@@ -10,18 +10,25 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { OrcadWslDeploymentLink } from '../../../../../../shared/remote-runtime/host-catalog/wsl-host-deployment-link'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import {
   getWslHostNotConnectedLabel,
   getWslHostRowDetail,
-  getWslHostStatusLabel
+  getWslHostStatusLabel,
+  isUnansweredRuntimeHostEntry,
+  wslHostStatusForDisplay
 } from '../../../sidebar/host-admission/wsl/wsl-host-row-status'
 import { wslHostStatusDetailMessage } from '../../../sidebar/host-admission/wsl/wsl-host-failure-text'
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem } from '../../../ui/dropdown-menu'
 import { ConfirmStrip } from '../../runtime-environments/managed-servers/managed-server-row-content'
-import { isOrcadUncountedTerminalsDeferral } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import {
+  isOrcadUncountedTerminalsDeferral,
+  isOrcadUpdateChatsDeferral,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE
+} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { ServerListRow, ServerRowChip, type ServerRowStatus } from '../../host-rows/ServerListRow'
 import { WslMoveOrchestratorStatusLine } from '../../../wsl-move/WslMoveOrchestratorStatusLine'
 import { hasOpenWslMoveNewDistroProjects } from '../../../wsl-move/WslMoveNotFoundLine'
@@ -83,7 +90,7 @@ export type WslHostRowProps = {
   acceptsNewWork: boolean
   connectingId: string | null
   confirmingForceId: string | null
-  setConfirmingForceId: (environmentId: string | null) => void
+  setConfirmingForceId: (confirmationId: string | null) => void
   connect: (
     environmentId: string,
     intent?: WslHostConnectIntent,
@@ -118,12 +125,30 @@ export function WslHostRow({
   )
   const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
   const ready = status?.state === 'ready'
+  const shown = wslHostStatusForDisplay(
+    status,
+    useRuntimeHostStatusSelector(environment.id, isUnansweredRuntimeHostEntry)
+  )
   const deferred = unavailableLabel ? null : status?.deferredUpdate
   // Started by an SSH host, not as a WSL host: a restart, not an update, fixes it.
   const notWslHost = deferred?.code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
   // A server an SSH host started can't take moved projects, so the row offers no move.
   const offersMove = !unavailableLabel && acceptsNewWork && !notWslHost
   const updateAction = wslHostDeferredUpdateAction(deferred)
+  // A refreshed status must not swap in a different risk while confirmation is open.
+  const confirmationId =
+    deferred?.forceable &&
+    deferred.incumbentVersion !== undefined &&
+    (updateAction === 'confirm-legacy-chats' || isOrcadUncountedTerminalsDeferral(deferred.code))
+      ? JSON.stringify([
+          environment.id,
+          deferred.incumbentVersion,
+          deferred.candidateVersion,
+          deferred.code,
+          deferred.incumbentStopped
+        ])
+      : null
+  const confirmingUpdate = confirmationId !== null && confirmingForceId === confirmationId
   const connectDisabled =
     unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
   const distro = environment.orcadDeployment.distro
@@ -133,11 +158,10 @@ export function WslHostRow({
     !unavailableLabel &&
     (wslMoveOrchestratorLine(moveRecord, t) !== null || hasOpenWslMoveNewDistroProjects(moveRecord))
   const extraFooter =
-    confirmingForceId === environment.id &&
-    deferred?.forceable &&
-    deferred.incumbentVersion !== undefined ? (
+    deferred && confirmingUpdate ? (
       <ConfirmStrip
         message={wslHostUpdateAnywayMessage(deferred, t)}
+        tone={updateAction === 'confirm-legacy-chats' ? 'default' : 'destructive'}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.updateAnyway',
           'Update anyway'
@@ -166,22 +190,28 @@ export function WslHostRow({
       icon={<TerminalSquare className="size-4" />}
       chips={<ServerRowChip>{t('auto.components.settings.wslHosts.chip', 'WSL')}</ServerRowChip>}
       meta={
-        <span className="truncate">
+        <span
+          className={
+            shown !== status || (deferred && isOrcadUpdateChatsDeferral(deferred.code))
+              ? 'wrap-anywhere'
+              : 'truncate'
+          }
+        >
           {notWslHost
             ? t(
                 'auto.components.settings.wslHosts.notStartedAsWslHost',
                 "An SSH host started this server, so projects can't move here. Restart it as a WSL host to fix this."
               )
-            : deferred
-              ? wslHostDeferredUpdateLine(deferred, t)
-              : `${unavailableLabel ?? getWslHostRowDetail(status, t)}${
-                  !unavailableLabel && status?.detail
-                    ? ` — ${wslHostStatusDetailMessage(status)}`
+            : deferred && (shown === status || confirmingUpdate)
+              ? wslHostDeferredUpdateLine(deferred, t, confirmingUpdate)
+              : `${unavailableLabel ?? getWslHostRowDetail(shown, t)}${
+                  !unavailableLabel && shown?.detail
+                    ? ` — ${wslHostStatusDetailMessage(shown)}`
                     : ''
                 }`}
         </span>
       }
-      status={getWslHostRowStatus(status, unavailableLabel !== null, t)}
+      status={getWslHostRowStatus(shown, unavailableLabel !== null, t)}
       footer={
         <>
           {unavailableLabel ? null : (
@@ -210,12 +240,12 @@ export function WslHostRow({
           >
             {t('auto.components.settings.wslHosts.restartAsWslHost.button', 'Restart as WSL host')}
           </Button>
-        ) : updateAction ? (
+        ) : confirmingUpdate ? null : updateAction ? (
           <WslHostDeferredUpdateButton
             deferred={deferred}
             disabled={connectingId !== null}
             onUpdate={(r) => void connect(environment.id, r.intent, r.pastLiveTerminals)}
-            onConfirmFirst={() => setConfirmingForceId(environment.id)}
+            onConfirmFirst={() => setConfirmingForceId(confirmationId)}
           />
         ) : ready && !unavailableLabel ? null : (
           <Button
@@ -233,6 +263,7 @@ export function WslHostRow({
       menuItems={
         <>
           {deferred?.forceable &&
+          deferred.code !== ORCAD_UPDATE_LEGACY_CHATS_CODE &&
           updateAction !== 'update-keeping-terminals' &&
           (!isOrcadUncountedTerminalsDeferral(deferred.code) ||
             deferred.incumbentVersion !== undefined) ? (
@@ -240,7 +271,7 @@ export function WslHostRow({
               disabled={connectingId !== null}
               onSelect={() =>
                 isOrcadUncountedTerminalsDeferral(deferred.code)
-                  ? setConfirmingForceId(environment.id)
+                  ? setConfirmingForceId(confirmationId)
                   : void connect(environment.id, 'force')
               }
             >

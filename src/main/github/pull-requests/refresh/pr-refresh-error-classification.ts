@@ -1,12 +1,13 @@
 import type { PRRefreshErrorType } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { classifyGitHubUnavailable } from '../../../../shared/github/api/api-availability'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 
 /** Classify runner failures before UI rendering; rate-limit 403s precede permissions, and repo 404s precede network heuristics. */
 export function classifyPRRefreshError(err: unknown): PRRefreshErrorType {
   // Runner diagnostics may live only on stdout/stderr; retain structured spawn codes too.
   const { stderr, stdout } = extractExecError(err)
-  const message = err instanceof Error ? err.message : String(err)
+  const message = errorMessage(err)
   const lower = `${message}\n${stderr}\n${stdout}`.toLowerCase()
   const code =
     err && typeof err === 'object' && 'code' in err

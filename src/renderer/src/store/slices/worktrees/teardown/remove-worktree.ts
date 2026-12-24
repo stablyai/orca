@@ -2,22 +2,26 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { beginHostQualifiedRemoval } from './host-qualified-worktree-removal'
 import {
   classifyWorktreeRemovalFailure,
-  getLockedWorktreeRemovalReason
+  getLockedWorktreeRemovalReason,
+  PairedServerUpdateRequiredRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { CompleteWorktreeRemoval } from './remove-worktree-body'
+import type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree-body'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** The delete mark lands synchronously (callers leave the row right after); the heavy removal body loads on first use. */
 export function createRemoveWorktree(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   completeRemoval: CompleteWorktreeRemoval
 ): WorktreeSlice['removeWorktree'] {
+  const admitted = new Map<string, object>()
   return async (removalTarget, force, options) => {
     const worktreeId = removalTarget.id
     const policy = resolveWorktreeRemovalPreference(get(), removalTarget, force, options)
@@ -41,18 +45,26 @@ export function createRemoveWorktree(
     } = start
     const sameIdSurvivingHostId = catalogSurvivorHostId ?? options?.sameIdSurvivingHostId ?? null
     const deleteStateKey = getWorktreeDeleteStateKey(get(), worktreeId, requiredExecutionHostId)
+    const deleteMark = {
+      isDeleting: true,
+      phase: 'deleting' as const,
+      ...(requiredExecutionHostId ? { executionHostId: requiredExecutionHostId } : {}),
+      error: null,
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
+    const scope = preservedBranchCleanupScopeKey({
+      worktreeId,
+      hostId,
+      runtimeEnvironmentId: removalRoute?.runtimeEnvironmentId ?? undefined
+    })
+    admitted.set(scope, deleteMark)
+    const branchCleanup: AdmittedWorktreeRemoval['branchCleanup'] = {
+      scope,
+      current: () => admitted.get(scope) === deleteMark
+    }
     set((s) => ({
-      deleteStateByWorktreeId: {
-        ...s.deleteStateByWorktreeId,
-        [deleteStateKey]: {
-          isDeleting: true,
-          phase: 'deleting',
-          ...(requiredExecutionHostId ? { executionHostId: requiredExecutionHostId } : {}),
-          error: null,
-          canForceDelete: false,
-          forceDeleteReason: null
-        }
-      }
+      deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
 
     try {
@@ -65,13 +77,15 @@ export function createRemoveWorktree(
         hostId,
         removalGenerationGuard,
         sameIdSurvivingHostId,
+        deleteMark,
+        branchCleanup,
         deleteStateKey
       })
     } catch (err) {
       // Why: git refusing a non-force delete for dirty/untracked files is a handled user decision, not an app error.
       console.warn('Failed to remove worktree:', err)
       // Strip IPC/channel wrappers so the user-facing refusal leads the toast.
-      const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
+      const error = readIpcErrorDetail(err) ?? errorMessage(err)
       const sessionRefusal = err instanceof StructuredSessionTeardownRefusedError ? err.data : null
       // Read from main's English refusal, before the detail above is localized.
       const wslOfflineDistro = wslBridgeOfflineRefusalDistro(err)
@@ -84,6 +98,13 @@ export function createRemoveWorktree(
         },
         sessionRefusal
       )
+      const failureReason =
+        err instanceof PairedServerUpdateRequiredRemovalError
+          ? { reasonCode: 'paired-server-update-required' as const }
+          : {}
+      if (get().deleteStateByWorktreeId[deleteStateKey] !== deleteMark) {
+        return { ok: false, error, ...failureReason, superseded: true }
+      }
       set((s) => ({
         deleteStateByWorktreeId: {
           ...s.deleteStateByWorktreeId,
@@ -99,7 +120,12 @@ export function createRemoveWorktree(
           }
         }
       }))
-      return { ok: false as const, error }
+      return { ok: false as const, error, ...failureReason }
+    } finally {
+      if (admitted.get(scope) === deleteMark) {
+        admitted.delete(scope)
+      }
+      branchCleanup.claim?.dispose()
     }
   }
 }

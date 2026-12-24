@@ -476,11 +476,6 @@ it('starts catalog and filesystem watcher cleanups together in registerBackendIp
   const fsGate = Promise.withResolvers<void>()
   let stopping: Promise<void> | undefined
   try {
-    coreIpcHost.notify({
-      channel: 'window:visibility',
-      senderId: 0,
-      args: [{ live: true, visible: true, focused: true, battery: false, windows: [] }]
-    })
     await syncWorktreeBaseDirectoryWatchers(store, null)
     const catalogWatch = watches.find((w) => w.dir.includes('.git'))
     expect(catalogWatch).toBeDefined()

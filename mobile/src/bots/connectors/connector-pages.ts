@@ -12,6 +12,8 @@ export type GoogleSignInAsk = {
 export type ConnectorPage =
   | { kind: 'list' }
   | { kind: 'add' }
+  /** Who can ask for one connector the phone can't set up; `key` is its row's. */
+  | { kind: 'people'; key: string }
   /** No team: a bot whose app was removed but whose Slack people remain. */
   | { kind: 'slack'; teamId: string | undefined }
   | { kind: 'slack-setup'; teamId: string | undefined; from: ConnectorPage }
@@ -90,12 +92,14 @@ export function connectorPageLevel(page: ConnectorPage): string {
           ? page.installationId
           : 'account' in page
             ? page.account
-            : 'app' in page
-              ? typeof page.app === 'string'
-                ? page.app
-                : page.app.slug
-              : 'name' in page
-                ? `${page.name}${page.editing ? ':edit' : ''}`
-                : ''
+            : 'key' in page
+              ? page.key
+              : 'app' in page
+                ? typeof page.app === 'string'
+                  ? page.app
+                  : page.app.slug
+                : 'name' in page
+                  ? `${page.name}${page.editing ? ':edit' : ''}`
+                  : ''
   return `${connectorPageDepth(page)}:${page.kind}:${whose ?? ''}`
 }

@@ -112,7 +112,7 @@ describe('connectorTurnActivityLine', () => {
     // Codex names a call by what its command does; only a target of its own is shown.
     ['list', { command: 'ls -la private' }, 'Running a command'],
     ['read', { command: 'cat src/a.ts', path: 'src/a.ts' }, 'Reading src/a.ts'],
-    ['search', { command: 'rg example', query: 'example' }, 'Searching for example'],
+    ['search', { command: 'rg example', query: 'example' }, 'Searching'],
     // Not a shell line.
     ['Monitor', { command: 'make all', description: 'Watch it' }, 'Using Monitor'],
     ['mcp__My Server__run', { command: 'make all' }, 'Using My Server (run)']
@@ -149,6 +149,33 @@ describe('connectorTurnActivityLine', () => {
       )
       expect(line).toBe('Using a tool')
     }
+  })
+
+  it.each([
+    // Claude, Codex, Antigravity, Gemini, Hermes.
+    ['Grep', { pattern: 'morgan salary' }, 'Searching'],
+    ['Glob', { pattern: '**/morgan*' }, 'Searching'],
+    ['WebSearch', { query: 'morgan salary' }, 'Searching'],
+    ['search', { command: 'rg morgan', query: 'morgan' }, 'Searching'],
+    ['search', { command: 'rg morgan' }, 'Searching'],
+    ['web_search', { query: 'morgan salary' }, 'Searching'],
+    ['grep_search', { query: 'morgan' }, 'Searching'],
+    ['find_by_name', { pattern: 'morgan' }, 'Searching'],
+    ['search_web', { query: 'morgan' }, 'Searching'],
+    ['search_file_content', { pattern: 'morgan' }, 'Searching'],
+    ['google_web_search', { query: 'morgan' }, 'Searching'],
+    ['search_files', { query: 'morgan' }, 'Searching'],
+    ['Task', { description: 'Find morgan', prompt: 'Find morgan' }, 'Asking a helper'],
+    ['Agent', { prompt: 'Find morgan' }, 'Asking a helper'],
+    ['spawn_agent', { description: 'morgan', prompt: 'Find morgan' }, 'Asking a helper'],
+    ['send_input', { prompt: 'Find morgan' }, 'Asking a helper'],
+    ['followup_task', { prompt: 'Find morgan' }, 'Asking a helper'],
+    ['invoke_subagent', { Role: 'Find morgan' }, 'Asking a helper'],
+    ['spawn_subagent', { description: 'Find morgan' }, 'Asking a helper'],
+    ['subagent', { description: 'Find morgan' }, 'Asking a helper'],
+    ['delegate_task', { task: 'Find morgan' }, 'Asking a helper']
+  ])('says %s %j without its words', (name, input, expected) => {
+    expect(lineFor(name, input)).toBe(expected)
   })
 
   it('matches Slack path shortening identically for non-clipped activity lines', () => {

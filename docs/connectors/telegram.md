@@ -49,6 +49,7 @@ orca telegram post telegram:7001:5151:118 'Deployed too.'
 
 ## Troubleshooting
 
+- **No answer in a group**: Use the bot's `@<bot_username>`, or reply to one of its messages. Typing only its display name does not start a conversation, even with Group Privacy off.
 - **Polling conflict (`409 Conflict`)**: Another app or computer is polling the same bot token. Stop the other poller and click **Retry** on the connector card.
 - **Token rejected (`401 Unauthorized`)**: The bot token was revoked or deleted in `@BotFather`. Click **Reconnect** to pair again.
 - **Files over 20 MB**: Telegram's Bot API caps inbound bot file downloads at 20 MB; oversized attachments are skipped with a clear notice in chat.

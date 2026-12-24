@@ -27,6 +27,8 @@ export type WorktreeActivationOptions = WorktreeActivationSurfaceSelection & {
   sidebarRevealBehavior?: PendingSidebarWorktreeReveal['behavior']
   notifyHostRuntime?: boolean
   revealInSidebar?: boolean
+  /** Reveal without opening a folded heading. */
+  keepFolds?: boolean
   /** Explicit request to see the workspace in the list: leave the activity view once activation commits. */
   showWorkspaceList?: boolean
   executionHostId?: ExecutionHostId

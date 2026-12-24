@@ -154,6 +154,7 @@ describe('tasks-only worker polling and idle status checks', () => {
       workLinks: async () => [],
       promptsAudience: () => false,
       turnOpener: () => null,
+      asyncQuestionOpener: () => null,
       keepAdoptedTurn: () => {}
     })
 
@@ -453,7 +454,7 @@ describe('tasks-only worker polling and idle status checks', () => {
         {
           params: { provider: 'claude' as const, location },
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test does not exercise journal reads on statusFeed
-          journal: {} as never
+          journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }) } as never
         }
       ],
       [
@@ -461,7 +462,7 @@ describe('tasks-only worker polling and idle status checks', () => {
         {
           params: { provider: 'codex' as const, location },
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test does not exercise journal reads on statusFeed
-          journal: {} as never
+          journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }) } as never
         }
       ]
     ])
@@ -603,7 +604,7 @@ describe('tasks-only worker polling and idle status checks', () => {
         false
       )
       statusFeed.publishChildWork(claudeId, decoder.drain(clock++))
-      expect(statusFeed.backgroundWork.read(claudeId)).toEqual({ count: 1, blocking: true })
+      expect(statusFeed.backgroundWork.read(claudeId)).toMatchObject({ count: 1, blocking: true })
       expect(countClaudeBackgroundTasks(statusFeed.readChildWorkRecords(claudeId) ?? [])).toBe(1)
       await tracker.check(claudeLink.paneKey, 'turn-ended')
       expect(emitted.at(-1)).toMatchObject({ kind: 'workers', tasks: 1 })
@@ -655,7 +656,7 @@ describe('tasks-only worker polling and idle status checks', () => {
       frame(started('t_cw_ps', 'local_bash', true, { tool_use_id: 'toolu_cw_ps' }))
       frame(started('t_wf', 'local_workflow', true))
       frame({ type: 'result', subtype: 'success', uuid: 'r-1', result: '' })
-      expect(statusFeed.backgroundWork.read(claudeId)).toEqual({ count: 0, blocking: true })
+      expect(statusFeed.backgroundWork.read(claudeId)).toMatchObject({ count: 0, blocking: true })
       await tracker.check(claudeLink.paneKey, 'tasks')
       expect(tracker.snapshotOf(claudeLink.paneKey).workers?.tasks).toBe(0)
 
@@ -666,14 +667,14 @@ describe('tasks-only worker polling and idle status checks', () => {
       frame(ended('t_cw_ps', 'toolu_cw_ps'))
       frame({ type: 'result', subtype: 'success', uuid: 'r-2', result: '' })
       expect(new Set(origins).size).toBe(1)
-      expect(statusFeed.backgroundWork.read(claudeId)).toEqual({ count: 0, blocking: true })
+      expect(statusFeed.backgroundWork.read(claudeId)).toMatchObject({ count: 0, blocking: true })
       frame(ended('t_wf'))
       expect(statusFeed.backgroundWork.read(claudeId)).toEqual({ count: 0, blocking: false })
 
       frame(started('t_agent', 'local_agent', true, { tool_use_id: 'toolu_agent' }))
       frame(started('t_cmd', 'local_bash', true, { tool_use_id: 'toolu_cmd' }))
       frame(started('t_nested', 'local_bash', true, { parent_task_id: 't_agent' }))
-      expect(statusFeed.backgroundWork.read(claudeId)).toEqual({ count: 2, blocking: true })
+      expect(statusFeed.backgroundWork.read(claudeId)).toMatchObject({ count: 2, blocking: true })
       await tracker.check(claudeLink.paneKey, 'turn-ended')
       expect(emitted.at(-1)).toMatchObject({ kind: 'workers', tasks: 2 })
       frame(ended('t_cmd', 'toolu_cmd'))
