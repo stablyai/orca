@@ -6288,7 +6288,7 @@
           "PetStatusSegment": {
             "3668339495": "{{value0}} を削除",
             "cd8c6c654c": "ペット設定…",
-            "ed176ad68f": ".codex-pet バンドルをインポートします…",
+            "ed176ad68f": ".codex-pet バンドルをインポート…",
             "59b5955621": "カスタムペットをアップロード…",
             "0608ad02a2": "ペットを選択",
             "b75484a01a": "ペットのサイズ",
@@ -6426,7 +6426,7 @@
             "c0e972d726": "キャンセル",
             "3bbf140864": "MiniMax 使用量",
             "remoteServerLabel": "リモートサーバー",
-            "grokUsageMenu": "Grok の使用状況",
+            "grokUsageMenu": "Grok 使用量",
             "floatingTerminalNewActivity": "{{label}}、新規アクティビティ",
             "4fba7dc1e7": "残高 {{value0}}",
             "4025a6f62f": "無制限",
@@ -6436,9 +6436,9 @@
             "codexSignInError": "Codex のサインインに失敗しました。もう一度お試しください。",
             "codexSignInSuccessOnRuntime": "{{runtime}} で Codex にサインインしました",
             "codexSignInFailedOnRuntime": "{{runtime}} で Codex のサインインに失敗しました。",
-            "cursorUsageMenu": "Cursor の使用状況",
+            "cursorUsageMenu": "Cursor 使用量",
             "hiddenUsageProviders": "ほかに: {{value0}}",
-            "zcodeUsageMenu": "ZCode の使用量",
+            "zcodeUsageMenu": "ZCode 使用量",
             "rateLimitResetsUnsupportedWsl_other": "レート制限リセットが {{count}} 回利用可能 · WSL では未対応",
             "rateLimitResetsAvailable_other": "レート制限リセットが {{count}} 回利用可能",
             "signedOutAccounts": "サインアウト済み",
@@ -6484,7 +6484,7 @@
             "claudeConfirmActiveReset": "アクティブなアカウントの {{kind}} を 1 回使用し、{{effect}}。",
             "claudeConfirmActiveResetCount": "アクティブなアカウントの {{kind}}（{{count}} 回中 1 回）を使用し、{{effect}}。",
             "staleCodexSessions_one": "{{count}} 件の Codex セッションが以前のアカウントのままになっています。",
-            "copilotUsageMenu": "Copilot の使用状況",
+            "copilotUsageMenu": "Copilot 使用量",
             "resetMinuteSuffix": "分",
             "resetHourSuffix": "時間",
             "resetDaySuffix": "日",
@@ -6493,7 +6493,7 @@
             "claudeUseMultiKindTooltip_other": "リセット {{count}} 回のうち 1 回を使用します",
             "claudeLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
             "claudeLimitResetsAvailable_other": "リセットが {{count}} 回利用可能",
-            "mistralVibeUsageMenu": "Mistral Vibe の使用状況"
+            "mistralVibeUsageMenu": "Mistral Vibe 使用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "アカウントを接続する",
@@ -6510,13 +6510,13 @@
             "2201df6987": "更新に失敗しました — クリックして詳細を表示します",
             "8533c12c3c": "更新に失敗しました",
             "248ee5d8ef": "Orca v{{value0}} ダウンロード中… {{value1}}%",
-            "57a29c3b0e": "アップデートの準備ができました",
+            "57a29c3b0e": "更新の準備完了",
             "9d13213a56": "Orca v{{value0}} をインストールする準備ができました"
           },
           "WorkspaceSpaceCompactPanel": {
             "a471aa9c24": "更新済み",
             "f4d2651498": "スキャン済み",
-            "6a5dc3c61a": "レビュー",
+            "6a5dc3c61a": "確認",
             "c361440dc0": "ベータ",
             "8ff597593d": "スペース",
             "0582df6d2e": "スキャン",
@@ -6544,8 +6544,8 @@
             "e4a12c455b": "クリア",
             "43171f3e60": "ワークスペース",
             "09960d86bd": "スキャン済み",
-            "eee5240810": "ワークスペースが削除されました",
-            "9afc97f9a3": "ワークスペースが削除されました",
+            "eee5240810": "ワークスペースを削除しました",
+            "9afc97f9a3": "ワークスペースを削除しました",
             "792a214457": "削除",
             "a998501630": "強制",
             "9155381019": "スパース",
@@ -6605,7 +6605,7 @@
                 "rows": {
                   "a49ea79246": "ワークツリーに移動",
                   "f2b813345f": "ワークスペースが利用できません",
-                  "0e72c8d9fb": "プロセスの停止",
+                  "0e72c8d9fb": "プロセスを停止",
                   "536d48a5dc": "{{value0}}をコピー",
                   "085f4f0334": "ブラウザで開く",
                   "e4a709548c": "ポートの更新に失敗しました",
@@ -6658,7 +6658,7 @@
             "87b5bda4d3_other": "{{value0}} クレジット利用可能",
             "minimax": {
               "expired": {
-                "label": "サインインの有効期限が切れました",
+                "label": "サインインの有効期限切れ",
                 "apiKey": "MiniMax API キーの有効期限が切れました。設定で更新してください。",
                 "cookie": "MiniMax セッション Cookie の有効期限が切れました。設定で更新してください。"
               }
@@ -6710,7 +6710,7 @@
             "unsupportedOwner": "{{server}} では使用量を利用できません",
             "deepseek": {
               "expired": {
-                "apiKey": "DeepSeek API キーが拒否されました。設定で置き換えてください。"
+                "apiKey": "DeepSeek API キーが拒否されました。設定で更新してください。"
               }
             },
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
@@ -6790,7 +6790,7 @@
                 "copy": {
                   "terminalSessionCount_one": "{{count}} 件のターミナルセッション",
                   "terminalSessionCount_other": "{{count}} 件のターミナルセッション",
-                  "spaceScanReady": "容量スキャンの準備完了",
+                  "spaceScanReady": "スペースのスキャンが完了しました",
                   "sessionsGroupedByWorkspace": "ターミナルセッションはワークスペースごとにグループ化されます。",
                   "noTerminalSessions": "ターミナルセッションはまだありません。",
                   "ariaLabel": "リソースマネージャー、{{sessions}}",
@@ -8449,8 +8449,8 @@
           "checksStatus": "チェック: {{status}}"
         },
         "WorktreeCardPorts": {
-          "3240f320d7": "ライブポート",
-          "2f854442ff": "プロセスの停止",
+          "3240f320d7": "稼働中のポート",
+          "2f854442ff": "プロセスを停止",
           "c8067a829a": "{{value0}}をコピー",
           "33bc7d7495": "ブラウザで開く",
           "9950fe2d20": "ポートの更新に失敗しました",
@@ -16009,7 +16009,7 @@
             "729be0b4e5": "種類",
             "0f1d8cd324": "バインド",
             "1c1c18cefc": "アドレス",
-            "f9528da632": "プロセスの停止",
+            "f9528da632": "プロセスを停止",
             "a223459512": "詳細を表示",
             "bdac206faf": "詳細をコピー",
             "792baeb7ed": "アドレスをコピー",
@@ -19215,12 +19215,12 @@
           "834cb3f23d": "AI で修正",
           "c8f1a2d4e7": "起動前に Agent を選択し、コマンド入力全体を編集してください。",
           "b3e7f9a1c2": "チェック修正コンテキストを利用できません",
-          "d5a8c2f1b9": "既定の AI Agent でこのチェックを修正",
+          "d5a8c2f1b9": "デフォルトの AI Agent を起動してこのチェックを修正",
           "e2b4d7c8a1": "このチェックの Agent を選択",
           "f1c9e3a6d4": "チェックを修正する Agent を選択",
           "5e2a9c3f88": "この行でファイルを開く",
           "actionRequired": "操作が必要です",
-          "copyOutput": "出力のコピー"
+          "copyOutput": "出力をコピー"
         },
         "check": {
           "run": {
@@ -19326,7 +19326,7 @@
           }
         },
         "CheckRunAnnotations": {
-          "copy": "注釈をコピーする"
+          "copy": "注釈をコピー"
         },
         "CheckRunCopyButton": {
           "copied": "コピーしました",
@@ -19341,21 +19341,21 @@
           "assetUnsupportedNotice": "このワークスペースからは {{path}} をプレビューに送信できません。",
           "assetUnreadableNotice": "Orca はワークスペースから {{path}} を読み取ることができませんでした。",
           "previewAriaLabel": "HTMLプレビュー",
-          "reloadPreviewControl": "プレビューをリロードする",
+          "reloadPreviewControl": "プレビューをリロード",
           "previewUnavailableTitle": "プレビューは利用できません",
-          "copyDocumentPathControl": "ファイルパスをコピーする",
+          "copyDocumentPathControl": "ファイルパスをコピー",
           "documentPathCopied": "コピーしました",
           "workspaceFileChipLabel": "ワークスペースファイル",
           "previewMenuControl": "プレビューオプション",
           "openSourceControl": "ソースファイルを開く",
           "openExternallyControl": "デフォルトのアプリで開く",
-          "copyDocumentRelativePathControl": "相対パスをコピーする",
+          "copyDocumentRelativePathControl": "相対パスをコピー",
           "openExternallyUnknownHostError": "「{{value0}}」を開けません: 所有元のホストを特定できなくなりました。",
           "downloadBlockedNotice": "ドキュメントのプレビューではダウンロードが無効になっています。",
           "directoryAuthorizationFailed": "このディレクトリへのアクセスを許可できませんでした。",
           "directoryAccessRequest": "このプレビューが {{path}} 内のファイルへの読み取りアクセスを求めています。",
           "dismissAccessRequest": "閉じる",
-          "allowDirectory": "フォルダーを許可する",
+          "allowDirectory": "フォルダーを許可",
           "directoryAccessRequestOverflow": "{{folders}}、ほか {{count}} 件",
           "directoryAccessRequestMultiple": "このプレビューが {{folders}} 内のファイルへの読み取りアクセスを求めています。",
           "allowDirectories": "{{count}} 件のフォルダーを許可",
@@ -19378,7 +19378,7 @@
         },
         "ReviewNotesSendMenu": {
           "terminalGone": "ターミナルはもう利用できません",
-          "chatGone": "チャットはすでに閉じられています",
+          "chatGone": "チャットはもう開いていません",
           "justNow": "たった今",
           "minutesAgo": "{{minutes}}分前",
           "hoursAgo": "{{hours}}時間前",
@@ -19458,7 +19458,7 @@
           "downloadFailed": "「{{value0}}」のダウンロードに失敗しました。",
           "open": "デフォルトのアプリで開く",
           "downloadOpen": "ダウンロードして開く",
-          "openFailed": "このコンピューター上のアプリでこのファイルを開けませんでした。"
+          "openFailed": "このコンピュータ上のアプリでこのファイルを開けませんでした。"
         },
         "PluginCustomEditorFrame": {
           "loading": "エディターを読み込み中…",
