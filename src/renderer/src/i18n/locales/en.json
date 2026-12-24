@@ -25037,6 +25037,7 @@
           "contextCurrent": "Current context (since the last compact or clear)",
           "recapNoCopy": "Only a Claude chat’s exact history can be copied, so the fork gets a recap.",
           "recapSourceHost": "This chat’s host can’t export an exact copy (update Orca there), so the fork gets a recap.",
+          "recapTeammate": "A teammate’s chat can’t be copied exactly to another host, so the fork gets a recap.",
           "recapTargetHost": "{{host}} can’t take an exact copy (update Orca there), so the fork gets a recap."
         },
         "host": {

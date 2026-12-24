@@ -209,9 +209,11 @@ export function useNativeChatForkWindowState(
         ? null
         : source.agent !== 'claude' || source.sessionId === ''
           ? ('agent' as const)
-          : exportState !== 'supported'
-            ? ('source-host' as const)
-            : ('target-host' as const),
+          : answersAsTeammateDevice(source.target)
+            ? ('teammate' as const)
+            : exportState !== 'supported'
+              ? ('source-host' as const)
+              : ('target-host' as const),
     runAs,
     subagentAllowed,
     setRunAs: setRunAsPick,

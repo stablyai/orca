@@ -154,16 +154,21 @@ function ForkWindow({
                     'components.native-chat.fork.window.recapNoCopy',
                     'Only a Claude chat’s exact history can be copied, so the fork gets a recap.'
                   )
-                : state.sameAgentRecap === 'source-host'
+                : state.sameAgentRecap === 'teammate'
                   ? t(
-                      'components.native-chat.fork.window.recapSourceHost',
-                      'This chat’s host can’t export an exact copy (update Orca there), so the fork gets a recap.'
+                      'components.native-chat.fork.window.recapTeammate',
+                      'A teammate’s chat can’t be copied exactly to another host, so the fork gets a recap.'
                     )
-                  : t(
-                      'components.native-chat.fork.window.recapTargetHost',
-                      '{{host}} can’t take an exact copy (update Orca there), so the fork gets a recap.',
-                      { host: state.host.label }
-                    )}
+                  : state.sameAgentRecap === 'source-host'
+                    ? t(
+                        'components.native-chat.fork.window.recapSourceHost',
+                        'This chat’s host can’t export an exact copy (update Orca there), so the fork gets a recap.'
+                      )
+                    : t(
+                        'components.native-chat.fork.window.recapTargetHost',
+                        '{{host}} can’t take an exact copy (update Orca there), so the fork gets a recap.',
+                        { host: state.host.label }
+                      )}
             </p>
           ) : null}
           <NativeChatForkWindowTargetFields
