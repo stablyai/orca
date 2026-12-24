@@ -10,7 +10,14 @@ import type { PersistedOpenFile } from '../../../../shared/workspace-session/wor
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
-import { keepWslMoveUnsavedEdits, wslMoveUnsavedEdits } from './wsl-move-unsaved-edits'
+import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
+import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
+import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import {
+  keepWslMoveUnsavedEdits,
+  readKeptWslMoveUnsavedEdits,
+  wslMoveUnsavedEdits
+} from './wsl-move-unsaved-edits'
 
 const ENV = 'wsl:Ubuntu'
 const HOST = toRuntimeExecutionHostId(ENV)
@@ -197,4 +204,26 @@ it('throws when the edits cannot reach the disk', async () => {
   commit(partitions, 'move-1')
   expect(read(partitions)).toEqual([])
   open = []
+})
+
+it('hands the edits over only once the host session is seeded: the windows save until then', () => {
+  localFiles = [draft('typed')]
+  const cutover = wslMoveCutoverFixture(
+    'move-1',
+    'destination-committed',
+    { rewrittenStores: ['ui-routing'] },
+    { repoIds: ['app'] }
+  )
+  const readNow = (): unknown =>
+    readKeptWslMoveUnsavedEdits({ getWorkspaceSession: localSession }, profileDir, 'move-1')
+  seedWslMoveCutover(profileDir, cutover)
+  expect(readNow()).toBeNull()
+
+  writeWslMoveCutover(profileDir, {
+    ...cutover,
+    rewrittenStores: ['ui-routing', 'host-session-seed']
+  })
+  expect(readNow()).toMatchObject({
+    [HOST_ID]: [{ filePath: HOST_FILE, dirtyDraftContent: 'typed' }]
+  })
 })
