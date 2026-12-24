@@ -15,7 +15,8 @@ import { botHomePinRefusal, tabListHomeSessionId } from '../chat/bot-home-snapsh
 export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseHeadlessMobileTerminalTab {
   protected readonly savedHeadlessTabs = new SavedHeadlessTabs({
     getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-    setSession: (worktreeId, session) => this.setWorkspaceSessionForWorktree(worktreeId, session),
+    setWorkspaceSessionForWorktree: (worktreeId, session) =>
+      this.setWorkspaceSessionForWorktree(worktreeId, session),
     canSave: () => Boolean(this.store?.setWorkspaceSession)
   })
 
