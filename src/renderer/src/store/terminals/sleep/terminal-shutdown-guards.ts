@@ -1,8 +1,4 @@
-import {
-  recordDraft,
-  replaceTabBuckets,
-  replaceRecordEntries
-} from '../../record-transitions/keyed-record-transitions'
+import { recordDraft, replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
 import { getPendingActivationSpawnCount } from '../pty/terminal-pty-identities'
 import { carryTabOwner, trackTabOwners } from '../../record-transitions/keyed-tab-row-diff'
 import { terminalTabHasOwnerOutside } from '../ownership/terminal-tab-owner-index'
@@ -34,6 +30,7 @@ import {
   noteCommittedPtyShutdownSettlements,
   settleDeferredPtyShutdownExits
 } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
+import { terminalShutdownBindings } from './terminal-shutdown-state'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -275,19 +272,12 @@ export function createTerminalShutdownGuardController({
         }
       }
     }
+    const next = updates.size ? rows?.map((tab) => updates.get(tab) ?? tab) : undefined
+    const nextTabs = next
+      ? replaceTabBuckets(state.tabsByWorktree, [[worktreeId, next]])
+      : state.tabsByWorktree
     set({
-      tabsByWorktree:
-        updates.size && rows
-          ? replaceTabBuckets(state.tabsByWorktree, [
-              [worktreeId, rows.map((tab) => updates.get(tab) ?? tab)]
-            ])
-          : state.tabsByWorktree,
-      ptyIdsByTabId: ptys.length
-        ? replaceRecordEntries(state.ptyIdsByTabId, ptys)
-        : state.ptyIdsByTabId,
-      terminalLayoutsByTabId: layouts.length
-        ? replaceRecordEntries(state.terminalLayoutsByTabId, layouts)
-        : state.terminalLayoutsByTabId,
+      ...terminalShutdownBindings(state, nextTabs, ptys, layouts),
       suppressedPtyExitIds: suppressed.finish(),
       lastKnownRelayPtyIdByTabId: relays.finish(),
       pendingPaneAccountRestarts: restarts.finish(),
