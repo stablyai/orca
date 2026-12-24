@@ -94,7 +94,7 @@ export function useSmartWorkspaceSecondarySearches({
     [branchSearchRequest, selectedRepoHostId]
   )
   const branchesRecovery = useSourceSearchRecovery(branchScope)
-  const { setFailed: setBranchesFailed, revision: branchRevision } = branchesRecovery
+  const { setFailed: setBranchesFailed, takeRetry: takeBranchRetry } = branchesRecovery
   useEffect(() => {
     if (!branchSearchRequest || !selectedRepoHostId) {
       setBranches([])
@@ -106,7 +106,9 @@ export function useSmartWorkspaceSecondarySearches({
     const { repoId, query, limit } = branchSearchRequest
     setBranchesFailed(false)
     setBranchesLoading(true)
-    void searchRuntimeRepoBaseRefDetails(selectedRepoHostId, repoId, query, limit)
+    void searchRuntimeRepoBaseRefDetails(selectedRepoHostId, repoId, query, limit, {
+      wakeWslDistro: takeBranchRetry()
+    })
       .then((results) => {
         if (!stale) {
           setBranches(results)
@@ -130,7 +132,7 @@ export function useSmartWorkspaceSecondarySearches({
     }
   }, [
     branchSearchRequest,
-    branchRevision,
+    takeBranchRetry,
     selectedRepoHostId,
     setBranchesFailed,
     setBranches,

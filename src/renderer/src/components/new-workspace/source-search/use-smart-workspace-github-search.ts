@@ -72,7 +72,7 @@ export function useSmartWorkspaceGithubSearch({
       crossRepoSwitchTarget
     ]
   )
-  const { failed, setFailed, retry, revision } = useSourceSearchRecovery(searchScope)
+  const { failed, setFailed, retry, takeRetry } = useSourceSearchRecovery(searchScope)
 
   // The shown link whose resolve settled, answered or refused: a background re-run of it never wakes (E9).
   const settledLinkQueryRef = useRef<string | null>(null)
@@ -93,6 +93,7 @@ export function useSmartWorkspaceGithubSearch({
     if (debouncedQuery.trim() === '') {
       setGithubItems([])
     }
+    const retrying = takeRetry()
     const directNumber = normalizedGhQuery.directNumber
     const directLink = parsedGhLink
     if (directLink !== null && handledCrossRepoUrlRef.current !== debouncedQuery.trim()) {
@@ -108,7 +109,7 @@ export function useSmartWorkspaceGithubSearch({
         repoSlugCache: repoSlugCacheRef.current,
         handledCrossRepoUrlRef,
         query: linkQuery,
-        wake: settledLinkQueryRef.current !== linkQuery
+        wake: retrying || settledLinkQueryRef.current !== linkQuery
       })
         .then((result) => {
           if (stale) {
@@ -156,6 +157,7 @@ export function useSmartWorkspaceGithubSearch({
             repoId: target.repo.id,
             sourceContext: target.githubSourceContext,
             intent,
+            wakeWslDistro: retrying,
             workItem: lookupGitHubWorkItemForSource,
             workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
           })
@@ -199,7 +201,13 @@ export function useSmartWorkspaceGithubSearch({
         read,
         controller.signal
       )
-    const retryOptions = revision > 0 ? { force: true, noCache: true } : undefined
+    let partial = false
+    const searchOptions = {
+      ...(retrying ? { force: true, noCache: true, wakeWslDistro: true } : {}),
+      onPartial: () => {
+        partial = true
+      }
+    }
     if (repoBackedSearchTargets.length === 1) {
       const target = repoBackedSearchTargets[0]
       const cached = getCachedWorkItems(
@@ -217,13 +225,13 @@ export function useSmartWorkspaceGithubSearch({
       }
       void readCurrent(() =>
         fetchWorkItems(target.repo.id, target.repo.path, RESULT_LIMIT, query, {
-          ...retryOptions,
-          rejectEmptyPartial: true,
+          ...searchOptions,
           sourceContext: target.githubSourceContext
         })
       )
         .then((items) => {
           if (!stale && items) {
+            setFailed(partial)
             setGithubItems(items.slice(0, RESULT_LIMIT))
           }
         })
@@ -251,12 +259,12 @@ export function useSmartWorkspaceGithubSearch({
           RESULT_LIMIT,
           RESULT_LIMIT,
           query,
-          { ...retryOptions, rejectEmptyPartial: true }
+          searchOptions
         )
       )
         .then((result) => {
           if (!stale && result) {
-            setFailed((result.requestFailureCount ?? result.failedCount) > 0)
+            setFailed(partial || (result.requestFailureCount ?? result.failedCount) > 0)
             setGithubItems(result.items)
           }
         })
@@ -292,7 +300,7 @@ export function useSmartWorkspaceGithubSearch({
     shouldQueryGithub,
     handledCrossRepoUrlRef,
     repoSlugCacheRef,
-    revision,
+    takeRetry,
     setFailed,
     setCrossRepoPrompt,
     setGithubItems,

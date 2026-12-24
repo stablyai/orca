@@ -50,7 +50,7 @@ export function useSmartWorkspaceGitlabSearch({
       mrStateFilter
     ]
   )
-  const { failed, setFailed, retry, revision } = useSourceSearchRecovery(searchScope)
+  const { failed, setFailed, retry, takeRetry } = useSourceSearchRecovery(searchScope)
 
   useEffect(() => {
     if (!shouldQueryGitlab || disabled || gitlabEnabled === false) {
@@ -114,7 +114,7 @@ export function useSmartWorkspaceGitlabSearch({
     gitlabEnabled,
     parsedGlLink,
     repoBackedSearchTargets,
-    revision,
+    takeRetry,
     setFailed,
     setGitlabItems,
     setGitlabLoading,
@@ -140,6 +140,7 @@ export function useSmartWorkspaceGitlabSearch({
     let stale = false
     setFailed(false)
     setGitlabLoading(true)
+    const retrying = takeRetry()
     const trimmedQuery = debouncedQuery.trim() || undefined
     // Why: empty-query list must not briefly paint the previous non-empty result set.
     if (trimmedQuery === undefined) {
@@ -152,6 +153,7 @@ export function useSmartWorkspaceGitlabSearch({
           repoId: target.repo.id,
           sourceContext: target.gitlabSourceContext,
           state: mrStateFilter,
+          wakeWslDistro: retrying,
           page: 1,
           perPage: RESULT_LIMIT,
           query: trimmedQuery
@@ -198,7 +200,7 @@ export function useSmartWorkspaceGitlabSearch({
     gitlabEnabled,
     parsedGlLink,
     repoBackedSearchTargets,
-    revision,
+    takeRetry,
     setFailed,
     setGitlabItems,
     setGitlabLoading,

@@ -100,19 +100,15 @@ export const createWorkItemFetchActions = (
     if (!requestState.githubSourceCollections.current(attempt)) {
       return undefined
     }
-    const checkEmptyPartial = (items: readonly GitHubWorkItem[] | undefined) => {
-      if (
-        options?.rejectEmptyPartial &&
-        items?.length === 0 &&
-        get().workItemsCache[key]?.emptyPartial
-      ) {
-        throw new Error('GitHub work-item search returned no results with a provider error.')
+    const reportPartial = (items: readonly GitHubWorkItem[] | undefined) => {
+      if (items && get().workItemsCache[key]?.partialWorkItems) {
+        options?.onPartial?.()
       }
       return items
     }
     const cached = get().workItemsCache[key]
     if (!options?.force && isFresh(cached, WORK_ITEMS_CACHE_TTL)) {
-      return checkEmptyPartial(cached.data ?? [])
+      return reportPartial(cached.data ?? [])
     }
 
     const requestContext = getGitHubWorkItemRequestContext(
@@ -136,7 +132,7 @@ export const createWorkItemFetchActions = (
         (options?.requireComplete && !existing.requireComplete) ||
         (options?.wakeWslDistro && !existing.wakeWslDistro)
       if (!weakerThanRequested) {
-        return waitForWorkItems(existing, options?.signal).then(checkEmptyPartial)
+        return waitForWorkItems(existing, options?.signal).then(reportPartial)
       }
       // Wait once for weaker requests to coalesce upgrades without starvation.
       if (waitedForUpgrade) {
@@ -228,15 +224,14 @@ export const createWorkItemFetchActions = (
           const sourcesUnchanged = structuralValuesEqual(previousEntry?.sources, envelope.sources)
           const errorUnchanged = structuralValuesEqual(previousEntry?.error, errorForCache)
           const fellBackUnchanged = previousEntry?.issueSourceFellBack === nextFellBack
-          const emptyPartial =
-            items.length === 0 && Boolean(envelope.errors?.issues || envelope.errors?.prs)
+          const partialWorkItems = Boolean(envelope.errors?.issues || envelope.errors?.prs)
           if (
             previousEntry &&
             reconciled === previousData &&
             sourcesUnchanged &&
             errorUnchanged &&
             fellBackUnchanged &&
-            Boolean(previousEntry.emptyPartial) === emptyPartial
+            Boolean(previousEntry.partialWorkItems) === partialWorkItems
           ) {
             previousEntry.fetchedAt = Date.now()
             return s
@@ -261,7 +256,7 @@ export const createWorkItemFetchActions = (
                   }
                 : {}),
               ...(nextFellBack ? { issueSourceFellBack: true } : {}),
-              ...(emptyPartial ? { emptyPartial: true } : {})
+              ...(partialWorkItems ? { partialWorkItems: true } : {})
             })
           }
         })
@@ -295,6 +290,6 @@ export const createWorkItemFetchActions = (
       wakeWslDistro: Boolean(options?.wakeWslDistro)
     }
     inflightWorkItemsRequests.set(inflightKey, inflight)
-    return waitForWorkItems(inflight, options?.signal).then(checkEmptyPartial)
+    return waitForWorkItems(inflight, options?.signal).then(reportPartial)
   }
 })
