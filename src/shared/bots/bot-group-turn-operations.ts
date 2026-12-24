@@ -28,7 +28,7 @@ function turnSubmission(
 }
 
 /** The group operation whose message opened this turn, if one did; with `takesOver`, the newest
- *  person post steered into it, whose reply the turn's end is. */
+ *  person post steered into it, whose reply the turn's end is, also in a turn no message opened. */
 export function botGroupTurnOperation(
   snapshot: GroupJournal,
   turnItemId: string,
@@ -39,11 +39,9 @@ export function botGroupTurnOperation(
   takesOver?: BotGroupTakesOver
 ): string | null {
   const opener = turnSubmission(snapshot, turnItemId, anchors)
-  if (!opener) {
-    return null
-  }
+  const opened = opener ? botGroupSendOperation(opener) : null
   if (!takesOver) {
-    return botGroupSendOperation(opener)
+    return opened
   }
   const takeovers = turnTakeovers(
     snapshot,
@@ -52,7 +50,7 @@ export function botGroupTurnOperation(
     opener,
     takesOver
   )
-  return takeovers.at(-1)?.operationId ?? botGroupSendOperation(opener)
+  return takeovers.at(-1)?.operationId ?? opened
 }
 
 /** The operation this turn answers: its opener's, or the one whose cut answer Orca carries on in it. */
@@ -107,9 +105,8 @@ export function botGroupTurnContinued(
     opener,
     takesOver
   )
-  return opener && takeovers.length
-    ? [botGroupSendOperation(opener), ...takeovers.slice(0, -1).map((taken) => taken.operationId)]
-    : []
+  const before = takeovers.slice(0, -1).map((taken) => taken.operationId)
+  return takeovers.length ? [...(opener ? [botGroupSendOperation(opener)] : []), ...before] : []
 }
 
 /** Any host send naming no sender and not a queued card: in a group seat, Orca's own continue of

@@ -170,9 +170,13 @@ export function botGroupCompletedReply(
   return full ? { text: sliceTailAtCodeUnitLimit(full, 16_000), full, completedAt } : null
 }
 
+/** The operation id start of a woken turn's room line: a turn no send opened, which read none of
+ *  the room. */
+export const BOT_GROUP_WOKEN_OPERATION_PREFIX = 'woken:'
+
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept
  *  under the cap. Local replies are keyed by operation; remote answers ride on their post. A command's
- *  turn read none of the room, so it counts for nothing here. */
+ *  turn, a mail turn and a woken turn read none of the room, so they count for nothing here. */
 export function botGroupContext(
   posts: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
@@ -188,13 +192,15 @@ export function botGroupContext(
           (turn) =>
             turn.sessionId === local.sessionId &&
             !turn.mailbox &&
+            !turn.operationId.startsWith(BOT_GROUP_WOKEN_OPERATION_PREFIX) &&
             !turn.error &&
             !neverReached?.has(turn.operationId)
         )
       : remoteMemberAsked(message, remoteKey)
   )
   const lines = messages.slice(Math.max(seen, 0)).flatMap((message, index) => [
-    ...(seen !== -1 && index === 0
+    // A bot's line whose text is its own turn's reply (a woken turn's) is quoted by that turn.
+    ...((seen !== -1 && index === 0) || isOwnTurnReplyLine(message)
       ? []
       : [
           {
@@ -214,6 +220,14 @@ export function botGroupContext(
     ...remoteAnswerLines(message, remoteKey)
   ])
   return fitBotGroupContext(lines)
+}
+
+function isOwnTurnReplyLine(message: BotGroupMessage): boolean {
+  const { author } = message
+  return (
+    author.kind === 'bot' &&
+    message.turns.some((turn) => turn.botId === author.id && turn.reply === message.text)
+  )
 }
 
 /** The serialized room history a member turn quotes, at most. */

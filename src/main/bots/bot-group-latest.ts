@@ -23,6 +23,7 @@ import {
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+import { postWokenGroupReply, readAgainIfCurrent } from './bot-group-woken-reply'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
@@ -193,12 +194,7 @@ async function settleReply(
       withoutToolOutput: true
     })
   }
-  const { snapshot } = await read().catch((error: unknown) => {
-    if (!isCurrent()) {
-      throw error
-    }
-    return read()
-  })
+  const { snapshot } = await readAgainIfCurrent(read, isCurrent)
   if (!isCurrent()) {
     return
   }
@@ -221,6 +217,15 @@ async function settleReply(
   // A person post that joined a turn a person's post opened takes its reply from there on.
   const takesOver = botGroupRoomTakesOver(groups, { groupId, threadId })
   const operationId = ended ? botGroupAnsweredOperation(snapshot, ended.itemId, takesOver) : null
+  const woken = !!ended && !wakeOperation && !botGroupAnsweredOperation(snapshot, ended.itemId)
+  if (ended && woken) {
+    // No send opened it: the member woke on its own, and its reply before any person's post steered
+    // in gets a room line of its own; each such post answers from its own row on, as below.
+    await postWokenGroupReply(groups, intent, snapshot, ended, takesOver, isCurrent)
+    if (!operationId || !isCurrent()) {
+      return
+    }
+  }
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
@@ -300,8 +305,9 @@ async function settleReply(
     }
     if (finished) {
       const latest = { authorName: turn.botName, text: finished.text, at }
-      changed =
-        groups.store.setLatest(groupId, latest, place ?? { after, reply }) || !!place || changed
+      // After the woken line's reply this same end placed at `{ after, reply }`, read again or not.
+      const order = place ?? (woken ? { after, reply, tie: 1 } : { after, reply })
+      changed = groups.store.setLatest(groupId, latest, order) || !!place || changed
     }
   })
   if (changed) {
