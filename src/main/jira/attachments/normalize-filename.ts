@@ -3,15 +3,27 @@ export function normalizeJiraAttachmentFilename(filename: string): string {
   return filename.trim().normalize('NFC').toLowerCase()
 }
 
+export function groupJiraAttachmentsByFilename<T extends { filename: string }>(
+  attachments: readonly T[]
+): Map<string, T[]> {
+  const byFilename = new Map<string, T[]>()
+  for (const attachment of attachments) {
+    const key = normalizeJiraAttachmentFilename(attachment.filename)
+    const group = byFilename.get(key)
+    if (group) {
+      group.push(attachment)
+    } else {
+      byFilename.set(key, [attachment])
+    }
+  }
+  return byFilename
+}
+
 /** Prefer the exact spelling: NFC and NFD twins can both be attached to one issue. */
-export function findJiraAttachmentByFilename<T extends { filename: string }>(
-  candidates: readonly T[],
+export function pickFromSameNameGroup<T extends { filename: string }>(
+  group: readonly T[],
   filename: string
 ): T | undefined {
   const spelling = filename.trim().toLowerCase()
-  const folded = normalizeJiraAttachmentFilename(filename)
-  return (
-    candidates.find((candidate) => candidate.filename.trim().toLowerCase() === spelling) ??
-    candidates.find((candidate) => normalizeJiraAttachmentFilename(candidate.filename) === folded)
-  )
+  return group.find((candidate) => candidate.filename.trim().toLowerCase() === spelling) ?? group[0]
 }

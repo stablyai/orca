@@ -6,7 +6,11 @@ import type { JiraAdfMediaAttrs, JiraAdfMediaResolver } from '../adf-markdown'
 import { escapeMarkdownAlt, unresolvedMediaPlaceholder } from '../adf-markdown'
 import { escapeMarkdownLinkDestination } from '../adf-media-destination'
 import { loadAttachmentDataUrlWithCache } from './image-cache'
-import { findJiraAttachmentByFilename, normalizeJiraAttachmentFilename } from './normalize-filename'
+import {
+  groupJiraAttachmentsByFilename,
+  normalizeJiraAttachmentFilename,
+  pickFromSameNameGroup
+} from './normalize-filename'
 import {
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
@@ -177,14 +181,8 @@ export function createMediaMarkdownResolver(
   stats?: MediaResolutionStats
 ): JiraAdfMediaResolver {
   const byId = new Map(images.map((image) => [image.id, image]))
-  const byFilename = new Map<string, JiraImageAttachment[]>()
+  const byFilename = groupJiraAttachmentsByFilename(images)
   const resolvedByMediaId = new Map<string, string>()
-  for (const image of images) {
-    const key = normalizeJiraAttachmentFilename(image.filename)
-    const list = byFilename.get(key) ?? []
-    list.push(image)
-    byFilename.set(key, list)
-  }
 
   // Prefer document-order attachment IDs from rendered HTML, then remaining images.
   const queue: JiraImageAttachment[] = []
@@ -245,7 +243,7 @@ export function createMediaMarkdownResolver(
     if (attrs.alt?.trim()) {
       const matches = byFilename.get(normalizeJiraAttachmentFilename(attrs.alt))
       if (matches && matches.length > 0) {
-        const stillQueued = findJiraAttachmentByFilename(
+        const stillQueued = pickFromSameNameGroup(
           matches.filter((image) => queue.some((entry) => entry.id === image.id)),
           attrs.alt
         )
