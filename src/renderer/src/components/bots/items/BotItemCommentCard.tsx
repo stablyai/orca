@@ -114,6 +114,8 @@ export function BotItemCommentCard({
           ? // A send that failed keeps its lines closed but isn't sent: its Retry is in the Activity.
             steps !== null && steps.lines.length === 0 && (steps.sending || postedCount === total)
           : answeredCount === total || (entry.ended === 'skipped' && answeredCount > 0))
+  const newerBotCommentId =
+    waiting && !done && event.actor.kind === 'bot' && !latest ? latestBotCommentId : null
   const folded = done && !unfolded
   const body = useRef<HTMLDivElement | null>(null)
   const summary = useRef<HTMLButtonElement | null>(null)
@@ -265,14 +267,14 @@ export function BotItemCommentCard({
         ) : (
           <BotItemCommentFiles paths={files} />
         )}
-        {waiting && event.actor.kind === 'bot' && !latest && latestBotCommentId && onJump ? (
+        {newerBotCommentId && onJump ? (
           <button
             type="button"
             className={cn(
               'mt-1.5 flex items-center gap-1 text-left text-xs text-muted-foreground',
               jump
             )}
-            onClick={() => onJump(latestBotCommentId)}
+            onClick={() => onJump(newerBotCommentId)}
           >
             <ArrowDown className="size-3 shrink-0" />
             {t('bots.items.ask.newerBotComment', 'View newer bot comment')}
