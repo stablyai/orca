@@ -137,15 +137,15 @@ async function ensureVaultProtection(
   secrets: SecretStore,
   timeoutMs: number
 ): Promise<AsyncSecretProtectionAdapter | null> {
-  if (process.platform === 'darwin' && secrets.asyncProtection) {
-    const available = await withVaultCryptoDeadline(
-      secrets.asyncProtection.isProtectedAsync(),
-      timeoutMs
-    ).catch(() => false)
+  const adapter = process.platform === 'darwin' ? secrets.asyncProtection : undefined
+  if (adapter) {
+    const available = await withVaultCryptoDeadline(adapter.isProtectedAsync(), timeoutMs).catch(
+      () => false
+    )
     if (!available) {
-      throw new Error(PROTECTION_UNAVAILABLE_ERROR)
+      throw new Error(`${PROTECTION_UNAVAILABLE_ERROR} ${adapter.describeRefusal()}`)
     }
-    return secrets.asyncProtection
+    return adapter
   }
   // A gap alone is not a refusal: a headless server seals with a key kept beside its credential
   // directory and always reports that gap, so gating on the gap makes saving impossible there (#50266).
