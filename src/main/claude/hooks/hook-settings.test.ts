@@ -4,11 +4,17 @@ import type {
   HookCommandConfig,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
-import { getManagedEventHook, getPosixManagedEventHook } from './claude-managed-event-hook'
+import { toCmdPathArgument } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
+import {
+  getInstalledManagedEventHookForms,
+  getManagedEventHook,
+  getPosixManagedEventHook
+} from './claude-managed-event-hook'
 import { getClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
   applyManagedHooks,
   CLAUDE_HOOK_SETTINGS,
+  findManagedEventHookForms,
   OPENCLAUDE_HOOK_SETTINGS,
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
@@ -73,6 +79,100 @@ describe('Windows Claude-compatible hook ownership', () => {
       expect(removeManagedHooks(installed, scriptFileName).config.hooks).toEqual({
         PostToolUse: userDefinitions
       })
+    }
+  )
+
+  it.each(['C:\\Users\\dev', 'C:\\Users\\Jane Doe', 'C:\\Users\\José 李'])(
+    'writes the direct exec entry and migrates every older Windows form: %s',
+    (profile) => {
+      const agentHooks = win32.join(profile, '.orca', 'agent-hooks')
+      const scriptPath = win32.join(agentHooks, 'claude-hook.cmd')
+      const exePath = win32.join(agentHooks, 'orca-agent-hook.exe')
+      const expected = {
+        type: 'command' as const,
+        command: exePath,
+        args: ['claude', scriptPath],
+        timeout: 10
+      }
+      const hookFor = (eventName: string): HookCommandConfig =>
+        getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+          execForm: true
+        })
+
+      expect(hookFor('PreToolUse')).toEqual(expected)
+
+      const guard = getManagedEventHook('PreToolUse', scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+        execForm: true,
+        guarded: true
+      })
+      const paneGuardArg = toCmdPathArgument(exePath)!
+      const paneGuard: HookCommandConfig = {
+        type: 'command',
+        command: 'C:\\Windows\\System32\\cmd.exe',
+        args: [
+          '/d',
+          '/v:off',
+          '/c',
+          ...'(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist'.split(
+            ' '
+          ),
+          paneGuardArg,
+          '(2>nul',
+          paneGuardArg,
+          'claude',
+          ...'|| (echo {}& exit 0)) else (echo {}& exit 0)'.split(' ')
+        ],
+        timeout: 10
+      }
+      const preExec = getManagedEventHook('PreToolUse', scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+        execForm: false
+      })
+      const noExe = getManagedEventHook('PreToolUse', scriptPath, CLAUDE_HOOK_SETTINGS, null, {
+        execForm: true
+      })
+      const userHook: HookCommandConfig = {
+        type: 'command',
+        command: 'C:\\tools\\user-hook.cmd'
+      }
+
+      // Settings stays installed before and after repair, with .cmd at index 0.
+      const formsFor = (eventName: string): HookCommandConfig[] =>
+        getInstalledManagedEventHookForms(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath)
+      for (const existing of [guard, expected]) {
+        const status = findManagedEventHookForms(
+          { hooks: { PreToolUse: [{ hooks: [existing] }] } },
+          ['PreToolUse'],
+          formsFor
+        )
+        expect(status.missing).toEqual([])
+        expect(status.matchedForms[0]).toBeGreaterThan(0)
+      }
+      expect(
+        findManagedEventHookForms(
+          { hooks: { PreToolUse: [{ hooks: [noExe] }] } },
+          ['PreToolUse'],
+          formsFor
+        ).matchedForms
+      ).toEqual([0])
+
+      const legacyCmd: HookCommandConfig = {
+        type: 'command',
+        command: `"${scriptPath}"`,
+        timeout: 10
+      }
+      for (const older of [guard, paneGuard, preExec, noExe, legacyCmd]) {
+        const installed = applyManagedHooks(
+          { hooks: { PreToolUse: [{ hooks: [userHook, older] }] } },
+          hookFor,
+          'claude-hook.cmd',
+          plan,
+          false
+        )
+        expect(installed.hooks?.PreToolUse).toEqual([
+          { hooks: [userHook] },
+          { matcher: '*', hooks: [expected] }
+        ])
+      }
     }
   )
 })
