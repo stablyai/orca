@@ -1,3 +1,4 @@
+import { tearDownEmulators } from './emulator-quit-teardown'
 import { platform } from 'node:os'
 import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
 import type { AxOrientation } from './serve-sim-ax-normalization'
@@ -267,24 +268,7 @@ export class EmulatorBridge {
 
   async destroyAllSessions(): Promise<void> {
     this.tearingDown = true
-    await Promise.allSettled(
-      this.sessionRegistry.listSessions().map(async (session) => {
-        const backend = this.backendForKind(session.backend)
-        if (!session.managed) {
-          await backend?.restoreHardwareKeyboardLayout?.(session.deviceUdid)
-          return
-        }
-        await backend
-          ?.stopHelperForDevice(session.deviceUdid, { helperPid: session.pid })
-          .catch(() => {})
-        await backend
-          ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
-          .catch(() => {})
-      })
-    )
-    await Promise.allSettled(
-      this.backends.map(async (backend) => backend.shutdownDevicesBootedByOrca?.())
-    )
+    await tearDownEmulators(this.backends, this.sessionRegistry.listSessions())
     this.sessionRegistry.clear()
   }
 

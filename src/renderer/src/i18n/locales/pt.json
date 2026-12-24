@@ -35073,6 +35073,7 @@
       "sortSmartDescription": "Bots que precisam de você, depois atividade mais recente.",
       "manualSortSwitchDescription": "Com a ordenação “Manual”, os bots ficam onde você os solta.",
       "hidePaused": "Ocultar bots pausados",
+      "workerDisplay": "Exibição de workers",
       "hideSleepingWorkers": "Ocultar workers inativos",
       "hideSleepingWorkersAria": "Ocultar os espaços de trabalho de workers de um bot que não têm nada em execução",
       "hideShared": "Ocultar agentes compartilhados",

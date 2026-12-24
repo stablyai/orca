@@ -1,4 +1,4 @@
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import {
   workerDockKindLabel,
@@ -12,8 +12,8 @@ import { WorkerDockRowDetail } from './WorkerDockRowDetail'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { WorkerDockAgentLine } from './WorkerDockAgentLine'
+import { WorkerDockRowTime } from './WorkerDockRowTime'
 import { useProgressNoteAge } from '@/lib/orchestration-progress-note-label'
 import {
   NativeChatEventIcon,
@@ -36,6 +36,10 @@ export type WorkerDockRowView = WorkerDockEntry & {
   commandDetail?: AgentSessionCommandDetailTuple
   /** The open question a needs-you worker asked: the row's title while it waits. */
   question?: string
+  /** What a provider's agent does now, or what it said last. */
+  activity?: string
+  /** What it runs on and has used. */
+  facts?: string
 }
 
 /** What a row and the pill call the worker: its question while it waits on you, else its title. */
@@ -62,20 +66,6 @@ function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBad
 
 function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate): string {
   return formatAgentTypeLabel(agent, t('components.native-chat.workerDock.unknownAgent', 'Agent'))
-}
-
-function Age({ at, visible }: { at: number | null; visible: boolean }) {
-  const locale = useIntlLocale()
-  const label = useNowSnapshot(
-    30_000,
-    (now) => (at === null ? '' : formatUiShortTimeAgo(at, locale, now)),
-    visible && at !== null
-  )
-  return at === null ? null : (
-    <span className="tabular-nums" title={new Date(at).toLocaleString(locale)}>
-      {label}
-    </span>
-  )
 }
 
 /** One panel row: status mark, title and age, over a state other than plain running or its note
@@ -134,6 +124,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       ? row.progressNote
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
+  const failure =
+    !expandedDetail && (row?.state === 'failed' || row?.state === 'unexpected')
+      ? (row.reason?.replace(/\s+/g, ' ').trim() ?? '')
+      : ''
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
@@ -141,13 +135,20 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
     state,
     progress,
+    failure,
+    row?.facts,
     remote
   ]
     .filter(Boolean)
     .join(' · ')
   // Line 2 only when it says something the icon and title do not: a state other than plain running,
   // else its note (the label above also says when the note was written).
-  const detail = row && row.state !== 'running' ? state : progressNote
+  const detail = row
+    ? [row.state !== 'running' ? state : progressNote, failure || row.activity]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
+  const twoLines = Boolean(detail || row?.facts)
   return (
     <div
       data-worker-dock-row={rowId}
@@ -163,11 +164,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
         <ActivityRowButton
           data-worker-dock-open={rowId}
           aria-label={label}
+          aria-description={row?.activity || undefined}
           aria-disabled={row ? undefined : true}
           aria-expanded={expandedDetail ? true : wasExpanded ? false : undefined}
           aria-controls={expandedDetail ? detailId : undefined}
           className={cn(
-            expandedDetail ? 'pb-1 pt-2' : detail ? 'py-2' : 'py-1.5',
+            expandedDetail ? 'pb-1 pt-2' : twoLines ? 'py-2' : 'py-1.5',
             'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
           )}
           onClick={(event) => {
@@ -176,13 +178,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             }
           }}
           icon={
-            // Painted last in the row (above the action's z-10): the running spinner is its own
-            // compositor layer, and whatever the row paints after it moves into a separate layer, so
-            // the row's hover fill could show in two halves. Decorative: a press reaches the row.
+            // Painted over the row's hover fill. Decorative: a press reaches the row.
             <span className="pointer-events-none relative z-20 flex h-5 w-3 items-center justify-center">
               {row?.kind === 'worker' ? (
                 <NativeChatEventIcon
                   badge={activity ?? workerDockBadge(row)}
+                  staticWorkingBadge
                   badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
                 >
                   <AgentTypeIcon agentType={row.agent ?? null} size={14} />
@@ -204,7 +205,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             </span>
           }
           meta={
-            row && row.changedAt !== null ? <Age at={row.changedAt} visible={visible} /> : undefined
+            row && row.changedAt !== null ? (
+              <WorkerDockRowTime row={row} visible={visible} />
+            ) : undefined
           }
           // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
           metaClassName={
@@ -213,13 +216,13 @@ export const WorkerDockRow = memo(function WorkerDockRow({
               : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
           }
           detail={
-            detail ? (
-              <span
-                data-worker-dock-detail=""
-                className="block truncate text-2xs text-muted-foreground"
-              >
-                {detail}
-              </span>
+            twoLines ? (
+              <WorkerDockAgentLine
+                activity={
+                  detail && failure ? <span className="text-destructive">{detail}</span> : detail
+                }
+                facts={row?.facts}
+              />
             ) : undefined
           }
         />
@@ -232,7 +235,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             // Empty (no action applies), it draws nothing, so it never covers the age.
             'pointer-events-none absolute right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
             // Centered on a one-line row, so a touch-sized action stays inside it.
-            detail ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
+            twoLines ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
             pending
               ? 'opacity-100 [&>*]:pointer-events-auto'
               : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report
