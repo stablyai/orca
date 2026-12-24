@@ -14,6 +14,9 @@ export type NativeChatToolMetadata = {
   webSearchResults?: NativeChatWebSearchResult[]
   /** Host attachment-store paths of images the tool returned; the bytes never ride the journal. */
   outputImagePaths?: string[]
+  /** The same for a call that read an image file; separate because older clients draw
+   *  `outputImagePaths` in place of the file. */
+  readImagePaths?: string[]
 }
 
 /** A block names its app's journal row; the host keeps where the app is stored. */

@@ -29,6 +29,9 @@ If asked, quote the settings line or report unknown. Never infer effort from num
 `ORCA` stands for the executable you used to run `skills get`; type it in its
 place and use it for every command.
 
+Open a bundled reference with `ORCA skills get orchestration --reference <name>`.
+Reference names are CLI selectors, not installed files.
+
 Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones (`'I''m ready'` or `'I’’m ready'`). In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
@@ -58,7 +61,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
   another, so start each group from one shell command: load
-  `references/parallel-start.md` for the POSIX and PowerShell forms.
+  the `parallel-start` reference for the POSIX and PowerShell forms.
   Then **end your turn**. "Report back" and
   "tell me when it's done" still mean end your turn; Orca wakes you and you
   report then.
@@ -86,11 +89,11 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 - Pick the machine before you start when the user named another machine for
   this project, now or earlier in this Run, when the work is for another
   project, or when your workspace has no project: load
-  `references/placement-and-remote.md` ("Which machine"). Otherwise your
+  the `placement-and-remote` reference ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
 - Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.
-- If `worker-start` fails with a `failedStage`, do not rerun it; load
-  `references/recovery-and-cleanup.md`. Without a `failedStage` (such as
+- If `worker-start` fails with a `failedStage`, do not rerun it; open the
+  `recovery-and-cleanup` reference. Without a `failedStage` (such as
   `runtime_unavailable`), do only what the CLI prints, including a rerun it
   asks for.
 - To talk to a worker, use
@@ -114,7 +117,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   another chat) or if a legacy paired-server attachment refuses with
   `dispatch_inactive`, start a new worker in its workspace with
   `worker-start --worktree <selector>` (adding `--on <server>` on a paired
-  server; load `references/placement-and-remote.md` first). In the same chat,
+  server; open the `placement-and-remote` reference first). In the same chat,
   `send` without `--item` continues a finished worker even when it belonged to
   an earlier Item; pass `--item <n>` only for a local finished worker that has
   no Item or already belongs to open Item `<n>` (never pass `--item` to a
@@ -206,19 +209,19 @@ gap or contradiction.
 
 Silence, a timeout, or `unverifiable` liveness alone never proves exit or authorizes
 autonomous recovery. For explicit user cancellation or assignment abandonment,
-load `references/recovery-and-cleanup.md`: requesting a guarded stop or fencing an
+load the `recovery-and-cleanup` reference: requesting a guarded stop or fencing an
 assignment does not prove its agent stopped.
 
 ## References
 
-`ORCA skills get orchestration --reference references/<file>.md`
+List names with `ORCA skills get orchestration --references`.
 
-| Situation                                                                 | Reference                            |
-| ------------------------------------------------------------------------- | ------------------------------------ |
-| Task DAGs, several Runs                                                   | `references/coordinator-loop.md`     |
-| Another project or machine, child worktrees, SSH, WSL, a connected server | `references/placement-and-remote.md` |
-| Group messages                                                            | `references/messaging-and-gates.md`  |
-| A failed or unknown worker; retry, stop, reset                            | `references/recovery-and-cleanup.md` |
-| How a worker ends: settled, ended, destroyed                              | `references/worker-teardown.md`      |
-| Several independent workers at once                                       | `references/parallel-start.md`       |
-| Custom argv or terminal layout                                            | `references/low-level-topology.md`   |
+| Situation                                                                 | Reference name         |
+| ------------------------------------------------------------------------- | ---------------------- |
+| Task DAGs, several Runs                                                   | `coordinator-loop`     |
+| Another project or machine, child worktrees, SSH, WSL, a connected server | `placement-and-remote` |
+| Group messages                                                            | `messaging-and-gates`  |
+| A failed or unknown worker; retry, stop, reset                            | `recovery-and-cleanup` |
+| How a worker ends: settled, ended, destroyed                              | `worker-teardown`      |
+| Several independent workers at once                                       | `parallel-start`       |
+| Custom argv or terminal layout                                            | `low-level-topology`   |
