@@ -8,7 +8,7 @@ import {
 } from '../../native-chat-types'
 
 /** Only these states remain in flight. Unknown/newer states are settled to prevent endless spinners;
- * unverifiable records lost visibility, not task outcome (docs/reference/ssh-execution-boundary.md). */
+ * unverifiable records lost visibility, not task outcome (docs/agents-md-refs/ssh-execution-boundary.md). */
 const IN_FLIGHT_TASK_STATES: ReadonlySet<string> = new Set(['working', 'monitoring', 'waiting'])
 
 /** Latch task verdicts; unverifiable may recover when contact returns, so never latch lost visibility. */
