@@ -77,11 +77,8 @@ export function AntigravityUsageSourceSetting({
   const editable = supported && !saving
 
   const handleChange = (value: string): void => {
-    if (!editable || !ANTIGRAVITY_USAGE_SOURCES.includes(value as AntigravityUsageSource)) {
-      return
-    }
-    const next = value as AntigravityUsageSource
-    if (next === source) {
+    const next = availableSources.find((option) => option === value)
+    if (!editable || !next || next === source) {
       return
     }
     recordFeatureInteraction?.('usage-tracking')
