@@ -14,6 +14,7 @@ import {
   type OpenCodeCredentialBackend
 } from '../../../opencode/accounts/opencode-credential-backend'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 const OPENCODE_GO_INTEGRATION_ID = 'opencode-go'
 // models.dev shares this variable between OpenCode and Go.
@@ -111,14 +112,6 @@ export function readOpenCodeAuthFileGoKey(
   }
 }
 
-function isMissingPathError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
-
 /** OpenCode 2 imports auth.json once, then /connect writes SQLite; fresh installs can have no legacy entry.
  * V1 can also populate the table, so only V2 execution authority may select it.
  * Distinguish absent keys from database discovery/open/query failures; reads run in the SQLite worker. */
@@ -132,7 +125,7 @@ export async function readOpenCodeCredentialDatabaseGoKey(
       undefined,
       (path, error) => {
         // UNC databases are never opened here, so their listing failure supplies no read evidence.
-        if (!isWslUncPath(path) && !isMissingPathError(error)) {
+        if (!isWslUncPath(path) && !isDefinitiveAbsence(error)) {
           sawUnreadable = true
         }
       },

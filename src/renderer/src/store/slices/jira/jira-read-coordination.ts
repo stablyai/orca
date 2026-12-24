@@ -14,6 +14,7 @@ import {
 } from '../../../../../shared/work-items/task-source-context'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { parseJiraStatusError } from '../../../../../shared/jira/jira-status-error'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import type { RowLessSource } from '@/runtime/hosts/selection/default-creation-host'
 
@@ -59,7 +60,7 @@ export function isFreshJiraCacheEntry<T>(entry: CacheEntry<T> | undefined): entr
 }
 
 export function looksLikeJiraAuthError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   // Jira query echoes can resemble errors; use wording only when status is absent.
   const status = parseJiraStatusError(message)
   if (status) {
