@@ -122,6 +122,7 @@ async function readOpenCodeJsonDirectory<T>(
 function openCodeMessageMetadata({ name, record }: OpenCodeJsonFile): OpenCodeMessageFile {
   const createdMs = timestampMs(timeObjectValue(record.time, 'created'))
   const role = extractString(record.role)
+  const summary = role === 'user' ? asRecord(record.summary) : null
   const inline = record.content !== undefined && record.content !== null
   const blocks =
     inline && (role === 'user' || role === 'assistant')
@@ -133,7 +134,8 @@ function openCodeMessageMetadata({ name, record }: OpenCodeJsonFile): OpenCodeMe
     record: {
       role: record.role,
       time: record.time,
-      summary: record.summary,
+      // User summaries can also hold large file diffs.
+      summary: summary && { title: summary.title, body: summary.body },
       model: record.model,
       modelID: record.modelID,
       tokens: record.tokens
