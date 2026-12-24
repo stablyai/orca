@@ -46,7 +46,17 @@ const isUnsupportedSetupEditError = (error: unknown) =>
 
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
-    const setupEdit = parseBotSetSetupEdit(flags)
+    const paused = flags.has('paused')
+    const changePause = paused || flags.has('resume')
+    if (
+      changePause &&
+      (flags.get(paused ? 'paused' : 'resume') !== true ||
+        (paused && flags.has('resume')) ||
+        ['agent', 'model', 'effort'].some((key) => flags.has(key)))
+    ) {
+      invalid('Pass either --paused or --resume alone, without agent, model, or effort changes.')
+    }
+    const updates = changePause ? { paused } : { setupEdit: parseBotSetSetupEdit(flags) }
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
     let result: Awaited<ReturnType<typeof callBots<{ bot: Bot }>>>
@@ -54,7 +64,7 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       result = await callBots<{ bot: Bot }>(client, 'bots.update', {
         botId: bot.id,
         ...(botToken ? { botToken } : {}),
-        updates: { setupEdit }
+        updates
       })
     } catch (error) {
       if (isUnsupportedSetupEditError(error)) {
@@ -66,6 +76,9 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       throw error
     }
     printResult(result, json, ({ bot: updated }) => {
+      if (changePause) {
+        return `${updated.name} is ${updated.paused ? 'paused' : 'active'}.`
+      }
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
       return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
