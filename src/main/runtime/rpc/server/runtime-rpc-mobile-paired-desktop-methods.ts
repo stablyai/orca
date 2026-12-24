@@ -26,6 +26,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'pairing.provisionRelay',
   'pairing.registerDeviceKey',
   'pairing.exchangeTicket',
+  'pairing.renewPhonePass',
   // The agents shared with this computer's account, and the phone's own key to each.
   SHARED_BOTS_PHONE_LIST_METHOD,
   SHARED_BOTS_PHONE_PROVISION_METHOD,
@@ -50,9 +51,12 @@ export const PAIRED_DESKTOP_METHODS = [
   // The Mac republishes host changes it already observes.
   'runtime.clientEvents.subscribe',
   'runtime.clientEvents.unsubscribe',
+  // Its shell has no network: the host that served the page fetches a Markdown file's remote images.
+  'linkPreview.image',
   'diagnostics.memory',
   'stats.summary',
   'ui.get',
+  'ui.mutateOrcaHookTrust',
   'ui.recordFeatureInteraction',
   'ui.set',
   'ui.setWorkspaceNotificationMuted',
@@ -65,8 +69,13 @@ export const PAIRED_DESKTOP_METHODS = [
   'accounts.hostSignInSubmitCode',
   'accounts.hostSignInWait',
   'accounts.list',
+  // The paired desktop owns the cloud session. Phones may only read the library.
+  'artifacts.mobileAvailability',
+  'artifacts.mobileList',
   'accounts.renameClaude',
   'accounts.renameCodex',
+  'accounts.usageLimitedAgents',
+  'accounts.continueLimitedAgents',
   'accounts.selectClaude',
   'accounts.selectCodex',
   'accounts.selectCodexForTarget',

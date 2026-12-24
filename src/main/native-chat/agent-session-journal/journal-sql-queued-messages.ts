@@ -59,6 +59,7 @@ export type JournalSqlQueueWrite =
         options?: AgentSessionExecutionOptions
         optionsAgent?: string
         targetSelection?: StructuredAgentSessionTargetSelection
+        steerIntoTurnItemId?: string
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
       }
@@ -79,6 +80,16 @@ export type JournalSqlQueueWrite =
 export class SqlJournalQueuedMessages {
   /** Read-only custody for each sender; the host installs its orchestration owner once. */
   mailOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
+  mailRelease?: { turnItemId: string; current: () => boolean }
+
+  get releasedMailTurn(): string | undefined {
+    // A blocked claim needs a fresh wake even if the same turn clears again before the sweep.
+    if (this.mailRelease && !this.mailRelease.current()) {
+      this.mailRelease = undefined
+    }
+    return this.mailRelease?.turnItemId
+  }
+
   readonly editLeases: SqlQueuedMessageEditLeases
   private revisionKey: string
   private waitingCardCount: number | undefined
@@ -99,6 +110,7 @@ export class SqlJournalQueuedMessages {
   facts(mail?: JournalMailCustody): JournalSqlQueueFacts {
     return {
       reopenFloor: this.reopenFloor(),
+      releasedMailTurn: this.releasedMailTurn,
       ...(mail?.length ? { mail } : {})
     }
   }

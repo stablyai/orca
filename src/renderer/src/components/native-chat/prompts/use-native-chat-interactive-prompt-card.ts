@@ -9,7 +9,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { resolveNativeChatInteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import {
+  programReportedApproval,
+  resolveNativeChatInteractivePromptCard
+} from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
 import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import type { NativeChatInteractiveSend } from '../session/terminal/send/use-native-chat-interactive-send'
@@ -37,18 +40,28 @@ export function useNativeChatInteractivePromptCard({
   })
   const agent = useAgentStatus(paneKey)?.agentType
   const waiting = useAgentStatusSelector(paneKey, isAgentWaiting)
+  const reportedApproval = useAgentStatusSelector(paneKey, programReportedApproval)
   const card = useMemo(
     () =>
       resolveNativeChatInteractivePromptCard({
         interactivePrompt,
         toolName: interactiveToolName ?? undefined,
         agent,
+        reportedApproval,
         messages,
         transcriptSettled,
         transcriptAsk,
         say: sayNativeChatApprovalTranslated
       }),
-    [interactivePrompt, interactiveToolName, agent, messages, transcriptSettled, transcriptAsk]
+    [
+      interactivePrompt,
+      interactiveToolName,
+      agent,
+      reportedApproval,
+      messages,
+      transcriptSettled,
+      transcriptAsk
+    ]
   )
   const screenChoice = useWaitingScreenChoice(
     waiting && card === null ? readTerminalScreen : undefined

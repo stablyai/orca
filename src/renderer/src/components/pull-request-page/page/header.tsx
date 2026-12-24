@@ -248,7 +248,7 @@ export function PullRequestPageHeader({
               {t('auto.components.PullRequestPage.c44b70352b', 'base branch')}
             </span>
           )}
-          <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground/70" />
+          <ArrowLeft className="size-3.5 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
           {headBranch ? (
             <span className={branchChip} title={headBranch}>
               {headBranch}

@@ -1,3 +1,4 @@
+import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
@@ -59,6 +60,10 @@ export function LinearIssueTextEditor({
     lastIssueIdRef.current = issue.id
   }
   const titleDraft = resolvedDraftState.title
+  const [attempted, setAttempted] = useSubmitAttempt(!issueChanged && !titleDraft.trim())
+  const titleError = useFieldError(
+    attempted && t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
+  )
   const descriptionDraft = resolvedDraftState.description
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const updateTitleDraft = useCallback(
@@ -89,10 +94,7 @@ export function LinearIssueTextEditor({
         titleDraft
       })
       if (savePlan.kind === 'empty-title') {
-        updateTitleDraft(issue.title)
-        toast.error(
-          translate('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
-        )
+        setAttempted(true)
         return
       }
       if (savePlan.kind === 'unchanged') {
@@ -125,7 +127,7 @@ export function LinearIssueTextEditor({
         }
       }
     },
-    [descriptionDraft, issue, mountedRef, providerSettings, titleDraft, updateTitleDraft]
+    [descriptionDraft, issue, mountedRef, providerSettings, titleDraft, setAttempted]
   )
 
   const handleDescriptionKeyDown = useCallback(
@@ -168,6 +170,7 @@ export function LinearIssueTextEditor({
       {fields !== 'description' ? (
         <div className="relative">
           <ImeTextarea
+            {...titleError.props}
             value={titleDraft}
             onChange={(event) => updateTitleDraft(event.target.value)}
             onBlur={() => void saveField('title')}
@@ -177,7 +180,7 @@ export function LinearIssueTextEditor({
             aria-label={t('auto.components.LinearIssueTextEditor.04d73b72dc', 'Issue title')}
             // CSS field sizing grows and rewraps titles without JS measurement.
             className={cn(
-              'peer scrollbar-sleek block w-full resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-1 py-0 text-foreground outline-none transition hover:border-border/50 hover:bg-accent/40 focus-visible:border-border focus-visible:bg-background focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-80',
+              'aria-invalid:border-destructive aria-invalid:ring-destructive/20 peer scrollbar-sleek block w-full resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-1 py-0 text-foreground outline-none transition hover:border-border/50 hover:bg-accent/40 focus-visible:border-border focus-visible:bg-background focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-80',
               '[field-sizing:content]',
               titleClass
             )}
@@ -194,6 +197,7 @@ export function LinearIssueTextEditor({
         </div>
       ) : null}
 
+      {fields !== 'description' ? titleError.hint : null}
       {fields !== 'title' ? (
         <div className="relative">
           <LinearIssueMarkdownDescriptionEditor

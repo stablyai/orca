@@ -25,7 +25,7 @@ import { useSshBulkRemove } from './targets/use-ssh-bulk-remove'
 import { SshTargetForm } from './targets/SshTargetForm'
 import { EMPTY_FORM, getEditingTargetForSshTarget } from '../../ssh-host-form/ssh-target-draft'
 import type { EditingTarget } from '../../ssh-host-form/ssh-target-draft'
-import { buildSshTargetSavePayload } from './targets/ssh-target-save-payload'
+import type { SshTargetSavePayload } from './targets/ssh-target-save-payload'
 import { formatSshUserFacingError } from './targets/ssh-user-facing-error'
 import { HostRemoveDialog } from '../../sidebar/host-lifecycle/HostRemoveDialog'
 import {
@@ -128,12 +128,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   useSshAddTargetIntent(addTargetIntentSignal, openAddTargetForm)
   const { syncing, sync } = useSshConfigSync(loadTargets)
 
-  const handleSave = async (): Promise<void> => {
-    const savePayload = buildSshTargetSavePayload(form)
-    if (!savePayload.ok) {
-      toast.error(savePayload.error)
-      return
-    }
+  const handleSave = async (payload: SshTargetSavePayload): Promise<void> => {
     if (saving) {
       return
     }
@@ -141,9 +136,9 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
 
     try {
       if (editingId) {
-        await window.api.ssh.updateTarget({ id: editingId, updates: savePayload.payload.updates })
+        await window.api.ssh.updateTarget({ id: editingId, updates: payload.updates })
       } else {
-        const result = await window.api.ssh.addTarget({ target: savePayload.payload.target })
+        const result = await window.api.ssh.addTarget({ target: payload.target })
         useAppStore.getState().recordSshRepoReadoptions(result.repoReadoptions)
       }
       recordFeatureInteraction('ssh')
@@ -345,7 +340,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
         form={form}
         saving={saving}
         onFormChange={setForm}
-        onSave={() => void handleSave()}
+        onSave={(payload) => void handleSave(payload)}
         onOpenChange={(nextOpen) => {
           if (!nextOpen) {
             cancelForm()

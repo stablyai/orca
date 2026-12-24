@@ -8,8 +8,11 @@ import { commitRuntimePtySpawn } from './spawn-commit'
 import { createRuntimePtySpawnState, type RuntimePtySpawnArgs } from './spawn-state'
 import {
   rememberWindowsFallbackLockProvenPty,
+  type RuntimeCodexRestartEntry,
+  takeRuntimeCodexAccountRestart,
   takeRuntimeWindowsFallbackSpawn
 } from '../host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds } from '../host-env/spawn-pane-env'
 import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
 import {
   commitRuntimeSpawnHiddenDelivery,
@@ -25,16 +28,26 @@ export async function spawnPtyFromRuntimeController(
   const args = { ...request, sessionId: normalizePtySpawnSessionId(request.sessionId) }
   const ctx = createRuntimePtySpawnState(deps, args)
   let launchSessionOptions = args.appliedSessionOptions
+  let pluginHookApplied = false
+  let codexAccountRestart: RuntimeCodexRestartEntry | undefined
   const outcome = await runPtySpawn({
     state: ctx,
     prepare: async () => {
-      const planned = ctx.args.command
-      ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
-      // A plugin's own command may not apply the planned options.
-      if (ctx.args.command !== planned) {
-        launchSessionOptions = undefined
+      if (!pluginHookApplied) {
+        pluginHookApplied = true
+        const planned = ctx.args.command
+        ctx.args = await applyAgentLaunchPluginHook(ctx.args, deps.runtime)
+        if (!ctx.args.connectionId && ctx.args.launchAgent === 'codex') {
+          codexAccountRestart = takeRuntimeCodexAccountRestart(
+            ptySpawnPaneFromIds(ctx.args)?.paneKey
+          )
+        }
+        // A plugin's own command may not apply the planned options.
+        if (ctx.args.command !== planned) {
+          launchSessionOptions = undefined
+        }
       }
-      await prepareRuntimePtySpawn(ctx)
+      await prepareRuntimePtySpawn(ctx, codexAccountRestart)
       await buildRuntimePtySpawnOptions(ctx)
     },
     facts: () => ({
@@ -53,6 +66,17 @@ export async function spawnPtyFromRuntimeController(
       preAllocatedHandle: args.preAllocatedHandle,
       replacedPaneOwner: ctx.replacedPaneOwner,
       beforeProviderSpawn: () => {
+        if (args.assertManualResume) {
+          if (
+            !ctx.args.resumeProviderSession ||
+            ctx.codexResumeArgvDropped ||
+            ctx.agentResumeUnavailable ||
+            !ctx.launchCommand
+          ) {
+            throw new Error('pane_restart_resume_unavailable')
+          }
+          args.assertManualResume()
+        }
         args.onBeforeProviderSpawn?.()
         markRuntimeSpawnHiddenBeforeSpawn(ctx)
       },
