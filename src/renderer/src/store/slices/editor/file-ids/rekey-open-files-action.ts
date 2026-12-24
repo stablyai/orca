@@ -15,11 +15,13 @@ export type RekeyOpenFilesPatch =
   | { ok: true; patch: Partial<AppState> }
   | Extract<RekeyOpenFilesResult, { ok: false }>
 
-/** The rekey of `s`; refused as a whole when a source is gone or two files would share an id. */
+/** The rekey of `s`; refused as a whole when a source is gone or two files would share an id.
+ *  `selectedFileId` differs from the store's when a frame already replaced the selected file. */
 export function rekeyOpenFilesPatch(
   s: AppState,
   rekeys: readonly OpenFilePathRekey[],
-  moveOperationId: string | undefined
+  moveOperationId: string | undefined,
+  selectedFileId: string | null = s.activeFileId
 ): RekeyOpenFilesPatch {
   const migrations = new Map<string, string>()
   const rekeyByOldId = new Map<string, OpenFilePathRekey>()
@@ -127,7 +129,7 @@ export function rekeyOpenFilesPatch(
         s.markdownTableOfContentsVisible,
         migrations
       ),
-      activeFileId: s.activeFileId ? (migrations.get(s.activeFileId) ?? s.activeFileId) : null,
+      activeFileId: selectedFileId ? (migrations.get(selectedFileId) ?? selectedFileId) : null,
       activeFileIdByWorktree,
       tabBarOrderByWorktree,
       ...migrateHydratedEditorTabsAndGroups(s, migrationsByWorktree),

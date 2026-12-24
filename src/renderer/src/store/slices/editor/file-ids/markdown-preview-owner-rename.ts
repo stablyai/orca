@@ -12,7 +12,7 @@ export function withRenamedPreviewOwners(
   oldWorktreeId: string,
   newWorktreeId: string
 ): Partial<AppState> {
-  const files = patch.openFiles ?? []
+  const files = patch.openFiles ?? state.openFiles
   const rekeys: OpenFilePathRekey[] = []
   for (const file of files) {
     const newFileId = moveMarkdownPreviewOwner(file.id, oldWorktreeId, newWorktreeId)
@@ -31,28 +31,22 @@ export function withRenamedPreviewOwners(
         : buildOwnedEditorFileId(file.filePath, newWorktreeId, file.runtimeEnvironmentId)
     })
   }
-  if (rekeys.length === 0) {
-    return withRenamedActivePreview(state, patch, oldWorktreeId, newWorktreeId)
-  }
   // Main's frame can bring the renamed preview first; it is the same document.
   const renamedIds = new Set(rekeys.map((rekey) => rekey.newFileId))
-  const openFiles = files.filter((file) => !renamedIds.has(file.id))
-  const rekeyed = rekeyOpenFilesPatch({ ...state, ...patch, openFiles }, rekeys, undefined)
-  const renamed = rekeyed.ok ? { ...patch, ...rekeyed.patch } : patch
-  return withRenamedActivePreview(state, renamed, oldWorktreeId, newWorktreeId)
-}
-
-/** Main's frame can replace the preview before the rename reaches the window's selection. */
-function withRenamedActivePreview(
-  state: AppState,
-  patch: Partial<AppState>,
-  oldWorktreeId: string,
-  newWorktreeId: string
-): Partial<AppState> {
-  const { activeFileId, openFiles } = { ...state, ...patch }
-  if (!activeFileId || openFiles.some((file) => file.id === activeFileId)) {
+  const renamed = {
+    ...state,
+    ...patch,
+    openFiles: files.filter((file) => !renamedIds.has(file.id))
+  }
+  // That frame can also leave the window's selection on the id it replaced.
+  const selected = renamed.activeFileId
+  const selectedFileId =
+    selected && !files.some((file) => file.id === selected)
+      ? moveMarkdownPreviewOwner(selected, oldWorktreeId, newWorktreeId)
+      : selected
+  if (rekeys.length === 0 && selectedFileId === selected) {
     return patch
   }
-  const renamedId = moveMarkdownPreviewOwner(activeFileId, oldWorktreeId, newWorktreeId)
-  return renamedId === activeFileId ? patch : { ...patch, activeFileId: renamedId }
+  const rekeyed = rekeyOpenFilesPatch(renamed, rekeys, undefined, selectedFileId)
+  return rekeyed.ok ? { ...patch, ...rekeyed.patch } : patch
 }
