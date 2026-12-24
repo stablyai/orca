@@ -37,7 +37,6 @@ function RepoChanges({ summary }: { summary: RepoSummary | undefined }) {
       {changed > 0 ? (
         <Badge
           variant="secondary"
-          className="shrink-0 tabular-nums"
           aria-label={t(
             'auto.components.editor.CombinedDiffViewer.changedFiles',
             '{{count}} changed files',
@@ -115,9 +114,8 @@ export function TaskFolderRepoPicker({
       setSummaries(next)
     } catch {
       setSummaries(new Map())
-    } finally {
-      reading.current = false
     }
+    reading.current = false
   }
 
   const duplicateDisplayNames = useMemo(() => {
