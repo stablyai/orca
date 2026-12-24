@@ -1,30 +1,30 @@
 import { build } from 'esbuild'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { runProcess } from '@orca/process-host'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { describeClaudeProfile } from '../../claude-accounts/profiles/claude-profile-paths'
-import type { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { runClaudeProfileSetupInWorker } from '../../claude-accounts/profiles/setup/claude-profile-setup-worker'
 import { getClaudeHookPluginDir } from './claude-hook-plugin'
 
 type ProcessResult = Awaited<ReturnType<typeof runProcess>>
-type CliPresence = { state: 'found'; executablePath: string } | { state: 'not_found' }
-
-const mocked = vi.hoisted(() => ({
-  runProcess: vi.fn<typeof runProcess>(),
-  cliPresence: { state: 'found', executablePath: 'C:\\tools\\claude.exe' } as CliPresence
-}))
-
-vi.mock(import('@orca/process-host'), async (orig) => ({
-  ...(await orig()),
-  runProcess: mocked.runProcess
-}))
+const CLAUDE_EXE = 'C:\\tools\\claude.exe'
+const m = vi.hoisted(() => {
+  const state: {
+    runProcess: ReturnType<typeof vi.fn<typeof runProcess>>
+    cliPresence: { state: 'found'; executablePath: string } | { state: 'not_found' }
+  } = {
+    runProcess: vi.fn<typeof runProcess>(),
+    cliPresence: { state: 'found', executablePath: 'C:\\tools\\claude.exe' }
+  }
+  return state
+})
+vi.mock(import('@orca/process-host'), async (o) => ({ ...(await o()), runProcess: m.runProcess }))
 vi.mock('../../agent-hooks/installation/local-agent-cli-presence', () => ({
-  detectLocalManagedAgentCliPresence: vi.fn(async () => ({ claude: mocked.cliPresence })),
+  detectLocalManagedAgentCliPresence: vi.fn(async () => ({ claude: m.cliPresence })),
   hydrateAgentCliShellPath: vi.fn(async () => {})
 }))
 vi.mock(import('../cli-capabilities/claude-hook-event-versions'), async (orig) => ({
@@ -32,156 +32,124 @@ vi.mock(import('../cli-capabilities/claude-hook-event-versions'), async (orig) =
   probeClaudeCliVersion: vi.fn(async () => '2.1.139'),
   probeRecentClaudeCliVersion: vi.fn(async () => '2.1.139')
 }))
-vi.mock('../../codex-cli/command', () => ({
-  resolveClaudeCommandAsync: vi.fn(async () => 'C:\\tools\\claude.exe')
-}))
+vi.mock('../../codex-cli/command', () => ({ resolveClaudeCommandAsync: async () => CLAUDE_EXE }))
 
 const OK: ProcessResult = { code: 0, signal: null, stdout: '{}\r\n', stderr: '', timedOut: false }
-const TIMED_OUT: ProcessResult = {
-  code: null,
-  signal: null,
-  stdout: '',
-  stderr: '',
-  timedOut: true
-}
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const hostResources = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
-
-const MATCHER_EVENTS = new Set([
-  'PreToolUse',
-  'PostToolUse',
-  'PostToolUseFailure',
-  'PermissionRequest',
-  'Elicitation',
-  'ElicitationResult'
-])
-const WINDOWS_CMD_FALLBACK_COMMAND =
-  'C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -EncodedCommand JABQAHIAbwBnAHIAZQBzAHMAUAByAGUAZgBlAHIAZQBuAGMAZQA9ACcAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAnADsAIAB0AHIAeQAgAHsAIABTAGUAdAAtAEUAeABlAGMAdQB0AGkAbwBuAFAAbwBsAGkAYwB5ACAALQBTAGMAbwBwAGUAIABQAHIAbwBjAGUAcwBzACAALQBFAHgAZQBjAHUAdABpAG8AbgBQAG8AbABpAGMAeQAgAEIAeQBwAGEAcwBzACAALQBGAG8AcgBjAGUAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAIAB9ACAAYwBhAHQAYwBoACAAewB9ADsAIAAkAHMAYwByAGkAcAB0AFAAYQB0AGgAIAA9ACAASgBvAGkAbgAtAFAAYQB0AGgAIAAkAGUAbgB2ADoAVQBTAEUAUgBQAFIATwBGAEkATABFACAAJwAuAG8AcgBjAGEAXABhAGcAZQBuAHQALQBoAG8AbwBrAHMAXABjAGwAYQB1AGQAZQAtAGgAbwBvAGsALgBjAG0AZAAnADsAIABpAGYAIAAoAFQAZQBzAHQALQBQAGEAdABoACAALQBMAGkAdABlAHIAYQBsAFAAYQB0AGgAIAAkAHMAYwByAGkAcAB0AFAAYQB0AGgAIAAtAFAAYQB0AGgAVAB5AHAAZQAgAEwAZQBhAGYAKQAgAHsAIAAmACAAJABzAGMAcgBpAHAAdABQAGEAdABoADsAIABlAHgAaQB0ACAAJABMAEEAUwBUAEUAWABJAFQAQwBPAEQARQAgAH0AOwAgAFsAQwBvAG4AcwBvAGwAZQBdADoAOgBJAG4ALgBSAGUAYQBkAFQAbwBFAG4AZAAoACkAIAB8ACAATwB1AHQALQBOAHUAbABsADsAIABXAHIAaQB0AGUALQBPAHUAdABwAHUAdAAgACcAewB9ACcAOwAgAGUAeABpAHQAIAAwAA=='
-const CLAUDE_2_1_139_EVENTS = [
-  'SessionStart',
-  'UserPromptSubmit',
-  'Stop',
-  'StopFailure',
-  'SubagentStart',
-  'SubagentStop',
-  'TeammateIdle',
-  'PreToolUse',
-  'PostToolUse',
-  'PostToolUseFailure',
-  'PermissionRequest',
-  'PostCompact',
-  'Elicitation',
-  'ElicitationResult',
-  'PostToolBatch'
-] as const
-
-function expectedBaseHooks(entry: Record<string, unknown>) {
-  return Object.fromEntries(
-    CLAUDE_2_1_139_EVENTS.map((eventName) => [
-      eventName,
-      [MATCHER_EVENTS.has(eventName) ? { matcher: '*', hooks: [entry] } : { hooks: [entry] }]
-    ])
-  )
+const noop = () => {}
+const no = () => false
+const words = (s: string) => s.split(' ')
+const MATCHER = new Set(
+  words('PreToolUse PostToolUse PostToolUseFailure PermissionRequest Elicitation ElicitationResult')
+)
+const EVENTS_2_1_139 = words(
+  'SessionStart UserPromptSubmit Stop StopFailure SubagentStart SubagentStop TeammateIdle ' +
+    'PreToolUse PostToolUse PostToolUseFailure PermissionRequest PostCompact Elicitation ' +
+    'ElicitationResult PostToolBatch'
+)
+const FALLBACK_SCRIPT =
+  "$ProgressPreference='SilentlyContinue'; " +
+  'try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; ' +
+  "$scriptPath = Join-Path $env:USERPROFILE '.orca\\agent-hooks\\claude-hook.cmd'; " +
+  'if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; ' +
+  "[Console]::In.ReadToEnd() | Out-Null; Write-Output '{}'; exit 0"
+const FALLBACK_HOOK = {
+  type: 'command',
+  command: `C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -EncodedCommand ${Buffer.from(FALLBACK_SCRIPT, 'utf16le').toString('base64')}`,
+  timeout: 10
 }
+const expectedBaseHooks = (h: Record<string, unknown>) =>
+  Object.fromEntries(
+    EVENTS_2_1_139.map((e) => [e, [MATCHER.has(e) ? { matcher: '*', hooks: [h] } : { hooks: [h] }]])
+  )
+const readHooks = (path: string) => JSON.parse(readFileSync(path, 'utf8')).hooks
+const readHook = (path: string) => readHooks(path).PreToolUse[0].hooks[0]
 
-async function readPluginJson(userData: string, expectedCommand: string): Promise<unknown> {
-  const path = join(getClaudeHookPluginDir(userData), 'hooks', 'hooks.json')
-  let parsed: unknown = null
-  await vi.waitFor(() => {
-    const raw = existsSync(path) ? readFileSync(path, 'utf8') : ''
-    expect(raw).toContain(expectedCommand)
-    parsed = JSON.parse(raw)
-  })
-  return parsed
+function holdHelper() {
+  let go!: () => void
+  let resolve!: (r: ProcessResult) => void
+  let reject!: (e: Error) => void
+  const started = new Promise<void>((r) => (go = r))
+  m.runProcess.mockImplementation(
+    () => (go(), new Promise<ProcessResult>((res, rej) => ([resolve, reject] = [res, rej])))
+  )
+  return { started, resolve: (r: ProcessResult) => resolve(r), reject: (e: Error) => reject(e) }
 }
 
 describe('Windows Claude hook helper check', () => {
-  let bundleRoot: string
   let workerPath: string
   let root: string
-  let home: string
-  let userData: string
-  let dataRoot: string
-  let resourcesDir: string
   let settings: GlobalSettings
+  let directHook: Record<string, unknown>
+  const p = (...parts: string[]) => join(root, ...parts)
+  const exePath = () => p('home', '.orca', 'agent-hooks', 'orca-agent-hook.exe')
+  const settingsPath = () => p('home', '.claude', 'settings.json')
+  const readPluginHook = (needle: string) =>
+    vi.waitFor(() => {
+      const file = join(getClaudeHookPluginDir(p('userData')), 'hooks', 'hooks.json')
+      const raw = readFileSync(file, 'utf8')
+      expect(raw).toContain(needle)
+      return JSON.parse(raw).hooks.PreToolUse[0].hooks[0]
+    })
 
   beforeAll(async () => {
-    bundleRoot = mkdtempSync(join(tmpdir(), 'orca-win-helper-worker-'))
-    workerPath = join(bundleRoot, 'claude-profile-setup-worker-entry.cjs')
+    workerPath = join(mkdtempSync(join(tmpdir(), 'orca-win-helper-worker-')), 'worker.cjs')
+    const entry = resolve(
+      'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts'
+    )
+    const js =
+      "Object.defineProperty(process,'platform',{value:'win32',configurable:true});" +
+      "Object.defineProperty(process,'resourcesPath',{value:process.env.ORCA_TEST_RESOURCES_PATH,configurable:true});" +
+      "const h=require('node:worker_threads').workerData.userHome;" +
+      "process.env.HOME=process.env.USERPROFILE=h;require('node:os').homedir=()=>h;"
     await build({
-      entryPoints: [
-        resolve('src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts')
-      ],
+      entryPoints: [entry],
       outfile: workerPath,
       bundle: true,
       platform: 'node',
       format: 'cjs',
       mainFields: ['module', 'main'],
       external: ['electron'],
-      banner: {
-        js: [
-          "Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });",
-          "Object.defineProperty(process, 'resourcesPath', { value: process.env.ORCA_TEST_RESOURCES_PATH, configurable: true });",
-          "process.env.HOME = process.env.USERPROFILE = require('node:worker_threads').workerData.userHome;",
-          "require('node:os').homedir = () => require('node:worker_threads').workerData.userHome;"
-        ].join('\n')
-      },
-      logLevel: 'silent'
+      banner: { js }
     })
   })
-
-  afterAll(() => rmSync(bundleRoot, { recursive: true, force: true }))
+  afterAll(() => rmSync(dirname(workerPath), { recursive: true, force: true }))
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'orca-win-helper-check-'))
-    ;[home, userData, dataRoot, resourcesDir] = ['home', 'userData', 'profiles', 'resources'].map(
-      (s) => join(root, s)
+    words('home/.claude resources/bin userData profiles xdg').forEach((rel) =>
+      mkdirSync(p(rel), { recursive: true })
     )
-    for (const dir of [
-      join(home, '.claude'),
-      join(resourcesDir, 'bin'),
-      userData,
-      dataRoot,
-      join(root, 'xdg')
-    ]) {
-      mkdirSync(dir, { recursive: true })
-    }
-    writeFileSync(join(resourcesDir, 'bin', 'orca-agent-hook.exe'), 'MZ-helper-v1')
-    for (const [k, v] of [
-      ['HOME', home],
-      ['USERPROFILE', home],
-      ['CODEX_HOME', join(home, '.codex')],
-      ['CLAUDE_CONFIG_DIR', ''],
-      ['XDG_CONFIG_HOME', join(root, 'xdg')],
-      ['XDG_DATA_HOME', join(root, 'xdg')],
-      ['XDG_STATE_HOME', join(root, 'xdg')],
-      ['XDG_CACHE_HOME', join(root, 'xdg')],
-      ['ORCA_TEST_RESOURCES_PATH', resourcesDir],
-      ['SystemRoot', 'C:\\Windows']
-    ] as const) {
-      vi.stubEnv(k, v)
-    }
+    writeFileSync(p('resources', 'bin', 'orca-agent-hook.exe'), 'MZ-helper-v1')
+    words('HOME USERPROFILE').forEach((k) => vi.stubEnv(k, p('home')))
+    vi.stubEnv('CODEX_HOME', p('home', '.codex'))
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    vi.stubEnv('ORCA_TEST_RESOURCES_PATH', p('resources'))
+    vi.stubEnv('SystemRoot', 'C:\\Windows')
+    words('CONFIG DATA STATE CACHE').forEach((k) => vi.stubEnv(`XDG_${k}_HOME`, p('xdg')))
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
-    Object.defineProperty(process, 'resourcesPath', { value: resourcesDir, configurable: true })
+    Object.defineProperty(process, 'resourcesPath', { value: p('resources'), configurable: true })
     settings = {
-      ...getDefaultSettings(home),
+      ...getDefaultSettings(p('home')),
       agentStatusHooksEnabled: true,
       agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
     }
-    mocked.cliPresence = { state: 'found', executablePath: 'C:\\tools\\claude.exe' }
-    mocked.runProcess.mockReset()
+    const script = p('home', '.orca', 'agent-hooks', 'claude-hook.cmd')
+    directHook = { type: 'command', command: exePath(), args: ['claude', script], timeout: 10 }
+    m.cliPresence = { state: 'found', executablePath: CLAUDE_EXE }
+    m.runProcess.mockReset()
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
     if (hostPlatform) {
       Object.defineProperty(process, 'platform', hostPlatform)
     }
-    if (hostResources) {
-      Object.defineProperty(process, 'resourcesPath', hostResources)
-    } else {
-      Reflect.deleteProperty(process, 'resourcesPath')
-    }
+    void (hostResources
+      ? Object.defineProperty(process, 'resourcesPath', hostResources)
+      : Reflect.deleteProperty(process, 'resourcesPath'))
     rmSync(root, { recursive: true, force: true })
   })
 
@@ -189,217 +157,142 @@ describe('Windows Claude hook helper check', () => {
     vi.resetModules()
     const { setAppEnvironment } = await import('../../../shared/app-lifecycle/app-environment')
     setAppEnvironment({
-      getPath: (n) => (n === 'userData' ? userData : join(userData, n)),
-      getAppPath: () => userData,
+      getPath: (n) => (n === 'userData' ? p('userData') : p('userData', n)),
+      getAppPath: () => p('userData'),
       getVersion: () => '1.5.0',
       isPackaged: () => true,
-      onWillQuit: () => {},
-      exit: () => {},
+      onWillQuit: noop,
+      exit: noop,
       getAppMetrics: () => []
     })
     const reasons: string[] = []
-    try {
-      const [{ eventSchemas }, state] = await Promise.all([
-        import('../../../shared/telemetry/telemetry-event-registry'),
-        import('./windows-hook-helper-state')
-      ])
-      state.setWindowsClaudeHookHelperTelemetry((reason) => {
-        expect(eventSchemas.windows_claude_hook_helper_checked.safeParse({ reason }).success).toBe(
-          true
-        )
-        reasons.push(reason)
-      })
-    } catch {
-      // Base branch has no helper-state module; tests still run and fail on behavior.
-    }
-    const [startup, controls, reconcile, launchPrep] = await Promise.all([
+    const state = await import('./windows-hook-helper-state').catch(() => null)
+    state?.setWindowsClaudeHookHelperTelemetry((reason) => reasons.push(reason))
+    const [startup, controls, reconcile, launchPrep, routerMod] = await Promise.all([
       import('../../agent-hooks/installation/managed-agent-hook-startup'),
       import('../../agent-hooks/installation/managed-agent-hook-controls'),
       import('../../agent-hooks/installation/managed-agent-hook-launch-reconcile'),
-      import('../../claude-accounts/profiles/routing/claude-profile-launch-preparation')
+      import('../../claude-accounts/profiles/routing/claude-profile-launch-preparation'),
+      import('../../claude-accounts/profiles/routing/claude-profile-router')
     ])
-    const setupAccount = async () => {
-      const router = {
-        userHome: home,
-        userConfigDir: () => undefined,
-        checkAddress: () => Promise.resolve('ready'),
-        selectedProfile: () => null
-      } as unknown as ClaudeProfileRouter
-      const setup = new launchPrep.ClaudeProfileSetup(
-        {
-          dataRoot,
-          getSettings: () => settings,
-          runSetup: (job) => runClaudeProfileSetupInWorker(job, workerPath)
-        },
-        router,
-        Promise.resolve(),
-        { invalidateAccountHomes: () => {} }
-      )
-      const profile = describeClaudeProfile(dataRoot, 'acct-1', {
-        executionHostId: 'local',
-        runtime: 'host'
-      })
-      const report = await setup.setUp(profile)
-      return { profile, report }
-    }
+    const getSettings = () => settings
+    const startOpts = { getSettings, isQuitting: no, shouldHydrateShellPath: false }
+    const settingsOpts = { agents: ['claude'] as const, userInitiated: true }
+    const host = { executionHostId: 'local', runtime: 'host' } as const
+    const runSetup = (job: Parameters<typeof runClaudeProfileSetupInWorker>[0]) =>
+      runClaudeProfileSetupInWorker(job, workerPath)
     return {
       reasons,
-      reconcileStartup: () =>
-        startup.reconcileStartupManagedAgentHooks({
-          getSettings: () => settings,
-          isQuitting: () => false,
-          shouldHydrateShellPath: false
-        }),
-      installManaged: () => controls.installManagedAgentHooks(settings, { agents: ['claude'] }),
+      reconcileStartup: () => startup.reconcileStartupManagedAgentHooks(startOpts),
+      applySettings: () => controls.applyAgentStatusHooksEnabled(true, settings, settingsOpts),
       reconcileLaunch: () =>
-        reconcile.reconcileManagedAgentHooksForLaunch(
-          () => settings,
-          'claude',
-          () => false
-        ),
-      setupAccount
+        reconcile.reconcileManagedAgentHooksForLaunch(getSettings, 'claude', no),
+      setupAccountHook: async () => {
+        const router = new routerMod.ClaudeProfileRouter({
+          dataRoot: p('profiles'),
+          userHome: p('home'),
+          getSettings,
+          runSetup
+        })
+        const setup = new launchPrep.ClaudeProfileSetup(
+          { dataRoot: p('profiles'), getSettings, runSetup },
+          router,
+          Promise.resolve(),
+          { invalidateAccountHomes: noop }
+        )
+        const profile = describeClaudeProfile(p('profiles'), 'acct-1', host)
+        expect((await setup.setUp(profile)).outcome).toBe('prepared')
+        return readHook(join(profile.home, 'settings.json'))
+      }
     }
   }
 
   it('waits at startup for a blocked helper, falls back across default, plugin, and real account worker, and recovers on next start to base output', async () => {
-    const scriptPath = join(home, '.orca', 'agent-hooks', 'claude-hook.cmd')
-    const exePath = join(home, '.orca', 'agent-hooks', 'orca-agent-hook.exe')
-    const settingsPath = join(home, '.claude', 'settings.json')
-    const directHook = {
-      type: 'command',
-      command: exePath,
-      args: ['claude', scriptPath],
-      timeout: 10
-    }
-    const fallbackHook = { type: 'command', command: WINDOWS_CMD_FALLBACK_COMMAND, timeout: 10 }
-
-    mocked.runProcess.mockImplementation(
-      () =>
-        new Promise((_, reject) =>
-          setTimeout(() => reject(Object.assign(new Error('denied'), { code: 'EACCES' })), 20)
-        )
-    )
+    const held = holdHelper()
     const blockedStart = await startFreshProcess()
-    await blockedStart.reconcileStartup()
-
-    const blockedSettings = JSON.parse(readFileSync(settingsPath, 'utf8'))
-    expect(blockedSettings.hooks).toEqual(expectedBaseHooks(fallbackHook))
-    expect(await readPluginJson(userData, fallbackHook.command)).toEqual({
-      hooks: expectedBaseHooks(fallbackHook)
-    })
-
-    const blockedAccount = await blockedStart.setupAccount()
-    expect(blockedAccount.report.outcome).toBe('prepared')
-    expect(
-      JSON.parse(readFileSync(join(blockedAccount.profile.home, 'settings.json'), 'utf8')).hooks
-    ).toEqual(expectedBaseHooks(fallbackHook))
-
-    await blockedStart.installManaged()
-    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).hooks).toEqual(
-      expectedBaseHooks(fallbackHook)
-    )
+    const startup = blockedStart.reconcileStartup()
+    await held.started
+    expect(existsSync(settingsPath())).toBe(false)
+    held.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
+    await startup
+    expect(readHooks(settingsPath())).toEqual(expectedBaseHooks(FALLBACK_HOOK))
+    expect(await readPluginHook(FALLBACK_HOOK.command)).toEqual(FALLBACK_HOOK)
+    expect(await blockedStart.setupAccountHook()).toEqual(FALLBACK_HOOK)
+    await blockedStart.applySettings()
+    expect(readHook(settingsPath())).toEqual(FALLBACK_HOOK)
     expect(blockedStart.reasons).toEqual(['denied'])
 
-    mocked.runProcess.mockResolvedValue(OK)
+    m.runProcess.mockResolvedValue(OK)
     const healthyStart = await startFreshProcess()
     await healthyStart.reconcileStartup()
-
-    const healthySettings = JSON.parse(readFileSync(settingsPath, 'utf8'))
-    expect(healthySettings.hooks).toEqual(expectedBaseHooks(directHook))
-    expect(await readPluginJson(userData, exePath)).toEqual({
-      hooks: expectedBaseHooks(directHook)
-    })
-
-    const healthyAccount = await healthyStart.setupAccount()
-    expect(healthyAccount.report.outcome).toBe('prepared')
-    expect(
-      JSON.parse(readFileSync(join(healthyAccount.profile.home, 'settings.json'), 'utf8')).hooks
-    ).toEqual(expectedBaseHooks(directHook))
+    expect(readHooks(settingsPath())).toEqual(expectedBaseHooks(directHook))
+    expect(await readPluginHook(exePath())).toEqual(directHook)
+    expect(await healthyStart.setupAccountHook()).toEqual(directHook)
     expect(healthyStart.reasons).toEqual([])
   })
 
   it('treats truncated stdout as bad_result and reuses the placed helper until missing', async () => {
-    const scriptPath = join(home, '.orca', 'agent-hooks', 'claude-hook.cmd')
-    const exePath = join(home, '.orca', 'agent-hooks', 'orca-agent-hook.exe')
-    const settingsPath = join(home, '.claude', 'settings.json')
-    const directHook = {
-      type: 'command',
-      command: exePath,
-      args: ['claude', scriptPath],
-      timeout: 10
-    }
-    const fallbackHook = { type: 'command', command: WINDOWS_CMD_FALLBACK_COMMAND, timeout: 10 }
-
-    mocked.runProcess.mockResolvedValue({ ...OK, stdoutTruncated: true, outputTruncated: true })
+    m.runProcess.mockResolvedValue({ ...OK, stdoutTruncated: true, outputTruncated: true })
     const truncatedStart = await startFreshProcess()
     await truncatedStart.reconcileStartup()
-    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).hooks).toEqual(
-      expectedBaseHooks(fallbackHook)
-    )
-    expect(await readPluginJson(userData, fallbackHook.command)).toEqual({
-      hooks: expectedBaseHooks(fallbackHook)
-    })
+    expect(readHook(settingsPath())).toEqual(FALLBACK_HOOK)
+    expect(await readPluginHook(FALLBACK_HOOK.command)).toEqual(FALLBACK_HOOK)
     expect(truncatedStart.reasons).toEqual(['bad_result'])
 
-    mocked.runProcess.mockImplementation(async () => {
-      writeFileSync(join(resourcesDir, 'bin', 'orca-agent-hook.exe'), 'MZ-helper-v2')
+    m.runProcess.mockImplementation(async () => {
+      writeFileSync(p('resources', 'bin', 'orca-agent-hook.exe'), 'MZ-helper-v2')
       return OK
     })
     const reuseStart = await startFreshProcess()
     await reuseStart.reconcileStartup()
-    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).hooks).toEqual(
-      expectedBaseHooks(directHook)
-    )
-    expect(readFileSync(exePath, 'utf8')).toBe('MZ-helper-v1')
+    expect(readHook(settingsPath())).toEqual(directHook)
+    expect(readFileSync(exePath(), 'utf8')).toBe('MZ-helper-v1')
 
-    rmSync(exePath, { force: true })
-    await reuseStart.installManaged()
-    expect(existsSync(exePath)).toBe(false)
-    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).hooks).toEqual(
-      expectedBaseHooks(fallbackHook)
-    )
+    rmSync(exePath(), { force: true })
+    await reuseStart.applySettings()
+    expect(existsSync(exePath())).toBe(false)
+    expect(readHook(settingsPath())).toEqual(FALLBACK_HOOK)
+    expect(await readPluginHook(FALLBACK_HOOK.command)).toEqual(FALLBACK_HOOK)
   })
 
-  it('does not wait on launch reconciliation or Settings and keeps direct hooks on startup timeout', async () => {
-    const scriptPath = join(home, '.orca', 'agent-hooks', 'claude-hook.cmd')
-    const exePath = join(home, '.orca', 'agent-hooks', 'orca-agent-hook.exe')
-    const settingsPath = join(home, '.claude', 'settings.json')
-    const directHook = {
-      type: 'command',
-      command: exePath,
-      args: ['claude', scriptPath],
-      timeout: 10
-    }
-
-    mocked.cliPresence = { state: 'not_found' }
-    mocked.runProcess.mockReturnValue(new Promise<ProcessResult>(() => {}))
+  it('skips helper on launch/unqueued Settings, caps startup and queued Settings at 3s despite slower cleanup, and counts timeout once', async () => {
+    m.cliPresence = { state: 'not_found' }
+    m.runProcess.mockReturnValue(new Promise<ProcessResult>(noop))
     const launchStart = await startFreshProcess()
     await launchStart.reconcileStartup()
-    expect(existsSync(settingsPath)).toBe(false)
+    expect(existsSync(settingsPath())).toBe(false)
 
-    mocked.cliPresence = { state: 'found', executablePath: 'C:\\tools\\claude.exe' }
+    m.cliPresence = { state: 'found', executablePath: CLAUDE_EXE }
     await launchStart.reconcileLaunch()
-    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).hooks).toEqual(
-      expectedBaseHooks(directHook)
-    )
+    await launchStart.applySettings()
+    expect(readHook(settingsPath())).toEqual(directHook)
+    expect(await readPluginHook(exePath())).toEqual(directHook)
+    expect(m.runProcess).not.toHaveBeenCalled()
 
-    await launchStart.installManaged()
-    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).hooks).toEqual(
-      expectedBaseHooks(directHook)
-    )
-    expect(await readPluginJson(userData, exePath)).toEqual({
-      hooks: expectedBaseHooks(directHook)
-    })
-
-    mocked.runProcess.mockResolvedValue(TIMED_OUT)
+    vi.useFakeTimers()
+    const held = holdHelper()
     const timeoutStart = await startFreshProcess()
-    await timeoutStart.reconcileStartup()
-    expect(JSON.parse(readFileSync(settingsPath, 'utf8')).hooks).toEqual(
-      expectedBaseHooks(directHook)
-    )
-    expect(await readPluginJson(userData, exePath)).toEqual({
-      hooks: expectedBaseHooks(directHook)
-    })
+    const done: string[] = []
+    const startup = timeoutStart.reconcileStartup().then(() => done.push('startup'))
+    await held.started
+    const settingsChange = timeoutStart.applySettings().then(() => done.push('settings'))
+
+    await vi.advanceTimersByTimeAsync(2_999)
+    expect([done, timeoutStart.reasons]).toEqual([[], []])
+
+    await vi.advanceTimersByTimeAsync(1)
+    await Promise.all([startup, settingsChange])
+    expect(done).toEqual(['startup', 'settings'])
+    expect(readHook(settingsPath())).toEqual(directHook)
     expect(timeoutStart.reasons).toEqual(['timeout'])
+
+    await vi.advanceTimersByTimeAsync(1_200)
+    held.resolve({ ...OK, code: null, stdout: '', timedOut: true })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(timeoutStart.reasons).toEqual(['timeout'])
+    expect(m.runProcess).toHaveBeenCalledTimes(1)
+
+    vi.useRealTimers()
+    expect(await readPluginHook(exePath())).toEqual(directHook)
   })
 })

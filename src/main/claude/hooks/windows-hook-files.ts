@@ -1,7 +1,10 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { WindowsClaudeHookHelperCheckReason } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { writeManagedScript } from '../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getLockedExecutableAsidePath } from '../../agent-hooks/installation/scripts/locked-executable-rename'
 import {
@@ -26,46 +29,61 @@ import {
 } from './windows-hook-helper-state'
 
 const PAYLOAD_FILE_NAME = 'claude-hook-impl.cmd'
+const HELPER_CHECK_TIMEOUT_MS = 3_000
 
 let helperCheck: Promise<void> | null = null
 let placedExecutablePath: string | null = null
 
+function helperStartErrorReason(error: unknown): WindowsClaudeHookHelperCheckReason {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : null
+  return code === 'ENOENT'
+    ? 'missing'
+    : code === 'EACCES' || code === 'EPERM'
+      ? 'denied'
+      : 'failed_to_start'
+}
+
 /** Run the bundled helper once per Windows process so blocked hosts fall back to .cmd quietly. */
 function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
   return (helperCheck ??= (async () => {
-    const exePath = installWindowsClaudeHookExecutable(entryPath)
-    if (!exePath) {
-      return recordWindowsClaudeHookHelperProblem('missing')
-    }
-    placedExecutablePath = exePath
+    const exePath = getWindowsClaudeHookExecutablePath(entryPath)
     try {
+      await rm(getLockedExecutableAsidePath(exePath), { force: true }).catch(() => undefined)
+      await publishBundledWindowsNativeHookExecutable(exePath, { createMissing: true })
+      if (!(await scriptStillExists(exePath))) {
+        return recordWindowsClaudeHookHelperProblem('missing')
+      }
+      placedExecutablePath = exePath
       const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT
-      const out = await runProcess({
-        program: exePath,
-        args: [],
-        env: systemRoot ? { SystemRoot: systemRoot } : {},
-        input: '',
-        timeoutMs: 3_000,
-        maxOutputBytes: 4_096,
-        terminationBarrier: true
-      })
-      const reason = out.timedOut
-        ? 'timeout'
-        : out.signal !== null || out.code !== 0 || out.stdoutTruncated || out.stdout.trim() !== '{}'
-          ? 'bad_result'
-          : null
+      const reason = await withTimeout(
+        runProcess({
+          program: exePath,
+          args: [],
+          env: systemRoot ? { SystemRoot: systemRoot } : {},
+          input: '',
+          timeoutMs: HELPER_CHECK_TIMEOUT_MS,
+          maxOutputBytes: 4_096,
+          terminationBarrier: true
+        }).then(
+          (out): WindowsClaudeHookHelperCheckReason | null =>
+            out.timedOut
+              ? 'timeout'
+              : out.signal !== null ||
+                  out.code !== 0 ||
+                  out.stdoutTruncated ||
+                  out.stdout.trim() !== '{}'
+                ? 'bad_result'
+                : null,
+          helperStartErrorReason
+        ),
+        HELPER_CHECK_TIMEOUT_MS,
+        'timeout'
+      )
       if (reason) {
         recordWindowsClaudeHookHelperProblem(reason)
       }
     } catch (error) {
-      const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-      recordWindowsClaudeHookHelperProblem(
-        code === 'ENOENT'
-          ? 'missing'
-          : code === 'EACCES' || code === 'EPERM'
-            ? 'denied'
-            : 'failed_to_start'
-      )
+      recordWindowsClaudeHookHelperProblem(helperStartErrorReason(error))
     }
   })())
 }
@@ -96,22 +114,21 @@ export function installWindowsClaudeHookExecutable(entryPath: string): string | 
     return null
   }
   const destination = getWindowsClaudeHookExecutablePath(entryPath)
-  if (placedExecutablePath === destination) {
-    return existsSync(destination) ? destination : null
-  }
-  try {
-    rmSync(getLockedExecutableAsidePath(destination), { force: true })
-  } catch {
-    // Leave a locked aside for a later install.
-  }
-  const source = resolveBundledWindowsNativeHookExecutable()
-  try {
-    if (source) {
-      writeManagedScript(destination, readFileSync(source), { moveLockedTargetAside: true })
-      return destination
+  if (placedExecutablePath !== destination) {
+    try {
+      rmSync(getLockedExecutableAsidePath(destination), { force: true })
+    } catch {
+      // Leave a locked aside for a later install.
     }
-  } catch {
-    // Locked executable and aside files can block replacement.
+    const source = resolveBundledWindowsNativeHookExecutable()
+    try {
+      if (source) {
+        writeManagedScript(destination, readFileSync(source), { moveLockedTargetAside: true })
+        return destination
+      }
+    } catch {
+      // Locked executable and aside files can block replacement.
+    }
   }
   // Existing executable builds all support the claude command.
   return existsSync(destination) ? destination : null
