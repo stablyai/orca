@@ -17,6 +17,9 @@ export type NotionCard = {
   status: string | null
   priority: string | null
   url: string | null
+  /** When it was completed, or last edited when the card does not say. Only means something once it is finished. */
+  finishedAt: string | null
+  hasCompletedDate: boolean
 }
 
 const option = z.object({ name: z.string() }).nullish()
@@ -25,11 +28,13 @@ const property = z.looseObject({
   title: z.array(z.object({ plain_text: z.string() })).optional(),
   status: option,
   select: option,
+  date: z.object({ start: z.string() }).nullish(),
   unique_id: z.object({ prefix: z.string().nullish(), number: z.number().nullish() }).nullish()
 })
 const page = z.object({
   id: z.string(),
   url: z.string().nullish(),
+  last_edited_time: z.string().nullish(),
   properties: z.record(z.string(), property)
 })
 const queried = z.object({
@@ -44,20 +49,23 @@ export const pageIdOf = (value: string): string | null =>
   /([0-9a-f]{32})$/i.exec(value.split(/[?#]/)[0].replaceAll('-', ''))?.[1].toLowerCase() ?? null
 
 function toCard(
-  { id, url, properties }: z.infer<typeof page>,
-  { idProperty, statusProperty, priorityProperty }: ExternalConfig['notion']
+  { id, url, last_edited_time: edited, properties }: z.infer<typeof page>,
+  { idProperty, statusProperty, priorityProperty, completedProperty }: ExternalConfig['notion']
 ): NotionCard {
   const chosen = (name: string): string | null =>
     properties[name]?.status?.name ?? properties[name]?.select?.name ?? null
   const title = Object.values(properties).find(({ type }) => type === 'title')?.title ?? []
   const unique = properties[idProperty]?.unique_id
+  const completed = properties[completedProperty]?.date?.start
   return {
     id: pageIdOf(id) ?? id,
     key: unique?.number ? [unique.prefix, unique.number].filter(Boolean).join('-') : null,
     title: title.map(({ plain_text: text }) => text).join(''),
     status: chosen(statusProperty),
     priority: chosen(priorityProperty),
-    url: url ?? null
+    url: url ?? null,
+    finishedAt: completed ?? edited ?? null,
+    hasCompletedDate: completed !== undefined
   }
 }
 

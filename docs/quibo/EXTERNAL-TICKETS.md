@@ -15,6 +15,12 @@ quibo-engine sync-external --config /absolute/path/external.json --dry-run
 quibo-engine sync-external --config /absolute/path/external.json --apply
 ```
 
+Add `--finished-since 2026-03-10` to leave out tickets that were finished before that day. The day is
+the card's `Completed At`, or its last edit when that is empty; a ticket finished in herdr without a
+card has no day and is left out. This only decides what is brought in for the first time: a ticket
+that is already in the engine stays up to date, and one that is not finished is never left out. The
+summary says how many were skipped.
+
 The counts go to stderr and the list, as JSON, to stdout. The exit code is 1 when a ticket could not
 be matched (`conflict`). If any source cannot be read, nothing is written. Run it with a token of an
 owner or admin, on the central engine: a linked computer gets the tickets through its normal sync.
@@ -31,6 +37,7 @@ Keep this file outside the repository. The Notion token stays in the environment
     "idProperty": "Id",
     "statusProperty": "Status",
     "priorityProperty": "Priority",
+    "completedProperty": "Completed At",
     "people": { "property": "Assignee user", "userIds": ["11111111-1111-1111-1111-111111111111"] },
     "relation": { "property": "Assignee", "pageIds": ["22222222-2222-2222-2222-222222222222"] }
   },

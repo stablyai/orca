@@ -3,7 +3,7 @@ import type { Exec } from '../runner/orca/orca-cli'
 import type { ExternalConfig } from './config'
 import { pullRequestNow, refreshPullRequests } from './github-pull-requests'
 import { readHerdrTasks } from './herdr-tasks'
-import type { NotionReader } from './notion-cards'
+import type { NotionCard, NotionReader } from './notion-cards'
 import { planTickets } from './plan'
 
 function projectChooser(
@@ -24,6 +24,7 @@ function projectChooser(
 
 export type Collected = {
   tickets: MirroredTicket[]
+  cards: NotionCard[]
   /** Pull requests GitHub did not answer for, shown as herdr last recorded them. */
   unread: string[]
 }
@@ -51,14 +52,15 @@ export async function collectTickets(
       exec
     )
   ])
+  const cards = [...listed, ...more]
   const tickets = planTickets({
     tasks: tasks.map((task) => ({
       ...task,
       pullRequests: task.pullRequests.map((pull) => pullRequestNow(pull, now))
     })),
-    cards: [...listed, ...more],
+    cards,
     heldKeys: config.heldKeys,
     projectOf
   })
-  return { tickets, unread }
+  return { tickets, cards, unread }
 }

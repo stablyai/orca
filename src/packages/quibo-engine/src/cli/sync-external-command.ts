@@ -1,6 +1,7 @@
 import { EngineError, type MirroredTicket, type MirrorOutcome } from '../contracts'
 import { collectTickets } from '../external/collect'
 import { readExternalConfig } from '../external/config'
+import { parseDay, withoutOldFinished, type Chosen } from '../external/finished-since'
 import { createNotionReader } from '../external/notion-cards'
 import { text, type Command } from './command'
 import { connectFromEnvironment } from './engine-connection'
@@ -19,6 +20,19 @@ function countBy(values: readonly string[]): string {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([value, count]) => `  ${String(count).padStart(4)}  ${value}`)
     .join('\n')
+}
+
+function reportSkipped({ skipped: { old, undated }, byLastEdit }: Chosen, since: string): void {
+  note(`skipped: ${old + undated} finished tickets that are not in the engine yet`)
+  note(
+    countBy([
+      ...Array<string>(old).fill(`finished before ${since}`),
+      ...Array<string>(undated).fill('no Notion card with a date')
+    ])
+  )
+  if (byLastEdit > 0) {
+    note(`${byLastEdit} finished cards have no completed date, so their last edit was used`)
+  }
 }
 
 function report(tickets: MirroredTicket[], outcomes: MirrorOutcome[], unread: string[]): void {
@@ -52,6 +66,7 @@ export const syncExternalCommands: Command[] = [
     usage: 'sync-external',
     options: {
       config: { type: 'string' },
+      'finished-since': { type: 'string' },
       'dry-run': { type: 'boolean' },
       apply: { type: 'boolean' }
     },
@@ -60,6 +75,8 @@ export const syncExternalCommands: Command[] = [
       if (!file || Boolean(flags['dry-run']) === Boolean(flags.apply)) {
         throw new EngineError('invalid', 'Pass --config <file> and either --dry-run or --apply')
       }
+      const day = text(flags, 'finished-since')
+      const since = day === undefined ? null : parseDay(day)
       const config = await readExternalConfig(file)
       const token = process.env[config.notion.tokenEnv]?.trim()
       if (!token) {
@@ -72,9 +89,18 @@ export const syncExternalCommands: Command[] = [
       ])
       const keys = known.flatMap(({ externalKey }) => externalKey ?? [])
       const notion = createNotionReader(config.notion, token)
-      const { tickets, unread } = await collectTickets(config, { projects, keys }, notion)
+      const found = await collectTickets(config, { projects, keys }, notion)
+      const chosen = since
+        ? await withoutOldFinished(found.tickets, found.cards, since, (old) =>
+            engine.call('tickets', 'mirror', { tickets: old, dryRun: true })
+          )
+        : null
+      const tickets = chosen?.tickets ?? found.tickets
       const outcomes = await engine.call('tickets', 'mirror', { tickets, dryRun: !flags.apply })
-      report(tickets, outcomes, unread)
+      report(tickets, outcomes, found.unread)
+      if (chosen && since) {
+        reportSkipped(chosen, since)
+      }
       if (!flags.apply) {
         note('Dry run: nothing was written.')
       }

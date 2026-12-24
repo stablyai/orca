@@ -17,6 +17,7 @@ const configSchema = z.strictObject({
       idProperty: name.default('Id'),
       statusProperty: name.default('Status'),
       priorityProperty: name.default('Priority'),
+      completedProperty: name.default('Completed At'),
       /** The same people as the organisation's Tasks list. Left out, every card counts. */
       people: z.strictObject({ property: name, userIds: ids }).optional(),
       relation: z.strictObject({ property: name, pageIds: ids }).optional()

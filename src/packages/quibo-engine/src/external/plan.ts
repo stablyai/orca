@@ -18,7 +18,8 @@ const CARD_PHASES: Readonly<Record<string, ExternalPhase>> = {
   testing: 'verification',
   'to be deployed': 'deploy',
   'test in production': 'deploy',
-  deployed: 'done'
+  deployed: 'done',
+  done: 'done'
 }
 
 const cardPhase = (card: NotionCard | null): ExternalPhase | null => {

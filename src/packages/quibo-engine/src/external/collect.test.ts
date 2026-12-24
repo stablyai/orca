@@ -8,13 +8,15 @@ import type { ExternalConfig } from './config'
 import { createNotionReader } from './notion-cards'
 
 const page = (number: number): string => number.toString(16).padStart(32, '0')
-const notionPage = (number: number, status: string | null, title = `Card ${number}`) => ({
+const notionPage = (number: number, status: string | null, completed: string | null = null) => ({
   id: page(number).replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-'),
   url: `https://notion.example/${page(number)}`,
+  last_edited_time: '2026-02-02T10:00:00.000Z',
   properties: {
-    Name: { type: 'title', title: [{ plain_text: title }] },
+    Name: { type: 'title', title: [{ plain_text: `Card ${number}` }] },
     Status: { type: 'status', status: status ? { name: status } : null },
     Id: { type: 'unique_id', unique_id: { prefix: 'AB', number } },
+    'Completed At': { type: 'date', date: completed ? { start: completed } : null },
     Priority: { type: 'select', select: { name: 'High' } }
   }
 })
@@ -32,6 +34,7 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
         idProperty: 'Id',
         statusProperty: 'Status',
         priorityProperty: 'Priority',
+        completedProperty: 'Completed At',
         relation: { property: 'Assignee', pageIds: ['person'] }
       },
       herdrTasks: root,
@@ -78,7 +81,7 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
     const listed = [
       notionPage(1, 'In progress'),
       notionPage(2, 'To test'),
-      notionPage(6, 'Deployed'),
+      notionPage(6, 'Deployed', '2026-01-05'),
       notionPage(11, 'Not started'),
       notionPage(12, 'Testing'),
       notionPage(13, 'Somewhere else'),
@@ -135,7 +138,7 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
     ]
     const notion = createNotionReader(config.notion, 'token', request, async () => {})
     const engine = { projects, keys: ['AB-15'] }
-    const { tickets, unread } = await collectTickets(config, engine, notion, exec)
+    const { tickets, cards, unread } = await collectTickets(config, engine, notion, exec)
 
     const standing = tickets.map(({ key, heldBy, phase }) => `${key} ${heldBy ?? 'quibo'} ${phase}`)
     expect(standing).toEqual([
@@ -175,6 +178,9 @@ describe('collecting tickets from Notion, herdr and GitHub', () => {
     })
     expect(tickets[8]).toMatchObject({ title: 'Old one', id: null })
     expect(unread).toEqual(['web#21'])
+    const dates = new Map(cards.map(({ key, finishedAt }) => [key, finishedAt]))
+    expect(dates.get('AB-6')).toBe('2026-01-05')
+    expect(dates.get('AB-7')).toBe('2026-02-02T10:00:00.000Z')
 
     expect(asked.every((line) => line.startsWith('gh pr view '))).toBe(true)
     // A merged one does not change any more.
