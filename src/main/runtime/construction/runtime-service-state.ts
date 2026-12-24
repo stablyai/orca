@@ -18,9 +18,8 @@ import { RuntimeClientEventBus } from '../client/events/runtime-client-event-bus
 import { RuntimeNativeChatDraftResolutions } from '../agent-session/launch/runtime-native-chat-draft-resolutions'
 import { RuntimeWorktreeLifecycleEvents } from '../workspaces/lifecycle/runtime-worktree-lifecycle-events'
 import type { RuntimeWorktreeLifecycleEvent } from '../workspaces/lifecycle/worktree-lifecycle-event'
-import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
-import type { BrowserBackend } from '../../browser/browser-backend'
-import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import { RuntimeBrowserHostBindings } from '../browser/installation/runtime-browser-host-bindings'
+import { RuntimeEmulatorBinding } from '../emulator/runtime-emulator-binding'
 import { RuntimeResolvedWorktreeCache } from '../workspaces/catalog/runtime-resolved-worktree-cache'
 import { BotWorktreeLineageController } from '../workspaces/lineage/runtime-bot-worktree-lineage-controller'
 import { createRuntimeAgentProjections } from './runtime-agent-projections'
@@ -94,11 +93,9 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   protected readonly worktreeLifecycleEvents =
     new RuntimeWorktreeLifecycleEvents<RuntimeWorktreeLifecycleEvent>()
 
-  protected agentBrowserBridge: AgentBrowserBridge | null = null
+  protected readonly browserHostBindings = new RuntimeBrowserHostBindings()
 
-  protected offscreenBrowserBackend: BrowserBackend | null = null
-
-  protected emulatorBridge: EmulatorBridge | null = null
+  protected readonly emulatorBinding = new RuntimeEmulatorBinding()
 
   protected readonly resolvedWorktrees = new RuntimeResolvedWorktreeCache()
 
