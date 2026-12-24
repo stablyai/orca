@@ -23,7 +23,7 @@ import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -112,15 +112,18 @@ export function TerminalPaneSurface({
     titleUsesLightSurface,
     visibleQuickCommandHosts,
     visibleLaunchRefusal,
+    visibleTerminalError,
     worktreeId
   } = controller
   // Why: an SSH, runtime, or not-yet-known host must not be described with this client's OS/shell.
-  const paneOnClient = useAppStoreFields(
+  const paneOnClient = useAppStoreFieldsWhen(
+    Boolean(visibleTerminalError),
     workspaceOwnerKeys,
-    (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID
+    (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID,
+    false
   )
   const errorReplacedByStartCard = useWslHostStartCardReplacesPaneError(
-    worktreeId,
+    visibleTerminalError ? worktreeId : null,
     activePaneRuntimeEnvironmentId
   )
   const hasPaneHeader = showsPaneHeaders({ showSplitButton })
