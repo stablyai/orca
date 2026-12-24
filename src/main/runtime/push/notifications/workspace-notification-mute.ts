@@ -155,33 +155,39 @@ export function isWorkspaceHiddenBySidebarFilters(
     }
     return isHiddenByWorkspaceKindSwitch(kind, repo, switches)
   }
+  const instanceOf = ({ listed, meta }: Row): string | undefined =>
+    listed?.instanceId ?? meta?.instanceId
   const shown = new Map<string, boolean>()
-  const isShown = (id: string): boolean => {
-    const known = shown.get(id)
+  // An edge names both instances, so a same-id row on another host neither gains nor lends a child.
+  const isShown = (id: string, instanceId?: string): boolean => {
+    const key = instanceId ? `${id}\0${instanceId}` : id
+    const known = shown.get(key)
     if (known !== undefined) {
       return known
     }
-    shown.set(id, false)
-    // An edge names its parent's instance, so a same-id row on another host gets no child.
-    const hasShownChild = ({ listed, meta }: Row): boolean => {
-      const instanceId = listed?.instanceId ?? meta?.instanceId
+    shown.set(key, false)
+    const hasShownChild = (row: Row): boolean => {
+      const parentInstanceId = instanceOf(row)
       return lineage.some(
         (entry) =>
           entry.parentWorktreeId === id &&
-          (!instanceId || entry.parentWorktreeInstanceId === instanceId) &&
-          isShown(entry.worktreeId)
+          (!parentInstanceId || entry.parentWorktreeInstanceId === parentInstanceId) &&
+          isShown(entry.worktreeId, entry.worktreeInstanceId)
       )
     }
-    const rows = rowsFor(id)
+    const allRows = rowsFor(id)
+    const rows = instanceId
+      ? allRows.filter((row) => !instanceOf(row) || instanceOf(row) === instanceId)
+      : allRows
     // Status is a hard boundary: a shown child never brings back a status-hidden row.
     const result =
-      rows.length === 0 ||
+      allRows.length === 0 ||
       rows.some(
         (row) =>
           !isStatusHidden(row.listed ?? row.meta ?? {}) &&
           (!isRowHidden(id, row) || hasShownChild(row))
       )
-    shown.set(id, result)
+    shown.set(key, result)
     return result
   }
   return !isShown(workspaceId)
