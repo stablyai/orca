@@ -16635,7 +16635,7 @@
           "gatewayBaseUrl": "URL de base",
           "gatewayModel": "Identifiant du modèle",
           "gatewayProtocol": "Protocole de l’API",
-          "gatewayKeyHelp": "Si la passerelle nécessite une clé, définissez la variable d’environnement ORCA_DSH_GATEWAY_API_KEY. En HTTP, la barre d’état envoie la clé uniquement lors d’une actualisation manuelle.",
+          "gatewayKeyHelp": "Si la passerelle nécessite une clé, définissez la variable d’environnement ORCA_DSH_GATEWAY_API_KEY. En HTTP, la barre d’état envoie la clé uniquement après une actualisation manuelle et la confirmation de l’adresse.",
           "gatewayEnable": "Enregistrer et activer",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -22895,6 +22895,12 @@
             "message": "Le fichier de diagnostic de l'app expurgé que vous avez vérifié sera envoyé.",
             "detail": "ID de diagnostic : {{id}}\nEnregistrements de diagnostic : {{records}}\nTaille : {{sizeKb}} Ko"
           }
+        },
+        "dshGatewayConfirm": {
+          "title": "Envoyer la clé de la passerelle DeepSeek Harness une seule fois ?",
+          "detail": "{{url}}\n\nContinuez uniquement si vous faites confiance au programme qui répond à cette adresse. Orca enverra la clé via une connexion HTTP non chiffrée pour vérifier si le modèle {{model}} est disponible.",
+          "send": "Envoyer une fois",
+          "cancel": "Annuler"
         }
       }
     },

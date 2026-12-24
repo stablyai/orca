@@ -8,9 +8,10 @@ import {
 import {
   DSH_GATEWAY_KEY_ENV,
   dshGatewayConfigKey,
-  type DshGatewayCheck,
-  type DshLocalGateway
+  dshGatewayInheritsShellKey,
+  type DshGatewayCheck
 } from '../../../../../shared/settings/dsh-local-gateway'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { readEnvironmentVariable } from '../../../../../shared/shell/launch/environment-overlay'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -34,11 +35,9 @@ function providerStatus(
   }
 }
 
-export function useDshGatewayStatus(
-  gateway: DshLocalGateway | undefined,
-  visible: boolean,
-  agentEnv?: Record<string, string>
-) {
+export function useDshGatewayStatus(settings: GlobalSettings | null, visible: boolean) {
+  const gateway = settings?.dshLocalGateway
+  const agentEnv = settings?.agentDefaultEnv?.dsh
   const enabled = gateway?.enabled === true && !isWebClientLocation()
   const configKey = enabled && visible ? dshGatewayConfigKey(gateway) : null
   // Restart the check on a key-only edit without including credentials in the IPC identity.
@@ -46,6 +45,10 @@ export function useDshGatewayStatus(
     configKey && agentEnv
       ? readEnvironmentVariable(agentEnv, DSH_GATEWAY_KEY_ENV, getRendererAppPlatform())
       : undefined
+  const inheritsKey =
+    !!configKey &&
+    override === undefined &&
+    dshGatewayInheritsShellKey(settings, getRendererAppPlatform())
   const [reading, setReading] = useState<(DshGatewayCheck & { updatedAt: number }) | null>(null)
   const requestRef = useRef({ id: 0, nextPoll: 0 })
   const check = useCallback(
@@ -95,7 +98,7 @@ export function useDshGatewayStatus(
       request.id++
       stop()
     }
-  }, [configKey, override, check])
+  }, [configKey, override, inheritsKey, check])
 
   const current = reading?.configKey === configKey ? reading : null
   const status = current?.status ?? 'checking'

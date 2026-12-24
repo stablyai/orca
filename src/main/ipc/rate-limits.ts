@@ -1,5 +1,6 @@
-import { ipcMain } from 'electron'
-import { checkDshGateway } from '../dsh/check-dsh-gateway'
+import { BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
+import { checkDshGateway, type DshGatewayStore } from '../dsh/check-dsh-gateway'
+import { translateMain } from '../i18n/main-i18n'
 import type { RateLimitService } from '../rate-limits/service/rate-limit-service'
 import type {
   RateLimitRuntimeTarget,
@@ -10,11 +11,46 @@ import type {
 } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { UseClaudeResetGrantParams } from '../../shared/rpc-contract/accounts/accounts-params'
 import type { CodexAccountService } from '../codex-accounts/service'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { DshLocalGateway } from '../../shared/settings/dsh-local-gateway'
 import { getSelectedClaudeAccountIdForTarget } from '../claude-accounts/selection/runtime-selection'
 import { getSelectedCodexAccountIdForTarget } from '../codex-accounts/account-management/runtime-selection'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { withCodexUsageRetry } from '../rate-limits/providers/codex/codex-usage-refresh-retry'
+
+async function confirmDshGatewayCheck(
+  sender: WebContents,
+  gateway: DshLocalGateway,
+  signal: AbortSignal
+): Promise<boolean> {
+  if (sender.isDestroyed() || signal.aborted) {
+    return false
+  }
+  const parent = BrowserWindow.fromWebContents(sender)
+  if (!parent || parent.isDestroyed() || !parent.isVisible() || parent.isMinimized()) {
+    return false
+  }
+  const { response } = await dialog.showMessageBox(parent, {
+    type: 'warning',
+    message: translateMain(
+      'auto.main.ipc.dshGatewayConfirm.title',
+      'Send the DeepSeek Harness gateway key once?'
+    ),
+    detail: translateMain(
+      'auto.main.ipc.dshGatewayConfirm.detail',
+      '{{url}}\n\nContinue only if you trust the program at this address. Orca will send the key over unencrypted HTTP to check for model {{model}}.',
+      { url: `${gateway.baseUrl}/models`, model: gateway.model }
+    ),
+    buttons: [
+      translateMain('auto.main.ipc.dshGatewayConfirm.send', 'Send once'),
+      translateMain('auto.main.ipc.dshGatewayConfirm.cancel', 'Cancel')
+    ],
+    defaultId: 1,
+    cancelId: 1,
+    noLink: true,
+    signal
+  })
+  return response === 0 && !signal.aborted && !sender.isDestroyed()
+}
 
 export async function refreshDesktopUsage(
   rateLimits: RateLimitService,
@@ -34,7 +70,7 @@ export async function refreshDesktopUsage(
 export function registerRateLimitHandlers(
   rateLimits: RateLimitService,
   codexAccounts: CodexAccountService,
-  getSettings: () => GlobalSettings,
+  store: DshGatewayStore,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('rateLimits:get', () => rateLimits.getState())
@@ -78,8 +114,16 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:refreshOpenCodeGo', () => rateLimits.refreshOpenCodeGo())
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())
   ipc.handle('rateLimits:refreshDeepSeek', () => rateLimits.refreshDeepSeek())
-  ipc.handle('rateLimits:checkDshGateway', (_event, manualConfigKey?: string) =>
-    checkDshGateway(getSettings, manualConfigKey)
+  ipc.handle('rateLimits:checkDshGateway', (event, manualConfigKey?: string) =>
+    checkDshGateway(
+      store,
+      manualConfigKey
+        ? {
+            configKey: manualConfigKey,
+            confirm: (gateway, signal) => confirmDshGatewayCheck(event.sender, gateway, signal)
+          }
+        : undefined
+    )
   )
   ipc.handle('rateLimits:refreshAntigravity', () =>
     rateLimits.refreshAntigravity({ allowDisabled: false })
@@ -97,7 +141,7 @@ export function registerRateLimitHandlers(
         target,
         providers,
         () => {
-          const settings = getSettings()
+          const settings = store.getSettings()
           return {
             claude: getSelectedClaudeAccountIdForTarget(settings, target),
             codex: getSelectedCodexAccountIdForTarget(settings, target)

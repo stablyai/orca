@@ -3,17 +3,20 @@ import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { type Cleanups, listen } from '../network/node-env-proxy-fetch.test-fixture'
+import type { SettingsAppliedListener } from '../persistence/loading-store/profile-preferences/settings-applied-listeners'
+import * as loginShell from '../startup/shell-environment/login-shell-environment'
 import { checkDshGateway } from './check-dsh-gateway'
 
 const cleanups: Cleanups = []
 afterEach(async () => {
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   while (cleanups.length > 0) {
     await cleanups.pop()!()
   }
 })
 
-it('sends an HTTP gateway key only for a manual check of the displayed route', async () => {
+async function gatewayFixture() {
   const received: (string | undefined)[] = []
   const port = await listen(
     createServer((req, res) => {
@@ -30,21 +33,70 @@ it('sends an HTTP gateway key only for a manual check of the displayed route', a
     api: 'openai-completions',
     model: 'test'
   }
-  const check = (manualConfigKey?: string) => checkDshGateway(() => settings, manualConfigKey)
+  const listeners = new Set<SettingsAppliedListener>()
+  const store = {
+    getSettings: () => settings,
+    onSettingsApplied(listener: SettingsAppliedListener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  }
+  const check = (configKey?: string, confirm = async () => true) =>
+    checkDshGateway(store, configKey ? { configKey, confirm } : undefined)
+  return { settings, gateway: settings.dshLocalGateway, received, listeners, check }
+}
+
+it('sends an HTTP key only after confirmation for the displayed route', async () => {
+  const { check, gateway, received } = await gatewayFixture()
   const first = await check()
   expect(first?.status).toBe('manual')
+  expect((await check(first?.configKey, async () => false))?.status).toBe('manual')
   expect(received).toEqual([])
   expect((await check(first?.configKey))?.status).toBe('connected')
   expect(received).toEqual(['Bearer gateway-test-only'])
 
   const pending = check(first?.configKey)
-  settings.dshLocalGateway.baseUrl = `http://127.0.0.1:${port}/other`
+  gateway.baseUrl += '/other'
   expect(await pending).toBeNull()
   expect((await check(first?.configKey))?.status).toBe('manual')
   expect(received).toEqual(['Bearer gateway-test-only'])
+})
+
+it('revokes a pending confirmation even when the same gateway is re-enabled', async () => {
+  const { check, settings, gateway, received, listeners } = await gatewayFixture()
+  const first = await check()
+  const result = await check(first?.configKey, async () => {
+    const disabled = { ...settings, dshLocalGateway: { ...gateway, enabled: false } }
+    for (const listener of listeners) {
+      listener(settings, disabled)
+      listener(disabled, settings)
+    }
+    return true
+  })
+  expect(result).toBeNull()
+  expect(received).toEqual([])
+  expect(listeners.size).toBe(0)
+  expect((await check(first?.configKey))?.status).toBe('connected')
+  expect(received).toEqual(['Bearer gateway-test-only'])
+})
+
+it('revokes shell key access during a pending check and honors an empty override', async () => {
+  const { check, settings, received } = await gatewayFixture()
+  vi.spyOn(loginShell, 'resolveLoginShellEnvironment').mockResolvedValue({
+    ORCA_DSH_GATEWAY_API_KEY: 'shell-test-key'
+  })
+  settings.agentDefaultEnv = {}
+  settings.nativeChatInheritShellEnvironment = false
+  settings.nativeChatShellEnvironmentVariables = ['ORCA_DSH_GATEWAY_API_KEY']
+  const inherited = await check()
+  expect(inherited?.status).toBe('manual')
+  const pendingShell = check(inherited?.configKey)
+  settings.nativeChatShellEnvironmentVariables = []
+  expect(await pendingShell).toBeNull()
+  expect(received).toEqual([])
 
   vi.stubEnv('ORCA_DSH_GATEWAY_API_KEY', 'inherited-test-key')
   settings.agentDefaultEnv = { dsh: { ORCA_DSH_GATEWAY_API_KEY: '' } }
   expect((await check())?.status).toBe('connected')
-  expect(received).toEqual(['Bearer gateway-test-only', undefined])
+  expect(received).toEqual([undefined])
 })

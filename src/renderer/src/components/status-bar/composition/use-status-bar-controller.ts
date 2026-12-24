@@ -59,9 +59,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const statusBarItems = useAppStoreKey('statusBarItems')
   const gateway = useDshGatewayStatus(
-    remoteOwned ? undefined : settings?.dshLocalGateway,
-    statusBarVisible && statusBarItems.includes('deepseek'),
-    settings?.agentDefaultEnv?.dsh
+    remoteOwned ? null : settings,
+    statusBarVisible && statusBarItems.includes('deepseek')
   )
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Why: reuse the floating-button's unread dot so activity shows for either trigger location (see FloatingTerminalToggleButton).

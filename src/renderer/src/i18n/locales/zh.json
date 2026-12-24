@@ -15742,7 +15742,7 @@
           "gatewayBaseUrl": "网关地址",
           "gatewayModel": "模型 ID",
           "gatewayProtocol": "API 协议",
-          "gatewayKeyHelp": "如果网关需要密钥，请设置环境变量 ORCA_DSH_GATEWAY_API_KEY。使用 HTTP 时，状态栏仅在手动刷新时发送密钥。",
+          "gatewayKeyHelp": "如果网关需要密钥，请设置环境变量 ORCA_DSH_GATEWAY_API_KEY。使用 HTTP 时，状态栏仅在你手动刷新并确认地址后发送密钥。",
           "gatewayEnable": "保存并启用",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -21927,6 +21927,12 @@
             "message": "这将上传你已查看过的、经过脱敏处理的应用诊断文件",
             "detail": "诊断 ID：{{id}}\n诊断记录：{{records}}\n大小：{{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "title": "要发送一次 DeepSeek Harness 网关密钥吗？",
+          "detail": "{{url}}\n\n请先确认你信任此地址对应的程序，再继续操作。Orca 将通过未加密的 HTTP 发送密钥，检查模型 {{model}} 是否可用。",
+          "send": "仅发送一次",
+          "cancel": "取消"
         }
       }
     },

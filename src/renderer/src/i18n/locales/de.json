@@ -16843,7 +16843,7 @@
           "gatewayBaseUrl": "Basis-URL",
           "gatewayModel": "Modell-ID",
           "gatewayProtocol": "API-Protokoll",
-          "gatewayKeyHelp": "Wenn dein Gateway einen Schlüssel benötigt, setze die Umgebungsvariable ORCA_DSH_GATEWAY_API_KEY. Bei HTTP sendet die Statusleiste den Schlüssel nur bei manueller Aktualisierung.",
+          "gatewayKeyHelp": "Wenn dein Gateway einen Schlüssel benötigt, setze die Umgebungsvariable ORCA_DSH_GATEWAY_API_KEY. Bei HTTP sendet die Statusleiste den Schlüssel erst, nachdem du manuell aktualisiert und die Adresse bestätigt hast.",
           "gatewayEnable": "Speichern und aktivieren",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -22983,6 +22983,12 @@
             "message": "Dadurch wird die geprüfte, geschwärzte App-Diagnosedatei hochgeladen.",
             "detail": "Diagnose-ID: {{id}}\nDiagnoseeinträge: {{records}}\nGröße: {{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "title": "Gateway-Schlüssel für DeepSeek Harness einmalig senden?",
+          "detail": "{{url}}\n\nFahre nur fort, wenn du dem Programm unter dieser Adresse vertraust. Orca sendet den Schlüssel über unverschlüsseltes HTTP, um zu prüfen, ob das Modell {{model}} verfügbar ist.",
+          "send": "Einmal senden",
+          "cancel": "Abbrechen"
         }
       }
     },

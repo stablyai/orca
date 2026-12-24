@@ -16885,7 +16885,7 @@
           "gatewayBaseUrl": "閘道網址",
           "gatewayModel": "模型 ID",
           "gatewayProtocol": "API 通訊協定",
-          "gatewayKeyHelp": "如果閘道需要金鑰，請設定環境變數 ORCA_DSH_GATEWAY_API_KEY。使用 HTTP 時，狀態列只會在手動重新整理時傳送金鑰。",
+          "gatewayKeyHelp": "如果閘道需要金鑰，請設定環境變數 ORCA_DSH_GATEWAY_API_KEY。使用 HTTP 時，狀態列只會在你手動重新整理並確認位址後傳送金鑰。",
           "gatewayEnable": "儲存並啟用",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -23027,6 +23027,12 @@
             "message": "這會上傳已檢閱且已遮蔽敏感資訊的應用程式診斷檔案。",
             "detail": "診斷 ID：{{id}}\n診斷記錄：{{records}}\n大小：{{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "title": "要傳送一次 DeepSeek Harness 閘道金鑰嗎？",
+          "detail": "{{url}}\n\n請先確認你信任此位址的程式，再繼續操作。Orca 會透過未加密的 HTTP 傳送金鑰，檢查模型 {{model}} 是否可用。",
+          "send": "僅傳送一次",
+          "cancel": "取消"
         }
       }
     },

@@ -2,6 +2,7 @@ import { nativeChatShellEnvironmentPolicy } from '../../shared/native-chat/setti
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import {
   dshGatewayConfigKey,
+  dshGatewayInheritsShellKey,
   normalizeDshLocalGateway,
   readDshGatewayKey,
   type DshGatewayCheck,
@@ -10,43 +11,70 @@ import {
 } from '../../shared/settings/dsh-local-gateway'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { directFetchWithOsTrust } from '../network/node-system-ca'
+import type { Store } from '../persistence/loading-store/store'
 import { structuredAgentSettingsEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { resolveLoginShellEnvironment } from '../startup/shell-environment/login-shell-environment'
 
+export type DshGatewayStore = Pick<Store, 'getSettings' | 'onSettingsApplied'>
+
+type ManualGatewayCheck = {
+  configKey: string
+  confirm: (gateway: DshLocalGateway, signal: AbortSignal) => Promise<boolean>
+}
+
+function gatewayKeyOverride(settings: GlobalSettings): string | undefined {
+  return readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
+}
+
 export async function checkDshGateway(
-  getSettings: () => GlobalSettings,
-  manualConfigKey?: string
+  store: DshGatewayStore,
+  manual?: ManualGatewayCheck
 ): Promise<DshGatewayCheck | null> {
-  const settings = getSettings()
+  const settings = store.getSettings()
   const gateway = normalizeDshLocalGateway(settings.dshLocalGateway)
   if (!gateway?.enabled) {
     return null
   }
   const configKey = dshGatewayConfigKey(gateway)
-  const initialKey = readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
-  const isCurrent = (): boolean => {
-    const latest = getSettings()
+  const confirm = manual?.configKey === configKey ? manual.confirm : undefined
+  const pending = watchGatewaySettings(store, settings, configKey)
+  try {
+    const status = await probeGateway(gateway, settings, confirm, pending)
+    return pending.isCurrent() ? { configKey, status } : null
+  } finally {
+    pending.stop()
+  }
+}
+
+function watchGatewaySettings(store: DshGatewayStore, settings: GlobalSettings, configKey: string) {
+  const controller = new AbortController()
+  const initialKey = gatewayKeyOverride(settings)
+  const inheritsKey = dshGatewayInheritsShellKey(settings, process.platform)
+  const matches = (latest: GlobalSettings): boolean => {
     const current = normalizeDshLocalGateway(latest.dshLocalGateway)
     return (
       current?.enabled === true &&
       dshGatewayConfigKey(current) === configKey &&
-      readDshGatewayKey(structuredAgentSettingsEnv('dsh', latest), {}) === initialKey
+      gatewayKeyOverride(latest) === initialKey &&
+      (initialKey !== undefined ||
+        dshGatewayInheritsShellKey(latest, process.platform) === inheritsKey)
     )
   }
-  const status = await probeGateway(gateway, settings, manualConfigKey === configKey, () => {
-    // Credential and OS trust resolution can outlive the settings that authorized this request.
-    if (!isCurrent()) {
-      throw new Error('DeepSeek gateway settings changed before sending')
+  // A disabled route stays revoked even if the same settings are restored before dispatch.
+  const stop = store.onSettingsApplied((_, next) => {
+    if (!matches(next)) {
+      controller.abort()
     }
   })
-  return isCurrent() ? { configKey, status } : null
+  const isCurrent = () => !controller.signal.aborted && matches(store.getSettings())
+  return { signal: controller.signal, isCurrent, stop }
 }
 
 async function resolveGatewayKey(
   settings: GlobalSettings,
   manual: boolean
 ): Promise<string | undefined> {
-  const override = readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
+  const override = gatewayKeyOverride(settings)
   if (override !== undefined) {
     return override
   }
@@ -67,13 +95,16 @@ async function resolveGatewayKey(
 async function probeGateway(
   gateway: DshLocalGateway,
   settings: GlobalSettings,
-  manual: boolean,
-  beforeSend: () => void
+  confirm: ManualGatewayCheck['confirm'] | undefined,
+  pending: ReturnType<typeof watchGatewaySettings>
 ): Promise<DshGatewayStatus> {
   try {
-    const key = await resolveGatewayKey(settings, manual)
-    // An HTTP loopback port can change owners. Only send a key on a refresh for this exact route.
-    if (key && !manual && gateway.baseUrl.startsWith('http:')) {
+    const key = await resolveGatewayKey(settings, Boolean(confirm))
+    const requiresConsent = key && gateway.baseUrl.startsWith('http:')
+    if (
+      requiresConsent &&
+      (!confirm || !pending.isCurrent() || !(await confirm(gateway, pending.signal)))
+    ) {
       return 'manual'
     }
     const response = await directFetchWithOsTrust(
@@ -82,9 +113,13 @@ async function probeGateway(
         headers: key ? { Authorization: `Bearer ${key}` } : {},
         redirect: 'error',
         credentials: 'omit',
-        signal: AbortSignal.timeout(5000)
+        signal: AbortSignal.any([pending.signal, AbortSignal.timeout(5000)])
       },
-      beforeSend
+      () => {
+        if (!pending.isCurrent()) {
+          throw new Error('DeepSeek gateway settings changed before sending')
+        }
+      }
     )
     if (!response.ok) {
       await response.body?.cancel()

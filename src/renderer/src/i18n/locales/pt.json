@@ -4809,6 +4809,12 @@
             "message": "Isso envia o arquivo de diagnóstico do app com dados ocultados que você revisou.",
             "detail": "ID de diagnóstico: {{id}}\nRegistros de diagnóstico: {{records}}\nTamanho: {{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "title": "Enviar a chave do gateway do DeepSeek Harness uma única vez?",
+          "detail": "{{url}}\n\nContinue apenas se você confia no programa que responde neste endereço. O Orca enviará a chave por HTTP sem criptografia para verificar se o modelo {{model}} está disponível.",
+          "send": "Enviar uma vez",
+          "cancel": "Cancelar"
         }
       }
     },
@@ -13299,7 +13305,7 @@
           "gatewayBaseUrl": "URL base",
           "gatewayModel": "ID do modelo",
           "gatewayProtocol": "Protocolo da API",
-          "gatewayKeyHelp": "Se o gateway exigir uma chave, defina a variável de ambiente ORCA_DSH_GATEWAY_API_KEY. Com HTTP, a barra de status só envia a chave quando você atualiza manualmente.",
+          "gatewayKeyHelp": "Se o gateway exigir uma chave, defina a variável de ambiente ORCA_DSH_GATEWAY_API_KEY. Com HTTP, a barra de status só envia a chave depois que você atualiza manualmente e confirma o endereço.",
           "gatewayEnable": "Salvar e ativar",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",

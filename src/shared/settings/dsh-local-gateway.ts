@@ -1,7 +1,19 @@
+import { nativeChatShellEnvironmentPolicy } from '../native-chat/settings/native-chat-shell-environment'
 import { readEnvironmentVariable } from '../shell/launch/environment-overlay'
 import { isPlainRecord } from '../validation/plain-record'
 
 export const DSH_GATEWAY_KEY_ENV = 'ORCA_DSH_GATEWAY_API_KEY'
+
+export function dshGatewayInheritsShellKey(
+  settings: Parameters<typeof nativeChatShellEnvironmentPolicy>[0],
+  platform: NodeJS.Platform
+): boolean {
+  const { inheritAll, names } = nativeChatShellEnvironmentPolicy(settings)
+  return (
+    inheritAll ||
+    names.some((name) => (platform === 'win32' ? name.toUpperCase() : name) === DSH_GATEWAY_KEY_ENV)
+  )
+}
 
 export function readDshGatewayKey(
   env: Readonly<Record<string, string>>,

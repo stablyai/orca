@@ -15979,7 +15979,7 @@
           "gatewayBaseUrl": "URL base",
           "gatewayModel": "ID de modelo",
           "gatewayProtocol": "Protocolo de API",
-          "gatewayKeyHelp": "Si tu puerta de enlace requiere una clave, configura la variable de entorno ORCA_DSH_GATEWAY_API_KEY. Con HTTP, la barra de estado solo envía la clave al actualizar manualmente.",
+          "gatewayKeyHelp": "Si tu puerta de enlace requiere una clave, configura la variable de entorno ORCA_DSH_GATEWAY_API_KEY. Con HTTP, la barra de estado solo envía la clave después de que actualices manualmente y confirmes la dirección.",
           "gatewayEnable": "Guardar y activar",
           "gatewayUrlExample": "http://127.0.0.1:8080/v1",
           "gatewayModelExample": "deepseek-v4-flash",
@@ -22239,6 +22239,12 @@
             "message": "Se subirá el archivo de diagnóstico de la app, ya censurado, que revisaste.",
             "detail": "ID de diagnóstico: {{id}}\nRegistros de diagnóstico: {{records}}\nTamaño: {{sizeKb}} KB"
           }
+        },
+        "dshGatewayConfirm": {
+          "title": "¿Enviar la clave de la puerta de enlace de DeepSeek Harness una sola vez?",
+          "detail": "{{url}}\n\nContinúa solo si confías en el programa que responde en esta dirección. Orca enviará la clave por HTTP sin cifrar para comprobar si el modelo {{model}} está disponible.",
+          "send": "Enviar una vez",
+          "cancel": "Cancelar"
         }
       }
     },
