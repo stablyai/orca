@@ -16,10 +16,10 @@ function fakeWindow(visible: boolean, minimized = false) {
     visible,
     minimized,
     isDestroyed: () => false,
-    isVisible: function () {
+    isVisible() {
       return this.visible
     },
-    isMinimized: function () {
+    isMinimized() {
       return this.minimized
     },
     on: (event: string, listener: () => void) => listeners.set(event, listener),

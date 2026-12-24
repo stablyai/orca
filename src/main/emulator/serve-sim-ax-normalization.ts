@@ -50,7 +50,10 @@ function round4(value: number): number {
   return Math.round(value * 10_000) / 10_000
 }
 
-function normalizeFrame(frame: NormalizedAxFrame, screen: NormalizedAxFrame): NormalizedAxFrame {
+export function normalizeFrame(
+  frame: NormalizedAxFrame,
+  screen: NormalizedAxFrame
+): NormalizedAxFrame {
   return {
     x: round4((frame.x - screen.x) / screen.width),
     y: round4((frame.y - screen.y) / screen.height),

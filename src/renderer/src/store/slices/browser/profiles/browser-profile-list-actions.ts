@@ -1,5 +1,5 @@
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type {
   BrowserProfileCreateResult,
@@ -26,10 +26,11 @@ import {
   updateDefaultBrowserProfileForHost
 } from '../hosts/browser-host-state'
 import { persistDefaultBrowserProfileOnHost } from '../hosts/browser-host-actions'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserProfileListActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   'fetchBrowserSessionProfiles' | 'createBrowserSessionProfile' | 'deleteBrowserSessionProfile'
