@@ -74,6 +74,9 @@ export async function postTelegramPrompt(
   externalId: string,
   prompt: ConnectorPrompt
 ): Promise<PendingTelegramPrompt | null> {
+  if (prompt.kind !== 'unsupported' && prompt.options.length === 0) {
+    return null
+  }
   const token = randomBytes(4).toString('hex')
   const isApproval = prompt.kind === 'approval'
   // Outside a private chat an Orca-raised prompt shows neither its text nor its option labels.

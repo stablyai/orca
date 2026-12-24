@@ -235,6 +235,11 @@ it('posts a prompt only Orca can answer once, without its words in a group Orca 
     const prompt: ConnectorPrompt = { promptId: 'p-orca', kind: 'unsupported', text, raisedBy }
     return { kind: 'prompt', prompt }
   }
+  // An approval that offers no choice isn't one of them, and is not posted.
+  h.emit('telegram:100001001:500002:dm', {
+    kind: 'prompt',
+    prompt: { ...approval('p-empty', 'empty'), options: [] }
+  })
   h.emit(DM, event('conversation'))
   h.emit(DM, event('conversation'))
   h.emit(GROUP, event('orca'))

@@ -150,7 +150,7 @@ describe('Lark prompt lifecycle', () => {
     return { server, service, stateStore, fake }
   }
 
-  it('keeps the options of two questions asked at once on their own lines', async () => {
+  it('shows the words of a question only Orca can answer as they were written, one option per line', async () => {
     const { server, fake } = await createHarness()
     fake.emit({
       kind: 'prompt',
@@ -163,16 +163,16 @@ describe('Lark prompt lifecycle', () => {
       prompt: {
         promptId: 'prompt_two_questions',
         kind: 'unsupported',
-        text: '1. Which branch?\nmain\nrelease/2.0\n\n2. Which checks?\nLint\nE2E',
+        text: '1. Which branch?\nmain\n- old_one\n\n2. Which *checks*?\n**Lint**\n<at id=all></at>\n[plan](/Users/ada/plan.md)',
         raisedBy: 'conversation'
       }
     })
     await vi.waitFor(() => expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(1))
 
-    // Lark renders an unescaped "1." as a list and joins the lines under it.
+    // Lark renders an unescaped "1." or "-" as a list and joins the lines under it.
     const card = JSON.parse(server.ops.find((op) => op.kind === 'send')!.content!)
     expect(card.body.elements[0].content).toBe(
-      '1\\. Which branch?\nmain\nrelease/2.0\n\n2\\. Which checks?\nLint\nE2E\n\nAnswer in Orca to continue.'
+      '1\\. Which branch?\nmain\n\\- old\\_one\n\n2\\. Which \\*checks\\*?\n\\*\\*Lint\\*\\*\n@all\nplan\n\nAnswer in Orca to continue.'
     )
   })
 
