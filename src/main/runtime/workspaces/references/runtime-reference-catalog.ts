@@ -7,6 +7,7 @@ import type { Worktree } from '../../../../shared/worktree/types'
 import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
   isFolderWorkspaceInstanceId,
   splitWorktreeIdForFilesystem,
@@ -91,6 +92,7 @@ export function listReferenceWorkspaces(
       result.push({
         ...worktree,
         id,
+        path: (isFolderRepo(repo) && meta.taskFolderRoot) || parsed.worktreePath,
         kind: 'worktree',
         name: worktree.displayName,
         repo: repo.displayName,
