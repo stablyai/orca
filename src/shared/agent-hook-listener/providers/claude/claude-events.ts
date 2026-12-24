@@ -328,6 +328,7 @@ export function normalizeClaudeEvent(
     updateToolSnapshot: true,
     opensTurn,
     // Compact is a session boundary, never work eligible for completion notifications/automation.
-    sessionBoundary: isManualCompactCompletion ? true : undefined
+    sessionBoundary: isManualCompactCompletion ? true : undefined,
+    hasEarlierTurns: isManualCompactCompletion
   })
 }

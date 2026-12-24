@@ -1,4 +1,8 @@
-import { createTimedLruCache, mapWithBoundedConcurrency } from './definition-candidate-ranking'
+import {
+  createTimedLruCache,
+  foldNameSeparators,
+  mapWithBoundedConcurrency
+} from './definition-candidate-ranking'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import { listGoPackageSiblingFiles } from './language-import-resolvers'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
@@ -212,7 +216,7 @@ export async function resolvePackageSiblingDefinitions(params: {
   }
   const extractPkg = family === 'go' ? extractGoPackageName : extractJavaPackageName
   const callerPackage = extractPkg(sourceText)
-  // On hover, only try a likely filename. Explicit navigation can scan the package.
+  // On hover, only try the likeliest filenames. Explicit navigation can scan the package.
   const findInSiblings = async (
     candidates: readonly PackageSiblingFile[]
   ): Promise<SymbolDefinitionTarget[]> => {
@@ -220,20 +224,27 @@ export async function resolvePackageSiblingDefinitions(params: {
       ? candidates
           .filter(({ relativePath: path }) => {
             const stem = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'))
-            return family === 'java'
-              ? stem === symbolName
-              : stem.length > 0 && symbolName.toLowerCase().includes(stem.toLowerCase())
+            if (family === 'java') {
+              return stem === symbolName
+            }
+            return (
+              stem.length > 0 &&
+              (symbolName.toLowerCase().includes(stem.toLowerCase()) ||
+                foldNameSeparators(stem) === foldNameSeparators(symbolName))
+            )
           })
-          .slice(0, 1)
+          .slice(0, family === 'go' ? 2 : 1)
       : candidates
     if (signal?.aborted || siblings.length === 0) {
       return []
     }
-    for (let offset = 0; offset < siblings.length; offset += SIBLING_READ_CONCURRENCY) {
+    // Hover reads its second candidate only when the first does not declare the symbol.
+    const batchSize = params.passive ? 1 : SIBLING_READ_CONCURRENCY
+    for (let offset = 0; offset < siblings.length; offset += batchSize) {
       if (signal?.aborted) {
         return []
       }
-      const batch = siblings.slice(offset, offset + SIBLING_READ_CONCURRENCY)
+      const batch = siblings.slice(offset, offset + batchSize)
       const perSibling = await mapWithBoundedConcurrency(
         batch,
         SIBLING_READ_CONCURRENCY,
