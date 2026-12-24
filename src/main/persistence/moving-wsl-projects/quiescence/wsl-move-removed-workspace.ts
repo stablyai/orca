@@ -11,6 +11,8 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isShareOutsideWslDistro } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import {
   composeWorktreeId,
@@ -28,6 +30,7 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { getPathOps } from '../../../workspaces/removal/worktree-removal-home-guard'
+import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 
 // Why: each check can spawn wsl.exe, and stale rows pile up over time.
@@ -73,7 +76,7 @@ export async function wslMoveRemovedWorkspaces(
 }
 
 async function isRemovedWorkspace(
-  { store, hasLiveTerminal }: WslMoveRemovedWorkspaceFacts,
+  { store, hasLiveTerminal, exitCheckFollows }: WslMoveRemovedWorkspaceFacts,
   worktreeId: string,
   listings: Map<string, RepoListing>,
   pausedIds: readonly string[],
@@ -97,10 +100,18 @@ async function isRemovedWorkspace(
     )
   }
   const { worktreePath } = parsed
+  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const distro =
+    parseWslUncPath(repo.path)?.distro ??
+    wslMappedDriveDistroForPath(repo.path) ??
+    gitOptions.wslDistro
+  // The move's plan left it here unlisted; a look could start another distro or hang on the share.
+  if (exitCheckFollows && distro && isShareOutsideWslDistro(worktreePath, distro)) {
+    return terminalsListed
+  }
   if (!isAbsolute(worktreePath)) {
     return false
   }
-  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   if (await isLocalRuntimeWorktreePathMissing(worktreePath, gitOptions)) {
     return true
   }

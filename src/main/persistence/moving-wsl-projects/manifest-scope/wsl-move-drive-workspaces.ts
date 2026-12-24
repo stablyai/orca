@@ -11,6 +11,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
+  isShareOutsideWslDistro,
   wslMappedDriveOf,
   wslMoveSourcePathToLinux,
   type WslMappedDrive,
@@ -66,16 +67,7 @@ export type WslMoveDriveWorkspaces = ReadonlyMap<string, WslMoveProjectDriveWork
 const REPOS_AT_ONCE = 4
 
 const isDrivePath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path)
-const isSharePath = (path: string): boolean => /^[\\/]{2}/.test(path)
 const withForwardSlashes = (path: string): string => path.replace(/\\/g, '/')
-
-function isOnOtherShare(
-  path: string,
-  distro: string,
-  mappedDrives: readonly WslMappedDrive[]
-): boolean {
-  return isSharePath(path) && wslMoveSourcePathToLinux(path, distro, mappedDrives) === null
-}
 
 /** Paths by repo of the saved workspaces the filter keeps. */
 function pathsByRepo(
@@ -125,7 +117,7 @@ export function wslMoveOpenOutsidePaths(
     ids,
     (path) =>
       (isDrivePath(path) && wslMappedDriveOf(path, mappedDrives) === null) ||
-      isOnOtherShare(path, distro, mappedDrives)
+      isShareOutsideWslDistro(path, distro)
   )
 }
 
@@ -146,7 +138,7 @@ export async function readWslMoveDriveWorkspaces(
     const onDrive = paths.filter(
       (path) => isDrivePath(path) && wslMappedDriveOf(path, mappedDrives) === null
     )
-    const onShare = paths.filter((path) => isOnOtherShare(path, distro, mappedDrives))
+    const onShare = paths.filter((path) => isShareOutsideWslDistro(path, distro))
     return isLocalWslMoveRow(repo) &&
       !repo.orcadRetained &&
       linuxPath &&
