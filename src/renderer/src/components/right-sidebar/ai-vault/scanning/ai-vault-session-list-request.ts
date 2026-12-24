@@ -22,10 +22,15 @@ export type AiVaultSessionListRequest = {
   scopeOnly?: boolean
   executionHostScope: ExecutionHostScope
   sessionLimit: AiVaultSessionLimit
+  transientLocalList?: boolean
 }
 
 /** `poll`: a list nobody asked for (focus, gesture-less navigation); it never wakes a host. */
-type AiVaultSessionListOptions = { force?: boolean; poll?: boolean; requestToken: string }
+type AiVaultSessionListOptions = {
+  force?: boolean
+  poll?: boolean
+  requestToken: string
+}
 
 export function aiVaultSessionListArgs(
   request: AiVaultSessionListRequest,
@@ -39,6 +44,7 @@ export function aiVaultSessionListArgs(
     ...(request.scopeOnly === true ? { scopeOnly: true } : {}),
     executionHostScope: request.executionHostScope,
     force: options.force,
+    ...(request.transientLocalList ? { transientLocalList: true } : {}),
     // A list that isn't a poll is a person's (Refresh, a host pick): it may start an idle host.
     ...(options.poll === true
       ? { background: true }
@@ -52,6 +58,9 @@ export function aiVaultSessionListArgs(
 export function readCachedAiVaultSessionList(
   request: AiVaultSessionListRequest
 ): AiVaultListResult | null {
+  if (request.transientLocalList) {
+    return null
+  }
   return readCachedAiVaultSessionResult({
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
@@ -66,6 +75,9 @@ export function readCachedAiVaultSessionList(
 export function readLastAiVaultSessionList(
   request: AiVaultSessionListRequest
 ): Promise<SavedAiVaultSessionList | null> {
+  if (request.transientLocalList) {
+    return Promise.resolve(null)
+  }
   return readLastAiVaultSessionResult({
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,
@@ -82,6 +94,9 @@ export function cacheAiVaultSessionList(
   result: AiVaultListResult,
   options: { replaceHostEntries: boolean }
 ): void {
+  if (request.transientLocalList) {
+    return
+  }
   cacheAiVaultSessionResult({
     key: aiVaultSessionResultCacheKey(
       request.executionHostScope,

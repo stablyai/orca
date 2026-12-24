@@ -6,6 +6,7 @@ import {
   runtimeHostContactRegainedSince,
   subscribeRuntimeHostContactRegained
 } from '@/runtime/hosts/connections/runtime-host-contact-regained'
+import { useAiVaultNewSessionRescan } from '../scanning/ai-vault-new-session-rescan'
 import type { RuntimeHostContacts } from './ai-vault-host-scope'
 
 type AiVaultAutomaticRefresh = (args: {
@@ -48,7 +49,8 @@ function useAiVaultRuntimeHostRecoveryRefresh(
 export function useAiVaultSessionHostRefreshEvents(
   error: string | null,
   refresh: AiVaultAutomaticRefresh,
-  runtimeHostIssueContacts: RuntimeHostContacts | undefined
+  runtimeHostIssueContacts: RuntimeHostContacts | undefined,
+  invalidateTransient?: () => void
 ): void {
   const sshConnectedGeneration = useAppStoreKey('sshConnectedGeneration')
   const sshGenerationRef = useRef(sshConnectedGeneration)
@@ -64,10 +66,34 @@ export function useAiVaultSessionHostRefreshEvents(
 
   useAiVaultRuntimeHostRecoveryRefresh(runtimeHostIssueContacts, refresh)
 
+  const requestRescan = useAiVaultNewSessionRescan(
+    refresh,
+    invalidateTransient ? 'transient-local' : 'history'
+  )
+  useEffect(() => {
+    if (!invalidateTransient) {
+      return
+    }
+    return window.api.aiVault.onLocalSessionDeleted?.((reason) => {
+      if (reason === 'already-absent') {
+        // Reconcile a stale row without blanking the list or bypassing the focus budget.
+        requestRescan()
+        return
+      }
+      invalidateTransient()
+      void refresh({ background: true, force: false, poll: true })
+    })
+  }, [invalidateTransient, refresh, requestRescan])
+
   // Refocus checks the shared host cache without forcing another transcript scan.
   useEffect(() => {
     const onRefocus = (): void => {
       if (document.visibilityState !== 'visible') {
+        return
+      }
+      // Imported chats has no shared host cache. Use the same budget as in-app launches.
+      if (invalidateTransient) {
+        requestRescan()
         return
       }
       void refresh({ background: true, force: false, poll: true })
@@ -78,16 +104,21 @@ export function useAiVaultSessionHostRefreshEvents(
       unsubscribeWindowFocus?.()
       document.removeEventListener('visibilitychange', onRefocus)
     }
-  }, [refresh])
+  }, [refresh, invalidateTransient, requestRescan])
 
   // Workspace cleanup can delete transcripts of deleted workspaces while this list is open.
   useEffect(
     () =>
-      onWorkspaceCleanupRunFinished(({ run }) => {
-        if ((run.chatHistory?.deleted ?? 0) > 0) {
+      onWorkspaceCleanupRunFinished(({ environmentId, run }) => {
+        // Imported chats already reconcile absences through their budgeted local notification.
+        const reconcileHistory = !invalidateTransient && (run.chatHistory?.alreadyAbsent ?? 0) > 0
+        if ((run.chatHistory?.deleted ?? 0) > 0 || reconcileHistory) {
+          if (environmentId === null) {
+            invalidateTransient?.()
+          }
           void refresh({ background: true, force: false, poll: true })
         }
       }),
-    [refresh]
+    [invalidateTransient, refresh]
   )
 }

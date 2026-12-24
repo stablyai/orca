@@ -106,12 +106,7 @@ export function agentTotalsFor(
 export function recordTranscriptRemovalTotals(
   agents: { claude: ChatHistoryCleanupAgentTotals; codex: ChatHistoryCleanupAgentTotals },
   targets: readonly { agent: AiVaultAgent }[],
-  removed: {
-    deleted: number
-    failed: number
-    freedBytes: number
-    byAgent?: Partial<Record<'claude' | 'codex', ChatHistoryCleanupAgentTotals>>
-  }
+  removed: ChatHistorySweepResult
 ): void {
   if (removed.byAgent) {
     if (removed.byAgent.claude) {
@@ -136,7 +131,10 @@ export function recordTranscriptRemovalTotals(
       deleted: removed.deleted,
       bytes: removed.freedBytes,
       failed: removed.failed,
-      kept: Math.max(0, targets.length - removed.deleted - removed.failed)
+      kept: Math.max(
+        0,
+        targets.length - removed.deleted - removed.failed - (removed.alreadyAbsent ?? 0)
+      )
     })
   }
 }
@@ -202,6 +200,7 @@ export function buildSplitTranscriptResult(
 ): ChatHistorySweepResult {
   return {
     deleted: swept.deleted + rollouts.deleted,
+    ...(swept.alreadyAbsent ? { alreadyAbsent: swept.alreadyAbsent } : {}),
     failed: swept.failed + rollouts.failed,
     freedBytes: swept.freedBytes + rollouts.freedBytes,
     byAgent: {
@@ -209,7 +208,7 @@ export function buildSplitTranscriptResult(
         deleted: swept.deleted,
         bytes: swept.freedBytes,
         failed: swept.failed,
-        kept: Math.max(0, claudeCount - swept.deleted - swept.failed)
+        kept: Math.max(0, claudeCount - swept.deleted - swept.failed - (swept.alreadyAbsent ?? 0))
       },
       codex: {
         deleted: rollouts.deleted,

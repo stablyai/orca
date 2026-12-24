@@ -5,7 +5,8 @@ import { requestedAiVaultSessionDepth } from './ai-vault-session-depth'
 export function aiVaultLocalScanKey(args?: AiVaultListArgs): string {
   return JSON.stringify({
     key: aiVaultLocalScanScopeKey(args),
-    depth: requestedAiVaultSessionDepth(args)
+    depth: requestedAiVaultSessionDepth(args),
+    ...(args?.transientLocalList ? { transientLocalList: true } : {})
   })
 }
 

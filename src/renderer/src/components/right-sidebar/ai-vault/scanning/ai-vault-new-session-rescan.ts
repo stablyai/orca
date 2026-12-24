@@ -1,18 +1,23 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentSessionIdsKey } from './ai-vault-agent-session-refresh-key'
-import { claimAiVaultForcedRescan, aiVaultForcedRescanDelay } from './ai-vault-forced-rescan-budget'
+import {
+  type AiVaultListMode,
+  claimAiVaultForcedRescan,
+  aiVaultForcedRescanDelay
+} from './ai-vault-forced-rescan-budget'
 
 /** In-app launches never blur; rescan on new provider session IDs, avoiding frequent state transitions. */
 export function useAiVaultNewSessionRescan(
-  refresh: (args: { background: true; force: true; poll: true }) => Promise<void>
-): void {
+  refresh: (args: { background: true; force: true; poll: true }) => Promise<void>,
+  mode: AiVaultListMode
+): () => void {
   // The budget is shared across remounts so session creation cannot amplify full scans; a throttled
   // rescan waits for budget rather than leaving new sessions invisible.
   const forcedRescanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const requestForcedRescan = useCallback(() => {
     function attempt(): void {
-      if (claimAiVaultForcedRescan()) {
+      if (claimAiVaultForcedRescan(false, mode)) {
         void refresh({ background: true, force: true, poll: true })
         return
       }
@@ -22,10 +27,10 @@ export function useAiVaultNewSessionRescan(
       forcedRescanTimerRef.current = setTimeout(() => {
         forcedRescanTimerRef.current = null
         attempt()
-      }, aiVaultForcedRescanDelay())
+      }, aiVaultForcedRescanDelay(mode))
     }
     attempt()
-  }, [refresh])
+  }, [refresh, mode])
 
   useEffect(
     () => () => {
@@ -34,7 +39,7 @@ export function useAiVaultNewSessionRescan(
         forcedRescanTimerRef.current = null
       }
     },
-    []
+    [mode]
   )
 
   const agentSessionIdsKey = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
@@ -58,4 +63,6 @@ export function useAiVaultNewSessionRescan(
     }
     requestForcedRescan()
   }, [agentSessionIdsKey, requestForcedRescan])
+
+  return requestForcedRescan
 }

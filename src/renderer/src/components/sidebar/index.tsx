@@ -18,8 +18,7 @@ import { useWorkspaceSidebarResize } from './chrome/use-workspace-sidebar-resize
 import { LazySetupScriptPromptCard } from './setup-script-prompts/LazySetupScriptPromptCard'
 import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
-import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
-import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
+import { AdditionalProjectSections } from './AdditionalProjectSections'
 import SidebarToolbar from './chrome/SidebarToolbar'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
@@ -266,8 +265,7 @@ function Sidebar({
               projectsCollapseTarget={collapseTarget}
             />
           </SidebarProjectsListSlot>
-          {projectsCollapsed || projectScoped ? null : <WslMovedProjectsSection />}
-          {projectsCollapsed || projectScoped ? null : <HiddenProjectsSection />}
+          {projectsCollapsed || projectScoped ? null : <AdditionalProjectSections />}
         </>
       )}
     </React.Fragment>

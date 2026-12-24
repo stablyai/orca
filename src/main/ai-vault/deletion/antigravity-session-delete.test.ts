@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -30,6 +30,8 @@ import {
   containedBatchDeleteCommand,
   WSL_CONTAINED_DELETE_SCRIPT
 } from '../../wsl/filesystem/wsl-contained-delete'
+import * as wslPaths from '../../../shared/file-access/wsl-paths'
+import * as scanRoots from '../discovery/ai-vault-scan-roots'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 
 const LINE = `${JSON.stringify({ source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>delete me cleanly</USER_REQUEST>', created_at: '2026-11-30T10:00:00.000Z' })}\n`
@@ -170,6 +172,39 @@ describe('Antigravity AI Vault session deletion', () => {
     expect(await deleteAgy(bad.transcriptPath, { rootOptions })).toEqual(
       rejected('undiscoverable-path')
     )
+  })
+
+  it('rechecks the WSL home after waiting for cleanup eligibility', async () => {
+    const wslHome = join(root, 'wsl-previous')
+    const { transcriptPath } = seedConversation(
+      cliHomeOf(wslHome),
+      '88888888-0000-4000-8000-000000000000'
+    )
+    const unc = vi.spyOn(wslPaths, 'isWslUncPath')
+    const homes = vi.spyOn(scanRoots, 'getAiVaultWslHomeDirs').mockResolvedValue([wslHome])
+    const eligible = async () => {
+      unc.mockReturnValue(true)
+      homes.mockResolvedValue([])
+      return true
+    }
+    try {
+      const result = await deleteAiVaultSessionFile(
+        {
+          agent: 'antigravity',
+          executionHostId: LOCAL_EXECUTION_HOST_ID,
+          filePath: transcriptPath,
+          wslHomeDirs: [wslHome]
+        },
+        removeAiVaultSessionPathPermanently,
+        () => {},
+        eligible
+      )
+      expect(result).toEqual(rejected('path-outside-known-roots'))
+      expect(existsSync(transcriptPath)).toBe(true)
+    } finally {
+      unc.mockRestore()
+      homes.mockRestore()
+    }
   })
 
   it('leaves brain/<id> intact if a companion removal fails so the row stays retryable', async () => {
@@ -414,7 +449,7 @@ describe('Antigravity AI Vault session deletion', () => {
       const seeded = seedConversation(cliHome, id)
       writeFileSync(join(cliHome, 'presence', `${id}.lock`), '')
       const asLinux = (p: string) => ({ distro: 'linux', linuxPath: p })
-      const runBatch = (entries: [string, string, boolean, boolean?][]) => {
+      const runBatch = (entries: [string, string, boolean, boolean?][], race = false) => {
         const batch = containedBatchDeleteCommand(
           entries.map(([p, r, recursive, witnessOnly]) => ({
             target: asLinux(p),
@@ -424,8 +459,34 @@ describe('Antigravity AI Vault session deletion', () => {
           })),
           asLinux
         )!
-        execFileSync(batch[0], batch.slice(1))
+        if (race) {
+          // Let another authorized request remove the same leaf between stat and rm.
+          batch[2] = `rm() { command rm "$@" || return 1; command rm "$@"; }\n${batch[2]}`
+        }
+        const result = spawnSync(batch[0], batch.slice(1), { encoding: 'utf8' })
+        if (result.status !== 0) {
+          throw new Error(result.stderr)
+        }
+        return result.stderr.trim()
       }
+
+      const empty = join(cliHome, 'presence', 'empty.lock')
+      writeFileSync(empty, '')
+      expect(runBatch([[empty, cliHome, false]])).toBe('')
+      expect(existsSync(empty)).toBe(false)
+      expect(runBatch([[empty, cliHome, false]])).toBe('ORCA_WSL_DELETE_LAST_ABSENT')
+      writeFileSync(empty, '')
+      expect(runBatch([[empty, cliHome, false]], true)).toContain('ORCA_WSL_DELETE_LAST_ABSENT')
+      expect(existsSync(empty)).toBe(false)
+      const sidecar = join(cliHome, 'presence', 'orphan.lock')
+      writeFileSync(sidecar, '')
+      expect(
+        runBatch([
+          [sidecar, cliHome, false],
+          [empty, cliHome, false]
+        ])
+      ).toBe('ORCA_WSL_DELETE_LAST_ABSENT')
+      expect(existsSync(sidecar)).toBe(false)
 
       runBatch([
         [join(cliHome, 'conversations', `${id}.db`), cliHome, false],

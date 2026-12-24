@@ -157,7 +157,7 @@ export function spawnAiVaultServiceProcess(
   return child
 }
 
-let sharedClient: AiVaultScannerServiceClient | null = null
+const clients: Partial<Record<'history' | 'sidebar', AiVaultScannerServiceClient>> = {}
 let idleTimeoutMs: number | undefined
 
 /** Must run before the first request; the shared client reads it once. */
@@ -165,29 +165,37 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
   idleTimeoutMs = timeoutMs
 }
 
-function getSharedClient(): AiVaultScannerServiceClient {
-  sharedClient ??= new AiVaultScannerServiceClient({
+// The cancellation watchdog retires an entire child. Keep disposable sidebar reads
+// off the History worker and never open another writer for its cache or search index.
+function getSharedClient(transient = false): AiVaultScannerServiceClient {
+  const role = transient ? 'sidebar' : 'history'
+  clients[role] ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
-    resolveSessionSearchRoots: localSessionSearchScanRoots,
+    // Isolate cancellation and cache writers without granting a second queue budget.
+    transient,
+    peer: () => clients[transient ? 'history' : 'sidebar'],
+    resolveSessionSearchRoots: transient ? undefined : localSessionSearchScanRoots,
     init: () => ({
-      sessionParseCache: getSessionParseCachePersistenceOptions(),
-      sessionSearch: sessionSearchServiceInit()
+      sessionParseCache: transient ? null : getSessionParseCachePersistenceOptions(),
+      sessionSearch: transient ? null : sessionSearchServiceInit()
     }),
-    onStderr: (text) => console.error('[ai-vault-service]', text.trimEnd()),
-    idleTimeoutMs
+    onStderr: (text) =>
+      console.error(transient ? '[ai-vault-sidebar]' : '[ai-vault-service]', text.trimEnd()),
+    idleTimeoutMs: transient ? Math.min(idleTimeoutMs ?? 30_000, 30_000) : idleTimeoutMs
   })
-  return sharedClient
+  return clients[role]
 }
 
 export function scanAiVaultSessionsInService(
   options: AiVaultServiceScanOptions,
   signal?: AbortSignal,
-  progress?: LocalAiVaultScanProgressHandle
+  progress?: LocalAiVaultScanProgressHandle,
+  transient = false
 ): Promise<AiVaultListResult> {
   return withSpan('aiVault.scan.service', async (span) => {
     const value = await requestLocalAiVaultScan(
       (listener) =>
-        getSharedClient().request<
+        getSharedClient(transient).request<
           Extract<AiVaultServiceResultValue, { operation: 'scan' }>['value']
         >({ type: 'request', operation: 'scan', options }, signal, listener),
       { progress }
@@ -266,15 +274,21 @@ export function updateSessionSearchInService(init: AiVaultSessionSearchInit): vo
 }
 
 export function invalidateAiVaultServiceCache(paths: string[]): Promise<void> {
-  return sharedClient?.invalidate(paths) ?? Promise.resolve()
+  // Order invalidation before the next sidebar read, but only History owns the deletion barrier.
+  void clients.sidebar?.invalidate(paths).catch((error: unknown) => {
+    console.warn('[ai-vault-sidebar] cache invalidation failed:', error)
+  })
+  return clients.history?.invalidate(paths) ?? Promise.resolve()
 }
 
-export function clearAiVaultServiceRestartCircuit(): void {
-  sharedClient?.clearRestartCircuit()
+export function clearAiVaultServiceRestartCircuit(transient = false): void {
+  clients[transient ? 'sidebar' : 'history']?.clearRestartCircuit()
 }
 
 export function resetAiVaultScannerServiceForTests(): void {
-  sharedClient?.dispose()
-  sharedClient = null
+  clients.history?.dispose()
+  delete clients.history
+  clients.sidebar?.dispose()
+  delete clients.sidebar
   idleTimeoutMs = undefined
 }

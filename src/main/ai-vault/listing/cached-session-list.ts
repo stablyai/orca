@@ -77,13 +77,16 @@ export async function listAiVaultSessions(
   const depth = requestedAiVaultSessionDepth(args)
   const scanKey = aiVaultLocalScanKey(args)
   const now = Date.now()
-  if (args?.force === true) {
-    clearAiVaultBackgroundRestartCircuit()
+  const transient = args?.transientLocalList === true
+  if (args?.force === true && !(transient && args.background)) {
+    clearAiVaultBackgroundRestartCircuit(transient)
   }
   // A full list for the same paths holds every row a scope-only one would, so All -> Project needs no rescan.
   const fullKey = args?.scopeOnly ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }) : key
   const cachedList =
-    args?.force === true ? undefined : servingCachedList([key, fullKey], depth, args, now)
+    transient || args?.force === true
+      ? undefined
+      : servingCachedList([key, fullKey], depth, args, now)
   if (cachedList) {
     return truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
   }
@@ -116,6 +119,10 @@ export async function listAiVaultSessions(
       const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
         ...scanProgress,
         partialSessions: (sessions) => {
+          // A reopened sidebar can subscribe before its new scan takes over this key.
+          if (transient && startGeneration !== cacheGeneration) {
+            return
+          }
           const aliased = attachAiVaultScopeCwdAliases(
             { sessions, issues: [], scannedAt: '' },
             scope
@@ -135,23 +142,25 @@ export async function listAiVaultSessions(
           cursorAcpSessions: cursorChatAcpSessions()
         },
         scanSignal,
-        scanProgressWithAliases
+        scanProgressWithAliases,
+        transient
       )
+      const fresh = { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId }
+      // WSL fallback is ordered per scope. Refreshing another scope invalidates the
+      // shared list cache, but must not suppress this scope's confirmed rows.
+      const canRememberWsl =
+        !transient && !scanSignal.aborted && startGeneration === cacheGeneration
       const result = carryOverUnconfirmedWslSessions(
         key,
-        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
+        fresh,
         wslConfirmed,
-        wslScan
+        wslScan,
+        !canRememberWsl
       )
-      // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =
         result.wslReaderPreparing === true ||
         result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
-      if (
-        !scanSignal.aborted &&
-        startGeneration === cacheGeneration &&
-        startForcedRefresh === forcedRefreshEpoch
-      ) {
+      if (canRememberWsl && startForcedRefresh === forcedRefreshEpoch) {
         const current = cachedLists.get(key)
         if (
           args?.force === true ||

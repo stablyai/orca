@@ -18,6 +18,7 @@ import { listedCatalogRevision } from './listed-catalog-revision'
 
 export type ChatHistorySweepResult = {
   deleted: number
+  alreadyAbsent?: number
   failed: number
   freedBytes: number
   /** Per-agent breakdown when a sweep handles multiple transcript agents in one pass. */
@@ -195,6 +196,9 @@ export async function sweepGoneWorkspaceFolderGroups<T>(
     }
     const removed = await remove(key, group, () => stillGone(key, folder))
     result.deleted += removed.deleted
+    if (removed.alreadyAbsent) {
+      result.alreadyAbsent = (result.alreadyAbsent ?? 0) + removed.alreadyAbsent
+    }
     result.failed += removed.failed
     result.freedBytes += removed.freedBytes
     if (removed.codexReconciliation) {

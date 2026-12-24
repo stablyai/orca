@@ -154,6 +154,7 @@ export class ChatHistorySweepSchedule {
       return {
         chatHistory: {
           deleted: transcripts.deleted + orcaChats.deleted,
+          ...(transcripts.alreadyAbsent ? { alreadyAbsent: transcripts.alreadyAbsent } : {}),
           failed: transcripts.failed + orcaChats.failed,
           freedBytes: transcripts.freedBytes + orcaChats.freedBytes,
           ...(transcripts.codexReconciliation

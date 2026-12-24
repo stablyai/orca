@@ -1,6 +1,10 @@
 import type { AiVaultAgent } from './ai-vault-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 
+// Absent targets may need a budgeted refresh, but must not hide unrelated rows.
+// The original no-argument event still invalidates a changed snapshot immediately.
+export type AiVaultLocalSessionChange = (reason?: 'already-absent') => void
+
 // IPC payload for aiVault:deleteSession.
 export type AiVaultDeleteSessionArgs = {
   agent: AiVaultAgent

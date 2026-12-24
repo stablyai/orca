@@ -18,6 +18,7 @@ import {
   type ChatHistorySweepParts,
   type ChatHistorySweepSummary
 } from './deleted-workspace-chat-history'
+import { buildSplitTranscriptResult } from './chat-history-cleanup-telemetry-builder'
 import { ChatHistorySweepSchedule } from './chat-history-sweep-schedule'
 import * as deletedHistoryModule from './deleted-workspace-chat-history'
 
@@ -255,6 +256,44 @@ describe('chat_history_cleanup_run telemetry', () => {
       out_of_scope_bucket: '1_10',
       top_kept_reason: 'unsupported_agent',
       elapsed_ms_bucket: 'lt_1s'
+    })
+  })
+
+  it('carries absences across folders without reporting any deleted or kept transcript', async () => {
+    const root = makeTempDir('orca-gone-transcripts-')
+    const repo = join(root, 'repos', 'app')
+    const workspaces = join(root, 'workspaces')
+    mkdirSync(repo, { recursive: true })
+    mkdirSync(join(workspaces, 'app'), { recursive: true })
+    const store = makeStore(repo, workspaces)
+    const empty = { deleted: 0, failed: 0, freedBytes: 0 }
+    const parts = await sweepDeletedWorkspaceChatHistory({
+      store,
+      now: NOW,
+      isEnabled: () => true,
+      listSessions: async () =>
+        ['gone-a', 'gone-b'].map((name) => ({
+          agent: 'claude' as const,
+          filePath: join(root, `${name}.jsonl`),
+          cwd: join(workspaces, 'app', name),
+          modifiedAt: OLD_ISO,
+          executionHostId: 'local' as const
+        })),
+      deleteSessions: async (targets) =>
+        buildSplitTranscriptResult(
+          targets.length,
+          { ...empty, alreadyAbsent: targets.length },
+          0,
+          empty
+        )
+    })
+    expect(parts.telemetry?.agents.claude).toEqual({ deleted: 0, failed: 0, kept: 0, bytes: 0 })
+    vi.spyOn(deletedHistoryModule, 'deleteChatHistoryOfDeletedWorkspaces').mockResolvedValueOnce(
+      parts
+    )
+    const schedule = new ChatHistorySweepSchedule(store, new AbortController().signal, () => null)
+    expect(await schedule.sweepIfDue('run-now', NOW)).toEqual({
+      chatHistory: { ...empty, alreadyAbsent: 2 }
     })
   })
 

@@ -53,16 +53,17 @@ function raceWslPrep<T>(work: Promise<T>, signal?: AbortSignal): Promise<T | und
 }
 
 // Let forced refreshes retry after a local service circuit opens.
-export function clearAiVaultBackgroundRestartCircuit(): void {
-  clearAiVaultServiceRestartCircuit()
+export function clearAiVaultBackgroundRestartCircuit(transient = false): void {
+  clearAiVaultServiceRestartCircuit(transient)
 }
 
 export function scanAiVaultSessionsInBackground(
   options: AiVaultServiceScanOptions,
   signal?: AbortSignal,
-  progress?: LocalAiVaultScanProgressHandle
+  progress?: LocalAiVaultScanProgressHandle,
+  transient = false
 ): Promise<AiVaultListResult> {
-  return scanAiVaultSessionsInService(options, signal, progress)
+  return scanAiVaultSessionsInService(options, signal, progress, transient)
 }
 
 async function wslAntigravityTitleReaders(
