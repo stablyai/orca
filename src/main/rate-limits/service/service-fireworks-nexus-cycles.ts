@@ -14,7 +14,9 @@ export abstract class RateLimitServiceFireworksNexusCycles extends RateLimitServ
   protected startFireworksNexusFullCycle(signal: AbortSignal, options?: FullFetchOptions) {
     const previous = this.state.fireworksNexus
     const providerSignal = this.providerUsageAbortSignal('fireworks-nexus')
-    const combined = AbortSignal.any([signal, providerSignal])
+    const cycle = new AbortController()
+    const combined = AbortSignal.any([signal, providerSignal, cycle.signal])
+    const generation = ++this.fireworksNexusFetchGeneration
     const enabled = this.isProviderUsageEnabled('fireworks-nexus')
     const pending = enabled
       ? this.withFetchingStatus(previous, 'fireworks-nexus')
@@ -28,6 +30,10 @@ export abstract class RateLimitServiceFireworksNexusCycles extends RateLimitServ
       rateLimitedUntilMs: !options?.force ? previous?.usageMetadata?.retryAtMs : undefined,
       previous
     }).then((outcome) => {
+      // A newer cycle owns the slot; never publish this cycle's reading over it.
+      if (generation !== this.fireworksNexusFetchGeneration) {
+        return
+      }
       const reading = resolveFireworksNexusCycleState({
         enabledNow: this.isProviderUsageEnabled('fireworks-nexus'),
         aborted: combined.aborted,
@@ -40,7 +46,15 @@ export abstract class RateLimitServiceFireworksNexusCycles extends RateLimitServ
       })
       this.updateState({ ...this.state, fireworksNexus: reading })
     })
-    return { promise }
+    return { promise, abort: () => cycle.abort() }
+  }
+
+  protected async stopFireworksNexusFullCycle(cycle: {
+    abort: () => void
+    promise: Promise<unknown>
+  }): Promise<void> {
+    cycle.abort()
+    await cycle.promise
   }
 
   protected async runFetchFireworksNexusOnlyCycle(
@@ -52,8 +66,10 @@ export abstract class RateLimitServiceFireworksNexusCycles extends RateLimitServ
     }
     const providerSignal = this.providerUsageAbortSignal('fireworks-nexus')
     const fetchSignal = force ? signal : AbortSignal.any([signal, providerSignal])
+    const generation = ++this.fireworksNexusFetchGeneration
     const stillValid = () =>
       !signal.aborted &&
+      generation === this.fireworksNexusFetchGeneration &&
       (force || (!providerSignal.aborted && this.isProviderUsageEnabled('fireworks-nexus')))
     const previous = this.state.fireworksNexus
     this.updateState({

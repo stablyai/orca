@@ -124,6 +124,7 @@ export abstract class RateLimitServiceState {
   protected minimaxFetchGeneration = 0
   protected zcodeFetchGeneration = 0
   protected deepseekFetchGeneration = 0
+  protected fireworksNexusFetchGeneration = 0
   protected antigravityFetchGeneration = 0
   protected antigravitySnapshotGeneration = 0
   protected antigravityUsageAbortController = new AbortController()

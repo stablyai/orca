@@ -80,11 +80,79 @@ describe('fetchFireworksNexusUsage', () => {
         resetsAt: null,
         resetDescription: null
       },
-      updatedAt: 1_000,
+      updatedAt: 1_500,
       error: null,
       status: 'ok',
       usageMetadata: { source: 'cli', attemptedSources: ['cli'], credentialSource: 'nexus-cli' }
     })
+  })
+
+  it('binds readings to the current key fingerprint when minted-key.json is present', async () => {
+    const home = await tempHome()
+    const current = 'a'.repeat(64)
+    await mkdir(join(home, '.nexus'), { recursive: true })
+    await writeFile(
+      join(home, '.nexus', 'minted-key.json'),
+      JSON.stringify({ keyFingerprint: current })
+    )
+    await writeStanding(home, 'credit-standing-aaaaaaaaaaaaaaaa.json', {
+      fetchedAt: 1_000,
+      status: 'ok',
+      monthlyUsedPercent: 42.5,
+      sessionUsedPercent: null
+    })
+    await writeStanding(home, 'credit-standing-bbbbbbbbbbbbbbbb.json', {
+      fetchedAt: 5_000,
+      status: 'ok',
+      monthlyUsedPercent: 99,
+      sessionUsedPercent: 99
+    })
+
+    const limits = await fetchFireworksNexusUsage(options(SIGNED_IN, home))
+    expect(limits.monthly?.usedPercent).toBe(42.5)
+    expect(limits.session).toBeNull()
+    expect(limits.updatedAt).toBe(1_000)
+  })
+
+  it('honors a no-plan record for the current key instead of an older usable one', async () => {
+    const home = await tempHome()
+    const current = 'b'.repeat(64)
+    await mkdir(join(home, '.nexus'), { recursive: true })
+    await writeFile(
+      join(home, '.nexus', 'minted-key.json'),
+      JSON.stringify({ keyFingerprint: current })
+    )
+    await writeStanding(home, 'credit-standing-bbbbbbbbbbbbbbbb.json', {
+      fetchedAt: 5_000,
+      status: 'none'
+    })
+    await writeStanding(home, 'credit-standing-aaaaaaaaaaaaaaaa.json', {
+      fetchedAt: 9_000,
+      status: 'ok',
+      monthlyUsedPercent: 99,
+      sessionUsedPercent: 99
+    })
+
+    await expect(fetchFireworksNexusUsage(options(SIGNED_IN, home))).resolves.toMatchObject({
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'no-subscription' }
+    })
+  })
+
+  it('considers every cache file when no key fingerprint is known', async () => {
+    const home = await tempHome()
+    for (let index = 0; index < 20; index++) {
+      const suffix = index.toString(16).padStart(16, '0')
+      await writeStanding(home, `credit-standing-${suffix}.json`, {
+        fetchedAt: 1_000 + index,
+        status: 'ok',
+        monthlyUsedPercent: index,
+        sessionUsedPercent: null
+      })
+    }
+    const limits = await fetchFireworksNexusUsage(options(SIGNED_IN, home))
+    expect(limits.monthly?.usedPercent).toBe(19)
+    expect(limits.updatedAt).toBe(1_019)
   })
 
   it('reports signed-out, expired, unreachable, and missing-plan states with their failure kinds', async () => {

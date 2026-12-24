@@ -173,6 +173,11 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
+  protected fetchFireworksNexusOnly(): Promise<void> {
+    const run = (s: AbortSignal) => this.runFetchFireworksNexusOnlyCycle(s, true)
+    return this.fetchQueuedProvider('fireworksNexusOnlyFetchQueued', run, true)
+  }
+
   protected async fetchAntigravityOnly(
     options?: readingFetch.AntigravityFetchOptions
   ): Promise<void> {

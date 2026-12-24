@@ -54,6 +54,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         museCycle.abort()
         deepseekCycle.abort()
         copilotTask.abort()
+        await this.stopFireworksNexusFullCycle(fireworksNexusCycle)
         await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
         deepseekTask.restoreIfAborted()
       }
@@ -267,7 +268,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       copilotTask.promise,
       prepared.mistralVibeResultPromise
     ])
-    await fireworksNexusCycle.promise
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
@@ -306,5 +306,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const copilot = copilotTask.resolve(copilotSettled)
     const nextGrok = shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : this.state.grok
     this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot, mistralVibe })
+    await fireworksNexusCycle.promise
   }
 }

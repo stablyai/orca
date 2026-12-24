@@ -22,7 +22,7 @@ import {
 } from './nexus-status-payload'
 
 const NEXUS_STATUS_ARGS: readonly string[] = ['status', '--json']
-const NEXUS_STATUS_TIMEOUT_MS = 10_000
+const NEXUS_PROBE_TIMEOUT_MS = 10_000
 const NEXUS_MAX_OUTPUT_BYTES = 64 * 1024
 
 export type FireworksNexusProbeFailure = {
@@ -137,7 +137,8 @@ async function runNexusStatusCommand(
   options: FireworksNexusProbeOptions,
   run: typeof runProcess,
   program: string,
-  env: NodeJS.ProcessEnv
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number
 ) {
   const cwd = await (options.resolveCwd ?? resolveHiddenProbeCwdAsync)()
   return withHiddenProbeCwdRecovery(
@@ -148,7 +149,7 @@ async function runNexusStatusCommand(
         args: [...NEXUS_STATUS_ARGS],
         env,
         cwd: probeCwd ?? cwd,
-        timeoutMs: NEXUS_STATUS_TIMEOUT_MS,
+        timeoutMs,
         maxOutputBytes: NEXUS_MAX_OUTPUT_BYTES,
         terminationBarrier: true,
         signal: options.signal
@@ -161,6 +162,14 @@ async function runNexusStatusCommand(
 export async function probeFireworksNexus(
   options: FireworksNexusProbeOptions = {}
 ): Promise<FireworksNexusProbe> {
+  const deadline = Date.now() + NEXUS_PROBE_TIMEOUT_MS
+  const remainingMs = (): number => Math.max(0, deadline - Date.now())
+  const timedOut = (): FireworksNexusProbe =>
+    probeFailure(emptyStatus(true, null), {
+      status: 'error',
+      kind: 'network',
+      message: 'Fireworks Nexus status timed out.'
+    })
   const platform = options.platform ?? process.platform
   const baseEnv = options.resolveEnvironment
     ? await options.resolveEnvironment()
@@ -186,10 +195,14 @@ export async function probeFireworksNexus(
         'Fireworks Nexus usage is unavailable. The `nexus` CLI was not found on this machine.'
     })
   }
+  const budgetMs = remainingMs()
+  if (budgetMs <= 0) {
+    return timedOut()
+  }
   const run = options.runCommand ?? runProcess
   let proc: Awaited<ReturnType<typeof runNexusStatusCommand>>
   try {
-    proc = await runNexusStatusCommand(options, run, program, env)
+    proc = await runNexusStatusCommand(options, run, program, env, budgetMs)
   } catch {
     return probeFailure(emptyStatus(true, null), {
       status: 'error',
@@ -201,11 +214,7 @@ export async function probeFireworksNexus(
     return cancelled()
   }
   if (proc.timedOut || proc.signal) {
-    return probeFailure(emptyStatus(true, null), {
-      status: 'error',
-      kind: 'network',
-      message: 'Fireworks Nexus status timed out.'
-    })
+    return timedOut()
   }
   const parsed = parseNexusStatusPayload(proc.stdout)
   if (!parsed) {
@@ -229,7 +238,15 @@ export async function probeFireworksNexus(
   if (!signedIn) {
     return probeFailure(status, signedOutFailure(parsed.auth.reason))
   }
-  const planUsage = await readNexusCreditStandingCache(homeDir)
+  const cacheBudgetMs = remainingMs()
+  if (cacheBudgetMs <= 0) {
+    return probeFailure(status, {
+      status: 'error',
+      kind: 'network',
+      message: 'Fireworks Nexus status timed out.'
+    })
+  }
+  const planUsage = await readNexusCreditStandingCache(homeDir, AbortSignal.timeout(cacheBudgetMs))
   return { status, failure: null, planUsage }
 }
 

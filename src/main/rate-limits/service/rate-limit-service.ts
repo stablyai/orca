@@ -117,9 +117,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   }
 
   async refreshFireworksNexus(): Promise<RateLimitState> {
-    await this.fetchQueuedProvider('fireworksNexusOnlyFetchQueued', (s) =>
-      this.runFetchFireworksNexusOnlyCycle(s, true)
-    )
+    await this.fetchFireworksNexusOnly()
     return this.getState()
   }
 

@@ -88,6 +88,44 @@ function harnessesLine(status: FireworksNexusStatus, t: Translate): string {
   )
 }
 
+function cliMissingHelp(t: Translate, hostLabel: string | null, hostNamed: boolean): string {
+  if (hostLabel === null) {
+    return t(
+      'auto.components.settings.FireworksNexusAccountsSection.cliMissingHelp',
+      'Install the Nexus CLI (`nexus`) on this computer and run `nexus login` to track Fireworks plan usage.'
+    )
+  }
+  return !hostNamed
+    ? t(
+        'auto.components.settings.FireworksNexusAccountsSection.cliMissingOnHostHelpNoName',
+        'Install the Nexus CLI (`nexus`) on the remote server and run `nexus login` to track Fireworks plan usage.'
+      )
+    : t(
+        'auto.components.settings.FireworksNexusAccountsSection.cliMissingOnHostHelp',
+        'Install the Nexus CLI (`nexus`) on {{host}} and run `nexus login` to track Fireworks plan usage.',
+        { host: hostLabel }
+      )
+}
+
+function signedOutHelp(t: Translate, hostLabel: string | null, hostNamed: boolean): string {
+  if (hostLabel === null) {
+    return t(
+      'auto.components.settings.FireworksNexusAccountsSection.signedOutHelp',
+      'Run `nexus login` in a terminal on this computer to sign in. Orca only reads Nexus status and never sees your key.'
+    )
+  }
+  return !hostNamed
+    ? t(
+        'auto.components.settings.FireworksNexusAccountsSection.signedOutOnHostHelpNoName',
+        'Run `nexus login` in a terminal on the remote server to sign in. Orca only reads Nexus status and never sees your key.'
+      )
+    : t(
+        'auto.components.settings.FireworksNexusAccountsSection.signedOutOnHostHelp',
+        'Run `nexus login` in a terminal on {{host}} to sign in. Orca only reads Nexus status and never sees your key.',
+        { host: hostLabel }
+      )
+}
+
 function usageRows(
   limits: ProviderRateLimits | null
 ): { kind: 'session' | 'monthly'; usedPercent: number }[] {
@@ -115,7 +153,7 @@ export function FireworksNexusAccountsSection({
   const locale = useIntlLocale()
   const hostLabel = host.label
   const webClient = isWebClientLocation()
-  const usage = hostLabel === null ? fireworksNexusRateLimits : null
+  const usage = fireworksNexusRateLimits
   const { status, access, reading, refresh } = useFireworksNexusStatus(usage?.updatedAt, host.owner)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -124,7 +162,10 @@ export function FireworksNexusAccountsSection({
   const configured = status?.signedIn === true
   const rows = usageRows(usage)
   const expiry = formatKeyExpiry(status?.keyExpiresAt ?? null, locale)
-  const usageError = usage?.status === 'error' ? (usage.error ?? null) : null
+  const usageError =
+    usage && (usage.status === 'error' || usage.status === 'unavailable')
+      ? (usage.error ?? null)
+      : null
   const depleted = status?.creditStanding?.status === 'depleted'
 
   const handleRefresh = async (): Promise<void> => {
@@ -200,19 +241,13 @@ export function FireworksNexusAccountsSection({
                   ) : null}
                   <p className="text-xs text-muted-foreground">{harnessesLine(status, t)}</p>
                 </>
-              ) : status.cliAvailable ? (
+              ) : !status.cliAvailable ? (
                 <p className="text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.FireworksNexusAccountsSection.signedOutHelp',
-                    'Run `nexus login` in a terminal on this computer to sign in. Orca only reads Nexus status and never sees your key.'
-                  )}
+                  {cliMissingHelp(t, hostLabel, hostNamed)}
                 </p>
-              ) : (
+              ) : status.error ? null : (
                 <p className="text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.FireworksNexusAccountsSection.cliMissingHelp',
-                    'Install the Nexus CLI (`nexus`) on this computer and run `nexus login` to track Fireworks plan usage.'
-                  )}
+                  {signedOutHelp(t, hostLabel, hostNamed)}
                 </p>
               )}
               {depleted ? (

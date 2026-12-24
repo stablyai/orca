@@ -12813,7 +12813,9 @@
                 "nexus": "nexus",
                 "harness": "harness",
                 "claude": "claude",
-                "codex": "codex"
+                "codex": "codex",
+                "session": "session",
+                "monthly": "monthly"
               }
             }
           }
@@ -17082,7 +17084,11 @@
           "window": {
             "session": "5-hour session",
             "monthly": "Monthly plan"
-          }
+          },
+          "cliMissingOnHostHelpNoName": "Install the Nexus CLI (`nexus`) on the remote server and run `nexus login` to track Fireworks plan usage.",
+          "cliMissingOnHostHelp": "Install the Nexus CLI (`nexus`) on {{host}} and run `nexus login` to track Fireworks plan usage.",
+          "signedOutOnHostHelpNoName": "Run `nexus login` in a terminal on the remote server to sign in. Orca only reads Nexus status and never sees your key.",
+          "signedOutOnHostHelp": "Run `nexus login` in a terminal on {{host}} to sign in. Orca only reads Nexus status and never sees your key."
         }
       },
       "right": {

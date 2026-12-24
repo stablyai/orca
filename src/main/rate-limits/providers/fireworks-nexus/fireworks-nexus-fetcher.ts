@@ -93,7 +93,8 @@ export async function fetchFireworksNexusUsage(
     session,
     weekly: null,
     monthly,
-    updatedAt: now(),
+    // Nexus's cache timestamp is the real freshness of the percentages, not when we read them.
+    updatedAt: usage.fetchedAt,
     error: null,
     status: 'ok',
     usageMetadata: { source: 'cli', attemptedSources: ['cli'], credentialSource: 'nexus-cli' }

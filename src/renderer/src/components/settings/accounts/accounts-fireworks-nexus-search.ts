@@ -46,7 +46,19 @@ export const getAccountsFireworksNexusSearchEntries = createLocalizedCatalog(() 
         'auto.components.settings.accounts.search.cursor.kw.usage',
         'usage'
       ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.fireworksNexus.kw.session',
+        'session'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.fireworksNexus.kw.monthly',
+        'monthly'
+      ),
       // The usage row has no global result of its own; its copy finds this provider entry.
+      ...translateSearchKeyword(
+        'auto.components.settings.FireworksNexusAccountsSection.usageDescription',
+        'Session and monthly Fireworks Nexus plan usage for the signed-in account.'
+      ),
       ...translateSearchKeyword(
         'auto.components.settings.FireworksNexusAccountsSection.usageTitle',
         'Plan usage'
