@@ -17,7 +17,13 @@ import {
 } from './bot-share-review-parts'
 import { eventWhen, scheduleWhen } from './BotShareLists'
 import { BotShareFileList } from './BotSharePartView'
-import { BotShareFlagIcon, BotShareFlagNote, BotShareItem, BotShareRow } from './BotShareRows'
+import {
+  BotShareFlagIcon,
+  BotShareFlagNote,
+  BotShareItem,
+  BotShareRow,
+  MissingPrecheckNote
+} from './BotShareRows'
 import { Tick } from './BotShareTick'
 
 export type BotShareReviewContext = {
@@ -140,6 +146,7 @@ function AutomationsList({ ctx }: { ctx: BotShareReviewContext }): React.JSX.Ele
           key={schedule.id}
           title={schedule.name}
           detail={scheduleWhen(schedule.rrule)}
+          note={schedule.precheckNotShared ? <MissingPrecheckNote /> : undefined}
           trailing={<Badge variant="referenceLabel">{t('bots.share.review.off', 'Off')}</Badge>}
           onOpen={() =>
             ctx.open({

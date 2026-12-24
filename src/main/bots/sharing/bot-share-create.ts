@@ -25,12 +25,16 @@ export type BotShareCreateDeps = BotPackageApplyDeps & {
 }
 
 /** What the sharer's bot used that this owner sets up themselves. The note is the sharer's own words. */
-function sharedSetup(sharedBy: string | null, plan: BotPackagePlan): BotPackageSetup {
+export function sharedSetup(sharedBy: string | null, plan: BotPackagePlan): BotPackageSetup {
+  const missingPrecheck = plan.schedules.filter((schedule) => schedule.precheckNotShared)
   return {
     sharedBy,
     connectors: plan.connectors,
     toolsToSignIn: plan.tools.map((tool) => tool.name),
     schedulesOff: plan.schedules.map((schedule) => schedule.name),
+    ...(missingPrecheck.length > 0
+      ? { schedulesMissingPrecheck: missingPrecheck.map((schedule) => schedule.name) }
+      : {}),
     eventsSuggested: plan.eventSuggestions.map(({ name, source, event }) => ({
       name,
       source,

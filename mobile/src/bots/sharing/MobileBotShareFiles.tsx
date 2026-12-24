@@ -16,7 +16,7 @@ import { botShareErrorMessage, botShareFlagLabel, botShareFlagWhere } from './bo
 import { botShareView, type PhoneSharePartFile } from './bot-share-operations'
 
 /** A flag's line under an item: red for a secret, amber otherwise. */
-export function FlagLine(props: { secret: boolean; children: string }) {
+export function FlagLine(props: { secret: boolean; children: string; wraps?: boolean }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const color = props.secret ? colors.statusRed : colors.statusAmber
@@ -24,11 +24,33 @@ export function FlagLine(props: { secret: boolean; children: string }) {
   return (
     <View style={styles.flagLine}>
       <Icon size={12} color={color} />
-      <Text style={[styles.flagText, { color }]} numberOfLines={1}>
+      <Text style={[styles.flagText, { color }]} numberOfLines={props.wraps ? undefined : 1}>
         {props.children}
       </Text>
     </View>
   )
+}
+
+export function missingPrecheckProps(
+  schedule: { name: string; precheckNotShared?: true },
+  t: ReturnType<typeof useMobileTranslation>,
+  value?: string
+) {
+  if (!schedule.precheckNotShared) {
+    return {}
+  }
+  const warning = t(
+    'bots.share.checkCommandNotShared',
+    'Check command not shared. Without one, every run starts an agent.'
+  )
+  return {
+    accessibilityLabel: [schedule.name, value, warning].filter(Boolean).join(', '),
+    detail: (
+      <FlagLine secret={false} wraps>
+        {warning}
+      </FlagLine>
+    )
+  }
 }
 
 /** One flag of the safety check: what it is and where, opening its text when a page shows it. */

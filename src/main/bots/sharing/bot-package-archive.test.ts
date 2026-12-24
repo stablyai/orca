@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { planBotFromPackage } from '../../../shared/bots/bot-package'
@@ -16,6 +17,7 @@ import {
   parseBotTransportManifest
 } from './bot-package-transport'
 import { BotShareCandidates } from './bot-package-export'
+import { sharedSetup } from './bot-share-create'
 import { readBotShareable } from './bot-share-sources'
 import { within } from './bot-share-own-path'
 
@@ -132,7 +134,13 @@ describe('bot package export and archive', () => {
       bot,
       home,
       automations: [
-        automation({}),
+        automation({ precheck: { command: 'node check.mjs', timeoutSeconds: 60 } }),
+        automation({ id: 'plain', name: 'Weekly tidy' }),
+        automation({
+          id: 'excluded',
+          name: 'Private check',
+          precheck: { command: 'node private.mjs', timeoutSeconds: 60 }
+        }),
         automation({
           id: 'a2',
           name: 'Summarize release PRs',
@@ -158,7 +166,7 @@ describe('bot package export and archive', () => {
     const prepared = await candidates.prepare({
       bot,
       shareable,
-      selection: { memory: ['area-owners'] },
+      selection: { memory: ['area-owners'], schedules: ['a1', 'plain'] },
       packageId: 'pkg-1'
     })
     const reviewedSoul = candidates.get(prepared.candidateId)?.content.files[0]
@@ -183,6 +191,9 @@ describe('bot package export and archive', () => {
       displayName: 'Release notes',
       description: 'Drafts release notes from merged pull requests.'
     })
+    const archive = gunzipSync(await readFile(stored.archivePath)).toString('utf8')
+    expect(archive).not.toContain('node check.mjs')
+    expect(archive).not.toContain('node private.mjs')
     expect(read.droppedKeys).toEqual([])
     expect(reviewedSoul?.path).toBe('SOUL.md')
     expect(await readFile(join(root, 'read', 'SOUL.md'), 'utf8')).toBe(reviewedSoul?.text)
@@ -206,6 +217,15 @@ describe('bot package export and archive', () => {
         {
           id: 's1',
           name: 'Weekday release check',
+          precheckNotShared: true,
+          prompt: 'List PRs merged since yesterday.',
+          rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9',
+          timezone: 'America/New_York',
+          results: 'slack-channel'
+        },
+        {
+          id: 's2',
+          name: 'Weekly tidy',
           prompt: 'List PRs merged since yesterday.',
           rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9',
           timezone: 'America/New_York',
@@ -233,9 +253,15 @@ describe('bot package export and archive', () => {
     // A skill's script never goes out: a shared skill is its documents.
     expect(candidate.notIncluded).toEqual(['scripts/collect.sh in changelog-style'])
     expect(candidate.blocked).toBe(false)
-    expect(
-      planBotFromPackage(read.bot, read.transport.files, { agent: 'codex', toolIds: ['t1'] })
-    ).toMatchObject({
+    const plan = planBotFromPackage(read.bot, read.transport.files, {
+      agent: 'codex',
+      toolIds: ['t1']
+    })
+    expect(sharedSetup(null, plan)).toMatchObject({
+      schedulesOff: ['Weekday release check', 'Weekly tidy'],
+      schedulesMissingPrecheck: ['Weekday release check']
+    })
+    expect(plan).toMatchObject({
       create: { name: 'Release notes', agent: 'codex', avatar: 'mascot:H1' },
       avatarImage: null,
       files: [
@@ -248,7 +274,10 @@ describe('bot package export and archive', () => {
         }
       ],
       tools: [{ id: 't1', name: 'docs' }],
-      schedules: [{ id: 's1', enabled: false }],
+      schedules: [
+        { id: 's1', enabled: false },
+        { id: 's2', enabled: false }
+      ],
       connectors: ['github', 'slack'],
       setupNote: 'Connect GitHub on the repo you ship from.'
     })

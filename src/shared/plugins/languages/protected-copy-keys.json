@@ -1318,6 +1318,7 @@
     "bots.share.automations",
     "bots.share.binaryFile",
     "bots.share.cancel",
+    "bots.share.checkCommandNotShared",
     "bots.share.error.avatarRefused",
     "bots.share.error.blocked",
     "bots.share.error.expired",

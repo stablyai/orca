@@ -11,7 +11,7 @@ import { pickedOf, toggled } from '../../../../../shared/bots/bot-share-pick-lis
 import { pickedSkills, type BotShareContext, type BotShareList } from './bot-share-pages'
 import { MemoryList, SafetyCheckList } from './BotShareFlagPages'
 import { Tick } from './BotShareTick'
-import { BotShareItem } from './BotShareRows'
+import { BotShareItem, MissingPrecheckNote } from './BotShareRows'
 
 function notShared(why: string): string {
   switch (why) {
@@ -154,6 +154,7 @@ function AutomationsList({ ctx }: { ctx: BotShareContext }): React.JSX.Element {
           }
           title={schedule.name}
           detail={scheduleWhen(schedule.rrule)}
+          note={schedule.precheckNotShared ? <MissingPrecheckNote /> : undefined}
           onOpen={() =>
             ctx.open({
               kind: 'part',

@@ -22,6 +22,8 @@ export type BotPackageSetup = {
   connectors: BotPackageConnector[]
   toolsToSignIn: string[]
   schedulesOff: string[]
+  /** Schedules whose check command was not shared: each would start an agent on every tick. */
+  schedulesMissingPrecheck?: string[]
   eventsSuggested: { name: string; source: string; event: string; prompt?: string }[]
   /** Shown as written: a sharer's note, or what a template needs that Orca can't set up. */
   sharerNote?: string
