@@ -10,8 +10,9 @@ import {
   claudeProfilePlanLookupsForTest,
   clearClaudeProfilePlanCacheForTest
 } from './claude-oauth-profile-plan'
+import * as admission from './claude-usage-admission'
 import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
-import { setClaudeUsageAdmissionRandomForTests } from './claude-usage-holds'
+import { REUSE_WINDOW_MS, setClaudeUsageAdmissionRandomForTests } from './claude-usage-holds'
 
 const state = vi.hoisted(() => ({ dir: '', token: '', refreshTokenHash: '' }))
 // Only the login and the network are faked: readLogin, the active fetch and the profile lookup are real.
@@ -41,8 +42,13 @@ vi.mock('../../../claude/configuration/claude-managed-settings-file', () => ({
 }))
 vi.mock('../../../codex-cli/command', () => ({ resolveClaudeCommandAsync: async () => '/bin/cl' }))
 vi.mock('../../../claude/cli-capabilities/claude-hook-event-versions', () => ({
-  probeRecentClaudeCliVersion: async () => '2.1.500'
+  probeRecentClaudeCliVersion: async () => {
+    await cliVersionProbe.gate
+    return '2.1.500'
+  }
 }))
+
+const cliVersionProbe = vi.hoisted(() => ({ gate: Promise.resolve() }))
 
 const profileSends: string[] = []
 let usageSends = 0
@@ -80,6 +86,7 @@ afterEach(() => {
   clearClaudeProfilePlanCacheForTest()
   setMainHttpClient(null)
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
   rmSync(state.dir, { recursive: true, force: true })
 })
 
@@ -201,4 +208,46 @@ it("skips the grant and profile requests when they no longer resolve to the usag
   ])
   clearClaudeProfilePlanCacheForTest()
   expect(await sendsOf(readInactive)).toEqual([`usage ${HTTPS_PROXY}`, `profile ${HTTPS_PROXY}`])
+})
+
+it("does not join a grant request that is going another route than this read's usage", async () => {
+  const sends: string[] = []
+  const answer = (route: string) => async (url: string) => {
+    const isGrant = url.includes('cedar_ember')
+    if (url.includes('/api/oauth/profile')) {
+      return Response.json({})
+    }
+    sends.push(`${isGrant ? 'grant' : 'usage'} ${route}`)
+    return Response.json(
+      isGrant ? { cedar_ember: { eligible: true, grants: [] } } : { five_hour: { utilization: 12 } }
+    )
+  }
+  setMainHttpClient({
+    fetch: answer('app-wide'),
+    fetchThroughProxy: (_proxy, url) => answer('account proxy')(url),
+    proxySession: () => null
+  })
+  const read = () =>
+    fetchActiveClaudeRateLimits({
+      authPreparation: { configDir: state.dir, envPatch: {}, provenance: 'profile:acct-1' },
+      explicit: true
+    })
+  const admitted = vi.spyOn(admission, 'admitClaudeRead')
+  let openGate = () => {}
+  cliVersionProbe.gate = new Promise<void>((resolve) => (openGate = resolve))
+  const first = read()
+  await vi.waitFor(() => expect(sends).toEqual(['usage app-wide']))
+  writeFileSync(
+    join(state.dir, 'settings.json'),
+    JSON.stringify({ env: { HTTPS_PROXY: 'http://127.0.0.1:7890' } })
+  )
+  // Past the reuse window, so the second read asks for usage again while the first waits for its grant.
+  const later = Date.now() + REUSE_WINDOW_MS + 1
+  vi.spyOn(Date, 'now').mockReturnValue(later)
+  const second = read()
+  // Both reads have asked for usage and then for grants.
+  await vi.waitFor(() => expect(admitted).toHaveBeenCalledTimes(4))
+  openGate()
+  await Promise.all([first, second])
+  expect(sends).toEqual(['usage app-wide', 'usage account proxy', 'grant account proxy'])
 })

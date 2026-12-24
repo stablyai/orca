@@ -38,6 +38,8 @@ export type ClaudeResetPostSnapshot = Snap
 type DRes<T> = { kind: 'aborted' } | { kind: 'ok'; value: T; cacheable: boolean; skipped?: boolean }
 type EpArgs<E extends Ep, T> = { ep: E; k: string; d: string; exp: boolean; grant?: boolean } & {
   at?: number
+  /** A request that goes another route is not joined. */
+  route?: string
   sig?: AbortSignal
   pace?: (signal: AbortSignal) => Promise<boolean>
   shouldCancelBeforeSend?: () => boolean
@@ -140,7 +142,7 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
   if (first) {
     return first
   }
-  const fk = `${k}\0${d}`
+  const fk = `${k}\0${d}\0${a.route ?? ''}`
   let fl = cfg.live.get(fk)
   if (!fl && a.pace) {
     // Pace only before an actual inactive dispatch; never park interactive flights behind this wait.

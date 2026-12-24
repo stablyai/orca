@@ -199,7 +199,8 @@ async function readActiveClaudeRateLimits(
     const value = await fetchClaudeResetGrants(tok, s, usageProxy, undefined, gh)
     return { kind: 'ok' as const, value, cacheable: f.c, skipped: f.s }
   }
-  const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', run: runGrant }) : null
+  const route = JSON.stringify(usageProxy?.usageProxy)
+  const gRes = elig ? await A.admitClaudeRead({ ...req, ep: 'grant', route, run: runGrant }) : null
   const g = gRes && gRes.kind !== 'aborted' ? gRes : null
   const gDeny = g?.outcome === 'fresh-http-denial'
   const gOk = !sig?.aborted && (!elig || (g?.kind === 'ok' && g.ok && !gDeny))
