@@ -660,6 +660,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
               onStage: () => undefined
             }),
           bindTerminal: () => undefined,
+          unbindTerminal: () => undefined,
           onHandedOver: () => undefined,
           fail: async () => undefined
         })

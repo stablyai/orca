@@ -19,6 +19,7 @@ import {
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { WorkerTerminalResourceRow } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
 
@@ -274,17 +275,18 @@ export function createWorkerTerminalBinder(args: {
   external: boolean
   sleptProcessIncarnation: string | null | undefined
   retained: { assertStarting: (dispatchId: string) => void } | undefined
-}): () => void {
+}): { bindTerminal: () => void; unbindTerminal: () => void } {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
-  return () => {
+  let takenOver: WorkerTerminalResourceRow | undefined
+  const bindTerminal = () => {
     if (bound) {
       return
     }
     if (args.retained) {
       args.retained.assertStarting(dispatchId)
     } else {
-      db.prepareStartingWorkerAuthority({
+      takenOver = db.prepareStartingWorkerAuthority({
         dispatchId,
         handle: terminalHandle,
         ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
@@ -297,6 +299,13 @@ export function createWorkerTerminalBinder(args: {
     }
     bound = true
   }
+  const unbindTerminal = () => {
+    if (bound && !args.retained) {
+      db.returnStartingWorkerAuthority(dispatchId, takenOver)
+      bound = false
+    }
+  }
+  return { bindTerminal, unbindTerminal }
 }
 
 /** Only an explicit unknown is one: a local start runs in this process, so its errors are known failures. */

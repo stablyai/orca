@@ -80,6 +80,7 @@ function structuredStart() {
     onSetupFailed,
     handOver,
     bindTerminal: () => {},
+    unbindTerminal: () => {},
     onHandedOver,
     fail
   })

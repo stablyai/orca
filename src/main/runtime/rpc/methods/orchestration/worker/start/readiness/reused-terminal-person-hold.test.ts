@@ -6,7 +6,8 @@ import {
   PANE_KEY,
   PTY_ID,
   temporaryDirectories,
-  TERMINAL_HANDLE
+  TERMINAL_HANDLE,
+  WORKTREE_ID
 } from '../../../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
 import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -14,6 +15,8 @@ import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catal
 import { deliverWorkerDispatchPreamble } from './deliver-worker-dispatch-preamble'
 import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
+import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
+import { stopSingleWorker } from '../../stop/single-worker-stop'
 
 const DEADLINE_MS = 10 * 60_000
 const PAST_DEADLINE_MS = DEADLINE_MS + 5_000
@@ -21,6 +24,14 @@ const composer = (text: string) => `\x1b[H\x1b[2J\x1b[20;1H╰─ ${text}`
 const report = (state: string) => `\x1b]7501;state=${state}:app=omp\x1b\\`
 const WORKING = composer('') + report('working')
 const QUESTION = report('blocked')
+const SETUP = {
+  requested: 'not_applicable',
+  effective: 'not_applicable',
+  source: 'none',
+  hookFound: false,
+  startupPolicy: 'start-immediately',
+  state: 'not_applicable'
+} as const
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -37,7 +48,8 @@ async function followUp(
   screen: string,
   reusesTerminal = true,
   agent: TuiAgent = 'omp',
-  hookState?: AgentStatusIpcPayload['state']
+  hookState?: AgentStatusIpcPayload['state'],
+  ownedByFinishedWorker = false
 ) {
   const hookRows: AgentStatusIpcPayload[] = []
   const db = createDatabase('orca-person-hold-')
@@ -80,18 +92,45 @@ async function followUp(
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
   }).id
-  const taskId = db.createTask({ runId, spec: 'next work' }).id
-  const { dispatch } = db.createStartingWorkerDispatch({
-    creator: { kind: 'system' },
-    maxDepth: 3,
-    taskId,
-    startOptions: {}
-  })
+  const startOn = (spec: string, external: boolean) => {
+    const taskId = db.createTask({ runId, spec }).id
+    const { dispatch } = db.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 3,
+      taskId,
+      startOptions: {}
+    })
+    const stage = {
+      dispatchId: dispatch.id,
+      worktreeId: WORKTREE_ID,
+      terminalHandle: TERMINAL_HANDLE
+    }
+    db.recordWorkerStage({ ...stage, stage: 'terminal_readying' })
+    const binder = createWorkerTerminalBinder({
+      runtime,
+      setupStage: { ...stage, db, setup: SETUP, effects: [] },
+      authority: undefined,
+      external,
+      sleptProcessIncarnation: null,
+      retained: undefined
+    })
+    return { taskId, dispatch, ...binder }
+  }
+  const finishWorker = () => {
+    const { taskId, dispatch, bindTerminal } = startOn('earlier work', false)
+    bindTerminal()
+    db.markWorkerDispatchReady(dispatch.id)
+    db.settleWorkerReport({ taskId, dispatchId: dispatch.id, outcome: 'succeeded', result: '{}' })
+    return dispatch.id
+  }
+  const earlierId = ownedByFinishedWorker ? finishWorker() : ''
+  const { taskId, dispatch, bindTerminal, unbindTerminal } = startOn('next work', true)
   cleanups.push(() => {
     cancelWorkerStartWait(dispatch.id)
     db.close()
   })
   const handOver = vi.fn(async () => {
+    bindTerminal()
     await deliverWorkerDispatchPreamble({
       runtime,
       db,
@@ -114,17 +153,11 @@ async function followUp(
     dispatchId: dispatch.id,
     terminalHandle: TERMINAL_HANDLE,
     readiness: { agent, reusesTerminal },
-    setup: {
-      requested: 'not_applicable',
-      effective: 'not_applicable',
-      source: 'none',
-      hookFound: false,
-      startupPolicy: 'start-immediately',
-      state: 'not_applicable'
-    },
+    setup: SETUP,
     launchedAt: Date.now(),
     handOver,
-    bindTerminal: () => {},
+    bindTerminal,
+    unbindTerminal,
     fail
   })
   return {
@@ -136,6 +169,8 @@ async function followUp(
     write,
     fail,
     dispatchId: dispatch.id,
+    earlierId,
+    custody: (id: string) => db.getWorkerTerminalResourceByOwner(id),
     state: () => db.getWorkerDispatch(dispatch.id)?.state,
     mail: () => db.db.prepare('SELECT subject, body FROM messages ORDER BY sequence').all()
   }
@@ -251,8 +286,9 @@ it('waits out a draft left longer than the mail hold, then types the brief once'
   ).toHaveLength(1)
 })
 
-it('goes back to waiting when a draft appears as the brief is handed over', async () => {
-  const worker = await followUp(QUESTION)
+/** A follow-up whose first hand-over was refused over a draft that appeared as it bound the terminal. */
+async function refusedFollowUp() {
+  const worker = await followUp(QUESTION, true, 'omp', undefined, true)
   await vi.advanceTimersByTimeAsync(5_000)
   const deliver = worker.handOver.getMockImplementation()
   worker.handOver.mockImplementationOnce(async () => {
@@ -264,8 +300,35 @@ it('goes back to waiting when a draft appears as the brief is handed over', asyn
   expect(worker.handOver).toHaveBeenCalledTimes(1)
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('starting')
+  return worker
+}
+
+it('gives a refused terminal back, so a stop leaves it open with its earlier worker', async () => {
+  const worker = await refusedFollowUp()
+  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  expect(await stopSingleWorker(worker.runtime, worker.dispatchId, undefined)).toMatchObject({
+    state: 'stopped',
+    processAction: 'none'
+  })
+  expect(closeTerminal).not.toHaveBeenCalled()
+  expect(worker.custody(worker.dispatchId)).toBeUndefined()
+  expect(worker.custody(worker.earlierId)).toMatchObject({
+    ownership_state: 'owned',
+    release_state: 'not_requested',
+    prior_owner_dispatch_ids: '[]',
+    terminal_handle: TERMINAL_HANDLE
+  })
+})
+
+it('hands a refused brief over once the draft is cleared, and takes the terminal then', async () => {
+  const worker = await refusedFollowUp()
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
   await worker.paint(WORKING)
   await vi.advanceTimersByTimeAsync(5_000)
   expect(worker.handOver).toHaveBeenCalledTimes(2)
-  expect(worker.write).toHaveBeenCalled()
+  expect(
+    worker.write.mock.calls.filter(([, data]) => String(data).includes('next work'))
+  ).toHaveLength(1)
+  expect(worker.custody(worker.dispatchId)?.ownership_state).toBe('owned')
+  expect(worker.custody(worker.earlierId)).toBeUndefined()
 })

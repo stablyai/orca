@@ -3,7 +3,10 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
 import type { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
 import { isObservedWorkerProcessCurrent } from './worker-observed-process'
+import { returnStartingWorkerAuthority } from './starting-worker-authority-return'
+import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 
+/** Returns the row it took over from a finished Dispatch, as it was, for `returnStartingWorkerAuthority`. */
 export function prepareStartingWorkerAuthority(
   this: OrchestrationDb,
   params: {
@@ -23,7 +26,8 @@ export function prepareStartingWorkerAuthority(
     /** The process Agent Sleep stopped in this same pane before resuming it as this one. */
     sleptProcessIncarnation?: string | null
   }
-): void {
+): WorkerTerminalResourceRow | undefined {
+  let takenOver: WorkerTerminalResourceRow | undefined
   // A retained follow-up already holds the write transaction that accepts its Dispatch.
   const ownsTransaction = !this.db.isTransaction
   if (ownsTransaction) {
@@ -157,6 +161,7 @@ export function prepareStartingWorkerAuthority(
             })
           : undefined
         if (exact && transferable) {
+          takenOver = transferable
           this.transferWorkerTerminalResourceStatement({
             resourceId: transferable.id,
             toDispatchId: params.dispatchId,
@@ -184,6 +189,7 @@ export function prepareStartingWorkerAuthority(
     if (ownsTransaction) {
       this.db.exec('COMMIT')
     }
+    return takenOver
   } catch (error) {
     if (ownsTransaction) {
       this.db.exec('ROLLBACK')
@@ -237,6 +243,7 @@ export function recordCreatedWorkerTerminalCustody(
 
 export type WorkerDispatchAuthorityMethods = {
   prepareStartingWorkerAuthority: typeof prepareStartingWorkerAuthority
+  returnStartingWorkerAuthority: typeof returnStartingWorkerAuthority
   recordCreatedWorkerTerminalCustody: typeof recordCreatedWorkerTerminalCustody
   isObservedWorkerProcessCurrent: typeof isObservedWorkerProcessCurrent
 }
@@ -244,6 +251,7 @@ export type WorkerDispatchAuthorityMethods = {
 export function attachWorkerDispatchAuthority(ctor: { prototype: object }): void {
   Object.assign(ctor.prototype, {
     prepareStartingWorkerAuthority,
+    returnStartingWorkerAuthority,
     recordCreatedWorkerTerminalCustody,
     isObservedWorkerProcessCurrent
   })

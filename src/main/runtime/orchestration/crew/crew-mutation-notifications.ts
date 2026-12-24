@@ -29,6 +29,7 @@ const mutations = [
   'createDispatchContext',
   'createStartingWorkerDispatch',
   'prepareStartingWorkerAuthority',
+  'returnStartingWorkerAuthority',
   'markWorkerDispatchReady',
   'recordWorkerStage',
   'recordWorkerProgress',

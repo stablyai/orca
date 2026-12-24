@@ -91,6 +91,8 @@ export type AwaitingWorkerStart = {
   handOver: (ready: RuntimeTerminalWait | Awaited<ReturnType<StructuredSetupWait>>) => Promise<void>
   /** Records the terminal as this worker's own, as a hand-over does first. */
   bindTerminal: () => void
+  /** Undoes that when the hand-over was refused with nothing typed, so a stop leaves the terminal open. */
+  unbindTerminal: () => void
   /** Fails the start as the caller's own failure would. */
   fail: (error: unknown, failedStage: string) => Promise<void>
 }

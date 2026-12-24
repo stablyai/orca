@@ -52,6 +52,7 @@ export const noticedMutations: ReadonlySet<keyof OrchestrationDb> = new Set([
   'createDispatchContext',
   'createStartingWorkerDispatch',
   'prepareStartingWorkerAuthority',
+  'returnStartingWorkerAuthority',
   'completeActiveDispatchesForTask',
   'failActiveDispatchForTask',
   'settleWorkerReport',

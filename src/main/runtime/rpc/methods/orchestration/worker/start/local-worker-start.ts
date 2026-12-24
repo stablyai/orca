@@ -208,7 +208,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     const [placement, handle] = [placed, terminalHandle]
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
-    const bindTerminal = createWorkerTerminalBinder({
+    const { bindTerminal, unbindTerminal } = createWorkerTerminalBinder({
       runtime,
       setupStage,
       authority,
@@ -264,6 +264,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
       bindTerminal,
+      unbindTerminal,
       onHandedOver: recordOutcome,
       fail: failStart
     })
