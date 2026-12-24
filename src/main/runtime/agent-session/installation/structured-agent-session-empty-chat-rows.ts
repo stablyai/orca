@@ -1,22 +1,24 @@
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionExecutionLocation as Location } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionStatusSleptAt } from '../../../../shared/agent-session/view/agent-session-status-slept-at'
-import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { StructuredAgentSessionHost as Host } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 
+export const emptyChatTabs = new WeakMap<Host, ReadonlyMap<string, Location | null>>()
+
 /** Empty tabs have no activity row. A visibility commit and its status can arrive in either order. */
 export function watchEmptyChatRows(
-  host: StructuredAgentSessionHost,
+  host: Host,
   { onSessionTabsChanged, botWorkspaceCheck }: StructuredAgentSessionRuntimeDeps
 ) {
   if (!onSessionTabsChanged) {
     return
   }
   const { store, isBotHome } = host.deps
-  const visible = new Map<string, AgentSessionExecutionLocation | null>()
-  type IsBot = (location: AgentSessionExecutionLocation) => boolean
-  let batch: { isBot: IsBot; changed: boolean } | undefined
+  const visible = new Map<string, Location | null>()
+  emptyChatTabs.set(host, visible)
+  let batch: { isBot: (tab: Location) => boolean; changed: boolean } | undefined
   function update(id: string, summary?: AgentSessionStatusSummary) {
     const previous = visible.get(id)
     const shown =
@@ -26,7 +28,6 @@ export function watchEmptyChatRows(
     } else if (previous !== shown) {
       visible.set(id, shown)
     }
-    // Restoring saved tabs can publish thousands of statuses in one group.
     if (
       batch?.changed ||
       (shown?.workspaceId === previous?.workspaceId &&
@@ -35,8 +36,7 @@ export function watchEmptyChatRows(
       return
     }
     if (!batch) {
-      const isBot: IsBot =
-        botWorkspaceCheck?.() ?? ((location) => !!isBotHome?.(location.workspaceId))
+      const isBot = botWorkspaceCheck?.() ?? ((tab: Location) => !!isBotHome?.(tab.workspaceId))
       batch = { isBot, changed: false }
       queueMicrotask(() => {
         const notify = batch?.changed
@@ -51,19 +51,17 @@ export function watchEmptyChatRows(
     }
   }
   function observe(summary: AgentSessionStatusSummary) {
-    if (
+    const empty =
       summary.status === null &&
       agentSessionStatusSleptAt(summary) === null &&
       isOwnerFiled(summary.workspaceId)
-    ) {
-      update(summary.sessionId, summary)
-    } else if (visible.has(summary.sessionId)) {
-      update(summary.sessionId)
+    if (empty || visible.has(summary.sessionId)) {
+      update(summary.sessionId, empty ? summary : undefined)
     }
   }
   const stopStatus = host.subscribeStatus({
     id: 'host-empty-chat-rows',
-    skipNames: true,
+    rowsOnly: true,
     emit(event) {
       if (event.type === 'status') {
         observe(event.session)
@@ -85,6 +83,7 @@ export function watchEmptyChatRows(
   })
   return () => {
     batch = undefined
+    emptyChatTabs.delete(host)
     stopTabs()
     stopStatus()
   }

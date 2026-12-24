@@ -27,6 +27,7 @@ import {
 import type { RuntimeTerminalTitleEvidence } from './runtime-worktree-ps-activity'
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { emptyChatTabs } from '../../agent-session/installation/structured-agent-session-empty-chat-rows'
 import { agentSessionStatusSleptAt } from '../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
@@ -216,39 +217,30 @@ export function attachRuntimeWorktreeAgentRows(args: {
   const { chatHost } = args
   if (chatHost && listedChats) {
     const multipleAgents = new Map<RuntimeWorktreePsSummary, Set<string>>()
-    for (const sessionId of chatHost.deps.store.listVisibleSessionIds()) {
-      const chat = chatHost.readStatusSummary(sessionId)
+    const empty = emptyChatTabs.get(chatHost)
+    const { store } = chatHost.deps
+    for (const id of empty?.keys() ?? store.listVisibleSessionIds()) {
+      const chat = chatHost.readStatusSummary(id)
+      const location = empty && !empty.get(id) ? null : store.recordLocation(id)
       if (
+        !location ||
         chat?.status !== null ||
         agentSessionStatusSleptAt(chat) !== null ||
-        (listedChats.size > 0 && listedChats.has(structuredAgentSessionTabId(sessionId)))
+        (listedChats.size > 0 && listedChats.has(structuredAgentSessionTabId(id)))
       ) {
-        continue
-      }
-      // A saved workspace ID can belong to more than one execution host.
-      const location = chatHost.deps.store.recordLocation(sessionId)
-      if (!location) {
         continue
       }
       const summary = args.getSummary(location.workspaceId, location.executionHostId, 'exact')
-      if (
-        !summary ||
-        summary.botHome ||
-        (summary.botOwner && !summary.botOwner.released) ||
-        summary.bot
-      ) {
+      const owner = summary?.botOwner
+      if (!summary || summary.bot || summary.botHome || (owner && !owner.released)) {
         continue
       }
       const shown = summary.emptyChatAgentTypes
       if (!shown) {
         summary.emptyChatAgentTypes = [chat.agent]
       } else if (shown[0] !== chat.agent) {
-        let kinds = multipleAgents.get(summary)
-        if (!kinds) {
-          kinds = new Set(shown)
-          multipleAgents.set(summary, kinds)
-        }
-        kinds.add(chat.agent)
+        const kinds = multipleAgents.get(summary) ?? new Set(shown)
+        multipleAgents.set(summary, kinds.add(chat.agent))
       }
     }
     for (const [summary, kinds] of multipleAgents) {

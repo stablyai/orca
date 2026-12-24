@@ -15,7 +15,7 @@ import {
 } from './mobile-relay-host-rows-announcer'
 import { withinFetchBound } from './mobile-relay-server-project-catalogs'
 import type { ServerReadsInParts } from './server-reads-in-parts'
-import { SERVER_FETCH_TIMEOUT_MS, truncatedServerRows } from './server-worktree-fetch'
+import { SERVER_FETCH_TIMEOUT_MS, serverRowKey, truncatedServerRows } from './server-worktree-fetch'
 
 /** Exact rows as the server lists them, or its coarse snapshot rows read as row deltas. */
 export type ServerRowsMode = 'exact' | 'coarse'
@@ -73,6 +73,7 @@ export type ServerRowsListener = (
   current: ServerRows | null
 ) => void
 const unconfirmed = new WeakSet<ServerRows>()
+const awaitingIcons = new WeakSet<ServerRows>()
 const hiddenIcons = new WeakMap<ServerRows, ServerRows>()
 
 /** Leave the server's own delta base intact, including on a failed read in parts. */
@@ -88,17 +89,18 @@ export function projectRelayedChatIcons(rows: ServerRows, latest?: ServerRows) {
   const partial = latest && truncatedServerRows.has(latest)
   const icons = new Map<string, unknown>()
   for (const row of latest ?? []) {
-    if ((partial || row.emptyChatAgentTypes) && typeof row.worktreeId === 'string') {
-      icons.set(row.worktreeId, row.emptyChatAgentTypes)
+    const key = partial || row.emptyChatAgentTypes ? serverRowKey(row) : null
+    if (key) {
+      icons.set(key, row.emptyChatAgentTypes)
     }
   }
   const display = rows.map((row) => {
-    const id = row.worktreeId
-    if (!row.emptyChatAgentTypes || (partial && typeof id === 'string' && !icons.has(id))) {
+    const key = latest && row.emptyChatAgentTypes ? serverRowKey(row) : null
+    if (!row.emptyChatAgentTypes || (partial && key && !icons.has(key))) {
       return row
     }
     const { emptyChatAgentTypes: _old, ...rest } = row
-    const types = typeof id === 'string' && icons.get(id)
+    const types = key && icons.get(key)
     return types ? { ...rest, emptyChatAgentTypes: types } : rest
   })
   if (!latest) {
@@ -127,10 +129,21 @@ export function hasRelayedChatIcons(rows: ServerRows) {
   return rows.some(({ emptyChatAgentTypes: icons }) => Array.isArray(icons) && icons.length > 0)
 }
 
-function restoredChatIcons(current: ServerRows, ...prior: (ServerRows | null)[]) {
-  const restoring = hasWithdrawnChatIcons(...prior)
-  unconfirmed.delete(current)
-  return restoring && hasRelayedChatIcons(current)
+function restoredIcons(rows: ServerRows, live: boolean, latest: ServerRows | null) {
+  const hidden = hasWithdrawnChatIcons(latest)
+  if (live) {
+    unconfirmed.delete(rows)
+  } else if (hidden) {
+    unconfirmed.add(rows)
+  }
+  if ((latest && awaitingIcons.delete(latest)) || hidden) {
+    if (live && hasRelayedChatIcons(rows)) {
+      awaitingIcons.delete(rows)
+      return true
+    }
+    awaitingIcons.add(rows)
+  }
+  return false
 }
 
 function publishedBy(
@@ -169,14 +182,11 @@ function publishedBy(
         const changed = invalidate()
         return other?.() || changed ? 'icons' : false
       }
-      const snapshot = done.snapshot ?? null
+      const { snapshot = previous } = done
       const current = serverRows.rows(id, fence, mode)
       // A shared producer reports its own restorations, including when a phone joined the read.
-      if (current && serverRows.rowsInContact?.(id, current) === false) {
-        if (!serverRows.onRowsPublished && hasWithdrawnChatIcons(previous, snapshot)) {
-          unconfirmed.add(current)
-        }
-      } else if (current && restoredChatIcons(current, previous, snapshot)) {
+      const confirmed = !!current && serverRows.rowsInContact?.(id, current) !== false
+      if (current && restoredIcons(current, confirmed, snapshot)) {
         return serverRows.onRowsPublished ? false : 'icons'
       }
       return 'rows'
@@ -276,14 +286,12 @@ export function announceRowChanges(
         reportedWithdrawals.add(host)
         announcer.iconsChanged(host, 'withdraw')
       }
-    } else if (serverRows.rowsInContact?.(id, current) === false) {
-      // A phone may never read this intermediate reply. Carry its pending notice across the gap.
-      if (unconfirmed.has(previous)) {
-        unconfirmed.add(current)
-      }
     } else {
-      reportedWithdrawals.delete(host)
-      if (restoredChatIcons(current, previous)) {
+      const confirmed = serverRows.rowsInContact?.(id, current) !== false
+      if (confirmed) {
+        reportedWithdrawals.delete(host)
+      }
+      if (restoredIcons(current, confirmed, previous)) {
         announcer.iconsChanged(host)
       }
     }

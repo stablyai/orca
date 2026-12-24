@@ -75,6 +75,10 @@ export function withoutEmptyChats(row: Worktree): Worktree {
   return held
 }
 
+export function withoutEmptyChatRows(rows: readonly Worktree[]) {
+  return rows.some((row) => row.emptyChatAgentTypes) ? rows.map(withoutEmptyChats) : rows
+}
+
 // A new snapshot can withdraw chats one render before the list itself is applied.
 export function confirmedChatRows(shown: readonly Worktree[], fresh: readonly Worktree[]) {
   let next: Worktree[] | undefined

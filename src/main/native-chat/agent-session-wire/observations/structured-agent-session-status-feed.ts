@@ -64,17 +64,17 @@ export class StructuredAgentSessionStatusFeed {
   private logFailure = (scope: string, message: string, sessionId: string, error: unknown): void =>
     this.deps.logger.warn(message, { scope, sessionId, error })
 
-  subscribe(reader: StructuredAgentSessionStatusSubscriber): () => void {
+  subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     // Naming completion must be observable even if a held journal cannot be read.
-    if (!reader.skipNames && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
-      this.subscriptions.emit(reader, structuredAgentSessionNamingSnapshot(this.deps))
+    if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
+      this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps))
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
       this.publish(sessionId, undefined, { replay: true })
     }
-    const unsubscribe = this.subscriptions.add(reader)
-    this.subscriptions.emit(reader, {
+    const unsubscribe = this.subscriptions.add(subscriber)
+    this.subscriptions.emit(subscriber, {
       type: 'snapshot',
       sessions: retainedStructuredStatusSummaries(this.published.values(), this.deps)
     })

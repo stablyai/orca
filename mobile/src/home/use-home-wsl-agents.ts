@@ -12,13 +12,8 @@ import {
   type HomeWorktreeCounts
 } from '../worktree/catalog/home-host-worktree-fetch'
 import { homeWorktreeRead } from './home-worktree-read'
-import { withoutEmptyChats } from '../worktree/row-presentation/worktree-host-row-identity'
-import {
-  HOME_ROWS_TOO_LARGE,
-  pickHomeWslHosts,
-  withWslHostAgents,
-  type HomeWslHostRows
-} from './home-wsl-host-agents'
+import { withoutEmptyChatRows } from '../worktree/row-presentation/worktree-host-row-identity'
+import { pickHomeWslHosts, withWslHostAgents, type HomeWslHostRows } from './home-wsl-host-agents'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 
 type HomeHost = { hostId: string; client: RpcClient | null }
@@ -124,8 +119,8 @@ export function useHomeWslAgents(
           return undefined
         }
         return (result.isError || !pick.host.sleepAwareEmptyChats) &&
-          result.data !== HOME_ROWS_TOO_LARGE
-          ? result.data.map(withoutEmptyChats)
+          typeof result.data !== 'string'
+          ? withoutEmptyChatRows(result.data)
           : result.data
       }),
     [picks, isLive]

@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ServerRowReader } from './server-reads-in-parts'
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
@@ -15,6 +19,14 @@ const WorktreePsReplySchema = lazyZodSchema(() =>
 
 export const truncatedServerRows = new WeakSet<readonly MobileRelayServerWorktreeRow[]>()
 
+const sourceHosts = new WeakMap<object, string | undefined>()
+
+export function serverRowKey(row: MobileRelayServerWorktreeRow) {
+  const host = parseExecutionHostId(sourceHosts.get(row))
+  const id = row.worktreeId
+  return typeof id === 'string' ? composeWorktreeHostIdentity(host?.id, id) : null
+}
+
 function stampServerPage(id: string, page: z.infer<typeof WorktreePsReplySchema>) {
   const rows = stampServerWorktreeRows(id, page.worktrees)
   if (page.truncated) {
@@ -29,7 +41,11 @@ function stampServerWorktreeRows<Row extends { hostId?: string }>(
   rows: readonly Row[]
 ): (Row & { hostId: `runtime:${string}` })[] {
   const hostId = toRuntimeExecutionHostId(environmentId)
-  return rows.map((row) => ({ ...row, hostId }))
+  return rows.map((row) => {
+    const stamped = { ...row, hostId }
+    sourceHosts.set(stamped, row.hostId)
+    return stamped
+  })
 }
 
 /** A server's rows as one desktop worktree.ps answered them, and when that call was sent. */
