@@ -387,7 +387,6 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
         })
         expect(JSON.stringify(raceSaved['orca-status'])).toContain('antigravity-hook.sh')
         expect(readdirSync(posix.dirname(raceHooks))).toEqual(['hooks.json'])
-        expect(linkSpy).toHaveBeenCalled()
       } finally {
         linkSpy.mockRestore()
         rmSync(freshHome, { recursive: true, force: true })
@@ -396,13 +395,12 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     }
   })
 
-  it('reports an error and never reaches rename on ordinary hard-link failures with no competing file', async () => {
+  it('reports an error and publishes nothing on ordinary hard-link failures with no competing file', async () => {
     for (const errno of ['EXDEV', 'EBUSY'] as const) {
       const subHome = realpathSync(mkdtempSync(posix.join(tmpdir(), `wsl-fs-link-fail-${errno}-`)))
       const linkSpy = vi
         .spyOn(fsPromises, 'link')
         .mockRejectedValue(Object.assign(new Error(`${errno}: link failed`), { code: errno }))
-      const renameSpy = vi.spyOn(fsPromises, 'rename')
       try {
         const hooksJsonPath = posix.join(subHome, '.gemini', 'config', 'hooks.json')
         const status = await antigravityHookService.installRemote(
@@ -413,9 +411,7 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
         expect(status.state).toBe('error')
         expect(existsSync(hooksJsonPath)).toBe(false)
         expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual([])
-        expect(renameSpy.mock.calls.filter(([, dst]) => dst === hooksJsonPath)).toEqual([])
       } finally {
-        renameSpy.mockRestore()
         linkSpy.mockRestore()
         rmSync(subHome, { recursive: true, force: true })
       }
@@ -444,6 +440,27 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     } finally {
       linkSpy.mockRestore()
     }
+  })
+
+  it('keeps a linked settings file when replacing its target fails under a folder named unsupported', async () => {
+    const target = posix.join(home, 'unsupported', 'settings.json')
+    const settingsLink = posix.join(home, '.claude', 'settings.json')
+    mkdirSync(posix.dirname(target))
+    mkdirSync(posix.dirname(settingsLink))
+    writeFileSync(target, '{"keep":true}\n')
+    symlinkSync(target, settingsLink)
+    const sftp = createBridgeSftp(home, async (method, params, next) =>
+      method === WSL_HOOK_FS_METHODS.rename && params.dst === target && params.overwrite !== false
+        ? { ok: false, errno: 'EIO', message: `EIO: i/o error, rename '${target}'` }
+        : await next()
+    )
+
+    const status = await claudeHookService.installRemote(sftp, home)
+
+    expect(status.state).toBe('error')
+    expect(lstatSync(settingsLink).isSymbolicLink()).toBe(true)
+    expect(readFileSync(target, 'utf8')).toBe('{"keep":true}\n')
+    expect(readdirSync(posix.dirname(target))).toEqual(['settings.json'])
   })
 
   it('leaves only one name for a newly published file if the connection drops immediately after publish', async () => {

@@ -165,8 +165,7 @@ export async function publishNewFileExclusive(
 }
 
 async function renameOpenSsh(sftp: SFTPWrapper, src: string, dst: string): Promise<void> {
-  // No path in the label: a timeout naming an "unsupported" folder must not look like a missing extension.
-  await sftpOperation<void>('openssh_rename', (callback) => {
+  await sftpOperation<void>(`openssh_rename ${src}`, (callback) => {
     sftp.ext_openssh_rename(src, dst, callback)
   })
 }
@@ -288,9 +287,9 @@ function isUnsupportedExtensionError(err: unknown): boolean {
   }
   const code = 'code' in err ? err.code : undefined
   const message = 'message' in err ? err.message : undefined
+  // Match only ssh2's own wording: other messages carry paths, which can contain "unsupported".
   return (
     code === 8 ||
-    (typeof message === 'string' &&
-      /unsupported|does not support this extended request/i.test(message))
+    (typeof message === 'string' && /does not support this extended request/i.test(message))
   )
 }
