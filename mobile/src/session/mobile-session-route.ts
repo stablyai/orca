@@ -19,6 +19,8 @@ export type MobileSessionRouteParams = {
   /** The server a `runtime:` workspace runs on; absent for the desktop's own workspaces. */
   executionHost?: ExecutionHostId
   expectedPeerFingerprint?: string
+  expectedBotRuntimeId?: string
+  expectedBotSourceId?: string
   /** Opens in place of the host's list, so Back returns to the opener. */
   standalone?: boolean
   /** Opens only to show its bot item or access request; Back from it returns to the opener. */
@@ -40,21 +42,28 @@ export function mobileSessionRouteTarget({
   homeDraft,
   executionHost,
   expectedPeerFingerprint,
+  expectedBotRuntimeId,
+  expectedBotSourceId,
   standalone,
   itemOnly
 }: MobileSessionRouteParams): HostStackRouteTarget {
+  const guard = expectedBotRuntimeId ? nextPaneIntent() : undefined
   return {
     name: HOST_SESSION_ROUTE,
     params: {
       hostId,
       worktreeId,
-      [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1',
+      // A later Home open ends a refused link even when it has no pane to switch to.
+      [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: guard ?? '1',
       ...(name ? { name } : {}),
-      ...(paneKey ? { paneKey, [SESSION_PANE_INTENT_PARAM]: nextPaneIntent() } : {}),
+      ...(paneKey ? { paneKey } : {}),
+      ...(guard || paneKey ? { [SESSION_PANE_INTENT_PARAM]: guard ?? nextPaneIntent() } : {}),
       ...(botItem ? { botItem } : {}),
       ...(homeDraft ? { homeDraft } : {}),
       ...(executionHost ? { executionHost } : {}),
       ...(expectedPeerFingerprint ? { expectedPeerFingerprint } : {}),
+      ...(expectedBotRuntimeId ? { expectedBotRuntimeId } : {}),
+      ...(expectedBotSourceId ? { expectedBotSourceId } : {}),
       ...(standalone ? { [STANDALONE_SESSION_PARAM]: '1' } : {}),
       ...(itemOnly ? { [ITEM_ONLY_PARAM]: '1' } : {})
     }

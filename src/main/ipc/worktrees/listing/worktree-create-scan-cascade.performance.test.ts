@@ -53,7 +53,7 @@ import { removeRegisteredLocalWorktree } from '../removal/remove-registered-loca
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { RuntimeWorkspaceCatalogEvents } from '../../../runtime/workspaces/catalog/runtime-workspace-catalog-events'
 import { RuntimeWorkspaceChangeEvents } from '../../../runtime/workspaces/catalog/runtime-workspace-change-events'
-import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import {
   scheduleWorktreeBaseNotification,
   type WorktreeBaseNotificationWatch
@@ -69,7 +69,10 @@ import {
   prepareWorktreeCreateForRepo
 } from '../../../workspaces/creation/preparation/worktree-create-preparation'
 import { listPreparations } from '../../../workspaces/creation/preparation/worktree-create-preparation-pool'
-import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../paths/worktree-logic'
+import {
+  computeWorkspaceRootAsync,
+  getWorktreePathSettings
+} from '../../../workspaces/paths/worktree-logic'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()

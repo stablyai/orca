@@ -336,6 +336,8 @@ export type RuntimeTargetUsageProvider = 'claude' | 'codex'
 export type AttributedProviderUsage = {
   accountId: string | null
   reading: ProviderRateLimits | null
+  /** Automatic usage was off when this read began, so only an explicit read could have fetched. */
+  automaticUsageOff?: true
 }
 
 /** Providers a runtime-target read covers; Copilot has no Orca-selected account, so it is always the System default. */

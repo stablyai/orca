@@ -213,7 +213,7 @@ export async function launchMacDaemonFromStableBundle(
     throw error
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
-  const healthProbe = startDaemonHealthProbe({ forkEntryPath: options.entryFileName ?? '' }, false)
+  const healthProbe = startDaemonHealthProbe({ forkEntryPath: options.entryFileName ?? '' }, null)
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
