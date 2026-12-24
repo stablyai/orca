@@ -6,7 +6,7 @@ import type { JiraAdfMediaAttrs, JiraAdfMediaResolver } from '../adf-markdown'
 import { escapeMarkdownAlt, unresolvedMediaPlaceholder } from '../adf-markdown'
 import { escapeMarkdownLinkDestination } from '../adf-media-destination'
 import { loadAttachmentDataUrlWithCache } from './image-cache'
-import { normalizeJiraAttachmentFilename } from './normalize-filename'
+import { findJiraAttachmentByFilename, normalizeJiraAttachmentFilename } from './normalize-filename'
 import {
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
@@ -245,7 +245,10 @@ export function createMediaMarkdownResolver(
     if (attrs.alt?.trim()) {
       const matches = byFilename.get(normalizeJiraAttachmentFilename(attrs.alt))
       if (matches && matches.length > 0) {
-        const stillQueued = matches.find((image) => queue.some((entry) => entry.id === image.id))
+        const stillQueued = findJiraAttachmentByFilename(
+          matches.filter((image) => queue.some((entry) => entry.id === image.id)),
+          attrs.alt
+        )
         if (stillQueued) {
           resolved = take(stillQueued)
         }
