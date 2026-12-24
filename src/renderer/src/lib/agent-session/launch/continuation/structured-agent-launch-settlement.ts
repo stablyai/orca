@@ -1,5 +1,4 @@
 import type { ChatAgentId } from '../../../../../../shared/agent-launch/custom-acp/custom-acp-agent'
-import '@/lib/agent-session/launch/structured-agent-session-launch-intent'
 import {
   StructuredAgentSessionCreateRefusalError,
   StructuredAgentSessionCreateAbandonedError
