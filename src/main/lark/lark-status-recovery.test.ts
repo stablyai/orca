@@ -9,6 +9,7 @@ import { makeTestBot } from '../bots/bot.test-fixture'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_LARK_METHODS } from '../runtime/rpc/methods/bots-lark'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
+import { larkChatActions } from './lark-actions'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { LarkStateStore } from './lark-state-store'
@@ -158,6 +159,30 @@ describe('Lark connector status recovery through real FakeLarkServer and RPC wir
     expect(res.ok).toBe(true)
     return res.value?.apps.find((a) => a.appId === appId)
   }
+
+  it('says why a rejected app is not connected for `orca bot connectors`, but rides out a dropped socket', async () => {
+    const link = () => larkChatActions.capabilities(bots[0]!, ctx.runtime)
+    const until = (state: string) =>
+      vi.waitFor(async () => expect((await readApp(APP_OLD))?.wsState).toBe(state))
+    server.wsClientConfig = { ...server.wsClientConfig, ReconnectNonce: 0.5 }
+    await host.start()
+    await until('connected')
+    server.forceDisconnect(APP_OLD)
+    await until('reconnecting')
+    expect(await link()).toMatchObject({ available: true })
+    await until('connected')
+
+    server.endpointOverrides.push({ code: 1000040345, msg: 'app secret invalid' })
+    server.forceDisconnect(APP_OLD)
+    await until('failed')
+    expect(await link()).toMatchObject({
+      available: false,
+      unavailableReason: expect.stringContaining('Feishu rejected the saved credentials.')
+    })
+    await host.connectApp((await store.getApp(APP_OLD))!)
+    await until('connected')
+    expect(await link()).toMatchObject({ available: true })
+  })
 
   it('classifies WS auth errors (1000040345) vs non-auth failures (code 1), refuses App ID/region changes on update, and reconnects on secret rotation', async () => {
     await host.start()

@@ -51,6 +51,15 @@ export function abortedLocalAction(
     : null
 }
 
+/** Connected while any link works (null: no problem); otherwise what is wrong with each. */
+export function linksAvailability(
+  problems: readonly (string | null)[]
+): Pick<LocalChatConnectorState, 'available' | 'unavailableReason'> {
+  return problems.includes(null)
+    ? { available: true }
+    : { available: false, unavailableReason: [...new Set(problems)].join(' ') }
+}
+
 /** Resolves a running local connector host, lazily starting it if configured on this host. */
 export async function resolveLocalActionHost<THost>(
   live: unknown,

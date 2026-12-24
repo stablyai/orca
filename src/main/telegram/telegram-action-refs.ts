@@ -1,4 +1,5 @@
 // Canonical Telegram ref parsing/formatting, waking-target guard, outbound post, and error mapping.
+import { botTelegramHandle, type Bot } from '../../shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
@@ -172,7 +173,7 @@ export function mapTelegramActionError(
 
 export type TelegramActionHost = Pick<
   TelegramHostService,
-  'getClient' | 'getCredential' | 'stateStore' | 'recentContext'
+  'getClient' | 'getCredential' | 'toStatus' | 'stateStore' | 'recentContext'
 >
 
 const isTelegramHost = (v: unknown): v is TelegramActionHost =>
@@ -180,11 +181,31 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   v !== null &&
   'getClient' in v &&
   'getCredential' in v &&
+  'toStatus' in v &&
   'stateStore' in v &&
   'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
   resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
+
+/** Why a link is dead, from the state its connector card shows; null while it works or reconnects. */
+export function telegramLinkProblem(
+  host: TelegramActionHost | null,
+  bot: Bot,
+  id: string
+): string | null {
+  const cred = host?.getCredential(id)
+  const live = host?.getClient(id) && cred?.botId === bot.id ? host.toStatus(cred) : null
+  if (live?.pollState === 'auth_error') {
+    return `Telegram rejected the token for ${botTelegramHandle(live)}. Ask your owner to reconnect it under Connectors → Telegram.`
+  }
+  if (live?.pollState === 'conflict') {
+    return `Another app or computer is polling ${botTelegramHandle(live)}. Ask your owner to stop it, then click Retry under Connectors → Telegram.`
+  }
+  return live?.ownerTelegramUserId && !['disconnected', 'failed'].includes(live.pollState)
+    ? null
+    : 'Telegram connection is starting, offline, or unclaimed.'
+}
 
 /** Validates text, enforces waking-conversation refusal, and posts one message to Telegram. */
 export async function sendTelegramActionPost(

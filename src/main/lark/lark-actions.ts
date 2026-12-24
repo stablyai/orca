@@ -1,11 +1,16 @@
 // LocalChatActions adapter for Feishu / Lark: places, capabilities, find, and verb dispatch.
-import { botLarkApps, type Bot } from '../../shared/bot-types'
+import { botLarkApps, botLarkServiceName, type Bot } from '../../shared/bot-types'
 import type {
   BotConnectorWorkspace,
   LocalChatConnectorState
 } from '../../shared/bots/bot-connectors-view'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
-import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
+import {
+  linksAvailability,
+  type LocalChatActionRuntime,
+  type LocalChatActions
+} from '../local-connectors/chat-actions'
+import type { LarkAppRuntimeState } from './lark-host-service-types'
 import { listLarkDirectory } from './lark-people-directory'
 import { abortedLarkAction, resolveLarkHost, type LarkActionHost } from './lark-action-context'
 import { handleLarkDelete, handleLarkEdit, handleLarkReact } from './lark-action-message-ops'
@@ -25,6 +30,19 @@ type MatchCandidate = { ref: string; label: string; exact: boolean; personName?:
 
 function appDisplayName(app: { tenantName?: string; botName?: string; appId: string }): string {
   return app.tenantName || app.botName || app.appId
+}
+
+/** Why an app is dead, from the state its connector card shows; null while it works or reconnects. */
+function appProblem(live: LarkAppRuntimeState | undefined): string | null {
+  if (live?.wsState === 'failed') {
+    const service = botLarkServiceName(live)
+    return live.wsFailureReason === 'auth_error'
+      ? `${service} rejected the saved credentials. Ask your owner to update them under Connectors → ${service}.`
+      : (live.wsFailureDetail ?? `${service} is disconnected; Orca keeps retrying.`)
+  }
+  return live && live.wsState !== 'disconnected'
+    ? null
+    : 'Feishu / Lark connection is starting or offline.'
 }
 
 async function findLarkCandidates(
@@ -198,17 +216,13 @@ export const larkChatActions: LocalChatActions = {
     }
     const host = await resolveLarkHost(runtime)
     const states = host ? await host.listAppStates(bot.id).catch(() => []) : []
-    const hasClient = Boolean(host && apps.some((a) => host.getRestClient(a.appId) !== null))
     const allGroupReadActive =
       states.length > 0 && states.every((s) => s.groupMsgStatus === 'active')
     return {
       source: 'lark',
       tool: 'orca lark',
       actsAs: 'bot',
-      available: hasClient,
-      ...(!hasClient
-        ? { unavailableReason: 'Feishu / Lark connection is starting or offline.' }
-        : {}),
+      ...linksAvailability(apps.map((a) => appProblem(states.find((s) => s.appId === a.appId)))),
       verbs: ['find', 'read', 'post', 'attach', 'react', 'edit', 'delete'],
       restrictions: [
         'find lists groups & known people',

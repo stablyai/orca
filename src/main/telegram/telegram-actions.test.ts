@@ -494,6 +494,39 @@ describe('orca telegram actions via connector.act', () => {
     })
   })
 
+  // The two dropped polls wait out the real 1 s and 2 s retry pauses.
+  it('says why a refused or taken-over link is not connected, but rides out a dropped poll', async () => {
+    const link = () => telegramChatActions.capabilities(bot, runtime)
+    const until = (state: string) =>
+      vi.waitFor(() => expect(host.listBotStatuses()[0]?.pollState).toBe(state), { timeout: 8_000 })
+    const failPolls = (status: number, times = 1) => {
+      for (let i = 0; i < times; i += 1) {
+        const fault = { status, errorCode: status, description: 'fault', drop: status === 0 }
+        fake.injectNextError(SCOUT_TOKEN, 'getUpdates', fault)
+      }
+      fake.pushUpdate(SCOUT_TOKEN, {})
+    }
+    await until('connected')
+    failPolls(0, 2)
+    await until('reconnecting')
+    expect(await link()).toMatchObject({ available: true })
+    await until('connected')
+    for (const [status, state, reason] of [
+      [409, 'conflict', 'Another app or computer is polling @scout_bot.'],
+      [401, 'auth_error', 'Telegram rejected the token for @scout_bot.']
+    ] as const) {
+      failPolls(status)
+      await until(state)
+      expect(await link()).toMatchObject({
+        available: false,
+        unavailableReason: expect.stringContaining(reason)
+      })
+      host.retryPoller(SCOUT)
+      await until('connected')
+      expect(await link()).toMatchObject({ available: true })
+    }
+  }, 20_000)
+
   it('shows earlier media placeholders, downloads admitted files, refuses unauthorized/evicted/oversized, and never leaks tokens', async () => {
     setAgentSessionAttachmentStore(
       new AgentSessionAttachmentStore(join(dir, AGENT_SESSION_ATTACHMENTS_DIR_NAME), {
