@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
+import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import { captureRuntimeEnvironmentMachine } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { readIpcErrorDetailOrName } from '@/runtime/errors/ipc-error'
 import { Button } from '@/components/ui/button'
 import {
@@ -119,6 +121,9 @@ export function DeleteNestedWorktreesDialog({
     const listingHost = via
       ? toRuntimeExecutionHostId(via)
       : canonicalExecutionHostId(owner.hostId ?? LOCAL_EXECUTION_HOST_ID)
+    const host = parseExecutionHostId(listingHost)
+    const pairingId = host?.kind === 'runtime' && runtimeEnvironmentPairingId(host.environmentId)
+    const machine = pairingId ? captureRuntimeEnvironmentMachine(pairingId) : null
     const serverRepo =
       listingHost && resolveQualifiedIndexedRepoOwnerForHost(state.repos, repoId, listingHost)
     const connectionId =
@@ -185,9 +190,9 @@ export function DeleteNestedWorktreesDialog({
             } catch (failure) {
               description = readIpcErrorDetailOrName(failure)
             }
-            if (description && description !== removalError) {
+            if (description && description !== removalError && (!machine || machine.isCurrent())) {
               toast.error(
-                parseExecutionHostId(listingHost)?.kind === 'runtime'
+                host?.kind === 'runtime'
                   ? t(
                       'worktree.nestedRemoval.pairedRefreshFailed',
                       'Could not refresh a workspace list on this host'
