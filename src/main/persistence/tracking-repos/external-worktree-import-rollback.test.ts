@@ -147,6 +147,56 @@ it('rolls back an overlapping import only after the last batch fails', () => {
   expect(inbox.read()).toMatchObject(original)
 })
 
+it.each(['legacy', 'current'])(
+  'keeps the successful sidebar import when the %s client rolls back',
+  (failed) => {
+    const inbox = inboxFixture()
+    if (failed === 'legacy') {
+      inbox.legacyStart()
+      inbox.start('current')
+      inbox.confirm('current')
+      inbox.legacyFail()
+    } else {
+      inbox.start('current')
+      inbox.legacyStart()
+      inbox.fail('current')
+    }
+    expect(inbox.read()).toMatchObject({
+      importedExternalWorktreePaths: ['/wt/task'],
+      forgottenWorktreePaths: [],
+      externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
+    })
+    inbox.remove()
+    expect(inbox.read()?.importedExternalWorktreePaths).toEqual([])
+    inbox.start('again')
+    inbox.fail('again')
+    expect(inbox.read()).toMatchObject({
+      importedExternalWorktreePaths: [],
+      forgottenWorktreePaths: [],
+      externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
+    })
+  }
+)
+
+it.each(['legacy', 'current'])(
+  'restores the initial state if both clients fail with %s rolling back first',
+  (first) => {
+    const inbox = inboxFixture()
+    inbox.legacyStart()
+    inbox.start('current')
+    if (first === 'legacy') {
+      inbox.legacyFail()
+      expect(inbox.read()?.importedExternalWorktreePaths).toEqual(['/wt/task'])
+      inbox.fail('current')
+    } else {
+      inbox.fail('current')
+      expect(inbox.read()?.importedExternalWorktreePaths).toEqual(['/wt/task'])
+      inbox.legacyFail()
+    }
+    expect(inbox.read()).toMatchObject(original)
+  }
+)
+
 it('protects a worker confirmation from a legacy rollback but allows a later removal', () => {
   const inbox = inboxFixture()
   inbox.legacyStart()

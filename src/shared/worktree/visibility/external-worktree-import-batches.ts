@@ -5,17 +5,19 @@ export type ImportRow = Pick<
   'importedExternalWorktreePaths' | 'forgottenWorktreePaths' | 'externalWorktreeInboxBaselinePaths'
 >
 
+// Old sidebars send a path delta on failure but no batch ID or success message.
+export const LEGACY_IMPORT = Symbol('legacy sidebar import')
+export type InboxImportId = string | typeof LEGACY_IMPORT
+
 type InboxImport = {
-  owners: Set<string>
-  pending: Set<string>
-  releasingForget: Set<string>
+  owners: Set<InboxImportId>
+  pending: Set<InboxImportId>
+  releasingForget: Set<InboxImportId>
   wasAcknowledged: boolean
 }
 
 // A removal ends the current import, but earlier batches can still own discovery effects.
 const inboxImports = new WeakMap<ImportRow, Map<string, InboxImport>>()
-// Older clients identify a rollback by path alone. A new import starts a new claim.
-const workerClaims = new WeakMap<ImportRow, Set<string>>()
 
 export function confirmInboxImport(repo: ImportRow, id: string): void {
   const paths = inboxImports.get(repo)
@@ -26,10 +28,6 @@ export function confirmInboxImport(repo: ImportRow, id: string): void {
     if (!entry.pending.delete(id)) {
       continue
     }
-    if (!entry.pending.size) {
-      paths.delete(key)
-      continue
-    }
     entry.wasAcknowledged = true
     if (entry.owners.has(id)) {
       entry.owners.clear()
@@ -37,12 +35,15 @@ export function confirmInboxImport(repo: ImportRow, id: string): void {
     if (entry.releasingForget.has(id)) {
       entry.releasingForget.clear()
     }
+    if (!entry.owners.size && !entry.releasingForget.size) {
+      paths.delete(key)
+    }
   }
 }
 
 export function startInboxImport(
   repo: ImportRow,
-  id: string,
+  id: InboxImportId,
   key: string,
   before: { wasImported: boolean; wasForgotten: boolean; wasAcknowledged: boolean }
 ): void {
@@ -50,22 +51,25 @@ export function startInboxImport(
   if (before.wasImported && before.wasAcknowledged && !existing?.has(key)) {
     return
   }
-  const paths = existing ?? new Map<string, InboxImport>()
-  const entry = paths.get(key) ?? {
-    pending: new Set<string>(),
-    releasingForget: new Set<string>(),
-    wasAcknowledged: before.wasAcknowledged,
-    owners: new Set<string>()
-  }
-  entry.pending.add(id)
   if (!before.wasImported) {
-    workerClaims.get(repo)?.delete(key)
+    // After removal, an unconfirmed legacy request belongs to the previous import.
+    releaseInboxPath(repo, LEGACY_IMPORT, key)
+  }
+  const paths = existing ?? new Map<string, InboxImport>()
+  const entry: InboxImport = paths.get(key) ?? {
+    pending: new Set(),
+    releasingForget: new Set(),
+    wasAcknowledged: before.wasAcknowledged,
+    owners: new Set()
+  }
+  if (!before.wasImported) {
     entry.owners.clear()
     // A newly observed forget supersedes any release by an older batch.
     if (before.wasForgotten) {
       entry.releasingForget.clear()
     }
   }
+  entry.pending.add(id)
   if (!before.wasImported || entry.owners.size) {
     entry.owners.add(id)
   }
@@ -76,7 +80,8 @@ export function startInboxImport(
   inboxImports.set(repo, paths)
 }
 
-export function rollbackInboxPath(repo: ImportRow, id: string, key: string) {
+/** Release the claim and report which changes a failed refresh may undo. */
+export function releaseInboxPath(repo: ImportRow, id: InboxImportId, key: string) {
   const paths = inboxImports.get(repo)
   const entry = paths?.get(key)
   if (!entry?.pending.delete(id)) {
@@ -99,19 +104,7 @@ export function supersedeInboxImport(repo: ImportRow, key: string, reversible: b
   if (reversible) {
     // A worker claims visibility, leaving the sidebar's discovery changes reversible.
     paths?.get(key)?.owners.clear()
-    const claims = workerClaims.get(repo) ?? new Set<string>()
-    claims.add(key)
-    workerClaims.set(repo, claims)
   } else {
-    workerClaims.get(repo)?.delete(key)
     paths?.delete(key)
   }
-}
-
-export function workerClaimedImport(repo: ImportRow, key: string): boolean {
-  return workerClaims.get(repo)?.has(key) ?? false
-}
-
-export function releaseWorkerClaim(repo: ImportRow, key: string): void {
-  workerClaims.get(repo)?.delete(key)
 }
