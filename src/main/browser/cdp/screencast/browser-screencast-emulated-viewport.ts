@@ -57,10 +57,7 @@ const UNAPPLIED_VIEWPORT: BrowserScreencastViewport = {
 const SCREENCAST_HOST_RELEASE_TIMEOUT_MS = 2_000
 
 type HostSize = BrowserScreencastGuestViewSize | null
-function sameHostViewportSize(
-  a: { width: number; height: number } | null | undefined,
-  b: { width: number; height: number } | null
-): boolean {
+function sameHostViewportSize(a: HostSize | undefined, b: HostSize): boolean {
   return a !== undefined && a?.width === b?.width && a?.height === b?.height
 }
 
@@ -115,7 +112,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
 
   const needsRestore = (): boolean =>
     interrupted || appliedViewport.viewportWidth !== undefined || deviceMetrics.isOverridden()
-  const syncHostViewport = async (nextSize: HostSize): Promise<void> => {
+  const needsClear = () => lastHostViewportSize !== null || needsRestore()
+  const syncReleasedOrRolledBackHostViewport = async (nextSize: HostSize): Promise<void> => {
     if (!embedderSizedGuest || !options.setHostViewport) {
       return
     }
@@ -123,6 +121,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     if (!clearHost && sameHostViewportSize(lastHostViewportSize, nextSize)) {
       return
     }
+    const handoff = clearHost && !!lastHostViewportSize
     lastHostViewportSize = nextSize
     failedHostViewportSize = null
     guestViewSize = null
@@ -137,6 +136,9 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     }
     if (!delivered && lastHostViewportSize === nextSize) {
       lastHostViewportSize = undefined
+      if (handoff && interrupted && !released && version === requestVersion) {
+        return syncReleasedOrRolledBackHostViewport(null)
+      }
     } else if (delivered && restorePreset && version === requestVersion) {
       interrupted = false
     }
@@ -147,7 +149,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
     if (!released) {
       pendingHostRollback = resizingHostViewportCount > 0
       if (!pendingHostRollback) {
-        syncHostViewport(hostViewportSizeFor(rollbackViewport))
+        syncReleasedOrRolledBackHostViewport(hostViewportSizeFor(rollbackViewport))
       }
     }
     // Keep the observed guest-view limit so a timed-out clamp or resize never widens options past the embedder.
@@ -209,7 +211,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
             lastHostViewportSize = nextHostSize
             if (pendingHostRollback) {
               pendingHostRollback = false
-              syncHostViewport(hostViewportSizeFor(rollbackViewport))
+              syncReleasedOrRolledBackHostViewport(hostViewportSizeFor(rollbackViewport))
               return false
             }
             // Drop stale pre-resize clamps whenever the host box actually grew, including superseded same-size DPR updates.
@@ -228,10 +230,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           deviceScaleFactor: options.deviceScaleFactor,
           mobile: options.mobile
         }
-        const clearHost =
-          nextHostSize === null &&
-          hostViewportTouched &&
-          (lastHostViewportSize !== null || needsRestore())
+        const clearHost = nextHostSize === null && hostViewportTouched && needsClear()
         const applied = await deviceMetrics.apply({
           deadlineAt,
           isCancelled: () => opts?.isCancelled?.() === true || version !== requestVersion
@@ -242,7 +241,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
             return false
           }
           if (clearHost) {
-            syncHostViewport(null)
+            syncReleasedOrRolledBackHostViewport(null)
           }
           pendingHostRollback = false
           rollbackViewport = target
@@ -320,7 +319,8 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       pendingHostRollback = false
       failedHostViewportSize = null
       if (lastHostViewportSize !== null || hostViewportTouched) {
-        return withTimeout(syncHostViewport(null), SCREENCAST_HOST_RELEASE_TIMEOUT_MS, undefined)
+        const pending = syncReleasedOrRolledBackHostViewport(null)
+        return withTimeout(pending, SCREENCAST_HOST_RELEASE_TIMEOUT_MS, undefined)
       }
       return undefined
     }
