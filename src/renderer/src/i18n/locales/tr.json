@@ -23215,7 +23215,6 @@
         "answerUnconfirmed": "Yanıtınız kaydedildi ancak ajan bunu doğrulamadı.",
         "hostFault": "Orca bir sorunla karşılaştığı için bu işlem gerçekleşmedi.",
         "hostFaultTryAgain": "Orca bir sorunla karşılaştığı için bu işlem gerçekleşmedi. Tekrar deneyin.",
-        "hostDiskFull": "Bu sohbeti çalıştıran bilgisayarın diski dolu olduğu için {{agent}} durdu.",
         "hostStopped": "{{agent}} başlatılmasını tamamlayamadığı için Orca onu durdurdu.",
         "providerRateLimited": "{{agent}} kullanım sınırına ulaştı ve yeniden deniyor.",
         "providerRetrying": "{{agent}} geçici bir sorunla karşılaştı ve yeniden deniyor.",

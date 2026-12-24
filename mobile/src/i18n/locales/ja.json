@@ -4197,7 +4197,6 @@
       "historyTooLarge": "この会話の履歴は大きすぎるため、ここでは復元できません。",
       "hostFault": "Orca で問題が発生したため、この操作は完了しませんでした。",
       "hostFaultTryAgain": "Orca で問題が発生したため、この操作は完了しませんでした。もう一度お試しください。",
-      "hostDiskFull": "このチャットを実行しているコンピューターのディスクがいっぱいだったため、{{agent}} が停止しました。",
       "hostRestarted": "このメッセージが送信される前に Orca が再起動しました。",
       "hostStopped": "{{agent}} の起動が完了しなかったため、Orca が停止させました。",
       "interactiveAgentNotSignedIn": "このチャットを実行しているコンピューターで `{{loginCommand}}` を起動し、`{{slashCommand}}` を使って {{agent}} にサインインしてください。",

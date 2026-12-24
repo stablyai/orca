@@ -22129,7 +22129,6 @@
         "argumentsUnsupportedOption": "保存された引数に未対応のオプション（{{option}}）が含まれています。",
         "hostFault": "Orca で問題が発生したため、この操作は完了しませんでした。",
         "hostFaultTryAgain": "Orca で問題が発生したため、この操作は完了しませんでした。もう一度お試しください。",
-        "hostDiskFull": "このチャットを実行しているコンピューターのディスクがいっぱいだったため、{{agent}} が停止しました。",
         "hostStopped": "{{agent}} の起動が完了しなかったため、Orca が停止しました。",
         "providerRateLimited": "{{agent}} はレート制限を受けているため、再試行しています。",
         "providerRetrying": "{{agent}} で一時的な問題が発生したため、再試行しています。",

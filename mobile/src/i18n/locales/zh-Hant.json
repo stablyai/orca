@@ -4281,7 +4281,6 @@
       "historyTooLarge": "此對話的歷史記錄過大，無法在此恢復。",
       "hostFault": "Orca 遇到問題，因此此操作未完成。",
       "hostFaultTryAgain": "Orca 遇到問題，因此此操作未完成。請重試。",
-      "hostDiskFull": "由於執行此聊天的電腦磁碟已滿，{{agent}} 已停止。",
       "hostRestarted": "此訊息傳送前 Orca 已重新啟動。",
       "hostStopped": "{{agent}} 始終未完成啟動，因此 Orca 已將其停止。",
       "interactiveAgentNotSignedIn": "請在執行此聊天的電腦上啟動 `{{loginCommand}}` 並使用 `{{slashCommand}}` 登入 {{agent}}。",

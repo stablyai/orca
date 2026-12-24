@@ -25227,7 +25227,6 @@
         "answerUnconfirmed": "Sua resposta foi registrada, mas o agente não a confirmou.",
         "hostFault": "O Orca encontrou um problema, por isso isto não foi concluído.",
         "hostFaultTryAgain": "O Orca encontrou um problema, por isso isto não foi concluído. Tente novamente.",
-        "hostDiskFull": "{{agent}} parou porque o disco do computador que executa este chat estava cheio.",
         "hostStopped": "{{agent}} não terminou de iniciar, por isso o Orca o parou.",
         "providerRateLimited": "{{agent}} atingiu o limite de requisições e está tentando novamente.",
         "providerRetrying": "{{agent}} encontrou um problema temporário e está tentando novamente.",

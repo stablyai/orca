@@ -4329,7 +4329,6 @@
       "historyTooLarge": "L'historique de cette conversation est trop volumineux pour être restauré ici.",
       "hostFault": "Orca a rencontré un problème, l'opération n'a donc pas abouti.",
       "hostFaultTryAgain": "Orca a rencontré un problème, l'opération n'a donc pas abouti. Réessayez.",
-      "hostDiskFull": "{{agent}} s'est arrêté, car le disque de l'ordinateur qui exécute ce chat était plein.",
       "hostRestarted": "Orca a redémarré avant l'envoi de ce message.",
       "hostStopped": "{{agent}} n'a jamais fini de démarrer, Orca l'a donc arrêté.",
       "interactiveAgentNotSignedIn": "Connectez-vous à {{agent}} en exécutant `{{loginCommand}}` puis en utilisant `{{slashCommand}}` sur l’ordinateur qui exécute ce chat.",

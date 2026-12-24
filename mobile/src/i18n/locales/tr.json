@@ -4189,7 +4189,6 @@
       "historyTooLarge": "Bu konuşmanın geçmişi burada geri yüklenemeyecek kadar büyük.",
       "hostFault": "Orca bir sorunla karşılaştığı için bu işlem gerçekleşmedi.",
       "hostFaultTryAgain": "Orca bir sorunla karşılaştığı için bu işlem gerçekleşmedi. Tekrar deneyin.",
-      "hostDiskFull": "Bu sohbeti çalıştıran bilgisayarın diski dolu olduğu için {{agent}} durdu.",
       "hostRestarted": "Bu mesaj gönderilmeden önce Orca yeniden başlatıldı.",
       "hostStopped": "{{agent}} başlatma aşamasında kaldığı için Orca onu durdurdu.",
       "interactiveAgentNotSignedIn": "Bu sohbetin çalıştığı bilgisayarda `{{loginCommand}}` komutunu çalıştırıp `{{slashCommand}}` komutunu kullanarak {{agent}} oturumu açın.",
