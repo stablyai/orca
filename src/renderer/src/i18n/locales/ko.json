@@ -17979,6 +17979,7 @@
           "description": "Orca에서 로그아웃되며 더 이상 내 컴퓨터를 열 수 없습니다.",
           "remove": "제거",
           "removedHere": "이 컴퓨터에서 제거됨",
+          "signOutUnsaved": "아직 휴대폰을 로그아웃하지 못해 다른 컴퓨터는 계속 열 수 있습니다. Orca가 계속 시도하지만, Orca를 종료하면 중단됩니다.",
           "stillSignedIn": "아직 휴대폰을 로그아웃하지 못해 다른 컴퓨터는 계속 열 수 있습니다. Orca가 계속 시도합니다.",
           "pairedDescription": "다시 페어링할 때까지 연결할 수 없습니다.",
           "removed": "휴대폰 제거됨",
@@ -22869,10 +22870,8 @@
         "byteCount_other": "{{count}}바이트"
       },
       "backgroundTasks": {
-        "monitoring": "백그라운드 작업 모니터링",
         "stop": "중지",
         "stopTask": "{{value0}} 중지",
-        "stopAll": "백그라운드 작업 중지",
         "agent": "백그라운드 에이전트",
         "workflow": "백그라운드 워크플로",
         "command": "백그라운드 명령",
@@ -22880,7 +22879,6 @@
         "task": "백그라운드 작업",
         "outputFile": "출력: {{value0}}",
         "detailsUnavailable": "이 세션에서는 작업 세부 정보를 사용할 수 없습니다.",
-        "countShellCommandOne": "셸 명령 1개",
         "stateWorking": "작업 중",
         "stateMonitoring": "모니터링",
         "stateWaiting": "대기 중",
@@ -22895,40 +22893,6 @@
         "groupMonitors": "모니터",
         "groupWorkflows": "워크플로",
         "groupTasks": "작업",
-        "countAgents_one": "에이전트 {{count}}개",
-        "countAgents_other": "에이전트 {{count}}개",
-        "countShell_one": "셸 {{count}}개",
-        "countShell_other": "셸 {{count}}개",
-        "countMonitors_one": "모니터 {{count}}개",
-        "countMonitors_other": "모니터 {{count}}개",
-        "countWorkflows_one": "워크플로 {{count}}개",
-        "countWorkflows_other": "워크플로 {{count}}개",
-        "countTasks_one": "작업 {{count}}개",
-        "countTasks_other": "작업 {{count}}개",
-        "headerTotal_one": "백그라운드 작업 {{count}}개",
-        "headerTotal_other": "백그라운드 작업 {{count}}개",
-        "stateWorkingCount_one": "{{value0}} 작업 중",
-        "stateWorkingCount_other": "작업 중: {{value0}}",
-        "stateMonitoringCount_one": "모니터링 중: {{value0}}",
-        "stateMonitoringCount_other": "모니터링 중: {{value0}}",
-        "stateWaitingCount_one": "대기 중: {{value0}}",
-        "stateWaitingCount_other": "대기 중: {{value0}}",
-        "stateBlockedCount_one": "차단됨: {{value0}}",
-        "stateBlockedCount_other": "차단됨: {{value0}}",
-        "stateDoneCount_one": "완료: {{value0}}",
-        "stateDoneCount_other": "완료: {{value0}}",
-        "stateIdleCount_one": "{{value0}} 중지됨",
-        "stateIdleCount_other": "중지됨: {{value0}}",
-        "stateUnverifiableCount_one": "{{value0}} 상태를 확인할 수 없음",
-        "stateUnverifiableCount_other": "상태 확인 불가: {{value0}}",
-        "headerTotal": "{{value0}} 백그라운드 작업",
-        "stateBlockedCount": "{{value0}} 막힌",
-        "stateDoneCount": "{{value0}} 완료",
-        "stateIdleCount": "{{value0}} 중지됨",
-        "stateMonitoringCount": "{{value0}} 모니터링",
-        "stateUnverifiableCount": "{{value0}} 상태를 확인할 수 없음",
-        "stateWaitingCount": "{{value0}} 대기 중",
-        "stateWorkingCount": "{{value0}} 작업 중",
         "openAgent": "{{value0}} 열기"
       },
       "railLabel": "내 메시지",
@@ -25979,6 +25943,23 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "이 서버에 휴대폰을 페어링하려면 터미널을 열고 `orca pair --mobile`을 실행하세요."
+      }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} 설치됨",
+        "addedToPhotos": "{{name}}을(를) 사진에 추가했습니다",
+        "savedToDownloads": "{{name}}을(를) 다운로드에 저장했습니다",
+        "adding": "{{device}}에 추가하는 중…",
+        "addingFile": "{{name}} 추가 중…",
+        "addingFileOfMany": "{{name}} 추가 중… ({{position}}/{{total}})",
+        "unknownSource": "이 파일을 추가하려면 파일 탐색기에서 드래그하세요.",
+        "serverCannotReceive": "이 기기를 실행하는 컴퓨터로 파일을 복사할 수 없습니다. SSH 호스트의 워크스페이스는 지원되지 않습니다.",
+        "otherComputer": "이 파일은 이 기기와 다른 컴퓨터에 있어 추가할 수 없습니다.",
+        "addedCount": "파일 {{count}}개 추가됨",
+        "addedCount_one": "파일 {{count}}개 추가됨",
+        "addedCount_other": "파일 {{count}}개 추가됨",
+        "moreFailures": "…외 {{count}}개"
       }
     }
   },
@@ -30879,7 +30860,15 @@
       "scrcpyDownloadFailed": "scrcpy 서버를 다운로드하지 못했습니다: {{detail}}",
       "scrcpyServerInvalid": "다운로드한 scrcpy 서버가 유효하지 않거나 불완전했습니다.",
       "simulatorNotResponding": "시뮬레이터가 응답하지 않습니다(simctl {{command}} 시간 초과). 시뮬레이터를 다시 시작한 후 다시 시도하세요.",
-      "noAppForUrl": "이 기기에 이 링크를 열 수 있는 앱이 없습니다."
+      "simulatorChanged": "이 워크스페이스는 더 이상 해당 시뮬레이터를 사용하지 않아 아무것도 변경하지 않았습니다. 현재 시뮬레이터에서 다시 시도하세요.",
+      "noAppForUrl": "이 기기에 이 링크를 열 수 있는 앱이 없습니다.",
+      "foldersUnsupported": "폴더는 기기에 추가할 수 없습니다.",
+      "uninstallableFile": "{{extension}} 파일은 여기에 설치할 수 없습니다.",
+      "androidAppOnIos": "Android 앱은 iOS Simulator에서 실행할 수 없습니다.",
+      "iosAppOnAndroid": "iOS 앱은 Android 에뮬레이터에서 실행할 수 없습니다.",
+      "droppedFileMissing": "파일을 찾을 수 없습니다.",
+      "noFilesStorage": "이 시뮬레이터에는 파일 앱 저장 공간이 없습니다.",
+      "mediaScanFailed": "{{name}}을(를) 저장했지만 미디어 스캔에 실패해 사진에 표시되지 않을 수 있습니다."
     },
     "pane": {
       "listDevicesFailed": "에뮬레이터 기기 목록을 가져오지 못했습니다.",
@@ -30958,6 +30947,21 @@
       "recent": "최근 링크",
       "clearRecent": "지우기",
       "invalid": "https://example.com 또는 myapp://path처럼 공백 없는 전체 링크를 입력하세요."
+    },
+    "keyboard": {
+      "menu": "키보드",
+      "failed": "시뮬레이터 키보드를 변경하지 못했습니다.",
+      "sendEscape": "Escape 보내기",
+      "toggleSoftware": "소프트웨어 키보드 전환",
+      "simulateHardware": "하드웨어 키보드 시뮬레이션",
+      "capture": "키보드 캡처"
+    },
+    "frame": {
+      "label": "기기 프레임",
+      "match": "기기에 맞춤",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "프레임 없음"
     }
   },
   "ephemeralVm": {
@@ -33171,7 +33175,8 @@
         "ask": "관리자에게 요청",
         "asked": "Slack 관리자에게 알렸습니다.",
         "check": "다시 확인",
-        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다.",
+        "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
       }
     },
     "whoCanAsk": {

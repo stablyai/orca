@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
 import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
-  isCloudTestRunnerInput,
+  isCloudStaticAnalysisInput,
   isWindowsBoundaryPath,
   LINUX_PACKAGE_PREFIXES,
   WINDOWS_PACKAGE_PREFIXES
@@ -525,7 +525,7 @@ function isStaticAnalysisScannedPath(file) {
   return (
     STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 ||
     matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES) ||
-    isCloudTestRunnerInput(file)
+    isCloudStaticAnalysisInput(file)
   )
 }
 
