@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -18,8 +18,13 @@ it('finds an agent only among its own session’s workflow runs', async () => {
   await writeFile(join(other, 'agent-xyz.jsonl'), '')
   await mkdir(join(run, 'agent-up'))
   await writeFile(join(root, 'secret.jsonl'), '')
+  if (process.platform !== 'win32') {
+    await symlink(join(root, 'secret.jsonl'), join(run, 'agent-link.jsonl'))
+    await symlink(other, join(run, '..', 'wf_link'))
+  }
 
   expect(await findClaudeWorkflowAgentTranscript(session, 'abc')).toBe(join(run, 'agent-abc.jsonl'))
   expect(await findClaudeWorkflowAgentTranscript(session, 'xyz')).toBeNull()
+  expect(await findClaudeWorkflowAgentTranscript(session, 'link')).toBeNull()
   expect(await findClaudeWorkflowAgentTranscript(session, 'up/../../../../../secret')).toBeNull()
 })

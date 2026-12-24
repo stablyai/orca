@@ -37,9 +37,14 @@ export async function findClaudeWorkflowAgentTranscript(
   const runs = join(subagentTranscriptsDirFor(sessionFilePath), 'workflows')
   const entries = await wslGatedReaddir(runs, 'exact', signal).catch(() => [])
   for (const run of entries) {
-    const path = join(runs, run.name, `agent-${agentId}.jsonl`)
-    if (run.isDirectory() && (await wslGatedStat(path, 'exact', signal).catch(() => null))) {
-      return path
+    if (!run.isDirectory()) {
+      continue
+    }
+    const name = `agent-${agentId}.jsonl`
+    const files = await wslGatedReaddir(join(runs, run.name), 'exact', signal).catch(() => [])
+    // A link's own type is neither, so one never leads out of the run.
+    if (files.some((file) => file.name === name && file.isFile())) {
+      return join(runs, run.name, name)
     }
   }
   return null

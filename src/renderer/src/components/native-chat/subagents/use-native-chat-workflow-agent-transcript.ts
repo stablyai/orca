@@ -15,6 +15,8 @@ type Read = {
   status: 'loading' | 'ready' | 'missing' | 'error'
   messages: readonly NativeChatMessage[]
   hasMore: boolean
+  /** The last re-read failed, so these rows may be behind. */
+  stale?: boolean
 }
 
 /** The open agent's transcript from the host that runs the chat, re-read while the agent works. */
@@ -30,7 +32,7 @@ export function useNativeChatWorkflowAgentTranscript(input: {
   const key = JSON.stringify([environmentId, sessionId, agentId])
   const [read, setRead] = useState<Read | null>(null)
   // A dropped connection must not leave a finished agent unreadable for good.
-  const live = working || (read?.key === key && read.status === 'error')
+  const live = working || (read?.key === key && (read.status === 'error' || read.stale === true))
   useEffect(() => {
     if (!isVisible) {
       return undefined
@@ -46,7 +48,11 @@ export function useNativeChatWorkflowAgentTranscript(input: {
           { sessionId, agentId, ...(revision ? { revision } : {}) },
           { background: true }
         )
-        if (stopped || result.status === 'unchanged') {
+        if (stopped) {
+          return
+        }
+        if (result.status === 'unchanged') {
+          setRead(freshRead)
           return
         }
         if (result.status === 'read') {
@@ -86,9 +92,16 @@ export function useNativeChatWorkflowAgentTranscript(input: {
   return read?.key === key ? read : { key, status: 'loading', messages: [], hasMore: false }
 }
 
+/** Drops the mark a failed re-read left; the same object when there is none. */
+function freshRead(held: Read | null): Read | null {
+  return held?.stale ? { ...held, stale: undefined } : held
+}
+
 /** A failed re-read keeps the rows already shown. */
 function settledRead(held: Read | null, key: string, status: 'missing' | 'error'): Read {
   return held?.key === key && held.status === 'ready'
-    ? held
+    ? held.stale || status === 'missing'
+      ? held
+      : { ...held, stale: true }
     : { key, status, messages: [], hasMore: false }
 }

@@ -104,9 +104,7 @@ function agentTime(agent: WorkflowRunAgent): ReactNode {
   if (agent.state === 'running') {
     return agent.startedAt === undefined ? null : <ElapsedTime startedAt={agent.startedAt} host />
   }
-  return agent.state === 'done' && agent.durationMs !== undefined
-    ? liveRailClock(agent.durationMs)
-    : null
+  return agent.durationMs !== undefined ? liveRailClock(agent.durationMs) : null
 }
 
 function Agent({ agent }: { agent: WorkflowRunAgent }) {
@@ -135,7 +133,11 @@ function Agent({ agent }: { agent: WorkflowRunAgent }) {
           <Text style={styles.agentLabel} numberOfLines={1}>
             {agent.label}
           </Text>
-          <Text style={styles.meta}>{agentTime(agent) ?? stateWord(t, agent.state)}</Text>
+          <Text style={styles.meta}>
+            {agent.state === 'running' || agent.state === 'done'
+              ? (agentTime(agent) ?? stateWord(t, agent.state))
+              : [stateWord(t, agent.state), agentTime(agent)].filter(Boolean).join(' · ')}
+          </Text>
         </View>
         {agent.error ? (
           <Text style={styles.red} selectable>
