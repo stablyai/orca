@@ -51,6 +51,7 @@ export type QuickCreationRequestInput = {
   indeterminateProgress: boolean
   taskSourceContext: TaskSourceContext | null
   linkedWorkItem: LinkedWorkItemSummary | null
+  githubStartAssignmentEnabled?: boolean
   workspaceRunContext: WorktreeCreationRequest['workspaceRunContext']
   workspaceName: string
   nameWasGenerated: boolean
@@ -123,6 +124,10 @@ export function buildQuickCreationRequest(
     worktreeCreateProgressMode: input.indeterminateProgress ? 'indeterminate' : 'stepped',
     ...(input.taskSourceContext ? { taskSourceContext: input.taskSourceContext } : {}),
     linkedWorkItem: toFolderWorkspaceLinkedTask(input.linkedWorkItem),
+    githubStartAssignmentEnabled: input.githubStartAssignmentEnabled === true,
+    ...(input.linkedWorkItem?.assignees != null
+      ? { githubStartAssignees: input.linkedWorkItem.assignees }
+      : {}),
     linkedTaskSourceContext: input.taskSourceContext,
     ...(input.workspaceRunContext ? { workspaceRunContext: input.workspaceRunContext } : {}),
     name: input.workspaceName,

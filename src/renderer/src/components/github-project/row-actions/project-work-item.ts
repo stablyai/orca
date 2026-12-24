@@ -36,6 +36,11 @@ export function buildProjectWorkItem(
     ...extractGitHubLabelData(row.content.labels),
     updatedAt: row.updatedAt,
     author: null,
+    assignees: row.content.assignees.map((user) => ({
+      login: user.login,
+      name: user.name,
+      avatarUrl: user.avatarUrl ?? ''
+    })),
     repoId: ownerRepo.id,
     // Why: the slug matched this row; a twin id must not resolve the item to the other host's row.
     repoHostId: getRepoExecutionHostId(ownerRepo),
