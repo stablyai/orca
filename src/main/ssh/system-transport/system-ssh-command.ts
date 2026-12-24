@@ -45,7 +45,7 @@ export function spawnSystemSsh(
   const proc = spawn(sshPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    env: createSystemSshEnv(options?.env)
+    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
   })
 
   return wrapChildProcess(proc)
