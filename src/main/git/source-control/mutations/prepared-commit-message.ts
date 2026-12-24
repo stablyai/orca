@@ -16,6 +16,12 @@ const GIT_MERGE_NOTES = /^(?:Merge tag |\S (?:By|Via) )/m
 // Git appends this at a conflict, below a cut line with commit.cleanup=scissors.
 const CONFLICT_LIST = /\n(\S.*?) (?:-{24} >8 -{24}\n(?:\1.*\n){1,9}?\1 )?Conflicts:\n(?:\1\t.*\n)+$/
 
+// latin1 keeps the bytes of a message in any encoding.
+const readMessage = (file: string): Promise<string> => readFile(file, 'latin1').catch(() => '')
+
+const withoutConflictList = (message: string): string =>
+  message.replace(CONFLICT_LIST, '').replace(/(?<!\n)\n*$/, '\n')
+
 async function replaceMessage(messageFile: string, message: string): Promise<void> {
   const staged = `${messageFile}.${randomUUID()}.tmp`
   try {
@@ -26,47 +32,57 @@ async function replaceMessage(messageFile: string, message: string): Promise<voi
   }
 }
 
-/** True if `source` has "#" lines of its own; `messageFile` then holds it without Git's conflict list. */
+type KeptMessage = { prepared: string; written: string }
+
+/** Set if `source` has "#" lines of its own; `messageFile` then holds it without Git's conflict list. */
 export async function keepCommentLines(
   messageFile: string,
   { source = messageFile, isMerge = false }: { source?: string; isMerge?: boolean } = {}
-): Promise<boolean> {
-  // latin1 keeps the bytes of a message in any encoding.
-  const prepared = await readFile(source, 'latin1').catch(() => '')
-  const withoutList = prepared.replace(CONFLICT_LIST, '')
+): Promise<KeptMessage | null> {
+  const prepared = await readMessage(source)
+  const written = withoutConflictList(prepared)
   // Without a conflict, MERGE_MSG can end in Git's translated editor help, which only the cleanup removes.
-  if (isMerge && (withoutList === prepared || GIT_MERGE_NOTES.test(withoutList))) {
-    return false
+  if (isMerge && (!CONFLICT_LIST.test(prepared) || GIT_MERGE_NOTES.test(written))) {
+    return null
   }
-  const message = withoutList.replace(/(?<!\n)\n*$/, '\n')
-  if (!COMMENT_LINE.test(message)) {
-    return false
+  if (!COMMENT_LINE.test(written)) {
+    return null
   }
-  await replaceMessage(messageFile, message)
-  return true
+  await replaceMessage(messageFile, written)
+  return { prepared, written }
+}
+
+/** Puts back the conflict list that a retried merge is recognized by, unless the message changed since. */
+export async function restorePreparedMessage(
+  messageFile: string,
+  { prepared, written }: KeptMessage
+): Promise<void> {
+  if ((await readMessage(messageFile)) === written) {
+    await replaceMessage(messageFile, prepared)
+  }
 }
 
 /** `keepCommentLines` for the step a rebase stopped at. */
 export async function keepRebaseCommentLines(gitDir: string): Promise<boolean> {
   const state = path.join(gitDir, 'rebase-merge')
   const message = path.join(state, 'message')
-  const todo = await readFile(path.join(state, 'git-rebase-todo'), 'latin1').catch(() => '')
+  const todo = await readMessage(path.join(state, 'git-rebase-todo'))
   // These steps put Git's own "#" notes into a message, which only the cleanup removes.
   if (/^[ \t]*(?:s|squash|(?:f|fixup)[ \t]+-c)[ \t]/m.test(todo)) {
     return false
   }
   if (!(await pathExists(path.join(state, 'current-fixups')))) {
-    return keepCommentLines(message)
-  }
-  const [generated, current] = await Promise.all(
-    [path.join(state, 'message-squash'), message].map((file) =>
-      readFile(file, 'latin1').catch(() => null)
-    )
-  )
-  // An edited message still has Git's notes around the user's text, so leave it to Git.
-  if (generated !== current) {
-    return false
+    return (await keepCommentLines(message)) !== null
   }
   // What Git commits for a fixup without a conflict; a stopped squash has no such file.
-  return keepCommentLines(message, { source: path.join(state, 'message-fixup') })
+  const source = path.join(state, 'message-fixup')
+  const [generated, fixup, current] = await Promise.all(
+    [path.join(state, 'message-squash'), source, message].map(readMessage)
+  )
+  // An edited message still has Git's notes around the user's text, so leave it to Git.
+  // After a failed Continue, `message` holds what was written here from `source`.
+  if (current !== generated && current !== withoutConflictList(fixup)) {
+    return false
+  }
+  return (await keepCommentLines(message, { source })) !== null
 }

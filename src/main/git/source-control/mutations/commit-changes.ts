@@ -5,7 +5,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { detectConflictOperation, readOperationInProgress } from './git-conflict-operation'
-import { keepCommentLines } from './prepared-commit-message'
+import { keepCommentLines, restorePreparedMessage } from './prepared-commit-message'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { resolveGitDir } from '../resolve-git-dir'
 import { HOST_COPY, type GitCommitOutcome } from '../../../../shared/host-copy/host-copy'
@@ -32,8 +32,18 @@ export async function completeMerge(
     return { success: false, error: HOST_COPY.noMergeInProgress, errorCode: 'noMergeInProgress' }
   }
   const messageFile = join(await resolveGitDir(worktreePath, options), 'MERGE_MSG')
-  const cleanup = (await keepCommentLines(messageFile, { isMerge: true })) ? 'verbatim' : 'strip'
-  return runCommit(worktreePath, ['commit', '--no-edit', `--cleanup=${cleanup}`], options)
+  const kept = await keepCommentLines(messageFile, { isMerge: true })
+  const cleanup = kept ? 'verbatim' : 'strip'
+  const outcome = await runCommit(
+    worktreePath,
+    ['commit', '--no-edit', `--cleanup=${cleanup}`],
+    options
+  )
+  if (kept && !outcome.success) {
+    // Git's own error is the one to report.
+    await restorePreparedMessage(messageFile, kept).catch(() => undefined)
+  }
+  return outcome
 }
 
 async function runCommit(

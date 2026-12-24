@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { completeMerge } from './commit-changes'
@@ -103,6 +103,41 @@ describe('continueRebase against real git', () => {
     await continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
     await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
     expect(git('log', '-1', '--format=%B')).toBe(`${committed}\n`)
+  })
+
+  it.each([
+    {
+      operation: 'merge',
+      start: ['merge', '-m', MESSAGE, 'main'],
+      finish: async (repoPath: string): Promise<unknown> => completeMerge(repoPath)
+    },
+    {
+      operation: 'stopped fixup',
+      start: ['-c', 'sequence.editor=true', 'rebase', '-i', '--autosquash', 'main'],
+      finish: async (repoPath: string) =>
+        continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
+    }
+  ])('keeps "#" lines when a $operation is retried after a failed hook', async (scenario) => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    git('checkout', '--quiet', '-B', 'feature', 'main~1')
+    git('commit', '--quiet', '--allow-empty', '-m', MESSAGE)
+    write('b.txt', 'fixed b\n')
+    git('commit', '--quiet', '-a', '--fixup', 'HEAD')
+    expect(() => git(...scenario.start)).toThrow()
+    write('b.txt', 'resolved b\n')
+    git('add', 'b.txt')
+
+    const hooks = join(repoPath, '.git', 'no-hooks')
+    mkdirSync(hooks)
+    writeFileSync(join(hooks, 'prepare-commit-msg'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+    const head = git('rev-parse', 'HEAD')
+    await scenario.finish(repoPath)
+    expect(git('rev-parse', 'HEAD')).toBe(head)
+    rmSync(hooks, { recursive: true })
+
+    await scenario.finish(repoPath)
+    await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
+    expect(git('log', '-1', '--format=%B')).toBe(`${MESSAGE}\n`)
   })
 
   it.skipIf(process.platform === 'win32')(
