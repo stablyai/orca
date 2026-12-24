@@ -1,7 +1,6 @@
-import remend from 'remend'
+import remend, { INCOMPLETE_IMAGE_PLACEHOLDER, type RemendOptions } from 'remend'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
-import { mathClosed } from '../math/mobile-markdown-math-nodes'
-import { closeAroundMath } from './mobile-markdown-forming-math'
+import { mathClosed, UNCLOSED_MATH } from '../math/mobile-markdown-math-nodes'
 import { formingTableRows } from './mobile-markdown-forming-table'
 
 /** A block's words when it has none yet: nothing, a task box, or emphasis markers still opening. */
@@ -109,14 +108,62 @@ function withoutFormingTail(
   return { text: all.slice(offset, offset + Math.max(0, kept)).join('\n'), inTable: false }
 }
 
+/** Every formula, authored link and image the parser read, in order: closing what is still open must
+ *  leave these alone. */
+function finishedSpans(tokens: readonly Token[]): string[] {
+  const spans: string[] = []
+  const collect = (token: Token): void => {
+    if (token.type === 'math_inline' || token.type === 'math_block') {
+      spans.push(`math ${token.content}`)
+    } else if (token.type === 'image' || (token.type === 'link_open' && token.info !== 'auto')) {
+      spans.push(`link ${token.attrGet('src') ?? token.attrGet('href')}`)
+    }
+    token.children?.forEach(collect)
+  }
+  tokens.forEach(collect)
+  return spans
+}
+
+/** `text` with the markup it leaves open closed. `openMath` is the formula still arriving at its end,
+ *  which stays as typed; null when nothing can be closed around it. */
+function closeMarkup(
+  text: string,
+  openMath: string,
+  options: Pick<RemendOptions, 'links' | 'singleTilde' | 'setextHeadings'>
+): string | null {
+  const typed = openMath ? text.trimEnd() : text
+  if (!typed.endsWith(openMath)) {
+    return null
+  }
+  const upToMath = typed.slice(0, typed.length - openMath.length)
+  const before = openMath ? upToMath.trimEnd() : upToMath
+  const closed = remend(before, {
+    linkMode: 'text-only',
+    images: options.links,
+    katex: false,
+    ...options
+  })
+  if (!openMath) {
+    return closed
+  }
+  // A closer the formula's text already holds pairs up there.
+  const closers = closed.slice(before.length)
+  return closed.startsWith(before) && !openMath.includes(closers || openMath)
+    ? closed + text.slice(before.length)
+    : null
+}
+
 /** The text with the markup its last top-level block leaves open closed, as desktop closes it,
- *  and without a table or list item still forming there. Only that block: a lone `*` earlier in
- *  the reply is no opener, and remend would close it. */
+ *  and without a table or list item still forming there, and its tokens. Only that block: a lone `*`
+ *  earlier in the reply is no opener, and remend would close it. */
 export function withLastBlockClosed(
   source: string,
   tokens: readonly Token[],
-  hasBlockTableAt: (source: string, line: number) => boolean
-): string {
+  chatMath: boolean,
+  hasBlockTableAt: (source: string, line: number) => boolean,
+  parse: (source: string) => readonly Token[]
+): { text: string; tokens: readonly Token[] } {
+  const asTyped = { text: source, tokens }
   const lastIndex = tokens.findLastIndex((token) => token.level === 0 && token.map)
   const last = lastIndex !== -1 ? tokens[lastIndex] : undefined
   // A top-level code block needs neither forming-tail trimming nor remend's inline closing.
@@ -125,29 +172,55 @@ export function withLastBlockClosed(
     lastIndex === tokens.length - 1 &&
     (last.type === 'fence' || last.type === 'code_block')
   ) {
-    return source
+    return asTyped
   }
   const lastBlock = last?.map?.[0] ?? 0
   const lines = source.split('\n')
   const tail = lastBlock === 0 ? source : lines.slice(lastBlock).join('\n')
-  // Like desktop, an unfinished formula stays as typed: remend would rewrite TeX as Markdown.
   const tailTokens = !last ? [] : lastIndex === 0 ? tokens : tokens.slice(lastIndex)
-  if (tailTokens.some((token) => !mathClosed(token))) {
-    return source
+  let openMath = ''
+  for (const token of tailTokens) {
+    const unclosed = token.children?.find((child) => child.type === UNCLOSED_MATH)
+    // Like desktop, a display block, table row or HTML with unfinished math stays as typed.
+    if (
+      !mathClosed(token) ||
+      (unclosed && token.map === null) ||
+      (chatMath && token.type === 'html_block' && /\\[[(]/.test(token.content))
+    ) {
+      return asTyped
+    }
+    openMath = unclosed?.content ?? openMath
   }
   const trimmed = withoutFormingTail(lines, tailTokens, lastBlock, tail, hasBlockTableAt)
-  const closed = closeAroundMath(trimmed.text, tailTokens, (text, atEnd) =>
-    remend(text, {
-      linkMode: 'text-only',
-      katex: false,
-      // markdown-it reads no single `~` as strikethrough, so there is none to escape.
-      singleTilde: false,
+  const spans = finishedSpans(tokens)
+  // remend takes the `[` of `\([0, 1)\)` for a half-written link and escapes a `~` there. Where that
+  // changes finished math or a finished link, only emphasis and code are closed.
+  for (const all of [true, false]) {
+    const closed = closeMarkup(trimmed.text, openMath, {
+      links: all && !openMath,
+      singleTilde: all,
       // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
-      setextHeadings: atEnd && !trimmed.inTable
+      setextHeadings: !trimmed.inTable && !openMath
     })
-  )
-  if (closed === tail) {
-    return source
+    if (closed === tail) {
+      return asTyped
+    }
+    if (closed === null) {
+      continue
+    }
+    const text = lastBlock === 0 ? closed : [...lines.slice(0, lastBlock), closed].join('\n')
+    const reparsed = parse(text)
+    const kept = finishedSpans(reparsed)
+    const expected = closed.includes(INCOMPLETE_IMAGE_PLACEHOLDER)
+      ? [...spans, `link ${INCOMPLETE_IMAGE_PLACEHOLDER}`]
+      : spans
+    // Rows and items held back may take spans with them, but only from the end.
+    if (
+      (kept.length === expected.length || trimmed.text !== tail) &&
+      kept.every((span, index) => span === expected[index])
+    ) {
+      return { text, tokens: reparsed }
+    }
   }
-  return lastBlock === 0 ? closed : [...lines.slice(0, lastBlock), closed].join('\n')
+  return asTyped
 }

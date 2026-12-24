@@ -9,7 +9,7 @@ import {
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
 } from '../../../../../src/shared/markdown/markdown-math-rules'
-import { UNCLOSED_MATH_TOKEN } from './mobile-markdown-math-nodes'
+import { UNCLOSED_MATH } from './mobile-markdown-math-nodes'
 
 // Desktop chat's math grammar (src/shared/markdown/chat-markdown-math.ts) for markdown-it.
 
@@ -33,6 +33,8 @@ type InlineMathIndex = {
   closers: Map<string, number[]>
   newlines: number[]
   backticks: number[]
+  /** An opener with no closer was found; the text after the first one is all its. */
+  unclosed: boolean
 }
 
 const inlineIndexes = new WeakMap<StateInline, InlineMathIndex>()
@@ -74,7 +76,8 @@ function indexInlineSource(src: string): InlineMathIndex {
     dollarStarts: [],
     closers: new Map(),
     newlines: [],
-    backticks: []
+    backticks: [],
+    unclosed: false
   }
   for (let at = 0; at < src.length; at += 1) {
     const char = src[at]
@@ -163,8 +166,15 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
   if (close >= stop || close + closer.length > state.posMax) {
     // After an unmatched backtick this is code still arriving; a finished link's label ends before `src`.
     const inOpenCode = 'backticksScanned' in state && state.backticksScanned === true
-    if (!silent && opener[0] === '\\' && !inOpenCode && state.posMax === src.length) {
-      state.push(UNCLOSED_MATH_TOKEN, '', 0).meta = { start: pos }
+    if (
+      !silent &&
+      !index.unclosed &&
+      opener[0] === '\\' &&
+      !inOpenCode &&
+      state.posMax === src.length
+    ) {
+      state.push(UNCLOSED_MATH, '', 0).content = src.slice(pos)
+      index.unclosed = true
     }
     return false
   }
@@ -180,7 +190,6 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
     const token = state.push('math_inline', 'math', 0)
     token.content = body
     token.markup = opener
-    token.meta = { start: bodyStart }
   }
   state.pos = close + closer.length
   return true

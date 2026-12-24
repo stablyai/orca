@@ -314,12 +314,11 @@ export function parseMobileMarkdownTree(
   documentImages = false
 ): Root {
   const env = parsed?.env ?? { chatMath }
-  let tokens = parsed?.tokens ?? markdown.parse(source, env)
-  let text = source
-  if (growing) {
-    text = withLastBlockClosed(source, tokens, hasBlockTableAt)
-    tokens = text === source ? tokens : markdown.parse(text, env)
-  }
+  const read = (text: string): readonly Token[] => markdown.parse(text, env)
+  const typed = parsed?.tokens ?? read(source)
+  const { text, tokens } = growing
+    ? withLastBlockClosed(source, typed, chatMath, hasBlockTableAt, read)
+    : { text: source, tokens: typed }
   const root = toTree(tokens, text, env)
   const images: Image[] | null = documentImages ? [] : null
   withoutHtml(root, false, env, images)

@@ -5,8 +5,8 @@ import {
 } from '../../../../../src/shared/markdown/markdown-math-rules'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 
-/** Draws nothing; marks where a formula opens that may still be arriving. */
-export const UNCLOSED_MATH_TOKEN = 'math_unclosed'
+/** Draws nothing: its content is the text from a chat math opener with no closer, so maybe still arriving. */
+export const UNCLOSED_MATH = 'math_unclosed'
 
 // The mdast nodes mobile-markdown-math's tokens become, shaped like desktop chat's math nodes.
 
@@ -14,23 +14,6 @@ export const UNCLOSED_MATH_TOKEN = 'math_unclosed'
 export function mathClosed(token: Token): boolean {
   const meta: unknown = token.meta
   return !(typeof meta === 'object' && meta !== null && 'closed' in meta && meta.closed === false)
-}
-
-/** Where an inline text's chat formula opens that has no closer yet, or -1. */
-export function unclosedMathStart(inline: Token): number {
-  const open = inline.children?.find((child) => child.type === UNCLOSED_MATH_TOKEN)
-  return open ? Number(open.meta.start) : -1
-}
-
-/** Where the bodies of an inline text's formulas sit in its content, up to `before` (-1: all). */
-export function inlineMathBodies(inline: Token, before: number): { start: number; end: number }[] {
-  return (inline.children ?? []).flatMap((child) => {
-    if (child.type !== 'math_inline') {
-      return []
-    }
-    const start = Number(child.meta.start)
-    return before === -1 || start < before ? [{ start, end: start + child.content.length }] : []
-  })
 }
 
 /** A formula as authored, delimiters included. */

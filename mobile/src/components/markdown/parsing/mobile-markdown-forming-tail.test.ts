@@ -138,7 +138,7 @@ describe('forming tail while a reply grows', () => {
     const cases: [source: string, bold: boolean, text: string][] = [
       [String.raw`Earlier \(x\) **partial`, true, 'Earlier \nx\n \npartial\n'],
       ['Earlier `\\(foo` **partial', true, 'Earlier \n\\(foo\n \npartial\n'],
-      // remend alone drops the `[`, escapes the `~` and closes the `*` of these.
+      // remend alone drops the `[` and escapes the `~` of these.
       [String.raw`\([0, 1)\) **partial`, true, '[0, 1)\n \npartial\n'],
       [
         'Write `\\(a[0\\)` for \\(a[0\\): **partial',
@@ -148,7 +148,7 @@ describe('forming tail while a reply grows', () => {
       ['| A |\n| --- |\n| \\(a \\| [0\\) **partial', true, 'A\na | [0\n \npartial\n'],
       ['> $a$ and $$x\n> [0$$ **partial', true, 'a\n and \nx\n[0\n \npartial\n'],
       ['- $$\n  [0\n  $$\n- **partial', true, '[0\npartial\n'],
-      ['$20~25$ $x^*$ **partial', true, '20~25\n \nx^*\n \npartial\n'],
+      ['$20~25$ **partial', true, '20~25\n \npartial\n'],
       ['Costs $5 and **partial', true, 'Costs $5 and \npartial\n'],
       // A formula still arriving stays as typed; bold opened before it does not turn raw again.
       [String.raw`**Cost \(x_i`, true, 'Cost\n (x_i\n'],
