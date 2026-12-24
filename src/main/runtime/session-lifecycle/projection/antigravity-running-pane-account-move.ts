@@ -278,7 +278,7 @@ export class AntigravityRunningPaneMoves {
   private async listTerminals(unnoted: string, keepRunning?: true): Promise<AgyTerminal[]> {
     this.terminalNotes.forEach((_, id) => !this.panes.ptys.get(id)?.connected && this.forget(id))
     const listed: AgyTerminal[] = []
-    for (const pty of Array.from(this.panes.ptys.values())) {
+    for (const pty of this.snapshotHostPtys()) {
       const terminal = pty.connected ? this.terminalOf(pty) : null
       const paneKey = terminal ? this.panes.paneKeyOf(pty) : null
       const running =
@@ -307,6 +307,8 @@ export class AntigravityRunningPaneMoves {
       ? false
       : this.panes.readForeground(ptyId, 'antigravity')
   }
+
+  snapshotHostPtys = () => Array.from(this.panes.ptys.values())
 
   terminalOf(pty: RuntimePtyWorktreeRecord): Omit<AgyTerminal, 'account'> | null {
     const recorded = this.panes.paneKeyOf(pty)

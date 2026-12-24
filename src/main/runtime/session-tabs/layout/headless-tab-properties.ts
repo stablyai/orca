@@ -4,12 +4,30 @@ import {
 } from '../chat/structured-session-tab-rename'
 import { windowOwns } from '../person/person-workspace-target'
 import { resolveMobileSessionHostTabId } from './mobile-session-tab-order'
-import { HeadlessPaneMoves } from './headless-pane-move-to-new-tab'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { SavedHeadlessTabs } from './saved-headless-tabs'
+import { HeadlessTabMoves } from './headless-tab-group-moves'
+import { HeadlessPaneMoves, livePtyIdOfPane } from './headless-pane-move-to-new-tab'
 import { OrcaRuntimeWithCloseHeadlessMobileTerminalTab } from '../terminal-retirement/headless-terminal-tab-close'
 import { recordPtySurface } from '../../terminal/surface/pty-recorded-surface-topology'
 import { botHomePinRefusal, tabListHomeSessionId } from '../chat/bot-home-snapshot'
 
 export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseHeadlessMobileTerminalTab {
+  protected readonly savedHeadlessTabs = new SavedHeadlessTabs({
+    getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    setSession: (worktreeId, session) => this.setWorkspaceSessionForWorktree(worktreeId, session),
+    canSave: () => Boolean(this.store?.setWorkspaceSession)
+  })
+
+  protected readonly headlessTabMoves = new HeadlessTabMoves(
+    this.savedHeadlessTabs,
+    this.mobileSessionTabOrder,
+    {
+      publicGroupsOf: (snapshot) => this.toMobileSessionTabsResult(snapshot).tabGroups,
+      publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
+    }
+  )
+
   readonly headlessPaneMoves = new HeadlessPaneMoves(this.savedHeadlessTabs, {
     explicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
     resolveWorktreeId: async (selector) => (await this.resolveWorkspaceSelector(selector)).id,
@@ -19,15 +37,8 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
     getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
     storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
     notifyTabsChanged: (worktreeId) => this.notifyMobileSessionTabsChanged(worktreeId),
-    livePtyIdOfPane: (paneKey) => {
-      let livePtyId: string | null = null
-      for (const pty of this.ptysById.values()) {
-        if (pty.connected && this.paneOfPty(pty).paneKey === paneKey) {
-          livePtyId = pty.ptyId
-        }
-      }
-      return livePtyId
-    },
+    livePtyIdOfPane: (paneKey) =>
+      livePtyIdOfPane(this.ptysById, (pty) => this.paneOfPty(pty).paneKey, paneKey),
     recordPtySurface: (ptyId) => {
       const pty = this.ptysById.get(ptyId)
       if (pty) {
@@ -94,7 +105,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
       }
       return { updated: true }
     }
-    this.savedHeadlessTabs.setProps(worktreeId, hostTabId, args)
+    this.persistHeadlessSessionTabProps(worktreeId, hostTabId, args)
     // Why: a live pane's own title outranks the snapshot's, so name it the way terminal.rename does.
     const liveHandles =
       customTitle === undefined
@@ -121,5 +132,59 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithCloseH
         : {})
     })
     return { updated: true }
+  }
+
+  private persistHeadlessSessionTabProps(
+    worktreeId: string,
+    tabId: string,
+    props: { color?: string | null; isPinned?: boolean; viewMode?: 'terminal' | 'chat' }
+  ): void {
+    const session = this.getWorkspaceSessionForWorktree(worktreeId)
+    if (!session || !this.store?.setWorkspaceSession) {
+      return
+    }
+    const tabs = session.tabsByWorktree[worktreeId]
+    const nextSession: WorkspaceSessionState = { ...session }
+    let changed = false
+    if (tabs?.some((tab) => tab.id === tabId)) {
+      changed = true
+      nextSession.tabsByWorktree = {
+        ...session.tabsByWorktree,
+        [worktreeId]: tabs.map((tab) =>
+          tab.id === tabId
+            ? {
+                ...tab,
+                ...(props.color !== undefined ? { color: props.color } : {}),
+                ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {}),
+                ...(props.viewMode !== undefined ? { viewMode: props.viewMode } : {})
+              }
+            : tab
+        )
+      }
+    }
+
+    const unifiedTabs = session.unifiedTabs?.[worktreeId]
+    // A browser row is named by its page; a window keys the tab's props by the saved tab.
+    const unifiedId = this.serveBrowserTabs.unifiedTabId(worktreeId, tabId)
+    if (unifiedTabs?.some((tab) => tab.id === unifiedId || tab.entityId === unifiedId)) {
+      changed = true
+      nextSession.unifiedTabs = {
+        ...session.unifiedTabs,
+        [worktreeId]: unifiedTabs.map((tab) =>
+          tab.id === unifiedId || tab.entityId === unifiedId
+            ? {
+                ...tab,
+                ...(props.color !== undefined ? { color: props.color } : {}),
+                ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {})
+              }
+            : tab
+        )
+      }
+    }
+
+    if (!changed) {
+      return
+    }
+    this.setWorkspaceSessionForWorktree(worktreeId, nextSession)
   }
 }

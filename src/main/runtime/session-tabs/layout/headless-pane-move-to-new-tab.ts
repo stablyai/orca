@@ -1,3 +1,4 @@
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { SavedHeadlessTabs } from './saved-headless-tabs'
 import { withSelectedTabs } from './headless-tab-group-selection'
 import type {
@@ -27,6 +28,20 @@ export type HeadlessPaneMovesHost = {
   livePtyIdOfPane(paneKey: string): string | null
   /** Records the surface the saved layout now gives the PTY. */
   recordPtySurface(ptyId: string): void
+}
+
+export function livePtyIdOfPane(
+  ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>,
+  paneKeyOf: (pty: RuntimePtyWorktreeRecord) => string | null,
+  paneKey: string
+): string | null {
+  let livePtyId: string | null = null
+  for (const pty of ptysById.values()) {
+    if (pty.connected && paneKeyOf(pty) === paneKey) {
+      livePtyId = pty.ptyId
+    }
+  }
+  return livePtyId
 }
 
 /** Moves a pane into its own tab on a host whose layout no window owns. */

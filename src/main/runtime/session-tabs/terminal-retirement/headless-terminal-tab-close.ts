@@ -4,9 +4,8 @@ import {
 } from '../layout/mobile-session-tab-order'
 import { MainLayoutTabMoves } from '../layout/main-layout-session-tab-move'
 import { MainLayoutRenames } from '../layout/main-layout-renames'
-import { HeadlessTabMoves } from '../layout/headless-tab-group-moves'
+import type { HeadlessTabMoves } from '../layout/headless-tab-group-moves'
 import { PublishedHeadlessTabs } from '../layout/published-headless-tabs'
-import { SavedHeadlessTabs } from '../layout/saved-headless-tabs'
 import { OrcaRuntimeWithMainLayoutAgentLaunchTabs } from '../layout/main-layout-agent-launch-tabs'
 import { botHomeSessionId } from '../chat/bot-home-snapshot'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
@@ -37,28 +36,13 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
     getListedBrowserTabsByPageId: (worktreeId) => this.getListedBrowserTabsByPageId(worktreeId)
   })
 
-  protected readonly savedHeadlessTabs = new SavedHeadlessTabs({
-    getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-    setSession: (worktreeId, session) => this.setWorkspaceSessionForWorktree(worktreeId, session),
-    canSave: () => Boolean(this.store?.setWorkspaceSession),
-    savedIdOfBrowserTab: (worktreeId, pageId) =>
-      this.serveBrowserTabs.unifiedTabId(worktreeId, pageId)
-  })
-
   protected readonly publishedHeadlessTabs = new PublishedHeadlessTabs({
     getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
     publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot),
     hasAuthoritativeWindow: () => this.hasAuthoritativeWindow()
   })
 
-  private readonly headlessTabMoves = new HeadlessTabMoves(
-    this.savedHeadlessTabs,
-    this.mobileSessionTabOrder,
-    {
-      publicGroupsOf: (snapshot) => this.toMobileSessionTabsResult(snapshot).tabGroups,
-      publish: (worktreeId, snapshot) => this.publishSessionTabs(worktreeId, snapshot)
-    }
-  )
+  protected abstract readonly headlessTabMoves: HeadlessTabMoves
 
   protected readonly mainLayoutTabMoves = new MainLayoutTabMoves({
     mainSurfaces: () => startedMainTerminalSurfaces(this),
@@ -87,7 +71,10 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
   })
 
   // Storing can place a bot's Home; publish what was stored.
-  private publishSessionTabs(worktreeId: string, snapshot: RuntimeMobileSessionTabsSnapshot): void {
+  protected publishSessionTabs(
+    worktreeId: string,
+    snapshot: RuntimeMobileSessionTabsSnapshot
+  ): void {
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, snapshot))
   }
 

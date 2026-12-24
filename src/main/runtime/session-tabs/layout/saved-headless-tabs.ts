@@ -10,7 +10,6 @@ export type SavedHeadlessTabsHost = {
   getSession(worktreeId: string): WorkspaceSessionState | null | undefined
   setSession(worktreeId: string, session: WorkspaceSessionState): void
   canSave(): boolean
-  savedIdOfBrowserTab(worktreeId: string, pageId: string): string
 }
 
 /** Tab edits written to the saved workspace session, so a host with no window rebuilds them. */
@@ -43,60 +42,6 @@ export class SavedHeadlessTabs {
     return (
       tab?.generatedTitle?.trim() || tab?.title?.trim() || tab?.defaultTitle?.trim() || 'Terminal'
     )
-  }
-
-  setProps(
-    worktreeId: string,
-    tabId: string,
-    props: { color?: string | null; isPinned?: boolean; viewMode?: 'terminal' | 'chat' }
-  ): void {
-    const session = this.host.getSession(worktreeId)
-    if (!session || !this.host.canSave()) {
-      return
-    }
-    const tabs = session.tabsByWorktree[worktreeId]
-    const nextSession: WorkspaceSessionState = { ...session }
-    let changed = false
-    if (tabs?.some((tab) => tab.id === tabId)) {
-      changed = true
-      nextSession.tabsByWorktree = {
-        ...session.tabsByWorktree,
-        [worktreeId]: tabs.map((tab) =>
-          tab.id === tabId
-            ? {
-                ...tab,
-                ...(props.color !== undefined ? { color: props.color } : {}),
-                ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {}),
-                ...(props.viewMode !== undefined ? { viewMode: props.viewMode } : {})
-              }
-            : tab
-        )
-      }
-    }
-
-    const unifiedTabs = session.unifiedTabs?.[worktreeId]
-    // A browser row is named by its page; a window keys the tab's props by the saved tab.
-    const unifiedId = this.host.savedIdOfBrowserTab(worktreeId, tabId)
-    if (unifiedTabs?.some((tab) => tab.id === unifiedId || tab.entityId === unifiedId)) {
-      changed = true
-      nextSession.unifiedTabs = {
-        ...session.unifiedTabs,
-        [worktreeId]: unifiedTabs.map((tab) =>
-          tab.id === unifiedId || tab.entityId === unifiedId
-            ? {
-                ...tab,
-                ...(props.color !== undefined ? { color: props.color } : {}),
-                ...(props.isPinned !== undefined ? { isPinned: props.isPinned } : {})
-              }
-            : tab
-        )
-      }
-    }
-
-    if (!changed) {
-      return
-    }
-    this.host.setSession(worktreeId, nextSession)
   }
 
   // Merge only client geometry/titles; PTY bindings and active leaf remain host-owned. Layouts are keyed by tab, independent of worktree.

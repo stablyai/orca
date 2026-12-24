@@ -209,7 +209,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
         getPtyRecordForPaneKey: (paneKey) => this.getPtyRecordForPaneKey(paneKey) ?? undefined,
         paneOfPty: (pty) => this.paneOfPty(pty),
         listClaudePanes: () => this.claudePaneMoves.listPanes(),
-        snapshotAgyHostPtys: () => Array.from(this.ptysById.values()),
+        snapshotAgyHostPtys: () => this.antigravityPaneMoves.snapshotHostPtys(),
         claudePaneOf: (pty) => this.claudePaneMoves.paneOf(pty),
         codexPaneAccount: (ptyId) => peekCodexPaneAccount(ptyId),
         codexLaunchHome: () => {
