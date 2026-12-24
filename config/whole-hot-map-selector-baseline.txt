@@ -297,7 +297,6 @@
 1 src/renderer/src/components/settings/shortcuts/ShortcutsPane.tsx:wildcard
 1 src/renderer/src/components/settings/shortcuts/use-keybinding-action-editor.ts:wildcard
 1 src/renderer/src/components/settings/source-control/PRAutoRefreshSetting.tsx:wildcard
-1 src/renderer/src/components/settings/source-control/use-source-control-action-agent.ts:wildcard
 1 src/renderer/src/components/settings/tasks/use-task-source-provider-readiness.ts:wildcard
 1 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx:ptyIdsByTabId
 1 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx:tabsByWorktree
@@ -357,7 +356,6 @@
 1 src/renderer/src/components/sidebar/worktree-list/listing/manual-sort-switch-toast.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-agent-send-target.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-empty-project-placeholders.ts:wildcard
-2 src/renderer/src/components/sidebar/worktree-list/listing/use-folder-path-statuses.ts:wildcard
 2 src/renderer/src/components/sidebar/worktree-list/listing/use-section-rows.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-sort-order.ts:wildcard
 4 src/renderer/src/components/sidebar/worktree-list/listing/use-visible-worktrees.ts:wildcard
@@ -516,7 +514,6 @@
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/wake-sleeping-agents-in-background.ts:wildcard
-5 src/renderer/src/lib/agent-session/tab-identity/use-tab-agent.ts:wildcard
 2 src/renderer/src/lib/app-commands/app-command-handlers.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
 1 src/renderer/src/lib/browser-return-watch.ts:wildcard
@@ -564,7 +561,7 @@
 1 src/renderer/src/runtime/native-chat/naming/legacy-chat-rename-migration.ts:wildcard
 3 src/renderer/src/runtime/native-chat/naming/structured-conversation-name.ts:wildcard
 1 src/renderer/src/runtime/provider-accounts/ownership/use-active-account-owner.ts:wildcard
-3 src/renderer/src/runtime/rpc/targets/use-worktree-runtime-target.ts:wildcard
+2 src/renderer/src/runtime/rpc/targets/use-worktree-runtime-target.ts:wildcard
 3 src/renderer/src/runtime/sync-runtime-graph/use-runtime-graph-sync.ts:wildcard
 1 src/renderer/src/runtime/web-session-tabs-sync/navigation/web-session-visible-tab-pick-report.ts:wildcard
 1 src/renderer/src/runtime/web-session-tabs-sync/subscriptions/use-runtime-session-mirror-environment-key.ts:runtimeStatusByEnvironmentId

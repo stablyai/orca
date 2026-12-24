@@ -86,7 +86,7 @@ it('shows a single-line header without disabled Send all or block text above a p
   const render = (cards: MobileQueuedMessageCard[]) =>
     act(() =>
       root.render(
-        <MobileNativeChatQueueAbovePromptContext value={true}>
+        <MobileNativeChatQueueAbovePromptContext value>
           <MobileNativeChatQueuedMessages
             cards={cards}
             sendAll={{ block: 'prompt', send: async () => true }}

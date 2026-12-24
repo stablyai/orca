@@ -1177,6 +1177,7 @@
       "unchecked": "Changes could not be checked",
       "ignoredNamesMore": "{{names}} and more",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml.",
       "ignoredUnchecked": "Ignored files could not be fully checked",
       "removeTitle": "Remove workspace",
       "removeFolderMessage": "Remove \"{{name}}\" from Orca? The folder on disk is kept."
@@ -1199,7 +1200,8 @@
       "status": "Status",
       "handOff": "Hand off",
       "handOffToAgent": "To an agent",
-      "handOffToBot": "To a bot"
+      "handOffToBot": "To a bot",
+      "workspaceKept": "Kept \"{{name}}\""
     },
     "workspaceRenameSheet": {
       "title": "Rename Workspace",
@@ -1313,7 +1315,9 @@
       "removeHostFailed": "Could not remove host. Please try again."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Failed to trust archive script."
+      "trustArchiveScriptFailed": "Failed to trust archive script.",
+      "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
+      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace."
     }
   },
   "webShell": {
@@ -2465,7 +2469,6 @@
       "passed_other": "{{count}} passed",
       "neutral_one": "{{count}} neutral",
       "neutral_other": "{{count}} neutral",
-      "unavailable": "Checks unavailable",
       "stateOpen": "Open",
       "stateMerged": "Merged",
       "stateDraft": "Draft",
@@ -3362,7 +3365,7 @@
       "goal": "Set a goal"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continue in terminal"
+      "continueInTerminal": "Open a copy in terminal"
     },
     "nativeChatRenderData": {
       "notFoundTitle": "Can't find this conversation yet",
@@ -3991,7 +3994,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Another chat or terminal is opening. Wait, then try again.",
-      "continueInChat": "Continue in chat",
+      "continueInChat": "Resume in new chat",
       "failed": "Couldn't continue in chat. {{detail}}",
       "failedAfterClose": "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
       "otherJob": "{{process}} is running in this terminal. Quit it, then continue in chat.",
@@ -4001,11 +4004,6 @@
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
       "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
       "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat text",
-      "size": "Size",
-      "moreChat": "More text settings"
     },
     "terminalToolbar": {
       "directionPad": "D-pad",
@@ -10645,6 +10643,18 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comment by {{author}} marked as abuse",
+      "duplicate": "Comment by {{author}} marked as duplicate",
+      "lowQuality": "Comment by {{author}} marked as low quality",
+      "offTopic": "Comment by {{author}} marked as off-topic",
+      "outdated": "Comment by {{author}} marked as outdated",
+      "resolved": "Comment by {{author}} marked as resolved",
+      "spam": "Comment by {{author}} marked as spam",
+      "hidden": "Hidden comment by {{author}}"
     }
   }
 }

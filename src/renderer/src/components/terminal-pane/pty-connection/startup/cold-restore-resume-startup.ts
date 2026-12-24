@@ -51,6 +51,10 @@ export function findColdRestoreResumeSource(session: ConnectPanePtySession, stat
   return providerSession ? { agent, providerSession, liveEntry, sleepingRecordEntry } : null
 }
 
+export type ColdRestoreResumeStartup = {
+  buildColdRestoreAgentResumeStartup: () => ColdRestoreAgentResumeStartup | null
+}
+
 export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySession): void {
   session.buildColdRestoreAgentResumeStartup = (): ColdRestoreAgentResumeStartup | null => {
     if (session.pendingStartupCommand) {
