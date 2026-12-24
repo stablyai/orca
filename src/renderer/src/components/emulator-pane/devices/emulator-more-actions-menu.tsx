@@ -89,6 +89,7 @@ export function EmulatorMoreActionsMenu({ disabled, actions }: EmulatorMoreActio
       </DropdownMenu>
       <PopoverContent
         align="end"
+        aria-label={t('emulator.actions.openUrl', 'Open URL…')}
         className="w-80 max-w-[calc(100vw-2rem)]"
         onCloseAutoFocus={(event) => {
           event.preventDefault()
