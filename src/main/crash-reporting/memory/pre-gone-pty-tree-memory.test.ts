@@ -189,6 +189,8 @@ describe('capturePtyTreeMemoryAtIncident', () => {
       [300, 400],
       [
         proc(100, 1, 'orca-daemon', 10),
+        // Started before the daemon, so its parent PID was reused.
+        proc(50, 100, 'older', 70),
         proc(300, 100, 'claude', 50),
         proc(301, 300, 'node', 20),
         proc(400, 1, 'codex', 30),
@@ -324,7 +326,9 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     for (let i = 0; i <= 120; i += 1) {
       const t = 1_000 + i * 30_000
       const at = { platform: 'win32' as const, nowMs: t, monotonicMs: t }
+      const sweeps = mocks.enumerateHostProcesses.mock.calls.length
       await mod.capturePtyTreeMemoryAtIncident({ ...at, hostDetails: exhaustedWindowsHost })
+      expect(mocks.enumerateHostProcesses).toHaveBeenCalledTimes(sweeps)
       await mod.capturePtyTreeMemoryAtIncident({ ...at, hostDetails: healthyWindowsHost })
     }
 

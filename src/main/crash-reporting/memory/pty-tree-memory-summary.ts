@@ -134,7 +134,7 @@ export function summarizePtyTreeMemory(
     if (daemonRow) {
       addMemoryDetails(details, 'Daemon', sumMemory(index, [daemonRow]))
       const claimed = new Set(trackedRows.map((row) => row.pid))
-      const others = collectSubtree(index, daemonPid, claimed).flatMap((pid) =>
+      const others = collectSubtree(index, daemonPid, claimed, true).flatMap((pid) =>
         pid === daemonPid ? [] : (index.byPid.get(pid) ?? [])
       )
       addMemoryDetails(details, 'Unattributed', sumMemory(index, others))
