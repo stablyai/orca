@@ -49775,6 +49775,12 @@ var PHASES = {
   done: "done",
   cancelled: "done"
 };
+var EXTERNAL_PHASES = {
+  implementation: "in-progress",
+  verification: "review",
+  merge: "review",
+  deploy: "review"
+};
 var AT_ITS_STEP = /* @__PURE__ */ new Set(["needs-approval", "needs-owner", "running", "stopping"]);
 var SPEC_STEP = /^(spec|plan|planning|design)$/i;
 function stepPhase({ index, steps }) {
@@ -49796,8 +49802,13 @@ var waitsForPullRequest = ({
 function phaseOf({
   status,
   place,
-  facts
+  facts,
+  heldBy,
+  external
 }) {
+  if (heldBy && external && status === "open") {
+    return EXTERNAL_PHASES[external.phase] ?? external.phase;
+  }
   if (waitsForPullRequest({ status, facts })) {
     return "review";
   }

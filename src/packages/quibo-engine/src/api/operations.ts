@@ -18,6 +18,7 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     createInternal: [1, 1],
     update: [3, 3],
     link: [2, 2],
+    mirror: [1, 1],
     comment: [2, 2],
     comments: [1, 1],
     history: [1, 1],
@@ -177,8 +178,8 @@ export async function callOperation(
   if (values.length < required || values.length > maximum) {
     throw new EngineError('invalid', `Wrong number of arguments for ${group}.${name}`)
   }
-  // Only clearing a runner override takes a null; elsewhere the services would crash on one.
-  if (name !== 'setOverride' && values.slice(0, required).includes(null)) {
+  // Clearing a runner override or a link takes a null; elsewhere the services would crash on one.
+  if (name !== 'setOverride' && name !== 'link' && values.slice(0, required).includes(null)) {
     throw new EngineError('invalid', `A required argument of ${group}.${name} is null`)
   }
   if (group === 'tickets' && (name === 'update' || name === 'comment')) {

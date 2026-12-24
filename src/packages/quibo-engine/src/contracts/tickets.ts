@@ -1,4 +1,5 @@
 import type { EvaluationRun, TicketEvaluation } from './evaluations'
+import type { MirrorTickets } from './external-tickets'
 import type { Queryable } from './platform'
 import type {
   Actor,
@@ -92,6 +93,8 @@ export type TicketService = {
   history: (actor: Actor, ticketId: Id) => Promise<TicketEvent[]>
   /** Done tickets only: a cancelled one has no result to score. */
   outcomes: (actor: Actor, query?: OutcomeQuery) => Promise<TicketOutcome[]>
+  /** Brings in tickets another tool keeps. Doing it again changes only what that tool changed. */
+  mirror: MirrorTickets
   repeatedFailures: (actor: Actor, query: { from: Timestamp }) => Promise<RepeatedFailure[]>
 }
 

@@ -250,5 +250,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
       expect((await call(owner, method, ...args)).status, method).toBe(400)
     }
     expect(await refusal(owner, '?since=')).toBe(400)
+    // Here null has a meaning: the ticket leaves its group.
+    expect((await call(owner, 'tickets.link', id, null)).status).toBe(200)
   })
 })

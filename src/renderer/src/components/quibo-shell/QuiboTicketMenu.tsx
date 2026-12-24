@@ -27,6 +27,7 @@ export function QuiboTicketMenu({
   const [asked, setAsked] = useState<QuiboSourcedTicket | null>(null)
   const cancellable =
     ticket !== null &&
+    !ticket.heldBy &&
     actorRole !== 'viewer' &&
     !['done', 'cancelled', 'stopping'].includes(ticket.status)
   return (

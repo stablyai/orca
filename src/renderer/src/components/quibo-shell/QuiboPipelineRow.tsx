@@ -13,6 +13,7 @@ import { TimeAgo } from './QuiboHealthTables'
 import { QuiboPipelineActivity } from './QuiboPipelineActivity'
 import { PipelineGap, WorkflowType } from './QuiboPipelineCells'
 import type { QuiboPipelineListKind } from './QuiboPipelineNotices'
+import { externalPhaseLabel, QuiboExternalMark } from './QuiboExternalTicket'
 import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import { formatComputerName } from './QuiboTopBar'
 import { NotKnown } from './QuiboUsageTable'
@@ -155,11 +156,11 @@ export function Phases({
 }: {
   row: Pick<
     QuiboPipelineRow,
-    'phase' | 'workflowName' | 'prState' | 'cancelled' | 'held' | 'waiting'
+    'phase' | 'workflowName' | 'prState' | 'cancelled' | 'held' | 'waiting' | 'external'
   >
 }): React.JSX.Element {
   const t = useTranslate()
-  const { phase, cancelled, held, waiting } = row
+  const { phase, cancelled, held, waiting, external } = row
   if (cancelled) {
     return (
       <span className="text-muted-foreground">
@@ -169,6 +170,9 @@ export function Phases({
   }
   if (held) {
     return <QuiboHeldTicketMark />
+  }
+  if (external?.phase === 'unknown') {
+    return <NotKnown />
   }
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -190,7 +194,11 @@ export function Phases({
           </li>
         ))}
       </ol>
-      <span aria-hidden>{pipelinePhaseLabel(COLUMNS[phase].id, t)}</span>
+      <span aria-hidden={!external || undefined}>
+        {external
+          ? externalPhaseLabel(external.phase, t)
+          : pipelinePhaseLabel(COLUMNS[phase].id, t)}
+      </span>
     </span>
   )
 }
@@ -334,7 +342,10 @@ export function QuiboPipelineRowView({
           {places.map((place) => (
             <QuiboAgentPlaceBadge key={place} place={place} />
           ))}
-          {places.length === 0 ? <PipelineGap gap={run ? null : row.gaps.agent} /> : null}
+          {row.external ? <QuiboExternalMark work={row.external} /> : null}
+          {places.length === 0 && !row.external ? (
+            <PipelineGap gap={run ? null : row.gaps.agent} />
+          ) : null}
           {row.waiting ? <QuiboAgentWaitingBadge /> : null}
         </span>
       </td>

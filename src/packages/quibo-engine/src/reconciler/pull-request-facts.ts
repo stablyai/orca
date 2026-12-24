@@ -5,7 +5,7 @@ import type { Exec } from '../runner/orca/orca-cli'
 import { MAX_QUOTED, readPullRequestDetails } from './pull-request-preview'
 import { latestDecisions, requestedChanges, reviewDecision, reviewersOf } from './review-decision'
 
-const checkSchema = z.union([
+export const checkSchema = z.union([
   z.object({
     __typename: z.literal('CheckRun'),
     name: z.string(),
@@ -88,7 +88,7 @@ function checkState(check: Check): TicketFacts['ciState'] {
 }
 
 /** A check started again on the same commit is listed next to its earlier result. */
-function latestOfEach(checks: Check[]): Check[] {
+export function latestOfEach(checks: Check[]): Check[] {
   const latest = new Map<string, Check>()
   for (const check of checks) {
     const key =
@@ -104,7 +104,7 @@ function latestOfEach(checks: Check[]): Check[] {
 }
 
 /** The last commit's checks as one result, and the run that decided it. */
-function latestCi(all: Check[]): Pick<TicketFacts, 'ciState' | 'ciUrl'> {
+export function latestCi(all: Check[]): Pick<TicketFacts, 'ciState' | 'ciUrl'> {
   const ciState =
     (['failing', 'pending', 'passing'] as const).find((state) =>
       all.some((check) => checkState(check) === state)

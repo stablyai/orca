@@ -140,7 +140,9 @@ export function collectQuiboAttention(input: AttentionInput): QuiboAttention {
   }
 
   // Why: a computer without this organisation reports another one, whose tickets Pipeline does not show.
-  const tickets = workItems.tickets.filter(({ source }) => source?.orgName === activeOrg?.name)
+  const tickets = workItems.tickets.filter(
+    ({ heldBy, source }) => !heldBy && source?.orgName === activeOrg?.name
+  )
   const claimed = new Set(
     readings.flatMap(({ computer, snapshot }) =>
       (snapshot?.claims ?? []).map(({ ticketId }) =>

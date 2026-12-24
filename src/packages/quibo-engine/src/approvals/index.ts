@@ -9,6 +9,7 @@ import {
   type Queryable
 } from '../contracts'
 import { forbid, requireMultiLine, requireRead, requireText, requireWrite } from '../tickets/access'
+import { refuseHeldElsewhere } from '../tickets/held-elsewhere'
 import { goesBack, isPersonStep, refuseToMerge, TO_MERGE } from './step-rules'
 
 const FINISHED = ['stopping', 'done', 'cancelled']
@@ -83,6 +84,7 @@ async function lockTicket(tx: Queryable, ticketId: Id): Promise<string> {
 
 async function requireOpenTicket(tx: Queryable, ticketId: Id): Promise<string> {
   const status = await lockTicket(tx, ticketId)
+  await refuseHeldElsewhere(tx, ticketId)
   if (FINISHED.includes(status)) {
     throw new EngineError('invalid', `The ticket is ${status}`)
   }

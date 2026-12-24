@@ -12,8 +12,7 @@ import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-type
 import { TicketPage } from '../quibo-tickets/TicketPage'
 import { useNotionTaskDetail } from '../task-page/notion/use-notion-tasks'
 import { checkedHttpsUrl } from './quibo-https-url'
-import { COLUMNS } from './quibo-pipeline-plugin'
-import { pipelinePhaseLabel, type QuiboPipelineRowActions } from './QuiboPipelineRow'
+import type { QuiboPipelineRowActions } from './QuiboPipelineRow'
 import { QuiboTicketActions } from './QuiboTicketActions'
 import { QuiboTicketMenu } from './QuiboTicketMenu'
 import { QuiboTicketChanges } from './QuiboTicketChanges'
@@ -24,10 +23,11 @@ import { QuiboMissingTicket } from './QuiboMissingTicket'
 import { QuiboTicketMore } from './QuiboTicketMore'
 import { QuiboTicketCosts, QuiboTicketEvaluationSection } from './QuiboTicketReports'
 import { QuiboTicketSection } from './QuiboTicketSection'
-import { QuiboTicketStatus } from './QuiboTicketStage'
+import { QuiboTicketStatus, ticketStatusLabel } from './QuiboTicketStage'
 import { QuiboTicketSummary } from './QuiboTicketSummary'
 import { TimeAgo } from './QuiboHealthTables'
 import { formatComputerName } from './QuiboTopBar'
+import { ticketName } from './quibo-external-ticket'
 import { useQuiboDrawerTicket } from './use-quibo-drawer-ticket'
 import type { QuiboSourcedTicket } from './quibo-work-items'
 import { useQuiboTicketSteps } from './use-quibo-ticket-steps'
@@ -218,15 +218,11 @@ function OpenTicket({
       >
         <TicketPage
           ticket={{
-            id: named?.cardId ?? '',
+            id: named ? ticketName(named) : '',
             title,
             status: !ticket
               ? ((card?.result?.ok ? card.result.task.status : card?.task.status) ?? '')
-              : row?.held
-                ? t('quibo.shell.heldTicket', 'Waiting for Launch')
-                : row && !row.cancelled
-                  ? pipelinePhaseLabel(COLUMNS[row.phase].id, t)
-                  : ticket.status,
+              : ticketStatusLabel(row, ticket.status, t),
             description: ''
           }}
           overview={
@@ -286,7 +282,7 @@ function OpenTicket({
                   : t('quibo.shell.drawer.fromEngine', 'Engine')}
             </Badge>
             {named ? (
-              <span className="font-mono text-xs text-muted-foreground">{named.cardId}</span>
+              <span className="font-mono text-xs text-muted-foreground">{ticketName(named)}</span>
             ) : null}
             <QuiboTicketStatus detail={detail} />
             {ticket?.createdAt ? (

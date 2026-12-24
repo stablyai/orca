@@ -1,3 +1,5 @@
+import type { ExternalHolder, ExternalTicket } from './external-tickets'
+
 /** Random id; tickets also carry a short number for people. */
 export type Id = string
 /** ISO-8601 UTC, so records survive the wire unchanged. */
@@ -54,6 +56,12 @@ export type Ticket = {
   assignedTo?: StandingAgent | null
   /** The same on every ticket linked to this one, such as one per app for a change that spans them. */
   groupId?: Id | null
+  /** Who works on it outside Quibo; then nothing here may start or change it. Older engines leave these out. */
+  heldBy?: ExternalHolder | null
+  /** Its id and short name in the tool that keeps it too, and what that tool last said. */
+  externalId?: string | null
+  externalKey?: string | null
+  external?: ExternalTicket | null
   /** Only on listed tickets; null when nothing was recorded. */
   facts?: TicketFacts | null
   /** Only on listed tickets; null while no pull request is known. Older engines leave it out. */

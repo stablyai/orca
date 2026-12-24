@@ -81,7 +81,8 @@ export function pipelineEntry(
   prState = ticket.facts?.prState ?? null
 ): PipelineEntry | null {
   const row = engineTicketRow({ ...ticket, facts: { prState } })
-  const column = phaseColumn(row.phase)
+  // It has to be somewhere in the list; the row itself says the phase is not known.
+  const column = phaseColumn(row.phase === 'unknown' ? 'queued' : row.phase)
   const phase = COLUMNS.findIndex(({ id }) => id === column)
   return phase === -1
     ? null

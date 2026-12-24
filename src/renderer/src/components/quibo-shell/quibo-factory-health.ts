@@ -195,7 +195,7 @@ export function waitingTickets<T extends QuiboEngineTicket>(
     return noComputer ? 'no-computer' : full ? 'slot' : null
   }
   return tickets
-    .filter((ticket) => QUEUED.has(ticket.status) && !waitsForLaunch(ticket))
+    .filter((ticket) => QUEUED.has(ticket.status) && !ticket.heldBy && !waitsForLaunch(ticket))
     .sort((a, b) => a.number - b.number)
     .map((ticket) => ({ ticket, cause: causeOf(ticket) }))
 }

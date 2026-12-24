@@ -13,6 +13,7 @@ import {
 } from '../contracts'
 import { cloudBudgetRefusal } from '../budget'
 import { runnerRuleRefusal } from '../workflows/ticket-runner-rule'
+import { refuseHeldElsewhere } from '../tickets/held-elsewhere'
 
 type ClaimRow = {
   ticket_id: string
@@ -130,6 +131,7 @@ export function createClaimService(
         if (!ticket) {
           throw new EngineError('not-found', `No ticket ${ticketId}`)
         }
+        await refuseHeldElsewhere(tx, ticketId)
         if (['stopping', 'done', 'cancelled'].includes(ticket.status)) {
           throw new EngineError('invalid', `A ${ticket.status} ticket cannot be claimed`)
         }

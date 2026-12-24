@@ -5538,6 +5538,19 @@
         "zoomIn": "Zoom in",
         "fit": "Fit to width",
         "readOnly": "Read-only"
+      },
+      "external": {
+        "implementation": "Implementation",
+        "verification": "Verification",
+        "merge": "Merge",
+        "deploy": "Deploy",
+        "phaseUnknown": "Phase not known",
+        "outside": "Outside",
+        "heldIn": "In {{tool}}",
+        "readOnly": "Quibo only shows this ticket",
+        "ci": "CI {{state}}",
+        "note": "{{place}}: Quibo only shows this ticket and cannot start, approve or change it.",
+        "pullRequests": "Pull requests"
       }
     },
     "ticket": {

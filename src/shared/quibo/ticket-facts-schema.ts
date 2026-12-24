@@ -46,3 +46,12 @@ export const QuiboTicketPlaceSchema = lazyZodSchema(() =>
 export const QuiboTicketLastRunSchema = lazyZodSchema(() =>
   z.object({ machineId: z.string(), claimedAt: z.string() })
 )
+
+/** What a listed ticket carries of the above. */
+export const ticketFactFields = () => ({
+  // Older engines and hosts do not send these. A null `lastRun` means no agent ever took it.
+  facts: QuiboTicketFactsSchema.nullish().catch(null),
+  pullRequest: QuiboTicketPullRequestSchema.nullish().catch(undefined),
+  lastRun: QuiboTicketLastRunSchema.nullish().catch(undefined),
+  place: QuiboTicketPlaceSchema.nullish().catch(undefined)
+})

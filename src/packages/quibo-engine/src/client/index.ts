@@ -41,6 +41,7 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
     create: true,
     createInternal: true,
     link: true,
+    mirror: true,
     update: true,
     comment: true,
     comments: true,

@@ -18,6 +18,12 @@ import { sessionTicketSlug } from './quibo-session-ticket'
 import { pipelineGroup, type PipelineGroup } from './quibo-pipeline-status'
 import { ticketSourceUrl, ticketSpec, type QuiboTicketTarget } from './quibo-ticket-links'
 import { waitReason, waitsForLaunch } from './quibo-held-ticket'
+import {
+  externalWork,
+  ticketName,
+  withExternalFacts,
+  type QuiboExternalWork
+} from './quibo-external-ticket'
 import type { QuiboMachineOverview } from './quibo-shell-types'
 import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 import type { QuiboSourcedTicket } from './quibo-work-items'
@@ -34,6 +40,8 @@ export type QuiboPipelineRow = PipelineEntry & {
   cancelled: boolean
   /** Nobody has pressed Launch yet. */
   held: boolean
+  /** Who works on it instead of Quibo, and how far they are. */
+  external: QuiboExternalWork | null
   /** Why a launched ticket has not started. */
   waitReason: string | null
   /** Its agent holds the ticket and waits for a person. */
@@ -151,9 +159,11 @@ export type QuiboPipelineSources = {
 }
 
 function buildRow(
-  ticket: QuiboSourcedTicket,
+  listed: QuiboSourcedTicket,
   { snapshotOf, workspaces, reviews, cloudSessions }: QuiboPipelineSources
 ): QuiboPipelineRow | null {
+  const ticket = withExternalFacts(listed)
+  const external = externalWork(ticket)
   const workspace = workspaces.get(engineTicketSlug(ticket)) ?? null
   const review = (workspace && reviews.get(workspace.id)) ?? null
   const cardId = sourceCardId(ticket.title)
@@ -244,7 +254,10 @@ function buildRow(
 
   return {
     ...entry,
-    group: pipelineGroup(ticket.status, { prState, card: entry.card, run, gaps }),
+    card: { ...entry.card, id: ticketName(ticket) },
+    external,
+    // Nobody here can act on it.
+    group: external ? null : pipelineGroup(ticket.status, { prState, card: entry.card, run, gaps }),
     workflowName: ticket.workflowName,
     gaps,
     lastActivityAt: workspace?.lastActivityAt || null,

@@ -7,6 +7,7 @@ import {
   type Queryable
 } from '../contracts'
 import { forbid, requireWrite } from '../tickets/access'
+import { refuseHeldElsewhere } from '../tickets/held-elsewhere'
 
 export async function readAutoStart(db: Queryable): Promise<boolean> {
   const [row] = await db.query<{ enabled: boolean }>('SELECT enabled FROM auto_start_settings')
@@ -56,6 +57,7 @@ export async function liftLaunchHold(
 ): Promise<void> {
   await context.db.transaction(async (tx) => {
     await requireWrite(tx, actor, ticketId, context.clock.now())
+    await refuseHeldElsewhere(tx, ticketId)
     const lifted = await tx.query(
       `UPDATE tickets SET awaiting_launch = false, version = version + 1, updated_at = $2
        WHERE id = $1 AND awaiting_launch RETURNING id`,

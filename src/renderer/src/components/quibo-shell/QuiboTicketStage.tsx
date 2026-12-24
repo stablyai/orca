@@ -8,6 +8,11 @@ import type { NotionTask } from '../../../../shared/notion/notion-tasks'
 import type { QuiboTicketSteps } from '../../../../shared/quibo/ticket-steps'
 import { pipelineGroupLabel } from './QuiboPipelineCells'
 import { Phases, phaseStepLabel, pipelinePhaseLabel, StatusText } from './QuiboPipelineRow'
+import {
+  externalPhaseLabel,
+  QuiboExternalMark,
+  QuiboExternalTicketDetails
+} from './QuiboExternalTicket'
 import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import { QuiboTicketNote, QuiboTicketPill, QuiboTicketSection } from './QuiboTicketSection'
 import { formatComputerName } from './QuiboTopBar'
@@ -22,6 +27,21 @@ const GROUP_TONES: Record<PipelineGroup, string> = {
   merged: 'text-status-success'
 }
 
+/** The same status as text, for the full view. */
+export function ticketStatusLabel(
+  row: QuiboDrawerTicket['row'],
+  status: string,
+  t: Translate
+): string {
+  if (row?.external) {
+    return externalPhaseLabel(row.external.phase, t)
+  }
+  if (row?.held) {
+    return t('quibo.shell.heldTicket', 'Waiting for Launch')
+  }
+  return row && !row.cancelled ? pipelinePhaseLabel(COLUMNS[row.phase].id, t) : status
+}
+
 /** The ticket's status in the Pipeline's own words. */
 export function QuiboTicketStatus({
   detail: { row }
@@ -31,6 +51,9 @@ export function QuiboTicketStatus({
   const t = useTranslate()
   if (!row) {
     return null
+  }
+  if (row.external) {
+    return <QuiboExternalMark work={row.external} withPhase />
   }
   if (row.held && !row.cancelled) {
     return <QuiboHeldTicketMark />
@@ -163,6 +186,14 @@ function TicketStage({
   if (!ticket) {
     return null
   }
+  if (row?.external) {
+    return (
+      <>
+        <span>{externalPhaseLabel(row.external.phase, t)}</span>
+        <QuiboExternalTicketDetails ticket={ticket} />
+      </>
+    )
+  }
   const { status, reason } = ticket
   const over = status === 'done' || status === 'cancelled'
   const stuck = status === 'needs-owner'
@@ -205,6 +236,7 @@ function TicketStage({
       ) : reason && status !== 'needs-approval' ? (
         <QuiboTicketNote>{reason}</QuiboTicketNote>
       ) : null}
+      <QuiboExternalTicketDetails ticket={ticket} />
       {steps && !showsSteps && !over ? (
         <QuiboTicketNote>{stepsNote(steps, ticket.source?.computerName, t)}</QuiboTicketNote>
       ) : null}

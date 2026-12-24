@@ -9,6 +9,7 @@ import {
   type Ticket
 } from '../contracts'
 import { liftLaunchHold } from '../auto-start'
+import { refuseHeldElsewhere } from '../tickets/held-elsewhere'
 import type { InFlight } from './follow-run'
 import { mayReopenUnder, reopenReason } from './launch-options'
 
@@ -96,6 +97,7 @@ export function createLaunch(deps: LaunchDeps): Dispatcher['launch'] {
     if (isStopping()) {
       throw new EngineError('invalid', 'The engine is stopping')
     }
+    await refuseHeldElsewhere(context.db, ticketId)
     let ticket = await context.tickets.get(actor, ticketId)
     const reopen = () =>
       context.tickets.update(actor, ticketId, ticket.version, {

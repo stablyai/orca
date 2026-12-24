@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { matchCards } from './quibo-card-tickets'
 import { pipelineComputers } from './quibo-pipeline-computers'
 import {
   engineItemIdentity,
@@ -14,9 +15,6 @@ import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 import { usePipelineRows } from './use-quibo-pipeline-rows'
 import type { QuiboShellState } from './use-quibo-shell-state'
 import type { QuiboTicketRef } from './use-quibo-ticket-drawer'
-
-const sameTitle = (a: string, b: string): boolean =>
-  a.trim().toLowerCase() === b.trim().toLowerCase()
 
 /** The listed ticket behind a row. A computer may stop listing its copy while another keeps one. */
 export function findDrawerTicket(
@@ -35,13 +33,9 @@ export function findDrawerTicket(
       null
     )
   }
-  // A Notion card and its engine ticket share only their title, so two such tickets cannot be acted on.
-  const matches = items.tickets.filter(
-    (ticket) =>
-      !ticket.internal &&
-      (!ticket.source || ticket.source.orgName === orgName) &&
-      sameTitle(ticket.title, ref.task.title)
-  )
+  // Two tickets one card may mean cannot be acted on.
+  const own = items.tickets.filter(({ source }) => !source || source.orgName === orgName)
+  const matches = matchCards([ref.task], own).get(ref.task.id) ?? []
   const match = matches[0] ? taskLaunchTicket(items, matches[0].id) : null
   return match && matches.length > 1 ? { ...match, source: null } : match
 }

@@ -118,6 +118,52 @@ const WITH_INTERNAL: Partial<QuiboOrgSnapshot> = {
   machines: [{ id: 'studio', name: 'Studio', runAgents: true, lastSeenAt: AT, online: true }]
 }
 
+const mirrored = (
+  number: number,
+  phase: NonNullable<QuiboEngineTicket['external']>['phase'],
+  status: string,
+  pullRequests: NonNullable<QuiboEngineTicket['external']>['pullRequests'] = [],
+  heldBy: string | undefined = 'herdr'
+): QuiboEngineTicket => ({
+  ...ticket(number, `Mirrored ticket ${number}`, heldBy === 'finished' ? 'done' : 'open'),
+  awaitingLaunch: true,
+  heldBy,
+  externalId: `${number}`.padStart(32, '0'),
+  externalKey: `AB-${number}`,
+  external: { phase, status, url: null, pullRequests },
+  lastRun: null
+})
+const pullRequest = (
+  repo: string,
+  number: number,
+  ci: 'passing' | 'failing'
+): NonNullable<QuiboEngineTicket['external']>['pullRequests'][number] => ({
+  repo,
+  number,
+  url: `https://github.com/acme/${repo}/pull/${number}`,
+  state: 'open',
+  ci,
+  review: 'pending'
+})
+const MIRRORED = [
+  mirrored(1, 'verification', 'To test', [
+    pullRequest('shop-api', 31, 'passing'),
+    pullRequest('shop-web', 32, 'failing')
+  ]),
+  mirrored(2, 'implementation', 'In progress'),
+  mirrored(3, 'unknown', 'Review'),
+  mirrored(4, 'deploy', 'To be deployed', [], 'outside'),
+  { ...mirrored(5, 'spec', 'Not started'), heldBy: undefined },
+  mirrored(6, 'done', 'Deployed', [], 'finished')
+]
+// The card's title changed since, and the first one is only in the engine.
+const MIRRORED_CARDS = MIRRORED.slice(1).map((entry): NotionTask => ({
+  ...CARDS[0],
+  id: (entry.externalId ?? '').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-'),
+  title: `Card of ${entry.externalKey}`,
+  status: entry.external?.status ?? null
+}))
+
 /** The organisation's standing agents, each in a tab of its project's folder. */
 const standingStore = (roles: readonly string[]): ComponentFixture['store'] => ({
   settings: getDefaultSettings('/home/fixture'),
@@ -325,4 +371,27 @@ export const newInternalTicketOneAgent = tasks({
   autoStart: { status: 'ready', enabled: true },
   store: standingStore(['architect']),
   interact: chooseInternal
+})
+
+const MIRROR = { cards: MIRRORED_CARDS, snapshot: { tickets: MIRRORED } }
+export const mirroredTickets = tasks({ ...MIRROR, width: 1500 })
+export const mirroredNarrow = tasks({ ...MIRROR, width: 640 })
+export const mirroredBoard = tasks({ ...MIRROR, board: true })
+export const mirroredDrawer = tasks({
+  ...MIRROR,
+  width: 1500,
+  interact: async () => {
+    rows()
+      .find((row) => row.innerText.includes('AB-1'))
+      ?.click()
+    await waitFor('[data-testid="quibo-ticket-drawer"]')
+  }
+})
+export const mirroredPipeline = tasks({
+  ...MIRROR,
+  width: 1500,
+  interact: async () => {
+    await press('quibo-nav-factory')()
+    await waitFor('[data-testid="quibo-pipeline-row"]')
+  }
 })

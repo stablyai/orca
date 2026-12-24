@@ -78,8 +78,9 @@ export function QuiboTasksView({
   const listRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const attention = useMemo(
-    () => collectTaskAttention(attentionItems, workItems, orgName),
-    [attentionItems, workItems, orgName]
+    () =>
+      collectTaskAttention(attentionItems, workItems, orgName, fromNotion ? cards.tasks : NO_CARDS),
+    [attentionItems, workItems, orgName, fromNotion, cards.tasks]
   )
 
   const held = useQuiboHeldTasks(

@@ -1,13 +1,8 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { externalTicketFields } from './external-ticket-schema'
 import { STANDING_ROLES } from './standing-roles'
-import {
-  known,
-  QuiboTicketFactsSchema,
-  QuiboTicketLastRunSchema,
-  QuiboTicketPlaceSchema,
-  QuiboTicketPullRequestSchema
-} from './ticket-facts-schema'
+import { known, ticketFactFields, QuiboTicketFactsSchema } from './ticket-facts-schema'
 
 export const QuiboOrgSummarySchema = lazyZodSchema(() =>
   z.object({
@@ -49,15 +44,10 @@ export const QuiboEngineTicketSchema = lazyZodSchema(() =>
     groupId: z.string().optional(),
     /** The app a linked ticket is for. */
     appName: z.string().optional(),
-    // Older hosts do not send it.
+    ...externalTicketFields(),
     createdAt: z.string().optional(),
     updatedAt: z.string(),
-    // Older engines and hosts do not send it.
-    facts: QuiboTicketFactsSchema.nullish().catch(null),
-    // Older engines and hosts do not send these. A null `lastRun` means no agent ever took it.
-    pullRequest: QuiboTicketPullRequestSchema.nullish().catch(undefined),
-    lastRun: QuiboTicketLastRunSchema.nullish().catch(undefined),
-    place: QuiboTicketPlaceSchema.nullish().catch(undefined)
+    ...ticketFactFields()
   })
 )
 

@@ -142,7 +142,7 @@ export function QuiboTicketActions({
   const finished = ticket?.status === 'done' || ticket?.status === 'cancelled'
   const working = ticket?.status === 'running' || ticket?.status === 'stopping'
   const resumes = ticket?.status === 'needs-owner' && waitsAtGate
-  const starts = ticket !== null && !finished && !working && (!waits || resumes)
+  const starts = ticket !== null && !ticket.heldBy && !finished && !working && (!waits || resumes)
   return (
     <>
       {acted && state.actionNotice ? (

@@ -9,12 +9,14 @@ import { memberCommands } from './member-commands'
 import { printable } from './output'
 import { setupCommands } from './setup-commands'
 import { statusCommands } from './status-commands'
+import { syncExternalCommands } from './sync-external-command'
 import { ticketCommands } from './ticket-commands'
 
 const COMMANDS: Command[] = [
   ...setupCommands,
   ...statusCommands,
   ...ticketCommands,
+  ...syncExternalCommands,
   ...machineCommands,
   ...memberCommands,
   ...budgetCommands,
@@ -32,6 +34,7 @@ const HELP = [
   }),
   'create only creates: the ticket waits for Launch, unless Auto-start is on in the organisation. Start it with launch <ticket>, or create it with --launch to do both.',
   'launch --reopen --reason <text> reopens a done, cancelled or needs-owner ticket first. launch waits up to 30s for an earlier run to let go of the ticket.',
+  'sync-external brings in tickets kept in Notion and herdr, which it only reads (docs/quibo/EXTERNAL-TICKETS.md). Start with --dry-run.',
   'attach watches one agent terminal of the Quibo app on this computer and types into it. With several agents it lists them and stops: name one with --terminal.',
   'First setup: `quibo-engine-service run` creates the owner and token (docs/quibo/ENGINE-SETUP.md).',
   'Connection: QUIBO_ENGINE_URL with QUIBO_ENGINE_TOKEN or QUIBO_ENGINE_TOKEN_FILE.',

@@ -3994,6 +3994,7 @@ var METHODS = {
     create: true,
     createInternal: true,
     link: true,
+    mirror: true,
     update: true,
     comment: true,
     comments: true,

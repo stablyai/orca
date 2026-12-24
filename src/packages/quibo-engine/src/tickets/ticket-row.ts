@@ -1,4 +1,10 @@
-import type { StandingAgent, Ticket, TicketStatus } from '../contracts'
+import type {
+  ExternalHolder,
+  ExternalTicket,
+  StandingAgent,
+  Ticket,
+  TicketStatus
+} from '../contracts'
 
 export type TicketRow = {
   id: string
@@ -15,6 +21,10 @@ export type TicketRow = {
   internal: boolean
   assigned_to: StandingAgent | null
   group_id: string | null
+  external_id: string | null
+  external_key: string | null
+  held_by: ExternalHolder | null
+  external: ExternalTicket | null
   created_at: Date
   updated_at: Date
 }
@@ -35,6 +45,10 @@ export function toTicket(row: TicketRow): Ticket {
     internal: row.internal,
     assignedTo: row.assigned_to,
     groupId: row.group_id,
+    externalId: row.external_id,
+    externalKey: row.external_key,
+    heldBy: row.held_by,
+    external: row.external,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString()
   }

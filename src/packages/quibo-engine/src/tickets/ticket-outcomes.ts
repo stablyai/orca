@@ -57,7 +57,7 @@ export async function ticketOutcomes(
          sum(cost_usd) AS cost
        FROM session_usage WHERE ticket_id = tickets.id
      ) u
-     WHERE tickets.status = 'done' AND ($1::timestamptz IS NULL OR closed_at >= $1)
+     WHERE tickets.status = 'done' AND tickets.held_by IS NULL AND ($1::timestamptz IS NULL OR closed_at >= $1)
      ORDER BY closed_at DESC, tickets.number DESC`,
     [parsed.data.from ?? null]
   )

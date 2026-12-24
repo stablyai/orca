@@ -5,6 +5,7 @@ import {
   QuiboTicketPlaceSchema,
   QuiboTicketPullRequestSchema
 } from '../../shared/quibo/ticket-facts-schema'
+import { QuiboExternalTicketSchema } from '../../shared/quibo/external-ticket-schema'
 import { STANDING_ROLES } from '../../shared/quibo/standing-roles'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
@@ -39,6 +40,10 @@ export const EngineTicketsSchema = lazyZodSchema(() =>
       assignedTo: z.enum(STANDING_ROLES).nullish().catch(null),
       projectId: z.string().nullish(),
       groupId: z.string().nullish(),
+      heldBy: z.string().nullish(),
+      externalId: z.string().nullish(),
+      externalKey: z.string().nullish(),
+      external: QuiboExternalTicketSchema.nullish().catch(null),
       createdAt: z.string().nullish(),
       updatedAt: z.string(),
       facts: QuiboTicketFactsSchema.nullish().catch(null),

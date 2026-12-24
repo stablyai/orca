@@ -1,14 +1,13 @@
 import { waitsForPullRequest } from '../../../../packages/quibo/src/bridge/engine-reader'
 import type { NotionTask } from '../../../../shared/notion/notion-tasks'
+import type { QuiboExternalPhase } from '../../../../shared/quibo/external-ticket-schema'
 import type { QuiboEngineTicket } from '../../../../shared/quibo/control-room-types'
 import { notionTaskToNormalized } from '../task-page/notion/notion-task-adapter'
 import type { NormalizedStatusCategory, NormalizedTaskItem } from '../task-page/split-list/types'
+import { matchCards } from './quibo-card-tickets'
+import { externalWork, ticketName } from './quibo-external-ticket'
 import { waitsForLaunch } from './quibo-held-ticket'
-import {
-  attentionTitle,
-  type QuiboTaskAttention,
-  type QuiboTaskAttentionLookup
-} from './quibo-task-attention'
+import type { QuiboTaskAttention, QuiboTaskAttentionLookup } from './quibo-task-attention'
 
 const ENGINE_PREFIX = 'engine:'
 
@@ -16,8 +15,24 @@ export const engineTaskId = (ticketId: string): string => `${ENGINE_PREFIX}${tic
 export const engineTicketId = (taskId: string): string =>
   taskId.startsWith(ENGINE_PREFIX) ? taskId.slice(ENGINE_PREFIX.length) : taskId
 
+const EXTERNAL_CATEGORIES: Record<QuiboExternalPhase, NormalizedStatusCategory> = {
+  queued: 'todo',
+  unknown: 'todo',
+  spec: 'in_progress',
+  implementation: 'in_progress',
+  verification: 'in_review',
+  review: 'in_review',
+  merge: 'in_review',
+  deploy: 'in_review',
+  done: 'done'
+}
+
 function engineStatusCategory(ticket: QuiboEngineTicket): NormalizedStatusCategory {
   const { status } = ticket
+  const external = externalWork(ticket)
+  if (external) {
+    return EXTERNAL_CATEGORIES[external.phase]
+  }
   if (waitsForPullRequest(ticket)) {
     return 'in_review'
   }
@@ -37,6 +52,9 @@ function engineStatusCategory(ticket: QuiboEngineTicket): NormalizedStatusCatego
 }
 
 function engineStatusLabel(ticket: QuiboEngineTicket): string {
+  if (externalWork(ticket)) {
+    return ticket.external?.status ?? 'Not known'
+  }
   if (waitsForLaunch(ticket)) {
     return 'Waiting for Launch'
   }
@@ -60,7 +78,7 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
   return {
     id: engineTaskId(ticket.id),
     source: 'native',
-    title: `${ticket.cardId} · ${ticket.title}`,
+    title: `${ticketName(ticket)} · ${ticket.title}`,
     url: '',
     status: engineStatusLabel(ticket),
     category: engineStatusCategory(ticket),
@@ -70,27 +88,19 @@ function engineTicketToNormalized(ticket: QuiboEngineTicket): NormalizedTaskItem
   }
 }
 
-/** Notion's cards, then the engine tickets that have no card with the same title. An internal one never has. */
+/** Notion's cards, then the engine tickets that belong to none of them. */
 export function buildTaskItems(
   cards: readonly NotionTask[],
   tickets: readonly QuiboEngineTicket[]
 ): NormalizedTaskItem[] {
-  const cardTitles = new Set(cards.map((card) => attentionTitle(card.title)))
+  const matched = new Set([...matchCards(cards, tickets).values()].flat())
   return [
     ...cards.map(notionTaskToNormalized),
-    ...tickets
-      .filter((ticket) => ticket.internal || !cardTitles.has(attentionTitle(ticket.title)))
-      .map(engineTicketToNormalized)
+    ...tickets.filter((ticket) => !matched.has(ticket)).map(engineTicketToNormalized)
   ]
 }
 
-export function taskAttention(
-  item: NormalizedTaskItem,
-  { byTicketId, byTitle }: QuiboTaskAttentionLookup
-): QuiboTaskAttention | null {
-  const found =
-    item.source === 'notion'
-      ? byTitle.get(attentionTitle(item.title))
-      : byTicketId.get(engineTicketId(item.id))
-  return found ?? null
-}
+export const taskAttention = (
+  item: Pick<NormalizedTaskItem, 'id'>,
+  { byTaskId }: QuiboTaskAttentionLookup
+): QuiboTaskAttention | null => byTaskId.get(item.id) ?? null

@@ -80,6 +80,10 @@ export function mapOnlineSnapshot(input: {
       ...(t.groupId
         ? { groupId: t.groupId, appName: (t.projectId && appNames.get(t.projectId)) || undefined }
         : {}),
+      ...(t.heldBy ? { heldBy: t.heldBy } : {}),
+      ...(t.externalId ? { externalId: t.externalId } : {}),
+      ...(t.externalKey ? { externalKey: t.externalKey } : {}),
+      ...(t.external ? { external: t.external } : {}),
       createdAt: t.createdAt ?? undefined,
       updatedAt: t.updatedAt,
       facts: t.facts ?? null,

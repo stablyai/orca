@@ -3,6 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { QuiboTaskFacts, QuiboTaskStage } from './quibo-task-facts'
+import { externalPhaseLabel, QuiboExternalMark } from './QuiboExternalTicket'
 import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import { PipelineGap } from './QuiboPipelineCells'
 import { pipelinePhaseLabel } from './QuiboPipelineRow'
@@ -38,6 +39,15 @@ function Stage({ stage }: { stage: QuiboTaskStage }): React.JSX.Element {
 }
 
 export function QuiboTaskStageCell({ facts }: CellProps): React.JSX.Element {
+  const t = useTranslate()
+  if (facts?.external) {
+    const { phase } = facts.external
+    return phase === 'unknown' ? (
+      <NotKnown />
+    ) : (
+      <Badge variant="compactOutline">{externalPhaseLabel(phase, t)}</Badge>
+    )
+  }
   return facts ? <Stage stage={facts.stage} /> : facts === null ? <NoTicket /> : <NotKnown />
 }
 
@@ -47,7 +57,10 @@ export function QuiboTaskAgentsCell({ facts }: CellProps): React.JSX.Element {
   if (!facts) {
     return facts === null ? <NoTicket /> : <NotKnown />
   }
-  const { agents, assignedTo } = facts
+  const { agents, assignedTo, external } = facts
+  if (external) {
+    return <QuiboExternalMark work={external} />
+  }
   const pills: { label: string; className?: string; title?: string }[] = []
   if (assignedTo) {
     pills.push({ label: standingRoleName(t, assignedTo) })

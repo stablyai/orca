@@ -7,6 +7,7 @@ import {
   type Ticket
 } from '../contracts'
 import { forbid, requireWrite } from './access'
+import { refuseHeldElsewhere } from './held-elsewhere'
 import { toTicket, type TicketRow } from './ticket-row'
 
 /** Links tickets of one change across apps, so each can be read next to the others. */
@@ -46,6 +47,7 @@ export async function linkTickets(
     const ids = toTicketId === null ? [ticketId] : [ticketId, toTicketId]
     for (const id of ids) {
       await requireWrite(tx, actor, id, now)
+      await refuseHeldElsewhere(tx, id)
     }
     // In one order, so two people linking the same pair do not wait on each other.
     const rows = await tx.query<TicketRow>(

@@ -28,7 +28,9 @@ import {
 } from './access'
 import { checkFields } from './check-fields'
 import { toEvent, type EventRow } from './event-store'
+import { refuseHeldElsewhere } from './held-elsewhere'
 import { linkTickets } from './linked-tickets'
+import { createMirrorTickets } from './mirror-tickets'
 import { repeatedFailures } from './repeated-failures'
 import {
   FACTS_COLUMN,
@@ -218,6 +220,7 @@ export function createTicketService(context: EngineContext): TicketService {
       }
       return context.db.transaction(async (tx) => {
         await requireWrite(tx, actor, ticketId, now())
+        await refuseHeldElsewhere(tx, ticketId)
         await checkFields(tx, changes)
         const params: unknown[] = [ticketId, expectedVersion, now()]
         const sets = entries.map(({ column, value }) => `${column} = $${params.push(value)}`)
@@ -243,6 +246,7 @@ export function createTicketService(context: EngineContext): TicketService {
         return updated
       })
     },
+    mirror: createMirrorTickets(context),
     link: (actor, ticketId, toTicketId) => linkTickets(context, actor, ticketId, toTicketId),
     async comment(actor, ticketId, body, id = randomUUID()) {
       requireMultiLine(requireText(body, 'body'), 'body')

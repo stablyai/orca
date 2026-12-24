@@ -6,6 +6,7 @@ import { cn } from '@/lib/class-names'
 import { formatCompactRelativeTime } from '../task-page/split-list/task-split-list-model'
 import { priorityBadgeClass, statusDotClass } from '../task-page/split-list/TaskPreviewPane'
 import type { NormalizedTaskItem } from '../task-page/split-list/types'
+import { externalPullRequestText, QuiboExternalMark } from './QuiboExternalTicket'
 import { QuiboHeldTicketMark } from './QuiboHeldTicketMark'
 import type { QuiboTaskAttention } from './quibo-task-attention'
 import type { QuiboTaskFacts } from './quibo-task-facts'
@@ -70,6 +71,10 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
   launch,
   onOpen
 }: QuiboTaskButtonProps): React.JSX.Element {
+  const t = useTranslate()
+  const pullRequests = facts?.externalPullRequests
+    .map((pullRequest) => externalPullRequestText(pullRequest, t))
+    .join(', ')
   return (
     // Rows out of view are not laid out, which keeps several hundred of them fast.
     <div
@@ -100,13 +105,26 @@ export const QuiboTaskRow = memo(function QuiboTaskRow({
           <span
             className={cn(
               'flex min-w-0 gap-2',
-              launch || facts?.internal
+              launch || facts?.internal || facts?.external
                 ? 'flex-col items-start gap-1 @2xl:flex-row @2xl:items-center'
                 : 'items-center'
             )}
           >
             <span className="max-w-full truncate font-medium text-foreground">{item.title}</span>
             {attention ? <AttentionMark attention={attention} /> : null}
+            {pullRequests ? (
+              <span
+                className="min-w-0 truncate text-2xs text-muted-foreground"
+                title={pullRequests}
+              >
+                {pullRequests}
+              </span>
+            ) : null}
+            {facts?.external ? (
+              <span className="flex @4xl:hidden">
+                <QuiboExternalMark work={facts.external} withPhase />
+              </span>
+            ) : null}
             {facts?.waitReason ? (
               <span className="min-w-0 truncate text-2xs text-muted-foreground">
                 {facts.waitReason}
@@ -189,11 +207,12 @@ export const QuiboTaskCard = memo(function QuiboTaskCard({
         <span
           className={cn(
             'flex w-full min-w-0 items-center gap-2 text-2xs text-muted-foreground',
-            facts?.internal && 'flex-wrap gap-y-1'
+            (facts?.internal || facts?.external) && 'flex-wrap gap-y-1'
           )}
         >
           {attention ? <AttentionMark attention={attention} /> : null}
           {facts?.internal ? <QuiboInternalMark assignedTo={facts.assignedTo} /> : null}
+          {facts?.external ? <QuiboExternalMark work={facts.external} withPhase /> : null}
           {launch ? <QuiboHeldTicketMark /> : null}
           {item.priority ? <Priority value={item.priority} /> : null}
           <span className="truncate">{item.assignees[0]}</span>

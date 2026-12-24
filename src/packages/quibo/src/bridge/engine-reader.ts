@@ -11,6 +11,9 @@ type EngineTicket = {
   /** Newer engines say which step it is at. */
   place?: TicketPlace | null
   facts?: { prState: string | null } | null
+  /** Set while another tool has it; `external` then says how far it is. */
+  heldBy?: string | null
+  external?: { phase: string } | null
 }
 
 type TicketPlace = {
@@ -44,6 +47,14 @@ const PHASES: Record<string, string> = {
   cancelled: 'done'
 }
 
+// 'unknown' has no column, so nobody reads a guess.
+const EXTERNAL_PHASES: Record<string, string> = {
+  implementation: 'in-progress',
+  verification: 'review',
+  merge: 'review',
+  deploy: 'review'
+}
+
 const AT_ITS_STEP = new Set(['needs-approval', 'needs-owner', 'running', 'stopping'])
 const SPEC_STEP = /^(spec|plan|planning|design)$/i
 
@@ -72,8 +83,13 @@ export const waitsForPullRequest = ({
 function phaseOf({
   status,
   place,
-  facts
-}: Pick<EngineTicket, 'status' | 'place' | 'facts'>): string {
+  facts,
+  heldBy,
+  external
+}: Pick<EngineTicket, 'status' | 'place' | 'facts' | 'heldBy' | 'external'>): string {
+  if (heldBy && external && status === 'open') {
+    return EXTERNAL_PHASES[external.phase] ?? external.phase
+  }
   if (waitsForPullRequest({ status, facts })) {
     return 'review'
   }
