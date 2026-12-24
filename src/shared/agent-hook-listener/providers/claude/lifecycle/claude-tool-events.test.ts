@@ -2,6 +2,32 @@ import { describe, expect, it } from 'vitest'
 import { createHookListenerState } from '../../../listener-state'
 import { normalizeClaudeEvent } from '../claude-events'
 
+describe('Claude approval card lifetime', () => {
+  it('clears the approval envelope once the approved tool runs', () => {
+    const state = createHookListenerState()
+    normalizeClaudeEvent(state, 'UserPromptSubmit', 'build it', 'pane-approve', {})
+
+    const waiting = normalizeClaudeEvent(state, 'PermissionRequest', '', 'pane-approve', {
+      tool_name: 'Bash',
+      tool_input: { command: 'pnpm build' },
+      tool_use_id: 'toolu_01approve'
+    })
+    expect(waiting?.state).toBe('waiting')
+    expect(JSON.parse(waiting?.interactivePrompt ?? 'null')).toMatchObject({
+      approval: { tool: 'Bash' }
+    })
+
+    // The phone no longer gates the card on state, so the status payload itself must drop it.
+    const resumed = normalizeClaudeEvent(state, 'PostToolUse', '', 'pane-approve', {
+      tool_name: 'Bash',
+      tool_input: { command: 'pnpm build' },
+      tool_use_id: 'toolu_01approve'
+    })
+    expect(resumed?.state).toBe('working')
+    expect(resumed?.interactivePrompt).toBeUndefined()
+  })
+})
+
 describe('Claude post-Stop plugin tool calls', () => {
   it('never invents working when a plugin tool call arrives with no cached lead state', () => {
     const state = createHookListenerState()
