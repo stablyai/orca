@@ -2,7 +2,6 @@ import { win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type {
   HookCommandConfig,
-  HookDefinition,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { claudeAcceptsExecFormHooks } from '../cli-capabilities/claude-hook-event-versions'
@@ -15,6 +14,9 @@ import {
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
+
+const isHooksConfig = (value: unknown): value is HooksConfig =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const plan = getClaudeManagedHookPlan('2.1.139')
@@ -216,14 +218,18 @@ describe('Claude UserPromptSubmit async across unknown version probes', () => {
         { ...target.hookFor('UserPromptSubmit'), async: false }
       ])
 
-      const besideMalformed = merge({
+      const malformedInput: unknown = {
         hooks: {
           UserPromptSubmit: [
             null,
             { hooks: [null, { ...target.hookFor('UserPromptSubmit', '2.1.280'), async: true }] }
-          ] as unknown as HookDefinition[]
+          ]
         }
-      })
+      }
+      if (!isHooksConfig(malformedInput)) {
+        throw new Error('Expected malformed hooks config')
+      }
+      const besideMalformed = merge(malformedInput)
       expect(besideMalformed.hooks?.UserPromptSubmit).toEqual([
         null,
         { hooks: [null] },
