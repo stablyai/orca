@@ -136,7 +136,7 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
           this.buildResolvedWorktreeFromId(toWorkspaceId)
         return worktree
           ? this.structuredAgentSessionLocationForTarget(
-              this.runtimeFileTargetForWorktree(worktree)
+              this.runtimeFileTargets.forWorktree(worktree)
             )
           : null
       }
@@ -146,7 +146,7 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
   protected async resolveStructuredAgentSessionLocation(
     worktreeSelector: string
   ): Promise<AgentSessionExecutionLocation> {
-    let target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveRuntimeFileTarget']>>
+    let target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']>>
     try {
       target = await this.resolveRuntimeFileTarget(worktreeSelector)
     } catch (error) {
@@ -199,7 +199,7 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
   }
 
   protected structuredAgentSessionLocationForTarget(
-    target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveRuntimeFileTarget']>>
+    target: Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']>>
   ) {
     const routing = resolveWorktreeHostRouting(this.store?.getRepos() ?? [], target.worktree)
     if (routing.kind === 'ambiguous') {
@@ -309,7 +309,7 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGet
       worktreeId = selector
     }
     const worktree = worktreeId ? this.buildResolvedWorktreeFromId(worktreeId) : null
-    return worktree ? this.runtimeFileTargetForWorktree(worktree) : null
+    return worktree ? this.runtimeFileTargets.forWorktree(worktree) : null
   }
 
   /** The folder a model catalog read may inspect for project settings; null when the selected

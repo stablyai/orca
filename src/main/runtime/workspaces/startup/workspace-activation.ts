@@ -66,7 +66,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
   private readonly provisionedTabs = new ProvisionedTabLayout({
     applyLayoutCommand: (command) => this.applyLayoutCommand(command),
     hasAuthoritativeWindow: () => this.hasAuthoritativeWindow(),
-    applyHeadlessTabProps: (...args) => this.applyHeadlessSessionTabPropsToSnapshot(...args),
+    applyHeadlessTabProps: (...args) => this.publishedHeadlessTabs.setProps(...args),
     getLivePty: (handle) => this.getLivePtyForHandle(handle)?.pty,
     tabIdOf: (pty) => this.paneOfPty(pty).tabId,
     getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle).leaf
