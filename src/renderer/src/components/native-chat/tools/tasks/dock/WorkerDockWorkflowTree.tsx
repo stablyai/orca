@@ -84,8 +84,8 @@ function Phase({
   onOpenAgent?: (agentId: string, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
-  const agentList = useWorkerDockListMotion<HTMLUListElement>({ moves: true })
-  const restList = useWorkerDockListMotion<HTMLUListElement>({ moves: true })
+  const agentList = useWorkerDockListMotion<HTMLUListElement>()
+  const restList = useWorkerDockListMotion<HTMLUListElement>()
   const word = workflowStateWord(t, phase.state)
   // The mark says running or done; the hollow ring stands for several states, so those are written.
   const wrote = phase.state !== 'running' && phase.state !== 'done' && phase.state !== 'failed'
@@ -102,9 +102,9 @@ function Phase({
   const unlisted = phase.hidden - phase.rest.length
   const heading = (
     // Ends its counts on the agent rows' right edge.
-    <span className="-mr-0.5 flex min-w-0 flex-1 items-center gap-1">
+    <span className="-mr-0.5 flex min-w-0 flex-1 items-center gap-2 text-2xs">
       <WorkerDockGlyph glyph={WORKFLOW_GLYPH[phase.state]} />
-      <span className="min-w-0 truncate text-foreground">{title}</span>
+      <span className="min-w-0 truncate text-xs text-foreground">{title}</span>
       <span className={wrote ? 'ml-auto shrink-0' : 'sr-only'}>{word}</span>
       {/* Open, its failed agents say so themselves. */}
       {phase.failed > 0 && !open ? (
@@ -278,7 +278,7 @@ export function WorkerDockWorkflowTree({
       }}
     >
       {error ? (
-        <p className="select-text break-words px-2 pb-1 text-xs text-destructive">{error}</p>
+        <p className="select-text break-words px-2 pb-1 text-xs text-foreground">{error}</p>
       ) : null}
       {phases.map((phase) => {
         const open = openPhases(phase.index) ?? phase.autoOpen

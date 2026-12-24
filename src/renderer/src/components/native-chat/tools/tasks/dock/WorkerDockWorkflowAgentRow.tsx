@@ -49,8 +49,8 @@ export function WorkerDockWorkflowAgentRow({
     state !== 'running' && agent.durationMs !== undefined
       ? formatNativeChatDuration(agent.durationMs / 1000, t)
       : ''
-  // The mark and a time say running or done; every other state needs its word.
-  const plain = time !== null && (state === 'running' || state === 'done')
+  // The mark and a time say running, done or failed; every other state needs its word.
+  const plain = time !== null && (state === 'running' || state === 'done' || state === 'failed')
   const open =
     agentId && onOpen
       ? (event: React.MouseEvent<HTMLElement>) => onOpen(agentId, event.currentTarget)
@@ -79,7 +79,7 @@ export function WorkerDockWorkflowAgentRow({
           data-native-chat-agent-row={agentId ? workflowAgentViewId(agentId) : undefined}
           onClick={open}
           className={cn(
-            'w-full rounded-md px-1 py-1',
+            'w-full rounded-md px-1 py-0.5',
             open &&
               'hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
           )}
@@ -94,7 +94,6 @@ export function WorkerDockWorkflowAgentRow({
             <WorkerDockRowLine
               title={agent.label}
               detail={open && agent.error ? agent.error : activity}
-              failed={Boolean(agent.error)}
             />
           }
           meta={
@@ -107,7 +106,9 @@ export function WorkerDockWorkflowAgentRow({
           detail={
             // Nothing opens to say it, so it stays in full.
             agent.error && !open ? (
-              <span className="block break-words text-2xs text-destructive">{agent.error}</span>
+              <span className="block break-words text-2xs text-muted-foreground">
+                {agent.error}
+              </span>
             ) : undefined
           }
         />

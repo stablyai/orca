@@ -331,6 +331,34 @@ export const workflowGrowing = defineFixture({
   width: 620,
   render: () => workerDockFixturePane(<GrowingDock />)
 })
+// The bar at every size: done, failed, working and queued agents in each run.
+const sized = (total: number, done: number, failed: number, live: number) =>
+  child(`size-${total}`, 'workflow', `${total} sample agents`, ago(400 + total), {
+    workflow: workflow([
+      [
+        'Check',
+        Array.from({ length: total }, (_, at): Agent => {
+          const label = `check:${at + 1}`
+          if (at < done) {
+            return finishedAgent(`z${total}-${at}`, label, 9_000, 30)
+          }
+          if (at < done + failed) {
+            return { label, state: 'failed', error: 'The sample check timed out.' }
+          }
+          return at < done + failed + live
+            ? running(`z${total}-${at}`, label, 'Read', 'src/example/list.ts', 9_000, 40)
+            : { label, state: 'queued' }
+        })
+      ]
+    ])
+  })
+export const workflowSizes = chat([
+  sized(1, 0, 0, 1),
+  sized(5, 3, 0, 1),
+  sized(16, 7, 1, 4),
+  sized(24, 11, 2, 6),
+  sized(40, 18, 1, 10)
+])
 export const workflowNarrow = chat([AUDIT], 340)
 export const codexAgents = chat(CODEX)
 export const antigravityAgents = chat(ANTIGRAVITY)

@@ -55,6 +55,8 @@ export type WorkflowRunView = {
   done: number
   total: number
   failed: number
+  /** Working now; the rest of `total` has yet to start or its state is not known. */
+  running: number
   phases: WorkflowRunPhase[]
   /** Where a running run stands: its `position`th phase of `count`, with that phase's counts. */
   current?: {
@@ -241,6 +243,7 @@ export function workflowRunView(
     done: phases.reduce((sum, phase) => sum + phase.done, 0),
     total: phases.reduce((sum, phase) => sum + phase.total, 0),
     failed: phases.reduce((sum, phase) => sum + phase.failed, 0),
+    running: state === 'running' ? groups.reduce((sum, group) => sum + runningCount(group), 0) : 0,
     phases,
     ...(current ? { current } : {})
   }

@@ -5,13 +5,10 @@ import type { WorkflowRunView } from '../../../../../../../shared/agent-status/p
 export function WorkerDockRowLine({
   title,
   detail,
-  failed,
   end
 }: {
   title: React.ReactNode
   detail?: React.ReactNode
-  /** The detail says why it failed. */
-  failed?: boolean
   end?: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -20,10 +17,7 @@ export function WorkerDockRowLine({
       {detail ? (
         <span
           data-worker-dock-detail=""
-          className={cn(
-            '@container/detail min-w-0 flex-1 basis-0 text-2xs font-normal',
-            failed ? 'text-destructive' : 'text-muted-foreground'
-          )}
+          className="@container/detail min-w-0 flex-1 basis-0 text-2xs font-normal text-muted-foreground"
         >
           {/* Too little room for a word says nothing. */}
           <span className="block truncate @max-[3.5rem]/detail:invisible">{detail}</span>
@@ -37,19 +31,29 @@ export function WorkerDockRowLine({
 // Past this many agents a segment is too thin to read, so the bar is one piece.
 const MAX_SEGMENTS = 16
 const FILL =
-  'transition-[width,background-color] duration-300 ease-out motion-reduce:transition-none'
+  'transition-[width,background-color] duration-200 ease-out motion-reduce:transition-none'
 
-/** A run's agents, one segment each: done ones first, then failed, then those still to finish. */
+/** A run's agents, one segment each: done ones first, then failed, working and yet to start. */
 export function WorkerDockWorkflowProgress({ run }: { run: WorkflowRunView }): React.JSX.Element {
-  const { done, failed, total } = run
-  const share = (count: number) => ({ width: total ? `${(100 * count) / total}%` : 0 })
+  const { done, failed, running, total } = run
+  const parts = [
+    { key: 'done', count: done, color: 'bg-foreground/80' },
+    { key: 'failed', count: failed, color: 'bg-destructive' },
+    { key: 'running', count: running, color: 'bg-muted-foreground/70' }
+  ]
+  const segments = parts.flatMap(({ count, color }) => Array.from({ length: count }, () => color))
   return (
     // The row's label says the counts.
     <span
       aria-hidden="true"
       className="flex items-baseline gap-2 text-2xs font-normal text-muted-foreground tabular-nums"
     >
-      <span className="flex h-1 w-20 gap-0.5 self-center overflow-hidden rounded-full @max-[24rem]/dock-row:hidden">
+      <span
+        className={cn(
+          'flex h-1 w-20 self-center overflow-hidden rounded-full @max-[24rem]/dock-row:hidden',
+          total > 8 ? 'gap-px' : 'gap-0.5'
+        )}
+      >
         {total > 0 && total <= MAX_SEGMENTS ? (
           Array.from({ length: total }, (_, at) => (
             <span
@@ -58,18 +62,20 @@ export function WorkerDockWorkflowProgress({ run }: { run: WorkflowRunView }): R
               className={cn(
                 'min-w-0 flex-1 rounded-[1px]',
                 FILL,
-                at < done
-                  ? 'bg-foreground/80'
-                  : at < done + failed
-                    ? 'bg-destructive'
-                    : 'bg-muted-foreground/30'
+                segments[at] ?? 'bg-muted-foreground/25'
               )}
             />
           ))
         ) : (
-          <span className="flex min-w-0 flex-1 bg-muted-foreground/30">
-            <span className={cn('bg-foreground/80', FILL)} style={share(done)} />
-            <span className={cn('bg-destructive', FILL)} style={share(failed)} />
+          <span className="flex min-w-0 flex-1 bg-muted-foreground/25">
+            {parts.map(({ key, count, color }) => (
+              <span
+                key={key}
+                // One of many still shows.
+                className={cn('shrink-0', color, FILL, count > 0 && 'min-w-0.5')}
+                style={{ width: total ? `${(100 * count) / total}%` : 0 }}
+              />
+            ))}
           </span>
         )}
       </span>

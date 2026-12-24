@@ -39,10 +39,23 @@ function workflowErrors(run: WorkflowRunView): Map<number | null, WorkflowRunAge
   return named
 }
 
+function AgentError({ agent }: { agent: WorkflowRunAgent }) {
+  return (
+    <div>
+      <p className="truncate text-muted-foreground">{agent.label}</p>
+      <p className="line-clamp-3">{agent.error}</p>
+    </div>
+  )
+}
+
 function WorkerDockRowDetailsCard({ details }: { details: WorkerDockRowDetails }) {
   const t = useTranslate()
   const { title, state, failed, time, doing, note, failure, facts, run } = details
   const errors = run ? workflowErrors(run) : null
+  const named = errors ? [...errors.values()].flat() : []
+  // A failed run's own errors are the news; its counts are in the row beside the card.
+  const phases = failed && named.length > 0 ? [] : (run?.phases ?? [])
+  const reason = named.some((agent) => agent.error === failure) ? '' : failure
   return (
     <div className="flex flex-col gap-2">
       <div>
@@ -54,12 +67,15 @@ function WorkerDockRowDetailsCard({ details }: { details: WorkerDockRowDetails }
         </p>
         {facts ? <p className="text-muted-foreground tabular-nums">{facts}</p> : null}
       </div>
-      {failure ? <p className="line-clamp-6">{failure}</p> : null}
+      {reason ? <p className="line-clamp-6">{reason}</p> : null}
+      {phases.length === 0
+        ? named.map((agent) => <AgentError key={agent.index} agent={agent} />)
+        : null}
       {note ? <p className="line-clamp-4">{note}</p> : null}
       {doing ? <p className="line-clamp-4">{doing}</p> : null}
-      {run ? (
+      {phases.length > 0 ? (
         <ul className="flex flex-col gap-1">
-          {run.phases.map((phase) => {
+          {phases.map((phase) => {
             const agents = errors?.get(phase.index) ?? []
             return (
               <li key={phase.index ?? 'unphased'} className="flex gap-1.5">
@@ -78,8 +94,7 @@ function WorkerDockRowDetailsCard({ details }: { details: WorkerDockRowDetails }
                   </p>
                   {agents.map((agent) => (
                     <div key={agent.index} className="pt-1">
-                      <p className="truncate text-muted-foreground">{agent.label}</p>
-                      <p className="line-clamp-3">{agent.error}</p>
+                      <AgentError agent={agent} />
                     </div>
                   ))}
                 </div>
@@ -154,7 +169,7 @@ export function WorkerDockRowHoverCard({
           collisionPadding={8}
           variant="row-details"
           // The list closes when the pointer leaves it, so the card is never somewhere to go.
-          className="native-chat-appearance pointer-events-none"
+          className="native-chat-appearance pointer-events-none bg-popover"
           style={look}
         >
           <WorkerDockRowDetailsCard details={details} />

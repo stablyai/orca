@@ -177,7 +177,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
     workflowSummary ? workflowSummary.spoken : state,
     progress,
-    failure,
+    failure || (workflow && row?.reason),
     facts,
     remote
   ]
@@ -186,7 +186,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   // Only what the icon and title do not say: a state other than plain running, else its note (the
   // label above also says when the note was written).
   const detail = row
-    ? [row.state !== 'running' ? state : progressNote, failure || doing].filter(Boolean).join(' · ')
+    ? [row.state !== 'running' && !failure ? state : progressNote, failure || doing]
+        .filter(Boolean)
+        .join(' · ')
     : ''
   const details: WorkerDockRowDetails | null =
     row && !expandedDetail && (detail || facts || (workflow && !treeOpen))
@@ -262,6 +264,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                   // A command reads as mono; a loading row is muted.
                   <span
                     className={cn(
+                      // The shared row's 13px, following the chat's label size.
+                      'text-[length:calc(var(--chat-ui-size,14px)*13/14)]',
                       row?.kind === 'command' && 'font-mono text-xs font-normal',
                       !row && 'text-muted-foreground'
                     )}
@@ -281,11 +285,15 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                         {workflowSummary.visible}
                       </span>
                     </>
+                  ) : failure ? (
+                    // Only the word is red; the reason reads as text.
+                    <>
+                      <span className="text-destructive">{state}</span> · {detail}
+                    </>
                   ) : (
                     detail
                   )
                 }
-                failed={Boolean(failure)}
                 end={workflow ? <WorkerDockWorkflowProgress run={workflow} /> : null}
               />
             }
