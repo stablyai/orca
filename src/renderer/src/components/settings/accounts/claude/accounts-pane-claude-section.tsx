@@ -241,14 +241,18 @@ function ClaudeAccounts({
                     )}
                   </>
                 }
-                onSelect={() =>
-                  void runClaudeAccountAction('select:system', () =>
-                    selectClaudeProviderAccount(accountOwner, {
-                      accountId: null,
-                      runtime: accountRuntime.runtime,
-                      wslDistro: accountRuntime.wslDistro
-                    })
-                  )
+                onSelect={
+                  // Reapplying this login cannot sign it in.
+                  systemClaudeNeedsSignIn
+                    ? undefined
+                    : () =>
+                        void runClaudeAccountAction('select:system', () =>
+                          selectClaudeProviderAccount(accountOwner, {
+                            accountId: null,
+                            runtime: accountRuntime.runtime,
+                            wslDistro: accountRuntime.wslDistro
+                          })
+                        )
                 }
                 selectDisabled={
                   model.claudeAccountsLoaded === false ||
