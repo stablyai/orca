@@ -38,10 +38,11 @@ export function rowsShowWait(
 
 /** The report deps that read background waits from this host's status rows. */
 export function backgroundWaitReportDeps(
-  rows: StatusRows = agentHookServer
+  rows: StatusRows & Pick<typeof agentHookServer, 'getStructuredChildWorkForPane'> = agentHookServer
 ): Pick<
   WorkerTurnStopReportDeps,
   | 'chatWaitsOnBackground'
+  | 'readChatChildWork'
   | 'backgroundStopRequestedSince'
   | 'onBackgroundStopRequested'
   | 'bindPendingFallback'
@@ -50,6 +51,7 @@ export function backgroundWaitReportDeps(
   return {
     chatWaitsOnBackground: (sessionId) =>
       chatWaitsOnBackground(rows, sessionId, hasPendingFallback),
+    readChatChildWork: (sessionId) => rows.getStructuredChildWorkForPane(chatPaneKey(sessionId)),
     backgroundStopRequestedSince,
     onBackgroundStopRequested,
     bindPendingFallback: (fn) => {

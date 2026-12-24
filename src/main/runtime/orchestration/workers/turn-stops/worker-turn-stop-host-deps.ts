@@ -11,7 +11,7 @@ export function hostWorkerTurnStopDeps(
   deps: () => WorkerTurnStopReportDeps
 ): Pick<
   WorkerTurnStopReportDeps,
-  'chatWaitsOnBackground' | 'backgroundStopRequestedSince' | 'usageLimitStall'
+  'chatWaitsOnBackground' | 'readChatChildWork' | 'backgroundStopRequestedSince' | 'usageLimitStall'
 > {
   return { ...backgroundWaitReportDeps(), usageLimitStall: usageLimitStallTimers(deps) }
 }

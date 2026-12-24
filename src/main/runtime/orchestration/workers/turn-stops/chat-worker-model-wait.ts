@@ -19,6 +19,7 @@ type RunningTool = { name: string; waitingFor?: string[] }
 type Watch = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
+  turnStartedAt?: number
   activityAt: number
   tools: Map<string, RunningTool>
   paused: Set<string>
@@ -172,6 +173,7 @@ export class ChatWorkerModelWait {
         }
         if (turn.state === 'running' && item.itemId !== watch.turnItemId) {
           watch.turnItemId = item.itemId
+          watch.turnStartedAt = turn.startedAt ?? item.observedAt
           watch.turnKey = `${sessionId}:${item.itemId}`
           watch.tools.clear()
           watch.retried = false

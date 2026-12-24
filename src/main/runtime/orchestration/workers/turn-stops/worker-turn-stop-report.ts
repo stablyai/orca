@@ -1,3 +1,4 @@
+import type { AgentChildWorkRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
@@ -114,6 +115,11 @@ export type WorkerTurnStopDispatch =
   | { kind: 'local'; dispatch: DispatchContextRow }
   | { kind: 'remote'; attachment: Pick<RemoteDispatchAttachmentRow, 'dispatch_id' | 'task_id'> }
 
+export type ChatChildWork = Pick<
+  AgentChildWorkRecord,
+  'kind' | 'membership' | 'state' | 'residency' | 'parentChildWorkId' | 'firstObservedAt'
+>
+
 export type WorkerTurnStopReportDeps = {
   getDb: () => OrchestrationDb | null
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
@@ -126,6 +132,8 @@ export type WorkerTurnStopReportDeps = {
   coordinatorApprovals?: () => boolean
   /** A chat whose turn ended while its own background tasks run: its background waits own that rest. */
   chatWaitsOnBackground?: (sessionId: string) => boolean
+  /** The commands and helpers this host saw a chat start. */
+  readChatChildWork?: (sessionId: string) => readonly ChatChildWork[]
   /** A person stopped this chat's background work at or after `since`. */
   backgroundStopRequestedSince?: (sessionId: string, since: number) => boolean
   /** Subscribe to live background-stop requests so pending fallback wakes settle durably at once. */

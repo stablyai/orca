@@ -10,6 +10,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+import { readWorkerModelWaitStall } from './worker-model-wait-stalls'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
 
 const SESSION = testOrcaSessionId('5d2b8c41-7e6a-4f13-9b0d-2c4e6a8f1b37')
@@ -143,4 +144,83 @@ describe('the model-wait notice', () => {
     watch.dispose()
     db.close()
   })
+})
+
+it('holds a stall report for up to an hour while this turn’s background command runs', async ({
+  onTestFinished
+}) => {
+  const db = new OrchestrationDb(':memory:')
+  const run = db.createRun({
+    objective: 'build',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+  })
+  const task = db.createTask({ spec: 'build', runId: run.id })
+  const dispatch = createRootDispatch(db, task.id, formatOrcaSessionAddress(SESSION))
+  const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+  let commandStartedAt: number | undefined = Date.now()
+  const watch = new ChatWorkerModelWait(
+    {
+      getDb: () => db,
+      notify: () => {},
+      isWaitingForMail: () => false,
+      readChatChildWork: () =>
+        commandStartedAt === undefined
+          ? []
+          : [
+              {
+                kind: 'command',
+                membership: 'live',
+                state: 'working',
+                residency: 'background',
+                firstObservedAt: commandStartedAt
+              }
+            ]
+    },
+    {
+      observe: (_session, listener) => {
+        feed.onItems = listener
+        return () => {}
+      }
+    }
+  )
+  onTestFinished(() => {
+    watch.dispose()
+    db.close()
+  })
+  const mail = () => db.getUnreadRunMailbox(run.id, 100, ['escalation'])
+  const startTurn = (id: string, sequence: number) =>
+    feed.onItems?.([
+      {
+        itemId: id,
+        sequence,
+        revision: 1,
+        observedAt: Date.now(),
+        body: { kind: 'turn', turnId: id, state: 'running' }
+      }
+    ])
+
+  watch.observe(SESSION, 'working')
+  startTurn('a', 1)
+  await vi.advanceTimersByTimeAsync(60 * MINUTE - 1)
+  expect(mail()).toHaveLength(0)
+  expect(readWorkerModelWaitStall(dispatch.id)).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(mail()).toHaveLength(1)
+  await vi.advanceTimersByTimeAsync(50 * MINUTE)
+  expect(mail()).toHaveLength(1)
+
+  // A command left over from an earlier turn holds nothing.
+  startTurn('b', 2)
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(mail()).toHaveLength(2)
+
+  // Once the command ends, the next check reports the silence.
+  commandStartedAt = Date.now()
+  startTurn('c', 3)
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(mail()).toHaveLength(2)
+  commandStartedAt = undefined
+  await vi.advanceTimersByTimeAsync(10 * MINUTE)
+  expect(mail()).toHaveLength(3)
 })
