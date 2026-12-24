@@ -94,7 +94,7 @@ export function firstNumberedItemText(prompt: string): string {
   }
   const item = prompt.slice(marker[0].length)
   // Status previews fold newlines to spaces, so only the next number shows where the item ends.
-  const next = new RegExp(String.raw`\s${Number(marker[1]) + 1}${LIST_NUMBER_END_SOURCE}`, 'u')
+  const next = new RegExp(String.raw`\s0?${Number(marker[1]) + 1}${LIST_NUMBER_END_SOURCE}`, 'u')
   return item.split(next)[0]
 }
 

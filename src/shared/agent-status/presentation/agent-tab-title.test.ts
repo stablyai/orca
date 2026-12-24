@@ -25,6 +25,7 @@ describe('deriveGeneratedTabTitle', () => {
     ['1. Fix login timeout\n2. Add a test', 'Fix login timeout'],
     ['1. Fix login timeout 2. Add a test', 'Fix login timeout'],
     ['1) Fix login timeout 2) Add a test', 'Fix login timeout'],
+    ['01) Fix login timeout 02) Add a test', 'Fix login timeout'],
     ['1、修复登录超时 2、补测试', '修复登录超时'],
     ['1.修复登录超时 2.补测试', '修复登录超时'],
     ['1. Upgrade Node to 2.5 first', 'Upgrade Node to 2.5 first']
