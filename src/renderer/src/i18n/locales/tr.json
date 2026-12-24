@@ -15164,7 +15164,7 @@
           "declarativeWarning": "Bu eklenti yalnızca doğrulanmış içerik sağlar. Arka plan işçisi çalıştırmaz veya Orca'nın API'sine erişim almaz.",
           "enable": "Eklentiyi etkinleştir",
           "capability": {
-            "workspaceRead": "Odaklanılan worktree'nizin adını, branch'ini ve terminal listesini okur",
+            "workspaceRead": "Proje ve çalışma alanı ayrıntılarını, ajan durumunu ve terminal listesini okur, değişiklik bildirimleri alır. Gizli harici worktree’lerin adlarını, branch’lerini ve yollarını da görebilir",
             "notificationsShow": "Eklenti adıyla etiketlenmiş masaüstü bildirimleri gösterir",
             "storage": "Eklentinin kendi depolama klasöründe veri saklar",
             "secrets": "Eklentinin kendi şifreli kasasında gizli bilgileri saklar ve okur",
@@ -15172,7 +15172,7 @@
             "agentsRead": "Ajan durumu değiştiğinde bildirim al",
             "terminalRun": "SSH dahil terminalinizde komut çalıştır",
             "terminalRead": "SSH terminalleri dahil terminal çıktılarını oku",
-            "workspaceWrite": "Çalışma alanlarını ve dosyaları aç, yerleşik komutları çalıştır",
+            "workspaceWrite": "Çalışma alanlarını açar ve yeniden adlandırır, projeleri gösterir veya gizler, terminallere odaklanır, dosyaları açar ve yerleşik komutları çalıştırır. Çalışma alanı okuma izni de varsa harici worktree’leri kenar çubuğuna aktarabilir veya içe aktarmayı geri alabilir",
             "agentLaunch": "SSH dahil çalışma alanlarında ajan başlat",
             "appearanceWrite": "Masaüstü uygulaması, düzenleyici ve terminal renklerini yayımla ve seç",
             "workspaceCreate": "Projelerinizde yerel olarak ve SSH üzerinden çalışma alanları (yeni Git branch'leri ve worktree'leri) oluşturur; projenin kurulum betiği ayarlarında belirtildiği şekilde çalışır",

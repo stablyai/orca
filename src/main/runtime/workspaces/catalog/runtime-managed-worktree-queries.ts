@@ -1,5 +1,8 @@
 import { readRuntimeListingMetadata, readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
-import type { RuntimeManagedWorktreeQueryDependencies } from './runtime-managed-worktree-query-dependencies'
+import type {
+  DetectedWorktreeQueryOptions,
+  RuntimeManagedWorktreeQueryDependencies
+} from './runtime-managed-worktree-query-dependencies'
 import { resolveWorktreeHostRouting } from './worktree-launch-host-repo'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { buildRuntimeWorktreeVisibilityMatchers } from './runtime-worktree-visibility'
@@ -41,6 +44,10 @@ import { getWorkspaceAttachments } from '../../../../shared/workspace-attachment
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
 import { listDetectedRuntimeFolderWorkspaces } from './runtime-worktree-filesystem'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
+import {
+  projectPendingWorktreeRemovals,
+  snapshotPendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-listing'
 import {
   getRetiredNameRegistryForRepo,
   hasRetiredNameRegistryStore
@@ -122,9 +129,9 @@ export class RuntimeManagedWorktreeQueries {
 
   async listDetected(
     repo: Repo,
-    defaultsSupported = true,
-    acceptRepoCatalogKind = true
+    options: DetectedWorktreeQueryOptions = {}
   ): Promise<DetectedWorktreeListResult> {
+    const { defaultsSupported = true, acceptRepoCatalogKind = true, verifyNow = false } = options
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -142,7 +149,11 @@ export class RuntimeManagedWorktreeQueries {
           this.toDetected(repo, worktree, matcher, defaultsSupported, visibilitySettings, meta)
       )
     }
-    const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, this.deps.scanRepo)
+    const pending = verifyNow ? snapshotPendingWorktreeRemovals() : undefined
+    // A detected listing may prune metadata, so capture the hygiene claim before scanning.
+    const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, (owner) =>
+      this.deps.scanRepo(owner, { claimsHygiene: true, verifyNow })
+    )
     // Publish overtaken scans as non-authoritative: throwing would drop client rows. Prune nothing; the overtaking mutation's event requests a fresh listing.
     if (scan.ok && !scan.superseded && scan.authorityCurrent()) {
       // Headless hosts lack ipcMain listings; runtime must sweep its own metadata too (#17776).
@@ -185,6 +196,10 @@ export class RuntimeManagedWorktreeQueries {
       )
       return scan.ok ? result : applyMetadataFallbackVisibility(result)
     })
+    // A listing can include unregistered leftovers for retrying a removal. They cannot authorize a write.
+    const rows = pending
+      ? projectPendingWorktreeRemovals(detected, (row) => row.id, false, pending)
+      : detected
     return {
       repoId: repo.id,
       repoKind: 'git',
@@ -193,7 +208,7 @@ export class RuntimeManagedWorktreeQueries {
       workspaceMetadata: listed.workspaceMetadata,
       // Stamp the scan's starting generation: that is the catalog its rows describe.
       catalogVersion: localWorktreeCatalogVersionAt(scan.scanGeneration),
-      worktrees: projectWorktreeLineageWithHostPeers(store, repo, detected)
+      worktrees: projectWorktreeLineageWithHostPeers(store, repo, rows)
     }
   }
 

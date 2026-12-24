@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
 import {
   PLUGIN_HOST_API,
@@ -13,12 +14,14 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo, WorktreeVisibilityDefaults } from '../../../../shared/repository/repo-types'
+import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
 import type {
   DetectedWorktree,
   DetectedWorktreeListResult
 } from '../../../../shared/worktree/types'
 import { isExplicitlyImportedExternalWorktreePath } from '../../../../shared/worktree/visibility/external-worktree-inbox'
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
+import { resolveCustomWorktreeVisibilitySources } from '../../../../shared/worktree/visibility/visibility-sources'
 import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { pluginRuntimeFailure } from './plugin-host-runtime-call'
@@ -31,7 +34,7 @@ import {
 export type PluginExternalWorktrees = {
   repos(): readonly Repo[]
   defaults(): WorktreeVisibilityDefaults | undefined
-  detect(repo: Repo): Promise<DetectedWorktreeListResult>
+  detect(repo: Repo, options: { verifyNow: boolean }): Promise<DetectedWorktreeListResult>
   setImported(repo: Repo, path: string, imported: boolean): Repo
 }
 
@@ -64,6 +67,7 @@ type Catalog = {
 async function withCatalog<T>(
   project: Project,
   ctx: PluginHostMethodContext,
+  mode: 'list' | 'write',
   apply: (catalog: Catalog) => T
 ): Promise<T> {
   const source = ctx.services.externalWorktrees
@@ -72,17 +76,22 @@ async function withCatalog<T>(
   }
   try {
     const original = localProject(source, project)
-    const path = original.path
-    const result = await source.detect(original)
+    const { path, worktreeBasePath } = original
+    const roots = resolveCustomWorktreeVisibilitySources(original, source.defaults())
+    const result = await source.detect(original, { verifyNow: mode === 'write' })
     ctx.scope.signal?.throwIfAborted()
     ctx.scope.assertActive()
     // Re-read after the scan and keep the decision and write synchronous.
     const repo = localProject(source, project)
+    const defaults = source.defaults()
     if (
       !result.authoritative ||
+      result.source !== 'git' ||
       result.repoId !== repo.id ||
       result.repoKind !== 'git' ||
-      repo.path !== path
+      repo.path !== path ||
+      repo.worktreeBasePath !== worktreeBasePath ||
+      !isDeepStrictEqual(roots, resolveCustomWorktreeVisibilitySources(repo, defaults))
     ) {
       throw new PluginHostCallError(
         'conflict',
@@ -95,18 +104,23 @@ async function withCatalog<T>(
         !row.selectedCheckout &&
         !row.isBare &&
         !row.removing &&
+        !row.removalError &&
         row.ownership !== 'orca-managed' &&
         (!row.hostId || row.hostId === 'local') &&
         (!row.identity || row.identity.executionHostId === 'local')
     )
-    return apply({ source, repo, rows, defaults: source.defaults() })
+    return apply({ source, repo, rows, defaults })
   } catch (error) {
     throw pluginRuntimeFailure(error)
   }
 }
 
 function idFor(row: DetectedWorktree): string {
-  return pluginWorkspaceId({ id: row.id, identityKey: row.identity?.key })
+  // Older local metadata can carry an instance id without the host stamp.
+  const identityKey =
+    row.identity?.key ??
+    worktreeMetaIdentityKey(row.id, { instanceId: row.instanceId, hostId: 'local' })
+  return pluginWorkspaceId({ id: row.id, identityKey })
 }
 
 function visibility(
@@ -131,7 +145,7 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
   'workspace.listExternalWorktrees': bind(
     PLUGIN_HOST_API['workspace.listExternalWorktrees'],
     (params, ctx) =>
-      withCatalog(params, ctx, ({ repo, rows, defaults }) => {
+      withCatalog(params, ctx, 'list', ({ repo, rows, defaults }) => {
         const worktrees: PluginHostResult<'workspace.listExternalWorktrees'>['worktrees'] = []
         for (const row of rows) {
           if (worktrees.length === PLUGIN_WORKSPACE_LIST_LIMIT) {
@@ -146,6 +160,7 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
           }
           worktrees.push({
             id,
+            idScope: id === row.id ? 'path' : 'instance',
             path: row.path,
             name: row.displayName.slice(0, LABEL_MAX),
             branch: pluginWorkspaceBranchName(row.branch),
@@ -158,7 +173,7 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
   'workspace.setExternalWorktreeImported': bind(
     PLUGIN_HOST_API['workspace.setExternalWorktreeImported'],
     (params, ctx) =>
-      withCatalog(params, ctx, ({ source, repo, rows, defaults }) => {
+      withCatalog(params, ctx, 'write', ({ source, repo, rows, defaults }) => {
         const matches = rows.filter((row) => idFor(row) === params.worktreeId)
         if (matches.length !== 1) {
           throw new PluginHostCallError(

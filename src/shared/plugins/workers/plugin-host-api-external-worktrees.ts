@@ -21,7 +21,7 @@ const project = lazyZodSchema(() =>
 export const PLUGIN_EXTERNAL_WORKTREE_API = {
   'workspace.listExternalWorktrees': spec({
     summary:
-      'Lists external checkouts of a local Git project, including hidden ones. Pass the id from `project.list` and hostId "local" if the id occurs on multiple hosts. Each row reports actual visibility, explicit import and whether it would stay visible without that import. Excludes the selected checkout and Orca-managed worktrees.',
+      'Lists external checkouts of a local Git project, including hidden ones. Pass the id from `project.list` and hostId "local" if the id occurs on multiple hosts. Excludes the selected checkout and Orca-managed worktrees. Each row reports effective visibility, explicit import and visibility without that import. The id names a checkout instance when known. Otherwise `idScope: "path"` targets the current checkout at that project path, including a replacement.',
     since: 11,
     scope: 'any-workspace',
     capability: 'workspace:read',
@@ -34,6 +34,7 @@ export const PLUGIN_EXTERNAL_WORKTREE_API = {
           .array(
             z.object({
               id: pluginWorkspaceIdSchema,
+              idScope: z.enum(['instance', 'path']),
               path: z.string().max(PLUGIN_HOST_ID_MAX_LENGTH),
               name: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH),
               branch: z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH).nullable(),
@@ -49,7 +50,7 @@ export const PLUGIN_EXTERNAL_WORKTREE_API = {
   }),
   'workspace.setExternalWorktreeImported': spec({
     summary:
-      'Sets the explicit import for one id from `workspace.listExternalWorktrees` in response to a user action. Requires both workspace:read and workspace:write. Removing an import hides a previously forgotten checkout again. Other checkouts follow their source rules and may stay visible. Repeating the same request returns changed: false. Never creates, moves or deletes a checkout.',
+      'Sets one explicit import on user action. Requires workspace:read and workspace:write. Use a current id from `workspace.listExternalWorktrees`. Refresh on conflict. Removing the import restores any previous hidden marker or follows source rules, so a checkout may stay visible. Repeating a request returns changed: false. Leaves discovery prompts and checkout files alone.',
     since: 11,
     scope: 'any-workspace',
     capability: 'workspace:write',

@@ -8,7 +8,6 @@ import type { RuntimeWorktreeListResult } from '../../../shared/worktree/catalog
 import type { DetectedWorktreeListResult, Worktree } from '../../../shared/worktree/types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
-import { mergeExternalWorktreeInboxPaths } from '../../../shared/worktree/visibility/external-worktree-inbox'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { stopMissingWorktreeTerminals } from './removal/missing-worktree-terminal-reconciliation'
 import { isLocalWorktreeProvenRemoved } from './removal/removed-local-worktree-proof'
@@ -18,6 +17,7 @@ import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/w
 import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
+import type { DetectedWorktreeQueryOptions } from './catalog/runtime-managed-worktree-query-dependencies'
 import { launchTargetGitSelector } from './catalog/launch-target-git-selector'
 import { RuntimeWorkspacePortOperations } from './ports/runtime-workspace-port-operations'
 import { resolveKeyedFolderWorkspaceSelection } from './catalog/workspace-selector-candidates'
@@ -56,21 +56,15 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
   ): Promise<DetectedWorktreeListResult> {
     return this.listDetectedWorktreesForResolvedRepo(
       await this.resolveRepoSelectorForConnection(repoSelector, connectionId),
-      sourceDefaultsSupported,
-      acceptRepoCatalogKind
+      { defaultsSupported: sourceDefaultsSupported, acceptRepoCatalogKind }
     )
   }
 
   listDetectedWorktreesForResolvedRepo(
     repo: Repo,
-    sourceDefaultsSupported = true,
-    acceptRepoCatalogKind = true
+    options?: DetectedWorktreeQueryOptions
   ): Promise<DetectedWorktreeListResult> {
-    return this.managedWorktreeQueries.listDetected(
-      repo,
-      sourceDefaultsSupported,
-      acceptRepoCatalogKind
-    )
+    return this.managedWorktreeQueries.listDetected(repo, options)
   }
 
   /** Merge a single import delta into the saved list so unrelated imports survive. */
@@ -80,13 +74,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     const updated = store.updateRepo(repo, {
       importedExternalWorktreePathsBase: imported ? [] : [path],
       importedExternalWorktreePaths: imported ? [path] : [],
-      ...(imported && {
-        preserveForgottenWorktreePaths: true,
-        externalWorktreeInboxBaselinePaths: mergeExternalWorktreeInboxPaths(
-          repo.externalWorktreeInboxBaselinePaths,
-          [path]
-        )
-      })
+      preserveForgottenWorktreePaths: true
     })
     if (!updated) {
       throw new Error('repo_not_found')

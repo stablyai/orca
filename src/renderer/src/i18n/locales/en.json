@@ -15266,7 +15266,7 @@
           "declarativeWarning": "Content only. No code runs.",
           "enable": "Enable plugin",
           "capability": {
-            "workspaceRead": "Read workspace names, branches, and terminals",
+            "workspaceRead": "Read project and workspace details, agent status and terminal lists, and get notified of changes. This includes the names, branches and paths of hidden external worktrees",
             "notificationsShow": "Show desktop notifications",
             "storage": "Store its own data",
             "secrets": "Store its own encrypted secrets",
@@ -15274,7 +15274,7 @@
             "agentsRead": "Get notified when agent status changes",
             "terminalRun": "Run commands in your terminals, including SSH",
             "terminalRead": "Read the output of your terminals, including SSH",
-            "workspaceWrite": "Open your workspaces and files, and run built-in commands",
+            "workspaceWrite": "Open and rename workspaces, show or hide projects, focus terminals, open files and run built-in commands. With workspace read access, import external worktrees into the sidebar or remove their imports",
             "agentLaunch": "Start agents in your workspaces, including SSH",
             "appearanceWrite": "Publish and select desktop application, editor and terminal colors",
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",

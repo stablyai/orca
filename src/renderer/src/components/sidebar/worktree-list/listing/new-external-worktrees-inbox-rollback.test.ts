@@ -35,3 +35,30 @@ it('forgets a released checkout again when the import rolls back, keeping a forg
   expect(row.importedExternalWorktreePaths).toEqual([])
   expect(row.forgottenWorktreePaths).toEqual(['/wt/other', '/wt/forgotten'])
 })
+
+it('rolls back only the paths still owned by a failed import after a concurrent re-import', async () => {
+  const row: ImportRow = { forgottenWorktreePaths: ['/wt/a', '/wt/b'] }
+  const write = (updates: Parameters<typeof applyExternalWorktreeImport>[1]) => {
+    applyExternalWorktreeImport(row, updates)
+    Object.assign(row, updates)
+  }
+  await importNewExternalWorktreeInboxPaths({
+    projectId: 'repo-a',
+    repo: { ...row },
+    worktreePaths: ['/wt/a', '/wt/b'],
+    setInboxState: () => {},
+    updateRepo: async (_projectId, updates) => {
+      write({ ...updates })
+      return true
+    },
+    fetchWorktrees: async () => {
+      write({ importedExternalWorktreePathsBase: ['/wt/a/'], importedExternalWorktreePaths: [] })
+      write({ importedExternalWorktreePathsBase: [], importedExternalWorktreePaths: ['/wt/a'] })
+      row.externalWorktreeInboxBaselinePaths = ['/wt/a', '/wt/b', '/wt/new']
+      return false
+    }
+  })
+  expect(row.importedExternalWorktreePaths).toEqual(['/wt/a'])
+  expect(row.forgottenWorktreePaths).toEqual(['/wt/b'])
+  expect(row.externalWorktreeInboxBaselinePaths).toEqual(['/wt/a', '/wt/new'])
+})

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { ZodError } from 'zod'
 import { getBoundPluginHostMethod, type PluginHostServices } from './plugin-host-method-bindings'
 import { isQualifiedPluginKey } from '../../../../shared/plugins/manifest/plugin-manifest'
@@ -186,8 +187,14 @@ function summarizeParams(method: string, params: unknown): string {
       return `project=${String(record.projectId)} agent=${String(record.agent ?? 'none')} promptChars=${textLength(record.prompt)} setup=${String(record.setup ?? 'default')} open=${record.open === true}`
     case 'project.setHidden':
       return `project=${String(record.projectId)} host=${String(record.hostId ?? 'any')} hidden=${record.hidden === true}`
-    case 'workspace.setExternalWorktreeImported':
-      return `project=${String(record.projectId)} host=local imported=${record.imported === true}`
+    case 'workspace.setExternalWorktreeImported': {
+      // A path-scoped worktree id would expose the checkout location in the audit log.
+      const target = createHash('sha256')
+        .update(String(record.worktreeId))
+        .digest('hex')
+        .slice(0, 16)
+      return `project=${String(record.projectId)} host=local worktree=${target} imported=${record.imported === true}`
+    }
     case 'agent.resume':
       return `workspace=${String(record.workspaceId)} agent=${String(record.agent)} session=${String(record.sessionId)}`
     case 'automation.create':

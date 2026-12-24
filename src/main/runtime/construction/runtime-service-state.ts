@@ -152,8 +152,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     listResolved: () => this.listResolvedWorktrees(),
     resolveRepo: (selector) => this.resolveRepoSelector(selector),
     selectRepos: (selector) => this.selectReposBySelector(selector),
-    // listDetected prunes metadata, so its scans carry the pre-scan hygiene claim.
-    scanRepo: (repo) => this.listRepoWorktreesForListing(repo, undefined, { claimsHygiene: true }),
+    scanRepo: (repo, options) => this.listRepoWorktreesForListing(repo, undefined, options),
     listKnownHostIds: () => this.listKnownExecutionHostIds()
   })
 

@@ -99,6 +99,7 @@ export type RepositoryApi = {
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       browserProfileId?: string | null
       importedExternalWorktreePathsBase?: string[]
+      externalWorktreeImportId?: string
       forgottenWorktreePathsRestore?: string[]
     }
   }) => Promise<Repo>

@@ -14081,7 +14081,7 @@
           "declarativeWarning": "仅内容。不运行代码",
           "enable": "启用插件",
           "capability": {
-            "workspaceRead": "读取工作区名称、分支和终端",
+            "workspaceRead": "读取项目和工作区详情、智能体状态及终端列表，并接收变更通知。可查看隐藏的外部工作树的名称、分支和路径",
             "notificationsShow": "显示桌面通知",
             "storage": "存储自己的数据",
             "secrets": "存储自己的加密密钥",
@@ -14089,7 +14089,7 @@
             "agentsRead": "在智能体状态更改时获得通知",
             "terminalRun": "在终端中运行命令（包括 SSH）",
             "terminalRead": "读取终端的输出（包括 SSH）",
-            "workspaceWrite": "打开你的工作区和文件，并运行内置命令",
+            "workspaceWrite": "打开和重命名工作区、显示或隐藏项目、聚焦终端、打开文件及运行内置命令。同时拥有工作区读取权限时，还可将外部工作树导入侧栏或取消导入",
             "agentLaunch": "在你的工作区中启动智能体（包括 SSH）",
             "appearanceWrite": "发布并选择桌面应用、编辑器和终端的颜色",
             "workspaceCreate": "在你的本地和 SSH 项目中创建工作区（新的 Git 分支和工作树）；项目的设置脚本会按该项目的设置运行",

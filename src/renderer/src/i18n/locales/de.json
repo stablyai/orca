@@ -15158,7 +15158,7 @@
           "declarativeWarning": "Dieses Plugin stellt ausschließlich validierte Inhalte bereit. Es führt keinen Hintergrundprozess aus und erhält keinen Zugriff auf die Orca-API.",
           "enable": "Plugin aktivieren",
           "capability": {
-            "workspaceRead": "Namen, Branch und Terminal-Liste des fokussierten Worktrees lesen",
+            "workspaceRead": "Projekt- und Arbeitsbereichsdetails, Agentenstatus und Terminallisten lesen und über Änderungen informiert werden. Dazu gehören auch Namen, Branches und Pfade ausgeblendeter externer Worktrees",
             "notificationsShow": "Desktop-Benachrichtigungen mit dem Plugin-Namen anzeigen",
             "storage": "Daten im eigenen Speicherordner des Plugins speichern",
             "secrets": "Geheimnisse im eigenen verschlüsselten Tresor des Plugins speichern und lesen",
@@ -15166,7 +15166,7 @@
             "agentsRead": "Benachrichtigung bei Änderungen des Agent-Status",
             "terminalRun": "Befehle in deinen Terminals ausführen, auch über SSH",
             "terminalRead": "Die Ausgabe deiner Terminals lesen, auch über SSH",
-            "workspaceWrite": "Deine Arbeitsbereiche und Dateien öffnen und integrierte Befehle ausführen",
+            "workspaceWrite": "Arbeitsbereiche öffnen und umbenennen, Projekte ein- oder ausblenden, Terminals fokussieren, Dateien öffnen und integrierte Befehle ausführen. Mit Lesezugriff auf Arbeitsbereiche auch externe Worktrees in die Seitenleiste importieren oder den Import rückgängig machen",
             "agentLaunch": "Agenten in deinen Arbeitsbereichen starten, auch über SSH",
             "appearanceWrite": "Farben für Desktop-Anwendung, Editor und Terminal veröffentlichen und auswählen",
             "workspaceCreate": "Arbeitsbereiche (neue Git-Branches und Worktrees) in deinen lokalen und per SSH verbundenen Projekten erstellen. Die Projekteinstellungen bestimmen, ob und wie das Einrichtungsskript ausgeführt wird",

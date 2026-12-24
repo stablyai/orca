@@ -77,9 +77,9 @@ export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
 /** Consent copy shown verbatim; describe only what the host actually enforces. */
 export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string> = {
   'workspace:read':
-    'Read your projects, workspaces and hidden external worktrees (names, branches, paths and agent status) and the terminals in them, and get notified when they change',
+    'Read project and workspace details, agent status and terminal lists, and get notified of changes. This includes the names, branches and paths of hidden external worktrees',
   'workspace:write':
-    'Open and rename your workspaces, show or hide projects and external worktrees in the sidebar, focus their terminals, open their files in Orca, and run its built-in commands',
+    'Open and rename workspaces, show or hide projects, focus terminals, open files and run built-in commands. With workspace read access, import external worktrees into the sidebar or remove their imports',
   'agent:read': 'Get notified when agent status changes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
   'terminal:send':

@@ -220,13 +220,13 @@ declare module 'orca/host' {
       result: { hostId: string; hidden: boolean }
       surfaces: "worker"
     }
-    /** Lists external checkouts of a local Git project, including hidden ones. Pass the id from `project.list` and hostId "local" if the id occurs on multiple hosts. Each row reports actual visibility, explicit import and whether it would stay visible without that import. Excludes the selected checkout and Orca-managed worktrees. Since host API 1.11. */
+    /** Lists external checkouts of a local Git project, including hidden ones. Pass the id from `project.list` and hostId "local" if the id occurs on multiple hosts. Excludes the selected checkout and Orca-managed worktrees. Each row reports effective visibility, explicit import and visibility without that import. The id names a checkout instance when known. Otherwise `idScope: "path"` targets the current checkout at that project path, including a replacement. Since host API 1.11. */
     "workspace.listExternalWorktrees": {
       params: { projectId: string; hostId?: "local" }
-      result: { worktrees: { id: string; path: string; name: string; branch: string | null; visible: boolean; imported: boolean; visibleWithoutImport: boolean }[]; truncated: boolean }
+      result: { worktrees: { id: string; idScope: "instance" | "path"; path: string; name: string; branch: string | null; visible: boolean; imported: boolean; visibleWithoutImport: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Sets the explicit import for one id from `workspace.listExternalWorktrees` in response to a user action. Requires both workspace:read and workspace:write. Removing an import hides a previously forgotten checkout again. Other checkouts follow their source rules and may stay visible. Repeating the same request returns changed: false. Never creates, moves or deletes a checkout. Since host API 1.11. */
+    /** Sets one explicit import on user action. Requires workspace:read and workspace:write. Use a current id from `workspace.listExternalWorktrees`. Refresh on conflict. Removing the import restores any previous hidden marker or follows source rules, so a checkout may stay visible. Repeating a request returns changed: false. Leaves discovery prompts and checkout files alone. Since host API 1.11. */
     "workspace.setExternalWorktreeImported": {
       params: { projectId: string; hostId?: "local"; worktreeId: string; imported: boolean }
       result: { changed: boolean; imported: boolean; visible: boolean }

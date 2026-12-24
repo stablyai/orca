@@ -24,7 +24,7 @@ export function pluginCapabilityDescription(
     case 'workspace:read':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.workspaceRead',
-        'Read workspace names, branches, and terminals'
+        PLUGIN_CAPABILITY_DESCRIPTIONS['workspace:read']
       )
     case 'agent:read':
       return t(
@@ -44,7 +44,7 @@ export function pluginCapabilityDescription(
     case 'workspace:write':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.workspaceWrite',
-        'Open your workspaces and files, and run built-in commands'
+        PLUGIN_CAPABILITY_DESCRIPTIONS['workspace:write']
       )
     case 'agent:launch':
       return t(

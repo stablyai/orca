@@ -36,7 +36,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isWslMoveRepoHostOwned } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
-import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
+import type {
+  RuntimeWorktreeScanOptions,
+  RuntimeWorktreeScanResult
+} from './repo-worktree-resolution-scan'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -277,7 +280,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
   protected async listRepoWorktreesForListing(
     repo: Repo,
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-    options: { claimsHygiene?: boolean } = {}
+    options: RuntimeWorktreeScanOptions = {}
   ): Promise<RuntimeWorktreeScanResult> {
     const cached = await this.listRepoWorktreesForResolution(repo, projectRuntimeByRepoId, options)
     const store = this.requireStore()
@@ -310,7 +313,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
   protected async listRepoWorktreesForResolution(
     repo: Repo,
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
-    options: { claimsHygiene?: boolean } = {}
+    options: RuntimeWorktreeScanOptions = {}
   ): Promise<RuntimeWorktreeScanResult> {
     const { projectRuntime, runtimeKey, sshConnectionId } = ScanCache.resolveWorktreeScanRuntime(
       this.requireStore(),
@@ -322,12 +325,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     if (sshConnectionId || isWslMoveRepoHostOwned(repo)) {
       return { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
-    return await this.readRepoWorktreeCatalog(
-      repo,
-      projectRuntime,
-      runtimeKey,
-      options.claimsHygiene === true
-    )
+    return await this.readRepoWorktreeCatalog(repo, projectRuntime, runtimeKey, options)
   }
 
   listRepos(): Repo[] {

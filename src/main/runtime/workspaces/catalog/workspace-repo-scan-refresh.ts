@@ -8,7 +8,10 @@ import {
 } from './runtime-worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptionsForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { createLocalAdminFingerprintVerifier } from './repo-worktree-admin-fingerprint'
-import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
+import type {
+  RuntimeWorktreeScanOptions,
+  RuntimeWorktreeScanResult
+} from './repo-worktree-resolution-scan'
 import { scanLocalRepoWorktreesForResolution } from './repo-worktree-resolution-scan'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { listStoredWorktreeRowsForRepo } from './repo-worktree-row-resolution'
@@ -69,7 +72,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     repo: Repo,
     projectRuntime: ProjectExecutionRuntimeResolution | undefined,
     runtimeKey: string,
-    claimsHygiene: boolean
+    { claimsHygiene = false, verifyNow = false }: RuntimeWorktreeScanOptions
   ): Promise<RuntimeWorktreeScanResult> {
     const gitOptions = getLocalProjectWorktreeGitOptionsForRuntime(repo, projectRuntime)
     // E9: the admin reads below and the Git scan both boot a stopped distro; keep known rows until it runs.
@@ -79,7 +82,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     ) {
       // Known rows only while nothing has invalidated them; otherwise last stored rows, as non-authoritative.
       const known = peekWorktreeCatalog(repo, runtimeKey)
-      return known?.current
+      return !verifyNow && known?.current
         ? runtimeResultForObservation(known.observation)
         : { ok: false, worktrees: this.listStoredWorktreesForResolution(repo), storedRows: true }
     }
@@ -123,6 +126,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       {
         kind: 'runtime',
         maxAgeMs: ttlMs,
+        verifyNow,
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.
@@ -136,7 +140,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
             repo.path,
             gitOptions,
             { family: 'catalog', reason: 'runtime-catalog', cache: 'refresh' },
-            () => scanLocalRepoWorktreesForResolution(repo.path, gitOptions)
+            () => scanLocalRepoWorktreesForResolution(repo.path, gitOptions, verifyNow)
           )
           if (scan.ok) {
             return { kind: 'rows', worktrees: scan.worktrees }

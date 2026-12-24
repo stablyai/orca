@@ -81,6 +81,7 @@ export function registerRepoUpdateHandler(
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
           importedExternalWorktreePathsBase?: string[]
+          externalWorktreeImportId?: string
           forgottenWorktreePathsRestore?: string[]
         }
       }
@@ -230,16 +231,15 @@ export function registerRepoUpdateHandler(
       ) {
         delete updates.hiddenAt
       }
+      const importId = updates.externalWorktreeImportId
       if (
-        'externalWorktreeInboxBaselinePaths' in updates &&
-        updates.externalWorktreeInboxBaselinePaths !== undefined
+        importId !== undefined &&
+        (typeof importId !== 'string' || !importId || importId.length > 64)
       ) {
-        const value = updates.externalWorktreeInboxBaselinePaths as unknown
-        if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
-          delete updates.externalWorktreeInboxBaselinePaths
-        }
+        return null
       }
       for (const key of [
+        'externalWorktreeInboxBaselinePaths',
         'importedExternalWorktreePaths',
         'importedExternalWorktreePathsBase',
         'forgottenWorktreePathsRestore'

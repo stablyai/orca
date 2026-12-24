@@ -1,3 +1,4 @@
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   mergeExternalWorktreeInboxPaths,
@@ -123,6 +124,7 @@ export async function importNewExternalWorktreeInboxPaths(
     args.worktreePaths
   )
   const readImportedPaths = rollbackPathList(args.repo.importedExternalWorktreePaths)
+  const externalWorktreeImportId = createNonSecureContextUuid()
   // The forgotten paths this import releases; a rollback forgets them again.
   const releasedForgottenPaths = subtractExternalWorktreeInboxPaths(
     args.worktreePaths,
@@ -134,11 +136,13 @@ export async function importNewExternalWorktreeInboxPaths(
     {
       importedExternalWorktreePaths,
       importedExternalWorktreePathsBase: readImportedPaths,
+      externalWorktreeImportId,
       externalWorktreeInboxBaselinePaths
     },
     {
       importedExternalWorktreePaths: readImportedPaths,
       importedExternalWorktreePathsBase: importedExternalWorktreePaths,
+      externalWorktreeImportId,
       forgottenWorktreePathsRestore: releasedForgottenPaths,
       externalWorktreeInboxBaselinePaths: rollbackPathList(
         args.repo.externalWorktreeInboxBaselinePaths

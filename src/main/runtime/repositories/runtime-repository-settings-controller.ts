@@ -67,6 +67,7 @@ type RepositoryUpdates = Partial<
   /** Changes this one hook setting, keeping the rest of the saved row's. */
   setupAgentStartupPolicy?: SetupAgentStartupPolicy
   importedExternalWorktreePathsBase?: string[]
+  externalWorktreeImportId?: string
   forgottenWorktreePathsRestore?: string[]
 }
 

@@ -134,7 +134,7 @@ export function bindPluginRuntime(
   delegate.externalWorktrees = {
     repos: () => runtime.listVisibleRepos(),
     defaults: () => runtime.requireStore().getSettings().worktreeVisibilityDefaults,
-    detect: (repo) => runtime.listDetectedWorktreesForResolvedRepo(repo),
+    detect: runtime.listDetectedWorktreesForResolvedRepo.bind(runtime),
     setImported: (repo, path, imported) => runtime.setExternalWorktreeImported(repo, path, imported)
   }
   service.setRuntimeDelegate(delegate)

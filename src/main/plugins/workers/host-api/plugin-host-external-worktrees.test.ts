@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { scanLocalRepoWorktreesForResolution } from '../../../runtime/workspaces/catalog/repo-worktree-resolution-scan'
+import { invalidateWorktreeCatalogForRepo } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import {
   closeTestStores,
   createStore,
@@ -15,8 +16,12 @@ import { executePluginHostCall, type ExecutePluginHostCallInput } from './plugin
 import { bindPluginHostServices } from './plugin-host-service-bindings'
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.dir } }))
+vi.mock('../../../runtime/workspaces/catalog/repo-worktree-resolution-scan', () => ({
+  scanLocalRepoWorktreesForResolution: vi.fn()
+}))
 
 afterEach(async () => {
+  invalidateWorktreeCatalogForRepo('r1')
   await closeTestStores()
   rmSync(testState.dir, { recursive: true, force: true })
 })
@@ -25,22 +30,26 @@ function fixture(onScan?: () => void) {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-plugin-import-'))
   const store = createStore()
   const repo = makeRepo({
+    path: testState.dir,
     externalWorktreeVisibility: 'show',
+    externalWorktreeInboxBaselinePaths: ['/wt/seen'],
     importedExternalWorktreePaths: ['/wt/other', '/wt/task']
   })
   store.addRepo(repo)
   const runtime = new OrcaRuntimeService(store)
-  const checkout = mergeWorktree(
-    'r1',
-    {
-      path: '/wt/task',
-      head: '',
-      branch: 'refs/heads/task',
-      isBare: false,
-      isMainWorktree: false
-    },
-    undefined
-  )
+  const main = {
+    path: repo.path,
+    head: '',
+    branch: 'refs/heads/main',
+    isBare: false,
+    isMainWorktree: true
+  }
+  const checkout = { ...main, path: '/wt/task', branch: 'refs/heads/task', isMainWorktree: false }
+  const git = vi.mocked(scanLocalRepoWorktreesForResolution)
+  git.mockImplementation(async () => {
+    onScan?.()
+    return { ok: true, worktrees: [main, checkout] }
+  })
   const services = bindPluginHostServices({
     pluginsDataDir: testState.dir,
     delegate: {
@@ -51,18 +60,7 @@ function fixture(onScan?: () => void) {
       externalWorktrees: {
         repos: () => store.getRepos(),
         defaults: () => undefined,
-        detect: async () => {
-          onScan?.()
-          return {
-            authoritative: true,
-            repoKind: 'git',
-            repoId: 'r1',
-            source: 'git',
-            worktrees: [
-              { ...checkout, selectedCheckout: false, ownership: 'external', visible: true }
-            ]
-          }
-        },
+        detect: runtime.listDetectedWorktreesForResolvedRepo.bind(runtime),
         setImported: (target, path, imported) =>
           runtime.setExternalWorktreeImported(target, path, imported)
       }
@@ -77,7 +75,7 @@ function fixture(onScan?: () => void) {
     grantedCapabilities: ['workspace:read', 'workspace:write'],
     params: { projectId: 'r1', worktreeId: 'r1::/wt/task', imported: false }
   }
-  return { call, store, repo }
+  return { call, store, repo, git, main }
 }
 
 it('hides a previously forgotten checkout again on undo even when its source is shown', async () => {
@@ -101,6 +99,7 @@ it('hides a previously forgotten checkout again on undo even when its source is 
     value: { changed: true, imported: false, visible: false }
   })
   expect(store.getRepo('r1')).toMatchObject({
+    externalWorktreeInboxBaselinePaths: ['/wt/seen'],
     importedExternalWorktreePaths: ['/wt/other'],
     forgottenWorktreePaths: ['/wt/task']
   })
@@ -119,10 +118,15 @@ it('drops only the explicit import and reports a source-visible checkout even on
   expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other'])
 })
 
-it('refuses an import entry that is no longer a detected checkout', async () => {
-  const { call, store } = fixture()
-  const stale = { projectId: 'r1', worktreeId: 'r1::/wt/other', imported: false }
-  expect(await executePluginHostCall({ ...call, params: stale })).toMatchObject({
+it('refuses a checkout removed outside Orca even when the listing is cached', async () => {
+  const { call, store, git, main } = fixture()
+  const list = { ...call, method: 'workspace.listExternalWorktrees', params: { projectId: 'r1' } }
+  expect(await executePluginHostCall(list)).toMatchObject({
+    ok: true,
+    value: { worktrees: [{ id: 'r1::/wt/task', idScope: 'path' }] }
+  })
+  git.mockResolvedValue({ ok: true, worktrees: [main] })
+  expect(await executePluginHostCall(call)).toMatchObject({
     ok: false,
     code: 'conflict'
   })
