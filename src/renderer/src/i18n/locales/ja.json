@@ -3066,7 +3066,7 @@
           "audience": {
             "64deee36a9": "ボット",
             "a7150a17bc": "人間",
-            "27ce73211c": "全て",
+            "27ce73211c": "すべて",
             "empty": {
               "bot": "ボットのコメントはありません。",
               "human": "ユーザーによるコメントはありません。",
@@ -4814,7 +4814,7 @@
         "acef77f7ca": "GitHub",
         "7698af5263": "自分",
         "94f0339621": "私に割り当てられた Issue",
-        "c2268a9982": "全て",
+        "c2268a9982": "すべて",
         "37a82eaaf8": "マージ済み",
         "e15ba2d2eb": "Issue の作成",
         "e178c0a953": "Issue を作成する前に Jira プロジェクトを選択します。",
@@ -5158,7 +5158,7 @@
           },
           "ProjectGroupHeader": {
             "82a22d2079": "現在",
-            "244c9e7d06": "全て"
+            "244c9e7d06": "すべて"
           },
           "ProjectItemSlugDialog": {
             "e55a5c4e68": "プロジェクト行のプレビュー。",
@@ -6073,11 +6073,11 @@
           },
           "EditorFileTabContextMenu": {
             "52ce4f4605": "相対パスをコピー",
-            "5b85754786": "パスのコピー",
+            "5b85754786": "パスをコピー",
             "bfd5797ef4": "Markdown プレビューを開く",
             "ba1369dd24": "すべてのエディターのタブを閉じる",
             "1ba8492c5b": "閉じる",
-            "68cc610e7f": "名前を変更する",
+            "68cc610e7f": "名前を変更",
             "fdd29eb669": "タブを固定する",
             "8e9d603a09": "タブの固定を解除する"
           },
@@ -6549,7 +6549,7 @@
             "f39d291997": "選択",
             "16988df079": "ファイルが見つかりませんでした。",
             "d3f9c69ddc": "ズーム",
-            "ef890d31b9": "全て",
+            "ef890d31b9": "すべて",
             "c28643d3da": "ワークスペースに移動",
             "66870929fb": "Issue",
             "fb2069acb7": "レビュー",
@@ -8819,7 +8819,7 @@
           },
           "list": {
             "groups": {
-              "0ed04075b8": "全て",
+              "0ed04075b8": "すべて",
               "4aeefc5996": "ピン留め済み",
               "682ed5d551": "クローズ",
               "7c2f009786": "進行中",
@@ -9641,7 +9641,7 @@
           "statusBarDescription": "表示するインジケーターを選択します。",
           "showPinnedWorktreesInGroups": {
             "title": "ピン留めしたワークツリーを元のリストにも表示",
-            "description": "ピン留めしたワークツリーを「ピン留め済み」のほか、「全て」「プロジェクト」「状態」「PR」にも表示します。"
+            "description": "ピン留めしたワークツリーを「ピン留め済み」のほか、「すべて」「プロジェクト」「状態」「PR」にも表示します。"
           },
           "e0f9902e18": "タスクボタンを表示",
           "7e958ee950": "Git で無視されたファイルを表示する",
@@ -11774,7 +11774,7 @@
               "pinned": "固定された",
               "worktree": "ワークツリー",
               "workspace": "ワークスペース",
-              "all": "全て",
+              "all": "すべて",
               "project": "プロジェクト",
               "status": "状態",
               "pr": "PR",
@@ -15895,7 +15895,7 @@
           },
           "FileExplorerRow": {
             "addc01145f": "削除",
-            "fc747429bf": "名前を変更する",
+            "fc747429bf": "名前を変更",
             "0df0e5abac": "フォルダー内で検索",
             "d6a25618aa": "フォルダーを折りたたむ",
             "d87a4c42e1": "Markdown プレビューを開く",
@@ -15912,11 +15912,11 @@
             "e26010014a": ".gitignore によって無視される",
             "a06551beee": "Enter",
             "66a29dde82": "相対パスをコピー",
-            "42e10cbf57": "相対パスのコピー",
-            "b5d436aa30": "パスのコピー",
+            "42e10cbf57": "相対パスをコピー",
+            "b5d436aa30": "パスをコピー",
             "98a79948b3": "コピー",
             "b234ab25b4": "ファイルをクリップボードにコピーできませんでした",
-            "f9d7ca753d": "パスのコピー",
+            "f9d7ca753d": "パスをコピー",
             "e887fa4b2e": "ターミナルで開く",
             "1d8e182c32": "ファイルを表示",
             "clipboardStagingUnavailable": "Orca の一時ストレージが利用できないため、ファイルをコピーできませんでした",
@@ -15929,13 +15929,13 @@
             "compactFolders": "フォルダーをコンパクトに表示",
             "78f133232c": "ドットファイルを表示",
             "31b4c3195d": "エクスプローラーのその他の操作",
-            "d95e30fe28": "エクスプローラーを更新する",
+            "d95e30fe28": "エクスプローラーを更新",
             "6026b16950": "すべて折りたたむ",
             "openInApp": "{{app}} で開く"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "このワークスペースにはファイルがありません",
-            "c76693e456": "このワークスペースのファイルをロードできませんでした:"
+            "c76693e456": "このワークスペースのファイルを読み込めませんでした:"
           },
           "GitHistoryPanel": {
             "6d1e0a7c3b": "コミットファイルを読み込めませんでした"
@@ -15989,7 +15989,7 @@
             "75aeea592f": "ブラウザで{{value0}}を開く",
             "de349d4560": "{{value0}} を開く",
             "907eb53ed2": "ポートを転送する",
-            "04efd3dad4": "ローカルマシン上のリモートサービスにアクセスするためにポートを転送します。",
+            "04efd3dad4": "ローカルマシンからリモートサービスにアクセスするためにポートを転送します。",
             "1f0d2a24f9": "転送ポートなし",
             "36b1b2984a": "検出済み",
             "ddbe58d74e": "転送済み",
@@ -16013,7 +16013,7 @@
             "d41a8241ec": "ポート",
             "a2a9fc6899": "ローカルポートが検出されませんでした",
             "f59c783b7a": "{{value0}} ではポートスキャンを利用できません: {{value1}}",
-            "7822e3edc6": "ポートのリフレッシュ",
+            "7822e3edc6": "ポートを更新",
             "c1b115c375": "ワークスペースが選択されていません",
             "98e9a414f8": "ブラウザを開けませんでした",
             "a00f3a2840": "ポートの更新に失敗しました",
@@ -16023,7 +16023,7 @@
             "d7c83cfd24": "保存中…",
             "31e80cff2d": "リモートポートをローカルマシンに転送します。",
             "10360598a4": "ポート転送構成を更新します。",
-            "80206251c8": "ポートフォワードの編集",
+            "80206251c8": "ポート転送の編集",
             "3e13cb63ee": "不明",
             "472054d94c": "ポート:{{value0}}",
             "d32820d3e2": "外部",
@@ -16044,9 +16044,9 @@
             "localPortRequiresPrivileges": "ポート {{port}} には管理者権限が必要です。1024 以上のローカルポートを使用してください。"
           },
           "SearchFilters": {
-            "01e4671ccf": "除外するファイル (例: *.min.js、dist/**)",
+            "01e4671ccf": "例: *.min.js, dist/**",
             "0a6412a895": "除外するファイル",
-            "8a77efcbd1": "インクルードするファイル (例: *.ts、src/**)",
+            "8a77efcbd1": "例: *.ts, src/**",
             "a69ee1bd0e": "含めるファイル"
           },
           "SearchHeader": {
@@ -16061,7 +16061,7 @@
           },
           "SearchResultItems": {
             "cc06595a3b": "行番号付きパスをコピー",
-            "3596b9668d": "パスのコピー"
+            "3596b9668d": "パスをコピー"
           },
           "SourceControlEntryContextMenu": {
             "a1f2c8d901": "表示"
@@ -17077,13 +17077,13 @@
             "searchSessions": "セッションを検索",
             "clearSearch": "検索をクリア",
             "noAgentSessionsFound": "Agent のセッションが見つかりません",
-            "noSessionsMatchFilters": "現在の絞り込み条件に一致するセッションはありません",
+            "noSessionsMatchFilters": "現在のフィルターに一致するセッションはありません",
             "noAgentsSelected": "Agent が選択されていません",
             "sessionId": "セッション ID",
             "logPath": "ログパス",
             "agents": "Agent",
-            "originalPaneUnavailable": "元のペインは利用できなくなりました。",
-            "worktreeUnavailable": "ワークツリーは利用できなくなりました。",
+            "originalPaneUnavailable": "元のペインはもう利用できません。",
+            "worktreeUnavailable": "ワークツリーはもう利用できません。",
             "openSupportedWorkspace": "セッションを再開する前に、ワークスペースを開いてください。",
             "sessionHostMismatchUnsupported": "このセッションは別のホストに属しています。再開するには同じホスト上のワークスペースを開いてください。",
             "prepareSessionResumeFailed": "このセッションを再開用に準備できませんでした。",
@@ -17095,7 +17095,7 @@
             "resumeInChatFailed": "新規チャットでこのセッションを再開できませんでした。",
             "resumeInNewCliUnavailable": "このセッションは CLI で開けません。",
             "resumeInNewCliHostTooOld": "このチャットを新しい CLI で再開するには、チャットを実行しているホストの Orca を更新してください。",
-            "folderWorkspaceUnavailable": "フォルダーワークスペースは利用できなくなりました。",
+            "folderWorkspaceUnavailable": "フォルダーワークスペースはもう利用できません。",
             "transcriptsSkippedCount_other": "{{count}} 件のトランスクリプトをスキップしました",
             "transcriptsSkippedCount_one": "{{count}} 件のトランスクリプトをスキップ"
           },
@@ -17104,7 +17104,7 @@
             "scopeAriaLabel": "セッション履歴の範囲: {{value0}}",
             "currentWorkspaceLower": "現在のワークスペース",
             "allSessionsLower": "すべてのセッション",
-            "allScope": "全て",
+            "allScope": "すべて",
             "viewOptionsAriaLabel": "セッション履歴の表示オプション",
             "viewOptions": "表示オプション",
             "agents": "Agent",
@@ -17127,7 +17127,7 @@
           "AiVaultSessionDetails": {
             "resumeInWorktree": "ワークツリーで再開",
             "viewLog": "ログを表示",
-            "unknownTime": "不明な時間",
+            "unknownTime": "日時不明",
             "justNow": "たった今",
             "minutesAgo": "{{value0}} 分前",
             "hoursAgo": "{{value0}} 時間前",
@@ -17143,7 +17143,7 @@
             "sessionRole": "セッション",
             "worktree": "ワークツリー",
             "conversationNotSaved": "会話が保存されていません",
-            "recoverableEmptyOpenLogHint": "ログを開いて復元できます。",
+            "recoverableEmptyOpenLogHint": "復元するにはログを開いてください。",
             "emptyConversationDetail": "このセッションには保存された会話がなく、再開できません。",
             "prompt": "プロンプト",
             "firstPrompt": "最初のプロンプト",
@@ -17170,7 +17170,7 @@
             "resumeInNewTab": "新規タブで再開",
             "copyResumeCommand": "再開コマンドをコピー",
             "openLog": "ログを開く",
-            "revealLog": "ログを表示",
+            "revealLog": "ログの場所を表示",
             "openWorkingDirectory": "作業ディレクトリを開く",
             "revealArtifactsFolder": "アーティファクトフォルダーを表示",
             "copySessionId": "セッション ID をコピー",
@@ -17666,7 +17666,7 @@
             "7a47af0565": "Linear",
             "0a180280bd": "GitHub",
             "b3c60c2b7c": "スマート",
-            "26824f60dd": "全て",
+            "26824f60dd": "すべて",
             "6fad211c66": "クローズ",
             "2319d87718": "マージ済み",
             "622864b52a": "オープン",
@@ -18714,8 +18714,8 @@
         "EditorPanelHeader": {
           "4157f3cbf3": "Markdown プレビューを開く",
           "269ce4842b": "相対パスをコピー",
-          "7c08a1f990": "パスのコピー",
-          "84cdc0794b": "名前を変更する",
+          "7c08a1f990": "パスをコピー",
+          "84cdc0794b": "名前を変更",
           "1bb1e226ec": "ファイル {{value0}} の名前を変更します",
           "5447c4f68f": "目次",
           "146cb5473c": "目次はリッチモードまたはプレビューモードで使用できます",
@@ -20751,7 +20751,7 @@
         },
         "ActivityThreadContextMenu": {
           "copyTitle": "タイトルをコピー",
-          "copyPath": "パスのコピー",
+          "copyPath": "パスをコピー",
           "open": "オープン",
           "markRead": "既読マークを付ける",
           "markUnread": "未読としてマークする",
@@ -21095,7 +21095,7 @@
         "PluginCatalogLayout": {
           "title": "プラグイン",
           "filter": "プラグインの絞り込み",
-          "all": "全て",
+          "all": "すべて",
           "installed": "インストール済み",
           "searchLabel": "プラグインを検索",
           "searchPlaceholder": "プラグインを検索",
@@ -27732,7 +27732,7 @@
       "enableFailed": "検索を有効にできませんでした。もう一度お試しください。",
       "enable": "有効化",
       "retry": "再試行",
-      "scopeUnknown": "このコンピュータにはこのワークスペースまたはプロジェクトがありません。このコンピュータ上のすべてのセッションを検索するには、範囲を「全て」に切り替えてください。",
+      "scopeUnknown": "このコンピュータにはこのワークスペースまたはプロジェクトがありません。このコンピュータ上のすべてのセッションを検索するには、範囲を「すべて」に切り替えてください。",
       "sortSessionsAriaLabel": "セッションの並べ替え: {{value0}}",
       "showMoreSessions": "さらにセッションを表示",
       "loadingMoreSessions": "さらにセッションを読み込んでいます…",
