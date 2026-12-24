@@ -228,6 +228,7 @@ export class RuntimeHostedReviewCommands {
           linkedBitbucketPR: args.linkedBitbucketPR ?? null,
           linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
           linkedGiteaPR: args.linkedGiteaPR ?? null,
+          linkedAtomGitPR: args.linkedAtomGitPR ?? null,
           currentHeadOid: args.currentHeadOid ?? null,
           ...executionOptions
         }),

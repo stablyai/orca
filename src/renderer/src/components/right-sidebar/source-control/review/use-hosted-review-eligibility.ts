@@ -32,6 +32,7 @@ export function useSourceControlHostedReviewEligibility({
   linkedGitHubPR,
   linkedGitLabMR,
   linkedGiteaPR,
+  linkedAtomGitPR,
   prGenerating,
   provisionalHostedReviewProvider,
   remoteStatus,
@@ -61,6 +62,7 @@ export function useSourceControlHostedReviewEligibility({
   linkedGitHubPR: SourceControlLinkedReviews['linkedGitHubPR']
   linkedGitLabMR: SourceControlLinkedReviews['linkedGitLabMR']
   linkedGiteaPR: SourceControlLinkedReviews['linkedGiteaPR']
+  linkedAtomGitPR: SourceControlLinkedReviews['linkedAtomGitPR']
   prGenerating: boolean
   provisionalHostedReviewProvider: SourceControlHostedReviewProviderHint['provisionalHostedReviewProvider']
   remoteStatus: SourceControlWorktreeContext['remoteStatus']
@@ -134,6 +136,7 @@ export function useSourceControlHostedReviewEligibility({
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
       linkedGiteaPR,
+      linkedAtomGitPR,
       currentHeadOid: currentHeadOidRef.current
     })
       .then((result) => {
@@ -207,6 +210,7 @@ export function useSourceControlHostedReviewEligibility({
     linkedBitbucketPR,
     linkedAzureDevOpsPR,
     linkedGiteaPR,
+    linkedAtomGitPR,
     prGenerating,
     remoteStatus?.ahead,
     remoteStatus?.behind,

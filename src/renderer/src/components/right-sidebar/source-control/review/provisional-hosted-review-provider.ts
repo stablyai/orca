@@ -18,6 +18,7 @@ export function resolveProvisionalHostedReviewProvider(input: {
   linkedBitbucketPR?: number | null
   linkedAzureDevOpsPR?: number | null
   linkedGiteaPR?: number | null
+  linkedAtomGitPR?: number | null
   // Infer the remote provider before defaulting to GitHub so loading/failed probes retain provider-specific copy.
   remoteInferredProvider?: HostedReviewProvider | null
 }): HostedReviewProvider {
@@ -36,6 +37,9 @@ export function resolveProvisionalHostedReviewProvider(input: {
   }
   if (input.linkedAzureDevOpsPR != null) {
     return 'azure-devops'
+  }
+  if (input.linkedAtomGitPR != null) {
+    return 'atomgit'
   }
   if (input.linkedGiteaPR != null) {
     return 'gitea'

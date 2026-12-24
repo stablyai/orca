@@ -26,6 +26,7 @@ type ChecksPanelEntryRefreshAndTitleActionsInput = Pick<
   | 'linkedAzureDevOpsPR'
   | 'linkedBitbucketPR'
   | 'linkedGiteaPR'
+  | 'linkedAtomGitPR'
   | 'linkedGitLabMR'
   | 'linkedPR'
   | 'pr'
@@ -84,6 +85,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
+    linkedAtomGitPR,
     linkedGitLabMR,
     linkedPR,
     mountedRef,
@@ -109,7 +111,13 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         return
       }
       // Tab entry is automatic: preserve rate-limit guards and force only panes already known stale.
-      if (isGitLabReviewContext) {
+      const nonGitHubReviewContext =
+        isGitLabReviewContext ||
+        linkedAtomGitPR != null ||
+        (activeReview !== null &&
+          activeReview.provider !== 'github' &&
+          activeReview.provider !== 'unsupported')
+      if (nonGitHubReviewContext) {
         void fetchHostedReviewForBranch(repo.path, branch, {
           force: true,
           repoId: repo.id,
@@ -120,7 +128,8 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           linkedGitLabMR,
           linkedBitbucketPR,
           linkedAzureDevOpsPR,
-          linkedGiteaPR
+          linkedGiteaPR,
+          linkedAtomGitPR
         })
         // Tab entry is automatic, so it never starts a stopped WSL distro (E9); Refresh does.
         if (activeGitLabReview) {
@@ -148,9 +157,11 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
       isGitLabReviewContext,
+      activeReview,
       linkedAzureDevOpsPR,
       linkedBitbucketPR,
       linkedGiteaPR,
+      linkedAtomGitPR,
       linkedGitLabMR,
       linkedPR,
       repo
@@ -265,7 +276,8 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       linkedGitLabMR,
       linkedBitbucketPR,
       linkedAzureDevOpsPR,
-      linkedGiteaPR
+      linkedGiteaPR,
+      linkedAtomGitPR
     }).catch(() => null)
   }, [
     activeGitLabReview,
@@ -278,6 +290,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     fetchHostedReviewForBranch,
     fetchPRForBranch,
     linkedAzureDevOpsPR,
+    linkedAtomGitPR,
     linkedBitbucketPR,
     linkedGiteaPR,
     linkedGitLabMR,

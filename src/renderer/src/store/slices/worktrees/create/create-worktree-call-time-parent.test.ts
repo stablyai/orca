@@ -16,7 +16,7 @@ it('parents a cold-chunk create to the folder active at call time, not after the
   seedStore(store, { activeWorkspaceKey: folderWorkspaceKey('folder-a') })
 
   const args: CreateArgs = [TEST_REPO.id, 'feature']
-  args[25] = { branchIntent: 'create-exact' }
+  args[26] = { branchIntent: 'create-exact' }
   const created = store.getState().createWorktree(...args)
   // The user switches workspace while the createWorktree chunk is still loading.
   store.setState({ activeWorkspaceKey: folderWorkspaceKey('folder-b') })

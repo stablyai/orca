@@ -1,4 +1,3 @@
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -6,23 +5,22 @@ import { hostedReviewInfoFromGitHubPRInfo } from '../../../../../../shared/sourc
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
 import { getWorktreeCardPrDisplay } from '@/components/sidebar/workspace-card/review/worktree-card-pr-display'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
-import { getGitHubRepoCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
+import { linkedReviewHintKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import {
-  getHostedReviewCacheKey,
-  linkedReviewHintKey
-} from '@/store/slices/hosted-review/hosted-review-cache-identity'
-import { prChecksCacheSuffix } from '@/store/github/cache/cache-identity'
+  getBranchName,
+  getCheckDetailNames,
+  getCheckDetails,
+  getHostedReviewKey,
+  getReviewLabel
+} from './parent-pr-checks-rows-helpers'
 import { isStaleMergedGitHubReviewForHead } from '@/store/slices/hosted-review/hosted-review-cache-state'
 import {
   PARENT_PR_CHECKS_GROUP_LABELS,
   PARENT_PR_CHECKS_GROUP_ORDER,
   type BuildParentPrChecksRowsArgs,
-  type ParentPrChecksCacheEntry,
   type ParentPrChecksProjection,
   type ParentPrChecksRefreshOutcome,
   type ParentPrChecksRow,
-  type ParentPrChecksRowStatus,
   type ParentPrChecksSummary
 } from './parent-pr-checks-row-types'
 import {
@@ -115,6 +113,7 @@ function buildParentPrChecksRow(
     args.worktree.linkedBitbucketPR ?? null,
     args.worktree.linkedAzureDevOpsPR ?? null,
     args.worktree.linkedGiteaPR ?? null,
+    args.worktree.linkedAtomGitPR ?? null,
     { suppressedGitHubPR: args.worktree.suppressedGitHubPR ?? null }
   )
   const review = reviewSnapshot.review
@@ -200,97 +199,6 @@ function getReviewSnapshot(
   }
 }
 
-function getReviewLabel(
-  review: HostedReviewInfo | null | undefined,
-  fallback: ReturnType<typeof getWorktreeCardPrDisplay>
-): string | null {
-  const provider = review?.provider ?? fallback?.provider
-  const number = review?.number ?? fallback?.number
-  if (provider === undefined || number === undefined) {
-    return null
-  }
-  return provider === 'gitlab' ? `!${number}` : `#${number}`
-}
-
-function getCheckDetails(
-  args: ParentPrChecksRowSourceArgs & { repo: Repo | null },
-  review: HostedReviewInfo | null | undefined,
-  branch: string | null
-): PRCheckDetail[] {
-  if (!args.repo || !branch || review?.provider !== 'github') {
-    return []
-  }
-  return getGitHubChecksEntry({ ...args, repo: args.repo }, review)?.data ?? []
-}
-
-function getCheckDetailNames(
-  checks: readonly PRCheckDetail[],
-  status: ParentPrChecksRowStatus
-): string[] {
-  const interesting = checks.filter(
-    (check) =>
-      check.conclusion === 'failure' ||
-      check.conclusion === 'timed_out' ||
-      (check.conclusion === 'cancelled' && status === 'cancelled') ||
-      check.conclusion === 'action_required' ||
-      check.conclusion === 'pending' ||
-      check.conclusion === null ||
-      check.status === 'queued' ||
-      check.status === 'in_progress'
-  )
-  const ordered = [
-    ...interesting.filter((check) => check.conclusion === 'action_required'),
-    ...interesting.filter((check) => check.conclusion !== 'action_required')
-  ]
-  return ordered.slice(0, 2).map((check) => check.name)
-}
-
-function getGitHubChecksEntry(
-  args: ParentPrChecksRowSourceArgs & { repo: Repo },
-  review: HostedReviewInfo
-): ParentPrChecksCacheEntry<PRCheckDetail[]> | undefined {
-  const prRepo = review.githubRepository ?? null
-  const withHead = getGitHubRepoCacheKey(
-    args.repo.path,
-    args.repo.id,
-    prChecksCacheSuffix(review.number, prRepo, review.headSha),
-    args.settings,
-    args.repo.connectionId,
-    args.repo.executionHostId,
-    true
-  )
-  const withoutHead = getGitHubRepoCacheKey(
-    args.repo.path,
-    args.repo.id,
-    prChecksCacheSuffix(review.number, prRepo),
-    args.settings,
-    args.repo.connectionId,
-    args.repo.executionHostId,
-    true
-  )
-  return args.checksCache[withHead] ?? args.checksCache[withoutHead]
-}
-
-function getHostedReviewKey(
-  args: ParentPrChecksRowSourceArgs & { repo: Repo },
-  branch: string
-): string {
-  return getHostedReviewCacheKey(
-    args.repo.path,
-    branch,
-    args.settings,
-    args.repo.id,
-    args.repo.connectionId,
-    args.repo.executionHostId,
-    true
-  )
-}
-
-function getBranchName(worktree: Worktree): string | null {
-  const identity = getWorktreeGitIdentityDisplay(worktree)
-  return identity?.kind === 'branch' ? identity.branchName : null
-}
-
 function hasLinkedReview(worktree: Worktree): boolean {
   return Boolean(
     worktree.linkedPR ??
@@ -298,6 +206,8 @@ function hasLinkedReview(worktree: Worktree): boolean {
     worktree.linkedBitbucketPR ??
     worktree.linkedAzureDevOpsPR ??
     worktree.linkedGiteaPR ??
+    worktree.linkedAtomGitPR ??
+    worktree.linkedAtomGitPR ??
     null
   )
 }
@@ -308,6 +218,7 @@ function getLinkedReviewHints(worktree: Worktree): Parameters<typeof linkedRevie
     linkedGitLabMR: worktree.linkedGitLabMR ?? null,
     linkedBitbucketPR: worktree.linkedBitbucketPR ?? null,
     linkedAzureDevOpsPR: worktree.linkedAzureDevOpsPR ?? null,
-    linkedGiteaPR: worktree.linkedGiteaPR ?? null
+    linkedGiteaPR: worktree.linkedGiteaPR ?? null,
+    linkedAtomGitPR: worktree.linkedAtomGitPR ?? null
   }
 }

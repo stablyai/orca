@@ -1,0 +1,229 @@
+import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import { hostedReviewSshConnectionId } from '../source-control/hosted-review-execution-host'
+import type {
+  CreateHostedReviewInput,
+  CreateHostedReviewResult
+} from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  normalizeHostedReviewBaseRef,
+  normalizeHostedReviewHeadRef
+} from '../../shared/source-control/hosted-review/hosted-review-refs'
+import {
+  HostedReviewApiRequestError,
+  requestHostedReviewJson
+} from '../source-control/hosted-review-api-request'
+import {
+  getHostedReviewLocalGitOptions,
+  type HostedReviewExecutionOptions
+} from '../source-control/hosted-review-git-options'
+import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
+import {
+  getAtomGitAuthConfig,
+  atomGitApiBaseUrl,
+  atomGitAuthHeadersForBaseUrl
+} from './auth-config'
+import { getAtomGitPullRequestForBranch } from './client'
+import { mapAtomGitPullRequest, type RawAtomGitPullRequest } from './pull-request-mappers'
+import { getAtomGitRepoRef, type AtomGitRepoRef } from './repository-ref'
+
+const CREATE_REQUEST_TIMEOUT_MS = 60_000
+
+export function isAtomGitReviewCreationAuthenticated(): boolean {
+  const config = getAtomGitAuthConfig()
+  return (
+    config.token !== null &&
+    Object.keys(atomGitAuthHeadersForBaseUrl(atomGitApiBaseUrl())).length > 0
+  )
+}
+
+function apiUrl(baseUrl: string, path: string): URL {
+  return new URL(`${baseUrl.replace(/\/+$/, '')}${path}`)
+}
+
+function encodedRepoPath(repo: AtomGitRepoRef): string {
+  return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
+}
+
+function apiErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
+function classifyCreateError(error: unknown): CreateHostedReviewResult {
+  const message = apiErrorMessage(error)
+  if (message) {
+    console.warn('createAtomGitPullRequest failed:', message)
+  }
+  const lower = message.toLowerCase()
+  const status = error instanceof HostedReviewApiRequestError ? error.status : null
+  if (
+    status === 401 ||
+    status === 403 ||
+    lower.includes('unauthorized') ||
+    lower.includes('forbidden') ||
+    lower.includes('authentication')
+  ) {
+    return {
+      ok: false,
+      code: 'auth_required',
+      error:
+        'Create PR failed: AtomGit is not authenticated. Next step: set ORCA_ATOMGIT_TOKEN to an AtomGit personal access token.',
+      reason: 'auth_required'
+    }
+  }
+  if (status === 409 || lower.includes('already exists') || lower.includes('already open')) {
+    return {
+      ok: false,
+      code: 'already_exists',
+      error: 'A pull request already exists for this branch.',
+      reason: 'existing_review'
+    }
+  }
+  if (error instanceof HostedReviewApiRequestError && error.unconfirmed) {
+    return {
+      ok: false,
+      code: 'unknown_completion',
+      error: 'PR creation may have completed. Refreshing branch review state...',
+      reason: 'creation_unconfirmed'
+    }
+  }
+  if (status === 400 || status === 422 || lower.includes('validation')) {
+    return {
+      ok: false,
+      code: 'validation',
+      error:
+        'Create PR failed: AtomGit rejected the pull request. Check the base branch and branch state, then try again.',
+      reason: 'rejected'
+    }
+  }
+  return {
+    ok: false,
+    code: 'unknown',
+    error: 'Create PR failed: AtomGit could not create the pull request. Try again in a moment.',
+    reason: 'create_failed'
+  }
+}
+
+async function findExistingPullRequest(
+  repoPath: string,
+  head: string,
+  connectionId?: string | null,
+  options: HostedReviewExecutionOptions = {}
+): Promise<{ number: number; url: string } | null> {
+  const existing = await getAtomGitPullRequestForBranch(repoPath, head, null, connectionId, options)
+  return existing ? { number: existing.number, url: existing.url } : null
+}
+
+export async function createAtomGitPullRequest(
+  repoPath: string,
+  input: CreateHostedReviewInput,
+  executionHostId: ExecutionHostId,
+  options: HostedReviewExecutionOptions = {}
+): Promise<CreateHostedReviewResult> {
+  if (input.provider !== 'atomgit') {
+    return {
+      ok: false,
+      code: 'unsupported_provider',
+      error: 'Creating reviews for this provider is not supported yet.',
+      reason: 'provider_not_supported'
+    }
+  }
+
+  // The AtomGit REST calls run on this client; only the git reads under them are routed.
+  const connectionId = hostedReviewSshConnectionId(executionHostId)
+
+  const repo = await getAtomGitRepoRef(
+    repoPath,
+    connectionId,
+    getHostedReviewLocalGitOptions(options)
+  )
+  if (!repo) {
+    return {
+      ok: false,
+      code: 'unsupported_provider',
+      error: 'Creating pull requests requires an AtomGit remote.',
+      reason: 'unsupported_provider'
+    }
+  }
+
+  const base = normalizeHostedReviewBaseRef(input.base)
+  const head = input.head ? normalizeHostedReviewHeadRef(input.head) : ''
+  const title = input.title.trim()
+  if (!base || !head || !title) {
+    return {
+      ok: false,
+      code: 'validation',
+      error: 'Create PR failed: base branch, head branch, and title are required.',
+      reason: 'base_head_title_required'
+    }
+  }
+  if (head === base) {
+    return {
+      ok: false,
+      code: 'validation',
+      error: 'Create PR failed: choose a different base branch before creating a pull request.',
+      reason: 'same_base_branch'
+    }
+  }
+
+  const body =
+    input.useTemplate && !input.body?.trim()
+      ? await readHostedPullRequestTemplate(repoPath, connectionId)
+      : (input.body ?? '')
+  const requestBody = {
+    base,
+    head,
+    title: input.draft && !/^(wip:|\[wip\])/i.test(title) ? `WIP: ${title}` : title,
+    body
+  }
+
+  try {
+    const raw = await requestHostedReviewJson<RawAtomGitPullRequest>(
+      apiUrl(atomGitApiBaseUrl(), `/repos/${encodedRepoPath(repo)}/pulls`),
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          ...atomGitAuthHeadersForBaseUrl(atomGitApiBaseUrl())
+        },
+        body: JSON.stringify(requestBody)
+      },
+      CREATE_REQUEST_TIMEOUT_MS
+    )
+    const created = mapAtomGitPullRequest(raw, 'neutral')
+    if (created) {
+      return { ok: true, number: created.number, url: created.url }
+    }
+    const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
+      () => null
+    )
+    return found
+      ? { ok: true, ...found }
+      : {
+          ok: false,
+          code: 'unknown_completion',
+          error: 'PR creation may have completed. Refreshing branch review state...',
+          reason: 'creation_unconfirmed'
+        }
+  } catch (error) {
+    const classified = classifyCreateError(error)
+    if (
+      !classified.ok &&
+      (classified.code === 'already_exists' || classified.code === 'unknown_completion')
+    ) {
+      const existing = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
+        () => null
+      )
+      if (existing) {
+        return {
+          ok: false,
+          code: 'already_exists',
+          error: 'A pull request already exists for this branch.',
+          reason: 'existing_review',
+          existingReview: existing
+        }
+      }
+    }
+    return classified
+  }
+}

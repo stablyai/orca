@@ -1,4 +1,6 @@
 import { useCallback } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
@@ -7,6 +9,7 @@ import type { ChecksPanelContextState } from '../review-state/use-checks-panel-c
 import type { ChecksPanelPollingState } from '../refresh/use-checks-panel-polling'
 import type { ChecksPanelCheckAndReviewActionsState } from './use-checks-panel-check-and-review-actions'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type ChecksPanelCreatedReviewInput = Pick<
   ChecksPanelControllerState,
@@ -25,6 +28,7 @@ export type ChecksPanelCreatedReviewInput = Pick<
     | 'linkedAzureDevOpsPR'
     | 'linkedBitbucketPR'
     | 'linkedGiteaPR'
+    | 'linkedAtomGitPR'
     | 'linkedGitLabMR'
     | 'linkedPR'
   > &
@@ -42,6 +46,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
     linkedAzureDevOpsPR,
     linkedBitbucketPR,
     linkedGiteaPR,
+    linkedAtomGitPR,
     linkedGitLabMR,
     linkedPR,
     refreshLinkedGitHubPullRequest,
@@ -72,7 +77,27 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (activeWorktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(activeWorktreeId, createdLink.worktree)
+          // Conditional write: a selection the user saved while creation was pending wins
+          // over this completion's number; only an unlinked worktree adopts the new review.
+          const saved = await updateWorktreeMeta(activeWorktreeId, createdLink.worktree, {
+            shouldApply: (existing) =>
+              !existing ||
+              (existing.linkedAtomGitPR == null &&
+                existing.linkedGiteaPR == null &&
+                existing.linkedBitbucketPR == null &&
+                existing.linkedAzureDevOpsPR == null &&
+                existing.linkedGitLabMR == null &&
+                existing.linkedPR == null)
+          })
+          if (!saved.ok) {
+            // The link did not persist; the user must know the review is not linked.
+            toast.warning(
+              translate(
+                'auto.components.checksPanel.review.linkSaveFailed',
+                'Review created, but linking it to this workspace failed.'
+              )
+            )
+          }
         }
         const linkedReviewNumbers = {
           linkedGitHubPR: linkedPR,
@@ -81,6 +106,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
           linkedBitbucketPR,
           linkedAzureDevOpsPR,
           linkedGiteaPR,
+          linkedAtomGitPR,
           ...createdLink.lookup
         }
         if (result.provider === 'gitlab') {
@@ -108,6 +134,8 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
           await refreshHostedReviewCard(fetchHostedReviewForBranch, {
             repoPath: repo.path,
             repoId: repo.id,
+            // Scope to the creating host: a same-path twin on another host must not absorb the refresh.
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
             branch,
             currentHeadOid,
             ...linkedReviewNumbers
@@ -127,6 +155,7 @@ export function useChecksPanelCreatedReview(model: ChecksPanelCreatedReviewInput
       fetchGitLabDetails,
       fetchHostedReviewForBranch,
       linkedAzureDevOpsPR,
+      linkedAtomGitPR,
       linkedBitbucketPR,
       linkedGiteaPR,
       linkedGitLabMR,

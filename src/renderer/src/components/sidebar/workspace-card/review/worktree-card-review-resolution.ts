@@ -26,6 +26,7 @@ export function resolveWorktreeCardReview(
     linkedBitbucketPR: worktree.linkedBitbucketPR ?? null,
     linkedAzureDevOpsPR: worktree.linkedAzureDevOpsPR ?? null,
     linkedGiteaPR: worktree.linkedGiteaPR ?? null,
+    linkedAtomGitPR: worktree.linkedAtomGitPR ?? null,
     ...deriveWorktreeCardPrDisplay(worktree, hostedReviewEntry, prCacheEntry, t)
   }
 }

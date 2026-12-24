@@ -16,6 +16,7 @@ const PUBLIC_REFERENCE_HOSTS = new Set([
   'github.com',
   'gitlab.com',
   'codeberg.org',
+  'atomgit.com',
   'bitbucket.org',
   'dev.azure.com'
 ])
@@ -150,21 +151,32 @@ function parseReferenceRoute(
     const provider =
       url.hostname === 'github.com' || git[2] === 'pull'
         ? 'github'
-        : url.hostname === 'codeberg.org' || git[2] === 'pulls'
-          ? 'gitea'
+        : url.hostname === 'codeberg.org' || url.hostname === 'atomgit.com' || git[2] === 'pulls'
+          ? 'gitea-hosted-pulls'
           : url.hostname === 'bitbucket.org'
             ? 'bitbucket'
             : providerHint
-    if (provider === 'github' || provider === 'gitea' || provider === 'bitbucket') {
+    const resolvedProvider =
+      provider === 'gitea-hosted-pulls'
+        ? url.hostname === 'atomgit.com'
+          ? 'atomgit'
+          : 'gitea'
+        : provider
+    if (
+      resolvedProvider === 'github' ||
+      resolvedProvider === 'gitea' ||
+      resolvedProvider === 'atomgit' ||
+      resolvedProvider === 'bitbucket'
+    ) {
       if (
-        (git[2] === 'pulls' && provider !== 'gitea') ||
-        (git[2] === 'pull' && provider !== 'github')
+        (git[2] === 'pulls' && resolvedProvider !== 'gitea' && resolvedProvider !== 'atomgit') ||
+        (git[2] === 'pull' && resolvedProvider !== 'github')
       ) {
         throw new Error('The reference URL does not match its provider.')
       }
       return numberedReference(
         url,
-        provider,
+        resolvedProvider,
         git[2] === 'issues' ? 'issue' : 'pr',
         `${git[1]}/${git[2]}`,
         git[3]

@@ -1,6 +1,7 @@
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider
@@ -31,6 +32,7 @@ export function useSourceControlHostedReviewCreated({
   linkedGitHubPR,
   linkedGitLabMR,
   linkedGiteaPR,
+  linkedAtomGitPR,
   refreshActiveGitStatusAfterMutation,
   setRightSidebarOpen,
   setRightSidebarTab,
@@ -48,6 +50,7 @@ export function useSourceControlHostedReviewCreated({
   linkedGitHubPR: SourceControlLinkedReviews['linkedGitHubPR']
   linkedGitLabMR: SourceControlLinkedReviews['linkedGitLabMR']
   linkedGiteaPR: SourceControlLinkedReviews['linkedGiteaPR']
+  linkedAtomGitPR: SourceControlLinkedReviews['linkedAtomGitPR']
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   setRightSidebarOpen: SourceControlStoreActions['setRightSidebarOpen']
   setRightSidebarTab: SourceControlStoreActions['setRightSidebarTab']
@@ -95,8 +98,29 @@ export function useSourceControlHostedReviewCreated({
       try {
         const createdLink = resolveCreatedHostedReviewLink(result.provider, result.number)
         if (worktreeId && result.provider !== 'unsupported') {
-          await updateWorktreeMeta(worktreeId, createdLink.worktree)
+          // Conditional write: a selection the user saved while creation was pending wins
+          // over this completion's number; only an unlinked worktree adopts the new review.
+          const saved = await updateWorktreeMeta(worktreeId, createdLink.worktree, {
+            shouldApply: (existing) =>
+              !existing ||
+              (existing.linkedAtomGitPR == null &&
+                existing.linkedGiteaPR == null &&
+                existing.linkedBitbucketPR == null &&
+                existing.linkedAzureDevOpsPR == null &&
+                existing.linkedGitLabMR == null &&
+                existing.linkedPR == null)
+          })
+          if (!saved.ok) {
+            // The link did not persist; the user must know the review is not linked.
+            toast.warning(
+              translate(
+                'auto.sourceControl.review.linkSaveFailed',
+                'Review created, but linking it to this workspace failed.'
+              )
+            )
+          }
         }
+        const repoOwnerExecutionHostId = activeRepo ? getRepoExecutionHostId(activeRepo) : undefined
         const linkedReviewNumbers = {
           linkedGitHubPR,
           fallbackGitHubPR: fallbackGitHubPRNumber,
@@ -104,12 +128,14 @@ export function useSourceControlHostedReviewCreated({
           linkedBitbucketPR,
           linkedAzureDevOpsPR,
           linkedGiteaPR,
+          linkedAtomGitPR,
           ...createdLink.lookup
         }
         if (result.provider === 'gitlab') {
           await fetchHostedReviewForBranch(repoPath, branch, {
             force: true,
             repoId,
+            repoOwnerExecutionHostId,
             ...linkedReviewNumbers
           })
           return
@@ -118,6 +144,7 @@ export function useSourceControlHostedReviewCreated({
           await fetchHostedReviewForBranch(repoPath, branch, {
             force: true,
             repoId,
+            repoOwnerExecutionHostId,
             ...linkedReviewNumbers
           })
           return
@@ -126,6 +153,7 @@ export function useSourceControlHostedReviewCreated({
           fetchHostedReviewForBranch(repoPath, branch, {
             force: true,
             repoId,
+            repoOwnerExecutionHostId,
             ...linkedReviewNumbers
           }),
           fetchPRForBranch(repoPath, branch, {
@@ -169,6 +197,7 @@ export function useSourceControlHostedReviewCreated({
       fetchHostedReviewForBranch,
       fetchPRForBranch,
       linkedAzureDevOpsPR,
+      linkedAtomGitPR,
       linkedBitbucketPR,
       linkedGiteaPR,
       linkedGitHubPR,

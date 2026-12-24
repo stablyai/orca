@@ -39,6 +39,7 @@ export type ProvisionedRootRequest = Pick<
   | 'linkedBitbucketPR'
   | 'linkedAzureDevOpsPR'
   | 'linkedGiteaPR'
+  | 'linkedAtomGitPR'
   | 'linkedWorkItem'
   | 'linkedItems'
   | 'linkedTaskSourceContext'
@@ -176,6 +177,7 @@ export function buildProvisionedRootMeta(
       ? { linkedAzureDevOpsPR: args.linkedAzureDevOpsPR }
       : {}),
     ...(args.linkedGiteaPR !== undefined ? { linkedGiteaPR: args.linkedGiteaPR } : {}),
+    ...(args.linkedAtomGitPR !== undefined ? { linkedAtomGitPR: args.linkedAtomGitPR } : {}),
     ...(args.linkedWorkItem !== undefined ? { linkedWorkItem: args.linkedWorkItem } : {}),
     ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
     ...(args.linkedTaskSourceContext !== undefined

@@ -7,6 +7,7 @@ import type {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { getGitHubPRLookupRateLimitBlock } from '../github/client/lookup/pr-lookup-rate-limit'
 import { getPRForBranchOutcome } from '../github/client/lookup/pr-for-branch-outcome'
+import { atomGitForgeProvider } from './forge-provider-atomgit'
 import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
 import {
   mapAzureDevOpsReview,
@@ -302,7 +303,8 @@ export const FORGE_PROVIDERS = [
   gitHubForgeProvider,
   bitbucketForgeProvider,
   azureDevOpsForgeProvider,
-  giteaForgeProvider
+  giteaForgeProvider,
+  atomGitForgeProvider
 ] as const satisfies readonly ForgeProvider[]
 
 export function getForgeProviderById(id: ForgeProviderId): ForgeProvider {

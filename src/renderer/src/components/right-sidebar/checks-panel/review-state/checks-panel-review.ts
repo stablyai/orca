@@ -16,6 +16,7 @@ export type ChecksPanelReviewSelectionInput = {
   linkedBitbucketPR: number | null
   linkedAzureDevOpsPR: number | null
   linkedGiteaPR: number | null
+  linkedAtomGitPR: number | null
 }
 
 export function isDetailedChecksPanelReviewProvider(provider: HostedReviewProvider): boolean {
@@ -30,7 +31,8 @@ export function selectChecksPanelReview({
   linkedGitLabMR,
   linkedBitbucketPR,
   linkedAzureDevOpsPR,
-  linkedGiteaPR
+  linkedGiteaPR,
+  linkedAtomGitPR
 }: ChecksPanelReviewSelectionInput): ChecksPanelReview | null {
   if (
     hostedReview &&
@@ -43,7 +45,8 @@ export function selectChecksPanelReview({
     linkedGitLabMR !== null ||
     linkedBitbucketPR !== null ||
     linkedAzureDevOpsPR !== null ||
-    linkedGiteaPR !== null
+    linkedGiteaPR !== null ||
+    linkedAtomGitPR !== null
   if (hasNonGitHubLinkedReview) {
     return null
   }

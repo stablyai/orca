@@ -13,6 +13,7 @@ export type LinkedReviewHints = {
   linkedBitbucketPR?: number | null
   linkedAzureDevOpsPR?: number | null
   linkedGiteaPR?: number | null
+  linkedAtomGitPR?: number | null
 }
 
 export function getHostedReviewCacheKey(
@@ -56,7 +57,8 @@ export function linkedReviewHintKey(options?: LinkedReviewHints): string {
     ['gitlab', options?.linkedGitLabMR ?? null],
     ['bitbucket', options?.linkedBitbucketPR ?? null],
     ['azure-devops', options?.linkedAzureDevOpsPR ?? null],
-    ['gitea', options?.linkedGiteaPR ?? null]
+    ['gitea', options?.linkedGiteaPR ?? null],
+    ['atomgit', options?.linkedAtomGitPR ?? null]
   ] as const
   return hints
     .filter(([, number]) => number !== null)

@@ -48,6 +48,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
           linkedBitbucketPR: params.linkedBitbucketPR,
           linkedAzureDevOpsPR: params.linkedAzureDevOpsPR,
           linkedGiteaPR: params.linkedGiteaPR,
+          linkedAtomGitPR: params.linkedAtomGitPR,
           linkedWorkItem: params.linkedWorkItem,
           linkedItems: params.linkedItems,
           ...(params.linkedItemsBase !== undefined
