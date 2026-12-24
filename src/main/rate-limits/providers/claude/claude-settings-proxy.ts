@@ -115,12 +115,15 @@ export async function readClaudeSettingsProxy(
       process.env[key] === undefined ? [] : [[key, process.env[key]]]
     )
   )
-  const configuredProxy =
-    options?.appWideAppliesConfiguredProxy === false ? undefined : networkProxySettings
-  const appWideEnv = layerEnv(inheritedEnv, buildConfiguredProxyEnv(configuredProxy))
+  const appWideEnv = layerEnv(
+    inheritedEnv,
+    options?.appWideAppliesConfiguredProxy === false
+      ? {}
+      : buildConfiguredProxyEnv(networkProxySettings)
+  )
   const launchEnv = layerEnv(
     inheritedEnv,
-    buildLaunchProxyEnv(configuredProxy, agentEnv, process.platform)
+    buildLaunchProxyEnv(networkProxySettings, agentEnv, process.platform)
   )
   const proxy = resolveClaudeProxy(layerEnv(launchEnv, settingsEnv))
   const appWide = resolveClaudeProxy(appWideEnv)

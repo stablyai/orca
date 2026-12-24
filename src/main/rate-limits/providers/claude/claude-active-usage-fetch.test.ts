@@ -52,13 +52,18 @@ afterEach(() => {
 
 async function routedProxies(
   options: Omit<ClaudeRateLimitFetchOptions, 'authPreparation'> = {},
-  { runtime, proxyDown }: { runtime?: 'wsl'; proxyDown?: boolean } = {}
+  {
+    runtime,
+    proxyDown,
+    appliesConfiguredProxy
+  }: { runtime?: 'wsl'; proxyDown?: boolean; appliesConfiguredProxy?: boolean } = {}
 ): Promise<unknown[]> {
   clearClaudeUsageAdmissionForTests()
   const routed: unknown[] = []
   const response = (): Response => Response.json({ five_hour: { utilization: 12 } })
   setMainHttpClient({
     fetch: async () => response(),
+    appliesConfiguredProxy,
     fetchThroughProxy: async (proxy) => {
       routed.push(proxy)
       if (proxyDown) {
@@ -240,6 +245,14 @@ it('routes usage through agentDefaultEnv.claude over global and inherited proxie
 
   // HTTP_PROXY-only leaves global HTTPS_PROXY intact for https://api.anthropic.com (#77164).
   expect(await routedProxies(withClaudeEnv({ HTTP_PROXY: 'http://127.0.0.1:8787' }))).toEqual([])
+  // Headless client.fetch ignores app proxy, while Claude's launch env still retains global HTTPS_PROXY.
+  vi.stubEnv('https_proxy', '')
+  expect(
+    await routedProxies(withClaudeEnv({ HTTP_PROXY: 'http://127.0.0.1:8787' }), {
+      appliesConfiguredProxy: false
+    })
+  ).toEqual([{ httpProxyUrl: 'http://127.0.0.1:8080', httpProxyBypassRules: '' }])
+  vi.stubEnv('https_proxy', 'http://127.0.0.1:9999')
 
   // settings.json still wins over agentDefaultEnv.claude, matching Claude Code.
   writeSettings(join(configDir, 'settings.json'), { https_proxy: 'http://127.0.0.1:7890' })
