@@ -1,5 +1,6 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
+import { getAppRailSearchEntry } from '../../app-rail/app-rail-search-entry'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -301,6 +302,7 @@ export function getAppearancePaneSearchEntries(
     ...getReduceVisualEffectsEntries(),
     ...getStatusBarEntries(),
     ...getSidebarEntries(),
+    getAppRailSearchEntry(),
     ...(options.showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : []),
     ...getAppIconEntries(),
     ...getSystemTrayEntries(options),

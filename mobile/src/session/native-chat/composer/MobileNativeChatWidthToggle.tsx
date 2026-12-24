@@ -53,3 +53,7 @@ export function composerCornerStyles<
   }
   return { ...styles, composerInset: styles.composerInsetCornerFit, bar: styles.barCornerFit }
 }
+
+export function composerWidthGap<T>(hidden: boolean, agent: T, toggle?: ChatWidthToggle | null) {
+  return { agent: hidden ? null : agent, ring: null, toggle: hidden ? null : (toggle ?? null) }
+}

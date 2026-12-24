@@ -32,11 +32,12 @@ let tree: ReactTestRenderer | undefined
 const seen: { cover?: Fit; inner?: Fit; turned?: Fit; phone?: Fit } = {}
 
 afterEach(() => {
-  store.clear()
   act(() => {
+    applyStoredDuoChatExpanded(store.get('orca:duoChatExpanded') ?? null)
     applyStoredDuoChatExpanded(null)
     tree?.unmount()
   })
+  store.clear()
   tree = undefined
   seen.cover = undefined
   seen.inner = undefined

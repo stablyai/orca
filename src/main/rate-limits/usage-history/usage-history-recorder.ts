@@ -78,11 +78,11 @@ export class UsageHistoryRecorder {
     )
   }
 
-  record(state: UsageState, now: number = Date.now()): void {
+  record(state: UsageState, now: number = Date.now()): boolean {
     if (this.pending) {
       this.pending.push({ state: { ...state }, now })
       this.pending.splice(0, Math.max(0, this.pending.length - MAX_PENDING_READINGS))
-      return
+      return false
     }
     let changed = false
     for (const [slotKey, limits] of Object.entries(state)) {
@@ -125,6 +125,7 @@ export class UsageHistoryRecorder {
       this.prune(now)
       this.scheduleSave()
     }
+    return changed
   }
 
   /** The active account's current windows, keyed `${provider}:${windowId}` as clients read them. */

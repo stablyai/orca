@@ -86,7 +86,17 @@ export function splitRetainedTerminalTailSegments(value: string): {
 }
 
 // The splitter gives us a fresh array. Reuse it unless the character limit drops a prefix.
-export function consumeTerminalTailCompleteSegments(segments: string[]): string[] {
+export function consumeTerminalTailCompleteSegments(segments: string[], source: string): string[] {
+  // Plain rows together cannot exceed the length of the chunk they came from.
+  if (
+    segments.length > 1 &&
+    source.length <= MAX_TAIL_CHARS &&
+    !source.includes('\r') &&
+    !source.includes('\u001b') &&
+    !source.includes('\u0008')
+  ) {
+    return segments
+  }
   let totalChars = 0
   for (let index = segments.length - 1; index >= 0; index -= 1) {
     const line = applyTerminalLineControls(segments[index]!).text

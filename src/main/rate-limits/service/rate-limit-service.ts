@@ -12,18 +12,17 @@ import {
   type CodexAccountSelectionTarget,
   normalizeCodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import {
-  MIN_REFETCH_MS,
-  type CodexHomePathResolver,
-  type KimiHomeResolver,
-  type ClaudeAuthPreparationResolver,
-  type OpenCodeGoRateLimitConfig,
-  type ClaudeOAuthUsageEnabledResolver,
-  type MuseUsageEnabledResolver,
-  type ProviderUsagePolicyResolver,
-  type GeminiCliOAuthEnabledResolver,
-  type InactiveCodexAccountInfo,
-  type InternalRateLimitState
+import type {
+  CodexHomePathResolver,
+  KimiHomeResolver,
+  ClaudeAuthPreparationResolver,
+  OpenCodeGoRateLimitConfig,
+  ClaudeOAuthUsageEnabledResolver,
+  MuseUsageEnabledResolver,
+  ProviderUsagePolicyResolver,
+  GeminiCliOAuthEnabledResolver,
+  InactiveCodexAccountInfo,
+  InternalRateLimitState
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
@@ -45,7 +44,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   refreshCodexForUser = (target?: CodexAccountSelectionTarget): Promise<RateLimitState> =>
     withCodexUsageRetry(() => this.refreshCodexForTarget(target, true))
 
-  private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
   private usageLastGood: UsageLastGoodStore | null = null
   private readonly touchedBeforeRestore = new Set<(typeof USAGE_PROVIDER_KEYS)[number]>()
 
@@ -54,36 +52,28 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     return store.loaded.then((restored) => {
       const seeded = { ...this.state }
       for (const k of USAGE_PROVIDER_KEYS) {
-        seeded[k] = this.touchedBeforeRestore.has(k)
-          ? seeded[k]
-          : (seeded[k] ?? restored[k] ?? null)
+        if (!this.touchedBeforeRestore.has(k)) {
+          seeded[k] ??= restored[k] ?? null
+        }
       }
       this.updateState(seeded)
     })
   }
 
   protected override updateState(next: InternalRateLimitState): void {
-    USAGE_PROVIDER_KEYS.forEach(
-      (k) => next[k] !== this.state[k] && this.touchedBeforeRestore.add(k)
-    )
+    for (const k of USAGE_PROVIDER_KEYS.filter((key) => next[key] !== this.state[key])) {
+      this.touchedBeforeRestore.add(k)
+    }
     super.updateState(next)
     this.usageLastGood?.record(next)
   }
-  protected override recordLiveUsagePersistence(next: InternalRateLimitState): void {
-    USAGE_PROVIDER_KEYS.forEach((k) => next[k] !== undefined && this.touchedBeforeRestore.add(k))
-    super.recordLiveUsagePersistence(next)
+  protected override recordLiveUsagePersistence(
+    next: InternalRateLimitState,
+    provider: 'claude' | 'codex'
+  ): boolean {
+    this.touchedBeforeRestore.add(provider)
     this.usageLastGood?.record(next)
-  }
-
-  refreshOnOwnerReturn(): Promise<void> {
-    const now = Date.now()
-    const elapsed = now - this.lastOwnerReturnAt
-    // Admit and restamp after a backward clock change.
-    if (elapsed >= 0 && elapsed < MIN_REFETCH_MS) {
-      return Promise.resolve()
-    }
-    this.lastOwnerReturnAt = now
-    return this.refreshIfWatched()
+    return super.recordLiveUsagePersistence(next, provider)
   }
 
   setCodexHomePathResolver(resolver: CodexHomePathResolver): void {

@@ -1,4 +1,9 @@
 import type {
+  DeepSeekRateLimitConfig,
+  MiniMaxRateLimitConfig,
+  ZcodePlanRateLimitConfig
+} from './service-types'
+import type {
   AntigravityAccountUsage,
   InactiveAntigravityRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -7,6 +12,22 @@ import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-s
 import { RateLimitServicePublication } from './service-publication'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
+  setMiniMaxConfigResolver(
+    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
+  ): void {
+    this.miniMaxConfigResolver = resolver
+  }
+  setZcodePlanConfigResolver(
+    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
+  ): void {
+    this.zcodePlanConfigResolver = resolver
+  }
+  setDeepSeekConfigResolver(
+    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
+  ): void {
+    this.deepSeekConfigResolver = resolver
+  }
+
   protected antigravityInFlightAborted = false
 
   protected isAntigravityLaneBusy(): boolean {

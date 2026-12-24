@@ -1,5 +1,4 @@
 import { warnIfZCodeCannotOpenSession } from '@/components/terminal-pane/provider-notices/zcode-capability/zcode-missing-tui-notice'
-import { trackMenuTerminalSelection } from '@/components/terminal-pane/input/focus/terminal-menu-selection'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { singlePaneLayoutSnapshot } from '../../layout/terminal-single-pane-layout'
@@ -57,10 +56,6 @@ export function createTerminalTabCreationActions(
         }
       }
       const focusIfActive = (tabId: string): void => {
-        if (shouldActivate && options?.autoFocus === false) {
-          trackMenuTerminalSelection(worktreeId, tabId)
-          return
-        }
         if (
           shouldActivate &&
           (ownsGlobalSelection(get(), worktreeId) ||

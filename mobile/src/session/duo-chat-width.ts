@@ -72,6 +72,7 @@ export function toggleDuoChatExpanded(): void {
     if (revision === written && pendingEcho !== null) {
       clearPendingEcho()
       settledRevision = written
+      void reload()
     }
   }, PENDING_ECHO_TIMEOUT_MS)
   writeChain = writeChain

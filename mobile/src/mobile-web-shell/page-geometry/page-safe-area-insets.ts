@@ -66,11 +66,17 @@ export function pageSafeAreaInsets(input: {
 
 // Resend init when inset values change, not on every render, to handle rotation/banner changes.
 export function usePublishedSafeAreaInsets(
-  publish: (insets: BridgeSafeAreaInsets) => void,
-  insets: BridgeSafeAreaInsets
+  bridge: {
+    publishSafeAreaInsets: (insets: BridgeSafeAreaInsets) => void
+    publishKeyboardInset: (height: number) => void
+  },
+  insets: BridgeSafeAreaInsets,
+  keyboardInset: number
 ): void {
   const { top, right, bottom, left } = insets
+  const { publishSafeAreaInsets, publishKeyboardInset } = bridge
   useEffect(() => {
-    publish({ top, right, bottom, left })
-  }, [publish, top, right, bottom, left])
+    publishSafeAreaInsets({ top, right, bottom, left })
+  }, [publishSafeAreaInsets, top, right, bottom, left])
+  useEffect(() => publishKeyboardInset(keyboardInset), [publishKeyboardInset, keyboardInset])
 }

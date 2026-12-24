@@ -1,3 +1,4 @@
+import type { UsageHistoryRecorder } from '../usage-history/usage-history-recorder'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
@@ -55,6 +56,20 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
       limits,
       explicitAccountKey
     )
+  }
+
+  setUsageHistoryRecorder(recorder: UsageHistoryRecorder): void {
+    this.usageHistory = recorder
+    recorder.record(this.state)
+    // A client that read state before the saved history loaded gets it without waiting for a poll.
+    void recorder.loaded.then(() => this.usageHistory === recorder && this.pushToRenderer())
+  }
+
+  protected recordLiveUsagePersistence(
+    next: InternalRateLimitState,
+    _provider: 'claude' | 'codex'
+  ): boolean {
+    return this.usageHistory?.record(next) ?? false
   }
 
   protected override updateState(next: InternalRateLimitState): void {
