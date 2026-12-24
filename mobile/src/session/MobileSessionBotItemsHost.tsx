@@ -109,8 +109,7 @@ export function MobileSessionBotItemsHost({
     hostId,
     worktreeId,
     executionHost,
-    shareViewer: routeBot?.bot.shareViewer,
-    homeChatId,
+    routeBot,
     homeTab,
     sessionTabs,
     activeSessionTabId,
@@ -192,17 +191,7 @@ export function MobileSessionBotItemsHost({
       openChat: (chat) => {
         const cur = actionsRef.current
         leaveBotItemsPage(cur.pageKey)
-        openBotChatTab(
-          { chatId: chat.chatId ?? null, home: chat.origin === 'home' },
-          {
-            homeChatId: cur.homeChatId,
-            sessionTabs: cur.sessionTabs,
-            activeSessionTabId: cur.activeSessionTabId,
-            switchSessionTab: cur.switchSessionTab,
-            openNativeSession: cur.openNativeSession,
-            worktreeId: cur.worktreeId
-          }
-        )
+        openBotChatTab({ chatId: chat.chatId ?? null, home: chat.origin === 'home' }, cur)
       },
       // Another workspace opens over the page, so Back returns to it.
       openWorker: (worker) => {
@@ -282,14 +271,7 @@ export function MobileSessionBotItemsHost({
     (item: Parameters<typeof itemChatTarget>[0], chatId?: string) => {
       const cur = actionsRef.current
       leaveBotItemsPage(cur.pageKey)
-      openBotChatTab(itemChatTarget(item, chatId), {
-        homeChatId: cur.homeChatId,
-        sessionTabs: cur.sessionTabs,
-        activeSessionTabId: cur.activeSessionTabId,
-        switchSessionTab: cur.switchSessionTab,
-        openNativeSession: cur.openNativeSession,
-        worktreeId: cur.worktreeId
-      })
+      openBotChatTab(itemChatTarget(item, chatId), cur)
     },
     []
   )
@@ -311,7 +293,7 @@ export function MobileSessionBotItemsHost({
         hostId: cur.hostId,
         executionHost: cur.executionHost,
         worktreeId: cur.worktreeId,
-        shareViewer: cur.shareViewer,
+        shareViewer: cur.routeBot?.bot.shareViewer,
         t: cur.t,
         toast,
         current,

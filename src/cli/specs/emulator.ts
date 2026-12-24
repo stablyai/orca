@@ -106,6 +106,40 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['orientation']
   },
   {
+    path: ['emulator', 'shake'],
+    summary: 'Shake the device (iOS simulators and Android emulators)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', summary: 'Shake the device' },
+    usage: 'orca emulator shake [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
+  },
+  {
+    path: ['emulator', 'open-url'],
+    summary: 'Open a web link or deep link on the device',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<url>' },
+    usage: 'orca emulator open-url <url> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'url', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['url'],
+    notes: [
+      'Quote the URL in your shell. Fails with `emulator_url_unhandled` when no app on the device opens it.'
+    ],
+    examples: ["orca emulator open-url 'myapp://orders/42?tab=items' --json"]
+  },
+  {
+    path: ['emulator', 'screenshot'],
+    summary: 'Save a full-resolution PNG of the device screen and print its path',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      summary: 'Save a PNG of the device screen and print its path'
+    },
+    usage:
+      'orca emulator screenshot [--out <path>] [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'out', 'device', 'emulator', 'worktree'],
+    notes: [
+      'The file is saved on the computer running this command, also when the device is on a paired server.',
+      'Without --out it goes to a temporary folder, where later screenshots remove files over a day old.'
+    ]
+  },
+  {
     path: ['emulator', 'exec'],
     summary:
       'Raw passthrough (e.g. orca emulator exec --command "tap 0.5 0.7" or "ca-debug blended on")',

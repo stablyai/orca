@@ -34,7 +34,7 @@ import { PrThreadScreen } from './PrThreadScreen'
 import { PRCommentComposer } from './PRCommentComposer'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
-import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+import { shownRowCount, visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
 
 type CommentsFilter = 'unresolved' | 'all'
@@ -283,7 +283,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           {openPage.visible.map(row)}
           {openPage.hiddenCount > 0 ? (
             <ShowMore
-              count={Math.min(openPage.hiddenCount, COMMENT_PAGE)}
+              count={shownRowCount(openPage.hiddenCount, COMMENT_PAGE)}
               onPress={() => setLimit((value) => value + COMMENT_PAGE)}
             />
           ) : null}
@@ -298,7 +298,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
               {showResolved ? resolvedPage.visible.map(row) : null}
               {showResolved && resolvedPage.hiddenCount > 0 ? (
                 <ShowMore
-                  count={Math.min(resolvedPage.hiddenCount, COMMENT_PAGE)}
+                  count={shownRowCount(resolvedPage.hiddenCount, COMMENT_PAGE)}
                   onPress={() => setResolvedLimit((value) => value + COMMENT_PAGE)}
                 />
               ) : null}

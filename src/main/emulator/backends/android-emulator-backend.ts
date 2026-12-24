@@ -36,6 +36,9 @@ import {
   setAndroidPermission
 } from '../android/android-capability-operations'
 import type { AndroidPermissionOp } from '../android/android-permissions'
+import { openAndroidUrl } from '../android/android-open-url'
+import { captureAndroidScreenshot } from '../android/android-screenshot'
+import { androidShake } from '../android/android-shake'
 import { bootAndroidDevice } from '../android/android-avd-boot'
 import { ensureScrcpyServerJar } from '../android/scrcpy-server-download'
 import {
@@ -69,7 +72,9 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     launch: true,
     permissions: true,
     accessibilityTree: true,
-    logcat: true
+    logcat: true,
+    openUrl: true,
+    screenshot: true
   }
 
   private readonly runner: AndroidCommandRunner
@@ -220,6 +225,12 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async button(deviceId: string, name: string): Promise<void> {
+    if (name === 'shake') {
+      await this.withSerial(deviceId, (sdk, serial) =>
+        androidShake(this.runner, sdk, serial, this.sleep)
+      )
+      return
+    }
     await this.input.button(deviceId, name)
   }
 
@@ -261,6 +272,16 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   ): Promise<void> {
     await this.withSerial(deviceId, (sdk, serial) =>
       setAndroidPermission(this.runner, sdk, serial, op, packageName, permission)
+    )
+  }
+
+  async openUrl(deviceId: string, link: string): Promise<void> {
+    await this.withSerial(deviceId, (sdk, serial) => openAndroidUrl(this.runner, sdk, serial, link))
+  }
+
+  async screenshot(deviceId: string): Promise<Buffer> {
+    return this.withSerial(deviceId, (sdk, serial) =>
+      captureAndroidScreenshot(this.runner, sdk, serial)
     )
   }
 

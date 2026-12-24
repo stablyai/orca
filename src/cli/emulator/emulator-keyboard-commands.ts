@@ -12,16 +12,17 @@ import {
   EMULATOR_SENSITIVE_TEXT_CAPABILITY
 } from '../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { getEmulatorCommandTarget } from './emulator-command-target'
-import { requireEmulatorHostCapability } from './emulator-host-capability'
+import { assertHostCapability } from '../accounts/host-sign-in-driver'
 
-export const typeEmulatorText: CommandHandler = async ({ flags, client, cwd, json }) => {
+export const typeEmulatorText: CommandHandler = async (ctx) => {
+  const { flags, client, cwd, json } = ctx
   const sensitive = flags.has('text-stdin')
   const text = await getFlagOrStdinPayload(flags, 'text', { trimTrailingNewline: true })
   if (sensitive) {
-    await requireEmulatorHostCapability(
-      client,
+    await assertHostCapability(
+      ctx,
       EMULATOR_SENSITIVE_TEXT_CAPABILITY,
-      'type --text-stdin'
+      'The Orca running these emulators is too old for `emulator type --text-stdin`. Nothing was sent; update Orca there and try again.'
     )
   }
   const target = await getEmulatorCommandTarget(flags, cwd, client)
@@ -33,13 +34,18 @@ export const typeEmulatorText: CommandHandler = async ({ flags, client, cwd, jso
   printResult(res, json, () => 'Typed text')
 }
 
-export const pressEmulatorKey: CommandHandler = async ({ flags, client, cwd, json }) => {
+export const pressEmulatorKey: CommandHandler = async (ctx) => {
+  const { flags, client, cwd, json } = ctx
   const rawKey = getRequiredStringFlag(flags, 'key')
   const key = normalizeEmulatorKeyName(rawKey)
   if (!key) {
     throw new RuntimeClientError('invalid_argument', unknownEmulatorKeyMessage(rawKey))
   }
-  await requireEmulatorHostCapability(client, EMULATOR_KEY_CAPABILITY, 'emulator key')
+  await assertHostCapability(
+    ctx,
+    EMULATOR_KEY_CAPABILITY,
+    'The Orca running these emulators is too old for `emulator key`. Nothing was sent; update Orca there and try again.'
+  )
   const target = await getEmulatorCommandTarget(flags, cwd, client)
   const res = await client.call('emulator.key', { key, ...target })
   printResult(res, json, () => `Pressed ${key}`)

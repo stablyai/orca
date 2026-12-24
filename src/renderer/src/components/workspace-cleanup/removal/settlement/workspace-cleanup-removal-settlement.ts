@@ -6,6 +6,20 @@ import type {
 import { translate } from '@/i18n/i18n'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 
+export type RemovedRows = Pick<
+  WorkspaceCleanupRemoveResult,
+  'removedIds' | 'removedIdentities' | 'removalGuards'
+>
+
+export function appendRemovedRows(batch: RemovedRows, rows: RemovedRows): void {
+  batch.removedIds.push(...rows.removedIds)
+  batch.removedIdentities.push(...(rows.removedIdentities ?? []))
+  rows.removalGuards?.forEach((current, identity) => {
+    batch.removalGuards ??= new Map()
+    batch.removalGuards.set(identity, current)
+  })
+}
+
 export type WorkspaceCleanupRemovalSettlement =
   | { status: 'fulfilled'; result: WorkspaceCleanupRemoveResult }
   | { status: 'rejected'; error: unknown }
