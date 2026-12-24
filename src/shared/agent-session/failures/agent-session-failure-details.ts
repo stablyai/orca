@@ -63,9 +63,12 @@ export function readAgentSwitchFailure(value: unknown): AgentSessionAgentSwitchF
 }
 
 /** What a `modelUnavailable` fact adds to its kind. */
-export function readModelFailureFields(value: { agentUpdate?: unknown; modelMayWork?: unknown }) {
+export function readModelFailureFields(value: {
+  agentUpdate?: unknown
+  modelConfirmedGone?: unknown
+}) {
   return {
     ...(readAgentUpdate(value.agentUpdate) ? { agentUpdate: value.agentUpdate } : {}),
-    ...(value.modelMayWork === true ? { modelMayWork: true as const } : {})
+    ...(value.modelConfirmedGone === true ? { modelConfirmedGone: true as const } : {})
   }
 }

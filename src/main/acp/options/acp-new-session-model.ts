@@ -71,7 +71,7 @@ export async function restoreReplacementModel(
       'never',
       agentSessionFailureFact('modelUnavailable', {
         detail: providerDiagnostic(label, 'log'),
-        ...(lacksModel ? {} : { modelMayWork: true as const })
+        ...(lacksModel ? { modelConfirmedGone: true as const } : {})
       })
     )
   if (!entry) {

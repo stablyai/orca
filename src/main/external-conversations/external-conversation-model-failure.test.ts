@@ -3,6 +3,9 @@
 import { expect, it } from 'vitest'
 import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
 import { readAgentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+import { ClaudeAssistantFailures } from '../claude/structured/journal/claude-assistant-failures'
+import { CODEX_JOURNAL_ADMITTED } from '../codex/structured/journal/codex-structured-journal-contracts'
+import { CodexTurnFailures } from '../codex/structured/journal/codex-turn-failures'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../antigravity/antigravity-acp-launch-spec'
 import { OMP_ACP_DIALECT } from '../acp/acp-dialects/omp-dialect'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
@@ -115,4 +118,45 @@ it.each([
   }
   expect(error.fact).toMatchObject({ kind: 'modelUnavailable' })
   expect(told(error.fact, 'antigravity')).toBe(sentence)
+})
+
+it('gives the sentence when Claude says the model is not found', () => {
+  const row = new ClaudeAssistantFailures().notice({
+    type: 'assistant',
+    error: 'model_not_found',
+    message: { content: [{ type: 'text', text: 'There is an issue with the selected model.' }] }
+  })
+  expect(told(row?.failure, 'claude')).toBe(
+    'Claude can’t use this chat’s model, so Scout stopped. The bot’s owner can pick another model in Orca.'
+  )
+})
+
+it('gives the sentence when Codex says the model is not found', () => {
+  const failures: unknown[] = []
+  new CodexTurnFailures({
+    activeTurn: () => 'turn-1',
+    append: (_threadId, _payload, frame) => {
+      failures.push(frame.body.failure)
+      return CODEX_JOURNAL_ADMITTED
+    }
+  }).appendCompletion(
+    {
+      threadId: 'thread-1',
+      turn: {
+        id: 'turn-1',
+        status: 'failed',
+        error: { message: 'model not found', codexErrorInfo: 'modelNotFound' }
+      }
+    },
+    'thread-1',
+    () => {}
+  )
+  expect(told(failures[0], 'codex')).toBe(
+    'Codex can’t use this chat’s model, so Scout stopped. The bot’s owner can pick another model in Orca.'
+  )
+})
+
+it('keeps the general sentence for a failure an older version saved without proof', () => {
+  const saved = { kind: 'modelUnavailable', detail: { text: 'provider/picked', audience: 'log' } }
+  expect(told(saved, 'omp')).toBe('OMP ran into an error, so Scout stopped. Send again to retry.')
 })

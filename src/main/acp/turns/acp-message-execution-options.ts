@@ -295,7 +295,7 @@ function modelCommandRefusal(
       : agentSessionFailureFact('modelUnavailable', {
           detail: providerDiagnostic(value, 'log'),
           ...(agentUpdate ? { agentUpdate } : {}),
-          ...(unlisted ? {} : { modelMayWork: true as const })
+          ...(unlisted ? { modelConfirmedGone: true as const } : {})
         })
   return withProviderDiagnostic(
     new AgentSessionOptionRejectedError(error, 'optionRejected', fact),
