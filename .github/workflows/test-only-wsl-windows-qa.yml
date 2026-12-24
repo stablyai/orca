@@ -1,0 +1,81 @@
+name: test-only WSL Windows QA
+
+on:
+  push:
+    branches: [test-only/wsl-windows-qa]
+
+permissions:
+  contents: read
+
+cache-mode: read
+
+concurrency:
+  group: test-only-wsl-windows-qa
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      runs: ${{ steps.p.outputs.runs }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: p
+        run: echo "runs=$(jq -c . qa/runs.json)" >> "$GITHUB_OUTPUT"
+  qa:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJson(needs.plan.outputs.runs) }}
+    name: ${{ matrix.run.name }}
+    runs-on: windows-2025
+    timeout-minutes: 75
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Parallelize Windows checkout
+        run: git config --global checkout.workers 0
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.run.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          path: qa-harness
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa-harness/qa/distros.ps1
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts; if ($LASTEXITCODE) { throw 'install' }
+          pnpm rebuild bun; if ($LASTEXITCODE) { throw 'bun' }
+          pnpm run --if-present build:packages; if ($LASTEXITCODE) { throw 'packages' }
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE) { throw 'native' }
+      - name: Build
+        run: |
+          pnpm run build:wsl-guest; if ($LASTEXITCODE) { throw 'guest' }
+          pnpm exec electron-vite build --mode e2e; if ($LASTEXITCODE) { throw 'app' }
+      - name: Run
+        env:
+          QA_OUT: ${{ github.workspace }}\qa-out
+          QA_SHA: ${{ matrix.run.sha }}
+        run: ./qa-harness/qa/${{ matrix.run.script }}.ps1
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.run.name }}
+          path: qa-out
+          retention-days: 2
+          if-no-files-found: warn
