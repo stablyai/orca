@@ -211,3 +211,11 @@ export async function requireCustomAcpAgentOnForNewChat(
     'This agent is switched off on its host.'
   )
 }
+
+/** A message picked for another agent switches the chat to it, so this client must use it too. */
+export function structuredSendCallerFor(ctx: RpcContext): StructuredAgentSessionCaller {
+  return {
+    ...structuredCallerFor(ctx),
+    readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent)
+  }
+}

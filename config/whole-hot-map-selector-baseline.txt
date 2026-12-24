@@ -70,13 +70,11 @@
 3 src/renderer/src/components/bots/use-bot-home-status.ts:wildcard
 3 src/renderer/src/components/bots/use-bot-host-label.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-host-read.ts:wildcard
-4 src/renderer/src/components/bots/use-bot-listed-worktree-identities.ts:wildcard
 1 src/renderer/src/components/bots/use-bot-panel-memory.ts:wildcard
-3 src/renderer/src/components/bots/use-bot-sidebar-arrangement.ts:wildcard
-1 src/renderer/src/components/bots/use-bot-sidebar-entry-workspaces.ts:wildcard
+1 src/renderer/src/components/bots/use-bot-sidebar-arrangement.ts:wildcard
 2 src/renderer/src/components/bots/use-bot-sidebar-older-chats.ts:wildcard
-4 src/renderer/src/components/bots/use-bot-worker-statuses.ts:wildcard
-2 src/renderer/src/components/bots/use-worktree-bot.ts:wildcard
+1 src/renderer/src/components/bots/use-bot-worker-statuses.ts:wildcard
+1 src/renderer/src/components/bots/use-worktree-bot.ts:wildcard
 1 src/renderer/src/components/browser-pane/assemble-chrome/address-bar/use-browser-address-bar-switch-to-tab.ts:wildcard
 1 src/renderer/src/components/browser-pane/assemble-chrome/browser-page-toolbar.tsx:wildcard
 1 src/renderer/src/components/browser-pane/assemble-chrome/extensions/use-browser-extensions-tour.ts:wildcard
@@ -140,7 +138,6 @@
 1 src/renderer/src/components/editor/panel/header/EditorFileLocationMenuItems.tsx:wildcard
 1 src/renderer/src/components/editor/panel/open-editor-html-preview.ts:wildcard
 1 src/renderer/src/components/editor/review-note-delivery/NotesSendMenu.tsx:wildcard
-3 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx:wildcard
 2 src/renderer/src/components/editor/rich-markdown/citations/useRichMarkdownSuperscriptLinkSetup.ts:wildcard
 2 src/renderer/src/components/editor/save/bytes/editor-bytes-documents.ts:wildcard
 1 src/renderer/src/components/emulator-pane/session/use-configured-default-emulator-udid.ts:wildcard
@@ -341,7 +338,6 @@
 3 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/focused-agent-row-highlight.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts:wildcard
-1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-statuses.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-agent-send-targets.ts:wildcard
 3 src/renderer/src/components/sidebar/workspace-card/controller/use-worktree-card-host-status.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/metadata/WorktreeMetaDialog.tsx:wildcard
@@ -522,7 +518,6 @@
 1 src/renderer/src/lib/agent-session/resume/wake-sleeping-agents-in-background.ts:wildcard
 5 src/renderer/src/lib/agent-session/tab-identity/use-tab-agent.ts:wildcard
 2 src/renderer/src/lib/app-commands/app-command-handlers.ts:wildcard
-2 src/renderer/src/lib/bot-catalog.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
 1 src/renderer/src/lib/browser-return-watch.ts:wildcard
 1 src/renderer/src/lib/browser/documents/file-preview.ts:wildcard

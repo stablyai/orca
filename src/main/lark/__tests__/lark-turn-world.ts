@@ -253,6 +253,11 @@ export async function createTurnWorld(tracker: TopicHarnessTracker) {
       watched = running
       service.bridge.startWatching(true)
     },
+    /** Another app connects: the watch starts afresh while the turns go on. */
+    rewatch: (running: Running[]) => {
+      watched = running
+      service.bridge.startWatching(true)
+    },
     /** Faults for the next cards posted at a turn's first step. */
     faults,
     /** The app connects again; `running` are the turns its new watch finds under way. */

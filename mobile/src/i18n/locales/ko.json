@@ -394,6 +394,17 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} 업데이트됨",
+      "automationCreated": "{{name}} 생성됨",
+      "title": "변경 내용",
+      "remembered_other": "정보 {{count}}개 기억함"
+    },
+    "card": {
+      "savedForLater": "{{what}} · 나중에 볼 수 있도록 저장됨",
+      "moreOptions": "추가 옵션",
+      "notNow": "나중에"
+    },
     "botContext": {
       "soulUpdated": "소울 업데이트됨",
       "bothUpdated": "소울과 메모리 업데이트됨",
@@ -405,6 +416,14 @@
       "changes_other": "변경 {{count}}개"
     },
     "botCards": {
+      "step": {
+        "asks": "내 차례",
+        "done": "완료",
+        "current": "진행 중",
+        "stopped": "일시 중지됨",
+        "failed": "실패",
+        "todo": "시작 전"
+      },
       "request": {
         "notSentTo": "전달되지 않은 대상",
         "asked": "질문 대상",
@@ -449,8 +468,6 @@
         "template": "템플릿",
         "dismiss": "닫기",
         "notSent": "봇에 보내지 못했습니다. 다시 시도하세요.",
-        "notNow": "나중에",
-        "heading": "새 봇",
         "runsOn": "{{agent}}에서 실행",
         "runsOnLike": "{{bot}}처럼 {{agent}}에서 실행",
         "asksFor": "{{agent}} 요청",
@@ -480,7 +497,6 @@
         "noCalls": "아직 호출 없음",
         "lastCall": "마지막 호출 {{ago}}",
         "copied": "복사됨",
-        "copyUrl": "URL 복사",
         "copyFailed": "복사 다시 시도"
       },
       "memory": {
@@ -491,64 +507,34 @@
         "openMemory": "메모리 열기"
       },
       "google": {
-        "ended": "이 Google 설정은 종료되었습니다.",
-        "receipt": {
-          "change": "변경",
-          "dismissed": "✓ 나중에 설정",
-          "imported": "✓ 팀의 파일을 추가함",
-          "chose": "✓ {{what}} 선택함",
-          "signedInAs": "✓ {{email}}(으)로 로그인함",
-          "signedIn": "✓ 로그인함",
-          "done": "✓ 완료",
-          "takeOver": "✓ 여기서부터 {{bot}}이(가) 맡습니다",
-          "stopped": "설정 중지됨"
-        },
-        "heading": "Google 연결",
         "path": {
           "title": "어떻게 설정할까요?",
-          "why": "내 Google 앱을 직접 만들기 때문에 로그인 정보가 내 컴퓨터에 남습니다.",
           "doIt": "대신 해 주기",
           "guideHere": "여기서 안내받기",
           "guideBrowser": "브라우저에서 안내받기",
           "doItNote": "{{bot}}이(가) 대신 클릭합니다",
-          "guideHereNote": "Orca에서 직접 클릭합니다",
-          "guideBrowserNote": "브라우저에서 직접 클릭합니다"
+          "guideBrowserHow": "여기서 한 단계씩 보며 직접 클릭합니다",
+          "guideHereHow": "Orca에서 직접 클릭합니다",
+          "stays": "로그인 정보는 컴퓨터에 남습니다."
         },
-        "notNow": "나중에",
         "progress": {
           "heading": "Google 설정 중",
-          "done": "완료",
-          "waiting": "내 차례",
-          "working": "작업 중",
-          "stopped": "중지됨",
-          "doneCount": "{{count}}단계 완료",
-          "more": "+ {{count}}단계 더"
-        },
-        "account": {
-          "title": "어떤 Google 계정을 사용할까요?",
-          "personal": "개인 계정",
-          "work": "직장 계정",
-          "note": "모든 Google Cloud 페이지가 선택한 계정으로 열립니다."
-        },
-        "services": {
-          "title": "어떤 Google 서비스를 사용할까요?",
-          "note": "어느 것을 골라도 이름으로 사람을 찾을 수 있습니다. 나중에 더 추가할 수 있습니다."
+          "waiting": "내 차례"
         },
         "continue": "계속",
         "connect": {
-          "titleAccount": "로그인하여 {{email}} 연결",
-          "title": "로그인하여 연결",
-          "onComputer": "컴퓨터의 Orca에서 Google에 로그인하세요.",
-          "signIn": "Google에 로그인"
+          "signIn": "Google에 로그인",
+          "finish": "로그인하여 완료",
+          "inOrca": "컴퓨터의 Orca에서 진행",
+          "orOnComputer": "{{email}} 계정을 사용하려면 컴퓨터에서 로그인하세요.",
+          "signedInAs": "{{email}} 계정으로 로그인했습니다.",
+          "whichAccount": "{{bot}}이(가) 어떤 계정을 사용할까요?"
         },
-        "movedDown": "아래에서 이어집니다.",
         "connected": {
-          "heading": "Google 연결됨",
-          "canUse": "{{bot}}이(가) {{services}}을(를) 사용할 수 있습니다."
+          "heading": "Google 연결됨"
         },
         "copied": "복사했습니다. Google 관리자에게 보내세요.",
         "action": {
-          "onComputer": "“{{action}}”은(는) 컴퓨터의 Orca에서 진행하세요.",
           "makeNewKey": "새 키 만들기",
           "importKey": "키 파일 가져오기",
           "allow": "{{services}} 허용",
@@ -560,14 +546,12 @@
           "copyForAdmin": "관리자에게 보낼 내용 복사",
           "checkAgain": "다시 확인",
           "continue": "계속",
-          "startOver": "처음부터 다시"
+          "startOver": "처음부터 다시",
+          "orOnComputer": "컴퓨터의 Orca에서 {{action}}"
         },
         "otherAccount": "계정 전환",
         "letMe": "이 단계는 직접 하기",
         "step": {
-          "headingCount": "내 차례 · {{n}}/{{total}}단계",
-          "watching": "페이지 확인 중",
-          "onComputer": "컴퓨터의 Google Cloud에서 진행하세요.",
           "account": "Google에 로그인",
           "project": "프로젝트 만들기",
           "apis": "{{services}} 사용 설정",
@@ -578,14 +562,10 @@
           "connect": "연결 및 확인"
         },
         "done": "완료",
-        "takeOver": "여기서부터 맡기기",
         "choice": {
           "gmail": "Gmail",
           "calendar": "캘린더",
-          "files": "드라이브, 문서, 스프레드시트",
-          "gmailDescription": "메일 검색 및 읽기, 초안 작성, 요청할 때 보내기",
-          "calendarDescription": "일정 보기, 만들기, 옮기기",
-          "filesDescription": "파일 찾기, 읽기, 편집"
+          "files": "드라이브, 문서, 스프레드시트"
         },
         "notes": {
           "project": {
@@ -595,15 +575,6 @@
           "apis": {
             "project": "맨 위의 프로젝트가 방금 만든 프로젝트인지 확인하세요.",
             "enable": "<b>다음</b>을 클릭한 뒤 <b>사용 설정</b>을 클릭하세요."
-          },
-          "branding": {
-            "start": "<b>시작하기</b>를 클릭하세요.",
-            "name": "앱 이름에 <b>Orca</b>를 입력하고 지원 이메일로 내 주소를 선택하세요.",
-            "external": "대상: <b>외부</b>.",
-            "internal": "대상: <b>내부</b>.",
-            "either": "대상: Gmail 계정은 <b>외부</b>, 직장 계정은 <b>내부</b>.",
-            "contact": "연락처 이메일은 내 이메일로 입력하세요.",
-            "agree": "<b>Google API 서비스: 사용자 데이터 정책에 동의합니다</b>를 선택한 뒤 <b>만들기</b>를 클릭하세요."
           },
           "links": {
             "domain": "<b>앱 도메인</b>에 홈페이지 링크와 개인정보처리방침 링크를 붙여넣으세요.",
@@ -618,12 +589,20 @@
             "type": "애플리케이션 유형으로 <b>데스크톱 앱</b>을 고른 뒤 <b>만들기</b>를 클릭하세요.",
             "agent": "<b>AI 기반 에이전트에 이 클라이언트 사용</b>이 보이면 선택하세요.",
             "download": "<b>JSON 다운로드</b>를 클릭하세요. 키는 Orca가 저장합니다."
+          },
+          "branding": {
+            "accept": "<b>동의합니다</b>를 선택한 뒤 <b>만들기</b> 클릭",
+            "app": "앱 이름 <b>Orca</b>",
+            "begin": "<b>시작하기</b> 클릭",
+            "emails": "<b>지원</b> 및 <b>연락처</b>에 내 이메일 입력",
+            "isEither": "대상은 Gmail의 경우 <b>외부</b>, 직장의 경우 <b>내부</b>",
+            "isExternal": "대상 <b>외부</b>",
+            "isInternal": "대상 <b>내부</b>"
           }
         },
         "blocker": {
           "stoppedWhy": "설정이 중지되었습니다: {{reason}}",
           "stopped": "설정이 중지되었습니다.",
-          "paused": "‘{{step}}’ 단계에서 설정이 일시 중지되었습니다. 지금까지 진행한 내용은 저장되어 있습니다.",
           "yourTurn": "내 차례: {{step}}.",
           "noKey": "Orca에 먼저 앱 키가 있어야 합니다.",
           "keyGone": "이 앱의 키가 더 이상 작동하지 않습니다. Google Cloud에서 삭제되었습니다.",
@@ -633,82 +612,60 @@
           "needsPermission": "거의 다 됐습니다. {{services}}을(를) 허용하세요. Google이 서비스마다 체크박스를 표시하니 모두 선택하세요.",
           "apiOff": "Google Cloud에서 {{services}}이(가) 꺼져 있습니다.",
           "adminBlocked": "회사의 Google 관리자가 {{services}}을(를) 차단했습니다.",
-          "checkFailed": "Orca가 {{services}}을(를) 확인하지 못했습니다."
+          "checkFailed": "Orca가 {{services}}을(를) 확인하지 못했습니다.",
+          "pausedHere": "여기에서 일시 중지되었습니다. 지금까지 진행한 내용은 저장되어 있습니다."
         },
-        "ownerStep": "3단계 중 {{step}}단계",
-        "adminRequest": "Google 관리 콘솔(보안 › API 제어 › 서드 파티 앱 액세스 관리)에서 이 Google 앱을 ‘신뢰할 수 있음’으로 설정해 주세요: {{clientId}}"
+        "adminRequest": "Google 관리 콘솔(보안 › API 제어 › 서드 파티 앱 액세스 관리)에서 이 Google 앱을 ‘신뢰할 수 있음’으로 설정해 주세요: {{clientId}}",
+        "account": {
+          "which": "어떤 Google 계정을 사용할까요?"
+        },
+        "capsule": {
+          "stopped": "Google 설정 중지됨"
+        },
+        "changeAccount": "다른 Google 계정 사용",
+        "changeServices": "{{bot}}이(가) 사용할 항목 변경",
+        "connectHow": "{{bot}}이(가) Google Cloud에서 대신 설정합니다.",
+        "connectTitle": "Google 연결",
+        "dontSetUp": "Google 설정 안 함",
+        "endedCapsule": "Google 설정 종료됨",
+        "fallbackTitle": "Google 설정",
+        "keepChatting": "계속 대화하실 수 있습니다.",
+        "letBot": "{{bot}}에게 맡기기",
+        "paused": "Google 설정이 일시 중지되었습니다",
+        "savedSoFar": "지금까지 진행한 내용은 저장되어 있습니다.",
+        "services": {
+          "canUse": "{{bot}}이(가) 무엇을 사용할 수 있나요?",
+          "changesToo": "선택한 항목을 읽고 변경할 수 있습니다.",
+          "findsNames": "연락처에서 이름도 찾아볼 수 있습니다."
+        },
+        "stopSetup": "설정 중지"
       },
       "importDone": {
-        "heading": "가져오기 완료",
         "title": "{{app}}에서 {{name}}을(를) 가져왔습니다",
-        "open": "열기",
-        "stayed": "{{app}}에 남은 항목: {{things}}. {{app}}에서는 아무것도 변경되지 않았습니다.",
         "unchanged": "{{app}}에서는 아무것도 변경되지 않았습니다.",
-        "paused": "중복 실행을 막기 위해 자동화를 일시 중지했습니다. {{app}}에서 이전 봇을 끈 뒤에 켜세요.",
         "soulOnComputer": "소울과 메모리는 컴퓨터의 Orca에서 여세요."
       },
-      "importPlan": {
-        "comes": "가져옴",
-        "changed": "변경하여 가져옴",
-        "already": "이미 있음",
-        "stays": "{{app}}에 남음",
-        "fromAgain": "{{app}}에서 다시",
-        "from": "{{app}}에서",
-        "selected": "{{total}}개 중 {{chosen}}개 선택됨 · 키와 로그인 정보는 복사하지 않습니다",
-        "importOne": "항목 1개 가져오기",
-        "importMany": "항목 {{count}}개 가져오기",
-        "askedOne": "항목 1개 가져오기를 요청함",
-        "askedMany": "항목 {{count}}개 가져오기를 요청함"
-      },
       "composio": {
-        "heading": "Composio",
-        "step": "{{total}}단계 중 {{index}}단계",
         "setUpTitle": "{{app}}은(는) Composio에서 한 번 설정해야 합니다",
-        "setUpDeveloperApp": "{{app}} 개발자 사이트에서 개발자 앱을 만드세요. 방법은 Composio의 {{app}} 페이지에 나와 있습니다.",
         "setUpAuthConfig": "Composio에서 Auth Configs를 열고 {{app}}용 항목을 추가한 뒤 개발자 앱의 키를 붙여넣으세요.",
-        "setUpCheckAgain": "여기로 돌아와 다시 확인을 선택하세요.",
-        "setUpNotYet": "Composio에 아직 {{app}}용 Auth Config가 없습니다.",
         "openAuthConfigs": "Auth Configs 열기",
         "appGuide": "{{app}} 페이지",
         "checkAgain": "다시 확인",
         "connectTitle": "{{app}} 연결",
         "connecting": "브라우저에서 로그인을 마칠 때까지 기다리는 중",
-        "connectKeyNote": "Composio를 열어 {{app}} API 키를 입력합니다. 키는 Orca가 아니라 Composio가 보관합니다.",
-        "connectNote": "브라우저에서 Composio를 통해 {{app}} 로그인 페이지를 엽니다. 이 로그인 정보는 Orca가 아니라 Composio가 보관합니다.",
-        "signInOnComposio": "Composio 페이지에서 {{app}}에 로그인하세요.",
         "openAgain": "다시 열기",
-        "cancel": "취소",
         "keyFirst": "먼저 Composio 키를 추가하세요.",
-        "connect": "{{app}} 연결",
-        "byHandCopy": "{{bot}}의 주소를 복사하세요.",
-        "byHandPaste": "Composio에서 프로젝트 설정의 Webhooks를 열고 붙여넣으세요.",
         "byHandOpen": "Composio 열기",
         "byHandDone": "완료",
-        "byHandDoneNote": "그러면 Orca가 {{trigger}}을(를) 켜고 Composio의 서명 시크릿을 저장합니다.",
-        "eventsTitle": "{{trigger}} 발생 시 Composio가 {{bot}}을(를) 호출하도록 설정",
-        "eventsReplaceNote": "Composio 프로젝트가 이미 다른 주소로 이벤트를 보내고 있습니다. 이렇게 설정하면 이벤트가 대신 여기로 오고, 기존 주소로는 더 이상 가지 않습니다.",
-        "eventsOneAddressNote": "Orca가 내 연결 계정에 {{trigger}} 트리거를 켭니다. Composio 프로젝트의 이벤트는 하나의 주소로 Orca에 도착하고, 각 이벤트는 해당하는 봇에게 전달됩니다.",
-        "eventsDone": "✓ 설정됨",
-        "eventsChosenByHand": "Composio에서 직접 설정",
         "eventsReplace": "교체하고 설정",
-        "eventsSetUp": "설정하기",
-        "eventsByHand": "직접 설정",
-        "keyAdded": "✓ 키 추가됨",
-        "declined": "요청 닫음",
         "keyRejectedTitle": "Composio 키 교체",
         "keyTitle": "Composio 키 추가",
         "keyRejectedNote": "Composio가 저장된 키를 더 이상 받지 않습니다. Composio의 Settings › API Keys에서 새 키를 만드세요.",
         "keyLabel": "Composio API 키",
         "keyPlaceholder": "키를 붙여넣으세요",
-        "keyPurposeOnHost": "Composio 프로젝트 키가 있으면 {{host}}의 봇이 Composio에 연결한 앱을 사용할 수 있습니다. 키는 {{host}}에만 보관되며 봇은 키를 볼 수 없습니다.",
-        "keyPurpose": "Composio 프로젝트 키가 있으면 봇이 Composio에 연결한 앱을 사용할 수 있습니다. 키는 내 컴퓨터에만 보관되며 봇은 키를 볼 수 없습니다.",
-        "checking": "확인 중…",
         "replaceKey": "키 교체",
         "addKey": "키 추가",
         "getKey": "키 발급받기",
-        "dismiss": "닫기",
-        "goneHeading": "설정 필요",
-        "ready": "준비됨",
         "goneTitle": "{{bot}}이(가) 지금은 {{app}}을(를) 사용할 수 없습니다",
         "readyTitle": "이제 {{bot}}이(가) {{app}}을(를) 사용할 수 있습니다",
         "goneDetail": "봇의 도구에서 다시 설정하세요.",
@@ -718,20 +675,13 @@
         "browse": "더 많은 앱 찾아보기"
       },
       "webhookSetup": {
-        "heading": "웹훅 설정",
-        "on": "켜짐",
-        "hint": "서비스가 이 URL을 호출하도록 설정하세요",
-        "gettingUrl": "URL 가져오는 중…",
-        "keyAndSecret": "키와 서명 시크릿",
         "headerKey": "헤더 키",
         "copy": "복사",
         "signingSecret": "서명 시크릿",
-        "noSecret": "없음",
         "sampleCall": "샘플 호출",
-        "sampleNote": "실제 실행이 시작됩니다",
-        "send": "보내기",
-        "copiedReceipt": "✓ URL 복사됨"
-      }
+        "send": "보내기"
+      },
+      "finishOnComputer": "컴퓨터의 Orca에서 완료하세요"
     },
     "pairedServerAsk": {
       "title": "{{from}}이(가) 이 컴퓨터의 {{to}}에게 메시지를 보내려고 합니다",
@@ -920,6 +870,8 @@
       "unavailable": "시각화를 사용할 수 없습니다"
     },
     "notice": {
+      "configurationWarning": "{{agent}} 설정 경고. 세부 정보 보기.",
+      "deprecationNotice": "{{agent}}에서 보낸 사용 중단 권고 알림. 세부 정보 보기.",
       "compaction": "컨텍스트가 압축됨",
       "contextCleared": "컨텍스트 지워짐",
       "plan": "계획",
@@ -1326,6 +1278,14 @@
       "providerAccounts": "{{agent}} 계정",
       "providerAccountsNote": "이 컴퓨터의 모든 {{agent}} 채팅에서 사용하는 계정이 변경됩니다.",
       "accountOutUntil": "한도 소진 · {{time}}부터 사용 가능",
+      "continuesAt": "{{time}}에 재개 예정",
+      "continueAt": "{{time}}에 재개",
+      "continueOnReset": "한도 초기화 시 재개",
+      "sessionReached": "세션 한도 도달",
+      "weeklyReached": "주간 한도 도달",
+      "weeklyModelReached": "모델별 주간 한도 도달",
+      "creditsReached": "추가 사용량 한도 도달",
+      "limitReached": "사용량 한도 도달",
       "accountPercentUsed": "{{value}}% 사용"
     },
     "useImageUpload": {
@@ -1408,9 +1368,9 @@
       "chip": "목표",
       "exitMode": "목표 모드 종료",
       "placeholder": "목표를 설명하고, 최상의 결과를 위해 측정 가능한 결과를 정의하세요.",
-      "pursuing": "목표 추구 중",
-      "set": "목표 설정됨",
-      "paused": "일시 중지된 목표",
+      "pursuing": "목표",
+      "set": "목표",
+      "paused": "목표 일시 중지됨",
       "blocked": "목표 차단됨",
       "limited": "목표 제한됨",
       "clear": "목표 지우기",
@@ -1720,6 +1680,21 @@
       "waitingOnCommands_other": "명령어 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_one": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중",
       "waitingOnTasks_other": "백그라운드 작업 {{count}}개가 끝나기를 기다리는 중"
+    },
+    "question": {
+      "fromChat": "‘{{chat}}’에서 온 질문",
+      "saved": "질문을 ‘항목’에 저장했습니다.",
+      "answer": "답변",
+      "notSent": "답변을 보낼 수 없습니다. 다시 시도하세요.",
+      "movedOn": "이미 답변된 질문입니다.",
+      "typeAnswer": "답변 입력",
+      "answering": "답변 중: {{question}}",
+      "stopAnswering": "답변 중단",
+      "ownWords": "직접 답변 작성하기",
+      "readMore": "탭하여 더 읽기",
+      "wordsOnly": "텍스트로만 답변할 수 있습니다. 채팅에 파일을 보내려면 이 표시줄을 닫으세요.",
+      "noLongerOpen": "더 이상 답변할 필요가 없습니다. 이 표시줄을 닫고 채팅으로 돌아가세요.",
+      "openInItems": "항목에서 열기"
     }
   },
   "common": {
@@ -2260,7 +2235,21 @@
       "viewedFile": "{{path}} 확인함"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "오늘",
+        "yesterday": "어제",
+        "didNotFinish": "미완료",
+        "finished": "완료",
+        "runs": "실행 기록",
+        "since": "{{time}}부터 {{count}}회 실행",
+        "all": "전체",
+        "count_other": "{{count}}회 실행"
+      },
       "botFold": {
+        "ranTimes": "{{count}}회 실행",
+        "didNotFinish": "미완료 {{count}}건",
+        "messages": "메시지 {{count}}개",
+        "since": "{{time}}부터",
         "count": "업데이트 {{count}}개",
         "memoryUpdated": "메모리 업데이트됨",
         "toolAdded": "도구 추가됨",
@@ -2337,6 +2326,10 @@
         "files": "파일"
       },
       "slackMirror": {
+        "copyText": "텍스트 복사",
+        "reasonEmpty": "게시할 내용이 없었습니다.",
+        "reasonTooLong": "메시지가 너무 길어 Slack에 게시할 수 없습니다.",
+        "reasonFile": "파일이 너무 커서 Slack에 게시할 수 없습니다.",
         "switch": "이 채팅을 Slack에 게시",
         "delete": "Slack에서 삭제",
         "channel": "{{channel}} 스레드에도 게시",
@@ -2374,6 +2367,8 @@
         "sentAsGoal": "목표로 보냄"
       },
       "connectorAsker": {
+        "captionPlace": "{{place}} 경유",
+        "caption": "{{name}} · {{place}} 경유",
         "directMessage": "{{source}} DM",
         "groupMessage": "{{source}} 그룹 DM",
         "you": "나",
@@ -7616,6 +7611,12 @@
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
         "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
+      },
+      "admin": {
+        "ask": "관리자에게 요청",
+        "asked": "Slack 관리자에게 알렸습니다.",
+        "check": "다시 확인",
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
       }
     },
     "connectors": {
@@ -8000,16 +8001,7 @@
       "footer": "읽기 전용입니다. 둘러볼 때마다 에이전트 요금제 사용량이 듭니다."
     },
     "connectorOffer": {
-      "connected": "연결됨",
       "paused": "{{host}}에서 Orca에 로그인할 때까지 일시 중지됩니다.",
-      "onComputer": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 연결하세요.",
-      "addGitHubAccess": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 저장소 또는 조직을 추가하세요.",
-      "addWorkspace": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 다른 워크스페이스를 추가하세요.",
-      "slack": "Slack 채널과 다이렉트 메시지에서 봇과 채팅하세요.",
-      "google": "봇이 Gmail, 캘린더, Drive에서 작업할 수 있게 하고, 새 메일로 자동화를 시작하세요.",
-      "linear": "봇을 @멘션하거나 할당해 이슈를 맡기고, Linear 이벤트로 자동화를 시작하세요.",
-      "github": "봇을 @멘션해 작업을 맡기고, GitHub 이벤트로 자동화를 시작하세요.",
-      "heading": "서비스 연결",
       "connect": "{{service}} 연결"
     },
     "section": {
@@ -8582,6 +8574,20 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "내가 한 작업",
+          "byAnotherAgent": "다른 에이전트가 한 작업",
+          "inChat": "채팅: {{chat}}",
+          "newStatus": "신규 · {{status}}",
+          "forOwner": "{{name}} 대상",
+          "commented": "댓글 추가됨 · {{status}}",
+          "linkedTo": "{{name}} 연결됨 · {{status}}",
+          "linked": "연결됨 · {{status}}",
+          "itemsAdded_other": "항목 {{count}}개 추가됨",
+          "itemsDone_other": "항목 {{count}}개 완료됨",
+          "itemsUpdated_other": "항목 {{count}}개 업데이트됨",
+          "fromChat": "‘{{chat}}’에서"
+        },
         "opensInItems": "항목에서 열립니다",
         "marked": "완료로 표시함: {{items}}",
         "canceled": "취소함: {{items}}",
@@ -9163,6 +9169,8 @@
       "generic": "문제가 발생했습니다. 다시 시도하세요."
     },
     "firstScreen": {
+      "settingUp": "{{name}} 설정 중",
+      "fewMoments": "잠시만 기다려 주세요.",
       "stepCreate": "봇 만들기",
       "stepReply": "첫 메시지",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",

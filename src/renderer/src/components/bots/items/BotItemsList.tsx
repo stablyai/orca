@@ -16,8 +16,6 @@ import type { BotItemSearchMatch } from '../../../../../shared/bots/bot-items-se
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
-  botItemGroupNextStep,
-  botItemGroupPageStep,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
   isBotItemUnseen,
   type BotItemGroupId,
@@ -39,6 +37,7 @@ import { useBotItemSnoozing, type BotItemSnoozing } from './BotItemSnooze'
 import { BotItemRowsWindow } from './BotItemRowsWindow'
 import { BotItemStaleCancelConfirm } from './BotItemStaleCancelConfirm'
 import { useBotItemGroupBack } from './use-bot-item-group-back'
+import { BotItemGroupPaging, useBotItemGroupPaging } from './BotItemGroupPaging'
 import { useEmptySearchGroupFocus } from './use-bot-item-row-focus-recovery'
 import {
   BOT_ITEMS_SCROLLER_ATTR,
@@ -263,13 +262,26 @@ function BotItemGroup({
   const fold = useBotPanelFold(owner.foldKey, foldId(id))
   const foldedByDefault = BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id)
   const savedOpen = foldedByDefault ? !fold.open : fold.open
-  const open = searching ? true : savedOpen
+  const open = searching || savedOpen
   const setOpen = (next: boolean): void => fold.onOpenChange(foldedByDefault ? !next : next)
+  const closed = id === 'closed'
   // Back's row, taken as the list mounts: past the five shown rows, the group shows down to it.
   const [focusIndex] = useState(() =>
     focusUid ? items.findIndex((item) => item.uid === focusUid) : -1
   )
-  const [shown, setShown] = useState(Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1))
+  const total = !searching && closed ? Math.max(closedTotal, items.length) : items.length
+  const {
+    listed: pagedCount,
+    moreReady,
+    showMore,
+    resetPreview
+  } = useBotItemGroupPaging({
+    initialShown: Math.max(BOT_ITEM_GROUP_ROWS, focusIndex + 1),
+    loaded: items.length,
+    total,
+    onReadMore: !searching && closed ? onMoreClosed : null,
+    folded: closed && !savedOpen
+  })
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const activeAsks = searching ? NO_ASKS : asks
   const [needsYouExpanded, setNeedsYouExpanded] = useState(
@@ -282,8 +294,7 @@ function BotItemGroup({
   // emptying) moves the groups below, even with the list's height unchanged (rows aging from one group
   // into another): they measure again before it's painted. A folded group's count changes nothing;
   // other height changes reach them through the list's resize, a frame later.
-  const total = !searching && id === 'closed' ? Math.max(closedTotal, items.length) : items.length
-  const listed = searching ? items.length : Math.min(items.length, shownRowCount(total, shown))
+  const listed = searching ? items.length : pagedCount
   const drawnRows = open ? (useNeedsYouSection ? items.length : listed) : -1
   const present = items.length > 0
   const hasAllClear = allClear != null
@@ -306,7 +317,6 @@ function BotItemGroup({
     unfold
   })
   const [confirming, setConfirming] = useState(false)
-  const [reading, setReading] = useState(false)
   const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
   if (useNeedsYouSection && needsYouExpanded && !backItem && (!open || count === 0)) {
     setNeedsYouExpanded(false)
@@ -339,23 +349,7 @@ function BotItemGroup({
       enterTarget={enterTargetUid === item.uid}
     />
   )
-  const fresh =
-    id === 'closed' ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
-  const more = total - listed
-  const showMore = async (): Promise<void> => {
-    const next = botItemGroupNextStep({
-      shown,
-      step: botItemGroupPageStep(shown, items.length),
-      loaded: items.length,
-      total
-    })
-    if (next.read && onMoreClosed && id === 'closed') {
-      setReading(true)
-      await onMoreClosed().catch((error: unknown) => toast.error(botErrorMessage(error)))
-      setReading(false)
-    }
-    setShown(next.shown)
-  }
+  const fresh = closed ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
   return (
     <section ref={section} className="flex flex-col gap-0.5">
       <BotPanelSectionHeader
@@ -424,15 +418,16 @@ function BotItemGroup({
             recoverFocus={searching}
             searchArrows={searching}
           />
-          {more > 0 ? (
-            <button
-              type="button"
-              disabled={reading || (!onMoreClosed && listed === items.length)}
-              className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => void showMore()}
-            >
-              {t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
-            </button>
+          {!searching ? (
+            <BotItemGroupPaging
+              closed={closed}
+              more={total - listed}
+              moreReady={moreReady}
+              onMore={showMore}
+              onFewer={
+                closed && listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS) ? resetPreview : null
+              }
+            />
           ) : null}
         </>
       ) : null}
