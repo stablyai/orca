@@ -2,7 +2,7 @@
 // event run recorded before runs acted for their creator alone, when its automation proves that safe.
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { actsForOwner, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { Bot } from '../../shared/bot-types'
@@ -119,4 +119,24 @@ export function automationHome(
   return target
     ? automationHomeOf(target, (sessionId) => botHomeOfChat(sources, bot, sessionId))
     : 'owner'
+}
+
+/** `automationHome` for acting as that person: null when its chat's record does not prove who that
+ *  is, where a run's message still goes to the owner's Home. */
+export function recordedAutomationHome(
+  sources: BotConversationActsForSources,
+  bot: Pick<Bot, 'shares'>,
+  target: Pick<AutomationBotTarget, 'home' | 'chat'>
+): BotHomeOf | null {
+  if (!target.home && target.chat) {
+    const root = createChatOrcaSessionIdResolver()(target.chat.sessionId)
+    const recorded = readBotConversationActsFor(sources, root)
+    const person = chatWorkPerson(recorded)
+    const proven =
+      person === 'owner' ? actsForOwner(recorded?.actsFor ?? []) : botHomeOpenable(bot, person)
+    if (!proven) {
+      return null
+    }
+  }
+  return automationHome(sources, bot, target)
 }
