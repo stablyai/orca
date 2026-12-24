@@ -2,23 +2,34 @@ import WebSocket, { type ClientOptions } from 'ws'
 import { isLoopbackAddress } from '../../network/loopback-address'
 import {
   RoutedWebSocketAgent,
-  type WebSocketProxyResolver
+  type WebSocketRoute
 } from '../../network/websocket/routed-websocket-agent'
 
-let agents: { plain: RoutedWebSocketAgent; secure: RoutedWebSocketAgent } | null = null
+type PairedRuntimeProxyResolver = (
+  target: URL,
+  environmentId?: string
+) => Promise<WebSocketRoute | null>
+
+let resolver: PairedRuntimeProxyResolver | null = null
+const MAX_AGENT_PAIRS = 64
+type AgentPair = { plain: RoutedWebSocketAgent; secure: RoutedWebSocketAgent }
+const agents = new Map<string | undefined, AgentPair>()
 
 // Only desktop hosts install a resolver. The CLI and standalone runtimes keep their direct dials.
-export function setPairedRuntimeProxyResolver(resolveProxy: WebSocketProxyResolver | null): void {
-  agents = resolveProxy
-    ? {
-        plain: new RoutedWebSocketAgent({ secure: false, resolveProxy }),
-        secure: new RoutedWebSocketAgent({ secure: true, resolveProxy })
-      }
-    : null
+export function setPairedRuntimeProxyResolver(
+  resolveProxy: PairedRuntimeProxyResolver | null
+): void {
+  resolver = resolveProxy
+  agents.clear()
 }
 
-export function createPairedRuntimeWebSocket(endpoint: string, options: ClientOptions): WebSocket {
-  if (!agents || options.agent !== undefined) {
+export function createPairedRuntimeWebSocket(
+  endpoint: string,
+  options: ClientOptions,
+  environmentId?: string
+): WebSocket {
+  const resolveProxy = resolver
+  if (!resolveProxy || options.agent !== undefined) {
     return new WebSocket(endpoint, options)
   }
   const { protocol, hostname } = new URL(endpoint)
@@ -26,8 +37,21 @@ export function createPairedRuntimeWebSocket(endpoint: string, options: ClientOp
   if (isLoopbackAddress(hostname) || (protocol !== 'ws:' && protocol !== 'wss:')) {
     return new WebSocket(endpoint, options)
   }
-  const agent = protocol === 'wss:' ? agents.secure : agents.plain
-  // The agent is shared. Cancel only this socket's CONNECT if the dial ends early.
+  let pair = agents.get(environmentId)
+  if (!pair) {
+    const resolve = (target: URL) => resolveProxy(target, environmentId)
+    pair = {
+      plain: new RoutedWebSocketAgent({ secure: false, resolveProxy: resolve }),
+      secure: new RoutedWebSocketAgent({ secure: true, resolveProxy: resolve })
+    }
+  }
+  agents.delete(environmentId)
+  agents.set(environmentId, pair)
+  if (agents.size > MAX_AGENT_PAIRS) {
+    agents.delete(agents.keys().next().value)
+  }
+  const agent = protocol === 'wss:' ? pair.secure : pair.plain
+  // Connections share an agent only within their saved environment.
   const pending = new AbortController()
   const routedOptions = { ...options, agent, proxyConnectSignal: pending.signal }
   const socket = new WebSocket(endpoint, routedOptions)

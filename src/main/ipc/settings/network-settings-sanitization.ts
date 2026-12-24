@@ -14,6 +14,17 @@ export function sanitizeNetworkSettings(
   if ('httpProxyBypassRules' in args) {
     sanitized.httpProxyBypassRules = normalizeProxyBypassRules(args.httpProxyBypassRules)
   }
+  if ('pairedRuntimeDirectServerIds' in args) {
+    sanitized.pairedRuntimeDirectServerIds = Array.isArray(args.pairedRuntimeDirectServerIds)
+      ? [
+          ...new Set(
+            args.pairedRuntimeDirectServerIds.filter(
+              (id) => typeof id === 'string' && id.length > 0 && id.length <= 256
+            )
+          )
+        ].slice(0, 1024)
+      : []
+  }
   if ('nodeDistMirrorUrl' in args) {
     sanitized.nodeDistMirrorUrl = normalizeNodeDistMirrorUrl(args.nodeDistMirrorUrl).value
   }

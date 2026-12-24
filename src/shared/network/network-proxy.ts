@@ -1,6 +1,7 @@
 export type NetworkProxySettings = {
   httpProxyUrl?: string | null
   httpProxyBypassRules?: string | null
+  pairedRuntimeDirectServerIds?: string[]
 }
 
 // One English table: `message` stays English; the settings UI translates by code.
