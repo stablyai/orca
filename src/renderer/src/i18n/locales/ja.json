@@ -4388,7 +4388,7 @@
         "runOn": "実行先",
         "notePasteTooLarge": "メモ欄への貼り付け内容が大きすぎます。",
         "createMultiple": "さらに作成",
-        "waitForSetupBeforeAgent": "セットアップが完了するまで待ってから Agent を開始してください",
+        "waitForSetupBeforeAgent": "Agent 開始前に待機",
         "destroyDisabled": "破棄は無効",
         "destroyConfigured": "破棄設定済み",
         "noDestroyConfigured": "破棄設定なし",
@@ -8674,7 +8674,7 @@
           "show": "表示",
           "hide": "非表示",
           "overridingGlobal": "グローバル設定を上書き中: {{value0}}",
-          "useGlobal": "グローバルを使用"
+          "useGlobal": "グローバル設定を使用"
         },
         "add": {
           "repo": {
@@ -9705,7 +9705,7 @@
           "cfd82406dd": "保存中…",
           "40e7be7850": "保存済み",
           "7c7e34a66d": "未保存の変更",
-          "commandTemplateDescription": "<basePrompt>{basePrompt}</basePrompt> で<promptLink>組み込みプロンプト</promptLink>を含めます。文脈には <firstPrompt>{firstPrompt}</firstPrompt> と <assistantMessage>{assistantMessage}</assistantMessage> を使います。Orca は生成した名前（例: <example>fix-login-flow</example>）にプレフィックスを加えます。"
+          "commandTemplateDescription": "<basePrompt>{basePrompt}</basePrompt> で<promptLink>組み込みプロンプト</promptLink>を含めます。コンテキストとして <firstPrompt>{firstPrompt}</firstPrompt> と <assistantMessage>{assistantMessage}</assistantMessage> を使います。Orca は生成した名前（例: <example>fix-login-flow</example>）にプレフィックスを加えます。"
         },
         "BaseRefPicker": {
           "1b8e54151f": "一致するブランチが見つかりませんでした。",
@@ -10191,7 +10191,7 @@
           "1ec5c91e1d": "Git のユーザー名、カスタムプレフィックス、プレフィックスなしから選択します。",
           "1ffaadf0a0": "ワークツリーの作成時にブランチ名に追加されるプレフィックス。",
           "b559bf9899": "例: feature",
-          "aefa1ecb59": "git ユーザー名が設定されていません",
+          "aefa1ecb59": "Git ユーザー名が設定されていません",
           "3d172725cc": "なし",
           "1f32ba27a6": "カスタム",
           "sourceControlGroupOrderDescription": "ソース管理で「ステージ済みの変更」と「変更」のどちらを先に表示するかを選択します。",
@@ -10286,14 +10286,14 @@
           "0e07cc838b": "セッションの管理"
         },
         "McpConfigFileRow": {
-          "b145eb6009": "環境:",
+          "b145eb6009": "環境変数:",
           "e720c139cd": "オープン"
         },
         "McpConfigSection": {
-          "4d16a0d9ac": "チェック済み",
-          "b900cd6282": "MCP 構成が見つかりません。このリポジトリで独自の MCP サーバーを定義する場合は、空のワークスペース構成を追加します。",
+          "4d16a0d9ac": "確認済み",
+          "b900cd6282": "MCP 構成が見つかりません。このリポジトリで独自の MCP サーバーを定義する場合は、空のワークスペース構成を追加してください。",
           "f34c152dc0": "MCP 構成を更新する",
-          "6bac9ddfc6": "SSH リポジトリは、リモートファイルシステムを通じて読み取られます。スターターの作成は、ワークスペースのルート構成に限定されます。",
+          "6bac9ddfc6": "SSH リポジトリは、リモートファイルシステムを通じて読み取られます。スターター構成の作成は、ワークスペースのルート構成に限定されます。",
           "96f5609b04": "Agent がこのプロジェクトでの作業中に使用できる MCP サーバー定義を確認します。",
           "9ee215caf6": ".mcp.json",
           "1f3665e35a": "MCP 構成が作成されました",
@@ -10553,7 +10553,7 @@
         "RepositoryHooksSection": {
           "af49e2a19e": "ファイルは存在しますが、Orca は有効な `scripts` または `issueCommand` 定義を見つけることができませんでした。",
           "39da2ae12f": "orca.yaml",
-          "bbbd6e0bc4": "コマンドソースとorca.yaml",
+          "bbbd6e0bc4": "コマンドソースと orca.yaml",
           "c9bc1bfd8f": "詳細設定",
           "610d90fdbd": "コマンドソースと orca.yaml の詳細。",
           "4084720f47": "{{artifact_url}} を完了",
@@ -10612,7 +10612,7 @@
           "81057d5f71": "保存中…",
           "da37d6f10e": "コピー",
           "3149964b66": "コピーしました",
-          "waitForSetupBeforeAgent": "セットアップが完了するまで待ってから Agent を開始してください",
+          "waitForSetupBeforeAgent": "セットアップが完了するまで待ってから Agent を開始する",
           "issueCommandDescription": "任意の上書き設定です。リンクされた Issue または PR の URL には <artifactUrl>{{artifact_url}}</artifactUrl> を使用します。",
           "issueCommandSharedDefault": "空欄のままにすると、<yaml>orca.yaml</yaml> のリポジトリのデフォルトを使用します。",
           "issueCommandOptionalDefault": "空欄のままにすると、<yaml>orca.yaml</yaml> にリポジトリのデフォルトがあればそれを使用します。",
@@ -10637,17 +10637,17 @@
           "cc1286e263": "ファビコン",
           "03ca1a4e9b": "example.com",
           "381b4844fd": "PNG をアップロードする",
-          "7da623abcc": "デフォルトで使用 — 所有者がカスタムイメージを設定していない場合でも、GitHub は常にイメージを提供します。",
+          "7da623abcc": "デフォルトで使用 — 所有者がカスタム画像を設定していない場合でも、GitHub は常に画像を提供します。",
           "c490787d24": "絵文字",
           "b2d7fd2116": "アイコン",
           "2d8bd302fa": "アバター",
-          "913c55833d": "カスタムリポジトリの色 {{value0}}",
-          "0e5f0693c1": "カスタムリポジトリの色を選択する",
+          "913c55833d": "リポジトリのカスタム色 {{value0}}",
+          "0e5f0693c1": "リポジトリのカスタム色を選択",
           "642dc29c6d": "色",
           "549d126081": "リセット",
           "d71df44587": "GitHub リポジトリを解決できませんでした。",
           "f79972271a": "このリポジトリの GitHub リモートが見つかりません。",
-          "4d039317f4": "ウェブサイトのファビコン",
+          "4d039317f4": "Web サイトのファビコン",
           "acf31559a0": "有効な Web サイトの URL を入力してください。",
           "868c5c9b56": "リポジトリアイコンのインポートに失敗しました",
           "emojiTooLongForRepoIcon": "この絵文字はリポジトリアイコンとして使用できません。",
@@ -10700,7 +10700,7 @@
           "07deadaa00": "表示名",
           "41ccd99b57": "プロジェクトのランタイム",
           "38df44846b": "デフォルトのワークツリーベース",
-          "077dc18a4a": "グローバルを使用する",
+          "077dc18a4a": "グローバル設定を使用",
           "5ff7788414": "ワークツリーの場所",
           "e856e61455": "プロジェクトアイコン",
           "hostHealth": {
@@ -10717,18 +10717,18 @@
           "548a6e1281": "コマンドテンプレート",
           "f4310cf63f": "Agent",
           "1cd88d470a": "カスタマイズ",
-          "403876bb48": "グローバルを使用する",
+          "403876bb48": "グローバル設定を使用",
           "f0aa2cfaea": "操作レシピ"
         },
         "RepositorySourceControlAiCustomCommand": {
           "0704dd55cd": "リポジトリコマンド",
-          "e56668c291": "グローバルを使用する",
+          "e56668c291": "グローバル設定を使用",
           "fbb77e122a": "「カスタムコマンド」を選択したテキスト操作に使う、リポジトリ単位のフォールバック。",
           "ebffc5a28c": "カスタムコマンド",
           "f9941f0caf": "例: ollama run llama3.1 {prompt}"
         },
         "RepositorySourceControlAiEnablement": {
-          "62511a575d": "グローバルを使用する",
+          "62511a575d": "グローバル設定を使用",
           "show": "表示",
           "hide": "非表示",
           "showActionsLabel": "ソース管理 AI 操作を表示する",
@@ -10737,13 +10737,13 @@
         "RepositorySourceControlAiHostedReviewDefaults": {
           "053ccfbf52": "オフ",
           "777443bf89": "オン",
-          "ffc3b26b26": "グローバルを使用する",
+          "ffc3b26b26": "グローバル設定を使用",
           "a68849a859": "グローバルデフォルトは",
           "aa6ee4b7d6": "ホスト型レビュー作成のデフォルト",
           "629ed8a9d3": "作成後にホスト型レビューを開く",
           "14f1eb99d0": "「PR を作成」を開くときに詳細を生成する",
           "d32b87e754": "利用可能な場合はレビューテンプレートを使用する",
-          "981eae7e14": "デフォルトでドラフト"
+          "981eae7e14": "デフォルトで下書き"
         },
         "RepositorySourceControlAiSection": {
           "112f3b934f": "ソース管理 AI"
@@ -11011,7 +11011,7 @@
           "b3914ecbbc": "破棄",
           "fb09da4345": "コマンドテンプレート",
           "0740d30915": "カスタムコマンド",
-          "ee0e5c2a48": "デフォルトの Agent を使用する",
+          "ee0e5c2a48": "デフォルトの Agent を使用",
           "bf84dea6af": "変数を使ってコンテキストを含められます。デフォルトは優先 Agent に従います。",
           "a79c567194": "操作レシピ",
           "cf01d41bce": "各ソース管理 AI ボタンで使用される Agent、CLI 引数、およびコマンドテンプレート。",
@@ -11461,13 +11461,13 @@
           "31ebab5403": "このリポジトリには共有パスが設定されていません。",
           "ea06227efa": "追加済み",
           "b2429aeb31": "追加",
-          "ab40b8a5f1": "一致はありません。入力を続けてカスタムパスを追加します。",
-          "4cd2a4c077": "パスを入力します (例: .env または node_modules)…",
+          "ab40b8a5f1": "一致はありません。入力を続けてカスタムパスを追加できます。",
+          "4cd2a4c077": "パスを入力 (例: .env または node_modules)…",
           "7ff265071d": "macOS では、新規ワークツリーは可能な場合に APFS クローンでこれらのパスをコピーします。それ以外はメインのチェックアウトにリンクします。",
           "b07ef5a8b6": "プライマリチェックアウトから新しく作成されたワークツリーへ配置するパス。",
           "d72ba8dc68": "{{value0}} 件のパス",
           "9ea912d811": "1 件のパス",
-          "9a7cd44772": "パスの追加",
+          "9a7cd44772": "パスを追加",
           "a995ebf5ab": "ワークツリー共有パス"
         },
         "WslCliRegistration": {
@@ -16268,7 +16268,7 @@
             "createPrIntentRemoteFailed": "リモートブランチを更新できませんでした。「PR を作成」または「MR を作成」を再試行してください。",
             "createPrIntentAutostashConflict": "未コミットの変更が更新後のブランチと競合しています。競合を解決してから、「PR を作成」または「MR を作成」を再試行してください。",
             "createPrIntentGeneratingDetails": "レビューの詳細を生成中…",
-            "createPrIntentBranchChangedDuringDetails": "レビューの詳細を生成中にブランチが変更されました。Create PR を再試行してください。",
+            "createPrIntentBranchChangedDuringDetails": "レビューの詳細を生成中にブランチが変更されました。「PR を作成」または「MR を作成」を再試行してください。",
             "createPrIntentCreatingReview": "レビューを作成中…",
             "a91f8e2b01": "リスト表示",
             "b82e9f3c12": "ツリー表示",
@@ -25506,8 +25506,8 @@
           "paused": "{{name}} の自動クリーンアップは一時停止中です。",
           "followingGlobal": "グローバルルールを適用：{{rules}}。",
           "title": "ワークスペースのクリーンアップ",
-          "description": "{{name}} 専用のルールです。「グローバルを使用」は「設定 / ワークスペースのクリーンアップ」に従います。",
-          "useGlobal": "グローバルを使用",
+          "description": "{{name}} 専用のルールです。「グローバル設定を使用」は「設定 / ワークスペースのクリーンアップ」に従います。",
+          "useGlobal": "グローバル設定を使用",
           "off": "オフ",
           "custom": "カスタム",
           "rules": "クリーンアップのルール",
