@@ -6,7 +6,7 @@ import { access } from 'node:fs/promises'
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { thisAppOrcaCliLauncher } from '../cli/launchers/this-app-orca-cli-launcher'
-import { cmdShimArguments } from '../../shared/shell/launch/windows-cmd-shim-command'
+import { cmdShimArguments } from '../windows/windows-cmd-shim-command'
 import { relayToolPath } from '../bots/tool-relay/bot-tool-relay-grants'
 import { isStdioMcpServer } from '../acp/launch/acp-mcp-server'
 

@@ -7,7 +7,7 @@ import type { BotToolServer } from '../../../shared/bot-tools'
 import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
-import { cmdShimArguments } from '../../../shared/shell/launch/windows-cmd-shim-command'
+import { cmdShimArguments } from '../../windows/windows-cmd-shim-command'
 import {
   mcpServerEntriesForLaunch,
   type McpHostListRead,

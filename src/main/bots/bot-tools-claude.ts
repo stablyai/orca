@@ -3,7 +3,6 @@
 // would hand them to every session). Sign-ins need a configured server, so each bot has a sign-in
 // folder of its own, made a git repo so Claude keys it to itself, mirroring the bot's servers; Claude
 // keeps a token by server name and URL, so the chats' launch config finds it.
-import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
 import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -21,7 +20,7 @@ import {
 import { rawOrcaBridgeEntry } from '../../shared/mcp/agent-mcp-bridge-entry'
 import { toClaudeTrustKey } from '../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
-import { cmdShimmedCommand } from '../../shared/shell/launch/windows-cmd-shim-command'
+import { cmdShimmedCommand } from '../windows/windows-cmd-shim-command'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
@@ -144,27 +143,30 @@ export async function claudeOwnServerNames(
   ]
 }
 
-/** The servers as Claude's own config writes them. */
-export function claudeServerConfig(
+/** A server as Claude's own config writes it. */
+async function claudeServerConfig(
   server: BotToolServer,
-  platform: NodeJS.Platform = process.platform
-): McpHttpServerConfig | McpStdioServerConfig {
+  platform?: NodeJS.Platform
+): Promise<McpHttpServerConfig | McpStdioServerConfig> {
   if ('url' in server) {
     return { type: 'http', url: server.url, ...(server.headers ? { headers: server.headers } : {}) }
   }
   return {
     type: 'stdio',
-    ...cmdShimmedCommand(server, platform),
+    ...(await cmdShimmedCommand(server, platform)),
     ...(server.env ? { env: server.env } : {})
   }
 }
 
-/** The bot's servers for a chat's launch, added to the owner's own (never strict). */
-export function claudeLaunchServers(
-  tools: SessionMcpTools
-): Record<string, McpHttpServerConfig | McpStdioServerConfig> {
+/** A launch's servers by name, added to the owner's own (never strict). */
+export async function claudeServerConfigs(
+  servers: readonly BotToolServer[],
+  platform?: NodeJS.Platform
+): Promise<Record<string, McpHttpServerConfig | McpStdioServerConfig>> {
   return Object.fromEntries(
-    tools.servers.map((server) => [server.name, claudeServerConfig(server)])
+    await Promise.all(
+      servers.map(async (server) => [server.name, await claudeServerConfig(server, platform)])
+    )
   )
 }
 
@@ -180,9 +182,9 @@ function claudeMirrorIn(config: Record<string, unknown>, folder: string): Record
   return record(record(record(config.projects)[toClaudeTrustKey(folder, style)]).mcpServers)
 }
 
-const sameConfig = (saved: unknown, server: BotToolServer): boolean => {
+const sameConfig = async (saved: unknown, server: BotToolServer): Promise<boolean> => {
   const entry = record(saved)
-  const wanted = claudeServerConfig(server)
+  const wanted = await claudeServerConfig(server)
   const wantedRecord = record(wanted)
   return ['type', 'url', 'headers', 'command', 'args', 'env'].every(
     (key) =>
@@ -192,21 +194,22 @@ const sameConfig = (saved: unknown, server: BotToolServer): boolean => {
 }
 
 /** Servers the sign-in folder doesn't mirror yet, or mirrors with another config. */
-export function claudeMirrorChanges(
+export async function claudeMirrorChanges(
   mirror: Record<string, unknown>,
   servers: readonly BotToolServer[]
-): BotToolServer[] {
-  return servers.filter((server) => !sameConfig(mirror[server.name], server))
+): Promise<BotToolServer[]> {
+  const same = await Promise.all(servers.map((server) => sameConfig(mirror[server.name], server)))
+  return servers.filter((_, index) => !same[index])
 }
 
 // JSON, so no flag can swallow the name or an argument.
-export const claudeMirrorArgs = (server: BotToolServer): string[] => [
+export const claudeMirrorArgs = async (server: BotToolServer): Promise<string[]> => [
   'mcp',
   'add-json',
   '--scope',
   'local',
   server.name,
-  JSON.stringify(claudeServerConfig(server))
+  JSON.stringify(await claudeServerConfig(server))
 ]
 
 export const claudeUnmirrorArgs = (name: string): string[] => [
