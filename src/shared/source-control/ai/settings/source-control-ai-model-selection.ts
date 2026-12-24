@@ -26,64 +26,6 @@ export function readSourceControlAiModelChoiceForHost(
   )
 }
 
-export function selectSourceControlAiModelChoiceForHost(
-  choice: SourceControlAiModelChoice | undefined,
-  hostKey: string,
-  agentId: TuiAgent,
-  modelId: string
-): SourceControlAiModelChoice {
-  return {
-    ...choice,
-    selectedModelByAgent:
-      hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY
-        ? { ...choice?.selectedModelByAgent, [agentId]: modelId }
-        : choice?.selectedModelByAgent,
-    selectedModelByAgentByHost: {
-      ...choice?.selectedModelByAgentByHost,
-      [hostKey]: {
-        ...choice?.selectedModelByAgentByHost?.[hostKey],
-        [agentId]: modelId
-      }
-    }
-  }
-}
-
-export function clearSourceControlAiModelChoiceForHost(
-  choice: SourceControlAiModelChoice | undefined,
-  hostKey: string,
-  agentId: TuiAgent
-): SourceControlAiModelChoice | undefined {
-  if (!choice) {
-    return undefined
-  }
-  const selectedModelByAgent = { ...choice.selectedModelByAgent }
-  if (hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY) {
-    delete selectedModelByAgent[agentId]
-  }
-  const selectedModelByAgentByHost = { ...choice.selectedModelByAgentByHost }
-  const hostModels = { ...selectedModelByAgentByHost[hostKey] }
-  delete hostModels[agentId]
-  if (Object.keys(hostModels).length > 0) {
-    selectedModelByAgentByHost[hostKey] = hostModels
-  } else {
-    delete selectedModelByAgentByHost[hostKey]
-  }
-  const nextChoice: SourceControlAiModelChoice = {}
-  if (Object.keys(selectedModelByAgent).length > 0) {
-    nextChoice.selectedModelByAgent = selectedModelByAgent
-  }
-  if (Object.keys(selectedModelByAgentByHost).length > 0) {
-    nextChoice.selectedModelByAgentByHost = selectedModelByAgentByHost
-  }
-  const hasModelSelection =
-    nextChoice.selectedModelByAgent !== undefined ||
-    nextChoice.selectedModelByAgentByHost !== undefined
-  if (hasModelSelection && Object.keys(choice.selectedThinkingByModel ?? {}).length > 0) {
-    nextChoice.selectedThinkingByModel = choice.selectedThinkingByModel
-  }
-  return hasModelSelection ? nextChoice : undefined
-}
-
 export function mergeSelectedModelByAgentByHost(
   base: Partial<Record<string, Partial<Record<TuiAgent, string>>>> | undefined,
   override: Partial<Record<string, Partial<Record<TuiAgent, string>>>> | undefined

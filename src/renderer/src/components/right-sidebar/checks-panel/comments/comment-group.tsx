@@ -153,7 +153,7 @@ export function PRCommentGroupView({
         <CommentRow
           comment={group.root}
           isReply={false}
-          showResolve={true}
+          showResolve
           showReply={Boolean(onReply)}
           selectionControl={selectionControl}
           onReply={startReply}
@@ -167,7 +167,7 @@ export function PRCommentGroupView({
                 <CommentRow
                   {...sharedRowProps}
                   comment={reply}
-                  isReply={true}
+                  isReply
                   showResolve={false}
                   showReply={Boolean(onReply)}
                   isQueued={false}
