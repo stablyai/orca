@@ -3,10 +3,10 @@ name: orca-emulator
 description: >-
   iOS Simulator control from inside Orca, with the live device view in Orca's
   emulator pane. Use when driving a booted Apple Simulator on macOS: taps,
-  gestures, typing, hardware buttons, rotation, and the accessibility tree, or
-  when an iOS change needs simulator evidence. For an Android device or emulator
-  use the Android emulator skill; build and install the app with xcodebuild or
-  simctl first.
+  gestures, typing, hardware buttons, rotation, app install and launch, and the
+  accessibility tree, or when an iOS change needs simulator evidence. For an
+  Android device or emulator use the Android emulator skill; build the app with
+  xcodebuild first.
 license: Apache-2.0
 ---
 
@@ -20,9 +20,8 @@ license: Apache-2.0
 `ORCA emulator exec --command "<serve-sim command>"`, which forwards the string to serve-sim
 unvalidated with the active device injected.
 
-`install`, `launch`, `permissions`, and `logcat` are Android-only and fail against an iOS
-device with `emulator_unsupported`. `tap`, `type`, `key`, `gesture`, `button`, `rotate`, `ax`, and
-`exec` work on both backends.
+`permissions` and `logcat` are Android-only and fail against an iOS device with
+`emulator_unsupported`. The other verbs work on both backends.
 
 Commands drive devices on the host that runs the Orca runtime. Simulators need that host to
 be a Mac, so a Linux `orca serve` or SSH host can drive only Android devices.
@@ -50,6 +49,8 @@ device.
 | List worktree's sessions | `ORCA emulator list --json`                                 | The worktree's attached sessions, iOS and Android; `--worktree all` lists every worktree's. Use a row's `deviceUdid` for `--device`.                                  |
 | List devices everywhere  | `ORCA emulator devices --json`                              | Every backend's devices with a platform column, booted and shutdown.                                                                                                  |
 | Attach / make active     | `ORCA emulator attach "iPhone 16 Pro" --json`               | Starts the helper if needed and makes the device active for the worktree. `--focus` switches the UI; it does not by default.                                          |
+| Tap by label             | `ORCA emulator tap --label "Log in" --json`                 | Exact label. Fails when none or several on-screen elements match, or the element is disabled.                                                                         |
+| Wait for a label         | `ORCA emulator wait --label "Welcome" --json`               | 10 s by default, `--timeout-ms` changes it; `--gone` waits until it leaves the screen.                                                                                |
 | Single tap               | `ORCA emulator tap <x> <y> --json`                          | Normalized 0..1 coordinates.                                                                                                                                          |
 | Multi-step gesture       | `ORCA emulator gesture '<json>' --json`                     | Begin/move/end points. Use `tap` for a single tap.                                                                                                                    |
 | Type text                | `ORCA emulator type "text" --json`                          | Any text. US keyboard text on a US hardware layout is typed as keys; other text is pasted via the simulator pasteboard.                                               |
@@ -57,6 +58,8 @@ device.
 | Press keyboard key       | `ORCA emulator key ArrowUp --json`                          | `Backspace`, `Delete`, `Enter`, `Tab`, `Escape`, `Space`, `ArrowUp` (and the other arrows), `Home`, `End`, `PageUp`, `PageDown`. Needs an attached session.           |
 | Hardware button          | `ORCA emulator button home --json`                          | `home` and `side_button` are documented by the CLI spec; other names such as `swipe_home`, `app_switcher`, `lock`, and `siri` are forwarded to serve-sim unvalidated. |
 | Rotate device            | `ORCA emulator rotate landscape_left --json`                | The orientation persists for subsequent gestures.                                                                                                                     |
+| Install an app           | `ORCA emulator install ./build/MyApp.app --json`            | A `.app` built for the simulator, not an `.ipa`. Replaces an installed copy and keeps its data. On a paired host, pass an absolute path on that host.                 |
+| Launch an app            | `ORCA emulator launch com.acme.app --json`                  | Takes the bundle id; `--activity` is Android-only.                                                                                                                    |
 | Shake                    | `ORCA emulator shake --json`                                | One real device shake.                                                                                                                                                |
 | Open a link              | `ORCA emulator open-url 'myapp://path?a=1' --json`          | Web or deep link. Fails with `emulator_url_unhandled` when no app opens it.                                                                                           |
 | Screenshot               | `ORCA emulator screenshot --json`                           | Saves a full-resolution PNG where the CLI runs and returns `path`; `--out <path>` picks the file.                                                                     |
@@ -84,8 +87,12 @@ and retry.
 
 ## Constraints
 
-- All coordinates are normalized 0..1 with a top-left origin, never pixels. Tap an `ax`
-  element at its frame center: `x + width / 2`, `y + height / 2`.
+- All coordinates are normalized 0..1 with a top-left origin, never pixels. In portrait, tap an
+  `ax` element at its frame center: `x + width / 2`, `y + height / 2`. In landscape those frames
+  follow the app while `tap <x> <y>` stays in the portrait device frame, so use `tap --label`,
+  which converts them.
+- `tap --label` and `wait` see only what `ax` returns. The tree can miss web content, and it does
+  not say when one element covers another.
 - `gesture` takes a JSON array of 2 to 64 touch points, or `{"points":[...]}`; one point
   object alone is rejected. Each point is `{"type":"begin","x":0.5,"y":0.8}` with `type`
   `begin`, `move`, or `end`: send `begin`, then any `move` points, then `end`. Orca paces the

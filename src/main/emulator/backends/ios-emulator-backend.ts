@@ -8,6 +8,7 @@ import {
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { installSimulatorApp, launchSimulatorApp } from '../simulator-app-control'
 import {
   captureSimulatorScreenshot,
   openSimulatorUrl,
@@ -32,6 +33,8 @@ import {
 import type { EmulatorBridgeOptions } from '../emulator-bridge-types'
 import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
+import type { AxOrientation } from '../serve-sim-ax-normalization'
+import { deviceTapPointForAxPoint } from '../serve-sim-ax-tap-point'
 import { requestServeSimAccessibilityTree } from '../serve-sim-accessibility-tree'
 import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
@@ -52,8 +55,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
   readonly kind = 'ios' as const
   readonly streamCodec = 'mjpeg' as const
   readonly capabilities: EmulatorBackendCapabilities = {
-    install: false,
-    launch: false,
+    install: true,
+    launch: true,
     permissions: false,
     accessibilityTree: true,
     logcat: false,
@@ -121,11 +124,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
     return checkIosToolsAvailability(this)
   }
 
-  async tap(deviceId: string, x: number, y: number): Promise<void> {
+  async tap(deviceId: string, x: number, y: number, axOrientation?: AxOrientation): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
     // Why: like gestures, taps are in the native portrait frame; serve-sim 0.1.49+ remaps landscape without --raw.
-    await this.execServeSim(['tap', x.toString(), y.toString(), '--raw', '-d', udid])
+    const point = axOrientation
+      ? await deviceTapPointForAxPoint({ x, y }, axOrientation, udid)
+      : { x, y }
+    await this.execServeSim(['tap', `${point.x}`, `${point.y}`, '--raw', '-d', udid])
   }
 
   async gesture(
@@ -191,6 +197,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
     return this.execServeSim([...rawArgs, '-d', udid], { json: true })
+  }
+
+  async installApp(deviceId: string, appPath: string): Promise<void> {
+    await installSimulatorApp(await this.resolveDeviceId(deviceId), appPath)
+  }
+
+  async launchApp(deviceId: string, bundleId: string, activity?: string): Promise<void> {
+    await launchSimulatorApp(await this.resolveDeviceId(deviceId), bundleId, activity)
   }
 
   async openUrl(deviceId: string, link: string): Promise<void> {

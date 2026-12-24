@@ -8,7 +8,7 @@ import {
   botItemPaneKey,
   botItemUidOfPaneKey
 } from '../../../src/shared/bots/bot-notification-pane-keys'
-import type { BotPanelOpen } from '../bots/MobileBotPanel'
+import type { BotPanelOpen } from '../bots/panel/MobileBotPanel'
 import {
   BOT_ITEMS_OPEN_PANE_KEY,
   BOT_ITEMS_RESTORED_PARAM,
@@ -17,12 +17,12 @@ import {
   isBotItemsPageInFront,
   useCoverUntilBotItemsPage,
   useBotItemsPagePublished
-} from '../bots/bot-items-page-host'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
-import { botHomeChatReset, botSessionStart } from '../bots/bot-sheet-operations'
+} from '../bots/items/bot-items-page-host'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
+import { botHomeChatReset, botSessionStart } from '../bots/core/bot-sheet-operations'
 import { mobileAgentSessionRefusalText } from './native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
-import { readHostNewChatAgents } from '../bots/new-bot-host-reads'
+import { readHostNewChatAgents } from '../bots/create/new-bot-host-reads'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
 import {
@@ -31,11 +31,11 @@ import {
 } from '../../../src/shared/bots/bot-agent-choices'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { botStatusLine } from '../bots/host-bot-row-facts'
-import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
-import { readListedHostBots } from '../bots/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'
+import { readListedHostBots } from '../bots/core/host-bot-store'
 import { readBotItemNumberTarget } from '../bots/items/bot-item-number-open'
-import { botAgentLabel, botStatusFromDots } from '../bots/mobile-bot-sheet-copy'
-import { useRouteBot } from '../bots/use-route-bot'
+import { botAgentLabel, botStatusFromDots } from '../bots/core/mobile-bot-sheet-copy'
+import { useRouteBot } from '../bots/panel/use-route-bot'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError } from '../platform/haptics/haptics'

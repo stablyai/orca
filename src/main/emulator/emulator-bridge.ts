@@ -1,5 +1,6 @@
 import { platform } from 'node:os'
 import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
+import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
 import type { SimulatorDevice } from './simctl-simulator-devices'
@@ -94,11 +95,8 @@ export class EmulatorBridge {
     device?: string
   ): Promise<EmulatorSessionInfo | null> {
     const active = this.getActiveForWorktree(worktreeId)
-    if (!active) {
-      return null
-    }
     const backend = this.backendForActiveWorktree(worktreeId)
-    if (!backend) {
+    if (!active || !backend) {
       return null
     }
     if (device) {
@@ -143,10 +141,7 @@ export class EmulatorBridge {
       backend,
       sessionInfo,
       (info) => this.sessionRegistry.hasActiveWorktreeForSession(info.deviceUdid),
-      {
-        includeOrphaned: !options.managedOnly,
-        shutdownDevice: options.shutdownDevice
-      }
+      { includeOrphaned: !options.managedOnly, shutdownDevice: options.shutdownDevice }
     )
     if (!this.sessionRegistry.hasActiveWorktreeForSession(key)) {
       this.sessionRegistry.clearSessionAndWorktrees(key)
@@ -158,9 +153,14 @@ export class EmulatorBridge {
     return this.stopActiveManagedForWorktree(worktreeId, { shutdownDevice: true })
   }
 
-  async tap(x: number, y: number, opts?: EmulatorTargetOpts): Promise<void> {
+  async tap(
+    x: number,
+    y: number,
+    opts?: EmulatorTargetOpts,
+    axOrientation?: AxOrientation
+  ): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
-    await backend.tap(device, x, y)
+    await backend.tap(device, x, y, axOrientation)
   }
 
   async gesture(points: EmulatorGesturePoint[], opts?: EmulatorTargetOpts): Promise<void> {

@@ -427,6 +427,8 @@ The mobile emulator commands control iOS Simulator devices through Orca's worktr
 orca emulator list --worktree active --json
 orca emulator attach "<device-name-or-udid>" --worktree active --json
 orca emulator tap 0.5 0.7 --worktree active --json
+orca emulator tap --label "Log in" --worktree active --json
+orca emulator wait --label "Welcome" --worktree active --json
 orca emulator type "hello" --worktree active --json
 printenv TEST_PASSWORD | orca emulator type --text-stdin --worktree active --json
 orca emulator key Backspace --worktree active --json
