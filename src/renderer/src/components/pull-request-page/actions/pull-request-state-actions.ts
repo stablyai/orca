@@ -1,3 +1,4 @@
+import { useGitHubOperationOwner } from '@/lib/work-items/github/useGitHubOperationScope'
 import { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
@@ -70,6 +71,12 @@ export function usePullRequestStateActions({
   const mergeTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )
+  const { expectedGhAccount } = useGitHubOperationOwner({
+    target: mergeTarget,
+    repoId: repoId ?? item.repoId,
+    repoPath,
+    sourceContext
+  })
   const prRepo = resolvePullRequestRepo(item, projectOrigin)
   const canMutateWithRepoContext =
     !!repoPath || !!projectOrigin || mergeTarget.kind === 'environment'
@@ -181,6 +188,7 @@ export function usePullRequestStateActions({
         sourceContext,
         prRepo,
         reviewTarget: mergeTarget,
+        expectedGhAccount,
         setReviewPending,
         onMutated
       })

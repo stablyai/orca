@@ -2,7 +2,11 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { PRSubmitReviewPopover } from './submit-review-popover'
 
 async function openReview(frame: HTMLElement): Promise<void> {
-  frame.querySelector<HTMLButtonElement>('button[aria-label="Submit a review"]')?.click()
+  const trigger = frame.querySelector<HTMLButtonElement>('button[aria-label="Submit a review"]')
+  if (!trigger) {
+    throw new Error('Review trigger missing')
+  }
+  trigger.click()
   await new Promise((resolve) => setTimeout(resolve, 300))
 }
 

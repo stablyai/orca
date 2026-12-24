@@ -123,6 +123,7 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
       runtime.submitRepoPRReview(params.repo, {
         prNumber: params.prNumber,
         event: params.reviewEvent,
+        expectedGhAccount: params.expectedGhAccount,
         body: params.body,
         commitId: params.commitId ?? null,
         prRepo: params.prRepo ?? null

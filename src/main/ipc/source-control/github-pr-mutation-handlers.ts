@@ -1,3 +1,5 @@
+import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubPullRequestStateUpdate } from '../../../shared/work-items/issue-mutation-types'
@@ -249,6 +251,7 @@ export function registerGitHubPRMutationHandlers(store: Store, ipc: IpcHandleReg
       args: GitHubRepoScopedArgs & {
         prNumber: number
         reviewEvent: GitHubPRReviewEvent
+        expectedGhAccount?: GhAccountBinding | null
         body: string
         commitId?: string | null
         prRepo?: GitHubOwnerRepo | null
@@ -260,6 +263,7 @@ export function registerGitHubPRMutationHandlers(store: Store, ipc: IpcHandleReg
         {
           prNumber: args.prNumber,
           event: args.reviewEvent,
+          expectedGhAccount: OptionalGhAccountExpectation.parse(args.expectedGhAccount),
           body: args.body,
           commitId: args.commitId ?? null,
           prRepo: args.prRepo ?? null

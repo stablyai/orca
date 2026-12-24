@@ -208,6 +208,7 @@ export type GithubPullRequestApi = {
     args: GitHubRepoSelectorArgs & {
       prNumber: number
       reviewEvent: GitHubPRReviewEvent
+      expectedGhAccount?: GhAccountBinding | null
       body: string
       commitId?: string | null
       prRepo?: GitHubOwnerRepo | null

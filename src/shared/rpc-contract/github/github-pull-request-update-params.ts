@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { RepoSelector, SlugRepo } from './github-repo-target-params'
+import { OptionalGhAccountExpectation, RepoSelector, SlugRepo } from './github-repo-target-params'
 import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { FullGitObjectId } from '../source-control/git-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -90,6 +90,7 @@ export const SubmitPrReview = lazyZodSchema(() =>
     prNumber: z.number().int().positive(),
     prRepo: SlugRepo.nullable().optional(),
     reviewEvent: z.enum(GITHUB_PR_REVIEW_EVENTS),
+    expectedGhAccount: OptionalGhAccountExpectation,
     // Blank is valid for an approval; the main-side writer enforces a body for the other events.
     body: z.string(),
     commitId: FullGitObjectId.nullable().optional()

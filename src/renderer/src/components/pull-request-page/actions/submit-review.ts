@@ -1,3 +1,4 @@
+import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { toast } from 'sonner'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -35,6 +36,7 @@ export async function submitPullRequestReview(args: {
   repoId: string | null
   sourceContext?: TaskSourceContext | null
   prRepo: GitHubOwnerRepo | null
+  expectedGhAccount?: GhAccountBinding | null
   reviewTarget: RuntimeClientTarget
   setReviewPending: (value: boolean) => void
   onMutated: () => void
@@ -57,7 +59,8 @@ export async function submitPullRequestReview(args: {
           prRepo: args.prRepo,
           reviewEvent: args.event,
           body: args.body,
-          commitId: args.commitId
+          commitId: args.commitId,
+          expectedGhAccount: args.expectedGhAccount
         },
         { timeoutMs: 30_000 }
       )
@@ -70,7 +73,8 @@ export async function submitPullRequestReview(args: {
         prRepo: args.prRepo,
         reviewEvent: args.event,
         body: args.body,
-        commitId: args.commitId
+        commitId: args.commitId,
+        expectedGhAccount: args.expectedGhAccount
       })
     }
     if (!result.ok) {

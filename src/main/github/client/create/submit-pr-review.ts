@@ -1,3 +1,4 @@
+import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import { githubBodyMediaHeaders } from '../../attachments/body-image-urls'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
@@ -19,6 +20,7 @@ import {
 
 export type SubmitPRReviewInput = {
   prNumber: number
+  expectedGhAccount?: GhAccountBinding | null
   event: GitHubPRReviewEvent
   body: string
   /** The head the reviewer read; a newer push makes GitHub show the review as outdated, not move it. */
@@ -79,7 +81,8 @@ export async function submitPRReview(
     repoPath,
     input.prRepo,
     connectionId,
-    localGitOptions
+    localGitOptions,
+    input.expectedGhAccount
   )
   if (!ownerRepo) {
     return codeHostFailure('github.repoUnresolved')
