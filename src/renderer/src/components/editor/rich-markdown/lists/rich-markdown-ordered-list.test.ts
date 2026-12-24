@@ -104,11 +104,11 @@ describe('blocks inside ordered list items', () => {
       [
         `${item}paragraph: a`,
         `${item}bulletList>listItem>paragraph: b`,
-        `${item}${item}paragraph: c`,
-        `${item}${item}codeBlock: x`,
-        `${item}${item}bulletList>listItem>paragraph: d`,
-        `${item}${item}bulletList>listItem>paragraph: e`,
-        `${item}${item}bulletList>listItem>paragraph: f`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}codeBlock: x`,
+        `${item}bulletList>listItem>paragraph: d`,
+        `${item}bulletList>listItem>paragraph: e`,
+        `${item}bulletList>listItem>paragraph: f`,
         `${item}paragraph: g`
       ]
     ],
@@ -120,7 +120,7 @@ describe('blocks inside ordered list items', () => {
         `${item}${item}paragraph: b`,
         `${item}${item}bulletList>listItem>paragraph: x`,
         `${item}${item}bulletList>listItem>paragraph: y`,
-        `${item}${item}bulletList>listItem>paragraph: z`,
+        `${item}bulletList>listItem>paragraph: z`,
         `${item}paragraph: c`
       ]
     ],
@@ -131,6 +131,94 @@ describe('blocks inside ordered list items', () => {
         `${item}paragraph: a`,
         `${item}${item}paragraph: b`,
         `${item}${item}codeBlock: x`,
+        `${item}paragraph: c`
+      ]
+    ],
+    [
+      'parent text between nested numbered lists',
+      '1. a\n   1. b\n   2. c\n\n      d\n\n   e\n\n   3. f\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}paragraph: c`,
+        `${item}${item}paragraph: d`,
+        `${item}paragraph: e`,
+        `${item}${item}paragraph: f`,
+        `${item}paragraph: g`
+      ]
+    ],
+    [
+      'text of each level below three numbered levels',
+      '1. a\n   1. b\n      1. c\n\n      d\n\n   e',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}${item}paragraph: c`,
+        `${item}${item}paragraph: d`,
+        `${item}paragraph: e`
+      ]
+    ],
+    [
+      'a parent fence and quote after nested numbers',
+      '1. a\n   1. b\n\n   ```\n   x\n\n     y\n   ```\n2. c\n   1. d\n   > e',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}codeBlock: x\n\n  y`,
+        `${item}paragraph: c`,
+        `${item}${item}paragraph: d`,
+        `${item}blockquote>paragraph: e`
+      ]
+    ],
+    [
+      'parent text after tab-indented numbers',
+      '1. a\n\t1. b\n\n\tc\n2. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
+      'lazy text directly below a nested number',
+      '1. a\n   1. b\n   c',
+      [`${item}paragraph: a`, `${item}${item}paragraph: b\nc`]
+    ],
+    [
+      'under-indented code in a nested fence',
+      '1. a\n   1. b\n      ```\n      x\n\n   y\n      ```',
+      [`${item}paragraph: a`, `${item}${item}paragraph: b`, `${item}${item}codeBlock: x\n\ny`]
+    ],
+    [
+      'numbers inside a nested bullet',
+      '1. a\n   - b\n     1. c\n     2. d\n   - e\n\n   f\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}paragraph: d`,
+        `${item}bulletList>listItem>paragraph: e`,
+        `${item}paragraph: f`,
+        `${item}paragraph: g`
+      ]
+    ],
+    [
+      'numbers inside a nested task',
+      '1. a\n   - [ ] b\n     1. c\n   - [x] d',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}${item}paragraph: c`,
+        `${task}paragraph: d`
+      ]
+    ],
+    [
+      'numbers beside a nested bullet',
+      '1. a\n   - b\n   1. c',
+      [
+        `${item}paragraph: a`,
+        `${item}bulletList>listItem>paragraph: b`,
         `${item}${item}paragraph: c`
       ]
     ],
