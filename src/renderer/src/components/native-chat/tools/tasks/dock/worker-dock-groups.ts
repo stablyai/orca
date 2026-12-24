@@ -13,6 +13,8 @@ export type WorkerDockIdentity = {
   changedAt?: number | null
   ownerActionsAvailable?: boolean
   settlement?: string | null
+  /** The main agent's own command: first among the commands. */
+  foreground?: true
 }
 
 type Rows = ReadonlyMap<string, WorkerDockRowView>
@@ -36,6 +38,7 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
       [...identities].sort(
         (a, b) =>
           Number(isCommand(a)) - Number(isCommand(b)) ||
+          Number(!a.foreground) - Number(!b.foreground) ||
           compareWorkerDockCardRows(
             { ...a, retired: rows.get(a.id)?.retired },
             { ...b, retired: rows.get(b.id)?.retired }

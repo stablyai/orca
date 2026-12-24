@@ -30,6 +30,9 @@ import {
 } from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockRowView = WorkerDockEntry & {
+  /** The main agent's own command, listed only here: counted apart, with nothing to open. */
+  foreground?: true
+  proseTitle?: true
   retired?: boolean
   providerId?: string
   /** A modern command row's exact child invocation, pinned when its dialog opens. */
@@ -88,11 +91,13 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   visible,
   pending,
   expandedDetail,
+  inBackground = false,
   onOpen,
   onAction
 }: {
   /** The identity's id, for a row whose details are still loading. */
   id?: string
+  inBackground?: boolean
   row: WorkerDockRowView | undefined
   mixed: boolean
   visible: boolean
@@ -135,19 +140,22 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       : ''
   const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
+  const background = inBackground
+    ? t('components.native-chat.workerDock.inBackground', 'In background')
+    : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
     row ? workerDockSpokenTitle(row.kind, title) : title,
     row?.kind === 'worker' ? workerDockAgentLabel(row.agent, t) : '',
     state,
-    progress,
+    progress || background,
     remote
   ]
     .filter(Boolean)
     .join(' · ')
   // Line 2 only when it says something the icon and title do not: a state other than plain running,
   // else its note (the label above also says when the note was written).
-  const detail = row && row.state !== 'running' ? state : progressNote
+  const detail = row && row.state !== 'running' ? state : progressNote || background
   return (
     <div
       data-worker-dock-row={rowId}
@@ -157,17 +165,21 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     >
       <div
         // `isolate` keeps the status mark's z-index (below) inside this row header.
-        className="group/worker relative isolate flex min-w-0 rounded-md hover:bg-accent has-focus-visible:bg-accent"
+        className={cn(
+          'group/worker relative isolate flex min-w-0 rounded-md has-focus-visible:bg-accent',
+          !row?.foreground && 'hover:bg-accent'
+        )}
       >
         {/* The open button stretches over the row header, so a press anywhere there opens or toggles it. */}
         <ActivityRowButton
           data-worker-dock-open={rowId}
           aria-label={label}
-          aria-disabled={row ? undefined : true}
+          aria-disabled={row && !row.foreground ? undefined : true}
           aria-expanded={expandedDetail ? true : wasExpanded ? false : undefined}
           aria-controls={expandedDetail ? detailId : undefined}
           className={cn(
             expandedDetail ? 'pb-1 pt-2' : detail ? 'py-2' : 'py-1.5',
+            row?.foreground && 'enabled:cursor-default',
             'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
           )}
           onClick={(event) => {
@@ -196,7 +208,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             // A command reads as mono; a loading row is muted.
             <span
               className={cn(
-                row?.kind === 'command' && 'font-mono text-xs font-normal',
+                row?.kind === 'command' && !row.proseTitle && 'font-mono text-xs font-normal',
                 !row && 'text-muted-foreground'
               )}
             >

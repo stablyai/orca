@@ -1,8 +1,12 @@
+import { useEffect, useState } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import type { AgentSessionBackgroundTask } from '../../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
+import type { StructuredSessionRunningCommand } from '../../../../../../../shared/agent-session/view/structured-session-foreground-commands'
+import { NativeChatTurnActivityLine } from '../../../messages/reasoning/NativeChatTurnActivityLine'
+import { useForegroundCommandPresence } from '../use-foreground-command-presence'
 
 // Made-up chat: two orchestration workers, one subagent and background commands, so the card shows
 // workers and background commands as separate groups. No real names, paths or commands.
@@ -87,11 +91,15 @@ function dock(
   {
     workers = [],
     tasks = [],
-    offersStopAll = false
+    offersStopAll = false,
+    own = [],
+    onExpandedChange = () => {}
   }: {
     workers?: readonly WorkerDockRowView[]
     tasks?: AgentSessionBackgroundTask[]
     offersStopAll?: boolean
+    own?: readonly StructuredSessionRunningCommand[]
+    onExpandedChange?: (expanded: boolean) => void
   }
 ) {
   // The pane draws the chip's frame, as a chat's message list does.
@@ -100,6 +108,7 @@ function dock(
       sessionId={SOURCE}
       tasks={tasks}
       settledTasks={[]}
+      foregroundCommands={own}
       supportsTaskStop={!offersStopAll}
       offersStopAll={offersStopAll}
       stoppingTaskIds={new Set()}
@@ -107,7 +116,7 @@ function dock(
       indicatorActive
       isVisible
       expanded={expanded}
-      onExpandedChange={() => {}}
+      onExpandedChange={onExpandedChange}
       onStop={() => {}}
       workerRows={new Map(workers.map((row) => [row.id, row]))}
       workerIdentities={workers}
@@ -297,4 +306,117 @@ export const mixedKeyboard = defineFixture({
   width: 420,
   render: () => chat(true, MIXED),
   interact: arrowFromLastWorker
+})
+
+// The main agent waits on its own commands: the island names them beside the transcript's Working line.
+const OWN_BUILD: StructuredSessionRunningCommand = {
+  id: 'fixture-call-1',
+  title: 'Build the example app',
+  titleIsCommand: false,
+  startedAt: minutes(2)
+}
+const OWN_TEST: StructuredSessionRunningCommand = {
+  id: 'fixture-call-2',
+  title: 'npm run test -- example',
+  titleIsCommand: true,
+  startedAt: minutes(1)
+}
+const working = (
+  <NativeChatTurnActivityLine
+    line={{
+      thinking: false,
+      stopping: false,
+      activityText: null,
+      waitingFor: null,
+      reasoning: null
+    }}
+  />
+)
+function ownChat(expanded: boolean, input: Parameters<typeof dock>[1]) {
+  return workerDockFixturePane(dock(expanded, input), undefined, { transcriptEnd: working })
+}
+export const ownCommandFolded = defineFixture({
+  width: 420,
+  render: () => ownChat(false, { own: [OWN_BUILD] })
+})
+export const ownCommandsOpen = defineFixture({
+  width: 420,
+  render: () => ownChat(true, { own: [OWN_BUILD, OWN_TEST], tasks: [COMMAND] })
+})
+export const ownCommandWithWorkersOpen = defineFixture({
+  width: 420,
+  render: () => ownChat(true, { workers: WORKERS, own: [OWN_BUILD], tasks: [COMMAND] })
+})
+
+// A live island: the presence hook fed by a scripted turn, opening and closing as a chat's does.
+type Step = { at: number; commands: readonly StructuredSessionRunningCommand[]; live?: boolean }
+const OWN_LINT = { ...OWN_TEST, id: 'fixture-call-3', title: 'npm run lint' }
+const TIMELINE: Step[] = [
+  { at: 0, commands: [OWN_BUILD] },
+  { at: 3_000, commands: [OWN_BUILD, OWN_TEST] },
+  { at: 5_000, commands: [] },
+  { at: 5_300, commands: [OWN_LINT] },
+  { at: 7_000, commands: [], live: false }
+]
+type Input = Parameters<typeof dock>[1]
+const NO_INPUT: Input = {}
+function LiveIsland({ steps, input = NO_INPUT }: { steps: Step[]; input?: Input }) {
+  const [expanded, setExpanded] = useState(false)
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    const timers = steps.map((step, at) => setTimeout(() => setIndex(at), step.at))
+    return () => timers.forEach(clearTimeout)
+  }, [steps])
+  const { commands, live = true } = steps[index]!
+  const own = useForegroundCommandPresence(commands, {
+    live,
+    visible: true,
+    movedToBackground: () => false
+  })
+  return ownChat(expanded, { ...input, own, onExpandedChange: setExpanded })
+}
+const steady = (commands: Step['commands']): Step[] => [{ at: 0, commands }]
+const MANY_OWN = Array.from({ length: 14 }, (_, n) => ({
+  ...OWN_TEST,
+  id: `own-${n}`,
+  title: `check ${n}`
+}))
+const REMOTE = worker(3, 'Task C', 'Run checks', 'running', { ownerActionsAvailable: false })
+const BACKGROUND_MANY = Array.from({ length: 4 }, (_, n) => ({
+  ...COMMAND,
+  id: `bg-${n}`,
+  description: `serve ${n}`
+}))
+export const liveTimeline = defineFixture({
+  width: 420,
+  render: () => <LiveIsland steps={TIMELINE} />
+})
+export const liveInteractive = defineFixture({
+  width: 420,
+  render: () => (
+    <LiveIsland
+      steps={steady([OWN_BUILD, OWN_TEST])}
+      input={{ workers: WORKERS, tasks: [COMMAND] }}
+    />
+  )
+})
+export const liveEmpty = defineFixture({
+  width: 420,
+  render: () => <LiveIsland steps={steady([])} />
+})
+export const liveTwentyRows = defineFixture({
+  width: 420,
+  render: () => (
+    <LiveIsland steps={steady(MANY_OWN)} input={{ workers: WORKERS, tasks: BACKGROUND_MANY }} />
+  )
+})
+export const liveNarrow = defineFixture({
+  width: 320,
+  render: () => <LiveIsland steps={steady([OWN_BUILD, OWN_TEST])} input={{ tasks: [COMMAND] }} />
+})
+export const liveRemoteLabelled = defineFixture({
+  width: 420,
+  render: () => (
+    <LiveIsland steps={steady([OWN_BUILD])} input={{ workers: [REMOTE], tasks: [COMMAND] }} />
+  )
 })
