@@ -163,6 +163,8 @@ export function normalizeExternalChromiumCommandResult(
   result: unknown
 ): unknown {
   const limit = typeof params.limit === 'number' ? params.limit : undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: read only after `network requests` and `console`, which reply in these shapes.
+  const log = result as AgentBrowserNetworkOutput & AgentBrowserConsoleOutput
   switch (method) {
     case 'browserClick':
       return { clicked: String(params.element) }
@@ -192,11 +194,11 @@ export function normalizeExternalChromiumCommandResult(
     case 'browserInterceptDisable':
       return { disabled: true }
     case 'browserInterceptList':
-      return toBrowserInterceptedRequests(result as AgentBrowserNetworkOutput)
+      return toBrowserInterceptedRequests(log)
     case 'browserNetworkLog':
-      return toBrowserNetworkLogResult(result as AgentBrowserNetworkOutput, limit)
+      return toBrowserNetworkLogResult(log, limit)
     case 'browserConsoleLog':
-      return toBrowserConsoleResult(result as AgentBrowserConsoleOutput, limit)
+      return toBrowserConsoleResult(log, limit)
     default:
       return result
   }
