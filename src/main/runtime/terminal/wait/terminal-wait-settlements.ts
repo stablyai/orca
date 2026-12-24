@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithBindPtyIncarnationHandle } from '../identity/terminal-handle-bindings'
+import { RuntimeTerminalDeliveryRecheck } from './terminal-delivery-recheck'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import {
   buildPtyTerminalWaitBlockedResult,
@@ -12,18 +12,12 @@ import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle } from './tui-idle-evidence'
 import { AntigravityMailAnnouncementDismissals } from './antigravity-mail-announcement-dismiss'
 import {
-  StatuslessAgentDiscoveryRetries,
-  hasQuietStatuslessComposer,
-  isStatuslessPty,
+  isPaneTakingMail,
   prepareStatuslessMailForDelivery
 } from './statusless-agent-mail-readiness'
-import {
-  mergeDeferredReservedTypesByMailbox,
-  type DeferredReservedTypesByMailbox
-} from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
+import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import { rankTerminalDeliveryRefusal, settlesForMidTurnInput } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
-import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
 import {
@@ -35,13 +29,10 @@ import {
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
 
-const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
-export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithBindPtyIncarnationHandle {
-  private readonly deliveryRecheckReservedByPtyId = new Map<string, Reserved | undefined>()
-  private readonly statuslessDiscoveryRetries = new StatuslessAgentDiscoveryRetries()
+export abstract class OrcaRuntimeWithResolveExitWaiters extends RuntimeTerminalDeliveryRecheck {
   private readonly antigravityMailDismissals = new AntigravityMailAnnouncementDismissals(this)
 
   protected resolvePtyExitWaiters(pty: RuntimePtyWorktreeRecord, ptyId: string): void {
@@ -143,7 +134,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
   }
 
-  private hasDeliverableMailForPty(ptyId: string, reservedByMailbox?: Reserved): boolean {
+  protected hasDeliverableMailForPty(ptyId: string, reservedByMailbox?: Reserved): boolean {
     const terminal = this.getOrchestrationMailboxTerminal(ptyId)
     return (
       !!terminal &&
@@ -157,6 +148,8 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       getPty: (ptyId: string) => this.ptysById.get(ptyId),
       getController: () => this.ptyController,
       getPaneTerminalAgent: (ptyId: string) => this.getPaneTerminalAgent(ptyId),
+      hostReadsForeground: (ptyId: string) =>
+        this.launchedAgentHostProvesAgent(ptyId) || this.launchedAgentHostProvesShellAlone(ptyId),
       readCaughtUpRuledScreen: (ptyId: string) => this.readCaughtUpRuledScreen(ptyId),
       tuiIdleEvidenceSource: this.tuiIdleEvidenceSource,
       hasDeliverableMail: (ptyId: string, reserved?: Reserved) =>
@@ -176,56 +169,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         }),
       armDeliveryRecheck: (ptyId: string, reserved?: Reserved) =>
         this.armDeliveryRecheck(ptyId, reserved),
+      armDeliveryRecheckOnQuietText: (ptyId: string, settled: boolean, reserved?: Reserved) =>
+        this.armDeliveryRecheckOnQuietText(ptyId, settled, reserved),
       discoveryRetries: this.statuslessDiscoveryRetries,
       dismissals: this.antigravityMailDismissals
     }
-  }
-
-  protected clearDeliveryRecheck(ptyId: string): void {
-    const timer = this.deliveryRecheckTimersByPtyId.get(ptyId)
-    if (timer) {
-      clearTimeout(timer)
-      this.deliveryRecheckTimersByPtyId.delete(ptyId)
-    }
-    this.deliveryRecheckReservedByPtyId.delete(ptyId)
-    this.statuslessDiscoveryRetries.reset(ptyId)
-  }
-
-  protected override armDeliveryRecheck(ptyId: string, reserved?: Reserved): void {
-    const armed = this.deliveryRecheckTimersByPtyId.has(ptyId)
-    // Refusal can lift without another edge (hook deadlines, foreground recognition), but only waiting work needs the retry.
-    if (!armed && !this.hasDeliverableMailForPty(ptyId, reserved)) {
-      return
-    }
-    const prior = armed ? this.deliveryRecheckReservedByPtyId.get(ptyId) : undefined
-    this.deliveryRecheckReservedByPtyId.set(
-      ptyId,
-      mergeDeferredReservedTypesByMailbox(prior, reserved)
-    )
-    if (armed) {
-      return
-    }
-    // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
-    this.requestReattachedRepaint(ptyId)
-    this.requestDeliveryProviderScreen(ptyId, () => this.deliverPendingMessagesForPty(ptyId))
-    // Schedule just beyond the quiet window and re-arm from fresher output if still streaming.
-    const outputAt = this.readOutputClockAt(ptyId)
-    const quietRemainingMs =
-      outputAt === null ? 0 : TUI_IDLE_QUIESCENCE_MS - (Date.now() - outputAt)
-    // A dialog or draft lifts only when the user acts, so poll it slowly rather than at 20 Hz.
-    const delay =
-      this.ptyDeliveryHold(ptyId) !== null || quietRemainingMs <= 0
-        ? DIALOG_HOLD_RECHECK_MS
-        : quietRemainingMs + 50
-    const timer = setTimeout(() => {
-      this.deliveryRecheckTimersByPtyId.delete(ptyId)
-      const deferredReserved = this.deliveryRecheckReservedByPtyId.get(ptyId)
-      this.deliveryRecheckReservedByPtyId.delete(ptyId)
-      // Delivery rechecks settlement first; the agent may have become busy again.
-      this.deliverPendingMessagesForPty(ptyId, deferredReserved)
-    }, delay)
-    timer.unref?.()
-    this.deliveryRecheckTimersByPtyId.set(ptyId, timer)
   }
 
   /** Pointer plus Enter takes the waits' readiness ranking, plus a working verdict: agents queue or
@@ -254,13 +202,7 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       return notRead
     }
     const pty = t ? this.ptysById.get(t.ptyId) : undefined
-    const takingInput = Boolean(
-      t &&
-      (isMailboxTerminalTakingInput(t) ||
-        (pty &&
-          isStatuslessPty(pty) &&
-          hasQuietStatuslessComposer(pty, this.statuslessMailAdmissionDeps())))
-    )
+    const takingInput = t !== null && isPaneTakingMail(t, pty, this.statuslessMailAdmissionDeps())
     let refusal = t ? this.deliveryRefusal(t.ptyId) : null
     if (!refusal && pty && this.unprovenMailHookOwners.has(pty)) {
       refusal = this.readMailHookOwner(pty.ptyId) && { kind: 'busy-program' }
@@ -289,15 +231,16 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     }
     // Why the cursor: a wrapper and a program that merely runs the agent look alike to the process
     // table, so a hook-named agent takes mid-turn mail only while its own composer is in front.
+    const paneAgent = this.getPaneTerminalAgent(ptyId)
     const recognized =
-      this.getPaneTerminalAgent(ptyId) !== null ||
+      paneAgent !== null ||
       (agent !== null &&
         !this.isMailHookOwnerStillUnproven(ptyId) &&
         isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
-    return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized)
+    return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized, paneAgent)
   }
 
-  private ptyDeliveryHold(
+  protected ptyDeliveryHold(
     ptyId: string,
     agent = this.getMailRecipientAgent(ptyId)
   ): PtyDeliveryHold {

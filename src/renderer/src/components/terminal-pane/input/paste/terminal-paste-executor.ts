@@ -1,5 +1,4 @@
 import { yieldToEventLoop as yieldToEventLoopTask } from '../../../../../../shared/concurrency/event-loop-yield'
-import './terminal-bracketed-paste'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START

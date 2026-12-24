@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import {
   createDeliveredDiffCommentMatcher,
@@ -21,7 +20,7 @@ export class DeliveredCleanupNotAppliedError extends Error {
 }
 
 export function enqueueDeliveredDiffCommentCleanup(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   get: () => AppState,
   owner: DiffCommentOwner,
   snapshots: readonly DiffCommentDeliverySnapshot[]

@@ -7,7 +7,7 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import type { NativeChatBotMentionTarget } from '../native-chat/native-chat-room-context'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import {
   botMentionServerHost,
   resolveBotMentionTargetHost
