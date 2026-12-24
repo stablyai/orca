@@ -22,9 +22,15 @@ import type { AppStoreGet, AppStoreSet } from '../../../types'
 export function createMarkdownLinkAction(
   _set: AppStoreSet,
   get: AppStoreGet
-): Pick<EditorSlice, 'activateMarkdownLink'> {
+): {
+  /** `clickOrder` is taken at the click, so one that waited for this chunk never beats a newer open. */
+  activateMarkdownLink: (
+    clickOrder: number,
+    ...args: Parameters<EditorSlice['activateMarkdownLink']>
+  ) => ReturnType<EditorSlice['activateMarkdownLink']>
+} {
   return {
-    activateMarkdownLink: async (rawHref, ctx) => {
+    activateMarkdownLink: async (clickOrder, rawHref, ctx) => {
       const initialState = get()
       let inferredRuntimeEnvironmentId: string | null | undefined
       if (!ctx.sourceOwner && ctx.runtimeEnvironmentId === undefined) {
@@ -86,7 +92,10 @@ export function createMarkdownLinkAction(
         return
       }
 
-      const isCurrent = beginLinkOpenRequest()
+      const isCurrent = beginLinkOpenRequest(clickOrder)
+      if (!isCurrent()) {
+        return
+      }
       const openEditTarget = (
         file: {
           filePath: string

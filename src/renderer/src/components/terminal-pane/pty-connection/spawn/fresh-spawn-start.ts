@@ -23,6 +23,7 @@ import { findTerminalTabForPane } from '../terminal-tab-id'
 import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
 
@@ -273,7 +274,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       .catch(async (error: unknown) => {
         // A late rejection cannot cancel a newer restart.
         session.userRestart &&= outputCallbacks.generation !== session.transportStreamGeneration
-        const message = error instanceof Error ? error.message : String(error)
+        const message = errorMessage(error)
         if (claimedReplacedPtyId && codexRestart.isWindowsCodexRestartKeptRunning(message)) {
           paneClosed = true
           return restoreKept(claimedReplacedPtyId)

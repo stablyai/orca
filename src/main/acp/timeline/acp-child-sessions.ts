@@ -37,8 +37,8 @@ export class AcpChildSessions {
   private readonly replies = new Map<string, { item: string; text: string; final: boolean }>()
   /** Children that have not reported an ending, which a user's Stop also ends. */
   private readonly running = new Set<string>()
-  /** Live children whose execution has started, so closing their session interrupts it. */
-  private readonly executing = new Set<string>()
+  /** The run each live child is executing, so closing its session interrupts it; a rerun gets its own. */
+  private readonly executing = new Map<string, symbol>()
   private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
@@ -54,8 +54,8 @@ export class AcpChildSessions {
     return [...this.running]
   }
 
-  started(id: string): boolean {
-    return this.executing.has(id)
+  executingRun(id: string): symbol | undefined {
+    return this.executing.get(id)
   }
 
   /** Children a kept agent still ran when the earlier app quit: a user's Stop ends them too. */
@@ -63,7 +63,7 @@ export class AcpChildSessions {
     if (this.dialect.childSessionStop) {
       for (const id of ids) {
         this.running.add(id)
-        this.executing.add(id)
+        this.executing.set(id, Symbol(id))
       }
     }
   }
@@ -78,8 +78,12 @@ export class AcpChildSessions {
     return events
   }
 
-  /** Keeps the latest reply so a late completion can still publish it. */
-  acknowledgeStop(id: string): ProviderTimelineEvent[] {
+  /** Keeps the latest reply so a late completion can still publish it. A rerun under the same id is
+   *  not the run that was stopped, so it stays live. */
+  acknowledgeStop(id: string, run: symbol | undefined): ProviderTimelineEvent[] {
+    if (this.running.has(id) && this.executing.get(id) !== run) {
+      return []
+    }
     this.subagents.acknowledgeStop(id)
     return this.settle(id)
   }
@@ -182,8 +186,12 @@ export class AcpChildSessions {
         this.running.add(child.agentId)
       }
       // A child seen mid-run (its start came before this process) is executing too.
-      if ((child.started || child.update) && this.running.has(child.agentId)) {
-        this.executing.add(child.agentId)
+      if (
+        (child.started || child.update) &&
+        this.running.has(child.agentId) &&
+        !this.executing.has(child.agentId)
+      ) {
+        this.executing.set(child.agentId, Symbol(child.agentId))
       }
     } else {
       this.replies.delete(child.agentId)

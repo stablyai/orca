@@ -105,7 +105,7 @@ export type WslMovePreview =
       refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
-      /** Set when the host's browser would start signed out; listed, never a blocker (R44). */
+      /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]

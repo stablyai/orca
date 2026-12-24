@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -51,7 +51,8 @@ async function runtimeWithAgyTerminal(
     connectionId?: string
     isWsl?: boolean
     conversation?: string | null
-  } = {}
+  } = {},
+  size: { cols: number; rows: number } | null = null
 ) {
   const conversation = options.conversation === undefined ? 'conv' : options.conversation
   folder = mkdtempSync(join(tmpdir(), 'orca-agy-switch-'))
@@ -98,6 +99,8 @@ async function runtimeWithAgyTerminal(
   const workspace = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: folder })
   const store = withDurableRuntimeStore(
     partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
@@ -121,7 +124,8 @@ async function runtimeWithAgyTerminal(
       events.push(`exited ${ptyId}`)
       return true
     },
-    getForegroundProcess: async () => 'agy'
+    getForegroundProcess: async () => 'agy',
+    getSize: () => size
   })
   // The relaunch itself is the terminal service's; this records what it was asked to start.
   const relaunch: { createRuntimeOwnedMobileSessionTerminal: CreateTerminal } =
@@ -508,6 +512,22 @@ it('releases noteAntigravityTerminalLaunched tracker when a disconnected PTY is 
   }
 })
 
+function stopAtUsageLimit(runtime: OrcaRuntimeService): void {
+  vi.spyOn(runtime, 'getAgentStatusRowsForPane').mockReturnValue([
+    makeRow({
+      paneKey: `${TAB}:${LEAF}`,
+      agentType: 'antigravity',
+      providerSession: { key: 'conversation_id', id: 'conv' },
+      mainAgent: {
+        state: 'done',
+        outcome: 'failure',
+        stateStartedAt: 1,
+        failure: { error: 'error', message: 'Individual quota reached. Resets in 2h30m0s.' }
+      }
+    })
+  ])
+}
+
 it.each([
   ['restart', 'recovery', 1],
   ['restart', 'no recovery', 1],
@@ -517,19 +537,7 @@ it.each([
   async (later, laterRecovery, launches) => {
     const { runtime, events, restarts } = await runtimeWithAgyTerminal()
     runtime.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
-    vi.spyOn(runtime, 'getAgentStatusRowsForPane').mockReturnValue([
-      makeRow({
-        paneKey: `${TAB}:${LEAF}`,
-        agentType: 'antigravity',
-        providerSession: { key: 'conversation_id', id: 'conv' },
-        mainAgent: {
-          state: 'done',
-          outcome: 'failure',
-          stateStartedAt: 1,
-          failure: { error: 'error', message: 'Individual quota reached. Resets in 2h30m0s.' }
-        }
-      })
-    ])
+    stopAtUsageLimit(runtime)
     const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')!.terminal!
     const recovery = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
     const pick = (from: string, to: string, runningSessions: 'restart' | 'keep', done: number) => {
@@ -556,5 +564,34 @@ it.each([
     await vi.waitFor(() =>
       expect(events.filter((event) => event.startsWith('launch'))).toHaveLength(launches)
     )
+  }
+)
+
+it.each([
+  ['draft-with-background-task', []],
+  ['ready-background-task', [`stop ${AGY}`, `exited ${AGY}`]]
+])(
+  'stops a limited terminal recovery left behind only with no unsent text in its prompt (%s)',
+  async (screen, stops) => {
+    const { runtime, events, restarts } = await runtimeWithAgyTerminal({}, { cols: 120, rows: 40 })
+    runtime['ptysById'].get(AGY)!.launchAgent = 'antigravity'
+    runtime.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+    stopAtUsageLimit(runtime)
+    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')!.terminal!
+    const recovery = Promise.withResolvers<void>()
+    selectHostAccount('next')
+    await runtime.onAntigravityAccountSwitched({
+      from: 'prev',
+      to: 'next',
+      runningSessions: 'restart',
+      recoverLimited: { terminal, done: recovery.promise }
+    })
+    const fixture = join(__dirname, `../../__fixtures__/antigravity-1-4-11-${screen}.txt`)
+    runtime.onPtyData(AGY, readFileSync(fixture, 'utf8'), 1)
+    recovery.resolve()
+
+    await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
+    await restarts.mock.results[0].value
+    expect(events.filter((event) => !event.startsWith('launch'))).toEqual(stops)
   }
 )
