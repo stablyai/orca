@@ -10,6 +10,7 @@ import {
   type BotRosterEntry
 } from '../../shared/bot-roster'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
   botNotFound,
@@ -250,7 +251,7 @@ export function serveBots(
     io.save(state)
     return receipt
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     io.record({
       kind: 'write',
       method,

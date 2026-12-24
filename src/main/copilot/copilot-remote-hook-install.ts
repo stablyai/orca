@@ -1,5 +1,6 @@
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   createManagedCommandMatcher,
   removeManagedCommands
@@ -85,7 +86,7 @@ export async function installCopilotHooksRemote(
       state: 'error',
       configPath: remoteConfigPath,
       managedHooksPresent: false,
-      detail: err instanceof Error ? err.message : String(err)
+      detail: errorMessage(err)
     }
   }
 }

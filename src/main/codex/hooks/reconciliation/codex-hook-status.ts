@@ -3,6 +3,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 import {
   readHooksJson,
@@ -120,7 +121,7 @@ function readHomeStatus(
     spelled = readHookTrustKeySpellings(home.tomlPath)
   } catch (error) {
     trustStates = new Map()
-    trustReadError = error instanceof Error ? error.message : String(error)
+    trustReadError = errorMessage(error)
   }
   // Windows Codex ignores approvals kept only under the forward-slash key.
   const approvals = new Map(

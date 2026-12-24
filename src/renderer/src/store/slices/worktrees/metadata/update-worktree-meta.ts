@@ -37,12 +37,13 @@ import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolv
 import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 /** Main's refusal text without Electron's invoke wrapper, so the dialog can show it. */
 function saveErrorText(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err)
+  const message = errorMessage(err)
   return unwrapIpcErrorMessage(message) || message
 }
 
