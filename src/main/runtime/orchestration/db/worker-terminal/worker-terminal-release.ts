@@ -48,6 +48,8 @@ type ProvenExitedWorkerTerminalRelease = DeadWorkerTerminalRelease & {
   }
   /** Only an explicit release that proved the worktree removed may settle a user-kept row. */
   allowUserKept?: boolean
+  /** The terminal's own exit was observed: records the end of one Orca never owned, and closes nothing. */
+  allowExternal?: boolean
   /** Called only when the owner itself settles and has no archive yet. */
   output: (resource: WorkerTerminalResourceRow) => DeadWorkerTerminalOutput
 }
@@ -160,6 +162,10 @@ export function releaseDeadWorkerTerminalInTransaction(
     'allowUserKept' in params &&
     params.allowUserKept === true &&
     workerKeepOpenReason(resource) === 'user_kept'
+  const endsExternal =
+    'allowExternal' in params &&
+    params.allowExternal === true &&
+    resource.ownership_state === 'external'
   const unchanged =
     !expected ||
     (resource.owner_dispatch_id === expected.owner_dispatch_id &&
@@ -178,7 +184,7 @@ export function releaseDeadWorkerTerminalInTransaction(
     (expected !== null && !isOwner) ||
     resource.process_incarnation !== params.processIncarnation ||
     (archive ? archive.resource_id !== resource.id : !archiveUnreachable) ||
-    (decideWorkerTerminalRelease(resource).action !== 'proceed' && !clearsUserKeep)
+    (decideWorkerTerminalRelease(resource).action !== 'proceed' && !clearsUserKeep && !endsExternal)
   ) {
     return resource
   }
@@ -200,14 +206,17 @@ export function releaseDeadWorkerTerminalInTransaction(
            release_requested_at = COALESCE(release_requested_at, datetime('now')),
            release_completed_at = datetime('now'), release_error = NULL,
            updated_at = datetime('now')
-       WHERE id = ? AND process_incarnation = ? AND ${WORKER_TERMINAL_RELEASABLE_ROW_SQL}`
+       WHERE id = ? AND process_incarnation = ?
+         AND (${WORKER_TERMINAL_RELEASABLE_ROW_SQL}
+           OR (? = 1 AND ownership_state = 'external' AND release_state <> 'released'))`
     )
     .run(
       output?.archiveSource ?? null,
       output?.archiveStatus ??
         (archive ? null : ('unavailable' satisfies WorkerTerminalArchiveStatus)),
       params.resourceId,
-      params.processIncarnation
+      params.processIncarnation,
+      endsExternal ? 1 : 0
     )
   return database.getWorkerTerminalResource(params.resourceId) ?? resource
 }
