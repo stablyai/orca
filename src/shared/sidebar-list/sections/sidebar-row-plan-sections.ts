@@ -46,6 +46,7 @@ export function buildSidebarOccurrenceSections(args: {
   projectOrderBy: ProjectOrderBy
   renderableFolderWorkspaces: readonly RenderableFolderWorkspace[]
   projectGroupPaths: ReturnType<typeof getProjectGroupOccurrencePaths>
+  activityOnlyWorktrees?: readonly Worktree[]
 }): SidebarOccurrenceSection[] {
   const {
     groupBy,
@@ -91,7 +92,8 @@ export function buildSidebarOccurrenceSections(args: {
           pendingByRepo,
           repoOrder,
           projectOrderBy,
-          folderWorkspaces: renderableFolderWorkspaces
+          folderWorkspaces: renderableFolderWorkspaces,
+          activityOnlyWorktrees: args.activityOnlyWorktrees
         })
   if (pinned.length > 0) {
     groups.unshift([PINNED_GROUP_KEY, { label: '', items: [...pinned], repoIds: new Set() }])

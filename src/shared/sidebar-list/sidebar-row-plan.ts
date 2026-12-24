@@ -96,6 +96,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Filtered-out workspaces whose activity still ranks their project under Recent order. */
+  activityOnlyWorktrees?: readonly Worktree[]
 }
 
 const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
@@ -116,7 +118,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     lineageById,
     lineageParentIdentities,
     worktreeMap,
-    nestLineage,
     projectGroups,
     placeholderRepoIds,
     importedWorktreesByRepo,
@@ -143,7 +144,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
   const folders = getSidebarFolderOccurrences(renderableFolderWorkspaces, inputs.hiddenProjects)
-  const lineageChildren = nestLineage
+  const lineageChildren = inputs.nestLineage
     ? getSidebarLineageChildren(
         worktrees,
         lineageById,
@@ -186,7 +187,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         repoOrder,
         projectOrderBy,
         renderableFolderWorkspaces: naturalFolders.renderable,
-        projectGroupPaths
+        projectGroupPaths,
+        activityOnlyWorktrees: inputs.activityOnlyWorktrees
       })
     }
   })

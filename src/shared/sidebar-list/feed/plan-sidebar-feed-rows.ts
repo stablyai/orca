@@ -35,6 +35,7 @@ import { orderHostSectionOptions } from '../hosts/host-section-order'
 import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
+import { getHiddenMainCheckouts } from '../selection/hidden-main-checkouts'
 import { feedPendingCreations } from './feed-pending-creations'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
@@ -290,7 +291,11 @@ export function planSidebarFeedRows(
     defaultHostId,
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
     filterRepoIds: effectiveFilters.filterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    activityOnlyWorktrees: getHiddenMainCheckouts(
+      { repos: visibleRepos, worktreesByRepo, visibleWorktrees },
+      defaultHostId
+    )
   })
   return {
     visibleWorktrees,

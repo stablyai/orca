@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import {
   withHeldProjectRecency,
-  type SidebarFeedIndex
+  type ProjectRecencyRows
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
@@ -185,7 +185,7 @@ export function useOrderHeldWhileEngaged(
 }
 
 /** As above for project sections in Recent order: they keep the stamps they had at engagement. */
-export function useProjectRecencyHeldWhileEngaged<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
+export function useProjectRecencyHeldWhileEngaged<T extends ProjectRecencyRows>(
   index: T,
   projectOrderBy: ProjectOrderBy
 ): T {

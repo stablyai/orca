@@ -40,6 +40,7 @@ export function buildOrderedGroups(args: {
   repoOrder: Map<string, number> | undefined
   projectOrderBy: ProjectOrderBy
   folderWorkspaces?: readonly RenderableFolderWorkspace[]
+  activityOnlyWorktrees?: readonly Worktree[]
 }): OrderedGroupEntry[] {
   const {
     groupBy,
@@ -82,7 +83,8 @@ export function buildOrderedGroups(args: {
       noticeRepos,
       pendingRepoIds: pendingByRepo.keys(),
       repoOrder,
-      projectOrderBy
+      projectOrderBy,
+      activityOnlyItems: args.activityOnlyWorktrees
     })
   }
 

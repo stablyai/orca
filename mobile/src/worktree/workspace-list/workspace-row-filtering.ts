@@ -87,6 +87,10 @@ function hiddenWorkspacePredicate(
   return (w) => isHidden(w) && !isListedByFolderParent(getWorktreeRowIdentity(w))
 }
 
+export function isDefaultBranchRow(w: Worktree): boolean {
+  return w.defaultBranch ?? guessDefaultBranchWorkspace(w)
+}
+
 function phoneRowFacts(
   worktrees: readonly Worktree[],
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
@@ -106,7 +110,7 @@ function phoneRowFacts(
     repoId: (w) => w.repoId,
     hostId: (w) => resolveWorktreeHostId(w, repoHostIdByRepoId),
     isOtherClient: (w) => w.desktopOtherClient === true,
-    isDefaultBranch: (w) => w.defaultBranch ?? guessDefaultBranchWorkspace(w),
+    isDefaultBranch: isDefaultBranchRow,
     isAutomationCreated: (w) => w.automationCreated === true,
     isCliCreated: (w) => w.cliCreated === true,
     isDetachedHead: (w) => w.detachedHead === true,

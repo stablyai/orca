@@ -16,6 +16,7 @@ import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/m
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
@@ -47,6 +48,7 @@ import {
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { visibleSidebarFolders } from './use-host-visible-scope'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
+import { getHiddenMainCheckouts } from '../../../../../../shared/sidebar-list/selection/hidden-main-checkouts'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import {
@@ -199,10 +201,12 @@ export function computeRenderedSidebarRows(
   ) {
     return []
   }
+  const rankingRows = (rows: Worktree[]): Worktree[] =>
+    state.projectOrderBy === 'recent' ? withWorkspaceActivityStamps(rows, state) : rows
   const plan = planSidebarRows({
     groupBy: state.groupBy,
     sortBy: state.sortBy,
-    worktrees: [...visibleWorktrees],
+    worktrees: rankingRows([...visibleWorktrees]),
     repoMap,
     repos: state.repos,
     repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap),
@@ -235,7 +239,13 @@ export function computeRenderedSidebarRows(
     defaultHostId,
     pinnedDisplayPolicy,
     filterRepoIds: effectiveFilterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    activityOnlyWorktrees: rankingRows(
+      getHiddenMainCheckouts(
+        { repos: visibleRepos, worktreesByRepo, visibleWorktrees },
+        defaultHostId
+      )
+    )
   })
 
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.

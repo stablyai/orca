@@ -10,15 +10,21 @@ import {
   scopeWorktreesForProjectWindow,
   shouldSkipBotHiddenFilter
 } from '../../../../../../shared/sidebar-list/project-window-scope'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
 import { useSidebarSectionRows } from './use-section-rows'
+import { useHiddenMainCheckouts, useProjectRecencyRows } from './use-hidden-main-checkouts'
 import { useSidebarWorktreeSortOrder } from './use-sort-order'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { getWindowSidebarFilters } from '../controls/sidebar-filter-actions'
 import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
-import { indexWorktreesByIdentity, overlayWindowSectionRows } from './window-record-overlay'
+import {
+  indexFoldersByKey,
+  indexWorktreesByIdentity,
+  overlayWindowSectionRows
+} from './window-record-overlay'
 
 export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarListModel {
   const {
@@ -78,10 +84,6 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
       lineageParentIdentities
     ]
   )
-  const { worktrees: worktreesForRows } = useProjectRecencyHeldWhileEngaged(
-    useMemo(() => ({ worktrees: visibleWorktrees }), [visibleWorktrees]),
-    args.projectOrderBy
-  )
   const scopedRepos = useMemo(
     () => (projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos),
     [projectWindowScope, repos]
@@ -108,6 +110,32 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     botListedWorktreeIdentities: skipBotHiddenFilter ? undefined : botListedWorktreeIdentities,
     relayedWslCopies
   })
+  const { visibleReposForRows, visibleFolderWorkspacesForRows } = visibleScope
+  const hiddenMainCheckouts = useHiddenMainCheckouts(
+    visibleReposForRows,
+    visibleWorktrees,
+    defaultHostId
+  )
+  const recencyRows = useProjectRecencyRows(
+    visibleWorktrees,
+    hiddenMainCheckouts,
+    args.projectOrderBy
+  )
+  // One snapshot for every ranking row, so a checkout keeps its stamp when a filter shows or hides it.
+  const heldRecency = useProjectRecencyHeldWhileEngaged(
+    useMemo(
+      () => ({ worktrees: recencyRows, folderWorkspaces: visibleFolderWorkspacesForRows }),
+      [recencyRows, visibleFolderWorkspacesForRows]
+    ),
+    args.projectOrderBy
+  )
+  const [worktreesForRows, activityOnlyWorktrees] = useMemo(
+    () => [
+      heldRecency.worktrees.slice(0, visibleWorktrees.length),
+      heldRecency.worktrees.slice(visibleWorktrees.length)
+    ],
+    [heldRecency.worktrees, visibleWorktrees.length]
+  )
   const isSingleWorkspaceScope =
     projectWindowScope?.kind === 'workspace' || projectWindowScope?.kind === 'tab'
   const externalWorktreeCards = useSidebarExternalWorktreeCards({
@@ -142,24 +170,32 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     projectGrouping: args.projectGrouping,
     visibleReposForRows: visibleScope.visibleReposForRows,
     visibleProjectGroupsForRows: visibleScope.visibleProjectGroupsForRows,
-    visibleFolderWorkspacesForRows: visibleScope.visibleFolderWorkspacesForRows,
+    visibleFolderWorkspacesForRows: selectFolderWorkspaces(heldRecency),
     importedWorktreesByRepo: externalWorktreeCards.importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: externalWorktreeCards.newExternalWorktreesInboxByRepo,
     filterRepoIds: effectiveFilterState.filterRepoIds,
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
-    ignoreHiddenProjects: isTabScope
+    ignoreHiddenProjects: isTabScope,
+    activityOnlyWorktrees
   })
-  // Held stamps only rank projects; cards show the live records.
+  // Live and held stamps only rank projects; cards show the records.
   const liveSectionRows = useMemo(
     () =>
-      worktreesForRows === visibleWorktrees
-        ? rawRowModel.sectionRows
-        : overlayWindowSectionRows(
+      args.projectOrderBy === 'recent'
+        ? overlayWindowSectionRows(
             rawRowModel.sectionRows,
-            indexWorktreesByIdentity(visibleWorktrees)
-          ),
-    [rawRowModel.sectionRows, visibleWorktrees, worktreesForRows]
+            indexWorktreesByIdentity(visibleWorktrees),
+            indexFoldersByKey(visibleFolderWorkspacesForRows, args.projectGroups)
+          )
+        : rawRowModel.sectionRows,
+    [
+      rawRowModel.sectionRows,
+      visibleWorktrees,
+      visibleFolderWorkspacesForRows,
+      args.projectGroups,
+      args.projectOrderBy
+    ]
   )
   const rowModel = useMemo(
     () =>

@@ -8,6 +8,7 @@ import {
 } from '../../execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../repository/repo-types'
 import {
   getWorktreeHostIdentity,
@@ -204,11 +205,13 @@ export function rankSidebarFeedWorktrees(
   ).map(getWorktreeHostIdentity)
 }
 
+/** The rows whose stamps rank projects and groups under Recent order. */
+export type ProjectRecencyRows = Pick<SidebarFeedIndex, 'worktrees'> & {
+  folderWorkspaces?: readonly FolderWorkspace[]
+}
+
 /** Keep prior Recent stamps for existing rows during project recency hold; new rows retain live stamps. */
-export function withHeldProjectRecency<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
-  live: T,
-  heldFrom: T
-): T {
+export function withHeldProjectRecency<T extends ProjectRecencyRows>(live: T, heldFrom: T): T {
   const heldAt = new Map(
     heldFrom.worktrees.map((worktree) => [
       getWorktreeHostIdentity(worktree),
@@ -224,5 +227,20 @@ export function withHeldProjectRecency<T extends Pick<SidebarFeedIndex, 'worktre
     changed = true
     return { ...worktree, lastActivityAt }
   })
-  return changed ? { ...live, worktrees } : live
+  const heldFolderAt = new Map(
+    heldFrom.folderWorkspaces?.map((folder) => [
+      getFolderWorkspaceHostIdentity(folder),
+      folder.lastActivityAt
+    ])
+  )
+  const folderWorkspaces = live.folderWorkspaces?.map((folder) => {
+    const lastActivityAt =
+      heldFolderAt.get(getFolderWorkspaceHostIdentity(folder)) ?? folder.lastActivityAt
+    if (lastActivityAt === folder.lastActivityAt) {
+      return folder
+    }
+    changed = true
+    return { ...folder, lastActivityAt }
+  })
+  return changed ? { ...live, worktrees, ...(folderWorkspaces && { folderWorkspaces }) } : live
 }
