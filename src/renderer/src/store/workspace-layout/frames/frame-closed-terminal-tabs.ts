@@ -75,7 +75,11 @@ function closedTabRecordsPatch(
       closedIds.delete(tabId)
     }
   }
-  const kept: Partial<AppState> = closedIds.size > 0 ? omitClosedTabRecords(state, closedIds) : {}
+  if (closedIds.size === 0) {
+    return {}
+  }
+  // Completion markers stay: removing one elsewhere dismisses its notification, which needs the marker.
+  const { unreadAgentCompletionPanes: _markers, ...kept } = omitClosedTabRecords(state, closedIds)
   return Object.fromEntries(
     Object.entries(kept).filter(([field, record]) => !Object.is(record, Reflect.get(state, field)))
   )
