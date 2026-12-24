@@ -19062,7 +19062,7 @@
             "resumeInNewNativeChat": "Продолжить в новом чате",
             "resumeInNewCli": "Продолжить в новом терминале",
             "resumeInNewCliTooltipFork": "Начать новую сессию агента в терминале с копией этого разговора.",
-            "resumeInNewCliTooltipChat": "Этот чат останется без изменений."
+            "resumeInNewCliTooltipChat": "Этот чат сохраняет свою сессию и выполняемую работу."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "«{{value0}}» будет удалён. После удаления его нельзя будет продолжить даже из командной строки {{value1}}.",
@@ -26639,6 +26639,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Открыть копию в терминале",
           "switchToTerminalView": "Продолжить в терминале",
           "switchToChatView": "Продолжить в чате",
           "allowAutoClose": "Разрешить автоматическое закрытие",
@@ -27121,7 +27122,7 @@
         "claudeArtifactToolSearchPublish": "публикация",
         "claudeArtifactToolSearchTokens": "токены",
         "claudeArtifactToolTitle": "Артефакты Claude",
-        "continueInTerminalButtonTitle": "Показывать кнопку «Продолжить в терминале»",
+        "continueInTerminalButtonTitle": "Показывать кнопку «Открыть копию в терминале»",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Включить или отключить фоновое сжатие контекста",
         "backgroundCompactionTitle": "Фоновое сжатие контекста",
