@@ -70,6 +70,14 @@ describe('bot protection across an older build', () => {
     expect(createStore().getBots()[0]!.protected).toBe(false)
   })
 
+  it('returns for a record whose flag is malformed, which keeps its bot', () => {
+    profileWith({
+      bots: [{ ...makeTestBot(), protected: 'true' }],
+      botsProtected: { 'bot-1': true }
+    })
+    expect(createStore().getBots()).toMatchObject([{ id: 'bot-1', protected: true }])
+  })
+
   it.each([
     ['entries', { 'bot-1': 'true', 'bot-9': 1, 'bot-8': true }, { 'bot-8': true }],
     ['value', [true], undefined]
