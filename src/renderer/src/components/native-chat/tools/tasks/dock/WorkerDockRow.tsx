@@ -7,6 +7,7 @@ import {
 } from './worker-dock-labels'
 import { memo, useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockRowDetail } from './WorkerDockRowDetail'
 import { WorkerDockWorkflowTree, workerDockWorkflowSummary } from './WorkerDockWorkflowTree'
@@ -192,6 +193,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
       ? {
           title,
           state: workflowSummary?.visible || state,
+          failed: row.state === 'failed' || row.state === 'unexpected',
           time: <WorkerDockRowTime row={row} visible={visible} />,
           doing,
           note: progress,
@@ -299,7 +301,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
                   {workflow ? (
                     <ChevronRight
                       aria-hidden="true"
-                      className={cn('size-3', treeOpen && 'rotate-90')}
+                      className={cn(
+                        'size-3 transition-transform duration-200 motion-reduce:transition-none',
+                        treeOpen && 'rotate-90'
+                      )}
                     />
                   ) : null}
                 </span>
@@ -335,25 +340,29 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           ) : null}
         </div>
       </div>
-      {workflow && treeOpen ? (
-        <WorkerDockWorkflowTree
-          id={detailId}
-          run={workflow}
-          error={row?.reason ?? null}
-          openPhases={(index) => opened?.get(`${rowId}\0${index}`)}
-          onTogglePhase={(index, open) => opened?.set(`${rowId}\0${index}`, open)}
-          showsAll={(index) => opened?.get(`${rowId}\0${index}\0all`) === true}
-          onToggleAll={(index, all) => opened?.set(`${rowId}\0${index}\0all`, all)}
-          onEngage={() => opened?.get(rowId) === undefined && opened?.set(rowId, true)}
-          visible={visible}
-          onPointer={(inside) => {
-            setPointerOnTree(inside)
-            if (!inside && workflow.state !== 'running' && opened?.get(rowId) === undefined) {
-              opened?.set(rowId, true)
-            }
-          }}
-          onOpenAgent={(agentId, opener) => row && onOpen(row, opener, agentId)}
-        />
+      {workflow ? (
+        <Collapsible open={treeOpen}>
+          <CollapsibleContent animation="height" inert={!treeOpen}>
+            <WorkerDockWorkflowTree
+              id={detailId}
+              run={workflow}
+              error={row?.reason ?? null}
+              openPhases={(index) => opened?.get(`${rowId}\0${index}`)}
+              onTogglePhase={(index, open) => opened?.set(`${rowId}\0${index}`, open)}
+              showsAll={(index) => opened?.get(`${rowId}\0${index}\0all`) === true}
+              onToggleAll={(index, all) => opened?.set(`${rowId}\0${index}\0all`, all)}
+              onEngage={() => opened?.get(rowId) === undefined && opened?.set(rowId, true)}
+              visible={visible}
+              onPointer={(inside) => {
+                setPointerOnTree(inside)
+                if (!inside && workflow.state !== 'running' && opened?.get(rowId) === undefined) {
+                  opened?.set(rowId, true)
+                }
+              }}
+              onOpenAgent={(agentId, opener) => row && onOpen(row, opener, agentId)}
+            />
+          </CollapsibleContent>
+        </Collapsible>
       ) : null}
       {expandedDetail && row ? (
         <WorkerDockRowDetail

@@ -8,6 +8,7 @@ import { workflowAgentViewId } from '#shared/native-chat/transcript/subagents/na
 import { SubagentElapsed } from '../../../subagents/NativeChatSubagentRun'
 import { WorkerDockRowHoverCard } from './WorkerDockRowHoverCard'
 import { WorkerDockRowLine } from './WorkerDockRowLine'
+import { WorkerDockGrow } from './WorkerDockGrow'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockAgentFacts } from './worker-dock-agent-facts'
 import { WORKFLOW_GLYPH, workflowStateWord } from './worker-dock-workflow-words'
@@ -55,13 +56,14 @@ export function WorkerDockWorkflowAgentRow({
       ? (event: React.MouseEvent<HTMLElement>) => onOpen(agentId, event.currentTarget)
       : undefined
   return (
-    <li data-worker-dock-workflow-agent={state}>
+    <WorkerDockGrow as="li" data-worker-dock-workflow-agent={state}>
       <WorkerDockRowHoverCard
         details={
           open && (facts || activity || agent.error)
             ? {
                 title: agent.label,
                 state: word,
+                failed: state === 'failed',
                 time,
                 doing: activity,
                 failure: agent.error,
@@ -110,6 +112,6 @@ export function WorkerDockWorkflowAgentRow({
           }
         />
       </WorkerDockRowHoverCard>
-    </li>
+    </WorkerDockGrow>
   )
 }

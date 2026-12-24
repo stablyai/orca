@@ -2,6 +2,9 @@ import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
+import { WorkerDockGrow } from './WorkerDockGrow'
+import { useWorkerDockListMotion } from './use-worker-dock-list-motion'
 import { useHeldWorkflowPhases } from './use-held-workflow-phases'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { WorkerDockWorkflowAgentRow } from './WorkerDockWorkflowAgentRow'
@@ -81,6 +84,8 @@ function Phase({
   onOpenAgent?: (agentId: string, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
+  const agentList = useWorkerDockListMotion<HTMLUListElement>({ moves: true })
+  const restList = useWorkerDockListMotion<HTMLUListElement>({ moves: true })
   const word = workflowStateWord(t, phase.state)
   // The mark says running or done; the hollow ring stands for several states, so those are written.
   const wrote = phase.state !== 'running' && phase.state !== 'done' && phase.state !== 'failed'
@@ -101,13 +106,18 @@ function Phase({
       <WorkerDockGlyph glyph={WORKFLOW_GLYPH[phase.state]} />
       <span className="min-w-0 truncate text-foreground">{title}</span>
       <span className={wrote ? 'ml-auto shrink-0' : 'sr-only'}>{word}</span>
-      {phase.total > 0 ? (
-        <span className={cn('shrink-0 tabular-nums', !wrote && 'ml-auto')}>
-          {phase.done}/{phase.total}
+      {/* Open, its failed agents say so themselves. */}
+      {phase.failed > 0 && !open ? (
+        <span className="ml-auto shrink-0 text-destructive">
+          {failedCountText(t, phase.failed)}
         </span>
       ) : null}
-      {phase.failed > 0 ? (
-        <span className="shrink-0 text-destructive">{failedCountText(t, phase.failed)}</span>
+      {phase.total > 0 ? (
+        <span
+          className={cn('shrink-0 tabular-nums', !wrote && (open || !phase.failed) && 'ml-auto')}
+        >
+          {phase.done}/{phase.total}
+        </span>
       ) : null}
     </span>
   )
@@ -122,7 +132,13 @@ function Phase({
           onClick={onToggle}
           className="w-full justify-start"
         >
-          <ChevronRight aria-hidden="true" className={cn('size-3', open && 'rotate-90')} />
+          <ChevronRight
+            aria-hidden="true"
+            className={cn(
+              'size-3 transition-transform duration-200 motion-reduce:transition-none',
+              open && 'rotate-90'
+            )}
+          />
           {heading}
         </Button>
       ) : (
@@ -132,36 +148,55 @@ function Phase({
           {heading}
         </div>
       )}
-      {open && phase.total > 0 ? (
-        <ul className="pb-1 pl-8" onFocus={onEngage}>
-          {phase.agents.map(agentRow)}
-          {phase.rest.length > 0 ? (
-            <li>
-              <Button
-                type="button"
-                variant="ghost-muted-inset"
-                size="xs-compact"
-                aria-expanded={showAll}
-                onClick={onToggleAll}
-                className="w-full justify-start"
-              >
-                <ChevronRight aria-hidden="true" className={cn('size-3', showAll && 'rotate-90')} />
-                {t('components.native-chat.workflowRun.more', '+{{count}} more', {
-                  count: phase.rest.length
+      <Collapsible open={open && phase.total > 0}>
+        <CollapsibleContent animation="height" inert={!open}>
+          <ul
+            ref={agentList}
+            data-worker-dock-grow-list=""
+            className="pb-1 pl-8"
+            onFocus={onEngage}
+          >
+            {phase.agents.map(agentRow)}
+            {phase.rest.length > 0 ? (
+              <li>
+                <Button
+                  type="button"
+                  variant="ghost-muted-inset"
+                  size="xs-compact"
+                  aria-expanded={showAll}
+                  onClick={onToggleAll}
+                  className="w-full justify-start"
+                >
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                      'size-3 transition-transform duration-200 motion-reduce:transition-none',
+                      showAll && 'rotate-90'
+                    )}
+                  />
+                  {t('components.native-chat.workflowRun.more', '+{{count}} more', {
+                    count: phase.rest.length
+                  })}
+                </Button>
+                <Collapsible open={showAll}>
+                  <CollapsibleContent animation="height" inert={!showAll}>
+                    <ul ref={restList} data-worker-dock-grow-list="">
+                      {phase.rest.map(agentRow)}
+                    </ul>
+                  </CollapsibleContent>
+                </Collapsible>
+              </li>
+            ) : null}
+            {unlisted > 0 ? (
+              <li className="px-1 py-0.5 pl-5.5 text-2xs text-muted-foreground">
+                {t('components.native-chat.workflowRun.notListed', '{{count}} more not listed', {
+                  count: unlisted
                 })}
-              </Button>
-            </li>
-          ) : null}
-          {showAll ? phase.rest.map(agentRow) : null}
-          {unlisted > 0 ? (
-            <li className="px-1 py-0.5 pl-5.5 text-2xs text-muted-foreground">
-              {t('components.native-chat.workflowRun.notListed', '{{count}} more not listed', {
-                count: unlisted
-              })}
-            </li>
-          ) : null}
-        </ul>
-      ) : null}
+              </li>
+            ) : null}
+          </ul>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   )
 }
@@ -197,6 +232,7 @@ export function WorkerDockWorkflowTree({
   onPointer: (inside: boolean) => void
   onOpenAgent?: (agentId: string, opener: HTMLElement) => void
 }) {
+  const phaseList = useWorkerDockListMotion<HTMLDivElement>()
   const { phases, hold, release } = useHeldWorkflowPhases(run.phases)
   // Recorded as the user's choice, so finishing does not close a phase they are using.
   const keepOpen = (index: number | null): void => {
@@ -207,6 +243,8 @@ export function WorkerDockWorkflowTree({
   return (
     <div
       id={id}
+      ref={phaseList}
+      data-worker-dock-grow-list=""
       data-worker-dock-workflow=""
       className="min-w-0 pb-2 pl-6 pr-1"
       onPointerEnter={() => {
@@ -245,20 +283,21 @@ export function WorkerDockWorkflowTree({
       {phases.map((phase) => {
         const open = openPhases(phase.index) ?? phase.autoOpen
         return (
-          <Phase
-            key={phase.index ?? 'unphased'}
-            phase={phase}
-            open={open}
-            onToggle={() => onTogglePhase(phase.index, !open)}
-            showAll={showsAll(phase.index)}
-            onToggleAll={() => {
-              keepOpen(phase.index)
-              onToggleAll(phase.index, !showsAll(phase.index))
-            }}
-            onEngage={() => keepOpen(phase.index)}
-            visible={visible}
-            onOpenAgent={onOpenAgent}
-          />
+          <WorkerDockGrow key={phase.index ?? 'unphased'}>
+            <Phase
+              phase={phase}
+              open={open}
+              onToggle={() => onTogglePhase(phase.index, !open)}
+              showAll={showsAll(phase.index)}
+              onToggleAll={() => {
+                keepOpen(phase.index)
+                onToggleAll(phase.index, !showsAll(phase.index))
+              }}
+              onEngage={() => keepOpen(phase.index)}
+              visible={visible}
+              onOpenAgent={onOpenAgent}
+            />
+          </WorkerDockGrow>
         )
       })}
     </div>

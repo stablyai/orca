@@ -34,34 +34,47 @@ export function WorkerDockRowLine({
   )
 }
 
-// Past this many phases a segment is too thin to read.
-const MAX_SEGMENTS = 8
+// Past this many agents a segment is too thin to read, so the bar is one piece.
+const MAX_SEGMENTS = 16
+const FILL =
+  'transition-[width,background-color] duration-300 ease-out motion-reduce:transition-none'
 
-/** A run's agents, done and failed, one segment per phase, so a phase yet to start shows as empty. */
+/** A run's agents, one segment each: done ones first, then failed, then those still to finish. */
 export function WorkerDockWorkflowProgress({ run }: { run: WorkflowRunView }): React.JSX.Element {
-  const segments = run.phases.length > MAX_SEGMENTS ? [{ ...run, index: 0 }] : run.phases
-  const share = (count: number, total: number) => ({
-    width: total ? `${(100 * count) / total}%` : 0
-  })
+  const { done, failed, total } = run
+  const share = (count: number) => ({ width: total ? `${(100 * count) / total}%` : 0 })
   return (
     // The row's label says the counts.
     <span
       aria-hidden="true"
       className="flex items-baseline gap-2 text-2xs font-normal text-muted-foreground tabular-nums"
     >
-      <span className="flex h-1 w-20 gap-0.5 self-center @max-[24rem]/dock-row:hidden">
-        {segments.map(({ index, done, failed, total }) => (
-          <span
-            key={index ?? 'unphased'}
-            className="flex min-w-0 flex-1 overflow-hidden rounded-full bg-muted-foreground/30"
-          >
-            <span className="bg-foreground/80" style={share(done, total)} />
-            <span className="bg-destructive" style={share(failed, total)} />
+      <span className="flex h-1 w-20 gap-0.5 self-center overflow-hidden rounded-full @max-[24rem]/dock-row:hidden">
+        {total > 0 && total <= MAX_SEGMENTS ? (
+          Array.from({ length: total }, (_, at) => (
+            <span
+              key={at}
+              data-worker-dock-segment=""
+              className={cn(
+                'min-w-0 flex-1 rounded-[1px]',
+                FILL,
+                at < done
+                  ? 'bg-foreground/80'
+                  : at < done + failed
+                    ? 'bg-destructive'
+                    : 'bg-muted-foreground/30'
+              )}
+            />
+          ))
+        ) : (
+          <span className="flex min-w-0 flex-1 bg-muted-foreground/30">
+            <span className={cn('bg-foreground/80', FILL)} style={share(done)} />
+            <span className={cn('bg-destructive', FILL)} style={share(failed)} />
           </span>
-        ))}
+        )}
       </span>
       <span className="min-w-7 text-right">
-        {run.done}/{run.total}
+        {done}/{total}
       </span>
     </span>
   )

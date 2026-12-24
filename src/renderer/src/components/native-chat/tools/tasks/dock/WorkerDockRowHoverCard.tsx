@@ -1,13 +1,19 @@
 import { useRef, useState } from 'react'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
-import type { WorkflowRunView } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+import type {
+  WorkflowRunAgent,
+  WorkflowRunView
+} from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { failedCountText, WORKFLOW_GLYPH, workflowPhaseTitle } from './worker-dock-workflow-words'
 
 export type WorkerDockRowDetails = {
   title: string
   state: string
+  /** The state is a failure. */
+  failed?: boolean
   /** Repeated here because Stop covers it in the row. */
   time?: React.ReactNode
   /** What it does now, or said last. */
@@ -21,66 +27,94 @@ export type WorkerDockRowDetails = {
 
 const MAX_ERRORS = 3
 
-function workflowErrors(run: WorkflowRunView) {
-  return run.phases
-    .flatMap((phase) => [...phase.agents, ...phase.rest])
-    .filter((agent) => agent.error)
-    .slice(0, MAX_ERRORS)
+/** The failed agents the card names: the first few of the run, by phase. */
+function workflowErrors(run: WorkflowRunView): Map<number | null, WorkflowRunAgent[]> {
+  const named = new Map<number | null, WorkflowRunAgent[]>()
+  let room = MAX_ERRORS
+  for (const phase of run.phases) {
+    const agents = [...phase.agents, ...phase.rest].filter((agent) => agent.error).slice(0, room)
+    room -= agents.length
+    named.set(phase.index, agents)
+  }
+  return named
 }
 
 function WorkerDockRowDetailsCard({ details }: { details: WorkerDockRowDetails }) {
   const t = useTranslate()
-  const { title, state, time, doing, note, failure, facts, run } = details
-  const errors = run ? workflowErrors(run) : []
+  const { title, state, failed, time, doing, note, failure, facts, run } = details
+  const errors = run ? workflowErrors(run) : null
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <div>
         <p className="line-clamp-3 font-medium text-foreground">{title}</p>
         <p className="text-muted-foreground tabular-nums">
-          {state}
+          {/* The card's one red: what went wrong reads as plain text under it. */}
+          <span className={cn(failed && 'text-destructive')}>{state}</span>
           {time ? <> · {time}</> : null}
         </p>
         {facts ? <p className="text-muted-foreground tabular-nums">{facts}</p> : null}
       </div>
-      {failure ? <p className="line-clamp-6 text-destructive">{failure}</p> : null}
+      {failure ? <p className="line-clamp-6">{failure}</p> : null}
       {note ? <p className="line-clamp-4">{note}</p> : null}
       {doing ? <p className="line-clamp-4">{doing}</p> : null}
       {run ? (
-        <ul className="flex flex-col gap-0.5">
-          {run.phases.map((phase) => (
-            <li key={phase.index ?? 'unphased'} className="flex items-center gap-1.5">
-              <WorkerDockGlyph glyph={WORKFLOW_GLYPH[phase.state]} />
-              <span className="min-w-0 flex-1 truncate">{workflowPhaseTitle(t, phase)}</span>
-              {phase.failed ? (
-                <span className="text-destructive">{failedCountText(t, phase.failed)}</span>
-              ) : null}
-              {phase.total ? (
-                <span className="text-muted-foreground tabular-nums">
-                  {phase.done}/{phase.total}
+        <ul className="flex flex-col gap-1">
+          {run.phases.map((phase) => {
+            const agents = errors?.get(phase.index) ?? []
+            return (
+              <li key={phase.index ?? 'unphased'} className="flex gap-1.5">
+                <span className="flex h-4 shrink-0 items-center">
+                  <WorkerDockGlyph glyph={WORKFLOW_GLYPH[phase.state]} />
                 </span>
-              ) : null}
-            </li>
-          ))}
+                <div className="min-w-0 flex-1">
+                  <p className="flex gap-1.5">
+                    <span className="min-w-0 flex-1 truncate">{workflowPhaseTitle(t, phase)}</span>
+                    <span className="shrink-0 text-muted-foreground tabular-nums">
+                      {phase.failed > agents.length
+                        ? `${failedCountText(t, phase.failed)} · `
+                        : null}
+                      {phase.total ? `${phase.done}/${phase.total}` : null}
+                    </span>
+                  </p>
+                  {agents.map((agent) => (
+                    <div key={agent.index} className="pt-1">
+                      <p className="truncate text-muted-foreground">{agent.label}</p>
+                      <p className="line-clamp-3">{agent.error}</p>
+                    </div>
+                  ))}
+                </div>
+              </li>
+            )
+          })}
         </ul>
       ) : null}
-      {errors.map((agent) => (
-        <p key={agent.index} className="line-clamp-3 text-destructive">
-          {agent.label}: {agent.error}
-        </p>
-      ))}
     </div>
   )
 }
 
 type CardSide = 'left' | 'right' | 'top'
 
-// The card's width, its gap from the row and the window's edge.
-const SIDE_ROOM = 256 + 12 + 8
+const CHAT_LOOK = ['--chat-font-family', '--chat-font-size', '--chat-ui-font-size'] as const
 
-/** Beside the list where it fits, else over the rows above. */
-function cardSide(row: HTMLElement): CardSide {
+type CardPlace = { side: CardSide; look: React.CSSProperties }
+
+/** Beside the list where it fits, else over the rows above; in the row's own chat font and size,
+ *  which the card, drawn outside the chat, does not inherit. */
+function cardPlace(row: HTMLElement): CardPlace {
   const { left, right } = row.getBoundingClientRect()
-  return window.innerWidth - right >= SIDE_ROOM ? 'right' : left >= SIDE_ROOM ? 'left' : 'top'
+  const chat = getComputedStyle(row)
+  const look = Object.fromEntries(
+    CHAT_LOOK.flatMap((name) => {
+      const value = chat.getPropertyValue(name)
+      return value ? [[name, value]] : []
+    })
+  )
+  // The card's width, which follows the chat's label size, its gap from the row and the window's edge.
+  const room = (256 * (Number.parseFloat(look['--chat-ui-font-size'] ?? '') || 14)) / 14 + 12 + 8
+  return {
+    side: window.innerWidth - right >= room ? 'right' : left >= room ? 'left' : 'top',
+    look
+  }
 }
 
 /** The rest of a one-line row, beside the list on hover or keyboard focus. Read-only: opening the
@@ -94,14 +128,14 @@ export function WorkerDockRowHoverCard({
   children: React.ReactNode
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  const [side, setSide] = useState<CardSide>('right')
+  const [{ side, look }, setPlace] = useState<CardPlace>({ side: 'right', look: {} })
   const trigger = useRef<HTMLAnchorElement>(null)
   return (
     <HoverCard
       open={open && details !== null}
       onOpenChange={(next) => {
         if (next && trigger.current) {
-          setSide(cardSide(trigger.current))
+          setPlace(cardPlace(trigger.current))
         }
         setOpen(next)
       }}
@@ -120,7 +154,8 @@ export function WorkerDockRowHoverCard({
           collisionPadding={8}
           variant="row-details"
           // The list closes when the pointer leaves it, so the card is never somewhere to go.
-          className="pointer-events-none"
+          className="native-chat-appearance pointer-events-none"
+          style={look}
         >
           <WorkerDockRowDetailsCard details={details} />
         </HoverCardContent>

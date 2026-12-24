@@ -309,6 +309,28 @@ export const manyWorkflows = chat(
   ],
   720
 )
+// One press per step: agents finish and fail, a phase and then a second run start.
+const STEPS = [
+  [lane('g1', 'sample-lane-rework', 1, 2, 90, 21_000)],
+  [lane('g1', 'sample-lane-rework', 2, 3, 95, 42_000)],
+  [lane('g1', 'sample-lane-rework', 3, 5, 120, 96_000)],
+  [lane('g1', 'sample-lane-rework', 4, 6, 140, 120_000), FAILED_RUN]
+]
+function GrowingDock() {
+  const [step, setStep] = useState(0)
+  return (
+    <>
+      <button type="button" data-step={step} onClick={() => setStep((step + 1) % STEPS.length)}>
+        Next step
+      </button>
+      <Dock views={STEPS[step]} open />
+    </>
+  )
+}
+export const workflowGrowing = defineFixture({
+  width: 620,
+  render: () => workerDockFixturePane(<GrowingDock />)
+})
 export const workflowNarrow = chat([AUDIT], 340)
 export const codexAgents = chat(CODEX)
 export const antigravityAgents = chat(ANTIGRAVITY)
