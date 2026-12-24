@@ -176,6 +176,10 @@ export function beginBotItemQuestionOpen(): number {
   return cancelQuestion(true)
 }
 
+export function beginFreshBotItemQuestionOpen(): number {
+  return cancelQuestion()
+}
+
 export function isCurrentBotItemQuestionOpen(requestId: number): boolean {
   return requestId === latestRequest
 }

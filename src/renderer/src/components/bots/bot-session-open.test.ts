@@ -311,7 +311,7 @@ describe('openBotChatTab', () => {
     }
   })
 
-  it('does not retry after scoped reader navigation, but ignores a different tab', async () => {
+  it('retries after scoped reader navigation as a new user request', async () => {
     const first = {
       requestId: beginBotItemQuestionOpen(),
       hostId: 'runtime:env-1' as const,
@@ -336,10 +336,59 @@ describe('openBotChatTab', () => {
     consumeBotItemQuestionInChat('runtime:env-1', 'folder:home-1', 'chat-1', 'other')
     expect(isCurrentBotItemQuestionOpen(question.requestId)).toBe(true)
     consumeBotItemQuestionInChat('runtime:env-1', 'folder:home-1', 'chat-1', 'tab-1')
+    mocks.admit.mockReturnValue(opened)
     retry()
-    await Promise.resolve()
-    expect(mocks.activate).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(mocks.activate).toHaveBeenCalledOnce())
     expect(isCurrentBotItemQuestionOpen(question.requestId)).toBe(false)
+  })
+
+  it.each([
+    ['home', 'navigation'],
+    ['home', 'question'],
+    ['reveal', 'navigation'],
+    ['reveal', 'question']
+  ])('treats %s failure Retry after %s as a fresh click', async (failure, next) => {
+    const first = {
+      requestId: beginBotItemQuestionOpen(),
+      hostId: 'runtime:env-1' as const,
+      workspaceId: 'folder:home-1',
+      sessionId: 'chat-1',
+      tabId: 'tab-1',
+      itemUid: 'a',
+      questionId: 'a'
+    }
+    const disposed = vi.fn()
+    retainQuestionResource(first, disposed, () => true)
+    const question = { itemUid: 'b', questionId: 'b', requestId: beginBotItemQuestionOpen() }
+    if (failure === 'home') {
+      mocks.admit.mockReturnValue(missing)
+      mocks.fetchFolderWorkspaces.mockRejectedValueOnce(new Error('offline'))
+    } else {
+      mocks.admit.mockReturnValue(opened)
+      mocks.activate.mockImplementationOnce(async (_source, options) => {
+        options.feedback.unavailable('', { retry: options.retry })
+        return false
+      })
+    }
+    await expect(openBotChatTab(serverBot, 'chat-1', undefined, undefined, question)).resolves.toBe(
+      false
+    )
+    const retry =
+      failure === 'home'
+        ? mocks.unavailable.mock.calls[0][0].retry
+        : mocks.unavailable.mock.calls[0][1].retry
+    if (next === 'navigation') {
+      consumeBotItemQuestionInChat('runtime:env-1', 'folder:home-1', 'chat-1', 'tab-1')
+    } else {
+      beginBotItemQuestionOpen()
+    }
+    mocks.admit.mockReturnValue(opened)
+    mocks.activate.mockClear()
+    await retry()
+    await vi.waitFor(() => expect(mocks.activate).toHaveBeenCalledOnce())
+    expect(disposed).toHaveBeenCalledOnce()
+    expect(isCurrentBotItemQuestionOpen(question.requestId)).toBe(false)
+    cancelBotItemQuestionOpen()
   })
 
   it('revalidates destination ownership before an explicit retry', async () => {
@@ -398,6 +447,7 @@ describe('openBotChatTab', () => {
       await vi.advanceTimersByTimeAsync(30_001)
       list.answer()
       await expect(open).resolves.toBe(false)
+      expect(mocks.admit).toHaveBeenCalledOnce()
       expect(mocks.activate).not.toHaveBeenCalled()
       expect(mocks.unavailable).not.toHaveBeenCalled()
     } finally {

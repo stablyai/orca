@@ -83,7 +83,7 @@ export async function openBotChatTab(
     twinOptions,
     deps: questionDeps
   } = botQuestionOpen(bot, sessionId, question)
-  const retry = retryBotQuestionOpen(question, current, (next) =>
+  const { retry, allowRetry } = retryBotQuestionOpen(question, (next) =>
     openBotChatTab(bot, sessionId, undefined, undefined, next)
   )
   if (!current()) {
@@ -142,10 +142,10 @@ export async function openBotChatTab(
     )
   }
   // The home switch below is this open's own move; nothing past it is watched.
-  const home = await admitServerBotHome(
-    bot,
-    signal ? { ...intent, moved: () => signal.aborted || intent.moved() } : intent
-  ).finally(intent.stop)
+  const home = await admitServerBotHome(bot, {
+    ...intent,
+    moved: () => !!signal?.aborted || !current() || intent.moved()
+  }).finally(intent.stop)
   if (home !== 'stale' && question && current() && !questionOwned()) {
     questionOwnershipUnavailable(question.requestId)
     return false
@@ -158,6 +158,7 @@ export async function openBotChatTab(
       if (!current()) {
         return false
       }
+      allowRetry()
       showChatOpenUnavailable({
         message: homeDidNotLoad(),
         retry: () => void retry().catch(() => {})
@@ -187,7 +188,8 @@ export async function openBotChatTab(
           deps,
           current,
           questionOwned,
-          () => !signal?.aborted && !intent.linkOpened()
+          () => !signal?.aborted && !intent.linkOpened(),
+          allowRetry
         ),
         skipTwin: !!question,
         ...questionOptions

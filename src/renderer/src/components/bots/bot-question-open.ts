@@ -10,7 +10,7 @@ import type { StructuredSessionOpenFeedback } from '@/lib/agent-session/open/act
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
 import {
-  beginBotItemQuestionOpen,
+  beginFreshBotItemQuestionOpen,
   retireFailedQuestionReplacement,
   isCurrentBotItemQuestionOpen,
   cancelBotItemQuestionOpen,
@@ -91,14 +91,22 @@ export function botQuestionOpen(bot: BotHome, sessionId: string, question?: BotQ
 
 export function retryBotQuestionOpen(
   question: BotQuestionOpen | undefined,
-  current: () => boolean,
   open: (question: BotQuestionOpen | undefined) => Promise<boolean>
-): () => Promise<boolean> {
-  return () => {
-    if (!current()) {
-      return Promise.resolve(false)
+) {
+  let offered = false
+  return {
+    allowRetry: () => {
+      offered = true
+    },
+    retry: () => {
+      if (question && !offered) {
+        return Promise.resolve(false)
+      }
+      offered = false
+      return open(
+        question ? { ...question, requestId: beginFreshBotItemQuestionOpen() } : undefined
+      )
     }
-    return open(question ? { ...question, requestId: beginBotItemQuestionOpen() } : undefined)
   }
 }
 
@@ -107,7 +115,8 @@ export function botQuestionFailureFeedback(
   deps: StructuredSessionOpenFeedback | undefined,
   current: () => boolean,
   owned: () => boolean,
-  allowed: () => boolean
+  allowed: () => boolean,
+  allowRetry: () => void
 ) {
   if (!question || !deps) {
     return undefined
@@ -124,6 +133,7 @@ export function botQuestionFailureFeedback(
       }
       retireFailedQuestionReplacement(question.requestId)
       if (current()) {
+        allowRetry()
         deps.unavailable(...args)
       }
     }
