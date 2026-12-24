@@ -31066,6 +31066,12 @@
       "keywordCopy": "複製",
       "keywordAndroid": "Android"
     },
+    "iosClipboard": {
+      "label": "從 iOS Simulator 複製到此電腦",
+      "description": "將之後開啟的模擬器中複製的文字同步到此電腦。",
+      "searchDescription": "將在 iOS 模擬器上複製的文字放到此電腦的剪貼簿。",
+      "keywordIos": "ios 模擬器"
+    },
     "control": {
       "updateServer": "請更新 {{host}} 上的 Orca 以使用此功能。",
       "updateOrca": "請重新啟動 Orca 以使用此功能。"
@@ -32158,6 +32164,7 @@
       "sortSmartDescription": "先顯示需要你處理的 bots，再依最近活動排序。",
       "manualSortSwitchDescription": "手動排序會將 bots 保留在你拖放的位置。",
       "hidePaused": "隱藏已暫停的 bots",
+      "workerDisplay": "工作者顯示選項",
       "hideSleepingWorkers": "隱藏休眠中的工作者",
       "hideSleepingWorkersAria": "隱藏 bot 底下未在執行工作的工作者工作區",
       "hidePoppedOut": "隱藏已彈出至獨立視窗的 bots",
