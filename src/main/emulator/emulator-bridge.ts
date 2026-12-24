@@ -305,6 +305,12 @@ export class EmulatorBridge {
     )
   }
 
+  /** The worktrees whose session `kill` or `shutdown` on this target would end. */
+  async worktreesUsing(opts: EmulatorTargetOpts): Promise<string[]> {
+    const { udid } = await this.resolveTargetUdid(opts)
+    return this.sessionRegistry.worktreesOf(udid)
+  }
+
   private async resolveTargetUdid(
     opts?: EmulatorTargetOpts
   ): Promise<{ backend: EmulatorBackend; udid: string }> {
