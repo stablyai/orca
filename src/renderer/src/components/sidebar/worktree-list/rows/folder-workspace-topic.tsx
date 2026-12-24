@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import {
   useAgentPresentation,

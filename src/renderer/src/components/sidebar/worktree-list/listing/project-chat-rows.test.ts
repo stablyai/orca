@@ -1,9 +1,40 @@
 import { describe, expect, it } from 'vitest'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { mainWt, repo } from '../parity/sidebar-list-golden-factories.test-fixture'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { withProjectChatRows } from './project-chat-rows'
+
+const repo = (id: string, displayName: string, overrides: Partial<Repo> = {}): Repo => ({
+  id,
+  path: `/${id}`,
+  displayName,
+  badgeColor: '#737373',
+  addedAt: 1,
+  ...overrides
+})
+
+const mainWt = (of: Repo, overrides: Partial<Worktree> = {}): Worktree => ({
+  id: `${of.id}::${of.path}`,
+  repoId: of.id,
+  path: of.path,
+  displayName: 'main',
+  branch: 'refs/heads/main',
+  head: 'abc123',
+  isBare: false,
+  isMainWorktree: true,
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  comment: '',
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0,
+  ...overrides
+})
 
 const box = toSshExecutionHostId('box')
 const alpha = repo('alpha', 'alpha')
