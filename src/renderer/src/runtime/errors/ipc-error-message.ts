@@ -1,3 +1,4 @@
+/** Strips the wrapper ipcRenderer.invoke adds to a main-process error, so toasts show its own message. */
 export function extractIpcErrorMessage(err: unknown, fallback: string): string {
   if (!(err instanceof Error)) {
     return fallback

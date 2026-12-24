@@ -11,15 +11,7 @@ import {
 } from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
 import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
 import { translate } from '@/i18n/i18n'
-
-/** Strip ipcRenderer.invoke’s remote-method wrapper so toasts show the underlying error. */
-export function extractIpcErrorMessage(err: unknown, fallback: string): string {
-  if (!(err instanceof Error)) {
-    return fallback
-  }
-  const match = err.message.match(/Error invoking remote method '[^']*': (?:Error: )?(.+)/)
-  return match ? match[1] : err.message
-}
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error-message'
 
 type RenameFileArgs = {
   oldPath: string

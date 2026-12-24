@@ -4,13 +4,13 @@ import { linearListProjectIssues } from '@/runtime/linear/runtime-linear-project
 import {
   collectionWithWorkspaceError,
   emptyLinearCollection,
-  evictStaleEntries,
   largestCachedCollectionBelowLimit,
   linearCollectionCacheKey
 } from './linear-cache'
 import { inflightProjectIssueRequests } from './linear-slice-request-state'
 import { getLinearReadScope, scopedLinearCacheKey } from './linear-slice-scope'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearProjectIssueActions(
   set: LinearSliceSet,
