@@ -14,5 +14,11 @@ describe('parseOrcaBrowserCommand', () => {
     expect(
       parseOrcaBrowserCommand('orca --environment snapshot worktree list --page p1')
     ).toBeNull()
+    expect(parseOrcaBrowserCommand('orca --page click worktree list')).toBeNull()
+  })
+
+  it('targets the last page flag, as the CLI does', () => {
+    expect(parseOrcaBrowserCommand('orca --page p1 snapshot --page p2')).toEqual({ pageId: 'p2' })
+    expect(parseOrcaBrowserCommand('orca snapshot --page=p1 --page=p2')).toEqual({ pageId: 'p2' })
   })
 })

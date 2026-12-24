@@ -115,6 +115,7 @@ const BROWSER_COMMAND_PATHS: readonly (readonly string[])[] = [
     )
   )
 ].map((word) => [word])
+const VALUE_FLAGS = [...CLI_GLOBAL_VALUE_FLAGS, 'page']
 
 export type OrcaBrowserCommand = { pageId: string | null }
 
@@ -122,21 +123,20 @@ export type OrcaBrowserCommand = { pageId: string | null }
  *  targets, or null when it runs none. Quoted text is an argument, never a command. */
 export function parseOrcaBrowserCommand(command: string): OrcaBrowserCommand | null {
   const args = orcaCliInvocations(command).find(
-    (invocation) =>
-      findCliCommandIndex(invocation, BROWSER_COMMAND_PATHS, CLI_GLOBAL_VALUE_FLAGS) !== -1
+    (invocation) => findCliCommandIndex(invocation, BROWSER_COMMAND_PATHS, VALUE_FLAGS) !== -1
   )
   return args ? { pageId: pageFlagValue(args) } : null
 }
 
+/** Like the CLI's own parser, a repeated flag keeps its last value. */
 function pageFlagValue(args: readonly string[]): string | null {
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index]
+  let pageId: string | null = null
+  for (const [index, arg] of args.entries()) {
     if (arg === '--page') {
-      return args[index + 1] || null
-    }
-    if (arg.startsWith('--page=')) {
-      return arg.slice('--page='.length) || null
+      pageId = args[index + 1] || null
+    } else if (arg.startsWith('--page=')) {
+      pageId = arg.slice('--page='.length) || null
     }
   }
-  return null
+  return pageId
 }
