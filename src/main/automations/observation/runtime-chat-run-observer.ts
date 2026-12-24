@@ -165,6 +165,15 @@ export async function observeAutomationChatRun(
           const version = revision
           const readingSource = source
           const current = () => !settled && version === revision && readingSource === source
+          // Noted before the read, so a turn that ends during it still differs from the note.
+          const semantic = interest()
+          const recorded = observed
+            .then(() => semantic)
+            .then((value) => {
+              fingerprint = value
+            })
+          observed = recorded.catch(() => {})
+          await recorded
           const snapshot = await host.automationRun(sessionId, messageId, [submissionId])
           if (!current()) {
             continue
@@ -201,14 +210,6 @@ export async function observeAutomationChatRun(
               noticeWatcher?.onTurnChanged()
             }
           }
-          const semantic = interest()
-          const recorded = observed
-            .then(() => semantic)
-            .then((value) => {
-              fingerprint = value
-            })
-          observed = recorded.catch(() => {})
-          await recorded
           if (observation) {
             finish(await withProviderDetail(observation, turnItem, host, sessionId))
             return

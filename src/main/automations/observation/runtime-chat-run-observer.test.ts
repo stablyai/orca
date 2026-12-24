@@ -83,13 +83,20 @@ type Chat = {
   workReads?: number
   operationRow?: unknown
   turnEnded?: () => void
+  journal?: unknown
+  publish?: (hint: unknown) => void
+  afterSnapshot?: () => void
   failureDetail?: string | Error
 }
 
 function observeAfterRestart(chat: Chat, sentByRun: boolean) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host reads the observer calls
   setStructuredAgentSessionHost({
-    automationRun: async () => chat.snapshot,
+    automationRun: async () => {
+      const { snapshot } = chat
+      chat.afterSnapshot?.()
+      return snapshot
+    },
     queuedSendAnswer: async () => null,
     journalReads: async () => ({
       requestFailure: async () => {
@@ -128,7 +135,9 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
       _sessionId: string,
       observer: { next: (hint: unknown) => void }
     ) => {
-      queueMicrotask(() => observer.next({ kind: 'snapshot', journal: null, source: 'local' }))
+      chat.publish = (hint) =>
+        observer.next({ journal: chat.journal ?? null, source: 'local', ...Object(hint) })
+      queueMicrotask(() => chat.publish?.({ kind: 'snapshot' }))
       return () => {}
     }
   } as never)
@@ -239,4 +248,47 @@ it("keeps a failed turn's provider words behind the run's Details unless its Out
   const unread = await observe(new Error('database is locked'))
   expect(unread.status).toBe('dispatch_failed')
   expect(unread).not.toHaveProperty('providerDetail')
+})
+
+it('settles a run whose turn ends right after the run was read as still going', async () => {
+  const ended = chatWith(derivedId, 'success')
+  const turnRow = ended.items[0]
+  const running = {
+    ...ended,
+    items: [{ ...turnRow, body: { ...turnRow.body, state: 'running', outcome: undefined } }]
+  }
+  const cursor = { epoch: 'e', sequence: 1 }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a running turn row of the same shape
+  const chat: Chat = { snapshot: running as unknown as AgentJournalSnapshot, working: true }
+  chat.journal = {
+    queuedMessages: { get: async () => null },
+    reads: {
+      submission: async () => chat.snapshot.submissions[0],
+      canonicalItemId: async (id: string) => id,
+      item: async (id: string) => chat.snapshot.items.find((item) => item.itemId === id)
+    }
+  }
+  // Every fake read is a microtask, so one macrotask lets the observer finish all it can do.
+  const observerIdle = () => new Promise((resolve) => setImmediate(resolve))
+  let settled: Awaited<ReturnType<typeof observeAfterRestart>> | undefined
+  void observeAfterRestart(chat, true).then((value) => (settled = value))
+  await observerIdle()
+
+  // The end is saved once this read has its answer, and announced only after the read is over.
+  chat.afterSnapshot = () => {
+    chat.snapshot = ended
+  }
+  chat.publish?.({ kind: 'reset', cursor })
+  await observerIdle()
+  expect(chat.snapshot).toBe(ended)
+  expect(settled).toBeUndefined()
+
+  chat.publish?.({
+    kind: 'commit',
+    cursor: { ...cursor, sequence: 2 },
+    commit: { publication: { items: [ended.items[0]], cards: [] } }
+  })
+  await observerIdle()
+  expect(settled?.status).toBe('completed')
+  expect(settled?.outputSnapshot?.content.trim()).toBe('Report sent.')
 })
