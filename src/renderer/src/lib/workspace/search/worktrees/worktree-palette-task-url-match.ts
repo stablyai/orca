@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/git/remotes/git-remote-identity'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
+  isSchemelessGitHubUrl,
   parseGitHubIssueOrPRLink,
   type GitHubIssueOrPRLink,
   type RepoSlug
@@ -134,8 +135,11 @@ function repoMatchesGitHubSlug(repo: Repo | undefined, slug: RepoSlug): boolean 
 
 export function parseCmdJTaskSourceUrl(query: string): CmdJTaskSourceUrl | null {
   const trimmed = query.trim()
-  // All supported links are absolute. Skip four URL constructor exceptions for plain searches.
-  if (isWorktreePaletteQueryTooLarge(trimmed) || !trimmed.includes(':')) {
+  if (isWorktreePaletteQueryTooLarge(trimmed)) {
+    return null
+  }
+  // Only GitHub links may omit the scheme. Skip four URL constructor exceptions for plain searches.
+  if (!trimmed.includes(':') && !isSchemelessGitHubUrl(trimmed)) {
     return null
   }
 

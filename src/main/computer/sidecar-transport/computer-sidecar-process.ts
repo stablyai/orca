@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import type { HelperExit } from '../../runtime/bun-aot-helper-session-health'
 import { RuntimeClientError } from '../runtime-client-error'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import {
@@ -109,15 +110,16 @@ export class ComputerSidecarProcess {
       const refused = this.child
       this.cleanupActiveChildListeners()
       this.child = null
-      this.retireUnprovenBunRuntime('peer_refused')
+      this.recordSidecarFailure('peer_refused')
       refused?.kill('SIGTERM')
       return await this.send(method, params)
     }
   }
 
-  private retireUnprovenBunRuntime(reason: string, exitCode?: number | null): void {
+  private recordSidecarFailure(reason: string, exit?: HelperExit): void {
+    this.health?.recordExit(exit)
     if (this.unprovenBunChild) {
-      this.health?.recordFallback(reason, exitCode)
+      this.health?.recordFallback(reason, exit?.code)
       this.unprovenBunChild = false
       this.avoidDesktopBunRuntime = true
     }
@@ -139,7 +141,7 @@ export class ComputerSidecarProcess {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        this.retireUnprovenBunRuntime('startup_timeout')
+        this.recordSidecarFailure('startup_timeout')
         this.shutdown()
         reject(new RuntimeClientError('action_timeout', `computer sidecar ${method} timed out`))
       }, REQUEST_TIMEOUT_MS)
@@ -216,7 +218,7 @@ export class ComputerSidecarProcess {
       child.on('error', ignoreStaleChildError)
     }
     this.child = child
-    this.health = trackComputerSidecarStartup(runtime !== null, child.pid)
+    this.health = trackComputerSidecarStartup(runtime !== null, child)
     this.unprovenBunChild = runtime !== null && !isBunAotExecutable()
     return child
   }
@@ -260,7 +262,7 @@ export class ComputerSidecarProcess {
     }
     this.cleanupActiveChildListeners()
     this.child = null
-    this.retireUnprovenBunRuntime('exit_before_ready', code)
+    this.recordSidecarFailure('exit_before_ready', { code, signal })
     this.queueGeneration++
     const detail = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`
     const error = new RuntimeClientError(
@@ -279,7 +281,6 @@ export class ComputerSidecarProcess {
     if (this.child !== child) {
       return
     }
-    this.cleanupActiveChildListeners()
     // Restart on the next request after an active transport failure.
     this.failActiveChild(child, new RuntimeClientError('accessibility_error', error.message))
   }
@@ -287,7 +288,7 @@ export class ComputerSidecarProcess {
   private failActiveChild(child: ChildProcess, error: RuntimeClientError): void {
     this.cleanupActiveChildListeners()
     this.child = null
-    this.retireUnprovenBunRuntime(child.pid === undefined ? 'spawn_error' : 'ipc_error')
+    this.recordSidecarFailure(child.pid === undefined ? 'spawn_error' : 'ipc_error')
     this.queueGeneration++
     child.kill('SIGTERM')
     for (const [id, pending] of this.pending) {

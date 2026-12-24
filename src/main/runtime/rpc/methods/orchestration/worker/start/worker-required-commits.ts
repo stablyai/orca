@@ -1,4 +1,3 @@
-import { devNull } from 'node:os'
 import {
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -7,7 +6,10 @@ import {
 import { isWslUncPath } from '../../../../../../../shared/file-access/wsl-paths'
 import { parseWorkspaceKey } from '../../../../../../../shared/workspace/identity/workspace-scope'
 import { isFolderRepo } from '../../../../../../../shared/repository/repo-kind'
-import { offlineGitEnv } from '../../../../../../git/command-runner/git-environment/git-process-env'
+import {
+  offlineGitEnv,
+  realAncestryGitEnv
+} from '../../../../../../git/command-runner/git-environment/git-process-env'
 import { gitExecFileAsync } from '../../../../../../git/command-runner/git-exec-file'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
@@ -38,10 +40,8 @@ export async function checkWorkerCommits(
 
 // Use one HEAD for every input, even if the checkout moves during the read.
 export async function verifyWorkerCommitHistory(cwd: string, required: string[]): Promise<void> {
-  const env = offlineGitEnv()
-  env.GIT_NO_REPLACE_OBJECTS = '1'
-  // Deleting GIT_GRAFT_FILE would still read .git/info/grafts; point it at an always-empty file instead.
-  env.GIT_GRAFT_FILE = devNull
+  // Deleting GIT_GRAFT_FILE would still read .git/info/grafts; realAncestryGitEnv points it at an empty file.
+  const env = realAncestryGitEnv(offlineGitEnv())
   delete env.GIT_DIR
   delete env.GIT_WORK_TREE
   delete env.GIT_COMMON_DIR
