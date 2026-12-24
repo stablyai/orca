@@ -13,6 +13,11 @@ import type {
 
 export type RepoOption = ReturnType<typeof useAppStore.getState>['repos'][number]
 
+export type JiraIssueSelectOptions = {
+  /** Linked in the background rather than by a row pick, so it must not undo the user's own input. */
+  automatic?: boolean
+}
+
 export type SmartWorkspaceNameFieldProps = {
   repos: readonly RepoOption[]
   selectedRepo?: RepoOption | null
@@ -25,7 +30,11 @@ export type SmartWorkspaceNameFieldProps = {
   onGitLabItemSelect?: (item: GitLabWorkItem) => void
   onBranchSelect: (refName: string, localBranchName: string) => void
   onLinearIssueSelect: (issue: LinearIssue) => void
-  onJiraIssueSelect?: (issue: JiraIssue, sourceContext: TaskSourceContext) => void
+  onJiraIssueSelect?: (
+    issue: JiraIssue,
+    sourceContext: TaskSourceContext,
+    options?: JiraIssueSelectOptions
+  ) => void
   onOpenJiraSettings?: () => void
   selectedSource: SmartWorkspaceNameSelection | null
   onClearSelectedSource: () => void

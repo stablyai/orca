@@ -94,6 +94,16 @@ export function resolveVisualStreamGeometry(
   }
 }
 
+/** scrcpy frames are always upright, so their size, not the last Rotate request, is the orientation. */
+export function resolveMirroredDisplayGeometry(
+  streamSize: StreamSize | null,
+  visualOrientation: EmulatorDeviceVisualOrientation
+): VisualStreamGeometry {
+  return streamSize
+    ? { aspectRatio: streamSize.width / streamSize.height, size: streamSize, streamRotation: 0 }
+    : resolveVisualStreamGeometry(null, visualOrientation)
+}
+
 function fitScreenToPane(paneSize: PaneSize | null, aspectRatio: number): PaneSize | null {
   if (!paneSize || paneSize.width <= 0 || paneSize.height <= 0 || aspectRatio <= 0) {
     return null

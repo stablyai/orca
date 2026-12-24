@@ -29,7 +29,6 @@ import {
   browserRouteSessionRegistry,
   browserRouteWebContentsRegistry
 } from '../../browser/routing/sessions/browser-route-session-runtime'
-import '../../../shared/orca-profiles/constants'
 import {
   BROWSER_CLIENT_HISTORY_RESTORE_SRC,
   ORCA_BROWSER_BLANK_URL

@@ -76,7 +76,7 @@ export function createOpenFileAction(
         )
       ) ?? scratch.editorItemFileId
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
-    // Why after: a layout-owner build draws a new tab only with main's frame; today's is drawn already.
+    // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {
       settled.ran = true
       if (shownId === null) {
