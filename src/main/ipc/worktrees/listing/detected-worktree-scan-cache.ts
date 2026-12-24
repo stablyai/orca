@@ -26,6 +26,7 @@ import {
   assertWslUncPathRunning,
   wslDistroForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { assertUnreadWslMoveScanAllowed } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-unread-drive'
 import {
   invalidateWorktreeCatalogForRepo,
   isCurrentWorktreeCatalogObservation,
@@ -84,6 +85,8 @@ export async function listDetectedGitWorktrees(
   store: Store,
   repo: Repo
 ): Promise<DetectedWorktreeScanResult> {
+  // Before the route is read: this can settle that the drive is in WSL.
+  await assertUnreadWslMoveScanAllowed(repo)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   if (getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID || isFolderRepo(repo)) {
     const generation = getLocalWorktreeScanGeneration(repo.id)

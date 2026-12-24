@@ -52,6 +52,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { assertUnreadWslMoveScanAllowed } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-unread-drive'
 import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { resolveWorktreeScanRuntime } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import { readDesktopWorktreeCatalog } from '../worktrees/listing/detected-worktree-scan-cache'
@@ -78,6 +79,7 @@ export async function listCleanupGitWorktrees(
   if (route.kind === 'ssh') {
     return { route, gitWorktrees: [] }
   }
+  await assertUnreadWslMoveScanAllowed(repo)
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty (E9).
   await assertWslUncPathRunning(repo.path, localGitOptions.wslDistro)

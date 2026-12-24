@@ -18,6 +18,7 @@ import {
   canProveRepoIdsNotWslMoved,
   isRecordedWslMovedRepo
 } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { mayBeUnreadWslMoveDrive } from '../moving-wsl-projects/quiescence/wsl-move-unread-drive'
 import { isWslMoveProjectSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 // Reclaim externally deleted local checkouts after idle grace; local stat cannot judge remote/WSL paths.
@@ -64,7 +65,7 @@ function localKnownPaths(state: PersistedState, repoById: ReadonlyMap<string, Re
       known.push(parsed.worktreePath)
     }
   }
-  return known.filter(isProbeableLocalPath)
+  return known.filter((path) => isProbeableLocalPath(path) && !mayBeUnreadWslMoveDrive(path))
 }
 
 function collectOwners(state: PersistedState): StaleWorktreeMetaOwners {
@@ -102,6 +103,8 @@ function staleCandidate(
   if (
     isRecordedWslMovedRepo(ownerId) ||
     isWslMoveProjectSessionFrozen({ repoId: ownerId }) ||
+    mayBeUnreadWslMoveDrive(worktreePath) ||
+    (repo && mayBeUnreadWslMoveDrive(repo.path)) ||
     (!repo && !canProveRepoIdsNotWslMoved())
   ) {
     return null
