@@ -232,6 +232,8 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
       while (replaced < overlap) {
         replaced += await writeSomeAt(handle, bytes, replaced, overlap)
       }
+      // Until this, a power loss could keep the new bytes with the old length.
+      await handle.sync()
       inPlace = true
       return true
     } catch (error) {
