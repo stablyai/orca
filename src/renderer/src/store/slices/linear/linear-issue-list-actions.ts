@@ -7,12 +7,7 @@ import {
   isIntegrationCredentialDecryptionError
 } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearListIssues, linearSearchIssues } from '@/runtime/linear/runtime-linear-client'
-import {
-  evictStaleEntries,
-  getSelectedWorkspaceId,
-  linearListCacheKey,
-  linearSearchCacheKey
-} from './linear-cache'
+import { getSelectedWorkspaceId, linearListCacheKey, linearSearchCacheKey } from './linear-cache'
 import { inflightListRequests, inflightSearchRequests } from './linear-slice-request-state'
 import {
   getLinearReadScope,
@@ -21,6 +16,7 @@ import {
 } from './linear-slice-scope'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 function throwReadError(error: unknown): never {
   console.warn('[linear] issue read failed:', error)

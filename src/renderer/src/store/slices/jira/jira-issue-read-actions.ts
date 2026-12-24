@@ -7,7 +7,6 @@ import {
   canWriteJiraReadResult,
   createJiraAbortError,
   currentJiraMutationGeneration,
-  evictStaleJiraCacheEntries,
   getJiraReadScope,
   inflightIssueRequests,
   inflightIssueSummaryRequests,
@@ -21,6 +20,7 @@ import {
   type SharedJiraSummaryRequest
 } from './jira-read-coordination'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 type JiraIssueReadActions = Pick<JiraSlice, 'lookupJiraIssueSummary' | 'fetchJiraIssue'>
 
@@ -61,7 +61,7 @@ export function createJiraIssueReadActions(
             inflightIssueSummaryRequests.get(cacheKey) === entry
           ) {
             set((state) => ({
-              jiraIssueSummaryCache: evictStaleJiraCacheEntries({
+              jiraIssueSummaryCache: evictStaleEntries({
                 ...state.jiraIssueSummaryCache,
                 [cacheKey]: { data: issue, fetchedAt: Date.now() }
               })
@@ -114,7 +114,7 @@ export function createJiraIssueReadActions(
             )
           ) {
             set((state) => ({
-              jiraIssueCache: evictStaleJiraCacheEntries({
+              jiraIssueCache: evictStaleEntries({
                 ...state.jiraIssueCache,
                 [issueCacheKey]: { data: issue, fetchedAt: Date.now() }
               })

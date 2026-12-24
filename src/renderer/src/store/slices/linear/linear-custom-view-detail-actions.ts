@@ -6,7 +6,6 @@ import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearGetCustomView } from '@/runtime/linear/runtime-linear-project-client'
 import {
-  evictStaleEntries,
   isFresh,
   linearCollectionCacheKey,
   looksLikeAuthError,
@@ -24,6 +23,7 @@ import {
   scopedLinearCacheKey
 } from './linear-slice-scope'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearCustomViewDetailActions(
   set: AppStoreSet,

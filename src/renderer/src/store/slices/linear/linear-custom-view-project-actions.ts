@@ -5,7 +5,6 @@ import { linearListCustomViewProjects } from '@/runtime/linear/runtime-linear-pr
 import {
   collectionWithWorkspaceError,
   emptyLinearCollection,
-  evictStaleEntries,
   isFresh,
   linearCollectionCacheKey,
   looksLikeAuthError,
@@ -23,6 +22,7 @@ import {
   scopedLinearCacheKey
 } from './linear-slice-scope'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearCustomViewProjectActions(
   set: AppStoreSet,

@@ -5,7 +5,6 @@ import { linearListProjects } from '@/runtime/linear/runtime-linear-project-clie
 import {
   collectionWithWorkspaceError,
   emptyLinearCollection,
-  evictStaleEntries,
   getSelectedWorkspaceId,
   isFresh,
   linearCollectionCacheKey,
@@ -24,6 +23,7 @@ import {
   scopedLinearCacheKey
 } from './linear-slice-scope'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearProjectListActions(
   set: AppStoreSet,
