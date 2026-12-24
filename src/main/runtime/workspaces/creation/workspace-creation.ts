@@ -107,7 +107,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
     })
     const activationCallbacks = createdWorkspaceActivationCallbacks(
-      this.notifyActivateWorktree.bind(this),
+      this.workspaceNavigation.activate.bind(this.workspaceNavigation),
       args.navigation,
       {
         hostId: getRepoExecutionHostId(repo),

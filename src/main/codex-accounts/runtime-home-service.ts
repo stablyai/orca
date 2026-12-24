@@ -39,7 +39,7 @@ export class CodexRuntimeHomeService extends CodexRuntimeHomeAuthSync {
     options: NamedLaunchOptions
   ): Promise<string | null> {
     return prepareNamedCodexLaunchHome(target, launchEnv, options, {
-      settings: () => this.store.getSettings(),
+      store: this.store,
       resolve: (account) => this.resolveSelfContainedManagedHomeAsync(account),
       managedAccountsRoot: this.getManagedAccountsRoot(),
       prepared: (home, shared) => this.accountHistoryPasses.isPreparedForLaunch(home, shared),
