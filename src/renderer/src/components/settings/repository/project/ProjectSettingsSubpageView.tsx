@@ -32,6 +32,7 @@ import { RepositoryGitHubAccountSection } from '../source-control/RepositoryGitH
 import { RepositorySourceControlAiSection } from '../source-control/RepositorySourceControlAiSection'
 import type { ProjectRuntimeSessionSummary } from '../runtime/repository-runtime-session-summary'
 import { ProjectMembersSection } from './ProjectMembersSection'
+import { ProjectTagsSection } from './ProjectTagsSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
 import {
   ProjectSecretConnectorsSection,
@@ -85,7 +86,7 @@ export function ProjectSettingsSubpageView(
             title={t('auto.components.settings.RepositoryPane.499a437335', 'Identity')}
             description={t(
               'settings.project.general.identityDesc',
-              'Name, icon, and project-wide defaults.'
+              'Name, icon, tags, and project-wide defaults.'
             )}
           >
             <div data-settings-row="" className="space-y-2 py-3.5">
@@ -107,6 +108,7 @@ export function ProjectSettingsSubpageView(
             >
               <RepositoryIconPicker repo={repo} updateRepo={updateSelectedRepo} />
             </div>
+            <ProjectTagsSection project={project} updateProject={updateProject} forceVisible />
             <RepositoryJiraProjectSection
               key={`${selectedHostId}:${repo.id}`}
               repo={repo}

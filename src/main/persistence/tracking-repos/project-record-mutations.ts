@@ -6,6 +6,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../shared/project/project-types'
 import { normalizeProjectRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import { normalizeProjectTags } from '../../../shared/project/project-tags'
 
 export type ProjectRecordState = {
   projects: Project[]
@@ -102,6 +103,10 @@ export function applyProjectRecordUpdates(
     } else {
       project.config = updates.config
     }
+    touchedPortableConfig = true
+  }
+  if ('tags' in updates) {
+    project.tags = normalizeProjectTags(updates.tags)
     touchedPortableConfig = true
   }
   if ('localWindowsRuntimePreference' in updates) {

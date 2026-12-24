@@ -54,6 +54,8 @@ export type Project = {
   config?: ProjectConfig
   /** Optional Orca Cloud execution target configuration (replaces standalone Cloud environments/projects). */
   cloudTarget?: ProjectCloudTarget
+  /** User-authored reusable labels for this project; omitted until first set, then `[]` when cleared. */
+  tags?: string[]
   /** Monotonic timestamp of the latest portable config/member edit for field-wise cross-host merge. */
   configUpdatedAt?: number
   providerIdentity?: ProjectProviderIdentity
@@ -86,6 +88,7 @@ export type ProjectUpdateArgs = {
       | 'shortCode'
       | 'members'
       | 'config'
+      | 'tags'
       | 'localWindowsRuntimePreference'
     >
   >

@@ -3359,7 +3359,7 @@
         "secretCount_one": "{{count}} Secret",
         "secretCount_other": "{{count}} Secrets",
         "none": "Keine",
-        "generalDesc": "Anzeigename, Symbol, Jira-Projekt und Sichtbarkeit in der Seitenleiste",
+        "generalDesc": "Anzeigename, Symbol, Tags, Jira-Projekt und Sichtbarkeit in der Seitenleiste",
         "contextGroup": "Projektkontext",
         "contextGroupDesc": "Code, Secrets, MCP-Server und Setup-Hooks für Arbeitsbereiche, Bots und Sandboxes.",
         "membersDesc": "Git-Repositorys und Nicht-Git-Ordner in diesem Projekt",
@@ -3374,7 +3374,7 @@
         "sourceControlDesc": "Fork-Synchronisierung, GitHub-Konto und KI-Commit-Einstellungen"
       },
       "general": {
-        "identityDesc": "Name, Symbol und projektweite Standards."
+        "identityDesc": "Name, Symbol, Tags und projektweite Standards."
       },
       "worktrees": {
         "defaultsTitle": "Worktree-Standards",

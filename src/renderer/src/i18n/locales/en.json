@@ -3389,7 +3389,7 @@
         "secretCount_one": "{{count}} secret",
         "secretCount_other": "{{count}} secrets",
         "none": "None",
-        "generalDesc": "Display name, icon, Jira project, and sidebar visibility",
+        "generalDesc": "Display name, icon, tags, Jira project, and sidebar visibility",
         "contextGroup": "Project context",
         "contextGroupDesc": "Code, secrets, MCP servers, and setup hooks provided to workspaces, bots, and sandboxes.",
         "membersDesc": "Git repositories and non-git folders included in this project",
@@ -3404,7 +3404,17 @@
         "sourceControlDesc": "Fork sync, GitHub account, and AI commit settings"
       },
       "general": {
-        "identityDesc": "Name, icon, and project-wide defaults."
+        "identityDesc": "Name, icon, tags, and project-wide defaults."
+      },
+      "tags": {
+        "title": "Tags",
+        "description": "Reusable labels for this project. Bots can read them from the CLI.",
+        "add": "Add tag",
+        "placeholder": "Type a tag and press Enter",
+        "noneMatching": "No matching tags. Keep typing to add one.",
+        "addLiteral": "Add",
+        "remove": "Remove {{tag}}",
+        "empty": "No tags yet"
       },
       "worktrees": {
         "defaultsTitle": "Worktree defaults",
@@ -3417,7 +3427,9 @@
         "multiRepo": "multi-repo",
         "members": "members",
         "repositories": "repositories",
-        "folders": "folders"
+        "folders": "folders",
+        "labels": "labels",
+        "categories": "categories"
       }
     },
     "projectGroup": {

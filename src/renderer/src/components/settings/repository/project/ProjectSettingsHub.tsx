@@ -132,7 +132,7 @@ export function ProjectSettingsHub({
           title={t('settings.project.hub.general', 'General')}
           description={t(
             'settings.project.hub.generalDesc',
-            'Display name, icon, Jira project, and sidebar visibility'
+            'Display name, icon, tags, Jira project, and sidebar visibility'
           )}
           onClick={() => onOpenSubpage('general')}
         />

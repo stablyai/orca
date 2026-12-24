@@ -2267,7 +2267,7 @@
         "secretCount_one": "시크릿 {{count}}개",
         "secretCount_other": "시크릿 {{count}}개",
         "none": "없음",
-        "generalDesc": "표시 이름, 아이콘, Jira 프로젝트 및 사이드바 표시 여부",
+        "generalDesc": "표시 이름, 아이콘, 태그, Jira 프로젝트 및 사이드바 표시 여부",
         "contextGroup": "프로젝트 컨텍스트",
         "contextGroupDesc": "워크스페이스, 봇, 샌드박스에 제공되는 코드, 시크릿, MCP 서버 및 설정 훅입니다.",
         "membersDesc": "이 프로젝트에 포함된 Git 저장소 및 비-Git 폴더",
@@ -2282,7 +2282,7 @@
         "sourceControlDesc": "포크 동기화, GitHub 계정 및 AI 커밋 설정"
       },
       "general": {
-        "identityDesc": "이름, 아이콘 및 프로젝트 전체 기본값입니다."
+        "identityDesc": "이름, 아이콘, 태그 및 프로젝트 전체 기본값입니다."
       },
       "worktrees": {
         "defaultsTitle": "워크트리 기본값",

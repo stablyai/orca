@@ -49,6 +49,22 @@ function getRepositorySearchParts(
       t
     )
   }
+  const tags = {
+    title: t('settings.project.tags.title', 'Tags'),
+    description: t(
+      'settings.project.tags.description',
+      'Reusable labels for this project. Bots can read them from the CLI.'
+    ),
+    keywords: searchKeywords(
+      [
+        repo.displayName,
+        ['settings.project.tags.title', 'Tags'],
+        ['settings.project.search.labels', 'labels'],
+        ['settings.project.search.categories', 'categories']
+      ],
+      t
+    )
+  }
   const displayName = {
     title: t('auto.components.settings.repository.search.7f380f89ea', 'Display name'),
     description: t(
@@ -161,6 +177,7 @@ function getRepositorySearchParts(
     jira,
     displayName,
     icon,
+    tags,
     github,
     fork,
     projectRuntime,
@@ -191,7 +208,7 @@ export function getRepositoryPaneSearchEntries(
   }
   add('worktrees', getRepositoryFormatterSearchEntry(t))
   add('agents', parts.agentTrust, parts.browserProfile)
-  add('general', parts.jira, parts.displayName, parts.icon)
+  add('general', parts.jira, parts.displayName, parts.icon, parts.tags)
   add('source-control', parts.github, parts.fork)
   add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {
@@ -218,7 +235,8 @@ export function getRepositoryPaneSearchMetadata(
     parts.browserProfile,
     parts.jira,
     parts.displayName,
-    parts.icon
+    parts.icon,
+    parts.tags
   ]
   if (parts.github) {
     identity.push(parts.github)

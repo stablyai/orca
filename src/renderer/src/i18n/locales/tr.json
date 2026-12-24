@@ -3359,7 +3359,7 @@
         "secretCount_one": "{{count}} gizli bilgi",
         "secretCount_other": "{{count}} gizli bilgi",
         "none": "Yok",
-        "generalDesc": "Görünen ad, simge, Jira projesi ve kenar çubuğu görünürlüğü",
+        "generalDesc": "Görünen ad, simge, etiketler, Jira projesi ve kenar çubuğu görünürlüğü",
         "contextGroup": "Proje bağlamı",
         "contextGroupDesc": "Çalışma alanlarına, botlara ve yalıtılmış ortamlara sağlanan kod, gizli bilgiler, MCP sunucuları ve kurulum kancaları.",
         "membersDesc": "Bu projeye dahil edilen Git repository'leri ve Git dışı klasörler",
@@ -3374,7 +3374,7 @@
         "sourceControlDesc": "Fork eşitleme, GitHub hesabı ve yapay zekâ ile commit ayarları"
       },
       "general": {
-        "identityDesc": "Ad, simge ve proje genelindeki varsayılanlar."
+        "identityDesc": "Ad, simge, etiketler ve proje genelindeki varsayılanlar."
       },
       "worktrees": {
         "defaultsTitle": "Worktree varsayılanları",

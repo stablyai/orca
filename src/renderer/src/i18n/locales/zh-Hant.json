@@ -3372,7 +3372,7 @@
         "secretCount_one": "{{count}} 個機密",
         "secretCount_other": "{{count}} 個機密",
         "none": "無",
-        "generalDesc": "顯示名稱、圖示、Jira 專案與側邊欄顯示狀態",
+        "generalDesc": "顯示名稱、圖示、標籤、Jira 專案與側邊欄顯示狀態",
         "contextGroup": "專案上下文",
         "contextGroupDesc": "提供給工作區、bots 與沙箱的程式碼、機密、MCP 伺服器與設定鉤子。",
         "membersDesc": "此專案包含的 Git 存放庫與非 Git 資料夾",
@@ -3387,7 +3387,7 @@
         "sourceControlDesc": "Fork 同步、GitHub 帳戶與 AI 提交設定"
       },
       "general": {
-        "identityDesc": "名稱、圖示與全專案預設值。"
+        "identityDesc": "名稱、圖示、標籤與全專案預設值。"
       },
       "worktrees": {
         "defaultsTitle": "工作樹預設值",

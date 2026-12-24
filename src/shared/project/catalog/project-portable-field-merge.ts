@@ -141,6 +141,7 @@ export function applyPortableProjectFieldMerge(
     overlayAt
   )
   const shortCode = pickNewerPortableField(base.shortCode, overlay.shortCode, baseAt, overlayAt)
+  const tags = pickNewerPortableField(base.tags, overlay.tags, baseAt, overlayAt)
   const isStandalone =
     base.isStandalone === true || overlay.isStandalone === true ? true : undefined
 
@@ -163,6 +164,11 @@ export function applyPortableProjectFieldMerge(
     delete target.shortCode
   } else {
     target.shortCode = shortCode
+  }
+  if (tags === undefined) {
+    delete target.tags
+  } else {
+    target.tags = tags
   }
   if (isStandalone === undefined) {
     delete target.isStandalone

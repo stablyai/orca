@@ -6,9 +6,17 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     path: ['project', 'list'],
     summary: 'List durable projects known to Orca',
     rootHelp: { section: 'Projects' },
-    usage: 'orca project list [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
-    examples: ['orca project list', 'orca project list --json']
+    usage: 'orca project list [--tag <tag>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'tag'],
+    notes: [
+      'JSON always includes a tags array on each project; untagged projects use [].',
+      '--tag matches after the same normalization as Project Settings (trim, lowercase, spaces to hyphens).'
+    ],
+    examples: [
+      'orca project list',
+      'orca project list --json',
+      'orca project list --tag research --json'
+    ]
   },
   {
     path: ['project', 'setups'],

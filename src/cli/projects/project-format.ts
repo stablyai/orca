@@ -6,6 +6,7 @@ import type {
   ProjectHostSetupResult,
   ProjectHostSetupUpdateResult
 } from '../../shared/project/project-types'
+import { projectTags } from '../../shared/project/project-tags'
 
 export function formatProjectList(result: { projects: Project[] }): string {
   if (result.projects.length === 0) {
@@ -16,7 +17,9 @@ export function formatProjectList(result: { projects: Project[] }): string {
       const identity = project.providerIdentity
         ? `${project.providerIdentity.provider}:${project.providerIdentity.owner}/${project.providerIdentity.repo}`
         : 'no-provider'
-      return `${project.id}  ${project.displayName}  ${identity}`
+      const tags = projectTags(project)
+      const tagSuffix = tags.length > 0 ? `  tags:${tags.join(',')}` : ''
+      return `${project.id}  ${project.displayName}  ${identity}${tagSuffix}`
     })
     .join('\n')
 }

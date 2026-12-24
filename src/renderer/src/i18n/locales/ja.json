@@ -2267,7 +2267,7 @@
         "secretCount_one": "{{count}} 個のシークレット",
         "secretCount_other": "{{count}} 個のシークレット",
         "none": "なし",
-        "generalDesc": "表示名、アイコン、Jira プロジェクト、サイドバーの表示設定",
+        "generalDesc": "表示名、アイコン、タグ、Jira プロジェクト、サイドバーの表示設定",
         "contextGroup": "プロジェクトコンテキスト",
         "contextGroupDesc": "ワークスペース、ボット、サンドボックスに提供するコード、シークレット、MCP サーバー、セットアップフック。",
         "membersDesc": "このプロジェクトに含まれる Git リポジトリと非 Git フォルダー",
@@ -2282,7 +2282,7 @@
         "sourceControlDesc": "フォーク同期、GitHub アカウント、AI コミット設定"
       },
       "general": {
-        "identityDesc": "名前、アイコン、プロジェクト全体のデフォルト設定。"
+        "identityDesc": "名前、アイコン、タグ、プロジェクト全体のデフォルト設定。"
       },
       "worktrees": {
         "defaultsTitle": "ワークツリーのデフォルト",
