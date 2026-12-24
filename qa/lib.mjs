@@ -1,0 +1,107 @@
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+export const here = dirname(fileURLToPath(import.meta.url))
+export const root = process.env.GITHUB_WORKSPACE
+export const tmp = process.env.RUNNER_TEMP
+export const out = process.env.QA_OUT
+mkdirSync(out, { recursive: true })
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+export const log = (m) => { const l = `${new Date().toISOString().slice(11, 23)} ${m}`; console.log(l); appendFileSync(join(out, 'log.txt'), l + '\n') }
+export const sh = (file, args, ms = 60000) => { const r = spawnSync(file, args, { encoding: 'utf8', timeout: ms, windowsHide: true, env: { ...process.env, WSL_UTF8: '1' } }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() + (r.error ? ` [${r.error.code}]` : '') + (r.status ? ` [exit ${r.status}]` : '') }
+export const wsl = (...a) => sh('wsl.exe', a)
+export const ps = (c, ms) => sh('pwsh', ['-NoProfile', '-Command', c], ms)
+export const cmd = (c, ms) => sh('cmd.exe', ['/d', '/c', c], ms)
+export const running = () => wsl('--list', '--running', '--quiet').split(/\r?\n/).map((s) => s.trim()).filter((s) => /^qa\w+$/.test(s)).sort().join(',')
+const wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
+export const guest = (d, script, ...a) => wsl('-d', d, '-u', 'u', '--', 'bash', wp(join(here, script)), ...a)
+export async function step(name, fn, max = 1800) {
+  const r0 = running(), seen = new Set(), t = Date.now()
+  const iv = setInterval(() => seen.add(running()), 1500)
+  let v; try { v = await fn() } catch (e) { v = 'THREW ' + (e.stack || e) }
+  clearInterval(iv); const ms = Date.now() - t; await sleep(2000)
+  const during = [...seen].filter((x) => x !== r0).map((x) => `[${x}]`).join(' ')
+  log(`STEP ${name} | running before=[${r0}] after=[${running()}]${during ? ' also seen=' + during : ''} | ${ms}ms | ${(typeof v === 'string' ? v : JSON.stringify(v) ?? '').slice(0, max)}`)
+  return v
+}
+export function hold(d) { spawn('wsl.exe', ['-d', d, '--', 'sleep', 'infinity'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); execFileSync('ping', ['-n', '4', '127.0.0.1']) }
+export const CDP = 9881, INSP = 9899, bin = join(tmp, 'stand-in'), agentLog = join(bin, 'claude-stand-in.jsonl.turns.log')
+export function buildAgent() { mkdirSync(bin, { recursive: true }); return sh(join(root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(here, 'stand-in-claude.cjs'), '--outfile', join(bin, 'claude.exe')], 120000).slice(-200) + ' version: ' + sh(join(bin, 'claude.exe'), ['--version']) }
+let n = 0
+export async function startApp(tag = 'a', extra = {}) {
+  const h = join(tmp, `home-${tag}`), ud = join(tmp, `ud-${tag}`)
+  for (const d of ['AppData/Roaming', 'AppData/Local', '.claude', '.codex']) mkdirSync(join(h, d), { recursive: true })
+  mkdirSync(ud, { recursive: true }); writeFileSync(join(h, '.gitconfig'), '[user]\n\tname = qa\n\temail = qa@example.invalid\n')
+  const env = {}
+  for (const [k, v] of Object.entries(process.env)) if (!/^(ORCA_|GITHUB_|ACTIONS_|RUNNER_|QA_|CI$|NODE_OPTIONS$|WSL_UTF8$|WSLENV$|GH_|PATH$)/i.test(k)) env[k] = v
+  Object.assign(env, { PATH: `${bin};${process.env.PATH}`, USERPROFILE: h, HOME: h, APPDATA: join(h, 'AppData/Roaming'), LOCALAPPDATA: join(h, 'AppData/Local'), CLAUDE_CONFIG_DIR: join(h, '.claude'), CODEX_HOME: join(h, '.codex'), ORCA_BACKGROUND_LAUNCH: '1' }, extra)
+  const f = openSync(join(out, `app-${tag}-${Date.now()}.log`), 'a')
+  const p = spawn(join(root, 'node_modules/electron/dist/electron.exe'), [root, `--remote-debugging-port=${CDP}`, `--inspect=${INSP}`, `--user-data-dir=${ud}`], { cwd: root, env, detached: true, stdio: ['ignore', f, f] })
+  p.unref(); writeFileSync(join(tmp, 'app.pid'), String(p.pid))
+  for (let i = 0; i < 180; i++) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`)).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { await sleep(6000); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
+  return 'NO PAGE'
+}
+export async function quitApp() {
+  const pid = readFileSync(join(tmp, 'app.pid'), 'utf8'); const alive = () => sh('tasklist', ['/FI', `PID eq ${pid}`]).includes(pid)
+  await Promise.race([mainJs("setTimeout(()=>require('electron').app.quit(),200);return 'quit'").catch(() => {}), sleep(5000)])
+  for (let i = 0; i < 40; i++) { if (!alive()) return `quit cleanly after ${i}s`; await sleep(1000) }
+  return 'forced: ' + sh('taskkill', ['/PID', pid, '/T', '/F'])
+}
+async function session(port, pick) {
+  const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); const t = pick(list); if (!t) throw new Error('no target')
+  const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
+  const w = new Map(); let id = 0; ws.onmessage = (m) => { const d = JSON.parse(m.data); w.get(d.id)?.(d) }
+  return { send: (method, params = {}) => new Promise((r, j) => { const i = ++id; w.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); setTimeout(() => j(new Error(`${method} timed out`)), 300000).unref() }), close: () => ws.close() }
+}
+const page = () => session(CDP, (l) => l.find((x) => x.type === 'page' && /index\.html/.test(x.url)))
+async function evalIn(s, pre, body) { try { const r = await s.send('Runtime.evaluate', { expression: `(async()=>{${pre}try{${body}\n}catch(e){return 'ERR '+String(e?.stack||e).slice(0,900)}})()`, awaitPromise: true, returnByValue: true, includeCommandLineAPI: true }); return r.result?.result?.value ?? r.result?.exceptionDetails?.exception?.description ?? null } finally { s.close() } }
+const PRE = `const S=window.__store;const g=()=>S.getState();const zz=n=>new Promise(r=>setTimeout(r,n));const e0={bubbles:true,cancelable:true,button:0,pointerId:1,pointerType:'mouse'};
+const pd=el=>{el.dispatchEvent(new PointerEvent('pointerdown',e0));el.dispatchEvent(new MouseEvent('mousedown',e0));el.dispatchEvent(new PointerEvent('pointerup',e0));el.dispatchEvent(new MouseEvent('mouseup',e0));el.click()};
+const pop=()=>[...document.querySelectorAll('[role=listbox],[role=menu],[role=dialog],[data-radix-popper-content-wrapper],[cmdk-list]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,400));
+const composer=()=>[...document.querySelectorAll('.ProseMirror')].find(e=>e.offsetParent);const A=JSON.parse(ARGS);`
+export const js = async (body, args = {}) => evalIn(await page(), PRE.replace('ARGS', () => JSON.stringify(JSON.stringify(args))), body)
+export const mainJs = async (body) => evalIn(await session(INSP, (l) => l[0]), 'const require=process.mainModule?.require??globalThis.require;', body)
+export async function shot(name) { const s = await page(); try { const r = await s.send('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(out, name + '.png'), Buffer.from(r.result.data, 'base64')); return name + '.png' } finally { s.close() } }
+/** real mouse click at the point a page expression returns */
+export async function click(find, args = {}) {
+  const p = await js(`${find}`, args); if (!Array.isArray(p)) return `NOT FOUND ${JSON.stringify(p)}`
+  const s = await page(); try { const [x, y] = p; for (const [type, c] of [['mouseMoved', 0], ['mousePressed', 1], ['mouseReleased', 1]]) await s.send('Input.dispatchMouseEvent', { type, x, y, button: c ? 'left' : 'none', clickCount: c }); return `clicked ${Math.round(x)},${Math.round(y)}` } finally { s.close() }
+}
+export const rect = (sel) => `const e=${sel};if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`
+export async function esc() { const s = await page(); for (const type of ['rawKeyDown', 'keyUp']) await s.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); s.close(); await sleep(500) }
+
+export const addProject = (path, kind) => js(`const r=await g().addRepoPath(A.path,A.kind);if(!r)return 'NO REPO '+[...document.querySelectorAll('[data-sonner-toast],[role=dialog]')].map(e=>e.innerText);for(let i=0;i<40&&!(g().worktreesByRepo[r.id]||[]).length;i++){await g().fetchWorktrees(r.id).catch(()=>{});await zz(500)}const u=await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'windows-host'}});return {id:r.id,path:r.path,kind:r.kind,host:r.executionHostId||'local',wt:(g().worktreesByRepo[r.id]||[]).map(w=>w.id),u:!!u}`, { path, kind })
+export const openWorkspace = (repo) => js(`const w=(g().worktreesByRepo[A.repo]||[])[0];if(!w)return 'NO WORKTREE';g().setActiveWorktree(w.id);await zz(4000);return w.id`, { repo })
+/** new chat through the new-tab card, the way a user does it */
+export async function newChat(prompt) {
+  const o = []
+  o.push(await click(rect(`document.querySelector('button[aria-label="New tab"]')`))); await sleep(1500)
+  o.push(await click(`const e=[...document.querySelectorAll('*')].find(b=>b.children.length<4&&b.innerText&&b.innerText.trim()==='Claude'&&b.closest('[role=menu],[role=dialog],[role=listbox],[data-radix-popper-content-wrapper]')&&b.offsetParent);if(!e)return pop();const r=e.getBoundingClientRect();return [r.x+r.width-12,r.y+r.height/2]`)); await sleep(2000)
+  o.push(await js(`const c=document.querySelector('[data-agent-launch-card]');if(!c)return 'NOCARD '+JSON.stringify(pop());const e=c.querySelector('[contenteditable=true]');e.focus();document.execCommand('insertText',false,A.prompt);await zz(700);const b=[...c.querySelectorAll('button')].find(b=>/^(Launch )?[Cc]hat/.test(b.innerText.trim()));if(!b)return 'NOCHAT '+c.innerText;b.click();await zz(7000);return {tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label]),tail:document.body.innerText.slice(-300)}`, { prompt }))
+  return o
+}
+export const say = (text, wait = 6000) => js(`const c=composer();if(!c)return 'NO COMPOSER '+document.body.innerText.slice(-400);c.editor.commands.clearContent();c.editor.commands.insertContent(A.text);await zz(500);let q=c,sb;for(let i=0;i<10&&!sb;i++){q=q.parentElement;sb=[...q.querySelectorAll('button')].find(b=>/^Send/.test(b.getAttribute('aria-label')||''))}if(!sb)return 'NO SEND';const dis=sb.disabled;sb.click();await zz(A.wait);const b=document.body.innerText;return {disabled:dis,remember:(b.match(/I remember [^\\n]*/g)||[]).slice(-1),toasts:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.slice(0,300)),tail:b.slice(-250)}`, { text, wait })
+export const rewind = (text) => js(`const all=[...document.querySelectorAll('button[aria-label*="ewind"]')];const near=b=>{let q=b;for(let i=0;i<8&&q;i++){q=q.parentElement;if(q&&/edit-|turn-/.test(q.innerText))return q.innerText}return ''};const b=all.find(b=>near(b).includes(A.text)&&!near(b).includes('Finished'))||all.find(b=>near(b).includes(A.text));if(!b)return ['NOBUTTON',all.map(b=>near(b).slice(0,60))];b.click();let d;for(let i=0;i<40;i++){await zz(250);d=[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].find(x=>/ewind/.test(x.innerText));if(d&&!/hecking|oading/.test(d.innerText))break}if(!d)return 'NODIALOG';await zz(1500);const cb=d.querySelector('[role=checkbox],input[type=checkbox]');const st=()=>cb?(cb.getAttribute('aria-checked')||String(cb.checked)):'none';const was=st();if(cb&&!cb.disabled&&was!=='true')cb.click();await zz(400);const go=[...d.querySelectorAll('button')].filter(b=>/ewind|estore/.test(b.innerText)).pop();const o={dialog:d.innerText.replace(/\\n+/g,' | ').slice(0,300),files:was+'>'+st(),dis:cb?.disabled,pressed:go?.innerText};go?.click();await zz(7000);return {...o,left:[...document.querySelectorAll('[role=dialog],[role=alertdialog],[data-sonner-toast]')].map(e=>e.innerText.slice(0,400)),composer:composer()?.innerText}`, { text })
+export const moved = () => js(`const T=Object.entries(g().unifiedTabsByWorktree).filter(([k,v])=>v.length);return {hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+'='+x.state),section:[...document.querySelectorAll('[data-testid=wsl-moved-project]')].map(p=>[p.querySelector('.font-semibold').innerText,[...p.querySelectorAll('[data-testid=wsl-moved-chat]')].map(c=>c.innerText.replace(/\\n+/g,' '))]),tabs:T.map(([k,v])=>[k.slice(-34),v.map(t=>t.contentType+':'+t.label)])}`)
+export const openMoved = (name, row = 0) => js(`const tg=document.querySelector('[data-testid=wsl-moved-toggle]');if(tg&&!document.querySelector('[data-testid=wsl-moved-project]')){tg.click();await zz(1000)}const p=[...document.querySelectorAll('[data-testid=wsl-moved-project]')].find(e=>e.querySelector('.font-semibold').innerText===A.name);if(!p)return 'NO PROJECT ROW '+[...document.querySelectorAll('[data-testid=wsl-moved-project]')].map(e=>e.innerText);const r=p.querySelectorAll('[data-testid=wsl-moved-chat]')[A.row];if(!r)return 'NO CHAT ROW';r.click();await zz(5000);const b=document.body.innerText;return {row:r.innerText,cantFind:/can.t find this chat/i.test(b),shown:[...new Set(b.match(/(turn-1 edit-\\w+$|Finished turn-1[^\\n]*)/gm)||[])].slice(-3),composer:!!composer(),rewindButtons:document.querySelectorAll('button[aria-label*="ewind"]').length}`, { name, row })
+export const addHost = (distro) => js(`await g().updateSettings({experimentalWslHosts:true});await zz(2500);const t=Date.now();const r=await window.api.runtimeEnvironments.wslHosts.add({distro:A.distro,startIfStopped:true}).catch(e=>String(e.message));let st;for(let i=0;i<100;i++){st=await window.api.runtimeEnvironments.wslHosts.getStatuses();if(st.some(x=>x.distro===A.distro&&x.state==='ready'))break;await zz(2000)}return {ms:Date.now()-t,r,st}`, { distro })
+/** the manual "Move projects" dialog; every offered project stays ticked */
+export async function moveAll(distro) {
+  const o = await js(`const dlg=()=>[...document.querySelectorAll('[role=dialog]')].find(x=>/Move project|Move .* to the/.test(x.innerText));g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(2500);const b0=[...document.querySelectorAll('button')].find(b=>(b.getAttribute('aria-label')||'').startsWith('More actions for '+A.distro));if(!b0)return 'NO MENU BUTTON '+document.querySelector('[data-settings-section="wsl-hosts"]')?.innerText;b0.dispatchEvent(new PointerEvent('pointerdown',e0));b0.dispatchEvent(new PointerEvent('pointerup',e0));if(!document.querySelector('[role=menu]'))b0.click();await zz(900);const m0=[...document.querySelectorAll('[role=menuitem]')].find(x=>/^Move projects/.test(x.innerText));if(!m0)return 'NO ITEM '+pop();m0.dispatchEvent(new PointerEvent('pointerdown',e0));m0.dispatchEvent(new PointerEvent('pointerup',e0));if(document.querySelector('[role=menu]'))m0.click();await zz(6000);for(let i=0;i<80&&/Checking/.test(dlg()?.innerText||'');i++)await zz(500);if(!dlg())return 'NO DIALOG';for(const cb of dlg().querySelectorAll('[role=checkbox]'))if(cb.getAttribute('aria-checked')!=='true'){pd(cb);await zz(600)}for(let i=0;i<80&&/Checking/.test(dlg()?.innerText||'');i++)await zz(500);await zz(800);const before=dlg().innerText.replace(/\\n+/g,' | ');const b=[...dlg().querySelectorAll('button')].find(b=>/^Move/.test(b.innerText));if(!b||b.disabled)return {before,noButton:true};const t0=Date.now();pd(b);let last='';const seen=[];while(Date.now()-t0<240000){await zz(300);const t=(dlg()||document.querySelector('[role=dialog]'))?.innerText||'(closed)';if(t!==last){seen.push([Date.now()-t0,t.replace(/\\n+/g,' | ').slice(-300)]);last=t}if(document.querySelector('[data-testid=wsl-move-result]')||t==='(closed)')break}await zz(1500);return {before,seen:seen.slice(-4),result:document.querySelector('[data-testid=wsl-move-result]')?.innerText,toasts:[...document.querySelectorAll('[data-sonner-toast]')].map(x=>x.innerText)}`, { distro })
+  await shot('move-' + ++n); return o
+}
+export const leaveSettings = async () => { await js(`[...document.querySelectorAll('[role=dialog] button')].find(b=>/^(Done|Close)$/.test(b.innerText.trim()))?.click();await zz(800);g().setActiveView('terminal');await zz(1500);return g().activeView`) }
+/** "/", "@", model picker (real click), MCP tray in the chat on screen */
+export async function menus() {
+  const o = {}
+  const type = (t) => js(`const c=composer();if(!c)return 'NO COMPOSER';c.focus();c.editor.commands.clearContent();c.editor.commands.focus();c.editor.commands.insertContent(A.t);await zz(3500);return pop()`, { t })
+  o.slash = await type('/'); o.at = await type('@a'); await js(`composer()?.editor.commands.clearContent();return 1`)
+  return o
+}
+export async function picker() {
+  const a = await click(rect(`[...document.querySelectorAll('button')].find(b=>/, Claude$/.test(b.getAttribute('aria-label')||'')&&b.offsetParent)`)); await sleep(5000)
+  const p = await js('return pop()'); await esc(); return [a, p]
+}
+export const snap = (...ds) => ds.map((d) => running().split(',').includes(d) ? guest(d, 'guest-snap.sh', d) : `${d} not running`).join('\n')
+export const agentTail = (k = 8) => existsSync(agentLog) ? readFileSync(agentLog, 'utf8').trim().split('\n').slice(-k).join('\n') : '(no stand-in log)'

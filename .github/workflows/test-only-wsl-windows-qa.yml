@@ -10,8 +10,7 @@ permissions:
 cache-mode: read
 
 concurrency:
-  group: test-only-wsl-windows-qa
-  cancel-in-progress: false
+  group: test-only-wsl-windows-qa-${{ github.sha }}
 
 jobs:
   plan:
@@ -25,17 +24,54 @@ jobs:
           persist-credentials: false
       - id: p
         run: echo "runs=$(jq -c . qa/runs.json)" >> "$GITHUB_OUTPUT"
-  qa:
+  server:
     needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJson(needs.plan.outputs.runs) }}
+    name: server ${{ matrix.run.name }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.run.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Build the Linux server template (placeholder phone page)
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run --if-present build:packages
+          node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
+          pnpm build:orcad-prebuilds
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets linux-x64-glibc
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-${{ matrix.run.name }}
+          path: out/orcad-template/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+  qa:
+    needs: [plan, server]
     strategy:
       fail-fast: false
       matrix:
         run: ${{ fromJson(needs.plan.outputs.runs) }}
     name: ${{ matrix.run.name }}
     runs-on: windows-2025
-    timeout-minutes: 75
+    timeout-minutes: 180
     env:
       NODE_OPTIONS: --max-old-space-size=4096
+      QA_NAME: ${{ matrix.run.name }}
+      QA_SHA: ${{ matrix.run.sha }}
+      QA_OUT: ${{ github.workspace }}\qa-out
     defaults:
       run:
         shell: pwsh
@@ -48,6 +84,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
+          ref: test-only/wsl-windows-qa
           path: qa-harness
           persist-credentials: false
       - name: Runner facts and WSL2 distros
@@ -67,15 +104,183 @@ jobs:
         run: |
           pnpm run build:wsl-guest; if ($LASTEXITCODE) { throw 'guest' }
           pnpm exec electron-vite build --mode e2e; if ($LASTEXITCODE) { throw 'app' }
-      - name: Run
-        env:
-          QA_OUT: ${{ github.workspace }}\qa-out
-          QA_SHA: ${{ matrix.run.sha }}
-        run: ./qa-harness/qa/${{ matrix.run.script }}.ps1
-      - uses: actions/upload-artifact@v7
-        if: always()
+      - uses: actions/download-artifact@v8
         with:
-          name: ${{ matrix.run.name }}
-          path: qa-out
-          retention-days: 2
+          name: server-${{ matrix.run.name }}
+          path: out/orcad-template
+      - name: Round 1
+        id: r1
+        if: ${{ !cancelled() }}
+        run: ./qa-harness/qa/round.ps1 1
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r1.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round1
+          path: qa-out/r1
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 2
+        id: r2
+        if: ${{ !cancelled() && steps.r1.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 2
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r2.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round2
+          path: qa-out/r2
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 3
+        id: r3
+        if: ${{ !cancelled() && steps.r2.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 3
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r3.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round3
+          path: qa-out/r3
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 4
+        id: r4
+        if: ${{ !cancelled() && steps.r3.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 4
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r4.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round4
+          path: qa-out/r4
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 5
+        id: r5
+        if: ${{ !cancelled() && steps.r4.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 5
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r5.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round5
+          path: qa-out/r5
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 6
+        id: r6
+        if: ${{ !cancelled() && steps.r5.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 6
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r6.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round6
+          path: qa-out/r6
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 7
+        id: r7
+        if: ${{ !cancelled() && steps.r6.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 7
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r7.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round7
+          path: qa-out/r7
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 8
+        id: r8
+        if: ${{ !cancelled() && steps.r7.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 8
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r8.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round8
+          path: qa-out/r8
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 9
+        id: r9
+        if: ${{ !cancelled() && steps.r8.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 9
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r9.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round9
+          path: qa-out/r9
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 10
+        id: r10
+        if: ${{ !cancelled() && steps.r9.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 10
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r10.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round10
+          path: qa-out/r10
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 11
+        id: r11
+        if: ${{ !cancelled() && steps.r10.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 11
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r11.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round11
+          path: qa-out/r11
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 12
+        id: r12
+        if: ${{ !cancelled() && steps.r11.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 12
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r12.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round12
+          path: qa-out/r12
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 13
+        id: r13
+        if: ${{ !cancelled() && steps.r12.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 13
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r13.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round13
+          path: qa-out/r13
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 14
+        id: r14
+        if: ${{ !cancelled() && steps.r13.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 14
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r14.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round14
+          path: qa-out/r14
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 15
+        id: r15
+        if: ${{ !cancelled() && steps.r14.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 15
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r15.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round15
+          path: qa-out/r15
+          retention-days: 3
+          if-no-files-found: warn
+      - name: Round 16
+        id: r16
+        if: ${{ !cancelled() && steps.r15.outputs.stop != 'true' }}
+        run: ./qa-harness/qa/round.ps1 16
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r16.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.run.name }}-round16
+          path: qa-out/r16
+          retention-days: 3
           if-no-files-found: warn
