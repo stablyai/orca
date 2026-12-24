@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { updateOverlayOpenCodeFileWithoutWaiting } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 
 export const OPENCODE_OVERLAY_MANIFEST_FILE = '.orca-opencode-overlay-manifest.json'
@@ -42,7 +42,7 @@ export function writeOpenCodeOverlayManifest(
   manifest: OpenCodeOverlayManifest
 ): void {
   // Atomic: a torn write reads as an empty manifest, so the next launch never clears mirrored entries.
-  writeFileAtomically(
+  updateOverlayOpenCodeFileWithoutWaiting(
     join(overlayDir, OPENCODE_OVERLAY_MANIFEST_FILE),
     `${JSON.stringify(manifest, null, 2)}\n`
   )

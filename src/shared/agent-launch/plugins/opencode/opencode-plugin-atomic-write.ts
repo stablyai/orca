@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { renameFileWithWindowsRetry } from '../../../file-write/windows-retry-file-operations'
+import { isOverlayOpenCodePluginCurrent } from './opencode-installed-plugin'
 
 function isEnoentError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
@@ -65,7 +66,7 @@ export function resolveCanonicalPluginWritePath(pluginPath: string): string {
 }
 
 // Sibling-temp rename prevents reloads from seeing partial or missing plugin files.
-function writeAtomicFile(targetPath: string, content: string): void {
+function writeAtomicFile(targetPath: string, content: string, renameAttempts?: number): void {
   const dir = dirname(targetPath)
   mkdirSync(dir, { recursive: true })
   let existingMode: number | undefined
@@ -78,7 +79,7 @@ function writeAtomicFile(targetPath: string, content: string): void {
     if (existingMode !== undefined) {
       chmodSync(tmpPath, existingMode)
     }
-    renameFileWithWindowsRetry(tmpPath, targetPath)
+    renameFileWithWindowsRetry(tmpPath, targetPath, undefined, renameAttempts)
   } finally {
     if (existsSync(tmpPath)) {
       try {
@@ -97,4 +98,11 @@ export function writeCanonicalOpenCodePluginAtomically(pluginPath: string, sourc
 // Replace overlay links themselves; never follow them into user configuration.
 export function writeOverlayOpenCodePluginAtomically(pluginPath: string, source: string): void {
   writeAtomicFile(pluginPath, source)
+}
+
+/** For launches on the main process: leaves unchanged bytes alone, and a locked file fails at once instead of blocking on retries. */
+export function updateOverlayOpenCodeFileWithoutWaiting(filePath: string, content: string): void {
+  if (!isOverlayOpenCodePluginCurrent(filePath, content)) {
+    writeAtomicFile(filePath, content, 1)
+  }
 }
