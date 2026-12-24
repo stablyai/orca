@@ -2,6 +2,7 @@
 import type { WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import {
+  askWindowForUnsavedFiles,
   askWindowToLockTyping,
   unlockWindowTyping
 } from '../../window/renderer-relays/wsl-move-typing-lock'
@@ -21,7 +22,8 @@ export function wslMoveReloadableWindow(contents: WebContents): WslMoveReloadabl
   return {
     isDestroyed: () => contents.isDestroyed(),
     reload: () => contents.reload(),
-    lockAndSave: () => askWindowToLockTyping(contents),
+    lockAndSave: (reason) => askWindowToLockTyping(contents, reason),
+    unsavedFiles: () => askWindowForUnsavedFiles(contents),
     unlock: () => unlockWindowTyping(contents),
     allowUnload: () => {
       const allow = (event: Electron.Event): void => event.preventDefault()

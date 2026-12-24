@@ -15,6 +15,8 @@ const CUTOVER = {
   manifest: { source: { distro: 'Ubuntu' } }
 }
 const commitWslMove = vi.hoisted(() => vi.fn())
+const pauseWslMoveScope = vi.hoisted(() => vi.fn(async () => ({ panes: [] })))
+const resetWslMoveToZero = vi.hoisted(() => vi.fn(async () => ({ outcome: 'reset' })))
 
 vi.mock('./execution/wsl-move-driver-plan', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -26,9 +28,7 @@ vi.mock('./execution/wsl-move-driver-plan', async (importOriginal) => ({
     blockers: []
   })
 }))
-vi.mock('./execution/wsl-move-driver-pause', () => ({
-  pauseWslMoveScope: async () => ({ panes: [] })
-}))
+vi.mock('./execution/wsl-move-driver-pause', () => ({ pauseWslMoveScope }))
 vi.mock('./terminal-state/wsl-move-slept-scrollback', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readSleptScrollback: async () => ({ buffers: new Map(), problems: [], dispose: () => {} })
@@ -47,24 +47,25 @@ vi.mock('./execution/wsl-move-driver-transfer', () => ({
   advanceWslMove: () => CUTOVER,
   commitWslMove
 }))
-vi.mock('./cutover-recovery/wsl-move-reset', () => ({
-  resetWslMoveToZero: async () => ({ outcome: 'reset' })
-}))
+vi.mock('./cutover-recovery/wsl-move-reset', () => ({ resetWslMoveToZero }))
 
 const { moveProjectsToWslHost } = await import('./wsl-move-driver')
 
 const unlock = vi.fn()
 beforeEach(() => {
   commitWslMove.mockClear()
+  pauseWslMoveScope.mockClear()
+  resetWslMoveToZero.mockClear()
   unlock.mockClear()
 })
 
-function openWindow(save: WslMoveWindowSave): void {
+function openWindow(save: WslMoveWindowSave, atStart: WslMoveUnsavedFile[] = []): void {
   setWslMoveReloadableWindows(() => [
     {
       isDestroyed: () => false,
       reload: () => {},
       lockAndSave: async () => save,
+      unsavedFiles: async () => atStart,
       unlock,
       allowUnload: () => () => {},
       onLoadedOrGone: () => () => {}
@@ -95,24 +96,42 @@ function driverDeps(): WslMoveDriverDeps {
   } as unknown as WslMoveDriverDeps
 }
 
-it('goes back, and unlocks, when a window does not save', async () => {
+it('goes back, and unlocks first, when a window does not save', async () => {
   openWindow({ saved: false, unsavedFiles: [] })
+  resetWslMoveToZero.mockImplementationOnce(async () => {
+    expect(unlock).toHaveBeenCalled()
+    return { outcome: 'reset' }
+  })
   await expect(moveProjectsToWslHost(driverDeps(), { distro: 'Ubuntu' })).resolves.toMatchObject({
     outcome: 'refused',
     code: 'wsl_move_pause_failed',
     detail: 'window-not-saved'
   })
+  expect(resetWslMoveToZero).toHaveBeenCalled()
   expect(commitWslMove).not.toHaveBeenCalled()
-  expect(unlock).toHaveBeenCalled()
+})
+
+const file = (worktreeId: string, path: string, inSession = true): WslMoveUnsavedFile => ({
+  worktreeId,
+  fileKey: path,
+  path,
+  inSession
+})
+
+it('stops before the pause for unsaved text no save keeps', async () => {
+  openWindow({ saved: true, unsavedFiles: [] }, [
+    file('w-1', 'kept.md'),
+    file('w-2', 'edited-diff.ts', false)
+  ])
+  await expect(moveProjectsToWslHost(driverDeps(), { distro: 'Ubuntu' })).resolves.toMatchObject({
+    outcome: 'refused',
+    code: 'wsl_move_scope_changed',
+    reasons: ['edited-diff.ts']
+  })
+  expect(pauseWslMoveScope).not.toHaveBeenCalled()
 })
 
 it('goes back, naming the files, when unsaved text would not outlive the reload', async () => {
-  const file = (worktreeId: string, path: string, inSession = true): WslMoveUnsavedFile => ({
-    worktreeId,
-    fileKey: path,
-    path,
-    inSession
-  })
   openWindow({
     saved: true,
     unsavedFiles: [

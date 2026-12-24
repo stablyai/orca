@@ -24,21 +24,34 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { windowViewRecordOf } from '../../../../shared/workspace-layout/persistence/window-view-record'
+import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import type { Store } from '../../loading-store/store'
 import { closeTestStores, createStore, testState } from '../../persistence-test-harness'
+import { releaseWslMovesForNewHost } from '../cutover-recovery/wsl-move-new-host-release'
+import { runWslMoveDesktopRewritePass } from '../desktop-state/wsl-move-desktop-rewrite'
+import {
+  registerWslMoveDesktopRewriteStore,
+  resetWslMoveDesktopRewriteStoresForTests
+} from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { loadWslMoveFence } from '../quiescence/wsl-move-scope-guard'
 import {
   holdWslMoveWindowWritesForCommit,
+  lockWslMoveWindows,
+  reloadWslMoveWindowWithWritesHeld,
+  reloadWslMoveWindowsNow,
   setWslMoveReloadableWindows,
   settleWslMoveWindowWriteHoldForCommit
 } from '../quiescence/wsl-move-window-write-hold'
 
 const MOVING = 'repo-1::/home/dev/repo-1'
 const STAYING = 'repo-2::/home/dev/repo-2'
+const NOTHING_UNSAVED = { saved: true, unsavedFiles: [] }
 let store: Store
 let root: string
+let onLock: () => void
 
 const file = (worktreeId: string, name: string, draft?: string): PersistedOpenFile => ({
   filePath: `${worktreeId.split('::')[1]}/${name}`,
@@ -84,6 +97,7 @@ const draftsOf = (worktreeId: string) =>
   )
 
 beforeEach(async () => {
+  onLock = () => {}
   root = mkdtempSync(join(tmpdir(), 'wsl-move-typed-'))
   testState.dir = root
   store = await createStore()
@@ -93,10 +107,17 @@ beforeEach(async () => {
     {
       isDestroyed: () => false,
       reload: () => {},
-      lockAndSave: async () => ({ saved: true, unsavedFiles: [] }),
+      lockAndSave: async () => {
+        onLock()
+        return NOTHING_UNSAVED
+      },
+      unsavedFiles: async () => [],
       unlock: () => {},
       allowUnload: () => () => {},
-      onLoadedOrGone: () => () => {}
+      onLoadedOrGone: (listener) => {
+        queueMicrotask(listener)
+        return () => {}
+      }
     }
   ])
   store.setWorkspaceSession(
@@ -105,14 +126,45 @@ beforeEach(async () => {
 })
 afterEach(() => {
   settleWslMoveWindowWriteHoldForCommit('m1', false)
+  resetWslMoveDesktopRewriteStoresForTests()
   loadWslMoveFence(join(root, 'none'))
   closeTestStores()
   rmSync(root, { recursive: true, force: true })
 })
 
-function startCopying(): void {
+function seedMove(phase: WslMoveCutover['phase'], extra: Partial<WslMoveCutover> = {}): void {
   loadWslMoveFence(root)
-  seedWslMoveCutover(root, wslMoveCutoverFixture('m1', 'quiesced', {}, { repoIds: ['repo-1'] }))
+  seedWslMoveCutover(root, wslMoveCutoverFixture('m1', phase, extra, { repoIds: ['repo-1'] }))
+}
+const startCopying = () => seedMove('quiesced')
+
+/** The full save of a page loaded after the move: it has the project's chats, and none of its files. */
+function saveChatsOnlyPage(): void {
+  const copy: WorkspaceSessionState = {
+    ...session(file(STAYING, 'c.md', 'new')),
+    unifiedTabs: {
+      [MOVING]: [
+        {
+          id: 'chat',
+          entityId: 'chat',
+          groupId: 'g',
+          worktreeId: MOVING,
+          contentType: 'agent-session',
+          label: 'chat',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0
+        }
+      ]
+    },
+    tabGroups: {
+      [MOVING]: [{ id: 'g', worktreeId: MOVING, activeTabId: 'chat', tabOrder: ['chat'] }]
+    }
+  }
+  const view = windowViewRecordOf('local', copy, null)
+  expect(view.workspaces).toContain(MOVING)
+  handlers.get('session:set')?.({ sender: { id: 1 } }, copy, null, { view })
 }
 
 it('keeps text typed while the move copies', () => {
@@ -156,4 +208,57 @@ it('keeps text the window hands over as it closes after the commit request', () 
   })
   expect(draftsOf(MOVING)).toEqual({ 'a.md': 'new', 'b.md': undefined })
   expect(draftsOf(STAYING)).toEqual({ 'c.md': 'new' })
+})
+
+it.each(['destination-committed', 'retained'] as const)(
+  'keeps the text a %s move left when a page without its files saves',
+  (phase) => {
+    seedMove(phase)
+    saveChatsOnlyPage()
+    expect(draftsOf(MOVING)).toEqual({ 'a.md': 'old', 'b.md': undefined })
+    expect(draftsOf(STAYING)).toEqual({ 'c.md': 'new' })
+  }
+)
+
+it('keeps the text of a project given back from its old host', async () => {
+  seedMove('retained')
+  onLock = saveChatsOnlyPage
+  const release = await releaseWslMovesForNewHost(root, 'Ubuntu', {
+    readHost: async () => ({
+      environmentId: 'env',
+      holding: { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] }
+    }),
+    readRegistrations: async () => [{ id: 'new', distro: 'Ubuntu', version: 2 }],
+    foldersPresent: async (_id, paths) => new Set(paths),
+    adoptDistroGuid: async () => {},
+    localRowKeys: () => new Set(['repo:repo-1']),
+    lockWindow: async () => {
+      await lockWslMoveWindows('give-back')
+    },
+    unlockWindow: reloadWslMoveWindowWithWritesHeld,
+    reloadWindow: reloadWslMoveWindowsNow
+  })
+  expect(release.kind).toBe('released')
+  expect(draftsOf(MOVING)).toEqual({ 'a.md': 'old', 'b.md': undefined })
+  expect(draftsOf(STAYING)).toEqual({ 'c.md': 'new' })
+})
+
+it('takes the last text of a page from before the commit, ahead of a late rewrite', async () => {
+  seedMove('destination-committed')
+  onLock = () => saveFromWindow({}, file(MOVING, 'a.md', 'new'), file(MOVING, 'b.md', 'first'))
+  let seeded: unknown
+  registerWslMoveDesktopRewriteStore({
+    id: 'host-session-seed',
+    side: 'main',
+    windowState: true,
+    run: () => {
+      seeded = draftsOf(MOVING)
+    },
+    flush: async () => {}
+  })
+  await runWslMoveDesktopRewritePass({ userDataPath: root })
+  expect(seeded).toEqual({ 'a.md': 'new', 'b.md': 'first' })
+
+  saveFromWindow({}, file(MOVING, 'a.md', 'too late'))
+  expect(draftsOf(MOVING)).toEqual({ 'a.md': 'new', 'b.md': 'first' })
 })

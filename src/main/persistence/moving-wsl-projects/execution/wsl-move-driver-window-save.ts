@@ -1,7 +1,25 @@
-import { lockWslMoveWindowsForCommit } from '../quiescence/wsl-move-window-write-hold'
+import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import {
+  lockWslMoveWindowsForCommit,
+  wslMoveWindowUnsavedFiles
+} from '../quiescence/wsl-move-window-write-hold'
 import { WslMoveStop } from './wsl-move-driver-exit-recheck'
 import { refusal, type WslMovePrepared } from './wsl-move-driver-plan'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
+
+const NOT_KEPT = 'unsaved-text-not-kept'
+
+function unsavedTextRefusal(lost: readonly WslMoveUnsavedFile[]): WslMoveRefusal {
+  const reasons = [...new Set(lost.map(({ path }) => path))]
+  return refusal('wsl_move_scope_changed', { detail: NOT_KEPT, reasons })
+}
+
+/** Before anything pauses: text no save keeps would only stop the move after the whole copy. */
+export async function refuseForUnkeptText(): Promise<WslMoveRefusal | null> {
+  const lost = (await wslMoveWindowUnsavedFiles()).filter((file) => !file.inSession)
+  return lost.length > 0 ? unsavedTextRefusal(lost) : null
+}
 
 /**
  * Last stop before the commit: the windows take no more input and save, so nothing typed is lost to
@@ -27,8 +45,6 @@ export async function saveWindowsBeforeCommit(
     (file) => !file.inSession || (moves(file.worktreeId) && deps.holdsUnsavedText?.(file) === false)
   )
   if (lost.length > 0) {
-    const detail = 'unsaved-text-not-kept'
-    const reasons = [...new Set(lost.map(({ path }) => path))]
-    throw new WslMoveStop(detail, refusal('wsl_move_scope_changed', { detail, reasons }))
+    throw new WslMoveStop(NOT_KEPT, unsavedTextRefusal(lost))
   }
 }

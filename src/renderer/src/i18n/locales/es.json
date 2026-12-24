@@ -31031,6 +31031,7 @@
     },
     "typingLock": {
       "title": "Finalizando el traslado del proyecto…",
+      "giveBackTitle": "Preparando tus proyectos para trasladarlos de nuevo…",
       "description": "Tu texto sin guardar se conserva. Podrás volver a escribir en un momento. Las terminales y los chats siguen en marcha."
     }
   },

@@ -15,8 +15,11 @@ import {
 function fakeWindow() {
   let loaded = (): void => {}
   const state = { locked: false, reloads: 0 }
+  // Whether main took the text of each locked save.
+  const textTaken: boolean[] = []
   return {
     state,
+    textTaken,
     finishLoad: () => loaded(),
     window: {
       isDestroyed: () => false,
@@ -25,8 +28,10 @@ function fakeWindow() {
       },
       lockAndSave: async () => {
         state.locked = true
+        textTaken.push(!isWslMoveWindowWriteHeld() || isWslMoveUnsavedTextSaved())
         return { saved: true, unsavedFiles: [] }
       },
+      unsavedFiles: async () => [],
       unlock: () => {
         state.locked = false
       },
@@ -75,7 +80,35 @@ it('reloads rather than unlocks when a rewrite outlasts the limit', async () => 
   await vi.advanceTimersToNextTimerAsync()
 
   expect(main.state).toEqual({ locked: true, reloads: 1 })
+})
+
+it('locks and saves again before the reload of a rewrite that outlasted the limit', async () => {
+  await lockWslMoveWindows()
+  holdWslMoveWindowWrites()
   expect(isWslMoveUnsavedTextSaved()).toBe(false)
+  await vi.advanceTimersByTimeAsync(WSL_MOVE_WINDOW_LOCK_LIMIT_MS)
+  await vi.advanceTimersToNextTimerAsync()
+  main.state.locked = false
+  main.finishLoad()
+  project.finishLoad()
+
+  holdWslMoveWindowWrites()
+  reloadWslMoveWindowWithWritesHeld()
+  await vi.advanceTimersByTimeAsync(0)
+  await vi.advanceTimersToNextTimerAsync()
+
+  expect(main.textTaken).toEqual([true, true])
+  expect(main.state).toEqual({ locked: true, reloads: 2 })
+})
+
+it('gives the commit the whole limit, however long the last checks took', async () => {
+  await lockWslMoveWindowsForCommit('m1')
+  await vi.advanceTimersByTimeAsync(WSL_MOVE_WINDOW_LOCK_LIMIT_MS - 1)
+  holdWslMoveWindowWritesForCommit('m1')
+  await vi.advanceTimersByTimeAsync(WSL_MOVE_WINDOW_LOCK_LIMIT_MS - 1)
+  expect(main.state.locked).toBe(true)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(main.state.locked).toBe(false)
 })
 
 it('reloads every window, and resumes saves once all have loaded', async () => {

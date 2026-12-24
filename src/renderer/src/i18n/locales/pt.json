@@ -30945,6 +30945,7 @@
     },
     "typingLock": {
       "title": "Concluindo a movimentação do projeto…",
+      "giveBackTitle": "Preparando seus projetos para serem movidos novamente…",
       "description": "Seu texto não salvo é mantido. Você poderá digitar novamente em instantes. Os terminais e os chats continuam em execução."
     }
   },

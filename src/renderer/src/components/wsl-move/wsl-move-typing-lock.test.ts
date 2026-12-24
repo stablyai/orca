@@ -41,7 +41,7 @@ it('stops input until unlocked, and saves text an editor had not handed over yet
   const input = document.body.appendChild(document.createElement('textarea'))
   const respond = vi.fn()
 
-  await followWslMoveTypingLock({ phase: 'lock', requestId: 'r1' }, respond)
+  await followWslMoveTypingLock({ phase: 'lock', requestId: 'r1', reason: 'move' }, respond)
   release()
 
   expect(respond).toHaveBeenCalledWith({
@@ -52,4 +52,13 @@ it('stops input until unlocked, and saves text an editor had not handed over yet
   expect(typeInto(input)).toBe(false)
   await followWslMoveTypingLock({ phase: 'unlock' }, respond)
   expect(typeInto(input)).toBe(true)
+})
+
+it('reports a save main did not store as failed', async () => {
+  const set = async () => ({ status: 'skipped' })
+  vi.stubGlobal('api', { session: { set, flush: async () => {} } })
+  useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+  const respond = vi.fn()
+  await followWslMoveTypingLock({ phase: 'lock', requestId: 'r1', reason: 'move' }, respond)
+  expect(respond).toHaveBeenCalledWith({ requestId: 'r1', saved: false, unsavedFiles: [] })
 })

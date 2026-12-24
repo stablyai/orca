@@ -8,18 +8,28 @@ import {
 } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
+import type { WslMoveTypingLockReason } from '../../../../shared/wsl-move/wsl-move-typing-lock'
 import { useWslMoveTypingLock } from './wsl-move-typing-lock'
 
-export function WslMoveTypingLockNotice({ open }: { open: boolean }): React.JSX.Element {
+export function WslMoveTypingLockNotice({
+  reason
+}: {
+  reason: WslMoveTypingLockReason | null
+}): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Dialog open={open}>
+    <Dialog open={reason !== null}>
       <DialogContent size="confirm" busy>
         <DialogHeader>
           <div className="flex items-center gap-2">
             <LoadingSpinner className="size-4" />
             <DialogTitle>
-              {t('wslMove.typingLock.title', 'Finishing the project move…')}
+              {reason === 'give-back'
+                ? t(
+                    'wslMove.typingLock.giveBackTitle',
+                    'Getting your projects ready to move again…'
+                  )
+                : t('wslMove.typingLock.title', 'Finishing the project move…')}
             </DialogTitle>
           </div>
           <DialogDescription>
@@ -36,5 +46,5 @@ export function WslMoveTypingLockNotice({ open }: { open: boolean }): React.JSX.
 
 /** Not lazy: it must block input in the same step as the request that asks for it. */
 export function WslMoveTypingLockDialog(): React.JSX.Element {
-  return <WslMoveTypingLockNotice open={useWslMoveTypingLock((state) => state.locked)} />
+  return <WslMoveTypingLockNotice reason={useWslMoveTypingLock((state) => state.reason)} />
 }

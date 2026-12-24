@@ -31031,6 +31031,7 @@
     },
     "typingLock": {
       "title": "Finalisation du déplacement du projet…",
+      "giveBackTitle": "Préparation de vos projets pour un nouveau déplacement…",
       "description": "Votre texte non enregistré est conservé. Vous pourrez de nouveau écrire dans un instant. Les terminaux et les discussions continuent."
     }
   },

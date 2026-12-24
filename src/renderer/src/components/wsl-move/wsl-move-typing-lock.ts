@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 import { create } from 'zustand'
 import type {
+  WslMoveTypingLockReason,
   WslMoveTypingLockRequest,
   WslMoveTypingLockResponse,
   WslMoveUnsavedFile,
@@ -24,8 +25,10 @@ import {
 import { persistWorkspaceSessionByHost } from '@/lib/workspace/persistence/workspace-session-host-persistence'
 import { useAppStore } from '@/store'
 
-/** Whether a move is about to replace this page, so the window takes no input. */
-export const useWslMoveTypingLock = create<{ locked: boolean }>(() => ({ locked: false }))
+/** Why the window takes no input: main is about to replace this page. Null when it does. */
+export const useWslMoveTypingLock = create<{ reason: WslMoveTypingLockReason | null }>(() => ({
+  reason: null
+}))
 
 // The dialog traps focus; this also stops input to an element that takes focus back from code.
 const INPUT_EVENTS = ['keydown', 'beforeinput', 'compositionstart', 'paste', 'cut', 'drop'] as const
@@ -35,9 +38,9 @@ function blockInput(event: Event): void {
   event.stopImmediatePropagation()
 }
 
-function setLocked(locked: boolean): void {
+function setLocked(reason: WslMoveTypingLockReason | null): void {
   for (const type of INPUT_EVENTS) {
-    if (locked) {
+    if (reason) {
       window.addEventListener(type, blockInput, true)
     } else {
       window.removeEventListener(type, blockInput, true)
@@ -45,7 +48,7 @@ function setLocked(locked: boolean): void {
   }
   // Now, not on the next frame: a hidden window draws none, and the dialog's focus move ends an
   // open IME composition, whose text the save below must include.
-  flushSync(() => useWslMoveTypingLock.setState({ locked }))
+  flushSync(() => useWslMoveTypingLock.setState({ reason }))
 }
 
 function unsavedFilesOf(payload: WorkspaceSessionState): WslMoveUnsavedFile[] {
@@ -75,9 +78,9 @@ async function saveTypedText(): Promise<WslMoveWindowSave> {
   const chatsSaved = await nativeChatComposerDraftWritesSettled()
   const state = useAppStore.getState()
   const payload = buildWorkspaceSessionPayload(state)
-  await persistWorkspaceSessionByHost(window.api.session, payload, state)
+  const stored = await persistWorkspaceSessionByHost(window.api.session, payload, state)
   return {
-    saved: chatsSaved && framesSaved.every(Boolean),
+    saved: stored && chatsSaved && framesSaved.every(Boolean),
     unsavedFiles: unsavedFilesOf(payload)
   }
 }
@@ -87,10 +90,18 @@ export async function followWslMoveTypingLock(
   respond: (response: WslMoveTypingLockResponse) => void
 ): Promise<void> {
   if (request.phase === 'unlock') {
-    setLocked(false)
+    setLocked(null)
     return
   }
-  setLocked(true)
+  if (request.phase === 'check') {
+    const state = useAppStore.getState()
+    const unsavedFiles = shouldPersistWorkspaceSession(state)
+      ? unsavedFilesOf(buildWorkspaceSessionPayload(state))
+      : []
+    respond({ requestId: request.requestId, saved: true, unsavedFiles })
+    return
+  }
+  setLocked(request.reason)
   const save = await saveTypedText().catch((error: unknown): WslMoveWindowSave => {
     console.warn('[wsl-move] This window could not save before the move:', error)
     return { saved: false, unsavedFiles: [] }

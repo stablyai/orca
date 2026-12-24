@@ -8,16 +8,19 @@ import type {
 
 type OpenFiles = NonNullable<WorkspaceSessionState['openFilesByWorktree']>
 
-/** `kept` with `written`'s unsaved text: new text goes in, a saved file's old text goes out. A file
- * `written` no longer lists keeps its text, since absence proves neither a save nor a discard. */
+/** `all`: new text goes in, a saved file's old text goes out. `new`: text only ever goes in. */
+export type UnsavedTextTaken = 'all' | 'new' | 'none'
+
+/** A file `written` no longer lists keeps its text: absence proves neither a save nor a discard. */
 function filesWithUnsavedText(
   kept: readonly PersistedOpenFile[],
-  written: readonly PersistedOpenFile[]
+  written: readonly PersistedOpenFile[],
+  taken: UnsavedTextTaken
 ): PersistedOpenFile[] {
   const writtenByKey = new Map(written.map((file) => [editorFileKey(file), file]))
   return kept.map((held) => {
     const file = writtenByKey.get(editorFileKey(held))
-    if (!file) {
+    if (!file || (taken === 'new' && file.dirtyDraftContent === undefined)) {
       return held
     }
     const { dirtyDraftContent: _text, lastKnownDiskSignature: _base, ...row } = held
@@ -37,12 +40,13 @@ function filesWithUnsavedText(
 export function openFilesWithUnsavedText(
   kept: OpenFiles | undefined,
   written: OpenFiles | undefined,
-  inScope: (workspaceId: string) => boolean = () => true
+  takenFor: (workspaceId: string) => UnsavedTextTaken = () => 'all'
 ): OpenFiles {
   return Object.fromEntries(
     Object.entries(kept ?? {}).map(([workspaceId, files]) => {
-      const saved = inScope(workspaceId) ? written?.[workspaceId] : undefined
-      return [workspaceId, saved ? filesWithUnsavedText(files, saved) : files]
+      const taken = takenFor(workspaceId)
+      const saved = taken === 'none' ? undefined : written?.[workspaceId]
+      return [workspaceId, saved ? filesWithUnsavedText(files, saved, taken) : files]
     })
   )
 }

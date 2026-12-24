@@ -29823,6 +29823,7 @@
     },
     "typingLock": {
       "title": "Finishing the project move…",
+      "giveBackTitle": "Getting your projects ready to move again…",
       "description": "Your unsaved text is kept. You can type again in a moment. Terminals and chats keep running."
     }
   },

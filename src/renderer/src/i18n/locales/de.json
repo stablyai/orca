@@ -29608,6 +29608,7 @@
     },
     "typingLock": {
       "title": "Projektverschiebung wird abgeschlossen…",
+      "giveBackTitle": "Projekte werden für die erneute Verschiebung vorbereitet…",
       "description": "Nicht gespeicherter Text bleibt erhalten. Gleich kann wieder getippt werden. Terminals und Chats laufen weiter."
     }
   },

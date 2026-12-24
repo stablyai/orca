@@ -5,7 +5,7 @@ export const locked = defineFixture({
   width: 480,
   render: () => (
     <div className="h-64">
-      <WslMoveTypingLockNotice open />
+      <WslMoveTypingLockNotice reason="move" />
     </div>
   )
 })

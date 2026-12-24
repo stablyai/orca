@@ -24,9 +24,11 @@ import {
   isWslMoveFenceReadable,
   hasWslMoveFrozenSessions,
   isWslMoveWorkspaceHostOwned,
-  isWslMoveWorkspaceSessionFrozen
+  isWslMoveWorkspaceSessionFrozen,
+  readableWslMoveFence,
+  wslMoveProjectRefForWorkspace
 } from '../quiescence/wsl-move-scope-guard'
-import { openFilesWithUnsavedText } from './wsl-move-unsaved-text'
+import { openFilesWithUnsavedText, type UnsavedTextTaken } from './wsl-move-unsaved-text'
 import { hostOwnedChatTabRows } from '../desktop-state/wsl-move-host-owned-chat-tabs'
 import {
   canProveRepoIdsNotWslMoved,
@@ -40,7 +42,8 @@ export function keepWslMoveFrozenSessions(
   prior: WorkspaceSessionState | undefined,
   isFrozen: (workspaceId: string) => boolean,
   // Committed moves only: the project's existing chats stay on this computer and keep working.
-  acceptsChatTabs: (workspaceId: string) => boolean = () => false
+  acceptsChatTabs: (workspaceId: string) => boolean = () => false,
+  unsavedTextTaken: (workspaceId: string) => UnsavedTextTaken = () => 'none'
 ): WorkspaceSessionState {
   const frozen = new Set<string>()
   for (const workspaceId of workspaceIdsNamedByPartition(next)) {
@@ -61,7 +64,7 @@ export function keepWslMoveFrozenSessions(
     const openFilesByWorktree = openFilesWithUnsavedText(
       prior.openFilesByWorktree,
       next.openFilesByWorktree,
-      (workspaceId) => frozen.has(workspaceId)
+      (workspaceId) => (frozen.has(workspaceId) ? unsavedTextTaken(workspaceId) : 'none')
     )
     keepPriorRows(merged, { ...prior, openFilesByWorktree }, frozen)
   }
@@ -125,8 +128,28 @@ export function keepWslMoveFrozenSessionsForStore(
     isWslMoveWorkspaceSessionFrozen,
     (workspaceId) =>
       isWslMoveWorkspaceHostOwned(workspaceId) &&
-      (provable || Object.hasOwn(next.unifiedTabs ?? {}, workspaceId))
+      (provable || Object.hasOwn(next.unifiedTabs ?? {}, workspaceId)),
+    unsavedTextTakenDuringMove
   )
+}
+
+/**
+ * Windows list a project's files until its commit. A page loaded after that lists none, so a save
+ * without text no longer means the file was saved; only a page from before the commit still has new
+ * text, which counts until the host's copy is written.
+ */
+function unsavedTextTakenDuringMove(workspaceId: string): UnsavedTextTaken {
+  if (!isWslMoveWorkspaceHostOwned(workspaceId)) {
+    return 'all'
+  }
+  const ref = wslMoveProjectRefForWorkspace(workspaceId)
+  const pending = readableWslMoveFence()?.sessionSeedPending
+  const isPending =
+    ref &&
+    ('repoId' in ref
+      ? pending?.repoIds.has(ref.repoId)
+      : pending?.folderWorkspaceIds.has(ref.folderWorkspaceId))
+  return isPending ? 'new' : 'none'
 }
 
 /** A folder key names no path, so any folder may be in WSL. */

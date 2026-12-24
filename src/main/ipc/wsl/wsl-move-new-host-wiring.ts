@@ -34,9 +34,9 @@ import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-ins
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
-  holdWslMoveWindowWrites,
   lockWslMoveWindows,
-  reloadWslMoveWindowWithWritesHeld
+  reloadWslMoveWindowWithWritesHeld,
+  reloadWslMoveWindowsNow
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
@@ -196,13 +196,11 @@ export function releaseWslMovesForNewHostNow(
           .filter(isLocalWslMoveRow)
           .map(({ id }) => wslMoveRowKey({ kind: 'folder', id }))
       ]),
-    reloadWindow: async () => {
-      // The projects are back already, so the reload goes on even if a window does not answer.
-      await lockWslMoveWindows()
-      await new Promise<void>((resolve) => {
-        holdWslMoveWindowWrites()
-        reloadWslMoveWindowWithWritesHeld(resolve)
-      })
-    }
+    lockWindow: async () => {
+      // Goes on without an answer: the user asked for this, and a silent window has no newer text.
+      await lockWslMoveWindows('give-back')
+    },
+    unlockWindow: reloadWslMoveWindowWithWritesHeld,
+    reloadWindow: reloadWslMoveWindowsNow
   })
 }

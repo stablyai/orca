@@ -46,7 +46,10 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
-import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save'
+import {
+  refuseForUnkeptText,
+  saveWindowsBeforeCommit
+} from './execution/wsl-move-driver-window-save'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
@@ -59,7 +62,8 @@ import {
 } from './orchestration/wsl-move-running-moves'
 import {
   holdWslMoveWindowWritesForCommit,
-  settleWslMoveWindowWriteHoldForCommit
+  settleWslMoveWindowWriteHoldForCommit,
+  unlockWslMoveWindowsWithoutCommit
 } from './quiescence/wsl-move-window-write-hold'
 
 import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
@@ -123,6 +127,10 @@ async function runMove(
   }
   if (prepared.blockers.length > 0) {
     return refusal('wsl_move_terminals_blocked', { blockers: prepared.blockers })
+  }
+  const unkeptText = await refuseForUnkeptText()
+  if (unkeptText) {
+    return unkeptText
   }
   if (signal.aborted || deps.mayPause?.() === false) {
     return refusal('wsl_move_cancelled')
@@ -271,6 +279,7 @@ async function putBack(
   detail: string,
   cause?: unknown
 ): Promise<WslMoveResult> {
+  unlockWslMoveWindowsWithoutCommit(migrationId)
   let reset: Awaited<ReturnType<typeof resetWslMoveToZero>>
   try {
     reset = await resetWslMoveToZero(
