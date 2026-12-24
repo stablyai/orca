@@ -106,6 +106,7 @@ export function createWebUiApi(): WebUiApi {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const hostKey = activeHostKey()
+        const pinReadGen = pinWrites.readGeneration(hostKey)
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
@@ -115,8 +116,8 @@ export function createWebUiApi(): WebUiApi {
         if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
         }
-        const next = persistHostState(result.ui)
-        pinWrites.observeHydrated(next.statusBarUsageWindowOverrides)
+        const next = persistHostState(pinWrites.reconcileHostRead(hostKey, result.ui, pinReadGen))
+        pinWrites.observeHydrated(next.statusBarUsageWindowOverrides, hostKey, pinReadGen)
         return next
       } catch {
         return readLocalWebUIState()

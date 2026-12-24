@@ -29,12 +29,17 @@ export function createWebPinWrites(deps: {
   const listeners = new Set<(ui: PersistedUIState) => void>()
   const queues = new Map<string | undefined, Promise<void>>()
   const unsentPatchesByHost = new Map<string | undefined, StatusBarUsageWindowOverridesPatch>()
+  const writeGenerationByHost = new Map<string | undefined, number>()
   const persistPins = (statusBarUsageWindowOverrides: StatusBarUsageWindowOverrides) =>
     deps.persistLocalUpdates({ statusBarUsageWindowOverrides })
   let lastRendered = normalizeStatusBarUsageWindowOverrides(deps.initialOverrides)
-  // Incremented only on user writes (not hydration) so a concurrent ui.get() cannot block a
-  // pending write from publishing its committed merge while still suppressing stale older writes.
-  let writeGeneration = 0
+  let lastRenderedHostKey: string | undefined = deps.activeHostKey()
+  const generationForHost = (hostKey: string | undefined): number =>
+    writeGenerationByHost.get(hostKey) ?? 0
+  const hasNewerOrPendingHostWrite = (
+    hostKey: string | undefined,
+    readStartedAtGeneration: number
+  ): boolean => generationForHost(hostKey) !== readStartedAtGeneration || queues.has(hostKey)
 
   const applyToHost = async (
     patch: StatusBarUsageWindowOverridesPatch,
@@ -67,9 +72,10 @@ export function createWebPinWrites(deps: {
       const merged = applyStatusBarUsageWindowOverridesPatch(hostOverrides, effectivePatch)
       await deps.sendHostUiSet(hostKey, { statusBarUsageWindowOverrides: merged })
       unsentPatchesByHost.delete(hostKey)
-      // Do not publish an older merge over newer queued selections or after switching hosts.
-      if (deps.activeHostKey() === hostKey && writeGeneration === generation) {
+      // Do not publish an older merge over newer queued selections for this host or after switching hosts.
+      if (deps.activeHostKey() === hostKey && generationForHost(hostKey) === generation) {
         lastRendered = merged
+        lastRenderedHostKey = hostKey
         const snapshot = persistPins(merged)
         for (const listener of listeners) {
           listener(snapshot)
@@ -89,8 +95,10 @@ export function createWebPinWrites(deps: {
     if (Object.keys(patch).length === 0 && !unsentPatchesByHost.has(hostKey)) {
       return queues.get(hostKey) ?? Promise.resolve()
     }
-    const generation = ++writeGeneration
+    const generation = generationForHost(hostKey) + 1
+    writeGenerationByHost.set(hostKey, generation)
     lastRendered = requested
+    lastRenderedHostKey = hostKey
     persistPins(requested)
     const prior = queues.get(hostKey) ?? Promise.resolve()
     const run = prior.then(() => applyToHost(patch, generation, hostKey))
@@ -105,14 +113,36 @@ export function createWebPinWrites(deps: {
   }
 
   return {
+    readGeneration: (hostKey: string | undefined): number => generationForHost(hostKey),
+    reconcileHostRead: (
+      hostKey: string | undefined,
+      hostUI: PairedUiState,
+      readStartedAtGeneration: number
+    ): PairedUiState => {
+      if (
+        lastRenderedHostKey === hostKey &&
+        hasNewerOrPendingHostWrite(hostKey, readStartedAtGeneration)
+      ) {
+        return { ...hostUI, statusBarUsageWindowOverrides: lastRendered }
+      }
+      return hostUI
+    },
     observeHydrated: (
       overrides: StatusBarUsageWindowOverrides | undefined,
-      hostKey: string | undefined = deps.activeHostKey()
+      hostKey: string | undefined = deps.activeHostKey(),
+      readStartedAtGeneration: number = generationForHost(hostKey)
     ): void => {
+      if (
+        lastRenderedHostKey === hostKey &&
+        hasNewerOrPendingHostWrite(hostKey, readStartedAtGeneration)
+      ) {
+        return
+      }
       if (!queues.has(hostKey)) {
         unsentPatchesByHost.delete(hostKey)
       }
       lastRendered = normalizeStatusBarUsageWindowOverrides(overrides)
+      lastRenderedHostKey = hostKey
     },
     set: async (
       updates: UIUpdates,
