@@ -35039,6 +35039,7 @@
         "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピュータで接続されています。そちらで切断するか、別のアプリを使用してください。",
         "manualGeneric": "{{service}} に接続できませんでした。もう一度お試しください。",
         "apiRefused": "{{service}} が接続を拒否しました: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} {{host}} でこの環境変数を修正または削除してから、Orca を再起動してください。",
         "platformPolicy": "{{service}} がこのアプリをブロックしました（プラットフォームポリシー）。",
         "botFeatureDisabled": "{{service}} Developer Console でこのアプリのボット機能を有効にしてください。",
         "network": "{{service}} に接続できませんでした（ネットワークまたはプロキシ）。"
