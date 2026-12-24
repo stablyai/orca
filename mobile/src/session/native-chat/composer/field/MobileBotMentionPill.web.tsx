@@ -122,9 +122,13 @@ export const MobileBotMentionPill = memo(function MobileBotMentionPill({
 }) {
   const id = text(attrs.id)
   const chatId = text(attrs.chatId)
-  // The listed bots are this host's own; one on another computer is never one of them.
-  const local = !text(attrs.server) && !text(attrs.client)
-  const row = local ? bots?.bots.find((bot) => bot.id === id) : undefined
+  const server = text(attrs.server) || undefined
+  const client = text(attrs.client) || undefined
+  const row = bots?.findPillBot
+    ? bots.findPillBot(id, server, client)
+    : !server && !client
+      ? bots?.bots.find((bot) => bot.id === id && !bot.server && !bot.client)
+      : undefined
   const name = row?.name ?? text(attrs.name)
   const detail = chatId ? `› ${botChatIdLabel(chatId)}` : ''
   const paused = row?.paused === true

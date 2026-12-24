@@ -29,7 +29,10 @@ export async function openAcpStart(
       )
     }
     return await child
-      .open(input.signal, { allowAutoFallback: input.allowAutoFallback })
+      .open(input.signal, {
+        allowAutoFallback: input.allowAutoFallback,
+        onStartingMcpServers: input.onStartingMcpServers
+      })
       .catch((error: unknown) => {
         const failure = acpStartupFailure(child, error)
         if (!failure) {

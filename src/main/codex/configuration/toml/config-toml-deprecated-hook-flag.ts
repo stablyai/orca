@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { parseTomlKeyPath } from './config-toml-key-path'
 import {
   isTomlStructuralLine,
@@ -11,8 +12,10 @@ export function normalizeDeprecatedCodexHookFeatureFlag(config: string): string 
     return config
   }
 
-  const lines = config.split('\n')
-  const sections = getTomlSections(config)
+  // A BOM would hide the first root key, such as an explicit `features.hooks`.
+  const { bom, text } = splitByteOrderMark(config)
+  const lines = text.split('\n')
+  const sections = getTomlSections(text)
   // Reverse order keeps earlier section starts valid after splicing removed keys.
   for (let index = sections.length - 1; index >= 0; index -= 1) {
     const { start, table } = sections[index]!
@@ -22,13 +25,20 @@ export function normalizeDeprecatedCodexHookFeatureFlag(config: string): string 
       table.segments.length === 1 &&
       table.segments[0] === 'features'
     ) {
-      normalizeFeatureSectionLines(lines, start + 1, sections[index + 1]?.start ?? lines.length)
+      normalizeFeatureLines(lines, start + 1, sections[index + 1]?.start ?? lines.length, [])
     }
   }
-  return lines.join('\n')
+  // Root keys can set the same flag as `features.codex_hooks`.
+  normalizeFeatureLines(lines, 0, sections[0]?.start ?? lines.length, ['features'])
+  return bom + lines.join('\n')
 }
 
-function normalizeFeatureSectionLines(lines: string[], start: number, end: number): void {
+function normalizeFeatureLines(
+  lines: string[],
+  start: number,
+  end: number,
+  parentPath: readonly string[]
+): void {
   const deprecatedKeys: { index: number; keyEnd: number; valueEnd: number }[] = []
   let hasHooksKey = false
   let scan = createTomlLineScanState()
@@ -36,12 +46,18 @@ function normalizeFeatureSectionLines(lines: string[], start: number, end: numbe
     const line = lines[index]!
     const key = isTomlStructuralLine(scan) ? parseTomlKeyPath(line) : null
     scan = updateTomlLineScanState(scan, line)
-    if (!key || key.segments.length !== 1 || line[key.end] !== '=') {
+    if (
+      !key ||
+      key.segments.length !== parentPath.length + 1 ||
+      parentPath.some((segment, depth) => key.segments[depth] !== segment) ||
+      line[key.end] !== '='
+    ) {
       continue
     }
-    if (key.segments[0] === 'hooks') {
+    const name = key.segments.at(-1)
+    if (name === 'hooks') {
       hasHooksKey = true
-    } else if (key.segments[0] === 'codex_hooks') {
+    } else if (name === 'codex_hooks') {
       let valueEnd = index + 1
       while (!isTomlStructuralLine(scan) && valueEnd < end) {
         scan = updateTomlLineScanState(scan, lines[valueEnd]!)
@@ -58,9 +74,8 @@ function normalizeFeatureSectionLines(lines: string[], start: number, end: numbe
   if (firstDeprecated) {
     const { index, keyEnd } = firstDeprecated
     const line = lines[index]!
-    const rawKey = line.slice(0, keyEnd).trim()
-    const quote = rawKey[0] === '"' || rawKey[0] === "'" ? rawKey[0] : ''
-    lines[index] = line.replace(rawKey, `${quote}hooks${quote}`)
+    const renamedKey = line.slice(0, keyEnd).replace(/[^"'.\s]+(?=["']?\s*$)/, 'hooks')
+    lines[index] = `${renamedKey}${line.slice(keyEnd)}`
   }
 
   for (const { index, valueEnd } of deprecatedKeys.toReversed()) {

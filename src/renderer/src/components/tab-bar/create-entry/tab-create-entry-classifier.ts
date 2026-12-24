@@ -26,12 +26,14 @@ import {
 import {
   classifyExplicitUrl,
   classifyHostUrl,
-  getHostClassificationReadiness
+  getHostClassificationReadiness,
+  isLocalDomainFilePathCandidate
 } from './tab-create-entry-url-classification'
 
 export type TabEntryOptionsContext = {
   taskMembers?: readonly TaskFolderMemberCheckout[]
   allowAbsolutePaths?: boolean
+  hasWorkspace?: boolean
   localPlatform?: TabEntryLocalPlatform
   searchEngine?: SearchEngine
 }
@@ -282,11 +284,13 @@ export function getTabEntryOptions(
       )
     ]
   }
+  const createFile = context.hasWorkspace !== false && newFile ? [newFile] : []
   if (hostUrl?.kind === 'blocked') {
     return [blockedOption('invalid-url', hostUrl.message)]
   }
   if (hostUrl?.kind === 'host-url') {
-    return toOptions([hostUrl, ...existingFiles], actionLimit)
+    const localCreateFile = isLocalDomainFilePathCandidate(trimmed) ? createFile : []
+    return toOptions([hostUrl, ...localCreateFile, ...existingFiles], actionLimit)
   }
   if (pathError || !newFile) {
     // Incomplete paths such as src/ still match files; preserve those rows through validation errors.
@@ -295,7 +299,7 @@ export function getTabEntryOptions(
       : [invalidPathOption(pathError)]
   }
   if (isLikelyNewFileIntent(trimmed)) {
-    return toOptions([newFile, search, ...existingFiles], actionLimit)
+    return toOptions([...createFile, search, ...existingFiles], actionLimit)
   }
   // Treat extensionless phrases as search so accidental creation cannot leave an empty file that permanently outranks it.
   if (/\s/.test(trimmed)) {
@@ -303,13 +307,13 @@ export function getTabEntryOptions(
   }
   // Short Latin tokens match too many filenames to imply file intent; CJK words can be short.
   if (/^[\p{Script=Latin}\p{Nd}]{1,2}$/u.test(trimmed.normalize('NFC'))) {
-    return toOptions([search, ...existingFiles, newFile], actionLimit)
+    return toOptions([search, ...existingFiles, ...createFile], actionLimit)
   }
   const literalFiles = existingFiles.filter((file) => file.matchKind === 'literal-basename')
   const fuzzyFiles = existingFiles.filter((file) => file.matchKind === 'fuzzy')
   // Reserve a search slot even when literal filename matches fill the list.
   return toOptions(
-    [...literalFiles.slice(0, Math.max(actionLimit - 1, 1)), search, ...fuzzyFiles, newFile],
+    [...literalFiles.slice(0, Math.max(actionLimit - 1, 1)), search, ...fuzzyFiles, ...createFile],
     actionLimit
   )
 }
