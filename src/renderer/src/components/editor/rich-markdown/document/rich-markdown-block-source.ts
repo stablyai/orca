@@ -8,12 +8,14 @@ import {
   encodeRawMarkdownHtmlWithEnvelopeEnds
 } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
+import { serializeRichMarkdownJson } from './rich-markdown-literal-serialization'
+import { reconcileTableBlockSource } from './rich-markdown-table-row-source'
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
 } from './rich-markdown-source-reconcile'
 
-type SourceBlock = { node: ProseMirrorNode; source: string; separator: string }
+export type SourceBlock = { node: ProseMirrorNode; source: string; separator: string }
 type SourceDocument = { source: string; leading: string; blocks: SourceBlock[] }
 type SourceContext = {
   codec: RichMarkdownEditorCodec
@@ -186,6 +188,15 @@ export function reconcileRichMarkdownBlockSource(
       if (change.added) {
         for (const [index, block] of change.value.entries()) {
           const previous = removed.length === change.count ? removed[index] : undefined
+          if (previous?.node.type.name === 'table' && block.node.type === previous.node.type) {
+            const source = reconcileTableBlockSource(previous, block, (doc) =>
+              serializeRichMarkdownJson(editor.markdown!, doc.toJSON())
+            )
+            if (source !== null) {
+              blocks.push({ ...block, source, separator: previous.separator })
+              continue
+            }
+          }
           const canonical = previous ? roundTrip(previous.source) : null
           const source =
             previous && canonical !== null

@@ -1,4 +1,5 @@
 import type { Editor, JSONContent } from '@tiptap/core'
+import type { MarkdownManager } from '@tiptap/markdown'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
@@ -21,6 +22,11 @@ function withoutOptionalEscapes(markdown: string): string {
     /\\\\|(?<=[\p{L}\p{N}\p{M}])(?:\\_)+(?=[\p{L}\p{N}\p{M}])|\\[[\]]/gu,
     (escaped) => (escaped === '\\\\' ? escaped : escaped.replace(/\\/g, ''))
   )
+}
+
+export function serializeRichMarkdownJson(manager: MarkdownManager, json: JSONContent): string {
+  prepareMarkdownCodeSpans(json)
+  return manager.serialize(json)
 }
 
 export function preserveLiteralMarkdownSource(
@@ -87,8 +93,7 @@ export function preserveLiteralMarkdownSource(
   editor.getMarkdown = () => {
     const document = getRichMarkdownSerializationDocument(editor)
     const json = document.toJSON()
-    prepareMarkdownCodeSpans(json)
-    const markdown = manager.serialize(json)
+    const markdown = serializeRichMarkdownJson(manager, json)
     if (!/\\[_[\]~`*]/.test(markdown)) {
       return markdown
     }
