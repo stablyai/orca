@@ -210,7 +210,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       ? this.resolveLocalHookStatusDisposition(
           source,
           normalized.event,
-          this.readHookRootEvidence === undefined
+          this.readHookRootEvidence !== undefined
         )
       : { disposition: 'suppress' as const, liftRestartTokenFence: undefined }
     if (normalized.event && statusDisposition !== 'suppress') {

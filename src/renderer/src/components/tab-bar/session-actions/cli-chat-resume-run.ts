@@ -31,24 +31,20 @@ import {
   reportCliChatResumeTerminalChanged
 } from './cli-chat-resume-feedback'
 import { adoptingAgentOnHost } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const pending = new Map<string, { controller: AbortController; source: CliChatResumeSource }>()
-const listeners = new Set<() => void>()
-const changed = () => listeners.forEach((listener) => listener())
+const listeners = createListenerSet()
 const keyFor = (source: CliChatResumeSource) =>
   [
     source.executionHostId,
     CLI_CONVERSATION_ADOPTING_AGENTS[source.agent],
     source.providerSessionId
   ].join('\0')
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
 
 export function useCliChatResumePending(source: CliChatResumeSource | null): boolean {
   return useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => !!source && (pending.has(keyFor(source)) || isCliChatResumePaneSettling(source)),
     () => false
   )
@@ -63,16 +59,16 @@ export async function runCliChatResume(
     return
   }
   const surfaceAddress = captureStructuredLaunchSurfaceAddress(source.workspaceId)
-  const settled = await settleCliChatResumeSource(source, changed)
+  const settled = await settleCliChatResumeSource(source, listeners.notify)
   if (!settled) {
-    changed()
+    listeners.notify()
     return
   }
   source = settled
   key = keyFor(source)
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
   if (pending.has(key) || source.hostUpdateRequired || !target) {
-    changed()
+    listeners.notify()
     return
   }
   const controller = new AbortController()
@@ -104,17 +100,17 @@ export async function runCliChatResume(
     return !chatClosed() && isCliChatResumeSourceCurrent(source)
   }
   if (!isCurrent()) {
-    changed()
+    listeners.notify()
     return
   }
   const release = () => {
     if (pending.get(key)?.controller === controller) {
       pending.delete(key)
-      changed()
+      listeners.notify()
     }
   }
   pending.set(key, { controller, source })
-  changed()
+  listeners.notify()
   const stopSource = useAppStore.subscribe(() => {
     if (!isCurrent()) {
       controller.abort()
