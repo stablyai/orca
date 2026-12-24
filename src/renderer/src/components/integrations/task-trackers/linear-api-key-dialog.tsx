@@ -10,7 +10,7 @@ import {
   buildLinearWorkspaceApiSettingsUrl
 } from '../../../../../shared/linear/links'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,7 +66,7 @@ export function LinearApiKeyDialog({
   host
 }: LinearApiKeyDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const connectLinear = appStoreActions.connectLinear
   const mountedRef = useMountedRef()
   const apiKeyInputId = useId()
@@ -101,7 +101,15 @@ export function LinearApiKeyDialog({
 
   const handleConnect = async (): Promise<void> => {
     const apiKey = apiKeyDraft.trim()
-    if (!apiKey || connectState === 'connecting') {
+    if (!apiKey && connectState !== 'connecting') {
+      setDialogState((current) => ({
+        ...current,
+        connectState: 'error',
+        connectError: t('forms.required', 'This field is required.')
+      }))
+      return
+    }
+    if (connectState === 'connecting') {
       return
     }
     setDialogState((current) => ({ ...current, connectState: 'connecting', connectError: null }))
@@ -176,7 +184,7 @@ export function LinearApiKeyDialog({
         onPointerDownOutside={guardOutsideDismiss}
         onInteractOutside={guardOutsideDismiss}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && apiKeyDraft.trim() && connectState !== 'connecting') {
+          if (event.key === 'Enter' && connectState !== 'connecting') {
             event.preventDefault()
             void handleConnect()
           }
@@ -211,7 +219,7 @@ export function LinearApiKeyDialog({
             />
           </div>
           {connectState === 'error' && connectError ? (
-            <p id={apiKeyErrorId} className="text-xs text-destructive">
+            <p role="alert" id={apiKeyErrorId} className="text-xs text-destructive wrap-anywhere">
               {connectError}
             </p>
           ) : null}
@@ -273,10 +281,7 @@ export function LinearApiKeyDialog({
           >
             {t('auto.components.linear.api.key.dialog.f8f704a019', 'Cancel')}
           </Button>
-          <Button
-            onClick={() => void handleConnect()}
-            disabled={!apiKeyDraft.trim() || connectState === 'connecting'}
-          >
+          <Button onClick={() => void handleConnect()} disabled={connectState === 'connecting'}>
             {connectState === 'connecting' ? (
               <>
                 <LoaderCircle className="size-4 animate-spin" />

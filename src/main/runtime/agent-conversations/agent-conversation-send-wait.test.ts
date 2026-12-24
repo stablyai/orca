@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -22,7 +21,6 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
-  HOST_TEST_NOW,
   HOST_TEST_THREAD,
   hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
@@ -41,8 +39,8 @@ import {
 } from '../rpc/server/runtime-rpc-long-poll'
 import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
+import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
 
-const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
 const ADDRESS = `orca_session_id:${CHAT}`
 const h = createOrchestrationRpcHarness()
 let rig: QueuedMessageTestRig | undefined
@@ -61,9 +59,12 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-async function start() {
+async function start(agent: 'codex' | 'claude' = 'codex') {
   directory = mkdtempSync(join(tmpdir(), 'orca-agent-send-'))
-  const current = await createQueuedMessageTestRig({ sessionId: CHAT })
+  const current = await createQueuedMessageTestRig({
+    sessionId: CHAT,
+    ...(agent === 'claude' ? { agent } : {})
+  })
   rig = current
   setStructuredAgentSessionHost(current.host)
   const state = h.setup(false, null, join(directory, 'orchestration.sqlite'))
@@ -97,9 +98,12 @@ async function start() {
     )
   const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
-  /** Orca quits and starts again over the same orchestration database and chat records. */
-  const restart = async (): Promise<void> => {
-    await current.quitRestartHostProcess()
+  /** Orca quits and starts again over the same orchestration database and chat records.
+   *  `whileClosed` edits the saved chat between the two, when no host holds its position. */
+  const restart = async (whileClosed?: () => Promise<void>): Promise<void> => {
+    await current.host.flushAllStreamedEvents()
+    await whileClosed?.()
+    current.crashRestartHostProcess()
     setStructuredAgentSessionHost(current.host)
     h.reopenDatabase()
     dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
@@ -121,45 +125,6 @@ function receiptOf(response: RpcResponse): AgentSendReceipt {
     throw new Error(`send refused: ${result.message}`)
   }
   return result.receipt
-}
-
-/** Writes the provider's record of one turn, as its lifecycle stream does. */
-async function writeTurn(
-  current: QueuedMessageTestRig,
-  clientMessageId: string,
-  turnId: string,
-  state: AgentJournalTurnLifecycleState,
-  outcome?: AgentJournalTurnOutcome
-): Promise<void> {
-  current.providerEvents().appendLifecycleBatch!(
-    `${turnId}:${state}:${outcome ?? 'none'}`,
-    [
-      {
-        kind: 'item',
-        identity: { provider: 'codex', threadId: HOST_TEST_THREAD, turnId, ordinal: 0 },
-        body: {
-          kind: 'turn',
-          turnId,
-          userItemId: agentJournalSubmissionKey(clientMessageId),
-          state,
-          startedAt: HOST_TEST_NOW,
-          ...(state === 'running' ? {} : { completedAt: HOST_TEST_NOW + 1 }),
-          ...(outcome ? { outcome } : {})
-        },
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE
-      }
-    ],
-    { lifecycle: true }
-  )
-  await current.host.flushStreamedEvents(CHAT)
-}
-
-/** A person's turn the chat is running, so the next sends queue behind it. */
-async function liveTurn(current: QueuedMessageTestRig, turnId: string): Promise<string> {
-  const id = await current.workingSend()
-  await current.settleAccepted(id, turnId)
-  await writeTurn(current, id, turnId, 'running')
-  return id
 }
 
 /** The submission the chat handed the card over as, once it has. */
@@ -489,6 +454,26 @@ it('a lone /compact compacts the chat, or is refused by its command gate; /compa
   expect(current.compact).toHaveBeenCalledTimes(1)
 })
 
+// Claude runs a user's own /new command, so only its dispatch can tell a built-in reset apart.
+it.each([
+  ['codex', '/new', ' /clear'],
+  ['claude', '/clear', '/new']
+] as const)('a bare /clear on a %s chat is refused before admission', async (agent, bare, text) => {
+  const { send, rig: current } = await start(agent)
+  for (const [refused, options] of [
+    ['/CLEAR  \n', {}],
+    [bare, { now: true }]
+  ] as const) {
+    expect(await send(REQUEST_A, refused, options)).toMatchObject({
+      error: { code: 'agent_unavailable', data: { effectsApplied: false } }
+    })
+  }
+  // No receipt was kept, so the same request ID is free for new text.
+  const sent = receiptOf(await send(REQUEST_A, text))
+  const { submissions } = await readTestHostJournal(current.host, CHAT)
+  expect(submissions.map((entry) => entry.clientMessageId)).toEqual([sent.chat.operationId])
+})
+
 it('a pending /compact admitted as text replays as text after a restart', async () => {
   const { send, restart, db, rig: current } = await start()
   vi.spyOn(current.host.deps.agents, 'capabilities').mockReturnValue(null)
@@ -702,16 +687,17 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   expect(await inputsFor(current, checkpointA.chat.operationId)).toBe(0)
 
   // Simulate rewind updating context_boundary (> 1 changes the conversation's public epoch).
-  await withTestAgentSessionDatabase(current.root, (sql) => {
-    expect(
-      sql
-        .prepare(
-          'UPDATE journal_chat_state SET context_boundary = MAX(2, last_sequence + 2) WHERE session_id = ?'
-        )
-        .run(CHAT).changes
-    ).toBeGreaterThan(0)
-  })
-  await restart()
+  await restart(() =>
+    withTestAgentSessionDatabase(current.root, (sql) => {
+      expect(
+        sql
+          .prepare(
+            'UPDATE journal_chat_state SET context_boundary = MAX(2, last_sequence + 2) WHERE session_id = ?'
+          )
+          .run(CHAT).changes
+      ).toBeGreaterThan(0)
+    })
+  )
 
   const refusedRetry = resultOf<AgentSendResult>(
     await send(REQUEST_A, 'never enter rewound chat', { replayOnly: true })
@@ -738,16 +724,17 @@ it('epoch fencing refuses an unadmitted retry after rewind, but replays an admit
   const checkpointB: AgentSendReceipt = JSON.parse(pendingB?.receipt ?? 'null')
   expect(await inputsFor(current, checkpointB.chat.operationId)).toBe(1)
 
-  await withTestAgentSessionDatabase(current.root, (sql) => {
-    expect(
-      sql
-        .prepare(
-          'UPDATE journal_chat_state SET context_boundary = MAX(4, last_sequence + 4) WHERE session_id = ?'
-        )
-        .run(CHAT).changes
-    ).toBeGreaterThan(0)
-  })
-  await restart()
+  await restart(() =>
+    withTestAgentSessionDatabase(current.root, (sql) => {
+      expect(
+        sql
+          .prepare(
+            'UPDATE journal_chat_state SET context_boundary = MAX(4, last_sequence + 4) WHERE session_id = ?'
+          )
+          .run(CHAT).changes
+      ).toBeGreaterThan(0)
+    })
+  )
 
   const replayed = resultOf<AgentSendResult>(
     await send(REQUEST_B, 'already admitted before rewind', { replayOnly: true })

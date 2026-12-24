@@ -16,7 +16,7 @@ import { botsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloudFeature } from '../../../shared/connectors/connector-cloud-contract'
 import { cloudTriggerPeopleSearch } from '../../automations/bot-trigger-people'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
-import { installExternalConversations } from '../../external-conversations/external-conversations-install'
+import { deferredExternalConversations } from './deferred-external-conversations'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -60,10 +60,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
-    readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
+    readCooldowns: (provider, now) => this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
     now: Date.now
   })
-  private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
+  protected readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // Pending desktop windows seed missed state without announcing it; do not duplicate their phone pushes.
     hasWindow: () =>
       this.authoritativeWindowId === null
@@ -104,12 +104,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     setTimer: unrefTimer
   })
   // The execution host observes its own panes, so local, SSH and paired-server workers are all seen.
-  protected readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
+  readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
     ...this.workerTurnStopReportDeps,
     ...this.terminalWorkerResolution,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
-    awaitLimitSwitch: (paneKey, stateStartedAt) =>
-      this.terminalUsageLimit.awaitLimitSwitch(paneKey, stateStartedAt),
+    awaitLimitSwitch: (key, at) => this.terminalUsageLimit.awaitLimitSwitch(key, at),
     classifyLimit: (row, now) => this.terminalUsageLimit.classifyLimit(row, now),
     setTimer: unrefTimer,
     readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
@@ -118,7 +117,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     markApprovalReported: (approvalId) => this.terminalWorkerApprovals.markReported(approvalId)
   })
 
-  private readonly externalConversations = installExternalConversations(this.store, this)
+  private readonly externalConversations = deferredExternalConversations(this.store, this)
 
   // The sidebar feed's activity facts already announce row changes when it is on.
   private readonly worktreeRowsChanges = ORCA_SIDEBAR_INPUTS_IS_MAIN
@@ -128,6 +127,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   protected override hasOpenApproval(paneKey?: string): boolean {
     return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
   }
+  readonly reconcileHydratedTerminalLimit = (k: string): void =>
+    this.terminalUsageLimit.reconcileHydratedPane(k)
 
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()
@@ -173,6 +174,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   /** A bot's new thread shows in its Activity without waiting for an agent to start. */
   onConversationLinked(): void {
     this.botChangeNotices.changed({ kinds: ['threads'] })
+  }
+
+  /** A Slack conversation link was dropped or reassigned: retire open Slack cards by original cycle. */
+  onConversationUnlinked(dropped: { source: string; externalId: string; botId?: string }): void {
+    void this.botItems.slackDrain?.onUnlinked(dropped)
   }
 
   private connectorCloud: ConnectorCloud | null = null

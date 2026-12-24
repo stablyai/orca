@@ -18,7 +18,7 @@ import {
   useUncommittedRunKeys,
   type QueuedCell
 } from './ipynb-kernel-store'
-import { parseIpynb } from '../document/ipynb-parse'
+import { parseIpynb, type ParsedIpynb } from '../document/ipynb-parse'
 import '../document/useIpynbDocumentEditing'
 import { getIpynbCellKey } from '../document/ipynb-source-drafts'
 
@@ -49,6 +49,7 @@ type UseIpynbCellExecutionArgs = {
   worktreeId: string
   /** The workspace root, where the search for a project `.venv` stops. */
   rootPath: string | null
+  notebook?: ParsedIpynb | null
   flushSourceDrafts: () => string
   applyContent: (content: string) => void
 }
@@ -57,6 +58,7 @@ export function useIpynbCellExecution({
   filePath,
   worktreeId,
   rootPath,
+  notebook: displayed,
   flushSourceDrafts,
   applyContent
 }: UseIpynbCellExecutionArgs) {
@@ -65,19 +67,25 @@ export function useIpynbCellExecution({
 
   // Keep completed outputs in the kernel session until the notebook document mounts to consume them.
   useEffect(() => {
-    if (uncommittedRunKeys.length === 0) {
+    // Another pane may have consumed the output, or a rerun may have replaced it since render.
+    const pendingKeys = uncommittedRunKeys.filter((key) => {
+      const run = getCellRun(filePath, key)
+      return run && run.finishedAt !== null && !run.committed
+    })
+    if (pendingKeys.length === 0) {
       return
     }
     const latestContent = flushSourceDrafts()
     let nextContent = latestContent
     try {
-      const cells = parseIpynb(latestContent).cells
+      const notebook = parseIpynb(latestContent)
+      const { cells } = notebook
       const updates: {
         index: number
         outputs: Record<string, unknown>[]
         executionCount: number | null
       }[] = []
-      for (const key of uncommittedRunKeys) {
+      for (const key of pendingKeys) {
         const run = getCellRun(filePath, key)
         const index = cells.findIndex((cell, cellIndex) => getIpynbCellKey(cell, cellIndex) === key)
         // Why: a cell converted to markdown/raw mid-run keeps its id but must not take code-only fields.
@@ -89,11 +97,11 @@ export function useIpynbCellExecution({
           })
         }
       }
-      nextContent = updateIpynbCellRuns(latestContent, updates)
+      nextContent = updateIpynbCellRuns(notebook, updates)
     } catch {
       // An unparseable document has no cells to take outputs; drop them.
     }
-    for (const key of uncommittedRunKeys) {
+    for (const key of pendingKeys) {
       markRunCommitted(filePath, key)
     }
     if (nextContent !== latestContent) {
@@ -103,7 +111,7 @@ export function useIpynbCellExecution({
 
   const run = (indexes: number[]): void => {
     const drafted = flushSourceDrafts()
-    const notebook = parseIpynb(drafted)
+    const notebook = displayed?.sourceText === drafted ? displayed : parseIpynb(drafted)
     const codeIndexes = indexes.filter((index) => notebook.cells[index]?.kind === 'code')
     if (codeIndexes.length === 0) {
       return
@@ -117,11 +125,11 @@ export function useIpynbCellExecution({
       return
     }
     // Why: id-less (nbformat 4.4) cells are keyed by index, so a move mid-run would misroute output.
-    const content = withIpynbCellIds(drafted)
+    const content = withIpynbCellIds(notebook)
     if (content !== drafted) {
       applyContent(content)
     }
-    const { cells } = parseIpynb(content)
+    const { cells } = content === drafted ? notebook : parseIpynb(content)
     const queued = codeIndexes.flatMap((index) => {
       const cell = cells[index]
       return cell ? [{ key: getIpynbCellKey(cell, index), code: cell.source }] : []
@@ -142,7 +150,8 @@ export function useIpynbCellExecution({
   }
 
   const clearAllOutputs = (): void => {
-    applyContent(clearIpynbOutputs(flushSourceDrafts()))
+    const text = flushSourceDrafts()
+    applyContent(clearIpynbOutputs(displayed?.sourceText === text ? displayed : text))
     forgetFinishedRuns(filePath)
   }
 
