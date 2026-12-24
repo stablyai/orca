@@ -1,7 +1,7 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'

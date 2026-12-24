@@ -68,7 +68,7 @@ export async function admitInNewChat(
     throw error
   }
   const close = () =>
-    closeBotSession(runtime, sessionId).catch((error: unknown) =>
+    closeBotSession(runtime, sessionId, 'bot-request-refused').catch((error: unknown) =>
       console.warn('[bots] could not close an unused request conversation', error)
     )
   let admitted: { sent: boolean; receipt: unknown }

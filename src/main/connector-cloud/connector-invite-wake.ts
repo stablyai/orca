@@ -290,10 +290,10 @@ export type SignInCall = <T>(
 export async function requestWithSignIn<TSchema extends z.ZodType>(request: {
   call: SignInCall
   url: string
-  machineId: string
+  machineId?: string
   schema: TSchema
   fetchImpl: typeof globalThis.fetch
-  method: 'GET' | 'PUT'
+  method: 'GET' | 'PUT' | 'POST'
   body?: unknown
   timeoutMs?: number
   signal?: AbortSignal
@@ -306,7 +306,7 @@ export async function requestWithSignIn<TSchema extends z.ZodType>(request: {
         {
           ...rest,
           token: accessToken,
-          headers: { [MACHINE_ID_HEADER]: machineId },
+          headers: machineId ? { [MACHINE_ID_HEADER]: machineId } : {},
           fetchImpl: async (input, init) => {
             const response = await fetchImpl(input, init)
             wakeUrl = response.headers.get(WAKE_URL_HEADER)

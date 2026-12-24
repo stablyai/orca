@@ -14,7 +14,10 @@ it('runs its check only while a phone opened by sign-in is connected', () => {
     phoneOf: (deviceId) =>
       deviceId === 'signed-in' ? { accountId: 'ada', sessionId: 's', phoneKey: 'k' } : undefined,
     closeSockets: (ended) => open.forEach((each) => ended(each) && open.delete(each)),
-    access: () => null
+    access: () => null,
+    check: async () => 'bad_pass',
+    devices: () => [],
+    revoke: () => true
   })
   const connect = (deviceId: string) => {
     const connected = socket(deviceId)

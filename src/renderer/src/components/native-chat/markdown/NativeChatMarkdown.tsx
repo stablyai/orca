@@ -20,6 +20,7 @@ import {
   markdownNodeDirection
 } from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
+import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
@@ -42,6 +43,7 @@ import {
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
 import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
+import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatOrcaLinkExtension } from './native-chat-markdown-orca-references'
 import { ForgeLinkLabel } from '../links/references/NativeChatForgePill'
@@ -56,6 +58,7 @@ import {
 import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
+import { renderNativeChatFindDrawnSource } from '../viewport/find/NativeChatFindDrawnSource'
 import './native-chat-markdown.css'
 
 /** Existing words stay opaque when a reply first starts growing. */
@@ -263,13 +266,14 @@ function createNativeChatImageExtension(
   documentVariant: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
-  const base = withFileDestinations(
+  const chat = withFileDestinations(
     visualExtension,
     mentionNames,
     everyone,
     slackMentions,
     slackPeople
   )
+  const base = documentVariant ? withInsightCallouts(chat) : chat
   return {
     ...base,
     ...(documentVariant
@@ -389,6 +393,12 @@ export function NativeChatMarkdown({
   const fileLinkRootName = useNativeChatFileLinkRootName()
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
   const contentGrowing = growing || streaming
+  const cardContent = streaming ? withoutPendingCodexAutomationCard(content) : content
+  const shownContent =
+    visualExtension && streaming
+      ? withoutPendingNativeChatVisualDirectiveTail(cardContent)
+      : cardContent
+  const shown = useNativeChatInsightQuotes(shownContent, contentGrowing, fadeFrom)
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]
@@ -409,19 +419,15 @@ export function NativeChatMarkdown({
           }
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
-          content={
-            visualExtension && streaming
-              ? withoutPendingNativeChatVisualDirectiveTail(content)
-              : content
-          }
+          content={shown.content}
           math
           extension={extension}
           fileLinkExists={fileLinkExists}
           fileLinkWindowsHost={fileLinkWindowsHost}
           fileLinkRootName={fileLinkRootName}
-          fadeFrom={fadeFrom}
+          fadeFrom={shown.fadeFrom}
           renderMermaid={!streaming}
-          keepMermaidSourceWhilePending
+          renderDrawnMermaidSource={renderNativeChatFindDrawnSource}
           unknownHtmlAsText
           singleTildeStrikethrough={false}
           data-word-fade={wordFadeArmed ? '' : undefined}

@@ -1,5 +1,3 @@
-import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import { quotePowerShellLiteral } from '../../../../shared/shell/launch/powershell-native-argument'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD } from '../scripts/hook-stdin-contract'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
@@ -23,36 +21,18 @@ const HOOK_PROGRESS_SILENCER = "$ProgressPreference='SilentlyContinue'; "
 const HOOK_EXECUTION_POLICY_BYPASS =
   'try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; '
 
-export type WindowsPowerShellHookOptions = {
-  useProcessPolicyEnvironment?: boolean
-  /** Exit 0 before execution-policy setup when neither pane variable is defined (null = silent). */
-  paneGuardFallback?: string | null
-}
-
-/** Exits 0 with the event's neutral stdout before policy, path lookup, or stdin reads outside Orca. */
-export function buildWindowsPowerShellPaneGuard(fallbackStdout?: string): string {
-  const fallback =
-    fallbackStdout === undefined ? '' : `Write-Output ${quotePowerShellLiteral(fallbackStdout)}; `
-  return `if (-not ($env:ORCA_PANE_KEY -or $env:${ORCA_SCRUB_SAFE_PANE_ENV})) { ${fallback}exit 0 }; `
-}
+export type WindowsPowerShellHookOptions = { useProcessPolicyEnvironment?: boolean }
 
 // Encoding prevents cmd.exe and MSYS from rewriting paths and switches.
 export function encodeWindowsPowerShellHookCommand(
   command: string,
   options: WindowsPowerShellHookOptions = {}
 ): string {
-  const paneGuard =
-    options.paneGuardFallback === undefined
-      ? ''
-      : buildWindowsPowerShellPaneGuard(options.paneGuardFallback ?? undefined)
   // Process scope uses this variable; Group Policy still takes precedence.
   const policy = options.useProcessPolicyEnvironment
     ? "$env:PSExecutionPolicyPreference='Bypass'; "
     : HOOK_EXECUTION_POLICY_BYPASS
-  return Buffer.from(
-    `${HOOK_PROGRESS_SILENCER}${paneGuard}${policy}${command}`,
-    'utf16le'
-  ).toString('base64')
+  return Buffer.from(`${HOOK_PROGRESS_SILENCER}${policy}${command}`, 'utf16le').toString('base64')
 }
 
 export function wrapWindowsPowerShellEncodedCommand(

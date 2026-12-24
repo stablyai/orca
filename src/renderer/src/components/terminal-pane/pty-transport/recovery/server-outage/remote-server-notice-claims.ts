@@ -1,5 +1,6 @@
 import { useEffect, useId, useSyncExternalStore } from 'react'
 import { CALM_STATUS_HEALTHY_HOLD_MS } from '../../../../../../../shared/remote-runtime/connection-status/calm-status-reveal'
+import { createListenerSet } from '../../../../../../../shared/collections/listener-set'
 
 /** Share one outage clock per server across mounted observers; one visible speaker shows the notice, and every pane stays quiet while any notice is speaking or held on screen. */
 type ServerOutage = {
@@ -11,18 +12,7 @@ type ServerOutage = {
 }
 
 const outages = new Map<string, ServerOutage>()
-const listeners = new Set<() => void>()
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 function outageFor(environmentId: string): ServerOutage {
   let outage = outages.get(environmentId)
@@ -56,32 +46,32 @@ function releaseWhenUnused(environmentId: string): void {
     const current = outages.get(environmentId)
     if (current && current.observers.size === 0 && current.showers.size === 0) {
       outages.delete(environmentId)
-      notify()
+      listeners.notify()
     }
   }, CALM_STATUS_HEALTHY_HOLD_MS)
 }
 
 function join(environmentId: string, member: string, role: 'observers' | 'showers'): () => void {
   outageFor(environmentId)[role].add(member)
-  notify()
+  listeners.notify()
   return () => {
     outages.get(environmentId)?.[role].delete(member)
     releaseWhenUnused(environmentId)
-    notify()
+    listeners.notify()
   }
 }
 
 function speak(environmentId: string, speaker: string): () => void {
   const outage = outageFor(environmentId)
   outage.speakers = [...outage.speakers, speaker]
-  notify()
+  listeners.notify()
   return () => {
     const current = outages.get(environmentId)
     if (current) {
       current.speakers = current.speakers.filter((entry) => entry !== speaker)
     }
     releaseWhenUnused(environmentId)
-    notify()
+    listeners.notify()
   }
 }
 
@@ -112,13 +102,13 @@ export function useRemoteServerNoticeClaim(
       environmentId === null || !down || !canSpeak ? undefined : speak(environmentId, surface),
     [canSpeak, down, environmentId, surface]
   )
-  const leader = useSyncExternalStore(subscribe, () =>
+  const leader = useSyncExternalStore(listeners.subscribe, () =>
     environmentId === null ? null : (outages.get(environmentId)?.speakers[0] ?? null)
   )
-  const showing = useSyncExternalStore(subscribe, () =>
+  const showing = useSyncExternalStore(listeners.subscribe, () =>
     environmentId === null ? false : (outages.get(environmentId)?.showers.size ?? 0) > 0
   )
-  const since = useSyncExternalStore(subscribe, () =>
+  const since = useSyncExternalStore(listeners.subscribe, () =>
     environmentId === null ? null : (outages.get(environmentId)?.since ?? null)
   )
   if (environmentId === null) {

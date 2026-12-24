@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { Bot as BotIcon } from 'lucide-react'
 import { AgentStateDot, agentStateLabel } from '@/components/agent/status/AgentStateDot'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { useBotHomeStatus } from '@/components/bots/use-bot-home-status'
 import { useBotHostLabel } from '@/components/bots/use-bot-host-label'
 import { useTranslate } from '@/i18n/use-translate'
