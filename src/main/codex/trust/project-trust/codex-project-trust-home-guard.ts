@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { readAgentStateFileSync } from '../../configuration/agent-state-file-reader'
 import { resolveHostCodexManagedHomeVerdict } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
-import { matchesNamedCodexLogin } from '../../../codex-accounts/credentials/managed-codex-auth-readiness'
+import { readMatchedNamedCodexLogin } from '../../../codex-accounts/credentials/managed-codex-auth-readiness'
 import type { NamedCodexHomeGuard } from './codex-project-trust-worker-protocol'
 
 // Recheck on the worker after its queue wait, before publishing into the account.
@@ -23,7 +23,7 @@ export function assertNamedCodexHome({
       expectedAccountId: account.id
     }).kind !== 'owned' ||
     !lstatSync(file).isFile() ||
-    !matchesNamedCodexLogin(readAgentStateFileSync(file), account)
+    !readMatchedNamedCodexLogin(readAgentStateFileSync(file), account)
   ) {
     throw new Error('The requested Codex sign-in changed')
   }
