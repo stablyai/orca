@@ -47,20 +47,20 @@ import {
   withLaunchReply,
   withoutUnansweredLaunch
 } from './tabs/pending-session-selection'
-import type { MobileSessionPanelRouteActionsModel } from './use-mobile-session-panel-route-actions'
 import type { MobileNewTabBotActions } from './tabs/MobileNewTabSheet'
 import { BOT_ITEMS_LIST_REQUEST, type MobileSessionItemLink } from './mobile-session-item-target'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
+import type { MobileSessionBotScope } from './mobile-session-bot-scope'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
 
 /** A bot's home route: its header facts, its Items page, and its new chats from +; `access`, an access
  *  request its push asked to review, opens on the Items page. */
 export function useMobileSessionBot(
-  scope: MobileSessionPanelRouteActionsModel,
+  scope: MobileSessionBotScope,
   access: MobileSessionItemLink['access'] = null
 ) {
   const {

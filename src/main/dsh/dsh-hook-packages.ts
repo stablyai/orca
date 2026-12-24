@@ -12,6 +12,7 @@ import {
   readdir as readdirRemote
 } from '../agent-hooks/installation/remote/hook-sftp-operations'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const MAX_DSH_PROFILES = 64
 const MAX_DSH_PROFILE_DIR_ENTRIES = 256
@@ -49,10 +50,6 @@ export function isDshVersionCompatibleWithRange(runtimeVersion: string, range: s
   return semver.satisfies(validRuntime, trimmed, { includePrerelease: true })
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 type BrokenDshProfile = { profileDir: string; problems: string[]; engineVersion: string | null }
 
 function parseManifest(text: string | null): PackageManifest | null {
@@ -61,14 +58,16 @@ function parseManifest(text: string | null): PackageManifest | null {
   }
   try {
     const parsed: unknown = JSON.parse(text)
-    if (!isRecord(parsed)) {
+    if (!isPlainRecord(parsed)) {
       return null
     }
     return {
       version: parsed.version,
-      engines: isRecord(parsed.engines) ? parsed.engines : undefined,
-      peerDependencies: isRecord(parsed.peerDependencies) ? parsed.peerDependencies : undefined,
-      dependencies: isRecord(parsed.dependencies) ? parsed.dependencies : undefined
+      engines: isPlainRecord(parsed.engines) ? parsed.engines : undefined,
+      peerDependencies: isPlainRecord(parsed.peerDependencies)
+        ? parsed.peerDependencies
+        : undefined,
+      dependencies: isPlainRecord(parsed.dependencies) ? parsed.dependencies : undefined
     }
   } catch {
     return null
