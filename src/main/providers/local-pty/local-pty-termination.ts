@@ -112,7 +112,7 @@ function armLocalPtyForceKill(
 }
 
 export function destroyPtyProcess(proc: pty.IPty, options: { alreadyKilled?: boolean } = {}): void {
-  // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd (docs/fix-pty-fd-leak.md); on Windows destroy() is itself kill().
+  // Why: neutralize proc.kill before destroy(), whose close-listener SIGHUPs a possibly-recycled POSIX pid; destroy() frees the ptmx fd; on Windows destroy() is itself kill().
   if (process.platform === 'win32' && options.alreadyKilled && !isRustPtyHost(proc)) {
     return
   }
