@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   accountHoldVerdict,
-  isAccountHoldReady
+  accountHoldReadiness
 } from '../../recovery/structured-agent-session-usage-limit-account-verdict'
 import {
   HOST_TEST_NOW as NOW,
@@ -186,14 +186,15 @@ it('keeps unknownReset on older, same-timestamp, or live-session readings and pr
     })
     return {
       verdict,
-      ready: isAccountHoldReady({
-        hold: verdict,
-        record: hold,
-        scope,
-        now,
-        notBefore: 0,
-        movedFree: false
-      })
+      ready:
+        accountHoldReadiness({
+          hold: verdict,
+          record: hold,
+          scope,
+          now,
+          notBefore: 0,
+          movedFree: false
+        }) === 'ready'
     }
   }
 
