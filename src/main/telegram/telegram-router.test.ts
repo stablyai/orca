@@ -854,5 +854,19 @@ describe('TelegramRouter', () => {
     expect(await send('Maya', { text: 'and now?' }, restarted)).toEqual([
       from('no_access', 'Nora', 'it is back')
     ])
+
+    // One more than fits beside the request, then one fewer.
+    for (let chat = 1; chat <= 20; chat++) {
+      await send('Nora', { text: `chat ${chat}` }, restarted)
+    }
+    const kept = Array.from({ length: 19 }, (_, at) => from('no_access', 'Nora', `chat ${at + 2}`))
+    expect(await send('Maya', { text: 'read that' }, restarted)).toEqual([
+      { kind: 'more' },
+      ...kept
+    ])
+    for (let chat = 2; chat <= 19; chat++) {
+      await send('Nora', { text: `chat ${chat}` }, restarted)
+    }
+    expect(await send('Maya', { text: 'and that' }, restarted)).toEqual(kept.slice(0, 18))
   })
 })

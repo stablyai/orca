@@ -184,12 +184,12 @@ export class TelegramRecentContext {
         localSenderRole(bot, 'telegram', telegramBotId, ownerUserId, m.senderId)
       )
     })
-    if (
-      !following &&
-      afterMessageId !== undefined &&
-      !list.some((m) => m.messageId === afterMessageId)
-    ) {
-      items.unshift({ kind: 'unreadable' })
+    if (afterMessageId !== undefined && !list.some((m) => m.messageId === afterMessageId)) {
+      if (!following) {
+        items.unshift({ kind: 'unreadable' })
+      } else if (list.length >= this.maxMessages) {
+        items.unshift({ kind: 'more' })
+      }
     }
     return items
   }
