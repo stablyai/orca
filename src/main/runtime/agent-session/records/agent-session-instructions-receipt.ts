@@ -133,14 +133,19 @@ export function withCompactedAgentSessionContext(
   return heldKey ? { ...rest, instructionsKey: heldKey } : rest
 }
 
-/** Merge self-edited home file keys into an already-receipted context. */
+/** Merge what the agent is now known to hold into receipts it already has. */
 export function recordAgentSessionBotContextKeys(
   record: AgentSessionRecord,
-  botContextKeys: AgentSessionBotContextKeys
+  botContextKeys: AgentSessionBotContextKeys,
+  instructionsKey = record.instructionsKey
 ): AgentSessionRecord {
-  if (!record.botContextKeys) {
-    return record
-  }
-  const next = { ...record.botContextKeys, ...botContextKeys }
-  return sameKeys(next, record.botContextKeys) ? record : { ...record, botContextKeys: next }
+  const next = record.botContextKeys && { ...record.botContextKeys, ...botContextKeys }
+  const rules = record.instructionsKey === undefined ? undefined : instructionsKey
+  return sameKeys(next, record.botContextKeys) && rules === record.instructionsKey
+    ? record
+    : {
+        ...record,
+        ...(next ? { botContextKeys: next } : {}),
+        ...(rules === undefined ? {} : { instructionsKey: rules })
+      }
 }

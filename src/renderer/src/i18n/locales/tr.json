@@ -35563,7 +35563,6 @@
     "updateAllCount": "Tümünü güncelle ({{count}})",
     "updateAllCount_one": "Tümünü güncelle ({{count}})",
     "updateAllCount_other": "Tümünü güncelle ({{count}})",
-    "updateFailedFallback": "Güncelleme başarısız oldu.",
     "updateAvailable": "Güncelleme mevcut"
   },
   "wslDriveProject": {

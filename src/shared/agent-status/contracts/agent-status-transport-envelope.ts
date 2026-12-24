@@ -8,6 +8,7 @@ import {
   parseAgentStatusStoreSnapshot
 } from '../store/agent-status-store-codec'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasExactKeys } from './agent-status-record-keys'
 
 export type AgentStatusSnapshotEnvelope = {
   type: 'snapshot'
@@ -23,11 +24,6 @@ export type AgentStatusMutationEnvelope = {
 }
 
 export type AgentStatusTransportEnvelope = AgentStatusSnapshotEnvelope | AgentStatusMutationEnvelope
-
-function hasExactKeys(record: Record<string, unknown>, expected: readonly string[]): boolean {
-  const keys = Object.keys(record)
-  return keys.length === expected.length && keys.every((key) => expected.includes(key))
-}
 
 function isRevision(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0

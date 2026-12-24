@@ -36179,7 +36179,6 @@
     "updateAllCount_one": "Atualizar tudo ({{count}})",
     "updateAllCount_many": "Atualizar tudo ({{count}})",
     "updateAllCount_other": "Atualizar tudo ({{count}})",
-    "updateFailedFallback": "Falha na atualização.",
     "updateAvailable": "Atualização disponível"
   },
   "backgroundWorkerPaused": {

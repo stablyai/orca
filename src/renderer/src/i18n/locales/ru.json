@@ -36909,7 +36909,6 @@
     "updateAllCount_few": "Обновить все ({{count}})",
     "updateAllCount_many": "Обновить все ({{count}})",
     "updateAllCount_other": "Обновить все ({{count}})",
-    "updateFailedFallback": "Не удалось обновить.",
     "updateAvailable": "Доступно обновление"
   },
   "backgroundWorkerPaused": {

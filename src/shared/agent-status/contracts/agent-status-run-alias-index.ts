@@ -8,6 +8,7 @@ import {
   type AgentStatusExecutionScope
 } from './agent-status-subject'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasExactKeys } from './agent-status-record-keys'
 
 const PROVIDER_ALIAS_KEY_PREFIX = 'agent-status-provider-alias-v1:'
 export type AgentStatusScopedProviderAlias = AgentStatusExecutionScope & AgentStatusProviderAlias
@@ -25,11 +26,6 @@ type ProviderAliasKeyTuple = readonly [
   sessionKeyKind: AgentStatusProviderAlias['sessionKeyKind'],
   providerId: string
 ]
-
-function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
-  const actualKeys = Object.keys(record)
-  return actualKeys.length === keys.length && actualKeys.every((key) => keys.includes(key))
-}
 
 export function parseAgentStatusScopedProviderAlias(
   value: unknown

@@ -35527,7 +35527,6 @@
     "updateAllCount": "Alle aktualisieren ({{count}})",
     "updateAllCount_one": "Alle aktualisieren ({{count}})",
     "updateAllCount_other": "Alle aktualisieren ({{count}})",
-    "updateFailedFallback": "Aktualisierung fehlgeschlagen.",
     "updateAvailable": "Aktualisierung verfügbar"
   },
   "backgroundWorkerPaused": {
