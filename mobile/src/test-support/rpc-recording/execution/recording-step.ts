@@ -68,10 +68,8 @@ export function recordingStep(
         error: captureError(crash.error)
       })
     }
-  } else if ('bind' in step) {
-    if (!step.optional || transport.outstanding(step.request)) {
-      transport.bind(step.bind, step.request, step.params)
-    }
+  } else if ('bind' in step && (!step.optional || transport.outstanding(step.request))) {
+    transport.bind(step.bind, step.request, step.params)
   }
 }
 

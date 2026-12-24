@@ -4,7 +4,11 @@ import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver
 
 /** Names what to close when it is known; offers a restart only where one helps. */
 export function wslMovePauseFailedMessage(
-  { pauseReason, terminalNames }: Pick<WslMoveRefusal, 'pauseReason' | 'terminalNames'>,
+  {
+    pauseReason,
+    terminalNames,
+    otherDaemon
+  }: Pick<WslMoveRefusal, 'pauseReason' | 'terminalNames' | 'otherDaemon'>,
   t: Translate = translate
 ): string {
   const names = terminalNames?.join(', ')
@@ -45,8 +49,37 @@ export function wslMovePauseFailedMessage(
       'Nothing was moved, because Orca’s terminal service did not answer. Try again in a minute. If this keeps happening, restart Orca.'
     )
   }
+  if (pauseReason === 'exit_other_daemon') {
+    return otherDaemonMessage(otherDaemon, t)
+  }
   return t(
     'wslMove.refusal.pauseFailed',
     'Orca could not pause the terminals in these projects, so nothing was moved. Paused terminals start again when you open them. Try again.'
   )
+}
+
+function otherDaemonMessage(otherDaemon: WslMoveRefusal['otherDaemon'], t: Translate): string {
+  switch (otherDaemon) {
+    case 'newer':
+      return t(
+        'wslMove.refusal.newerTerminalService',
+        'Nothing was moved, because terminals from a newer version of Orca are still running. Reopen them from a terminal that says it was opened in a newer version, or update Orca. Then try again.'
+      )
+    case 'newer-with-chats':
+      return t(
+        'wslMove.refusal.newerTerminalServiceChats',
+        'Nothing was moved, because a newer version of Orca is still running terminals and chats. Update Orca, or end those chats, then try again.'
+      )
+    case 'older':
+      return t(
+        'wslMove.refusal.olderTerminalService',
+        'Nothing was moved, because terminals from an older version of Orca are still running. Restart Orca to reconnect to them, then try again.'
+      )
+    case 'unknown':
+    case undefined:
+      return t(
+        'wslMove.refusal.unknownTerminalService',
+        'Nothing was moved, because Orca can’t tell whether another version of its terminal service is still running. Try again in a minute. If this keeps happening, restart your computer.'
+      )
+  }
 }

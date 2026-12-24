@@ -18,10 +18,7 @@ import {
   OrcadInstanceLockError,
   type OrcadDataRootPrivacyHooks
 } from './orcad-data-root-privacy'
-import {
-  hasErrorCode,
-  isProcessAlive
-} from '../../daemon/endpoint/identity/daemon-process-inspection'
+import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { profileStateAccessMachineIdentity } from '../../persistence/profile-state/access/profile-state-access-identity'
 import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
 import type { OrcadReclaimHintRuntime } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
@@ -54,6 +51,7 @@ import {
   pathIsOnRootDevice,
   type OrcadEndedPidNamespaceHooks
 } from './orcad-lock-ended-pid-namespace'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
 
 export const ORCAD_LOCK_FILE_NAME = 'orcad.lock'
 // Allow old torn writes time to complete before treating garbled records as abandoned.

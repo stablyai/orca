@@ -3,7 +3,6 @@ import {
   resolveUniqueWorktreeOwnerEntry
 } from './workspace-catalog-owner-index'
 
-import './repo-owner-index'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
