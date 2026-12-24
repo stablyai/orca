@@ -1465,6 +1465,11 @@
           "codexSignInCheckTimeout": "Timed out while checking Codex sign-in status",
           "codexSignInStatusUnavailable": "Codex sign-in status is unavailable",
           "codexTemporarilyRateLimited": "Codex usage is temporarily rate limited.",
+          "copilotCachedGhMismatch": "Showing Copilot CLI's cached usage for @{{copilotLogin}}. GitHub CLI is signed in as @{{ghLogin}}.",
+          "copilotCachedGhMissing": "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh.",
+          "copilotCachedGhSignedOut": "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh.",
+          "copilotCachedRefreshFailed": "GitHub CLI could not refresh Copilot CLI's cached usage.",
+          "copilotCachedWslGhSetup": "Showing Copilot CLI's cached usage from WSL ({{distro}}). Sign in the Windows GitHub CLI as @{{login}} to refresh.",
           "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
           "copilotNoLocalSignIn": "No GitHub Copilot CLI sign-in found on this computer — run `copilot login` in a terminal.",
           "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
@@ -1515,6 +1520,7 @@
           "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
           "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
           "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "noCredentials": "No credentials",
           "noSubscriptionApiKeyBilling": "No subscription plan — API key billing",
           "opencodeConsoleSignInRejected": "OpenCode Console rejected the saved sign-in. Open OpenCode and run /connect, or add an OpenCode Go key in Settings.",
@@ -1836,6 +1842,8 @@
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -2097,11 +2105,6 @@
         }
       }
     },
-    "upNext": {
-      "newSuggestions": "{{count}} new suggestions · click to see",
-      "newSuggestions_one": "{{count}} new suggestion · click to see",
-      "newSuggestions_other": "{{count}} new suggestions · click to see"
-    },
     "webhooks": {
       "card": {
         "starts": "Webhook · starts “{{automation}}”",
@@ -2131,11 +2134,6 @@
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window"
-    },
-    "workspaces": {
-      "moreAgents": "{{count}} more agents",
-      "moreAgents_one": "{{count}} more agent",
-      "moreAgents_other": "{{count}} more agents"
     }
   },
   "browser": {
@@ -2304,6 +2302,10 @@
         "rerunPermissionDenied": "You don't have permission to rerun checks on this repository. Check your GitHub token scopes.",
         "rerunRejected": "Could not rerun checks — {{detail}}",
         "rerunTargetNotFound": "GitHub resource to rerun was not found — it may have expired or been deleted.",
+        "reviewBodyRequired": "Write a comment to submit this review.",
+        "reviewHeadChanged": "Refresh the pull request and review its latest commit before submitting.",
+        "reviewOwnPullRequest": "GitHub doesn't let you approve or request changes on your own pull request.",
+        "reviewPendingElsewhere": "You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first.",
         "reviewerRequired": "Enter at least one reviewer",
         "stackAutoMergeUnsupported": "GitHub does not support auto-merge for stacked pull requests.",
         "stackMergeInvalidResponse": "GitHub returned an invalid stack merge response.",
@@ -2861,6 +2863,7 @@
         "continuedInNewHome": "Continued in a new Home Chat.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
+        "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat",
         "historyItemTooLarge": "This part of the chat was too large to show.",
@@ -3582,6 +3585,12 @@
     }
   },
   "projectViews": {
+    "empty": {
+      "unmatchedRepos_one": "{{count}} item is hidden because its repository isn't added to Orca or couldn't be matched to a GitHub remote.",
+      "unmatchedRepos_other": "{{count}} items are hidden because their repositories aren't added to Orca or couldn't be matched to a GitHub remote.",
+      "unselectedRepos_one": "{{count}} item is hidden because its repository isn't selected in Orca.",
+      "unselectedRepos_other": "{{count}} items are hidden because their repositories aren't selected in Orca."
+    },
     "error": {
       "tooLargeCount_one": "This view has {{count}} item — too large to render in Orca. Narrow the view's filter on GitHub.",
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
@@ -3692,6 +3701,7 @@
         "changedMany": "Changed {{count}} lines",
         "chat": "Chat “{{title}}”",
         "chatFrom": "{{chat}} · from {{source}}",
+        "cli": "From the Orca CLI",
         "edited": "Edited: {{fact}}",
         "forgot": "Forgot: {{fact}}",
         "forgotMany": "Forgot {{count}} lines",
@@ -4039,6 +4049,8 @@
       }
     },
     "windowMenu": {
+      "andMore_one": "and {{count}} more",
+      "andMore_other": "and {{count}} more",
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
       "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window"
     },

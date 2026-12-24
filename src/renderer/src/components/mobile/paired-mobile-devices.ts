@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 export type PairedMobileDevice = {
   deviceId: string
@@ -42,20 +43,11 @@ let activeRequest: {
 } | null = null
 let latestRequestId = 0
 
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(nextSnapshot: PairedMobileDevicesSnapshot): void {
   snapshot = nextSnapshot
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  listeners.notify()
 }
 
 function getSnapshot(): PairedMobileDevicesSnapshot {
@@ -199,7 +191,7 @@ export function usePairedMobileDevices({
   hasPairedDevice: boolean
   refresh: typeof refreshPairedMobileDevices
 } {
-  const currentSnapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  const currentSnapshot = useSyncExternalStore(listeners.subscribe, getSnapshot, getSnapshot)
   const refresh = useCallback(
     (options?: RefreshPairedMobileDevicesOptions) => refreshPairedMobileDevices(options),
     []

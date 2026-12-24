@@ -10,7 +10,12 @@ const WEEKLY_WINDOW_MINUTES = 10_080
 
 export type MuseUsageReading =
   | { kind: 'ok'; limits: ProviderRateLimits }
-  | { kind: 'no-allowance'; failureKind: UsageRateLimitFailureKind; message: string }
+  | {
+      kind: 'no-allowance'
+      failureKind: UsageRateLimitFailureKind
+      message: string
+      apiKeyBilling?: true
+    }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,18 +50,27 @@ function parseWindow(value: unknown, windowMinutes: number): RateLimitWindow | n
 function describeMissingAllowance(reason: unknown): {
   failureKind: UsageRateLimitFailureKind
   message: string
+  apiKeyBilling?: true
 } {
   // Reason codes from Muse 1.4.14: api_key, no_allowance, server_sent_no_usage.
   if (reason === 'api_key') {
     return {
       failureKind: 'no-subscription',
-      message: 'Muse usage is unavailable. Muse is signed in with an API key, not a subscription.'
+      message: 'Muse usage is unavailable. Muse is signed in with an API key, not a subscription.',
+      apiKeyBilling: true
     }
   }
   if (reason === 'no_allowance') {
     return {
       failureKind: 'no-subscription',
       message: 'Muse usage is unavailable. This account has no Muse subscription allowance.'
+    }
+  }
+  if (reason === 'server_sent_no_usage') {
+    return {
+      failureKind: 'usage-not-reported',
+      message:
+        'Muse has not reported usage in this window yet. Usage appears after you next use Muse.'
     }
   }
   return {

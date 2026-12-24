@@ -1,9 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
+import type { LocalActionContext } from '../local-connectors/chat-actions'
+import type { RpcContext } from '../runtime/rpc/core'
+import { BOT_LARK_METHODS } from '../runtime/rpc/methods/bots-lark'
+import { larkChatActions } from './lark-actions'
 import { LarkApiError } from './lark-http-transport'
 import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_ID = 'cli_a1b2c3d4e5f60099'
+const OWN_APPS = [{ appId: APP_ID }, { appId: 'cli_scouts_second_app' }]
 
 function makeHost(client: {
   listChats: (opts?: { pageSize?: number; pageToken?: string }) => Promise<{
@@ -23,9 +29,7 @@ function makeHost(client: {
   const store = new LarkStateStore(':memory:')
   const host = {
     stateStore: store,
-    getRestClient: (id: string) => (id === APP_ID ? { authedGet: refuseBots, ...client } : null),
-    listAppStates: async () =>
-      [APP_ID, 'cli_scouts_second_app'].map((appId) => ({ appId, botId: 'bot-scout' }))
+    getRestClient: (id: string) => (id === APP_ID ? { authedGet: refuseBots, ...client } : null)
   }
   return { host, store }
 }
@@ -45,7 +49,7 @@ describe('listLarkCandidatePeople', () => {
       listChatMembers: async () => ({ items: [{ openId: 'ou_1', name: 'Ada' }], hasMore: false })
     })
     try {
-      const res = await listLarkCandidatePeople(host, APP_ID, '', 1_000)
+      const res = await listLarkCandidatePeople(host, APP_ID, OWN_APPS, '', 1_000)
       expect(res.groups).toHaveLength(21)
       expect(res.complete).toBe(false)
     } finally {
@@ -70,7 +74,7 @@ describe('listLarkCandidatePeople', () => {
       }
     })
     try {
-      const res = await listLarkCandidatePeople(host, APP_ID, '', 1_000)
+      const res = await listLarkCandidatePeople(host, APP_ID, OWN_APPS, '', 1_000)
       expect(res.groups).toEqual([
         { chatId: 'oc_ok', name: 'Product Eng' },
         { chatId: 'oc_fail', name: 'Release Ops' }
@@ -106,20 +110,20 @@ describe('listLarkCandidatePeople', () => {
       }
     })
     try {
-      const first = await listLarkCandidatePeople(host, APP_ID, '', 1_000)
+      const first = await listLarkCandidatePeople(host, APP_ID, OWN_APPS, '', 1_000)
       expect(first.groups).toHaveLength(2)
       expect(first.people).toEqual([{ openId: 'ou_daniel', name: 'Daniel Cho' }])
       expect(first.complete).toBe(false)
       expect(listChatsCalls).toBe(1)
 
       shouldFail = false
-      const retried = await listLarkCandidatePeople(host, APP_ID, 'nora', 2_000)
+      const retried = await listLarkCandidatePeople(host, APP_ID, OWN_APPS, 'nora', 2_000)
       expect(retried.people).toEqual([{ openId: 'ou_nora', name: 'Nora Reyes' }])
       expect(retried.complete).toBe(true)
       expect(listChatsCalls).toBe(2)
 
       // Once all member requests succeed, the result is cached within the TTL window.
-      const cached = await listLarkCandidatePeople(host, APP_ID, 'daniel', 3_000)
+      const cached = await listLarkCandidatePeople(host, APP_ID, OWN_APPS, 'daniel', 3_000)
       expect(cached.people).toEqual([{ openId: 'ou_daniel', name: 'Daniel Cho' }])
       expect(listChatsCalls).toBe(2)
     } finally {
@@ -143,10 +147,76 @@ describe('listLarkCandidatePeople', () => {
       })
     })
     try {
-      expect((await listLarkCandidatePeople(host, APP_ID, '', 1_000)).people).toEqual([
+      expect((await listLarkCandidatePeople(host, APP_ID, OWN_APPS, '', 1_000)).people).toEqual([
         { openId: 'ou_daniel', name: 'Daniel Cho' },
         { openId: 'ou_pip', name: 'Pip', app: true }
       ])
+      const unlinked = await listLarkCandidatePeople(host, APP_ID, [], '', 1_000)
+      expect(unlinked.people.map((person) => person.openId)).not.toContain('ou_self')
+    } finally {
+      store.close()
+    }
+  })
+
+  it('knows the bot’s own apps from its links in the picker and in find narrowed by --workspace', async () => {
+    const { host, store } = makeHost({
+      listChats: async () => ({ items: [{ chatId: 'oc_ok', name: 'Ops' }], hasMore: false }),
+      listChatMembers: async () => ({ items: [], hasMore: false }),
+      authedGet: async () => ({
+        data: {
+          users: [{ member_id: 'ou_daniel', name: 'Daniel Cho' }],
+          bots: [
+            { member_id: 'ou_second', name: 'Scout EU', app_id: 'cli_scouts_second_app' },
+            { member_id: 'ou_pip', name: 'Pip', app_id: 'cli_pip' }
+          ]
+        }
+      })
+    })
+    const messagePass = vi.spyOn(store, 'getLastInboundMessageAt')
+    const listAppStates = vi.fn(async () => {
+      throw new Error('saved apps unreadable')
+    })
+    const links = (apps: { appId: string }[]) => apps.map((app) => ({ ...app, region: 'lark' }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the Bot fields people search reads.
+    const bots = [
+      { id: 'bot-pip', name: 'Pip', larkApps: links([{ appId: 'cli_pip' }]) },
+      { id: 'bot-scout', name: 'Scout', larkApps: links(OWN_APPS) }
+    ] as unknown as Bot[]
+    const runtime = { larkHost: { ...host, listAppStates }, bots: { list: () => bots } }
+    try {
+      const people = BOT_LARK_METHODS.find((method) => method.name === 'bots.lark.people')!
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch by name with the runtime fields people search reads.
+      const handler = people.handler as (params: unknown, ctx: RpcContext) => Promise<unknown>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+      const rpcContext = { runtime } as unknown as RpcContext
+      expect(await handler({ appId: APP_ID, query: '' }, rpcContext)).toEqual({
+        ok: true,
+        value: {
+          people: [
+            { openId: 'ou_daniel', name: 'Daniel Cho' },
+            { openId: 'ou_pip', name: 'Pip', app: true }
+          ],
+          groups: [{ chatId: 'oc_ok', name: 'Ops' }],
+          complete: true
+        }
+      })
+
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+      const context = { bot: bots[1], runtime, wakingTarget: null } as unknown as LocalActionContext
+      const args = { workspace: `lark:${APP_ID}:workspace` }
+      expect(await larkChatActions.act({ verb: 'find', ref: '@', args }, context)).toMatchObject({
+        ok: true,
+        result: {
+          matches: [{ ref: `lark:${APP_ID}:user:ou_daniel` }, { ref: `lark:${APP_ID}:user:ou_pip` }]
+        }
+      })
+      const post = { verb: 'post' as const, ref: '@Scout EU', args: { ...args, text: 'hello' } }
+      expect(await larkChatActions.act(post, context)).toMatchObject({
+        ok: false,
+        refusal: 'not_found'
+      })
+      expect(listAppStates).not.toHaveBeenCalled()
+      expect(messagePass).not.toHaveBeenCalled()
     } finally {
       store.close()
     }

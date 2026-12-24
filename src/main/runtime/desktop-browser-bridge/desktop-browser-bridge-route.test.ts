@@ -34,6 +34,7 @@ function createBridgeHarness(registry = new DesktopBrowserBridgeRegistry()) {
     connectionId: string,
     opts: {
       peerKey?: string
+      declaredPeerKey?: string | (() => string | undefined)
       peerKeyMatchesInstanceId?: boolean
       enforcesExpectUrl?: boolean
       respond?: (method: string) => unknown
@@ -41,10 +42,26 @@ function createBridgeHarness(registry = new DesktopBrowserBridgeRegistry()) {
   ) => {
     const peerKey = opts.peerKey ?? pairedDeviceId
     const caller = { pairedDeviceId, connectionId }
+    const matchesInstanceId = opts.peerKeyMatchesInstanceId ?? true
     const handle = registry.attach({
       ...caller,
       peerKey,
       peerKeyMatchesInstanceId: opts.peerKeyMatchesInstanceId,
+      ...(opts.declaredPeerKey !== undefined
+        ? {
+            resolvePeer: () => {
+              const declaredPeerKey =
+                typeof opts.declaredPeerKey === 'function'
+                  ? opts.declaredPeerKey()
+                  : opts.declaredPeerKey
+              return {
+                peerKey,
+                ...(declaredPeerKey ? { declaredPeerKey } : {}),
+                matchesInstanceId
+              }
+            }
+          }
+        : {}),
       enforcesExpectUrl: opts.enforcesExpectUrl,
       capabilities: [],
       emit(event) {
@@ -335,5 +352,140 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
     await fails(snap(expectUrl, chat1), BROWSER_EXPECT_URL_UNSUPPORTED_CODE)
     await ok(snap(expectUrl, { agentSessionId: 'chat-b' }), 'conn-b')
     expect(routed.map((e) => e.peerKey)).toEqual([peerA, peerA, peerB])
+  })
+
+  it('recovers legacy page ownership across reconnect, relaunch, and upgrade without failing over to sibling desktops', async () => {
+    const { registry, attach, route, snap, ok, fails } = createBridgeHarness()
+    const peerOld = desktopBrowserBridgePeerKey('shared-row', 'inst-old')
+    const peerOther = desktopBrowserBridgePeerKey('shared-row', 'inst-b')
+    const chatOld = { agentSessionId: 'chat-old' }
+    registry.routing.setRequester({ kind: 'session', id: 'chat-old' }, peerOld)
+
+    // Case 1: declared legacy desktop keeps raw-key priority on same-launch reconnect before declare,
+    // stays pinned under clone/relaunch overlap, and recovers across relaunch and upgrade.
+    let lateDeclared: string | undefined
+    const modernSibling = attach('shared-row', 'conn-b', { peerKey: peerOther })
+    const legacyDeclared = attach('shared-row', 'conn-old-1', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-1'),
+      declaredPeerKey: () => lateDeclared,
+      peerKeyMatchesInstanceId: false,
+      respond: (m) => (m === 'browser.tabCreate' ? { browserPageId: 'page-decl' } : 'conn-old-1')
+    })
+    await ok(route('browser.tabCreate', { ...WT, url: 'https://example.com' }, chatOld), {
+      browserPageId: 'page-decl'
+    })
+    lateDeclared = peerOld
+    // Same-launch reconnect before declare: detach promotes late declaration, raw key keeps routing, clone cannot hijack.
+    const sameLaunchReconnect = attach('shared-row', 'conn-old-1b', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-1'),
+      peerKeyMatchesInstanceId: false
+    })
+    legacyDeclared.detach()
+    await ok(snap({ page: 'page-decl' }), 'conn-old-1b')
+    const clone = attach('shared-row', 'conn-clone', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-clone'),
+      declaredPeerKey: peerOld,
+      peerKeyMatchesInstanceId: false
+    })
+    await ok(snap({ page: 'page-decl' }), 'conn-old-1b')
+    clone.detach()
+    sameLaunchReconnect.detach()
+    await fails(snap({ page: 'page-decl' }), DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE)
+    const legacyRelaunched = attach('shared-row', 'conn-old-2', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-2'),
+      declaredPeerKey: peerOld,
+      peerKeyMatchesInstanceId: false
+    })
+    const upgraded = attach('shared-row', 'conn-old-3', { peerKey: peerOld })
+    // Relaunch-to-upgrade overlap on one declared installation resolves to the latest socket.
+    await ok(snap({ page: 'page-decl' }, chatOld), 'conn-old-3')
+    legacyRelaunched.detach()
+    await ok(snap({ page: 'page-decl' }), 'conn-old-3')
+    upgraded.detach()
+
+    // Case 2: undeclared legacy desktop never fails over to an already-seen sibling (even after sibling reconnect),
+    // blocks another desktop's session after same-launch reconnect, respects bare-row unrouted status on page-only
+    // calls, and recovers across undeclared relaunch, declared relaunch, and direct upgrade.
+    const chatUnd = { agentSessionId: 'chat-und' }
+    const peerUnd = desktopBrowserBridgePeerKey('shared-row', 'inst-und')
+    registry.routing.setRequester({ kind: 'session', id: 'chat-und' }, peerUnd)
+    let undCreateCount = 0
+    const undeclared = attach('shared-row', 'conn-und-1', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-und-1'),
+      peerKeyMatchesInstanceId: false,
+      respond: (m) =>
+        m === 'browser.tabCreate'
+          ? { browserPageId: ++undCreateCount === 1 ? 'page-und' : 'page-und-upg' }
+          : 'conn-und-1'
+    })
+    await ok(route('browser.tabCreate', { ...WT, url: 'https://example.com' }, chatUnd), {
+      browserPageId: 'page-und'
+    })
+    await ok(route('browser.tabCreate', { ...WT, url: 'https://example.com' }, chatUnd), {
+      browserPageId: 'page-und-upg'
+    })
+    // Same-launch detach + reconnect and overlapping-socket detach keep live pages closed to new modern sessions.
+    undeclared.detach()
+    const undeclaredReconnected = attach('shared-row', 'conn-und-1b', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-und-1'),
+      peerKeyMatchesInstanceId: false
+    })
+    const undeclaredOverlap = attach('shared-row', 'conn-und-1c', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-und-1'),
+      peerKeyMatchesInstanceId: false
+    })
+    undeclaredReconnected.detach()
+    const lateModern = attach('shared-row', 'conn-late-modern', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'inst-late')
+    })
+    registry.routing.setRequester(
+      { kind: 'session', id: 'chat-late' },
+      desktopBrowserBridgePeerKey('shared-row', 'inst-late')
+    )
+    await fails(
+      snap({ page: 'page-und' }, { agentSessionId: 'chat-late' }),
+      DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
+    )
+    lateModern.detach()
+
+    const existingSibling = attach('shared-row', 'conn-sib-1', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-sib'),
+      peerKeyMatchesInstanceId: false
+    })
+    await ok(snap({ page: 'page-und' }), 'conn-und-1c')
+    undeclaredOverlap.detach()
+    existingSibling.detach()
+    const siblingReconnected = attach('shared-row', 'conn-sib-2', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-sib'),
+      peerKeyMatchesInstanceId: false
+    })
+    await fails(snap({ page: 'page-und' }), DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE)
+    const undeclaredRelaunched = attach('shared-row', 'conn-und-2', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-und-2'),
+      peerKeyMatchesInstanceId: false
+    })
+    registry.setUnroutedReason('conn-und-ctrl', 'host', 'shared-row')
+    await fails(snap({ page: 'page-und' }), DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE)
+    registry.setUnroutedReason('conn-und-ctrl', 'host', peerUnd)
+    await fails(snap({ page: 'page-und' }), DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE)
+    registry.setUnroutedReason('conn-und-ctrl', null)
+    await ok(snap({ page: 'page-und' }), 'conn-und-2')
+    undeclaredRelaunched.detach()
+    // Undeclared owner that next launches with a declared id recovers via compatible chat requester.
+    const declaredRelaunched = attach('shared-row', 'conn-und-2b', {
+      peerKey: desktopBrowserBridgePeerKey('shared-row', 'random-und-2b'),
+      declaredPeerKey: peerUnd,
+      peerKeyMatchesInstanceId: false
+    })
+    await ok(snap({ page: 'page-und' }, chatUnd), 'conn-und-2b')
+    declaredRelaunched.detach()
+    // Undeclared owner (page-und-upg) that upgrades directly to modern recovers via chat requester, not page-only.
+    const upgradedUnd = attach('shared-row', 'conn-und-3', { peerKey: peerUnd })
+    await fails(snap({ page: 'page-und-upg' }), DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE)
+    await ok(snap({ page: 'page-und-upg' }, chatUnd), 'conn-und-3')
+    await ok(snap({ page: 'page-und-upg' }), 'conn-und-3')
+    upgradedUnd.detach()
+    siblingReconnected.detach()
+    modernSibling.detach()
   })
 })

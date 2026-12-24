@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- Why: async-question step lookup shares the aggregation filters that decide what is shown. */
 import { nativeChatAskScanOrder } from './questions/native-chat-ask-order'
+import { isMultiSelectQuestion } from './questions/native-chat-ask-multi-select'
 import { askOptionPreview } from './questions/native-chat-ask-option-preview'
 import type {
   AskOption,
@@ -37,10 +38,7 @@ function parseCanonicalQuestionsInput(input: unknown): AskPrompt | null {
     }
     const text = 'question' in raw && typeof raw.question === 'string' ? raw.question : ''
     const rawOptions = 'options' in raw ? raw.options : undefined
-    const multiSelect =
-      'multiSelect' in raw
-        ? raw.multiSelect === true
-        : ('multiple' in raw && raw.multiple === true) || ('multi' in raw && raw.multi === true)
+    const multiSelect = isMultiSelectQuestion(raw)
     const options = parseOptions(rawOptions, multiSelect)
     if (text || options.length > 0) {
       questions.push({

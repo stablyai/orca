@@ -8,7 +8,10 @@ import { translate } from '@/i18n/i18n'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import { worktreeParentPlacementFor } from '../../workspace-actions/parenting/worktree-parent-candidates'
+import {
+  getCachedRowsByIdentity,
+  worktreeParentPlacementFor
+} from '../../workspace-actions/parenting/worktree-parent-candidates'
 import { showCrossStoreParentError } from '../../workspace-actions/parenting/worktree-parent-selection'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -29,20 +32,6 @@ import type { WorktreeSidebarLineageDropTarget } from './row-state'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getDropFolderParentsInState } from '../../workspace-actions/parenting/use-eligible-folder-parents'
-
-const rowsByIdentityCache = new WeakMap<readonly Worktree[], Map<string, Worktree>>()
-
-function getCachedRowsByIdentity(worktrees: readonly Worktree[]): Map<string, Worktree> {
-  let cached = rowsByIdentityCache.get(worktrees)
-  if (!cached) {
-    cached = new Map<string, Worktree>()
-    for (const row of worktrees) {
-      cached.set(getWorktreeHostIdentity(row), row)
-    }
-    rowsByIdentityCache.set(worktrees, cached)
-  }
-  return cached
-}
 
 export type WorktreeLineageDropCommit = ReturnType<typeof useWorktreeLineageDropCommit>
 

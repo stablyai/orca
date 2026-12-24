@@ -126,7 +126,10 @@ export function createUpdateWorktreeGitIdentity(
         rowOwner: worktreeCopyOwnerKey(worktree),
         hostId: worktree.hostId
       }
-      const owner = observeDetachedHostedReviewOwner(worktreeId, copy.owner, worktree, nextBranch)
+      // An unverified row's branch may predate the links it was joined with, so it owns none of them.
+      const owner = worktree.unverified
+        ? undefined
+        : observeDetachedHostedReviewOwner(worktreeId, copy.owner, worktree, nextBranch)
       const clear = hostedReviewClearUpdates(owner, nextBranch, worktree)
       if (clear) {
         shouldPersistHostedReviewClear = true

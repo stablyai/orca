@@ -192,7 +192,7 @@ describe('BotWhoCanAskPage with Feishu/Lark and Telegram', () => {
           if (method === 'bots.tools.problems') {
             return { ok: true, result: { problems: {} } }
           }
-          return { ok: true, result: { ok: true, value: {} } }
+          return { ok: true, result: { ok: false, error: 'not_modelled' } }
         }
       }
     })
