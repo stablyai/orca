@@ -112,15 +112,19 @@ function wouldRewrite(source: string): boolean {
   )
 }
 
-/** Whether a table row in these reader tokens has more cells than its header; the reader drops the extra ones. */
+/** Whether the reader drops text of a table: cells beyond the header's, or the line below the table. */
 function losesTableCells(token: unknown): boolean {
   if (typeof token !== 'object' || token === null) {
     return false
   }
   if ('type' in token && token.type === 'table' && 'raw' in token && 'header' in token) {
     const columns = Array.isArray(token.header) ? token.header.length : 0
-    const rows = String(token.raw).split('\n').slice(2)
-    return rows.some((row) => splitTableCells(row.trim()).length > columns)
+    // Mitigation: Tiptap's tokenizer swallows the line below a table with a pipe in a code span.
+    const keptRows = 'rows' in token && Array.isArray(token.rows) ? token.rows.length : 0
+    const rows = String(token.raw).trimEnd().split('\n').slice(2)
+    return (
+      rows.length > keptRows || rows.some((row) => splitTableCells(row.trim()).length > columns)
+    )
   }
   // Task lists and <details> keep their blocks under names of their own.
   return Object.values(token).some(losesTableCells)
@@ -139,6 +143,17 @@ function showUnknownTags(node: JSONContent): JSONContent {
     return isBlock ? { type: 'paragraph', content: [text] } : text
   }
   return node.content ? { ...node, content: node.content.map(showUnknownTags) } : node
+}
+
+/** An unknown tag inside a raw HTML block cannot become text on its own. */
+function hidesUnknownTag(node: JSONContent): boolean {
+  if (node.type === 'rawMarkdownHtmlBlock') {
+    const tags = stripMarkdownCode(String(node.attrs?.value)).matchAll(
+      /<\/?([A-Za-z][\w.:-]*)(?:\s[^<>]*?)?\/?>/g
+    )
+    return [...tags].some(([, name]) => !KNOWN_MARKDOWN_HTML_TAG_NAMES.has(name.toLowerCase()))
+  }
+  return node.content?.some(hidesUnknownTag) ?? false
 }
 
 /** False for an item without a paragraph, say; `check()` would also reject code inside bold, which the editor keeps. */
@@ -166,7 +181,15 @@ function parsePastedMarkdown(
     if (source.includes('|') && losesTableCells(new codec.marked.Lexer().blockTokens(encoded))) {
       return null
     }
-    const document = schema.nodeFromJSON(showUnknownTags(editor.markdown.parse(encoded)))
+    const parsed = showUnknownTags(editor.markdown.parse(encoded))
+    // The reader does not decode an envelope in indented code or a link title.
+    if (
+      JSON.stringify(parsed).includes(codec.transport.authoredPrefix) ||
+      hidesUnknownTag(parsed)
+    ) {
+      return null
+    }
+    const document = schema.nodeFromJSON(parsed)
     if (!hasValidContent(document)) {
       return null
     }
@@ -181,11 +204,14 @@ function parsePastedMarkdown(
   if (!startsWithText && !replacesBlock && !source.trim().includes('\n')) {
     return null
   }
-  // Open, a heading or a list would lose its marker to the text around it.
+  // Open, a heading, list or quote would lose its marker to the text around it.
   const { openStart, openEnd } = Slice.maxOpen(content, false)
   return new Slice(
     content,
-    startsWithText || canStartAt($from, content.firstChild) ? openStart : 0,
+    content.firstChild?.type !== schema.nodes.blockquote &&
+      (startsWithText || canStartAt($from, content.firstChild))
+      ? openStart
+      : 0,
     endsWithText || $to.parentOffset === $to.parent.content.size ? openEnd : 0
   )
 }

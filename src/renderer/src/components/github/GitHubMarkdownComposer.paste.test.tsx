@@ -85,7 +85,18 @@ it.each([
     'a tag GitHub would remove',
     '- git checkout <branch>\n- <b>x</b><br>`git <x>`',
     '- git checkout &lt;branch&gt;\n- <b>x</b><br>`git <x>`'
-  ]
+  ],
+  [
+    'a tag in indented code',
+    '## Steps\n\n    git checkout <branch>',
+    '\\## Steps\n\n    git checkout &lt;branch&gt;'
+  ],
+  [
+    'a heading right after a table with a pipe in code',
+    '| Field | Type |\n| --- | --- |\n| a | `string | null` |\n## Next section',
+    '| Field | Type |\n\n| --- | --- |\n\n| a | `string | null` |\n\n\\## Next section'
+  ],
+  ['a quote that starts with a list', '> - a\n> - b\n\nmy reply', '> - a\n> - b\n\nmy reply']
 ])('loses no text when pasting %s', async (_name, text, expected) => {
   expect(await pasteText(text, false)).toBe(expected)
 })
