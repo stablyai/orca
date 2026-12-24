@@ -144,3 +144,14 @@ it('includes files inside gitignored subdirectories under a named parent', async
   write('config/config/a.json')
   expect(await resolveLines('*/config/*.json')).toEqual(['config/config/a.json'])
 })
+
+it('still searches an ignored folder whose own name a pattern spells out', async () => {
+  write('.gitignore', 'config/config/\npackages/config/\n')
+  write('config/tracked')
+  write('packages/tracked')
+  git('add', 'config/tracked', 'packages/tracked')
+  write('config/config/a.json')
+  write('packages/config/.env')
+  expect(await resolveLines('config/**', '!config/*/')).toEqual(['config/config/a.json'])
+  expect(await resolveLines('config/*.json', '**/.env')).toEqual(['packages/config/.env'])
+})

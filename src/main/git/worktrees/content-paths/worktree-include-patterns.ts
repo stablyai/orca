@@ -54,8 +54,8 @@ function namedFolders(patterns: readonly string[]): NamedFolder[] {
         .replace(/^\/|\/+$/g, '')
         .split('/')
         .slice(0, -1)
-      // Without `**`, a pattern never matches inside a folder deeper than the ones it lists.
-      const maxDepth = folders.some((segment) => segment.includes('**')) ? Infinity : folders.length
+      // Below a named parent, a pattern without `**` matches nothing in folders deeper than the ones it lists.
+      const maxDepth = pattern.includes('**') ? Infinity : folders.length
       return folders.map((segment) => ({
         prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
         suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
@@ -79,10 +79,13 @@ function searchScope(
   const named = namedFolders(patterns)
   const isNamed = (path: string): boolean => {
     const names = path.toLowerCase().split('/')
-    return named.some(
-      ({ prefix, suffix, maxDepth }) =>
-        names.length <= maxDepth &&
-        names.some((name) => name.startsWith(prefix) && name.endsWith(suffix))
+    return named.some(({ prefix, suffix, maxDepth }) =>
+      names.some(
+        (name, index) =>
+          (index === names.length - 1 || names.length <= maxDepth) &&
+          name.startsWith(prefix) &&
+          name.endsWith(suffix)
+      )
     )
   }
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
