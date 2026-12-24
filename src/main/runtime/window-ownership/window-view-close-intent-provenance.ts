@@ -42,10 +42,11 @@ export function isCloseIntentField(field: string): field is CloseIntentField {
 }
 
 export function closeIntentIdentityKey(field: CloseIntentField, intent: CloseIntentLike): string {
-  if (field === 'clientHostedBrowserCloseIntentsByEnvironment') {
-    if (typeof intent.browserPageId === 'string') {
-      return intent.browserPageId
-    }
+  if (
+    field === 'clientHostedBrowserCloseIntentsByEnvironment' &&
+    typeof intent.browserPageId === 'string'
+  ) {
+    return intent.browserPageId
   }
   if (
     Array.isArray(intent.hostTabIds) &&
