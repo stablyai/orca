@@ -9,6 +9,7 @@ import {
 } from '../../../window/activation/foreground-activation-policy'
 import { markNativeBrowserPopupWindow } from '../../guest-lifecycle/popups/presentation/native-browser-popup-windows'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
+import { syncBrowserExtensionActiveTabs } from '../api-runtime/browser-extension-contexts'
 import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 
 /** chrome.windows constants. */
@@ -29,6 +30,7 @@ let focusCount = 0
 /** When each window last took focus, as a running count; picks each profile's last-focused window. */
 const focusOrderByWindowId = new Map<number, number>()
 const popoutsByWindowId = new Map<number, PopoutState>()
+const popoutsBySession = new WeakMap<Electron.Session, Set<BrowserWindow>>()
 const watchedWindows = new WeakSet<BrowserWindow>()
 const BOUNDS_EVENT_DELAY_MS = 150
 
@@ -89,9 +91,11 @@ function watchWindowEvents(
  */
 export function trackBrowserExtensionMainWindow(window: BrowserWindow): void {
   mainWindow = window
+  syncBrowserExtensionActiveTabs()
   watchWindowEvents(window, undefined, () => {
     if (mainWindow === window) {
       mainWindow = null
+      syncBrowserExtensionActiveTabs()
     }
   })
 }
@@ -141,9 +145,17 @@ export function getPopoutWindowForWebContents(
 }
 
 export function listPopoutWindowsInSession(sess: Electron.Session): BrowserWindow[] {
-  return [...popoutsByWindowId.values()]
-    .filter((popout) => popout.session === sess && !popout.window.isDestroyed())
-    .map((popout) => popout.window)
+  const sessionPopouts = popoutsBySession.get(sess)
+  if (!sessionPopouts) {
+    return []
+  }
+  const windows: BrowserWindow[] = []
+  for (const window of sessionPopouts) {
+    if (!window.isDestroyed()) {
+      windows.push(window)
+    }
+  }
+  return windows
 }
 
 /** The most recently focused window `sess` may see; another profile's popouts never count. */
@@ -242,12 +254,27 @@ export function createBrowserExtensionPopout(
     }
   })
   popoutsByWindowId.set(window.id, { window, session: sess, type: options.type })
-  markNativeBrowserPopupWindow(window)
+  let sessionPopouts = popoutsBySession.get(sess)
+  if (!sessionPopouts) {
+    sessionPopouts = new Set()
+    popoutsBySession.set(sess, sessionPopouts)
+  }
+  sessionPopouts.add(window)
   const windowId = window.id
   watchWindowEvents(window, sess, () => {
     popoutsByWindowId.delete(windowId)
+    const popouts = popoutsBySession.get(sess)
+    if (popouts) {
+      popouts.delete(window)
+      if (popouts.size === 0) {
+        popoutsBySession.delete(sess)
+      }
+    }
+    syncBrowserExtensionActiveTabs(sess)
     emitBrowserExtensionEvent({ session: sess }, 'windows', 'onRemoved', [windowId])
   })
+  syncBrowserExtensionActiveTabs(sess)
+  markNativeBrowserPopupWindow(window)
   recordBrowserSessionInput(window.webContents)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // Why: the popout gets no Orca guest policies, so it may only move within its extension or to web URLs.

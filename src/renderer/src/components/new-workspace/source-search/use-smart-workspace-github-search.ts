@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { normalizeGitHubLinkQuery } from '../../../../../shared/new-workspace/github-links'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
@@ -49,7 +49,13 @@ export function useSmartWorkspaceGithubSearch({
     [debouncedQuery, sourceQueryWithinLimit]
   )
 
+  // The shown link whose resolve settled, answered or refused: a background re-run of it never wakes (E9).
+  const settledLinkQueryRef = useRef<string | null>(null)
   useEffect(() => {
+    // Typing anything else ends it, so pasting the same link again is a new act.
+    if (settledLinkQueryRef.current !== debouncedQuery.trim()) {
+      settledLinkQueryRef.current = null
+    }
     if (disabled || !shouldQueryGithub) {
       setCrossRepoPrompt(null)
       setGithubItems([])
@@ -65,6 +71,7 @@ export function useSmartWorkspaceGithubSearch({
     const directLink = parsedGhLink
     if (directLink !== null && handledCrossRepoUrlRef.current !== debouncedQuery.trim()) {
       setGithubLoading(true)
+      const linkQuery = debouncedQuery.trim()
       void resolveSmartWorkspaceGithubDirectLink({
         directLink,
         crossRepoSwitchTarget,
@@ -74,7 +81,8 @@ export function useSmartWorkspaceGithubSearch({
         repos,
         repoSlugCache: repoSlugCacheRef.current,
         handledCrossRepoUrlRef,
-        query: debouncedQuery.trim()
+        query: linkQuery,
+        wake: settledLinkQueryRef.current !== linkQuery
       })
         .then((result) => {
           if (stale) {
@@ -91,7 +99,9 @@ export function useSmartWorkspaceGithubSearch({
           }
         })
         .finally(() => {
+          // A superseded link's late answer must not mark the shown one settled.
           if (!stale) {
+            settledLinkQueryRef.current = linkQuery
             setGithubLoading(false)
           }
         })

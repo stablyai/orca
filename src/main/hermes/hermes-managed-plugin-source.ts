@@ -8,7 +8,7 @@ import {
   SHARED_TOOL_PROCESS_SESSION_FILES,
   SHARED_TOOL_PROCESS_SESSION_ID_PATTERN
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/conversation-files/native-chat-visuals-delivery'
+import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/conversation-files/native-chat-scratch-env'
 import {
   buildHermesSessionEnvPythonSnippet,
   HERMES_VISUALS_PROMPT_SECTION_ID

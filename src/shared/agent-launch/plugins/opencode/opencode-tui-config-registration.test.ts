@@ -100,4 +100,21 @@ describe('registerOpenCodeTuiPlugin', () => {
       `{\n  "plugin": [\n    ["${shared}", { "on": true }],\n    // local\n    "${local}",\n    "${href}",\n  ]\n}\n`
     )
   })
+
+  it('registers into the active last plugin array when duplicate plugin keys exist and stays idempotent', () => {
+    const { configPath, dir, entry, href } = setup()
+    writeFileSync(configPath, '{"plugin":"not-an-array","plugin":["file:///existing"]}')
+    registerOpenCodeTuiPlugin(dir, entry, 'canonical')
+    const afterFirst = readFileSync(configPath, 'utf8')
+    expect(afterFirst).toBe(`{"plugin":"not-an-array","plugin":["file:///existing","${href}"]}`)
+    registerOpenCodeTuiPlugin(dir, entry, 'canonical')
+    expect(readFileSync(configPath, 'utf8')).toBe(afterFirst)
+
+    writeFileSync(configPath, '{"plugin":["file:///old"],"plugin":["file:///active"]}')
+    registerOpenCodeTuiPlugin(dir, entry, 'canonical')
+    const afterSecond = readFileSync(configPath, 'utf8')
+    expect(afterSecond).toBe(`{"plugin":["file:///old"],"plugin":["file:///active","${href}"]}`)
+    registerOpenCodeTuiPlugin(dir, entry, 'canonical')
+    expect(readFileSync(configPath, 'utf8')).toBe(afterSecond)
+  })
 })

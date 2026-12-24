@@ -21,9 +21,9 @@ import { getDefaultMuseUsageState, normalizeMuseUsageState } from './persisted-s
 import {
   buildMuseUsageBreakdownRows,
   buildMuseUsageDailyPoints,
-  buildMuseUsageRecentSessions,
   buildMuseUsageSummary
 } from './snapshot-rollups'
+import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
 import type { MuseUsageDailyAggregate, MuseUsagePersistedState, MuseUsageSession } from './types'
 
 export class MuseUsageStore extends UsageProviderStoreLifecycle<
@@ -57,7 +57,7 @@ export class MuseUsageStore extends UsageProviderStoreLifecycle<
       daily: buildMuseUsageDailyPoints(daily),
       modelBreakdown: buildMuseUsageBreakdownRows('model', scope, daily, sessions),
       projectBreakdown: buildMuseUsageBreakdownRows('project', scope, daily, sessions),
-      recentSessions: buildMuseUsageRecentSessions(sessions, recentSessionLimit)
+      recentSessions: buildScopedUsageRecentSessions(scope, sessions, recentSessionLimit)
     }
   }
 
@@ -86,7 +86,7 @@ export class MuseUsageStore extends UsageProviderStoreLifecycle<
     limit = 10
   ): Promise<MuseUsageSessionRow[]> {
     await this.refresh(false)
-    return buildMuseUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildScopedUsageRecentSessions(scope, this.getFilteredSessions(scope, range), limit)
   }
 
   private buildSummary(scope: MuseUsageScope, range: MuseUsageRange): MuseUsageSummary {

@@ -34,7 +34,7 @@ export type WorktreeRuntimeOwnerState = {
   removedRuntimeEnvironmentIds?: ReadonlySet<string>
 }
 
-export const workspaceOwnerKeys: readonly (keyof WorktreeRuntimeOwnerState)[] = [
+export const workspaceOwnerKeys = [
   'repos',
   'settings',
   'worktreesByRepo',
@@ -47,4 +47,4 @@ export const workspaceOwnerKeys: readonly (keyof WorktreeRuntimeOwnerState)[] = 
   'runtimeEnvironments',
   'runtimeEnvironmentCatalogHydrated',
   'removedRuntimeEnvironmentIds'
-]
+] as const satisfies readonly (keyof WorktreeRuntimeOwnerState)[]

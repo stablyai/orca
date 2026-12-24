@@ -4,15 +4,25 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import {
+  getGitHubLabelColor,
+  mergeGitHubLabelColors,
+  setGitHubLabelColor
+} from '../../../../../shared/github/work-items/label-colors'
 
 /** One edit's own semantic change: set title or state, add or remove named members (logins lower-cased). */
 export type TaskChange = {
   title?: string
   state?: GitHubWorkItem['state']
+  stateReason?: GitHubWorkItem['stateReason']
   labels?: Readonly<Record<string, boolean>>
+  labelColors?: Readonly<Record<string, string>>
   assignees?: Readonly<Record<string, GitHubAssignableUser | null>>
 }
-export type TaskFacts = Pick<GitHubWorkItem, 'title' | 'state' | 'labels' | 'assignees'>
+export type TaskFacts = Pick<
+  GitHubWorkItem,
+  'title' | 'state' | 'stateReason' | 'labels' | 'labelColors' | 'assignees'
+>
 type TaskSources = readonly (TaskSourceContext | null | undefined)[]
 const login = (value: string) => value.toLowerCase()
 
@@ -30,9 +40,16 @@ export function applyTaskChange<T extends TaskFacts>(item: T, change: TaskChange
     return item
   }
   let labels = item.labels
+  let labelColors = item.labelColors
   for (const [name, present] of Object.entries(change.labels ?? {})) {
     if (labels.includes(name) !== present) {
       labels = present ? [...labels, name] : labels.filter((value) => value !== name)
+    }
+    const nextColor = present ? getGitHubLabelColor(change.labelColors, name) : undefined
+    if (nextColor && getGitHubLabelColor(labelColors, name) !== nextColor) {
+      const nextMap = mergeGitHubLabelColors(labelColors, undefined) ?? {}
+      setGitHubLabelColor(nextMap, name, nextColor)
+      labelColors = nextMap
     }
   }
   let assignees = item.assignees
@@ -46,17 +63,21 @@ export function applyTaskChange<T extends TaskFacts>(item: T, change: TaskChange
   return {
     ...item,
     ...(change.title === undefined ? {} : { title: change.title }),
-    ...(change.state === undefined ? {} : { state: change.state }),
+    ...(change.state === undefined ? {} : { state: change.state, stateReason: change.stateReason }),
     labels,
+    ...(labelColors === undefined ? {} : { labelColors }),
     ...(assignees === undefined ? {} : { assignees })
   }
 }
 /** Coalesces a later change over an earlier one: the last set or membership edit per field/member wins. */
 export function composeTaskChanges(earlier: TaskChange | undefined, later: TaskChange): TaskChange {
+  const mergedLabelColors = mergeGitHubLabelColors(earlier?.labelColors, later.labelColors)
   return {
     title: later.title ?? earlier?.title,
     state: later.state ?? earlier?.state,
+    stateReason: later.state === undefined ? earlier?.stateReason : later.stateReason,
     labels: { ...earlier?.labels, ...later.labels },
+    ...(mergedLabelColors ? { labelColors: mergedLabelColors } : {}),
     assignees: { ...earlier?.assignees, ...later.assignees }
   }
 }
@@ -75,8 +96,9 @@ export function publishTaskChange(
     const next = applyTaskChange(row, change)
     return {
       ...(change.title === undefined ? {} : { title: next.title }),
-      ...(change.state === undefined ? {} : { state: next.state }),
+      ...(change.state === undefined ? {} : { state: next.state, stateReason: next.stateReason }),
       ...(next.labels === row.labels ? {} : { labels: next.labels }),
+      ...(next.labelColors === row.labelColors ? {} : { labelColors: next.labelColors }),
       ...(next.assignees === row.assignees ? {} : { assignees: next.assignees })
     }
   }
