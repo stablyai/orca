@@ -1,7 +1,7 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { loadGroupMember } from '../../../../../bots/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
 import {
@@ -42,7 +42,7 @@ import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
-import { groupRequestChat } from './bot-group-request-chat'
+import { assertOwnGroupSeat, groupRequestChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
 
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
@@ -73,10 +73,9 @@ export async function sendToBot(
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  if (mail.to.includes('bot-group-member-') && !isBotGroupMemberSession(callerSessionId)) {
-    throw new Error(
-      'Group bot sessions accept peer requests only from current members of their own group.'
-    )
+  await loadGroupMember(runtime, receiving.chat)
+  if (mail.to.includes('bot-group-member-')) {
+    assertOwnGroupSeat(runtime, callerSessionId, receiving)
   }
   const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
   if (!acting) {
@@ -123,6 +122,7 @@ async function admitBotRequestMail(
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
+    assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
@@ -147,9 +147,8 @@ async function admitBotRequestMail(
     purpose === 'question' && !args.pairedSender && !args.pairedDevice
       ? acting.dispatchId
       : undefined
-  const groupScope = isBotGroupMemberSession(acting.sessionId)
-    ? await runtimeBotGroups(runtime).peerScope(acting.sessionId, target.id, acting.turn)
-    : null
+  const room = await loadGroupMember(runtime, acting.sessionId)
+  const groupScope = room && (await room.groups.peerScope(room.sessionId, target.id, acting.turn))
   const landsIn = groupRequestChat(groupScope, args, target.name)
   // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
   const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
@@ -171,7 +170,7 @@ async function admitBotRequestMail(
         }
       : {}),
     ...(item ? { item: item.uid } : {}),
-    ...botRequestSender(acting.bot, args.pairedSender),
+    ...botRequestSender(acting, args),
     ...(acting.worker ? { fromWorker: true } : {}),
     toBotId: target.id,
     toBotName: target.name,
@@ -248,7 +247,7 @@ async function admitBotRequestMail(
     }
     // The bot may have been paused or removed while the Chat was found.
     check(landsInOtherChat)
-    runtimeBotGroups(runtime).assertPeerScope(groupScope)
+    room?.groups.assertPeerScope(groupScope)
     const mail = {
       id: messageId,
       from: args.from,
@@ -271,7 +270,7 @@ async function admitBotRequestMail(
       return blockedReceipt(admission)
     }
     const { message } = admission
-    runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
+    room?.groups.noteMailed(groupScope?.operationId, target.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,

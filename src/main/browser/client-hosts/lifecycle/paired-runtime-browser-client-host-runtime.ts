@@ -22,6 +22,7 @@ import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { BrowserClientNetworkRouteRegistry } from '../../network/client-routes/browser-client-network-route-registry'
 import {
   browserAuthorityExecutionHostStorageIdentity,
@@ -135,7 +136,7 @@ const browserClientHosts =
             fileChannel,
             uploadStaging,
             claimRelayedDownload: (guestWebContentsId) =>
-              browserManager.claimNextDownload(guestWebContentsId, null),
+              browserManager.downloadClaims.claimNext(guestWebContentsId, null),
             // A window reload loses every guest before its new renderer attaches; recreating them earlier fails for good.
             onPageUnavailable: (browserPageId, generation) =>
               whenBrowserClientPageRendererAvailable(() =>
@@ -231,8 +232,9 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     ...authorityIdentity
   })
   const previous = clientHostRouteIdentities.get(options.environment.id)
-  clientHostRouteIdentities.set(options.environment.id, routeIdentity)
+  // An in-flight cookie clear uses object identity to detect route replacement.
   if (JSON.stringify(previous) !== JSON.stringify(routeIdentity)) {
+    clientHostRouteIdentities.set(options.environment.id, routeIdentity)
     notifyRouteProfilesChanged()
   }
   return authority
@@ -304,10 +306,7 @@ function retireFailedEnvironmentHost(environmentId: string, error: Error): void 
   reportBrowserClientHostError(error)
   // Retire the route identity too, or cookie imports could target a dead partition.
   void closePairedRuntimeBrowserClientHostEnvironment(environmentId, error).catch((closeError) => {
-    console.warn(
-      '[browser-client-host] Failed client host retirement:',
-      closeError instanceof Error ? closeError.message : String(closeError)
-    )
+    console.warn('[browser-client-host] Failed client host retirement:', errorMessage(closeError))
   })
   publishClientHostLost(environmentId, error)
 }

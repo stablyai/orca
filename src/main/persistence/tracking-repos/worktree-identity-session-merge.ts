@@ -1,9 +1,10 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { foldRepeatedEditorFiles } from '../../../shared/workspace-session/repeated-editor-files'
 import type { TabGroupLayoutNode } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
-// Worktree-keyed lists whose rows carry their own id; merged rows keep the destination's first.
+// Worktree-keyed lists keep the destination's rows first.
 const LIST_FIELDS = [
   'tabsByWorktree',
   'openFilesByWorktree',
@@ -27,7 +28,11 @@ const VALUE_FIELDS = [
 type Keyed = Record<string, unknown> | undefined
 
 function rowId(row: unknown): unknown {
-  return typeof row === 'object' && row !== null && 'id' in row ? row.id : undefined
+  if (typeof row !== 'object' || row === null) {
+    return undefined
+  }
+  // Client-hosted browser page rows are keyed by browserPageId and carry no id.
+  return 'id' in row ? row.id : 'browserPageId' in row ? row.browserPageId : undefined
 }
 
 function idsOf(list: unknown): Set<unknown> {
@@ -61,10 +66,18 @@ export function foldWorktreeSessionDestination(
       mergedLists[field] = record?.[oldWorktreeId]
       continue
     }
-    const kept: unknown[] = Array.isArray(record[newWorktreeId]) ? record[newWorktreeId] : []
-    const keptIds = idsOf(kept)
-    const moved: unknown[] = Array.isArray(record[oldWorktreeId]) ? record[oldWorktreeId] : []
-    const merged = [...kept, ...moved.filter((row) => !keptIds.has(rowId(row)))]
+    let merged: unknown[]
+    if (field === 'openFilesByWorktree') {
+      merged = foldRepeatedEditorFiles([
+        ...(session[field]?.[newWorktreeId] ?? []),
+        ...(session[field]?.[oldWorktreeId] ?? [])
+      ])
+    } else {
+      const kept: unknown[] = Array.isArray(record[newWorktreeId]) ? record[newWorktreeId] : []
+      const keptIds = idsOf(kept)
+      const moved: unknown[] = Array.isArray(record[oldWorktreeId]) ? record[oldWorktreeId] : []
+      merged = [...kept, ...moved.filter((row) => !keptIds.has(rowId(row)))]
+    }
     mergedLists[field] = merged
     const { [newWorktreeId]: _dropped, ...rest } = record
     next[field] = { ...rest, [oldWorktreeId]: merged }

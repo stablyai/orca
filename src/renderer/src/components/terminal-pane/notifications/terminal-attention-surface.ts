@@ -65,7 +65,7 @@ export function createTerminalAttentionSurface(
         : hasLivePtyForNotification(state, subject.workspaceId, subject.surfaceKey),
     admitSurface: (subject, liveness) => {
       if (ownerWindowClosed) {
-        // Delegated closed-main workspaces hold no local tabs under D7; main already verified the hook.
+        // Delegated closed-main workspaces hold no local tabs here; main already verified the hook.
         const tabId = getPaneKeyTabId(subject.surfaceKey)
         return tabId !== null
           ? { admitted: true, groupId: tabId }

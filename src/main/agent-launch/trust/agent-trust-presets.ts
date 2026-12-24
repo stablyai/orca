@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { editJsoncPath } from '../../../shared/json/jsonc-edit'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import {
   parseJsonWithoutByteOrderMark,
   splitByteOrderMark
@@ -47,7 +48,7 @@ export function markCopilotFolderTrusted(
   env?: Record<string, string | undefined>
 ): void {
   const absPath = canonicalize(workspacePath)
-  const copilotHome = env?.COPILOT_HOME?.trim()
+  const copilotHome = readEnvironmentVariable(env ?? {}, 'COPILOT_HOME')?.trim()
   const configDir = copilotHome && isAbsolute(copilotHome) ? copilotHome : join(home, '.copilot')
   const configPath = join(configDir, 'config.json')
   let originalText: string | null = null
@@ -169,12 +170,13 @@ function kimiWorkspaceTrustKey(root: string): string {
 /** Lock configs in hook-installer order: managed runtime home before system home. */
 export function markCodexProjectTrusted(
   workspacePath: string,
-  configFiles: readonly string[]
+  configFiles: readonly string[],
+  directoryId?: string
 ): Promise<void> {
   // Serialize with hook installs so their capture/restore cannot overwrite the trust grant (#16441).
   const write = configFiles.reduceRight<() => Promise<void>>(
     (inner, configFile) => () => runExclusivelyForCodexTrustConfig(configFile, inner),
-    () => grantCodexProjectTrustOffMain(configFiles, workspacePath)
+    () => grantCodexProjectTrustOffMain(configFiles, workspacePath, directoryId)
   )
   return write()
 }

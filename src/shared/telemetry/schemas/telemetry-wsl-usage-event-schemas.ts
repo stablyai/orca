@@ -74,7 +74,60 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       bridge_projects_move_in_progress: countBucketSchema.optional(),
       bridge_projects_move_parked: countBucketSchema.optional(),
       bridge_projects_move_declined: countBucketSchema.optional(),
-      bridge_projects_move_failed: countBucketSchema.optional()
+      bridge_projects_move_failed: countBucketSchema.optional(),
+      /**
+       * What finished moves left here, for retiring the mover. Retained local rows (kept for
+       * downgrade until the purge) and, from a dry run of the purge planner, why each stays:
+       * inside the grace, a folder or mapped-drive move (held until the downgrade floor), no
+       * recorded distro GUID, no fresh answer from the move's host, `other` (unrecorded, unsettled
+       * distro, or no longer held), or `eligible`; omitted while the record is unprovable.
+       * `eligible` is an upper bound: the dry run skips the registry and sidecar checks, so it is no
+       * purge forecast. Moves the journal holds before commit (startup resets them) and committed
+       * ones not yet `retained`, both omitted while the journal is unreadable. The moved-chat record's health,
+       * and this run's last purge pass (omitted before one ran). All optional, so older builds'
+       * payloads still validate.
+       */
+      moved_rows_retained: countBucketSchema.optional(),
+      moved_rows_retained_grace: countBucketSchema.optional(),
+      moved_rows_retained_folder: countBucketSchema.optional(),
+      moved_rows_retained_mapped_drive: countBucketSchema.optional(),
+      moved_rows_retained_no_guid: countBucketSchema.optional(),
+      moved_rows_retained_no_fresh_answer: countBucketSchema.optional(),
+      moved_rows_retained_other: countBucketSchema.optional(),
+      moved_rows_retained_eligible: countBucketSchema.optional(),
+      move_journal_readable: z.boolean().optional(),
+      move_journals_precommit: countBucketSchema.optional(),
+      move_journals_committed_unretained: countBucketSchema.optional(),
+      /**
+       * Workspaces on a Windows drive whose saved tabs a finished move sent to the host under their
+       * Windows path, so neither side shows them. From the move records alone: tabs reopened or
+       * folders deleted since still count. Omitted while the journal is unreadable.
+       */
+      moved_drive_workspaces_with_tabs: countBucketSchema.optional(),
+      moved_chat_record: z.enum(['ok', 'missing', 'damaged', 'version', 'entry', 'io']).optional(),
+      moved_row_purge: z
+        .enum([
+          'off',
+          'unprovable',
+          'nothing_retained',
+          'state_unreadable',
+          'registry_unreadable',
+          'none',
+          'purged',
+          'failed'
+        ])
+        .optional(),
+      /**
+       * Distros by how their last legacy Codex auth drain this run ended; tells when the drain can
+       * go. `nothing`: no legacy auth to move, already drained, or waiting on a legacy pane.
+       * `drained`: the apply ran and exited 0 (or recovery found its marker), not proof auth moved.
+       * `deferred`: inspect unavailable or unreadable, or no destination yet. `failed`: a step
+       * failed. Omitted before any drain ran this launch. Optional, for older builds.
+       */
+      codex_auth_drain_nothing: countBucketSchema.optional(),
+      codex_auth_drain_drained: countBucketSchema.optional(),
+      codex_auth_drain_deferred: countBucketSchema.optional(),
+      codex_auth_drain_failed: countBucketSchema.optional()
     })
     .strict()
 )

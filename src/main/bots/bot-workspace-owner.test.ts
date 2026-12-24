@@ -16,8 +16,8 @@ import { BOT_TAKE_OVER_METHOD } from '../runtime/rpc/methods/bots-take-over'
 import { withTeammateLists } from './team-share/teammate-workspace-lists'
 import * as teammateWorkspaceView from './team-share/teammate-workspace-view'
 import * as botChatSession from './bot-chat-session'
-import { mergeWorktree } from '../ipc/worktrees/metadata/worktree-metadata-merge'
-import { getBotListedWorktreeIdentities } from '../../shared/bots/bot-homes'
+import { mergeWorktree } from '../workspaces/catalog/worktree-metadata-merge'
+import { getBotHiddenWorktreeIdentities } from '../../shared/bots/bot-homes'
 import { buildBotWorkerOwners } from '../../shared/sidebar-list/sidebar-reveal-target'
 import { getWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceHostIdentity } from '../../shared/folder-workspaces/folder-workspace-worktree'
@@ -205,7 +205,7 @@ function makeInMemoryStore(init?: {
   return { store, metas, folders, worktreeLineage, workspaceLineage }
 }
 
-describe('durable workspace botOwner (step 1)', () => {
+describe('durable workspace botOwner', () => {
   it('stamps top-level worker creates without forced nesting, inherits on sub-workers, and hides/reveals them', async () => {
     const workerId = 'repo-demo::/work/wt-worker'
     const topLevelId = 'repo-demo::/work/wt-top-level'
@@ -291,12 +291,12 @@ describe('durable workspace botOwner (step 1)', () => {
     const homeNova = store.getFolderWorkspace!(HOME_NOVA)!
 
     const rows = [topRow, subRow, legacyTopRow, humanRow]
-    const hidden = getBotListedWorktreeIdentities([homeNova], new Map(), {
+    const hidden = getBotHiddenWorktreeIdentities([homeNova], new Map(), {
       rows,
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })
     const ids = rows.map(getWorktreeHostIdentity)
-    expect(ids.map((id) => hidden.has(id))).toEqual([false, false, true, false])
+    expect(ids.map((id) => hidden.has(id))).toEqual([true, true, true, false])
 
     const owner = {
       kind: 'bot' as const,
@@ -310,8 +310,8 @@ describe('durable workspace botOwner (step 1)', () => {
     }
     const reveal = buildBotWorkerOwners([owner], new Map(), rows)
     expect(ids.map((i) => reveal.get(i)?.entryKey ?? null)).toEqual([
-      null,
-      null,
+      owner.entryKey,
+      owner.entryKey,
       owner.entryKey,
       null
     ])
@@ -728,7 +728,7 @@ describe('durable workspace botOwner (step 1)', () => {
       [getFolderWorkspaceHostIdentity(homeNova), [unstampedChild, unmatchedStamped]],
       [getWorktreeHostIdentity(unmatchedStamped), [childOfUnmatched]]
     ])
-    const hidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
+    const hidden = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
       rows: [unstampedChild, unmatchedStamped, childOfUnmatched],
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })
@@ -797,7 +797,7 @@ describe('durable workspace botOwner (step 1)', () => {
             orchestrationProvenance: prov
           }),
           recordCreatedWorktreeLineage: () => ({}),
-          notifyActivateWorktree: () => {},
+          workspaceNavigation: { activate: () => {} },
           invalidateResolvedWorktreeCache: () => {},
           invalidateWorktreeScanCacheForRepo: () => {},
           notifyWorktreesChanged: () => {},

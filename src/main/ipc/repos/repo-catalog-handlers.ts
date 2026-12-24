@@ -30,7 +30,7 @@ import { listAndRecordWslMovedProjects } from '../../persistence/moving-wsl-proj
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   forgetHostRepoCatalogRepo,
-  listHostRepoCatalogSnapshots
+  listHostRepoCatalogSeeds
 } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
@@ -72,7 +72,7 @@ export function registerRepoCatalogHandlers(
 
   // Desktop-only reads (environment registry and saved state): never wakes a stopped distro.
   ipc.handle('repos:listHostCatalogSnapshots', async () =>
-    listHostRepoCatalogSnapshots(
+    listHostRepoCatalogSeeds(
       store,
       (await listEnvironments(getAppEnvironment().getPath('userData'))).filter(
         (environment) => !isGatedOffWslHost(environment)

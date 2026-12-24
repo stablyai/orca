@@ -16,6 +16,43 @@ afterEach(() => {
   setDefaultProxySessionResolver(null)
 })
 
+it('shows only empty-group notes for bucketless quota replies', async () => {
+  const fetchWithData = (data: unknown) =>
+    fetchAntigravityRateLimits({
+      ...hostProbe,
+      resolveCommand: async () => '/usr/local/bin/agy',
+      runCommand: async (spec) => ({
+        code: 0,
+        signal: null,
+        stderr: '',
+        timedOut: false,
+        stdout:
+          spec.args?.[0] === '--version'
+            ? '1.6.1\n'
+            : JSON.stringify({ status: 'SUCCESS', command: { name: 'usage', data } })
+      })
+    })
+  const managed = { name: 'Gemini Models', description: 'Ask your admin.', buckets: [] }
+
+  const notes = await fetchWithData({
+    description: 'Quota summary.',
+    groups: [managed, { name: 'Third-Party Models', description: 'Pay-as-you-go.', buckets: [] }]
+  })
+  expect(notes).toMatchObject({ status: 'unavailable', session: null, weekly: null })
+  expect(notes.usageMetadata?.failureKind).toBe('usage-unavailable')
+  expect(notes.error).toBe('Gemini Models: Ask your admin. Third-Party Models: Pay-as-you-go.')
+
+  const noGroups = await fetchWithData({ description: 'Quota summary.', groups: [] })
+  expect(noGroups.status).toBe('unavailable')
+  expect(noGroups.error).toBe(
+    'Antigravity usage is not available. agy reported no quota for this account.'
+  )
+
+  const undescribed = await fetchWithData({ groups: [managed, { name: 'Gemini', buckets: [] }] })
+  expect(undescribed.status).toBe('error')
+  expect(undescribed.usageMetadata?.failureKind).toBe('parse')
+})
+
 it('parses grouped agy /usage envelopes and forwards Settings proxy env', async () => {
   const spawnedEnvs: (NodeJS.ProcessEnv | undefined)[] = []
   const runCommand: typeof runProcess = async (spec) => {
@@ -235,7 +272,7 @@ it('skips spawning agy on a signed-out host and resumes once a credential file a
       PATH: '/usr/bin',
       HOME: home,
       USERPROFILE: home,
-      SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22'
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
     }
 
     const signedOut = await fetchAntigravityRateLimits({
