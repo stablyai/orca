@@ -13,12 +13,14 @@ import { BotSidebarOptionsMenu } from './BotSidebarOptionsMenu'
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
 it('each Worker display choice changes the worker rows and leaves the menu open', async () => {
   window.api = { ...window.api, ui: { ...window.api?.ui, set: vi.fn(async () => {}) } }
-  const now = Date.now()
+  const now = Date.UTC(2026, 0, 5, 12)
+  vi.useFakeTimers({ now, toFake: ['Date'] })
   const waiting = {
     id: 'waiting',
     name: 'Waiting',

@@ -67,14 +67,16 @@ it('shows a waiting agent on a one-line card even when agent lists are set to st
 })
 
 it('shows a disconnected worker’s time once its status is hidden', () => {
+  const now = Date.UTC(2026, 0, 5, 12)
+  vi.useFakeTimers({ now, toFake: ['Date'] })
   const seed: WorkspaceSeed = {
     id: 'worker',
     name: 'Worker',
     agents: [],
     lastActivityMinutesAgo: 7
   }
-  const worktree = { ...makeWorktree(seed, Date.now()), hostId: 'ssh:box' as const }
-  seedWorkspaces([seed], Date.now())
+  const worktree = { ...makeWorktree(seed, now), hostId: 'ssh:box' as const }
+  seedWorkspaces([seed], now)
   useAppStore.setState({
     repos: [{ ...FIXTURE_REPO, connectionId: 'box' }],
     worktreesByRepo: { [FIXTURE_REPO.id]: [worktree] },
