@@ -54,12 +54,13 @@ export function runtimeBotItems(runtime: {
       ? createCanonicalOrcaSessionResolver(records)(sessionId)
       : sessionId
   }
-  const retireAnswered = (changedUids?: readonly string[]): void => {
-    const store = host.openedStore()
-    if (store) {
-      void retireAnsweredBotItemQuestions(runtime.announcedQuestions, store, changedUids).catch(
-        warn
-      )
+  runtime.db.onQuestionsAnswered = (path, uids) => {
+    try {
+      if (path === botItemsStoreFile(getProfileUserDataPath())) {
+        retireAnsweredBotItemQuestions(runtime.announcedQuestions, uids)
+      }
+    } catch (error) {
+      warn(error)
     }
   }
   const host = new BotItemsHost({
@@ -88,12 +89,7 @@ export function runtimeBotItems(runtime: {
       (runtime.store()?.listAutomationRuns?.() ?? []).some((run) =>
         Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
       ) || Boolean(runtime.orchestrationDb()?.getBotConversationActsFor(chatId)?.automationId),
-    notify: (scope) => {
-      runtime.notify(scope)
-      if (scope.itemUids) {
-        retireAnswered(Object.values(scope.itemUids).flat())
-      }
-    },
+    notify: runtime.notify,
     sendMail: runtime.sendMail
   })
   const stopMailNotices = onBotItemMail(
@@ -110,14 +106,9 @@ export function runtimeBotItems(runtime: {
   })
   const refreshPrState = (ref: string, signal?: AbortSignal) =>
     fetchLiveBotItemPrState(ref, runtime.store(), Date.now, signal)
-  const forgetBot = host.forgetBot.bind(host)
-  host.forgetBot = async (botId) => {
-    await forgetBot(botId)
-    // It closes the bot's items without a change naming them.
-    retireAnswered()
-  }
   const disposeHost = host.dispose.bind(host)
   host.dispose = () => {
+    runtime.db.onQuestionsAnswered = undefined
     stopMailNotices()
     disposePrRefreshPool(refreshPrState)
     disposeHost()

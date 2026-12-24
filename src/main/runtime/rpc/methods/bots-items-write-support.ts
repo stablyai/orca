@@ -95,8 +95,7 @@ export async function writeResult(
       item!.links
     )
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
-    const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
-    if (!later.some((event) => event.kind === 'status')) {
+    if (askingMove(write) && !(await store.hasStatusAfter(record.uid, outcome.eventId))) {
       const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
       notifyBotItemQuestion(
         runtimeBotOwnerNotice(runtime),

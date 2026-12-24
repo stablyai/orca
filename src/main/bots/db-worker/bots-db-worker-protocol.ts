@@ -17,6 +17,6 @@ export type BotsDbWorkerRequest = {
 }
 
 export type BotsDbWorkerResponse =
-  | { id: number; ok: true; value: unknown }
+  | { id: number; ok: true; value: unknown; answeredQuestions?: string[] }
   /** `code` and `data` carry a store's own refusal (an item error) to the caller. */
   | { id: number; ok: false; error: string; code?: string; data?: unknown }

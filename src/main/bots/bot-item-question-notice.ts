@@ -8,7 +8,6 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 import type { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 import type { BotOwnerNoticeDeps } from './bot-could-not-finish'
-import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord } from './bot-items-schema'
 import { botOwnerNoticeText } from './bot-owner-notice-copy'
 
@@ -73,22 +72,20 @@ export function withdrawBotItemQuestion(
   }
 }
 
-/** Takes the banner and phone push of each item that no longer waits on its owner off, wherever it was
- *  answered. Reads the status itself: a change can name an item as it was before the answer. */
-export async function retireAnsweredBotItemQuestions(
+/** The worker reports committed moves out of Needs you in write order, including bot deletion. */
+export function retireAnsweredBotItemQuestions(
   announced: AnnouncedBotItemQuestions,
-  store: Pick<BotItemsRemote, 'getStatus'>,
-  /** Every item with a live phone delivery without it. A banner can outlive that delivery. */
-  changedUids?: readonly string[]
-): Promise<void> {
-  const uids = new Set(
-    changedUids ?? localDeliveries(announced).map(({ paneKey }) => botItemUidOfPaneKey(paneKey))
-  )
+  answered: readonly string[]
+): void {
+  const uids = new Set(answered)
+  const desktop = getRuntimeDesktopSurface()
   for (const uid of uids) {
-    const status = uid && (await store.getStatus(uid))
-    // Null: another profile's item, which may still wait there.
-    if (uid && status && status !== 'needs_you') {
-      withdrawBotItemQuestion(announced, uid)
+    desktop.removeNotifications?.(botItemPaneKey(uid))
+  }
+  for (const delivery of localDeliveries(announced)) {
+    const uid = botItemUidOfPaneKey(delivery.paneKey)
+    if (uid && uids.has(uid)) {
+      announced.retireDelivery(delivery)
     }
   }
 }

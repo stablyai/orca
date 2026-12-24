@@ -28,6 +28,7 @@ let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
 /** A store the worker opened: runs one named call, or answers that it has no such call. */
 type OpenStore = {
   call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
+  takeAnsweredQuestions?: () => string[] | undefined
   setSlackIntentsEnabled?: (enabled: boolean) => void
   /** Runs one bounded retention batch when due; returns true when a full batch was deleted. */
   prune?: (now: number) => boolean
@@ -40,6 +41,7 @@ function openItems(path: string, slackIntentsEnabled?: boolean): OpenStore {
   return {
     call: (op, args) =>
       isBotItemsOp(op) ? { found: true, value: callBotItemsOp(store, op, args) } : { found: false },
+    takeAnsweredQuestions: () => store.takeAnsweredQuestions(),
     setSlackIntentsEnabled: (enabled) => store.setSlackIntentsEnabled(enabled),
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
@@ -117,7 +119,13 @@ export function handleBotsDbRequest(
         // Best-effort retention pruning; retry when next due.
       }
     }
-    return { id: request.id, ok: true, value: result.value }
+    const answeredQuestions = store.takeAnsweredQuestions?.()
+    return {
+      id: request.id,
+      ok: true,
+      value: result.value,
+      ...(answeredQuestions && { answeredQuestions })
+    }
   } catch (error) {
     if (error instanceof BotItemError) {
       return { id: request.id, ok: false, error: error.message, code: error.code, data: error.data }

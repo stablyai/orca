@@ -46,6 +46,7 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
 }
 
 export class BotsDbWorkerClient {
+  onQuestionsAnswered?: (path: string, uids: readonly string[]) => void
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
   private readSlackIntentsEnabled?: () => boolean
 
@@ -105,6 +106,9 @@ export class BotsDbWorkerClient {
       throw error instanceof BotItemError ? error : unavailable(message)
     }
     if (response.ok) {
+      if (response.answeredQuestions) {
+        this.onQuestionsAnswered?.(path, response.answeredQuestions)
+      }
       return response.value
     }
     if (store === 'items' && isItemErrorCode(response.code)) {

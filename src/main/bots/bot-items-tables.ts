@@ -16,7 +16,7 @@ import {
   waitingAskOf,
   type PendingWaitingAsk
 } from './bot-item-waiting-ask-keep'
-import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
+import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -44,6 +44,8 @@ export class BotItemsTables {
   /** Hook run inside the transaction right before COMMIT. */
   protected beforeActionCommit(_actionId: number | null): void {}
 
+  protected answeredQuestions?: string[]
+
   protected transaction<T>(write: () => T): T {
     if (this.readOnly) {
       const failure = botFailure('itemsReadOnly')
@@ -53,6 +55,7 @@ export class BotItemsTables {
     }
     const pending: PendingWaitingAsk[] = []
     this.db.exec('BEGIN IMMEDIATE')
+    this.answeredQuestions = undefined
     this.action = null
     this.pendingAsks = pending
     try {
@@ -63,6 +66,7 @@ export class BotItemsTables {
       keepWaitingAsksQuietly(this.db, pending)
       return result
     } catch (error) {
+      this.answeredQuestions = undefined
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')
       }
@@ -78,19 +82,9 @@ export class BotItemsTables {
     return row ? itemRecordOf(row) : null
   }
 
-  getStatus(uid: string): BotItemStatus | null {
-    const row = this.db.prepare('SELECT status FROM items WHERE uid = ?').get(uid)
-    return row ? statusOf(row.status) : null
-  }
-
   byNumber(n: number): BotItemRecord | null {
     const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`).get(n)
     return row ? itemRecordOf(row) : null
-  }
-
-  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
-  newestNumber(): number {
-    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
   }
 
   links(uid: string): BotItemLinkRecord[] {
@@ -121,6 +115,9 @@ export class BotItemsTables {
     mail: boolean,
     now: number
   ): number {
+    if (kind === 'status' && data.from === 'needs_you' && data.to !== 'needs_you') {
+      ;(this.answeredQuestions ??= []).push(uid)
+    }
     const result = this.db
       .prepare(
         `INSERT INTO item_events (item_uid, kind, actor, data, mail, action, created_at)
