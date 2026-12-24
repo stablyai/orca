@@ -35,6 +35,7 @@ import { EditorCommandOwnerContext } from '../commands/editor-command-owner-cont
 import { listenForViewerZoomRequests } from '../viewer-viewport/viewer-zoom-request'
 import { runSyncWithFinally } from '@/lib/run-with-finally'
 import { createPendingPdfPageRequest } from './pdf-pending-page-request'
+import { usePdfReaderMovement } from './use-pdf-reader-movement'
 import { canReusePdfDocument, type PdfViewerSource } from './pdf-document-source-identity'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
@@ -130,6 +131,13 @@ function PdfDocumentViewer({
     isDirtyRef.current = isDirty
   }, [isDirty])
 
+  const onReaderNavigation = usePdfReaderMovement(
+    containerRef,
+    requestFileId,
+    requestViewStateId,
+    pageRequestRef
+  )
+
   useEffect(() => {
     if (!requestFileId || !requestViewStateId) {
       return
@@ -200,7 +208,7 @@ function PdfDocumentViewer({
           scaleBounds: SCALE_BOUNDS,
           onScaleChanging: setScale,
           onWheelZoom: recordScalePreference,
-          onUserNavigation: () => pageRequestRef.current?.complete()
+          onUserNavigation: onReaderNavigation
         })
         eventBusRef.current = session.eventBus
         findControllerRef.current = session.findController
@@ -246,6 +254,7 @@ function PdfDocumentViewer({
     filePath,
     preferenceKey,
     recordScalePreference,
+    onReaderNavigation,
     resetFormEditing,
     scrollCacheKey,
     viewStateOwner

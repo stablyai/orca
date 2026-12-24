@@ -24,6 +24,7 @@ import {
   type TerminalFileLinkActionDeps
 } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
+import type { PdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
 import type {
   ConfinedFolder,
   TerminalFileOpenDeps
@@ -243,7 +244,8 @@ export function handleBotItemFileLinkClick(
 export function openRoutedBotItemFile(
   bot: Bot,
   target: BotOpenFileTarget,
-  worktreePath: string
+  worktreePath: string,
+  pdfReaderIntent?: PdfReaderIntent
 ): void {
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const runtimeTarget = botTarget(bot)
@@ -274,6 +276,7 @@ export function openRoutedBotItemFile(
     openDetectedFilePath(link.absolutePath, line, column, {
       ...nativeChatFileOpenDeps(link, fileLinkContext),
       ...(target.pdfPage ? { pdfPage: target.pdfPage } : {}),
+      pdfReaderIntent,
       ...destination
     })
     return
@@ -290,6 +293,7 @@ export function openRoutedBotItemFile(
   openDetectedFilePath(resolved.filePath, line, column, {
     ...botItemFileDeps(target.path, resolved, context),
     ...(target.pdfPage ? { pdfPage: target.pdfPage } : {}),
+    pdfReaderIntent,
     ...destination
   })
 }

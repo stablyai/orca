@@ -25,6 +25,7 @@ import {
 import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
+import { beginPdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
 import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
@@ -58,6 +59,8 @@ export function openDetectedFilePath(
     terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
   )
   const isCurrentRequest = reserveDetectedFilePathOpenTurn()
+  const pdfReaderIntent =
+    deps.pdfReaderIntent ?? (deps.pdfPage ? beginPdfReaderIntent() : undefined)
   const explicitGroupRequest =
     deps.openInSourceGroup === true || deps.openInSourceGroupSurface !== undefined
   // Why: capture at activation; focus may move while the host resolves the path.
@@ -318,7 +321,8 @@ export function openDetectedFilePath(
       },
       linkIntent,
       { line, column, pdfPage: deps.pdfPage },
-      isCurrentRequest
+      isCurrentRequest,
+      pdfReaderIntent
     )
     if (opened === null) {
       refuseExplicitNonEditorRoute()

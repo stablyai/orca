@@ -12,6 +12,7 @@ import type {
 } from '@/store/slices/editor/types/editor-open-link-intent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { requestPdfPage } from '@/components/editor/pdf/pdf-page-request'
+import type { PdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(
@@ -44,13 +45,15 @@ export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
   position: { line: number | null; column: number | null; pdfPage?: number },
-  isCurrentRequest: () => boolean
+  isCurrentRequest: () => boolean,
+  pdfReaderIntent?: PdfReaderIntent
 ) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
   // Why on shown: a layout-owner build draws a new view only with main's frame.
   const reveal = (shown: EditorOpenResult | null): void => {
     if (!shown) {
+      pdfReaderIntent?.dispose()
       return
     }
     // Why: a link to an already-active tab otherwise changes nothing on screen.
@@ -60,7 +63,9 @@ export function openLinkedFileInEditor(
     ) {
       flashRevealedEditorView(shown.viewStateId)
     }
-    if (position.pdfPage && isCurrentRequest()) {
+    const readerMoved = pdfReaderIntent?.hasMoved(shown.fileId, shown.viewStateId) ?? false
+    pdfReaderIntent?.dispose()
+    if (position.pdfPage && isCurrentRequest() && !readerMoved) {
       const openedFile = useAppStore.getState().openFiles.find((entry) => entry.id === shown.fileId)
       requestPdfPage({
         fileId: shown.fileId,

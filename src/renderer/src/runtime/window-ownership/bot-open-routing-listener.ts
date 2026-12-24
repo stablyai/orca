@@ -37,12 +37,14 @@ import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { beginPdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
 import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
-import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
+import { openBotHome, readHostBots, startBotSession } from '@/lib/bot-catalog'
+import { resolveTargetBot } from './bot-open-target'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import {
@@ -53,16 +55,6 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
-
-async function resolveTargetBot(request: BotOpenRequest) {
-  const find = () => readHostBots(request.hostId).find((entry) => entry.id === request.botId)
-  const existing = find()
-  if (existing) {
-    return existing
-  }
-  await refreshBotHost(request.hostId).catch(() => {})
-  return find() ?? null
-}
 
 async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Promise<boolean> {
   const { target } = request
@@ -134,6 +126,8 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
         ? showBotItemFileOpenFailedToast(target.path)
         : showBrowserOpenFailure(null)
     const isCurrent = beginLinkOpenRequest()
+    const pdfReaderIntent =
+      target.kind === 'file' && target.pdfPage ? beginPdfReaderIntent() : undefined
     const ready = await waitForWorkspaceSessionReady()
     const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
     if (!isCurrent()) {
@@ -196,7 +190,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       }
       return
     }
-    runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
+    runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath, pdfReaderIntent))
     return
   }
   if (target.kind === 'home' || target.kind === 'item') {

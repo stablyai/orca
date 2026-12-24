@@ -18,6 +18,7 @@ import {
   type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
 import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
+import type { PdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {
@@ -39,6 +40,7 @@ export type TerminalFileOpenDeps = {
   relativeLinkCwd?: string | null
   hostFileOnly?: boolean
   pdfPage?: number
+  pdfReaderIntent?: PdfReaderIntent
   /** Reports a path that could not be verified before opening; skipped once a later open supersedes it. */
   onOpenFailure?: (failure: FileOpenFailure) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
