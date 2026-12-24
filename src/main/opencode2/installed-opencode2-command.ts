@@ -1,8 +1,13 @@
 import { win32 } from 'node:path'
-import type {
-  AiVaultCopyCommandRequest,
-  AiVaultPrepareSessionResumeArgs,
-  AiVaultPrepareSessionResumeResult
+import {
+  InFlightPromiseDedupe,
+  stableInFlightKey
+} from '../../shared/concurrency/in-flight-promise-dedupe'
+import {
+  AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+  type AiVaultCopyCommandRequest,
+  type AiVaultPrepareSessionResumeArgs,
+  type AiVaultPrepareSessionResumeResult
 } from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultSearchResponse } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { buildAiVaultResumeCommand } from '../../shared/ai-vault/resume/ai-vault-resume-command'
@@ -53,6 +58,11 @@ export async function installedOpenCode2Command(
     : undefined
 }
 
+const windowsCopies = new InFlightPromiseDedupe<string | undefined>(
+  AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+  1
+)
+
 export async function withInstalledOpenCode2Command(
   args: Pick<AiVaultPrepareSessionResumeArgs, 'agent' | 'filePath'> | AiVaultCopyCommandRequest,
   result: AiVaultPrepareSessionResumeResult
@@ -72,10 +82,18 @@ export async function withInstalledOpenCode2Command(
     }
   }
   // Read the current host and cache again after the gate without starting a guest.
-  const installedAgentCommand = await installedOpenCode2Command(
-    wslDistroForPath(args.filePath),
-    copying
-  )
+  const distro = wslDistroForPath(args.filePath)
+  const lookup = () => installedOpenCode2Command(distro, copying)
+  const installedAgentCommand = await (copying && !distro && process.platform === 'win32'
+    ? windowsCopies.run(
+        stableInFlightKey([
+          readWindowsDiscoveryPath(process.env),
+          process.env.PATHEXT,
+          process.env.SystemDrive
+        ]),
+        lookup
+      )
+    : lookup())
   return installedAgentCommand ? { ...result, installedAgentCommand } : result
 }
 

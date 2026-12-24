@@ -44,8 +44,12 @@ export async function windowsSearchPathMayReachWsl(paths: readonly string[]): Pr
   if (!letters.length || noWslForMappedDrives()) {
     return false
   }
-  await classifyDriveLetters(letters, undefined, REVERIFY_MAX_AGE_MS)
+  const startedAt = Date.now()
+  await classifyDriveLetters(letters, undefined, REVERIFY_MAX_AGE_MS, startedAt)
   return letters.some((letter) => {
+    if ((driveLetterClassifiedAt(letter) ?? -1) < startedAt) {
+      return true
+    }
     const answer = wslMappedDriveLastKnownShare(letter, REVERIFY_MAX_AGE_MS)
     return answer?.lookup !== 'read' || isWslShare(answer.share)
   })

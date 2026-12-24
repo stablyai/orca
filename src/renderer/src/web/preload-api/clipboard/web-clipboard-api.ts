@@ -1,5 +1,5 @@
 import type { AppMenuSelectionAction } from '../../../../../shared/ui-chrome/app-menu-selection-action'
-import { beginWebClipboardWrite } from '@/lib/clipboard/clipboard-copy-order'
+import { beginWebClipboardWrite, noteClipboardWrite } from '@/lib/clipboard/clipboard-copy-order'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -101,8 +101,9 @@ export async function performWebSelectionAction(action: AppMenuSelectionAction):
 }
 
 export async function writeWebClipboardText(text: string): Promise<void> {
-  const assertCurrent = beginWebClipboardWrite()
-  await assertClipboardTextWriteWithinLimitWithYield(text)
+  const assertCurrent = await beginWebClipboardWrite(
+    assertClipboardTextWriteWithinLimitWithYield(text)
+  )
   assertCurrent()
   const clipboard = navigator.clipboard
   if (typeof clipboard?.writeText === 'function') {
@@ -154,7 +155,7 @@ export async function writeWebClipboardImage(dataUrl: string): Promise<void> {
   }
   const bytes = decodeBase64Bytes(dataUrl.slice(PNG_DATA_URL_PREFIX.length))
   assertClipboardImageByteLengthWithinLimit(bytes.byteLength)
-  beginWebClipboardWrite()
+  noteClipboardWrite()
   await navigator.clipboard.write([
     new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })
   ])

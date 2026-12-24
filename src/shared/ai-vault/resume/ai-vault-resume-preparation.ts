@@ -35,7 +35,10 @@ export type AiVaultPrepareChatForkArgs = {
 }
 
 /** Omit codexHome so even older hosts that strip unknown fields reject this as a resume. */
-export type AiVaultCopyCommandRequest = Pick<AiVaultSession, 'filePath' | 'executionHostId'> & {
+export type AiVaultCopyCommandRequest = Pick<
+  AiVaultSession,
+  'filePath' | 'executionHostId' | 'hostPairingRevision'
+> & {
   agent: 'opencode2'
   copyCommandOnly: true
 }
@@ -44,6 +47,17 @@ export type AiVaultPrepareSessionResumeRequest =
   | AiVaultPrepareSessionResumeArgs
   | AiVaultPrepareChatForkArgs
   | AiVaultCopyCommandRequest
+
+// The pairing revision belongs to the caller, not the remote host's resume contract.
+export function runtimeAiVaultResumeParams(
+  args: AiVaultPrepareSessionResumeRequest
+): AiVaultPrepareSessionResumeRequest {
+  if (!('copyCommandOnly' in args)) {
+    return args
+  }
+  const { agent, filePath, executionHostId, copyCommandOnly } = args
+  return { agent, filePath, executionHostId, copyCommandOnly }
+}
 
 export type AiVaultPrepareSessionResumeResult = {
   useRealCodexHome: boolean

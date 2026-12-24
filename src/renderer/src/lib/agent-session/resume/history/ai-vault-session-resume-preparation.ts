@@ -58,6 +58,7 @@ export async function prepareAiVaultSessionForCopy(
         agent: session.agent,
         filePath: session.filePath,
         executionHostId: session.executionHostId,
+        hostPairingRevision: session.hostPairingRevision,
         copyCommandOnly: true
       })
       .then((response) => aiVaultTerminalResumeResult(session, response)),

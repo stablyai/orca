@@ -5,6 +5,7 @@ import {
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+  runtimeAiVaultResumeParams,
   type AiVaultPrepareSessionResumeRequest,
   type AiVaultPrepareSessionResumeResult
 } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -111,13 +112,20 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
     cancelListSessions: () => Promise.resolve(),
     prepareSessionResume: async (args: AiVaultPrepareSessionResumeRequest) => {
       const copying = 'copyCommandOnly' in args
-      if (copying && !addressesOwnRuntime(args.executionHostId)) {
-        return { useRealCodexHome: false }
+      let beforeSend: (() => void) | undefined
+      if (copying) {
+        if (!addressesOwnRuntime(args.executionHostId) || args.hostPairingRevision === undefined) {
+          return { useRealCodexHome: false }
+        }
+        const id = requireActiveEnvironment().id
+        beforeSend = () => assertEnvironmentPairing(id, args.hostPairingRevision)
       }
       return callRuntimeResult<AiVaultPrepareSessionResumeResult>(
         'aiVault.prepareSessionResume',
-        args,
-        copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined
+        runtimeAiVaultResumeParams(args),
+        copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
+        undefined,
+        beforeSend
       )
     },
     // A browser reaches only its own paired runtime; an older one leaves the preview hand-off.

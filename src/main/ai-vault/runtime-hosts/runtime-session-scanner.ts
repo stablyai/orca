@@ -19,6 +19,7 @@ import { pairingEnvironmentId } from '../../../shared/remote-runtime/relay/relay
 import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
+  runtimeAiVaultResumeParams,
   type AiVaultPrepareSessionResumeRequest,
   type AiVaultPrepareSessionResumeResult
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
@@ -182,13 +183,16 @@ export async function prepareRuntimeAiVaultSessionResume(
   args: AiVaultPrepareSessionResumeRequest
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const copying = 'copyCommandOnly' in args
+  if (copying && args.hostPairingRevision === undefined) {
+    return { useRealCodexHome: false }
+  }
   const response = await callRuntimeEnvironment(
     userDataPath,
     environmentId,
     'aiVault.prepareSessionResume',
-    args,
+    runtimeAiVaultResumeParams(args),
     copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
-    undefined,
+    copying ? args.hostPairingRevision : undefined,
     undefined,
     // A resume may start an idle host. A clipboard lookup must not.
     copying ? { observeOnly: true } : { wake: true, personAsked: true }
