@@ -10,14 +10,11 @@ import {
   parseAgentStatusSubject,
   serializeAgentStatusSubject
 } from '../contracts/agent-status-subject'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const MAX_FACT_KEY_LENGTH = 256
 const MAX_FACT_STRING_LENGTH = 4_096
 const FACT_KEY_PREFIX = 'agent-status-fact-v1:'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function hasExactKeys(record: Record<string, unknown>, expected: readonly string[]): boolean {
   const keys = Object.keys(record)
@@ -39,7 +36,7 @@ function parseFactValue(value: unknown): AgentStatusFactValue | undefined {
 }
 
 export function parseAgentStatusFactInput(value: unknown): AgentStatusFactInput | null {
-  if (!isRecord(value) || !hasExactKeys(value, ['subject', 'key', 'value'])) {
+  if (!isPlainRecord(value) || !hasExactKeys(value, ['subject', 'key', 'value'])) {
     return null
   }
   const subject = parseAgentStatusSubject(value.subject)
@@ -51,7 +48,7 @@ export function parseAgentStatusFactInput(value: unknown): AgentStatusFactInput 
 }
 
 export function parseAgentStatusFactRecord(value: unknown): AgentStatusFactRecord | null {
-  if (!isRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isRevision(value.revision)) {
     return null
   }
   const input = { ...value }
@@ -61,7 +58,7 @@ export function parseAgentStatusFactRecord(value: unknown): AgentStatusFactRecor
 }
 
 export function parseAgentStatusFactIdentity(value: unknown): AgentStatusFactIdentity | null {
-  if (!isRecord(value) || !hasExactKeys(value, ['subject', 'key'])) {
+  if (!isPlainRecord(value) || !hasExactKeys(value, ['subject', 'key'])) {
     return null
   }
   const subject = parseAgentStatusSubject(value.subject)

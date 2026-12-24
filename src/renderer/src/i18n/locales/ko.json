@@ -1108,6 +1108,7 @@
         "chatFrom": "{{chat}} · 출처: {{source}}",
         "kept": "Orca · {{chat}}에서 덮어씀",
         "owner": "나(설정에서)",
+        "cli": "Orca CLI에서",
         "bot": "{{chat}}에서 잊음",
         "undo": "실행 취소",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
@@ -3679,6 +3680,7 @@
           "museApiKeySignIn": "Muse 사용량을 확인할 수 없습니다. Muse가 구독이 아닌 API 키로 로그인되어 있습니다.",
           "museNoAllowance": "Muse 사용량을 확인할 수 없습니다. 이 계정에는 Muse 구독 할당량이 없습니다.",
           "museAllowanceNotReported": "Muse 사용량을 확인할 수 없습니다. Muse가 구독 할당량을 보고하지 않았습니다.",
+          "museUsageNotReported": "Muse가 이 기간의 사용량을 아직 보고하지 않았습니다. 다음에 Muse를 사용하면 표시됩니다.",
           "opencodeGoFailedStatus": "OpenCode Go 사용량 요청 실패 ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go 사용량 요청 실패 (네트워크 오류)",
           "opencodeGoFailedErrorName": "OpenCode Go 사용량 요청 실패 ({{errorName}})",
@@ -3703,6 +3705,7 @@
           "antigravityNoQuotaReported": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다.",
           "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
           "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 확인하려면 `agy`로 로그인하세요.",
+          "antigravityAccountUnconfirmed": "Antigravity 사용량을 확인할 수 없습니다. Orca가 어느 계정의 사용량인지 확인하지 못했습니다. 사용량을 새로고침하여 다시 시도하세요.",
           "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
           "antigravityCliTooOld": "Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 상태 표시줄에 할당량을 표시하려면 agy CLI를 업데이트하세요.",
           "antigravityCliVersionUnreadable": "agy CLI 버전을 읽을 수 없어 Antigravity 사용량을 확인할 수 없습니다. agy를 {{minVersion}} 이상으로 업데이트하세요.",
@@ -6723,6 +6726,11 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "이 기간에는 아직 사용량 없음"
+              }
+            },
             "remoteOwnerNotConfigured": "구성되지 않음",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
@@ -6786,6 +6794,7 @@
             "detailed": "상세",
             "compact": "간략",
             "notChecked": "아직 사용량 데이터 없음",
+            "earlierReading": "{{time}}에 확인한 이전 값",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
             "resetsNow": "지금 초기화",
@@ -30239,6 +30248,7 @@
       "blockedOtherRepo": "{{path}} (이 폴더에 이제 다른 저장소의 워크트리가 있음)",
       "blockedWindowsGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 프로젝트에서 Git for Windows를 사용해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
       "blockedWslGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 WSL에서 프로젝트 디렉터리로 이동해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "partial": "일부 워크트리 링크는 복구했지만 다음은 복구하지 못했습니다: {{paths}}. ‘복구’를 다시 선택하세요.",
       "done": "워크트리 링크를 복구했습니다.",
       "failed": "Orca가 이 워크트리를 복구하지 못했습니다. 삭제된 항목은 없습니다. git worktree list로 확인한 후 다시 시도하세요."
     },
