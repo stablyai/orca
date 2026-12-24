@@ -1,2 +1,2 @@
-import { run } from '../../launch.mjs'
-await run()
+import { run } from '../../released.mjs'
+await run('auto')
