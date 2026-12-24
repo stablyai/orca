@@ -3,6 +3,7 @@ import {
   GIT_WRITE_RPC_METHODS,
   GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS
 } from '../../../../src/shared/git/commands/git-write-rpc-timeout'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -96,7 +97,7 @@ async function readUpstreamStatusForSync(
     reply = await sendGitRequest('git.upstreamStatus', { divergedProbeMode: 'fast' })
   } catch (err) {
     const code = err instanceof Error ? (err as GitRequestError).code : undefined
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     if (!isMobileGitUnavailable(code, message)) {
       throw err
     }

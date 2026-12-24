@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
-import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const NEWER_AGENT_HOOKS_FILE = 'webhook-host-newer-agents.json'
 
@@ -48,7 +48,7 @@ export class NewerAgentHooks<H extends FiledHook> {
         .safeParse(JSON.parse(readFileSync(this.path, 'utf8')))
       return parsed.success && parsed.data.account === account ? parsed.data.hooks : []
     } catch (error) {
-      if (!isMissingFileError(error)) {
+      if (!isFileMissing(error)) {
         console.warn(`[webhooks] ${NEWER_AGENT_HOOKS_FILE} was unreadable; starting a new one`)
       }
       return []

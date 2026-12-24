@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
 
 const { execLocal } = vi.hoisted(() => ({ execLocal: vi.fn() }))
-vi.mock('../ipc/preflight/preflight-command-exec', () => ({
+vi.mock('./preflight-command-exec', () => ({
   execLocalPreflightCommandOrThrow: execLocal,
   execCommandInWslOrThrow: vi.fn()
 }))
