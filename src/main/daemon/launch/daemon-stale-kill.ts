@@ -152,11 +152,13 @@ export async function killStaleDaemon(
       if (parsedPid && identity === 'mismatch') {
         notifyOwnerAbsent()
       }
-      if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
-        if (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid)) {
-          notifyOwnerAbsentIfExited(parsedPid?.pid)
-          return survived()
-        }
+      if (
+        options?.requiredLaunchNonce !== undefined &&
+        identity !== 'match' &&
+        (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid))
+      ) {
+        notifyOwnerAbsentIfExited(parsedPid?.pid)
+        return survived()
       }
       if (parsedPid && identity === 'unknown' && (await unprovableOwnerBlocks())) {
         // Inconclusive inspection proves nothing while the endpoint may still be served.

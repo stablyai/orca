@@ -20,7 +20,6 @@ import { isTerminalActivationSpawnSettled } from '../../terminal-pane/parking/re
 import { useAppStore } from '../../../store/index'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
-export type TerminalParkingPassCandidates = ReturnType<typeof collectTerminalParkingPassCandidates>
 type CandidateOwner = {
   candidates: Map<string, TerminalWorktreeColdParkCandidate>
   ordinarilyEligible: Map<

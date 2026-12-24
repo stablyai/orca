@@ -218,7 +218,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
         ? createCodexBackfillErrorDetector()
         : null
 
-    // Share serializer/title registration across spawn and reattach, wiring one disposal path for mobile parity (docs/mobile-prefer-renderer-scrollback.md).
+    // Share serializer/title registration across spawn and reattach, wiring one disposal path for mobile parity.
     bindRegisterPaneSerializer(session)
     bindPaneSerializerReadiness(session)
     bindStartupDraftPaste(session)
