@@ -27,7 +27,22 @@ const PROVIDER_BY_KEY: Record<ProviderKey, ProviderRateLimits['provider']> = {
   mistralVibe: 'mistral-vibe'
 }
 
-export const USAGE_PROVIDER_KEYS = Object.keys(PROVIDER_BY_KEY) as ProviderKey[]
+export const USAGE_PROVIDER_KEYS: readonly ProviderKey[] = [
+  'claude',
+  'codex',
+  'gemini',
+  'opencodeGo',
+  'kimi',
+  'minimax',
+  'grok',
+  'antigravity',
+  'cursor',
+  'copilot',
+  'zcode',
+  'muse',
+  'deepseek',
+  'mistralVibe'
+]
 
 const WindowSchema = lazyZodSchema(() =>
   z.looseObject({
