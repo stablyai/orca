@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
+import { publishSystemResume, publishSystemSuspend } from '../../power/system-power-lifecycle'
 import { DesktopRelayService } from './desktop-relay-service'
+import { createDesktopRelayServiceInstaller } from './desktop-relay-service-installer'
 import { pairingAuthorizationForContext } from './pairing/relay-pairing-authorization'
 import { ReconnectingRelayBroker } from './testing/reconnecting-relay-broker.test-fixture'
 
@@ -51,7 +54,7 @@ const AUTH_CONFIG: OrcaCloudAuthConfig = {
   scope: 'openid'
 }
 
-function createService(): DesktopRelayService {
+function createService(onStatus: MobileRelayStatusPublisher = () => {}): DesktopRelayService {
   const runtimeRpc = {
     getE2EEKeypair: () => ({
       publicKey: new Uint8Array(32),
@@ -74,7 +77,7 @@ function createService(): DesktopRelayService {
     appVersion: '1.2.3',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub covers every runtime RPC member the service and its demand ledger call.
     runtimeRpc: runtimeRpc as unknown as OrcaRuntimeRpcServer,
-    onStatus: () => {}
+    onStatus
   })
 }
 
@@ -166,5 +169,29 @@ describe('DesktopRelayService pairing while the Relay control reconnects', () =>
     } finally {
       service.stop()
     }
+  })
+})
+
+describe('DesktopRelayService install refused by a sign-out', () => {
+  it('leaves nothing behind to answer the next wake', async () => {
+    const statuses: string[] = []
+    const installer = createDesktopRelayServiceInstaller({
+      runtimeRpc: { setMobileRelayPairingProvider: () => {} },
+      whenNetworkReady: Promise.resolve(),
+      isFenced: () => false,
+      create: async () => {
+        const service = createService((status) => statuses.push(status))
+        installer.suspend()
+        return service
+      },
+      onInstalled: () => {}
+    })
+    await expect(installer.ensure()).resolves.toBe(false)
+
+    publishSystemSuspend()
+    publishSystemResume()
+    // A real account read takes a turn of the event loop, not just a microtask.
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(statuses).not.toContain('standby')
   })
 })
