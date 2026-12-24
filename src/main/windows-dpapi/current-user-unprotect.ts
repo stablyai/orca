@@ -17,17 +17,23 @@ export async function unprotectWindowsDpapiCurrentUser(blobBase64: string): Prom
   return plaintext === null ? null : Buffer.from(plaintext)
 }
 
-/** Shares one result per distinct latest blob, including a null refusal; only a rejected run is dropped and retried. */
+/** Shares one in-flight or successful result per latest blob; a settled null or rejection is retried. */
 export function createLatestBlobDpapiUnprotect(): (blobBase64: string) => Promise<Buffer | null> {
   let latest: { blobBase64: string; result: Promise<Buffer | null> } | null = null
   return (blobBase64) => {
     if (latest?.blobBase64 !== blobBase64) {
       const entry = { blobBase64, result: unprotectWindowsDpapiCurrentUser(blobBase64) }
-      void entry.result.catch(() => {
+      const evict = (): void => {
         if (latest === entry) {
           latest = null
         }
-      })
+      }
+      // A null can be a transient CryptUnprotectData refusal, so it must not stick until restart.
+      void entry.result.then((plaintext) => {
+        if (plaintext === null) {
+          evict()
+        }
+      }, evict)
       latest = entry
     }
     return latest.result

@@ -30,7 +30,7 @@ import {
   resolveLinearApiKeyDialogState
 } from './linear-api-key-dialog-state'
 import { useTranslate } from '@/i18n/use-translate'
-import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import { appStoreActions } from '@/store/actions'
 
 /** An explicitly picked host that takes the key, in place of the default host. */

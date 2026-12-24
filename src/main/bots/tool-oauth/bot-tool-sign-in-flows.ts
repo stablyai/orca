@@ -316,16 +316,3 @@ export async function finishServedBotToolSignIn(
 export function botToolSignInProgress(key: BotToolOAuthKey): BotToolSignInProgress {
   return flows.get(flowKey(key))?.progress ?? { state: 'idle' }
 }
-
-/** Ends the tool's Connect if it still waits on the browser. */
-export function cancelBotToolSignIn(key: BotToolOAuthKey, attemptId?: string): void {
-  const flow = flows.get(flowKey(key))
-  if (
-    flow &&
-    !flow.completing &&
-    (attemptId === undefined ||
-      (flow.progress.state === 'waiting' && flow.progress.attemptId === attemptId))
-  ) {
-    flow.controller.abort()
-  }
-}
