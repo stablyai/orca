@@ -1,3 +1,6 @@
+import type { PRComment } from '../../../../shared/github/comments/comment-types'
+import { threadDiffLines } from '../../../../shared/github/comments/pr-comment-diff-hunk'
+
 export const PR_COMMENT_CODE_CONTEXT_BLOCK_SCAN_CODE_UNITS = 512 * 1024
 export const PR_COMMENT_CODE_CONTEXT_LINE_MAX_CODE_UNITS = 8 * 1024
 
@@ -31,6 +34,36 @@ type PrCommentCodeContextInput = {
   contextAfter: number
   fallbackLines: number
   maxBlockLines: number
+}
+
+export function getOutdatedPrCommentCodeContext(
+  comment: PRComment
+): Pick<
+  PrCommentCodeContext,
+  'selectedLines' | 'commentFrom' | 'commentTo' | 'from' | 'to'
+> | null {
+  const { line, startLine, side } = comment
+  const hunk = side === 'LEFT' ? comment.originalDiffHunk : comment.diffHunk
+  if (!hunk || !line) {
+    return null
+  }
+
+  const rows = threadDiffLines(hunk.replace(/\r?\n$/, ''), line, startLine, side).filter(
+    (row) => row.number !== null
+  )
+  const from = rows[0]?.number
+  const to = rows.at(-1)?.number
+  if (from == null || to == null) {
+    return null
+  }
+
+  return {
+    selectedLines: rows.map(({ text }) => slicePrCommentCodeContextLine(text, 0, text.length)),
+    commentFrom: startLine ?? line,
+    commentTo: line,
+    from,
+    to
+  }
 }
 
 export function getPrCommentCodeContext({
