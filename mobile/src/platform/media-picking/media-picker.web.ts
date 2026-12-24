@@ -232,6 +232,10 @@ export function useMediaPicker(): MediaPicker {
       pickImages: (source) => ({
         async *[Symbol.asyncIterator]() {
           const items = await pickImageItems(verbs, source, true)
+          // A capture writes no skipped report, so reading here would steal an earlier multi-pick's.
+          if (source === 'camera') {
+            return yield* readPicked(verbs, items, source)
+          }
           const skipped = await captureLastPickSkipped(verbs)
           yield* readPicked(verbs, items, source)
           throwSkippedImageError(skipped)
