@@ -4,6 +4,7 @@ type Rows = ReadonlyMap<number, WindowsProcessIdentityRow>
 
 type PaneConsoleRead = {
   incarnation: string
+  startedAtMs: number
   /** A process created before this that the read did not list is not on the console. */
   settledBeforeMs: number
   /** `createdMs` is undefined for a process the table did not list yet. */
@@ -54,6 +55,7 @@ export class WindowsPaneConsoleMemory {
     this.reads.delete(paneKey)
     this.reads.set(paneKey, {
       incarnation,
+      startedAtMs: read.startedAtMs,
       settledBeforeMs: read.startedAtMs - CONSOLE_CONNECT_MS,
       processes
     })
@@ -72,7 +74,8 @@ export class WindowsPaneConsoleMemory {
     matters: (row: WindowsProcessIdentityRow) => boolean
   ): ReadonlySet<number> | undefined {
     const read = this.reads.get(paneKey)
-    if (!read || read.incarnation !== incarnation) {
+    // A clock set back makes a new process look older than the read.
+    if (!read || read.incarnation !== incarnation || Date.now() < read.startedAtMs) {
       return undefined
     }
     const senderAttached = wasAttached(read, sender)
