@@ -148,13 +148,11 @@ function promptAdmission({
     clientMessageId: string,
     text: string,
     providerUuid: string,
-    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' }
+    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' },
+    from?: AgentJournalMessageItem['from']
   ) => {
-    const body: AgentJournalMessageItem = {
-      kind: 'message',
-      role: 'user',
-      blocks: [{ type: 'text', text }]
-    }
+    const blocks = [{ type: 'text' as const, text }]
+    const body: AgentJournalMessageItem = { kind: 'message', role: 'user', blocks, from }
     const fingerprint = agentSessionSendBodyFingerprint(target.sessionId, body)
     inJournalTransaction(db, () =>
       applyJournalDomainSubmission(
@@ -169,7 +167,7 @@ function promptAdmission({
             payloadFingerprint: fingerprint,
             fence: 1,
             origin: 'client',
-            source: { kind: 'user' },
+            source: { kind: from?.kind ?? 'user' },
             handoverRecorded: true
           }
         },

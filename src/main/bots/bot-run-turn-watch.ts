@@ -23,6 +23,7 @@ import { observeStructuredSend } from '../native-chat/agent-session-wire/deliver
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
 import { followCarriedSend } from './bot-run-send-follow'
+import { runEndBesideMail } from './bot-run-end-beside-mail'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
 /** Why a run has no result of its own (result_unavailable). */
@@ -128,7 +129,7 @@ async function readRunTurn(
       sent = placed
       break
   }
-  const shared = placed.kind === 'shared'
+  const shared = placed.kind === 'shared' && !placed.openedBesideMail
   if (sent.turn.state === 'running') {
     return null
   }
@@ -149,10 +150,13 @@ async function readRunTurn(
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
-    return resolveRunBackgroundWork(observed.journal, sent, [liveBefore, liveWork()], capExpired)
+    return runEndBesideMail(
+      placed,
+      resolveRunBackgroundWork(observed.journal, sent, [liveBefore, liveWork()], capExpired)
+    )
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
-  return {
+  return runEndBesideMail(placed, {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
@@ -161,7 +165,7 @@ async function readRunTurn(
           providerDetail: structuredAgentSessionTurnFailureDetail(items, sent.itemId)
         }
       : {})
-  }
+  })
 }
 
 function batchWorkSignature(
