@@ -2,7 +2,7 @@ import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import type { AppState } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import { ERROR_TOAST_DURATION, type RepoSlice } from './repo-state'
 import { createRepoCatalogActions } from './repo-catalog-actions'
 import { createRuntimeRepoCatalogActions } from './runtime-repo-catalog-actions'
@@ -111,7 +111,13 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
           })
       ),
     updateProject: deferred((actions) => actions.updateProject),
-    updateRepo: deferred((actions) => actions.updateRepo),
+    updateRepo: deferred(
+      (actions) => actions.updateRepo,
+      (error) => {
+        console.error('Failed to update repo:', error)
+        return false
+      }
+    ),
     setActiveRepo: repoOrdering.setActiveRepo,
     reorderRepos: repoOrdering.reorderRepos
   }
@@ -120,8 +126,8 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
 /** Folder create/update/delete load on first call. Update and delete snapshot the store at call
  *  time, and resolve false if their chunk fails to load: callers fire them with `void`. */
 function createLazyFolderWorkspaceMutations(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'createFolderWorkspace' | 'updateFolderWorkspace' | 'deleteFolderWorkspace'> {
   const deferred = createLazyActionGroup(() =>
     import('../folder-workspaces/folder-workspace-mutations').then(

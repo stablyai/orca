@@ -1,10 +1,15 @@
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   openClaudeStreamJsonConnection,
   type ClaudeStreamJsonLaunch
 } from '../claude/claude-stream-json-connection'
 import type { BotToolProblem } from '../../shared/bot-tools'
-import { claudeLaunchServers } from './bot-tools-claude'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { forgetClaudeNeedsAuth } from '../claude/configuration/claude-needs-auth-cache'
+import { claudeServerConfigs } from './bot-tools-claude'
 import type { BotToolsCli } from './bot-tools-host'
 import { noteClaudeMcpConfigRefused } from '../mcp-servers/mcp-agent-problems'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
@@ -45,12 +50,34 @@ export async function claudeBotToolProblems(
     options: {
       settingSources: ['user', 'project', 'local'],
       settings: { disableAllHooks: true },
-      mcpServers: claudeLaunchServers(tools),
+      mcpServers: await claudeServerConfigs(tools.servers),
       mcpServersDelivery
     }
   }
   // A check let go of while its launch was prepared starts no CLI.
   signal?.throwIfAborted()
+  if (servers.length > 0) {
+    const defaultHome =
+      readEnvironmentVariable(
+        cli.env,
+        process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
+        process.platform
+      )?.trim() || homedir()
+    const configuredDir =
+      readEnvironmentVariable(cli.env, 'CLAUDE_CONFIG_DIR', process.platform)?.trim() ||
+      cli.accountHome?.trim()
+    const configDir = configuredDir
+      ? resolve(cli.folder, configuredDir)
+      : join(defaultHome, '.claude')
+    await waitForPromiseWithSignal(
+      forgetClaudeNeedsAuth(
+        configDir,
+        servers.map((server) => server.name)
+      ),
+      signal
+    )
+    signal?.throwIfAborted()
+  }
   // A CLI that refuses the servers' delivery is remembered, so the next check sends them on argv.
   const connection = await openClaudeStreamJsonConnection(launch, {
     onExit: (error) => claudeCliFlagSupport.observeExit(cliLaunch, error)

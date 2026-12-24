@@ -1,11 +1,10 @@
 import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { applyWorktreeUpdates } from './worktree-meta-update-application'
+import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import {
-  applyDetectedWorktreeUpdates,
+  applyDetectedWorktreeUpdateBatch,
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
 } from '../listing/detected-worktree-meta'
@@ -18,11 +17,9 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
-function getKnownOwnerHostIds(
-  state: ReturnType<WorktreeSliceGet>,
-  worktreeId: string
-): ExecutionHostId[] {
+function getKnownOwnerHostIds(state: AppState, worktreeId: string): ExecutionHostId[] {
   const hostIds = new Set<ExecutionHostId>()
   for (const worktree of getIndexedWorktreesById(state.worktreesByRepo, worktreeId)) {
     const hostId = parseExecutionHostId(worktree.hostId)?.id
@@ -33,8 +30,8 @@ function getKnownOwnerHostIds(
   return [...hostIds]
 }
 export function createUpdateWorktreesMeta(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreesMeta'] {
   const update: WorktreeSlice['updateWorktreesMeta'] = async (updates) => {
     if (updates.length === 0) {
@@ -62,22 +59,11 @@ export function createUpdateWorktreesMeta(
     }
 
     set((s) => {
-      let nextWorktrees = s.worktreesByRepo
-      let nextDetectedWorktrees = s.detectedWorktreesByRepo
-      for (const entry of gitWorktreeUpdates) {
-        nextWorktrees = applyWorktreeUpdates(
-          nextWorktrees,
-          entry.worktreeId,
-          entry.updates,
-          entry.executionHostId
-        )
-        nextDetectedWorktrees = applyDetectedWorktreeUpdates(
-          nextDetectedWorktrees,
-          entry.worktreeId,
-          entry.updates,
-          entry.executionHostId
-        )
-      }
+      const nextWorktrees = applyWorktreeUpdateBatch(s.worktreesByRepo, gitWorktreeUpdates)
+      const nextDetectedWorktrees = applyDetectedWorktreeUpdateBatch(
+        s.detectedWorktreesByRepo,
+        gitWorktreeUpdates
+      )
       return nextWorktrees === s.worktreesByRepo &&
         nextDetectedWorktrees === s.detectedWorktreesByRepo
         ? s

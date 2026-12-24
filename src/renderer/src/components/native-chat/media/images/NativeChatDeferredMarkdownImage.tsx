@@ -1,8 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { basename } from '@/lib/path'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { NativeChatMarkdownImage } from './NativeChatMarkdownImage'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
+import {
+  NativeChatMarkdownImageOwnerContext,
+  nativeChatImageFileLinkContext
+} from './native-chat-markdown-image-owner'
+import {
+  imageReservationStyle,
+  nativeChatImageReservable,
+  nativeChatImageReservationKey,
+  readImageReservation
+} from './native-chat-image-reservation'
 
 /**
  * A reply can name hundreds of images. Each preview is a full component (lightbox, actions, lease),
@@ -15,6 +25,23 @@ export function NativeChatDeferredMarkdownImage(props: {
 }): React.JSX.Element {
   const placeholderRef = useRef<HTMLSpanElement>(null)
   const [near, setNear] = useState(false)
+  const owner = useContext(NativeChatMarkdownImageOwnerContext)
+  const sessionId = owner?.sessionId ?? null
+  const runtimeContext = owner?.runtimeContext ?? null
+  const pathBase = nativeChatImageFileLinkContext(owner)?.pathBase ?? ''
+  const key = useMemo(
+    () => nativeChatImageReservationKey({ rawSrc: props.src, sessionId, runtimeContext, pathBase }),
+    [props.src, sessionId, runtimeContext, pathBase]
+  )
+  // Keep the size this placeholder drew, so an eviction before the preview mounts cannot drop it.
+  const readSnapshot = () =>
+    key
+      ? { key, dims: nativeChatImageReservable(props.src) ? readImageReservation(key) : undefined }
+      : undefined
+  const [snapshot, setSnapshot] = useState(readSnapshot)
+  if ((snapshot?.key ?? null) !== key) {
+    setSnapshot(readSnapshot())
+  }
   useEffect(() => {
     const element = placeholderRef.current
     if (!element) {
@@ -27,19 +54,20 @@ export function NativeChatDeferredMarkdownImage(props: {
     })
   }, [near])
   if (near) {
-    return <NativeChatMarkdownImage {...props} />
+    return <NativeChatMarkdownImage {...props} reservation={snapshot} />
   }
   const route = routeNativeChatHref(props.src)
   // Screen readers still meet the image by name before it mounts.
   const label = props.alt?.trim() || (route.kind === 'file' ? basename(route.pathText) : '')
   return (
-    // Roughly a thumbnail's height, so content below moves little when previews mount.
+    // A remembered image holds its final box; otherwise roughly a thumbnail's height.
     <span
       ref={placeholderRef}
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : true}
-      className="my-3 block h-24"
+      className={snapshot?.dims ? 'my-3 block max-w-full' : 'my-3 block h-24'}
+      style={snapshot?.dims ? imageReservationStyle(snapshot.dims) : undefined}
     />
   )
 }

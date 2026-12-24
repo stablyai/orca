@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import {
@@ -34,6 +33,7 @@ import {
   mergeByIdentity,
   unchangedMergeSource
 } from '../../lib/catalog-reconciliation/catalog-identity'
+import { preserveLocalSharedUnread } from '../slices/workspace-attention/shared-workspace-unread'
 
 export type FetchedFolderWorkspaceCatalog = {
   folderWorkspaces: FolderWorkspace[]
@@ -130,13 +130,17 @@ function mergeFetchedFolderWorkspacesForHost({
       removedFolderWorkspaces.push(workspace)
     }
   }
+  const incoming = preserveLocalSharedUnread(
+    hostId,
+    fetched,
+    preserved,
+    (w) => resolveHostId(w) === hostId
+  )
   return {
     folderWorkspaces: unchangedMergeSource(
       previous,
       preserved,
-      mergeByIdentity(preserved, fetched, (workspace) =>
-        getFolderWorkspaceHostIdentity(workspace, resolveHostId)
-      )
+      mergeByIdentity(preserved, incoming, (w) => getFolderWorkspaceHostIdentity(w, resolveHostId))
     ),
     removedFolderWorkspaces
   }
@@ -268,8 +272,8 @@ export async function reconcileFailedFolderWorkspaceUpdate(args: {
   ownerHostId: ExecutionHostId
   ticket: FolderWorkspaceUpdateTicket<FolderWorkspaceUpdateField>
   coordinator: FolderWorkspaceUpdateCoordinatorInstance
-  set: Parameters<StateCreator<AppState>>[0]
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet
+  get: AppStoreGet
 }): Promise<void> {
   try {
     const catalog = await fetchFolderWorkspaceCatalogForTarget(

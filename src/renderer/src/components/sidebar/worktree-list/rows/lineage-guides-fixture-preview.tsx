@@ -40,9 +40,7 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   onContextMenuSelect: () => [],
   onImmediateActivate: noop,
   onRowClickCapture: noop,
-  onRowPointerDown: noop,
-  onCardDragStart: noop,
-  onCardDragEnd: noop
+  onRowPointerDown: noop
 }
 
 export function LineageGuidesFixturePreview({

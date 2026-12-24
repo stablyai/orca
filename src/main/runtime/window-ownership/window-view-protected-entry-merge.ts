@@ -1,33 +1,7 @@
 import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import type {
-  PersistedBrowserPage,
-  PersistedOpenFile
-} from '../../../shared/workspace-session/workspace-session-state-types'
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-/** Merge local-only scrollback leaves so an unhydrated window cannot erase omitted leaves on the same tab. */
-export function mergeProtectedLocalOnlyScrollback(
-  stored: Readonly<Record<string, string>>,
-  incoming: Readonly<Record<string, string>>
-): Record<string, string> {
-  let merged: Record<string, string> | null = null
-  for (const [leafId, buffer] of Object.entries(stored)) {
-    if (!Object.hasOwn(incoming, leafId)) {
-      merged ??= { ...incoming }
-      Object.defineProperty(merged, leafId, {
-        value: buffer,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
-    }
-  }
-  return merged ?? { ...incoming }
-}
+import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Merge a terminal layout snapshot so an unhydrated window cannot drop stored scrollback leaves or pane focus. */
 export function mergeProtectedTerminalLayout(
@@ -79,13 +53,6 @@ export function mergeProtectedByIdArray<T extends { readonly id: string }>(
   const incomingIds = new Set(incoming.map((item) => item.id))
   const preserved = stored.filter((item) => !incomingIds.has(item.id))
   return preserved.length === 0 ? [...incoming] : [...incoming, ...preserved]
-}
-
-export function mergeProtectedBrowserPages(
-  stored: readonly PersistedBrowserPage[],
-  incoming: readonly PersistedBrowserPage[]
-): PersistedBrowserPage[] {
-  return mergeProtectedByIdArray(stored, incoming)
 }
 
 export function mergeProtectedTabGroups(

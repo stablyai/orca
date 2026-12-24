@@ -7,13 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { createCoreTablesSql } from './schema/create-core-tables-sql'
 import { OrchestrationDb } from './orchestration-db'
-import { selectUndeliveredUnreadMessageIds } from './messages/undelivered-inbox-query'
+import {
+  selectUndeliveredMailOwnership,
+  selectUndeliveredUnreadMessageIds
+} from './messages/undelivered-inbox-query'
 import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
 import { completionTable } from './dispatch-context/presentation-completion-schema'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
 import { evaluateDagConvergence } from '../coordinator/coordinator-dag-convergence'
 import { installProjectionInvalidations } from '../crew/orchestration-projection-invalidations'
 import { readProjectionDebt } from '../crew/orchestration-projection-debt'
+import { readCrewApprovals } from '../crew/crew-query'
 import {
   approvalReportId,
   recentOpenApprovalReports
@@ -34,7 +38,7 @@ function captureSelectPlans<T>(
   const originalPrepare = db.db.prepare.bind(db.db)
   const capturedSql: string[] = []
   const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
-    if (/^\s*SELECT\b/i.test(sql) && !/^\s*EXPLAIN\b/i.test(sql)) {
+    if (/^\s*(?:SELECT|WITH)\b/i.test(sql) && !/^\s*EXPLAIN\b/i.test(sql)) {
       capturedSql.push(sql)
     }
     return originalPrepare(sql)
@@ -73,7 +77,7 @@ describe('orchestration db perf contracts', () => {
     expect(queries[0]?.sql).toContain('orchestration_cache_revisions')
   })
 
-  it('configures a 32 MiB SQLite page cache and drops the superseded handle index without recreating it', () => {
+  it('configures a 32 MiB SQLite page cache and drops the superseded handle indexes without recreating them', () => {
     expect(createCoreTablesSql()).not.toContain('idx_worker_terminal_resources_handle')
     const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-reopen-'))
     tempDirs.push(dir)
@@ -81,9 +85,11 @@ describe('orchestration db perf contracts', () => {
 
     const first = new OrchestrationDb(filename)
     expect(Number(first.db.pragma('cache_size', { simple: true }))).toBe(-32768)
-    // Simulate a legacy DB that still has the old index, then reopen to confirm upgrade drops it.
+    // Simulate a legacy DB that still has the old indexes, then reopen to confirm upgrade drops them.
     first.db.exec(
-      'CREATE INDEX idx_worker_terminal_resources_handle ON worker_terminal_resources(terminal_handle);'
+      `CREATE INDEX idx_worker_terminal_resources_handle ON worker_terminal_resources(terminal_handle);
+       CREATE INDEX idx_worker_terminal_resources_handle_updated
+         ON worker_terminal_resources(terminal_handle, updated_at DESC);`
     )
     first.close()
 
@@ -96,8 +102,9 @@ describe('orchestration db perf contracts', () => {
       )
       .all()
       .map((row) => String(row.name))
-    expect(indexes).toContain('idx_worker_terminal_resources_handle_updated')
+    expect(indexes).toContain('idx_worker_terminal_resources_handle_current')
     expect(indexes).not.toContain('idx_worker_terminal_resources_handle')
+    expect(indexes).not.toContain('idx_worker_terminal_resources_handle_updated')
   })
 
   it('reads recent open approval reports via idx_messages_stop_reports_type_seq without TEMP B-TREE', () => {
@@ -164,6 +171,70 @@ describe('orchestration db perf contracts', () => {
       )
     ).toBe(true)
     expect(approvalQuery!.plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
+  })
+
+  // Stale sqlite_stat1 must not nest the grouped scan per report (#72351).
+  it('reads crew approvals grouped first, then each newest report by rowid', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+
+    const run = db.createRun({
+      objective: 'crew approvals plan check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, status, created_at)
+         VALUES ('ctx_open', ?, 'task_open', 'dispatched', '2026-12-01T00:00:00.000Z')`
+      )
+      .run(run.id)
+    const insertMessage = db.db.prepare(
+      `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, payload)
+       VALUES (?, ?, 'worker_1', ?, 'approval', '', 'escalation', ?)`
+    )
+    const payload = (approvalId: string): WorkerApprovalPayload => ({
+      v: 1,
+      approvalId,
+      state: 'open',
+      worker: { handle: 'worker_1', dispatchId: 'ctx_open', taskId: 'task_open' },
+      summary: { title: 'Run command', detail: null, reason: null },
+      allowedActions: ['allow', 'deny']
+    })
+    db.db.exec('BEGIN')
+    for (let i = 0; i < 120; i += 1) {
+      if (i === 20) {
+        db.db.exec('COMMIT; ANALYZE; BEGIN')
+      }
+      const open = payload(`apr_${i}`)
+      insertMessage.run(
+        approvalReportId('ctx_open', open.approvalId, 'open'),
+        run.id,
+        `run:${run.id}`,
+        JSON.stringify({ approval: open })
+      )
+      insertMessage.run(
+        approvalReportId('ctx_open', open.approvalId, 'closed'),
+        run.id,
+        `run:${run.id}`,
+        JSON.stringify({
+          approval: closedApproval(open, {
+            by: 'person',
+            decision: 'allow',
+            reason: null,
+            reasonDelivered: false
+          })
+        })
+      )
+    }
+    db.db.exec('COMMIT')
+
+    const call = captureSelectPlans(db, () => readCrewApprovals(db, [`run:${run.id}`]))
+    expect(call.result).toHaveLength(100)
+    expect(call.queries).toHaveLength(1)
+    expect(
+      call.queries[0]!.plan.filter((line) => /^(SEARCH|SCAN) (newest|reports)\b/.test(line))
+    ).toEqual(['SCAN newest', 'SEARCH reports USING INTEGER PRIMARY KEY (rowid=?)'])
   })
 
   it('bounds presentation completion rebuild using idx_dispatch_crew_recent across timestamp formats', () => {
@@ -522,5 +593,22 @@ describe('orchestration db perf contracts', () => {
     )
     expect(idsCall.result).toHaveLength(1)
     expect(idsCall.queries.every((q) => !q.sql.includes('SELECT *'))).toBe(true)
+  })
+
+  it('finds urgent mail through its partial index, without reading the mail held beside it', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    const { queries } = captureSelectPlans(db, () =>
+      selectUndeliveredMailOwnership(db, 'orca_session_id:chat', undefined, {
+        urgentOnly: true,
+        afterSequence: 1,
+        limit: 50
+      })
+    )
+    expect(queries).toHaveLength(1)
+    expect(queries[0]!.plan[0]).toBe(
+      'SEARCH messages USING INDEX idx_messages_undelivered_urgent (to_handle=? AND sequence>?)'
+    )
+    expect(queries[0]!.plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
   })
 })

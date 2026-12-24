@@ -26,6 +26,7 @@ import type { AcpLoadHistoryFrame } from '../../history/acp-history-replay'
 import { acpAgentName } from '../acp-structured-agent-definitions'
 import { settleAcpSessionMigration } from '../../launch/acp-session-store-migration'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
+import { confirmedAcpSteering } from '../../turns/acp-steering-support'
 import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifier'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
@@ -213,7 +214,7 @@ export async function initializeAcpStructuredSession(
   if (!liveLane) {
     throw new Error('ACP session did not open')
   }
-  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options)
+  cursorSync.assertAcpOpenModelList(spec, Boolean(connection.kept), options, sessionId)
   // Session open completed (session/new, load, or resume), so MCP startup cache reconciliation is done.
   child.releaseSpawnWindow?.()
   // Only a load that reopened the chat's own conversation catches up, and only from what that
@@ -244,22 +245,24 @@ export async function initializeAcpStructuredSession(
     assertStarting()
   }
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
+  const steering = await confirmedAcpSteering(connection, spec.dialect, initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
-  const permissionOutcome = await applyAcpHandshakePermissionMode({
+  const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
     child,
     connection,
     options,
     agentName,
     reopen: started.kind !== 'new',
+    keepStricterMode: resume?.adopted && spec.dialect.keepStricterAdoptedMode,
     wanted: acquire.permissionMode,
     allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
     agentVersion: initialized.agentInfo?.version,
     assertStarting
   })
-  const deferredPermission = permissionOutcome.deferred
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
+  const warnings = await acpStartWarningRows(launch, takeover, initialized, started)
   assertStarting()
   const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
@@ -268,7 +271,6 @@ export async function initializeAcpStructuredSession(
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
-  const warnings = acpStartWarningRows(launch, takeover, initialized, started.sessionId)
   if (warnings.length > 0) {
     reading.apply(warnings)
   }
@@ -277,11 +279,8 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
-  const steering = spec.dialect.sessionSteering
   child.turns = new AcpStructuredTurns({
-    steering: steering?.supported(initialized)
-      ? { sessionId: started.sessionId, protocol: steering }
-      : undefined,
+    steering: steering && { sessionId: started.sessionId, protocol: steering },
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
@@ -296,8 +295,8 @@ export async function initializeAcpStructuredSession(
     onCancelTimeout: input.onCancelTimeout,
     modelRefusal: (error) => acpNoModelSelected(spec.dialect, options, error)
   })
-  if (deferredPermission !== undefined) {
-    deferAcpPermissionMode(child, deferredPermission, acpDeferredPermissionHooks(child, deps))
+  if (deferred !== undefined) {
+    deferAcpPermissionMode(child, deferred, acpDeferredPermissionHooks(child, deps))
   }
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
@@ -306,10 +305,10 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...(spec.dialect.steerCommand && options.hasSteerCommand
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
       ? { steering: 'inject' as const }
       : {}),
-    catalogListing: options.startListing(),
-    ...(permissionOutcome.fellBackFromAuto ? { permissionFallback: 'ask' as const } : {})
+    catalogListing: options.modelListing.start(Boolean(connection.kept)),
+    ...(permissionFallback ? { permissionFallback } : {})
   }
 }

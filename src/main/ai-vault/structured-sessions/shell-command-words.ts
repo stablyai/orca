@@ -1,98 +1,4 @@
-// One-pass tokenization for the resume guard’s limited shell syntax.
 import { ENV_VALUE_FLAGS } from '../../../shared/shell/launch/command-environment'
-
-const BLANKS = /[^\S\r\n]+/y
-// Unquoted text, or a redirection: `>&`, `<&` and `&>` do not end a command.
-const WORD_PIECE = /[^\s&|;"'<>]+|[<>]&|&>|[<>]/y
-const SEPARATOR = /&&|\|\||[&|;]|\r\n|\r|\n/y
-const LINE_BREAKS = new Set(['\r\n', '\r', '\n'])
-// POSIX `\`, PowerShell `` ` `` and cmd `^` before a line break continue the command.
-const CONTINUATION_MARKS = new Set(['\\', '`', '^'])
-
-type ShellToken = { word: string; continuesLine: boolean } | { separator: string }
-
-/** Split commands into unquoted words, including separators glued to words such as cd /x&&claude. */
-export function* shellCommands(text: string): Generator<string[]> {
-  let words: string[] = []
-  let continuesLine = false
-  for (const token of shellTokens(text)) {
-    if ('word' in token) {
-      words.push(token.word)
-      continuesLine = token.continuesLine
-      continue
-    }
-    if (continuesLine && LINE_BREAKS.has(token.separator)) {
-      const continued = words.pop()!.slice(0, -1)
-      if (continued) {
-        words.push(continued)
-      }
-    } else if (words.length > 0) {
-      yield words
-      words = []
-    }
-    continuesLine = false
-  }
-  if (words.length > 0) {
-    yield words
-  }
-}
-
-function* shellTokens(text: string): Generator<ShellToken> {
-  // Once a quote of a kind has no closing quote, no later one of that kind has either.
-  const unclosedFrom = { '"': text.length, "'": text.length }
-  let index = 0
-  while (index < text.length) {
-    BLANKS.lastIndex = index
-    if (BLANKS.test(text)) {
-      index = BLANKS.lastIndex
-      continue
-    }
-    // A word joins unquoted text and quoted runs: `--session="a b"` is one word.
-    const pieces: string[] = []
-    let continuesLine = false
-    while (index < text.length) {
-      WORD_PIECE.lastIndex = index
-      const quote = text[index]
-      if (WORD_PIECE.test(text)) {
-        pieces.push(text.slice(index, WORD_PIECE.lastIndex))
-        index = WORD_PIECE.lastIndex
-        continuesLine = CONTINUATION_MARKS.has(text[index - 1]!)
-      } else if (quote === '"' || quote === "'") {
-        const close = index < unclosedFrom[quote] ? closingQuote(text, index) : -1
-        if (close === -1) {
-          unclosedFrom[quote] = index
-        }
-        pieces.push(close === -1 ? quote : text.slice(index + 1, close))
-        continuesLine = false
-        index = close === -1 ? index + 1 : close + 1
-      } else {
-        break
-      }
-    }
-    if (pieces.length > 0) {
-      yield { word: pieces.length === 1 ? pieces[0]! : pieces.join(''), continuesLine }
-      continue
-    }
-    SEPARATOR.lastIndex = index
-    const separator = SEPARATOR.exec(text)![0]
-    yield { separator }
-    index += separator.length
-  }
-}
-
-function closingQuote(text: string, open: number): number {
-  const quote = text[open]!
-  for (let at = text.indexOf(quote, open + 1); at !== -1; at = text.indexOf(quote, at + 1)) {
-    let backslashes = 0
-    while (quote === '"' && text[at - 1 - backslashes] === '\\') {
-      backslashes += 1
-    }
-    if (backslashes % 2 === 0) {
-      return at
-    }
-  }
-  return -1
-}
 
 export function commandName(word: string): string {
   return word.slice(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1).toLowerCase()
@@ -120,6 +26,12 @@ const LAUNCHERS = new Set([
   'numactl',
   'strace',
   'bwrap',
+  'caffeinate',
+  'dbus-run-session',
+  'doas',
+  'pkexec',
+  'runuser',
+  'setpriv',
   'npx',
   'pnpx',
   'pnx',
@@ -127,15 +39,10 @@ const LAUNCHERS = new Set([
   'wsl',
   'wsl.exe'
 ])
-const WSL_VALUE_FLAGS = new Set([
-  '-d',
-  '--distribution',
-  '--distribution-id',
-  '-u',
-  '--user',
-  '--cd',
-  '--shell-type'
-])
+const valueFlags = (flags: string): ReadonlySet<string> => new Set(flags.split(' '))
+const WSL_VALUE_FLAGS = valueFlags(
+  '-d --distribution --distribution-id -u --user --cd --shell-type'
+)
 // Package runners launch the package named by their subcommand: `pnpm exec claude` runs claude.
 const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
   ['npm', new Set(['exec', 'x'])],
@@ -148,45 +55,31 @@ const LAUNCHER_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
 // npx, bunx and yarn dlx also take `-p`, which npm itself reads as `--parseable`.
 const LONG_PACKAGE_FLAGS = new Set(['--package'])
 const PACKAGE_FLAGS = new Set(['--package', '-p'])
-const valueFlags = (flags: string): ReadonlySet<string> => new Set(flags.split(' '))
 // Launcher options that take the next word: `env -u CODEX_HOME codex` runs codex.
 const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
   ['env', ENV_VALUE_FLAGS],
   ['exec', new Set(['-a'])],
-  ['sudo', new Set(['-u', '-g', '--user', '--group'])],
+  [
+    'sudo',
+    valueFlags(
+      '-a --auth-type -C --close-from -c --login-class -D --chdir -g --group -h --host ' +
+        '-p --prompt -R --chroot -r --role -T --command-timeout -t --type -U --other-user -u --user'
+    )
+  ],
   ['time', new Set(['-f', '--format', '-o', '--output'])],
   ['timeout', new Set(['-s', '--signal', '-k', '--kill-after'])],
   ['nice', new Set(['-n', '--adjustment'])],
   ['ionice', new Set(['-c', '--class', '-n', '--classdata'])],
   [
     'chrt',
-    new Set([
-      '-T',
-      '--sched-runtime',
-      '-P',
-      '--sched-period',
-      '-D',
-      '--sched-deadline',
-      '-U',
-      '--clamp-min',
-      '-X',
-      '--clamp-max'
-    ])
+    valueFlags(
+      '-T --sched-runtime -P --sched-period -D --sched-deadline -U --clamp-min -X --clamp-max'
+    )
   ],
   ['stdbuf', new Set(['-i', '--input', '-o', '--output', '-e', '--error'])],
   [
     'flock',
-    new Set([
-      '-w',
-      '--timeout',
-      '--wait',
-      '-E',
-      '--conflict-exit-code',
-      '-c',
-      '--command',
-      '--start',
-      '--length'
-    ])
+    valueFlags('-w --timeout --wait -E --conflict-exit-code -c --command --start --length')
   ],
   [
     'unshare',
@@ -197,6 +90,22 @@ const LAUNCHER_VALUE_FLAGS = new Map<string, ReadonlySet<string>>([
     )
   ],
   ['chroot', valueFlags('--userspec --groups -u -g -G')],
+  ['caffeinate', valueFlags('-t -w')],
+  ['dbus-run-session', valueFlags('--config-file --dbus-daemon')],
+  ['doas', valueFlags('-a -u')],
+  ['pkexec', valueFlags('-u --user')],
+  [
+    'runuser',
+    valueFlags('-g --group -G --supp-group -u --user -s --shell -w --whitelist-environment')
+  ],
+  [
+    'setpriv',
+    valueFlags(
+      '--ambient-caps --inh-caps --bounding-set --ruid --euid --rgid --egid --reuid --regid ' +
+        '--groups --securebits --pdeathsig --ptracer --selinux-label --apparmor-profile ' +
+        '--landlock-access --landlock-rule --seccomp-filter'
+    )
+  ],
   [
     'systemd-run',
     valueFlags(
@@ -273,7 +182,7 @@ const LAUNCHER_POSITIONAL_VALUES = new Map<string, number>([
 const CHRT_PRIORITY = /^\d+$/
 
 /** Skip environment assignments and known launchers to find the program; return -1 if absent. */
-export function commandProgramIndex(words: readonly string[]): number {
+export function commandProgramIndex(words: readonly string[], nativeOnly = false): number {
   let launcher = ''
   let launcherIndex = -1
   let launcherValuesLeft = 0
@@ -307,6 +216,9 @@ export function commandProgramIndex(words: readonly string[]): number {
       index += 1
     } else if (!LAUNCHERS.has(name)) {
       return index
+    }
+    if (nativeOnly && (name === 'wsl' || name === 'wsl.exe')) {
+      return -1
     }
     launcher = name
     launcherIndex = index
