@@ -12,6 +12,7 @@ export function notionTaskToNormalized(task: NotionTask): NormalizedTaskItem {
     category: normalizeStatusCategory(task.bucket, task.status),
     priority: task.priority,
     assignees: task.assignees,
+    mine: task.mine,
     editedAt: task.lastEditedTime
   }
 }

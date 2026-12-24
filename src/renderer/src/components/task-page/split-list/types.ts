@@ -21,6 +21,8 @@ export type NormalizedTaskItem = {
   category: NormalizedStatusCategory
   priority: string | null
   assignees: string[]
+  /** Known to be the person's own, also when no assignee has a name. */
+  mine?: boolean
   editedAt: string | null
   inSprint?: boolean
 }

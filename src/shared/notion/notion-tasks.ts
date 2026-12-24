@@ -11,6 +11,8 @@ export type NotionTask = {
   status: string | null
   bucket: NotionStatusBucket | null
   assignees: string[]
+  /** The mapping lists only chosen assignees and this task is one of theirs. */
+  mine?: boolean
   priority: string | null
   lastEditedTime: string | null
 }

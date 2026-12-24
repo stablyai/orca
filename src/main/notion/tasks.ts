@@ -18,6 +18,7 @@ import { notionErrorMessage } from './client'
 import { readNotionToken } from './credential-store'
 import { NotionApiError } from './notion-api-error'
 import { notionRequest } from './notion-request'
+import { notionPageTitle, readRelationNames, relatedPageIds } from './relation-assignees'
 import { resolveNotionSlot } from './organisation-connections'
 import { readNotionTaskMappings } from './task-mapping-store'
 import { readStatusControl } from './write-back'
@@ -36,9 +37,10 @@ type NotionPageProperty = {
   status?: { id?: unknown; name?: unknown } | null
   select?: { id?: unknown; name?: unknown } | null
   people?: { name?: unknown }[]
+  relation?: { id?: unknown }[]
 }
 
-type NotionPage = {
+export type NotionPage = {
   id?: unknown
   url?: unknown
   last_edited_time?: unknown
@@ -60,7 +62,8 @@ function text(value: unknown): string | null {
 function toTask(
   page: NotionPage,
   source: NotionTaskSource,
-  organisationId: string | undefined
+  organisationId: string | undefined,
+  relationNames: ReadonlyMap<string, string>
 ): NotionTask | null {
   if (typeof page.id !== 'string') {
     return null
@@ -68,10 +71,7 @@ function toTask(
   const properties = Object.values(page.properties ?? {})
   const byId = (id: string | null): NotionPageProperty | undefined =>
     id ? properties.find((property) => property.id === id) : undefined
-  const title = (properties.find((property) => property.type === 'title')?.title ?? [])
-    .map((part) => (typeof part.plain_text === 'string' ? part.plain_text : ''))
-    .join('')
-    .trim()
+  const title = notionPageTitle(page)
   const statusProperty = byId(source.statusPropertyId)
   const status = statusProperty?.status ?? statusProperty?.select ?? null
   const statusId = text(status?.id)
@@ -83,9 +83,14 @@ function toTask(
     url: text(page.url) ?? '',
     status: text(status?.name),
     bucket: (statusId && source.statusBuckets[statusId]) || null,
-    assignees: (byId(source.assigneePropertyId)?.people ?? []).flatMap(
-      (person) => text(person.name) ?? []
-    ),
+    assignees: [
+      ...new Set([
+        ...(byId(source.assigneePropertyId)?.people ?? []).flatMap(
+          (person) => text(person.name) ?? []
+        ),
+        ...relatedPageIds(page, source).flatMap((id) => relationNames.get(id) ?? [])
+      ])
+    ],
     priority: text(priority?.select?.name ?? priority?.status?.name),
     lastEditedTime: text(page.last_edited_time)
   }
@@ -107,6 +112,13 @@ async function resolveAccess({
 }
 
 const UNMAPPED = 'No Notion database is mapped. Choose one in Settings.'
+
+function filtersByAssignee(source: NotionTaskSource): boolean {
+  return Boolean(
+    (source.assigneePropertyId && source.assigneeUserIds?.length) ||
+    source.assigneeRelation?.pageIds.length
+  )
+}
 
 /** Title search and the mapping's assignee filters, combined when both apply. */
 export function notionTaskFilter(
@@ -157,12 +169,17 @@ export async function listTasks(args: NotionListTasksArgs): Promise<NotionListTa
         }
       }
     )
+    const pages = response.results ?? []
+    const names = await readRelationNames(token, pages, source)
+    // Notion filtered by the chosen assignees, so every task it returned is theirs, named or not.
+    const mine = filtersByAssignee(source) ? { mine: true } : {}
     return {
       ok: true,
       dataSourceName: source.dataSourceName,
-      tasks: (response.results ?? []).flatMap(
-        (page) => toTask(page, source, args.organisationId) ?? []
-      ),
+      tasks: pages.flatMap((page) => {
+        const task = toTask(page, source, args.organisationId, names)
+        return task ? { ...task, ...mine } : []
+      }),
       nextCursor: response.has_more ? (response.next_cursor ?? null) : null,
       ...(args.organisationId ? { organisationId: args.organisationId } : {})
     }
@@ -228,7 +245,8 @@ export async function getTask(args: NotionGetTaskArgs): Promise<NotionGetTaskRes
       return { ok: false, error: UNMAPPED }
     }
     const page = await notionRequest<NotionPage>(token, `/v1/pages/${args.pageId}`)
-    const task = toTask(page, source, args.organisationId)
+    const names = await readRelationNames(token, [page], source)
+    const task = toTask(page, source, args.organisationId, names)
     if (!task) {
       return { ok: false, error: 'Could not load this Notion task.' }
     }

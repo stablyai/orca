@@ -7,7 +7,7 @@ import { setMainHttpClient } from '../network/http-client'
 import { connect } from './client'
 import { createFakeNotionApi, FAKE_NOTION_TOKEN } from './fake-notion-api.test-fixture'
 import { setNotionTaskMapping } from './task-mapping-store'
-import { getTask } from './tasks'
+import { getTask, listTasks } from './tasks'
 
 // Every block claims children, so only the request budget can end the walk.
 const endlessNotion = (pathname: string): unknown => {
@@ -73,6 +73,45 @@ describe('Notion task detail', () => {
     expect(result).toMatchObject({ ok: true, truncated: true })
     // One page read plus at most MAX_BLOCK_DEPTH + 1 nested block reads.
     expect(api.requests).toHaveLength(10)
+  })
+
+  it('names the people a task is assigned to through a relation, and marks it as theirs', async () => {
+    api = createFakeNotionApi({
+      route: (pathname) => {
+        const task = (id: string, person: string) => ({
+          id,
+          properties: { Assignee: { id: 'rel', type: 'relation', relation: [{ id: person }] } }
+        })
+        if (pathname.endsWith('/query')) {
+          return { results: [task('task-1', 'person-1'), task('task-2', 'person-2')] }
+        }
+        return pathname === '/v1/pages/person-1'
+          ? {
+              id: 'person-1',
+              properties: { Name: { type: 'title', title: [{ plain_text: 'Ada' }] } }
+            }
+          : undefined
+      }
+    })
+    setMainHttpClient(api.client)
+    await setNotionTaskMapping({
+      repoId: null,
+      mapping: {
+        dataSourceId: 'source-1',
+        dataSourceName: 'Tasks',
+        statusPropertyId: null,
+        assigneePropertyId: null,
+        priorityPropertyId: null,
+        assigneeRelation: { property: 'Assignee', pageIds: ['person-1', 'person-2'] },
+        statusBuckets: {}
+      }
+    })
+    const listed = await listTasks({ repoId: null })
+    // The second person's page is not shared with the integration.
+    expect(listed.ok && listed.tasks.map(({ assignees, mine }) => ({ assignees, mine }))).toEqual([
+      { assignees: ['Ada'], mine: true },
+      { assignees: [], mine: true }
+    ])
   })
 })
 

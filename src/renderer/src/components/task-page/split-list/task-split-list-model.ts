@@ -80,6 +80,9 @@ export function matchesMine(item: NormalizedTaskItem, currentUser: string | null
   if (!isOpenCategory(item.category)) {
     return false
   }
+  if (item.mine) {
+    return true
+  }
   if (currentUser && currentUser.trim()) {
     const needle = currentUser.trim().toLowerCase()
     return item.assignees.some((a) => a.toLowerCase().includes(needle))
