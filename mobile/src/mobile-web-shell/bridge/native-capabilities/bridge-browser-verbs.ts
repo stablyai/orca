@@ -77,7 +77,7 @@ export type BridgeBrowserViewShowParams = Omit<
 >
 export type BridgeBrowserViewEnding = (typeof BRIDGE_BROWSER_VIEW_ENDINGS)[number]
 
-// The tunnel runs through the host, so both wait for the connection's verdict; move and hide queue behind their show.
+// The tunnel runs through the host, so both wait for the connection's verdict (see browserViewWaitsFor).
 export const BRIDGE_BROWSER_VERB_SCHEMAS = {
   'native.browser.local': {
     params: browserLocalParamsSchema,
@@ -90,6 +90,33 @@ export const BRIDGE_BROWSER_VERB_SCHEMAS = {
     desktop: true
   }
 } as const
+
+// While the verdict is closed: a show waits for it, and move, hide and adopt act on the phone, waiting only behind
+// their own parked show so it cannot draw after them. A hide still clears a drawn view during a disconnect.
+export function browserViewWaitsFor(
+  message: { method: string; params?: unknown },
+  parked: readonly { method: string; params?: unknown }[]
+): boolean {
+  const view = viewRequest(message)
+  if (view === null || view.action === 'show') {
+    return true
+  }
+  return parked.some((held) => {
+    const show = viewRequest(held)
+    return show?.action === 'show' && show.id === view.id
+  })
+}
+
+function viewRequest(message: {
+  method: string
+  params?: unknown
+}): { action: string; id: string } | null {
+  if (message.method !== 'native.browser.view') {
+    return null
+  }
+  const parsed = browserViewParamsSchema.safeParse(message.params)
+  return parsed.success ? parsed.data : null
+}
 
 /** The verbs the shell serves itself once the phone-drawn browser has taken its own. */
 export type ShellChainVerb = Exclude<BridgeNativeVerb, (typeof BRIDGE_BROWSER_VERB_NAMES)[number]>

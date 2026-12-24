@@ -7,6 +7,7 @@ import {
 } from '../bridge/protocol/bridge-connection-snapshot'
 import { bridgePendingRequestCap } from '../bridge/protocol/bridge-caps'
 import { isPhoneOnlyNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
+import { browserViewWaitsFor } from '../bridge/native-capabilities/bridge-browser-verbs'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
 import { BridgeCapExceededError, BridgeHostDisposedError } from './bridge-host-errors'
 
@@ -70,6 +71,7 @@ export function createBridgeVerdictHold(
         passes() ||
         message.method === 'status.get' ||
         isPhoneOnlyNativeVerb(message.method) ||
+        !browserViewWaitsFor(message, parked) ||
         bypassesVerdict(message)
       ) {
         return true
