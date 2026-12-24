@@ -6,6 +6,7 @@ import {
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { Translate } from '@/i18n/use-translate'
@@ -213,9 +214,7 @@ export function useServerSettingValue<T>(args: {
 export function useSettingsHostLabel(owner: RuntimeClientTarget): string {
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
   const hostName = useAppStateValue((state) =>
-    environmentId
-      ? state.runtimeEnvironments.find((entry) => entry.id === environmentId)?.name
-      : null
+    environmentId ? runtimeEnvironmentById(state.runtimeEnvironments, environmentId)?.name : null
   )
   return hostName ?? getLocalExecutionHostLabel()
 }

@@ -120,18 +120,20 @@ export function usePinnedModels({
     setMenuOpen(true)
   }
   const arrange = (id: string, next: readonly string[]): void => {
+    if (!save || saving) {
+      return
+    }
     // The rest folds on the first pin and an unpinned model joins it; neither may leave the list.
     if (next.includes(id) !== pinned.includes(id)) {
       expandLegacy()
     }
-    if (save && !saving) {
-      setSaving(true)
-      void save(next).finally(() => setSaving(false))
-    }
+    setSaving(true)
+    void save(next).finally(() => setSaving(false))
   }
   const toggleFor = (id: string) => {
     const active = pinned.includes(id)
-    if (!writable || !listed.has(id) || (!active && pinned.length >= MAX_PINNED_MODELS)) {
+    // Stays while saving: without the button, a second click would pick the model.
+    if (!save || !listed.has(id) || (!active && pinned.length >= MAX_PINNED_MODELS)) {
       return undefined
     }
     return () => arrange(id, active ? pinned.filter((pin) => pin !== id) : [...pinned, id])

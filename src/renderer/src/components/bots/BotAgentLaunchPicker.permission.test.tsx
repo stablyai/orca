@@ -163,7 +163,7 @@ describe('BotAgentLaunchPicker default permission wording', () => {
     callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) =>
       method === 'settings.getAgentLaunch'
         ? { settings: { agentPermission: { default: 'accept-edits', overrides: {} } } }
-        : { origin: 'unknown' }
+        : { origin: 'unknown', settings: {} }
     )
 
     render(
@@ -215,6 +215,7 @@ describe('BotAgentLaunchPicker default permission wording', () => {
     setLocalPermission('full-access')
     hostOffline.current = true
     hostLabel.current = 'studio-mini'
+    callRuntimeRpcMock.mockRejectedValue(new Error('offline'))
 
     render(
       <TooltipProvider delayDuration={0}>
@@ -312,7 +313,7 @@ describe('BotAgentLaunchPicker default permission wording', () => {
     callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) =>
       method === 'settings.getAgentLaunch'
         ? { settings: { agentPermission: { default: 'auto', overrides: {} } } }
-        : { origin: 'unknown' }
+        : { origin: 'unknown', settings: {} }
     )
 
     render(
