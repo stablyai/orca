@@ -25,18 +25,24 @@ export function isLocalBranchRef(ref: string): boolean {
   return ref.startsWith(LOCAL_BRANCH_PREFIX) && isSafeGitRefName(ref)
 }
 
-/** One Git process reads a local branch and its origin copy; null when the branch is unreadable. */
+/**
+ * One Git process reads a local branch and its origin copy; null when the branch is unreadable.
+ * Without a cache scope, origin is listed only if it contains the local tip, so no count runs per poll.
+ */
 export async function readLocalCompareBase(
   worktreePath: string,
   localRef: string,
+  pairScope: Promise<CommitPairScope | null>,
   options: GitRuntimeOptions = {}
 ): Promise<LocalCompareBase | null> {
   const originRef = `refs/remotes/origin/${localRef.slice(LOCAL_BRANCH_PREFIX.length)}`
+  const containsLocalTip = (await pairScope) === null ? [`--contains=${localRef}`] : []
   try {
     const { stdout } = await gitExecFileAsync(
       [
         'for-each-ref',
         `--format=${EXACT_COMMIT_REF_FOR_EACH_FORMAT}`,
+        ...containsLocalTip,
         '--',
         exactForEachRefPattern(localRef),
         exactForEachRefPattern(originRef)
@@ -63,10 +69,14 @@ export async function resolveLocalCompareBaseOid(
   if (originOid === null || originOid === localOid) {
     return localOid
   }
+  const scope = await pairScope
+  if (scope === null) {
+    return originOid
+  }
   try {
     const { ahead: unpushedCommits } = await rememberCommitPair(
       commitPairDivergences,
-      await pairScope,
+      scope,
       () => readCommitPairScope(worktreePath, options),
       originOid,
       localOid,
@@ -84,16 +94,10 @@ export async function resolveLocalCompareBase(
   ref: string,
   options: GitRuntimeOptions = {}
 ): Promise<string | null> {
-  const localBase = isLocalBranchRef(ref)
-    ? await readLocalCompareBase(worktreePath, ref, options)
-    : null
-  return (
-    localBase &&
-    resolveLocalCompareBaseOid(
-      worktreePath,
-      localBase,
-      readCommitPairScope(worktreePath, options),
-      options
-    )
-  )
+  if (!isLocalBranchRef(ref)) {
+    return null
+  }
+  const pairScope = readCommitPairScope(worktreePath, options)
+  const localBase = await readLocalCompareBase(worktreePath, ref, pairScope, options)
+  return localBase && resolveLocalCompareBaseOid(worktreePath, localBase, pairScope, options)
 }

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -44,7 +44,17 @@ afterEach(async () => {
   await rm(repo, { recursive: true, force: true })
 })
 
-describe('branch compare and its commit list against a local base branch', () => {
+// A replace-ref folder turns the commit-pair cache off, which picks the base without a cached count.
+describe.each([
+  ['with', false],
+  ['without', true]
+])('compare and commit list on a local base %s the pair cache', (_label, disableCache) => {
+  beforeEach(async () => {
+    if (disableCache) {
+      await mkdir(path.join(repo, '.git', 'refs', 'replace'), { recursive: true })
+    }
+  })
+
   it.each(['master', 'release/24'])('ignores commits a stale local %s is missing', async (base) => {
     git('checkout', '-q', '-b', base)
     await commitFile('base.txt')
