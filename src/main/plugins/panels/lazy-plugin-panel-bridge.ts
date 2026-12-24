@@ -88,8 +88,8 @@ export class LazyPluginPanelBridge {
     return (await this.load()).request(request)
   }
 
-  async reveal(pluginKey: string, panelId: string, payload: unknown): Promise<void> {
-    ;(await this.load()).reveal(pluginKey, panelId, payload)
+  async reveal(...args: Parameters<PluginPanelBridge['reveal']>): Promise<void> {
+    ;(await this.load()).reveal(...args)
   }
 
   onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): void {

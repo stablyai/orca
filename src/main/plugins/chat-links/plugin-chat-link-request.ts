@@ -9,7 +9,10 @@ import {
 } from '../../../shared/plugins/contributions/plugin-chat-link-contribution'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { normalizePluginErrorCode } from '../../../shared/plugins/frames/plugin-protocol'
+import { measureStructuredCloneMessage } from '../../../shared/plugins/frames/plugin-panel-message-budget'
+import { PLUGIN_PANEL_POST_MAX_BYTES } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { pluginRevealRevision, type PluginPanelRevealTarget } from '../panels/plugin-panel-reveals'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
 
@@ -23,7 +26,8 @@ const TIMEOUT_MS: Record<PluginChatLinkRequestKind, number> = {
 export type PluginChatLinkRequestDeps = {
   findApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
   ensureWorker: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>
-  reveal: (pluginKey: string, panelId: string, payload: unknown) => void
+  /** The caller binds the asking window; this names the plugin revision whose worker answered. */
+  reveal: (target: Omit<PluginPanelRevealTarget, 'ownerKey'>, payload: unknown) => void
   log: (pluginKey: string) => (line: string) => void
 }
 
@@ -100,6 +104,12 @@ export async function requestPluginChatLink(
     deps.log(pluginKey)(`chat link ${request.link} ${request.kind} failed: ${message}`)
     throw new PluginHostCallError(normalizePluginErrorCode(code), message)
   }
+  // Why measured first: an answer is parsed and kept in main, so its size is checked before that.
+  if (measureStructuredCloneMessage(raw ?? null, PLUGIN_PANEL_POST_MAX_BYTES).refusal) {
+    const message = `${request.kind} answer is over ${PLUGIN_PANEL_POST_MAX_BYTES / 1024} KiB`
+    deps.log(pluginKey)(`chat link ${request.link}: ${message}`)
+    throw new PluginHostCallError('too_large', message)
+  }
   const result = answerOf(request.kind, raw ?? null)
   if ('error' in result) {
     deps.log(pluginKey)(`chat link ${request.link}: ${result.error}`)
@@ -112,8 +122,10 @@ export async function requestPluginChatLink(
       throw new PluginHostCallError('action_failed', `no panel ${panelId} to open`)
     }
     if (reveal !== undefined) {
-      deps.reveal(pluginKey, panelId, reveal)
+      deps.reveal({ pluginKey, panelId, revision: pluginRevealRevision(plugin) }, reveal)
     }
+    // Why without the reveal: it is for the panel; the chat only needs to know which panel opens.
+    return { kind: 'open', action: { kind: 'panel', panel: panelId } }
   }
   return answer
 }

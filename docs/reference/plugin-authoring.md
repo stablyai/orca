@@ -533,7 +533,7 @@ orca.chatLinks.handle('question', {
 })
 ```
 
-The panel gets `reveal` from `orca.chatLinks.onReveal(payload => …)` once it is open; a reveal that arrives before the panel's script listens is held for 15 s. Patterns run in the chat's renderer, so they are kept cheap: only bounded quantifiers (`?`, `{n}`, `{m,n}`, never `*`, `+` or `{m,}`), no anchors, lookaround or backreferences, at most 64 characters per match, and few enough ways to match (`[A-Z]{2,8}-\d{1,6}` is fine, `\w{1,32}\w{1,32}` is not). At most 100 links are drawn per block of text. Chat links run where the chat's window runs plugins (the desktop app); elsewhere the text stays plain.
+The panel in the clicked chat's window gets `reveal` from `orca.chatLinks.onReveal(payload => …)` once it is open; a reveal that arrives before the panel's script listens is held for 15 s. A reveal counts as an `orca.panels.post`, with the same size and rate limits. Patterns run in the chat's renderer, so they are kept cheap: only bounded quantifiers (`?`, `{n}`, `{m,n}`, never `*`, `+` or `{m,}`), no anchors, lookaround or backreferences, at most 64 characters per match, and few enough ways to match (`[A-Z]{2,8}-\d{1,6}` is fine, `\w{1,32}\w{1,32}` is not). At most 100 links are drawn per block of text. Chat links run where the chat's window runs plugins (the desktop app); elsewhere the text stays plain.
 
 ## 2. Load it while you work
 

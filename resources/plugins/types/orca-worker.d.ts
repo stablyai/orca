@@ -81,8 +81,9 @@ declare module 'orca/worker' {
     buttons?: { id: string; label: string; primary?: boolean }[]
     note?: string
   }
-  /** What a click on a chat link does. `panel` opens one of this plugin's panels and hands it
-   *  `reveal` through `orca.chatLinks.onReveal`. */
+  /** What a click on a chat link does. `panel` opens one of this plugin's panels in the clicked
+   *  chat's window and hands it `reveal` through `orca.chatLinks.onReveal`; a reveal counts as an
+   *  `orca.panels.post` (same size and rate limits). */
   export type ChatLinkAction =
     | { kind: 'none' }
     | { kind: 'panel'; panel: string; reveal?: JsonValue }

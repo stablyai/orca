@@ -236,7 +236,7 @@ export function registerPluginHandlers(
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
   })
 
-  ipc.handle('plugins:chatLink', async (_event, args: unknown) => {
+  ipc.handle('plugins:chatLink', async (event, args: unknown) => {
     await pluginService.whenReady()
     const parsed = chatLinkArgsSchema.parse(args)
     const { requestPluginChatLink } =
@@ -245,8 +245,11 @@ export function registerPluginHandlers(
       {
         findApprovedPlugin: (key) => pluginService.findApprovedPlugin(key),
         ensureWorker: (plugin) => pluginService.eventDelivery.ensureWorker(plugin),
-        reveal: (key, panelId, payload) =>
-          void pluginService.panelBridge.reveal(key, panelId, payload),
+        reveal: (target, payload) =>
+          void pluginService.panelBridge.reveal(
+            { ...target, ownerKey: rendererPanelOwner(event.sender.id) },
+            payload
+          ),
         log: (key) => (line) => pluginService.captureLog(key)('warn', line)
       },
       parsed.pluginKey,
