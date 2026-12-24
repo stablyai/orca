@@ -1,7 +1,13 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { normalizeAgentStatusEvent } from '@/hooks/ipc-events/agent-status/normalize-agent-status-event'
 import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import { createHookListenerState } from '../../../../../shared/agent-hook-listener/listener-state'
+import { normalizeHookPayload } from '../../../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
+import { pickParsedAgentStatusPayload } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
   getActivityThreadInputs,
@@ -10,104 +16,163 @@ import {
 import {
   BASE_NOW,
   makeRepo,
-  makeStatusEntry,
   makeTerminalTab,
   makeWorktree,
   paneKeyForTab
 } from '../../activity/threads/activity-thread-projection.test-fixture'
 import { sidebarThreads } from './sidebar-threads'
+import { useThreadHistory } from './thread-history'
 
 const initialAppState = useAppStore.getState()
+const worktreeId = 'repo-1::/wt/1'
+const left = paneKeyForTab('tab', 1)
+const right = paneKeyForTab('tab', 2)
+const isBot = () => false
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(BASE_NOW)
   useAppStore.setState(initialAppState, true)
-})
-
-afterEach(() => {
-  useAppStore.setState(initialAppState, true)
-  vi.useRealTimers()
-})
-
-it('lists a resumed CLI agent as finished and keeps an unused one on its launch row', () => {
-  const wtId = 'repo-1::/wt/1'
-  const relaunched = paneKeyForTab('tab-relaunched', 1)
-  const typed = paneKeyForTab('tab-typed', 2)
-  const unused = paneKeyForTab('tab-unused', 3)
-  const savedTitle = (sessionId: string) =>
-    ({
-      aiVaultTitle: { agent: 'claude', sessionId, title: 'fix the login bug', kind: 'fallback' }
-    }) as const
-  // Every CLI start reports only SessionStart: a done row marked as a session boundary.
-  const started = (paneKey: string, tabId: string) =>
-    makeStatusEntry(paneKey, {
-      tabId,
-      worktreeId: wtId,
-      state: 'done',
-      sessionBoundary: true,
-      prompt: '',
-      providerSession: { key: 'session_id', id: `session-${tabId}` },
-      stateStartedAt: BASE_NOW - 3_600_000,
-      updatedAt: BASE_NOW - 3_600_000
-    })
   useAppStore.setState({
     repos: [makeRepo('repo-1', 'Repo 1', LOCAL_EXECUTION_HOST_ID)],
     worktreesByRepo: {
-      'repo-1': [makeWorktree(wtId, 'repo-1', 'main', { hostId: LOCAL_EXECUTION_HOST_ID })]
+      'repo-1': [makeWorktree(worktreeId, 'repo-1', 'main', { hostId: LOCAL_EXECUTION_HOST_ID })]
     },
     tabsByWorktree: {
-      [wtId]: [
-        makeTerminalTab('tab-relaunched', wtId, 'Claude Code', {
+      [worktreeId]: [
+        makeTerminalTab('tab', worktreeId, 'Claude Code', {
           launchAgent: 'claude',
-          ...savedTitle('session-tab-relaunched')
-        }),
-        makeTerminalTab('tab-typed', wtId, 'Claude Code', savedTitle('session-tab-typed')),
-        makeTerminalTab('tab-unused', wtId, 'Claude Code', {
-          launchAgent: 'claude',
-          ...savedTitle('session-before')
+          quickCommandLabel: 'Continue Claude'
         })
       ]
     },
     unifiedTabsByWorktree: {
-      [wtId]: ['tab-relaunched', 'tab-typed', 'tab-unused'].map((id) =>
+      [worktreeId]: [
         makeUnifiedTab({
-          id: `ut-${id}`,
-          entityId: id,
-          worktreeId: wtId,
-          groupId: 'g-1',
+          id: 'unified',
+          entityId: 'tab',
+          worktreeId,
+          groupId: 'group',
           executionHostId: LOCAL_EXECUTION_HOST_ID,
           label: 'Claude Code'
         })
-      )
+      ]
     },
-    ptyIdsByTabId: {
-      'tab-relaunched': ['pty-relaunched'],
-      'tab-typed': ['pty-typed'],
-      'tab-unused': ['pty-unused']
-    },
-    agentStatusByPaneKey: acceptedAgentStatuses([
-      [relaunched, started(relaunched, 'tab-relaunched')],
-      [typed, started(typed, 'tab-typed')],
-      [unused, started(unused, 'tab-unused')]
-    ])
+    ptyIdsByTabId: { tab: ['pty'] },
+    agentStatusByPaneKey: acceptedAgentStatuses()
   })
+})
 
-  const inputs = getActivityThreadInputs('all')
-  const rows = sidebarThreads(
-    readActivityThreadSnapshot('all', inputs),
-    inputs.chatNames,
-    'New thread',
-    () => false
+afterEach(() => {
+  cleanup()
+  useAppStore.setState(initialAppState, true)
+  vi.useRealTimers()
+})
+
+/** Claude's real SessionStart hook, carried to the store as the host sends it. */
+function start(paneKey: string, sessionId: string, source: string) {
+  vi.advanceTimersByTime(1_000)
+  const payload = { hook_event_name: 'SessionStart', session_id: sessionId, source }
+  const hook = normalizeHookPayload(
+    createHookListenerState(),
+    'claude',
+    { paneKey, env: 'production', payload },
+    'production'
+  )!
+  const status = normalizeAgentStatusEvent({
+    ...pickParsedAgentStatusPayload(hook.payload),
+    paneKey,
+    connectionId: null,
+    receivedAt: Date.now(),
+    stateStartedAt: BASE_NOW
+  })!
+  useAppStore.getState().setAgentStatus(
+    paneKey,
+    status,
+    undefined,
+    // The host keeps this clock across a resume; only the main agent's restarts.
+    { updatedAt: Date.now(), stateStartedAt: BASE_NOW },
+    { tabId: 'tab', worktreeId },
+    { providerSession: hook.providerSession }
   )
+}
 
+// The tab's one session title always belongs to the focused pane.
+function focus(sessionId: string, title: string) {
+  useAppStore.setState(({ tabsByWorktree }) => ({
+    tabsByWorktree: {
+      [worktreeId]: tabsByWorktree[worktreeId]!.map((tab) => ({
+        ...tab,
+        aiVaultTitle: { agent: 'claude', sessionId, title, kind: 'fallback' }
+      }))
+    }
+  }))
+}
+
+function showThreads() {
+  const hook = renderHook(() => {
+    const inputs = getActivityThreadInputs('all')
+    const { allThreads, storeData } = readActivityThreadSnapshot('all', inputs)
+    const live = sidebarThreads({ allThreads, storeData }, inputs.chatNames, 'New thread', isBot)
+    return useThreadHistory(live, storeData, isBot, allThreads)
+  })
+  return {
+    history: () => hook.result.current,
+    after: (change: () => void) => {
+      act(change)
+      hook.rerender()
+      const { threads, closed } = hook.result.current
+      return {
+        open: threads
+          .map((row) => [row.paneKey, row.paneTitle, row.paneEntry?.state])
+          .sort(([a], [b]) => String(a).localeCompare(String(b))),
+        closed: closed.threads.map((row) => row.paneTitle)
+      }
+    }
+  }
+}
+
+it('keeps both resumed agents of a split tab open under their own names as focus moves', () => {
+  const list = showThreads()
+  list.after(() => {
+    start(left, 'session-a', 'resume')
+    start(right, 'session-b', 'resume')
+    focus('session-a', 'fix login')
+  })
+  const both = {
+    open: [
+      [left, 'fix login', 'done'],
+      [right, 'add search', 'done']
+    ],
+    closed: []
+  }
+  expect(list.after(() => focus('session-b', 'add search'))).toEqual(both)
+  expect(list.after(() => focus('session-a', 'fix login'))).toEqual(both)
+})
+
+it.each(['startup', 'clear'])('keeps an agent with no turns (%s) on its launch row', (source) => {
+  const list = showThreads()
   expect(
-    rows
-      .map((row) => [row.paneKey, row.paneTitle, row.paneEntry?.state])
-      .sort(([a], [b]) => String(a).localeCompare(String(b)))
-  ).toEqual([
-    ['launch-tab-unused', 'New thread', undefined],
-    [relaunched, 'fix the login bug', 'done'],
-    [typed, 'fix the login bug', 'done']
-  ])
+    list.after(() => {
+      start(left, 'session-a', source)
+      focus('session-a', 'fix login')
+    })
+  ).toEqual({ open: [['launch-tab', 'New thread', undefined]], closed: [] })
+})
+
+it('lists a deleted thread again once its session is resumed in the same pane', async () => {
+  const list = showThreads()
+  list.after(() => {
+    start(left, 'session-a', 'resume')
+    focus('session-a', 'fix login')
+  })
+  const record = list.history().records.get(left)!
+  await act(() => list.history().replace(record, { ...record, deleted: true, title: '' }))
+  expect(list.after(() => {}).open).toEqual([])
+  expect(
+    list.after(() => {
+      useAppStore.getState().removeAgentStatus(left)
+      start(left, 'session-a', 'resume')
+    }).open
+  ).toEqual([[left, 'fix login', 'done']])
 })
