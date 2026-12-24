@@ -104,7 +104,7 @@ export async function runPluginTests(options: {
   const testing = pluginTestingFiles(options.appRoot)
   const selected = pluginTestRunner(options.dir)
   const node = options.node ?? (await selectPluginTestNode())
-  const env = { ...process.env, ...node.env, ORCA_PLUGIN_TEST_ROOT: options.dir }
+  const env: NodeJS.ProcessEnv = { ...process.env, ...node.env, ORCA_PLUGIN_TEST_ROOT: options.dir }
   let args: string[]
   if (selected.runner === 'vitest' && selected.entry) {
     const configDir = join(options.dir, '.orca', 'test')
@@ -117,13 +117,16 @@ export async function runPluginTests(options: {
     await writeFile(config, pluginVitestConfig(testing))
     args = [selected.entry, 'run', '--config', config, '--root', options.dir, ...options.files]
   } else {
-    args = [
-      '--enable-source-maps',
-      '--import',
-      pathToFileURL(testing.register).href,
-      '--test',
-      ...options.files
-    ]
+    const nodeMajor = Number(node.version.replace(/^v/, '').split('.')[0])
+    const noRequireModule = /(?:^|\s)--no-(?:experimental-)?require-module(?:\s|$)/.test(
+      env.NODE_OPTIONS ?? ''
+    )
+    // Why `--require` on Node 26+: runs before `NODE_OPTIONS=--import`, so user sync loaders stay on top.
+    const registerArgs =
+      nodeMajor >= 26 && !noRequireModule
+        ? ['--require', testing.register]
+        : ['--import', pathToFileURL(testing.register).href]
+    args = ['--enable-source-maps', ...registerArgs, '--test', ...options.files]
   }
   const result = await runProcess({
     program: node.program,

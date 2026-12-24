@@ -1,17 +1,24 @@
-/** `node --import orca-test-register.mjs`: installs the plugin test hooks shipped beside it. */
+/** `node --require`/`--import orca-test-register.mjs`: installs the plugin test hooks shipped beside it. */
 import * as nodeModule from 'node:module'
+import { load, resolve } from './plugin-test-hooks'
 
 type NextHook<Context, Result> = (target: string, context?: Partial<Context>) => Result
 
 const hooksUrl = new URL('./orca-test-hooks.mjs', import.meta.url).href
 const registerIsDeprecated = Number(process.versions.node.split('.')[0]) >= 26
 
+function isRequireCall(conditions: readonly string[]): boolean {
+  const requireIndex = conditions.indexOf('require')
+  const importIndex = conditions.indexOf('import')
+  // Why compare indices: `--conditions` appends and hooks may prepend, so `require` before `import` identifies CJS.
+  return requireIndex !== -1 && (importIndex === -1 || requireIndex < importIndex)
+}
+
 function asSyncImportHook<Context extends { conditions: string[] }, Result>(
   hook: (target: string, context: Context, next: NextHook<Context, Result>) => Result
 ): typeof hook {
   const importHook: typeof hook = (target, context, next) => {
-    // Why `[0]`: `--conditions` appends, so an import can also list `require`, and vice versa.
-    if (context.conditions[0] === 'require') {
+    if (isRequireCall(context.conditions)) {
       return next(target, context)
     }
     try {
@@ -27,8 +34,14 @@ function asSyncImportHook<Context extends { conditions: string[] }, Result>(
 }
 
 if (registerIsDeprecated) {
-  const { resolve, load } = await import(hooksUrl)
-  nodeModule.registerHooks({ resolve: asSyncImportHook(resolve), load: asSyncImportHook(load) })
+  nodeModule.registerHooks({
+    resolve: asSyncImportHook<nodeModule.ResolveHookContext, nodeModule.ResolveFnOutput>(
+      (specifier, context, next) => resolve(specifier, context, next)
+    ),
+    load: asSyncImportHook<nodeModule.LoadHookContext, nodeModule.LoadFnOutput>(
+      (url, context, next) => load(url, context, next)
+    )
+  })
 } else {
   nodeModule.register(hooksUrl)
 }

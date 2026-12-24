@@ -5,6 +5,7 @@
  * runs. Bundled to resources/plugins/declarative/orca-test-hooks.mjs (see orca-test-register.mjs).
  */
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
+import type { LoadFnOutput, ResolveFnOutput } from 'node:module'
 import { posix, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
@@ -20,16 +21,11 @@ import {
   pluginWorkerOrcaImportMessage
 } from '../workers/child-runtime/plugin-worker-orca-import'
 
-type ResolveResult = { url: string; shortCircuit?: boolean; format?: string }
+type ResolveResult = ResolveFnOutput
 type MaybePromise<T> = T | Promise<T>
 type NextResolve = (specifier: string, context: ResolveContext) => MaybePromise<ResolveResult>
 type ResolveContext = { parentURL?: string }
-type LoadResult = {
-  format: string
-  source?: string | ArrayBuffer | Uint8Array
-  shortCircuit?: boolean
-}
-type NextLoad = (url: string, context: unknown) => MaybePromise<LoadResult>
+type LoadResult = LoadFnOutput
 
 const ORCA_FILES: Record<string, string> = {
   orca: './orca-runtime.mjs',
@@ -117,6 +113,16 @@ function resolveWorkerImport(
   }
 }
 
+export function resolve<Context extends ResolveContext>(
+  specifier: string,
+  context: Context,
+  nextResolve: (specifier: string, context?: Partial<Context>) => ResolveResult
+): ResolveResult
+export function resolve(
+  specifier: string,
+  context: ResolveContext,
+  nextResolve: NextResolve
+): MaybePromise<ResolveResult>
 export function resolve(
   specifier: string,
   context: ResolveContext,
@@ -156,7 +162,21 @@ export function resolve(
   }
 }
 
-export function load(url: string, context: unknown, nextLoad: NextLoad): MaybePromise<LoadResult> {
+export function load<Context>(
+  url: string,
+  context: Context,
+  nextLoad: (url: string, context?: Partial<Context>) => LoadResult
+): LoadResult
+export function load<Context>(
+  url: string,
+  context: Context,
+  nextLoad: (url: string, context?: Partial<Context>) => MaybePromise<LoadResult>
+): MaybePromise<LoadResult>
+export function load<Context>(
+  url: string,
+  context: Context,
+  nextLoad: (url: string, context?: Partial<Context>) => MaybePromise<LoadResult>
+): MaybePromise<LoadResult> {
   const path = pluginRelativePath(url)
   if (path !== null && workerModules.has(url)) {
     // Why ESM: Orca's worker host loads `.ts` as a module whatever package.json says.
