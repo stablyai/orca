@@ -2452,6 +2452,13 @@
     "openIn": {
       "labelRequired": "Introduce una etiqueta de menú para guardar esta aplicación.",
       "commandRequired": "Introduce un comando de terminal para guardar esta aplicación."
+    },
+    "remoteHosts": {
+      "hiddenChip": "Oculto",
+      "hideHost": "Ocultar host",
+      "showHost": "Mostrar host",
+      "hiddenToast": "{{name}} está oculto. Puedes volver a habilitarlo en cualquier momento en Configuración.",
+      "shownToast": "{{name}} vuelve a ser visible."
     }
   },
   "menu": {

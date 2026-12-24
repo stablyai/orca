@@ -50,6 +50,8 @@ export type VisibleWorktreeOptions = {
   alwaysShowDefaultBranchWorkspace?: boolean
   repoMap: Map<string, Repo>
   hiddenProjects: HiddenProjects
+  /** Remote hosts hidden by user settings on this client. */
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
   workspaceHostScope: ExecutionHostScope
   visibleWorkspaceHostIds?: readonly ExecutionHostId[] | null
   defaultHostId: ExecutionHostId

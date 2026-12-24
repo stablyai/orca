@@ -59,6 +59,8 @@ export type NotificationDeliveryDependencies = {
   repliesInSlack?: (sessionId: string) => boolean
   /** Authoritative local check for bot chats when the renderer's bot catalog is not yet hydrated. */
   isBotSession?: (request: NotificationDispatchRequest) => boolean
+  /** Whether the request originates from a remote host hidden on this client. */
+  isHostHidden?: (request: NotificationDispatchRequest) => boolean
 }
 
 export type NotificationDeliveryService = {
@@ -152,6 +154,9 @@ export function createNotificationDeliveryService(
         isQuietBotResult(request.agentLastAssistantMessage)
       ) {
         return { delivered: false, reason: 'quiet-bot-reply' }
+      }
+      if (deps.isHostHidden?.(request) === true) {
+        return { delivered: false, reason: 'host-muted' }
       }
       // Desktop gates must not suppress tray attention.
       if (request.source === 'agent-task-complete' || request.source === 'terminal-bell') {

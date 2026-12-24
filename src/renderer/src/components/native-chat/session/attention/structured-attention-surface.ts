@@ -95,7 +95,8 @@ function isViewedStructuredTab(
 
 export function createStructuredAttentionSurface(
   state: StoreSnapshot,
-  standInTab?: StructuredTab
+  standInTab?: StructuredTab,
+  explicitHostId?: string | null
 ): AgentAttentionSurface {
   return {
     // Without a renderer PTY, a tab still bound to the host session is this process’s liveness evidence.
@@ -112,7 +113,12 @@ export function createStructuredAttentionSurface(
     isWorkspaceViewed: (workspaceId) => isWorkspaceOnScreen(state, workspaceId),
     isWorkspaceActive: (workspaceId) => state.activeWorktreeId === workspaceId,
     isWorkspaceMuted: (workspaceId) =>
-      isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
+      isWorkspaceNotificationMutedBySidebarFilters(
+        state,
+        readRuntimeStatuses(),
+        workspaceId,
+        explicitHostId
+      ),
     resolveViewedSubjectKey: (groupId) => {
       // Stand-ins can change independently of the workspace tabs.
       const tab =

@@ -130,7 +130,11 @@ function dispatchStructuredAttention(
     return
   }
   const attentionKey = agentSessionAttentionKey(edge)
-  const surface = createStructuredAttentionSurface(state, options?.standIn ? tab : undefined)
+  const surface = createStructuredAttentionSurface(
+    state,
+    options?.standIn ? tab : undefined,
+    botHostId
+  )
   const paneKey = chatPaneKey(tab.entityId)
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const row = state.agentStatusByPaneKey.get(paneKey)

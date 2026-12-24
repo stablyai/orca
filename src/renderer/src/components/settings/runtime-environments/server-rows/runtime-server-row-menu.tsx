@@ -1,5 +1,7 @@
 import {
   ArrowUpCircle,
+  Eye,
+  EyeOff,
   Info,
   Monitor,
   RefreshCw,
@@ -24,6 +26,8 @@ type RuntimeServerRowMenuProps = {
   showDisconnect: boolean
   showMakeDefault: boolean
   showMakeLocalDefault?: boolean
+  /** Whether this remote server is currently hidden from the app outside Settings. */
+  isHidden?: boolean
   /** null hides the item; otherwise whether the route is already linked. */
   sshAccessLinked: boolean | null
   detailsExpanded: boolean
@@ -37,6 +41,7 @@ type RuntimeServerRowMenuProps = {
   onDisconnect: () => void
   onMakeDefault: () => void
   onMakeLocalDefault?: () => void
+  onToggleHidden?: () => void
   onCheckForUpdates?: (options: UpdateCheckOptions) => void
   onSshAccess: () => void
   onToggleDetails: () => void
@@ -50,6 +55,7 @@ export function RuntimeServerRowMenuItems({
   showDisconnect,
   showMakeDefault,
   showMakeLocalDefault = false,
+  isHidden = false,
   sshAccessLinked,
   detailsExpanded,
   actionBusy,
@@ -61,6 +67,7 @@ export function RuntimeServerRowMenuItems({
   onDisconnect,
   onMakeDefault,
   onMakeLocalDefault,
+  onToggleHidden,
   onCheckForUpdates,
   onSshAccess,
   onToggleDetails,
@@ -100,6 +107,14 @@ export function RuntimeServerRowMenuItems({
             'auto.components.settings.serverList.makeLocalDefault',
             'Open new projects on this computer'
           )}
+        </DropdownMenuItem>
+      ) : null}
+      {onToggleHidden ? (
+        <DropdownMenuItem disabled={isBusy} onSelect={onToggleHidden}>
+          {isHidden ? <Eye /> : <EyeOff />}
+          {isHidden
+            ? t('settings.remoteHosts.showHost', 'Show host')
+            : t('settings.remoteHosts.hideHost', 'Hide host')}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />

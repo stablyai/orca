@@ -18,12 +18,18 @@ import {
 } from './ssh-target-list-model'
 import { SshTargetCard } from './SshTargetCard'
 import type { SshTargetSelection } from './use-ssh-target-selection'
+import {
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../../shared/execution-host/hidden-remote-hosts'
 
 type SshTargetListProps = {
   targets: readonly SshTarget[]
   /** Unfiltered group sizes, so a filtered group reads "2 of 17" rather than shrinking silently. */
   totalBySource: Record<SshTargetGroupId, number>
   connectionStates: ReadonlyMap<string, SshConnectionState>
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
   testingIds: ReadonlySet<string>
   busyActionForTarget: (targetId: string) => SshTargetBusyAction | undefined
   selection: SshTargetSelection
@@ -32,6 +38,7 @@ type SshTargetListProps = {
   onTest: (targetId: string) => Promise<boolean>
   onEdit: (target: SshTarget) => void
   onRemove: (target: SshTarget) => void
+  onToggleHidden?: (target: SshTarget, hidden: boolean) => void
   onServerChanged: () => void
 }
 
@@ -65,6 +72,7 @@ export function SshTargetList({
   targets,
   totalBySource,
   connectionStates,
+  hiddenHostIds,
   testingIds,
   busyActionForTarget,
   selection,
@@ -73,6 +81,7 @@ export function SshTargetList({
   onTest,
   onEdit,
   onRemove,
+  onToggleHidden,
   onServerChanged
 }: SshTargetListProps): React.JSX.Element {
   const t = useTranslate()
@@ -156,12 +165,17 @@ export function SshTargetList({
                     testing={testingIds.has(target.id)}
                     busyAction={busyActionForTarget(target.id)}
                     selected={selection.selected.has(target.id)}
+                    isHidden={
+                      hiddenHostIds !== undefined &&
+                      isExecutionHostHidden(toSshExecutionHostId(target.id), hiddenHostIds)
+                    }
                     onSelectClick={selection.click}
                     onConnect={onConnect}
                     onDisconnect={onDisconnect}
                     onTest={onTest}
                     onEdit={onEdit}
                     onRemove={() => onRemove(target)}
+                    onToggleHidden={onToggleHidden}
                     onServerChanged={onServerChanged}
                   />
                 </div>

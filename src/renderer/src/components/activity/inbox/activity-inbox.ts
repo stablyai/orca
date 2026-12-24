@@ -2,6 +2,8 @@
 // outcomes, read or not, until you clear them; never work that is merely running. Live progress stays on workspace cards.
 import type { AppState } from '@/store/types'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
 import {
@@ -126,18 +128,21 @@ type AgentAttentionSource = Pick<
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotWorkspace: ((worktreeId: string) => boolean) | null = null
+  isBotWorkspace: ((worktreeId: string) => boolean) | null = null,
+  isPaneOnHiddenHost: ((paneKey: string, worktreeId: string) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
+    const worktreeId = paneKey ? projection.rowWorktree(paneKey) : undefined
     if (
       paneKey &&
-      projection.rowWorktree(paneKey) &&
+      worktreeId &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
-      runtimeOrchestration?.[paneKey] === undefined
+      runtimeOrchestration?.[paneKey] === undefined &&
+      !isPaneOnHiddenHost?.(paneKey, worktreeId)
     ) {
       return true
     }
@@ -145,7 +150,12 @@ export function hasActivityInboxAgentAttention(
   for (const [paneKey, entry] of source.agentStatusByPaneKey.entries()) {
     // Panes with no workspace row have no Activity row to clear; child workers are never listed.
     const worktreeId = projection.rowWorktree(paneKey)
-    if (!worktreeId || isChildWorkerEntry(entry) || runtimeOrchestration?.[paneKey] !== undefined) {
+    if (
+      !worktreeId ||
+      isChildWorkerEntry(entry) ||
+      runtimeOrchestration?.[paneKey] !== undefined ||
+      isPaneOnHiddenHost?.(paneKey, worktreeId)
+    ) {
       continue
     }
     const mutedAt = Math.max(
@@ -186,12 +196,18 @@ function botNeedsYou(bot: Bot): number {
 }
 
 /** Bots with tasks needing you, from counts the bot list already holds (no fetch). */
-export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] {
+export function readActivityInboxBots(
+  botsEnabled: boolean,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
+): ActivityInboxBot[] {
   const result: ActivityInboxBot[] = []
   if (!botsEnabled) {
     return result
   }
   for (const bot of readBots()) {
+    if (hiddenHostIds && isExecutionHostHidden(bot.hostId, hiddenHostIds)) {
+      continue
+    }
     const count = botNeedsYou(bot)
     if (count > 0) {
       result.push({ bot, count })
@@ -201,8 +217,11 @@ export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] 
 }
 
 /** The counted bots' `botRefKey`s as one primitive, so a store selector can key on it. */
-export function readActivityInboxBotKeys(botsEnabled: boolean): string {
-  return readActivityInboxBots(botsEnabled)
+export function readActivityInboxBotKeys(
+  botsEnabled: boolean,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
+): string {
+  return readActivityInboxBots(botsEnabled, hiddenHostIds)
     .map(({ bot }) => botRefKey(bot))
     .join('\u0001')
 }
@@ -235,8 +254,18 @@ export function botHasNewNeedingYou(bot: Bot): boolean {
 }
 
 /** Whether some bot's Needs you holds something new to you. */
-export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
-  return botsEnabled && readBots().some(botHasNewNeedingYou)
+export function hasActivityInboxBotAttention(
+  botsEnabled: boolean,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
+): boolean {
+  return (
+    botsEnabled &&
+    readBots().some(
+      (bot) =>
+        !(hiddenHostIds && isExecutionHostHidden(bot.hostId, hiddenHostIds)) &&
+        botHasNewNeedingYou(bot)
+    )
+  )
 }
 
 /**
@@ -244,8 +273,13 @@ export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
  * window lists (as the request toast requires), and it hasn't expired. A request is a to-do, not news: it stays
  * listed, and lights the dot, until it is decided or expires.
  */
-export function isLiveAccessRequest(request: HostAccessRequest, now: number = Date.now()): boolean {
+export function isLiveAccessRequest(
+  request: HostAccessRequest,
+  now: number = Date.now(),
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
+): boolean {
   return (
+    !(hiddenHostIds && isExecutionHostHidden(request.hostId, hiddenHostIds)) &&
     readBotHostState(request.hostId) === 'live' &&
     request.expiresAt > now &&
     readBots().some((bot) => bot.id === request.botId && bot.hostId === request.hostId)

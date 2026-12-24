@@ -32,6 +32,7 @@ export type DesktopWorkspaceRowFactInputs = {
   repoMap: ReadonlyMap<string, Repo>
   /** indexHiddenProjects over every repo row; repoMap keeps one row per id. */
   hiddenProjects: HiddenProjects
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
   defaultHostId: ExecutionHostId
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   tabsByWorktree: Record<string, Pick<TerminalTab, 'id'>[]> | null
@@ -64,6 +65,7 @@ export function buildDesktopWorkspaceRowFactReader(
   return {
     isArchived: (worktree) => worktree.isArchived || isWorktreeRetiredByRemoval(worktree),
     ...hiddenProjectRowFacts(inputs.hiddenProjects),
+    hiddenHostIds: inputs.hiddenHostIds,
     isFolderWorkspace: (worktree) => worktree.id.length > 7 && worktree.id.startsWith('folder:'),
     repoId: (worktree) => worktree.repoId,
     hostId,

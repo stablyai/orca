@@ -8,6 +8,8 @@ import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
+import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
 
 export type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
 /** `null`: a thread that is not listed, or a bot's own finished turn (`hidden`). */
@@ -21,15 +23,20 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
     return { entry: null, hidden: false }
   }
   const state = useAppStore.getState()
-  const bot = botOfWorkspace(state, bots, thread.worktree)
+  const hiddenHostIds = readHiddenExecutionHostIdSet(state)
+  const visibleBots =
+    hiddenHostIds.size > 0
+      ? bots.filter((candidate) => !isExecutionHostHidden(candidate.hostId, hiddenHostIds))
+      : bots
+  const bot = botOfWorkspace(state, visibleBots, thread.worktree)
   // A bot's finished turns are its own work, not news to you; what it needs from you, and a failure only you
   // can fix, are. Matches the rail dot's id-based fallback when the workspace is unknown to the store.
   if (
     kind === 'outcome' &&
     activityThreadStatusId(thread) !== 'failed' &&
     (bot !== null ||
-      (bots.length > 0 &&
-        findBotByWorkspace(bots, thread.worktree.id) !== null &&
+      (visibleBots.length > 0 &&
+        findBotByWorkspace(visibleBots, thread.worktree.id) !== null &&
         state.getKnownWorktreeById(thread.worktree.id) === undefined))
   ) {
     return { entry: null, hidden: true }

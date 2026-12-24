@@ -3507,6 +3507,13 @@
     "openIn": {
       "labelRequired": "請輸入選單標籤以儲存此應用程式。",
       "commandRequired": "請輸入終端機命令以儲存此應用程式。"
+    },
+    "remoteHosts": {
+      "hiddenChip": "已隱藏",
+      "hideHost": "隱藏主機",
+      "showHost": "啟用主機",
+      "hiddenToast": "已隱藏 {{name}}。隨時可在「設定」中重新啟用。",
+      "shownToast": "{{name}} 已重新啟用。"
     }
   },
   "menu": {

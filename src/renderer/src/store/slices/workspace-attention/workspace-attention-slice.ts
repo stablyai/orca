@@ -134,7 +134,10 @@ export const createWorkspaceAttentionSlice: StateCreator<
       // Why here too: the bell's marker is written before its delayed banner reaches the attention policy.
       const state = get()
       const statuses = runtimeStatusSubscriptionsFor(api).readStatuses()
-      if (isWorkspaceNotificationMutedBySidebarFilters(state, statuses, worktreeId)) {
+      const bellHostId = executionHostIdForNotificationOwner(
+        resolveTerminalNotificationOwner(state, worktreeId, { paneKey, workspaceOwner })
+      )
+      if (isWorkspaceNotificationMutedBySidebarFilters(state, statuses, worktreeId, bellHostId)) {
         return
       }
       if (
@@ -143,9 +146,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
           () =>
             readBotWorkspacePlace(state, worktreeId, {
               statuses,
-              executionHostId: executionHostIdForNotificationOwner(
-                resolveTerminalNotificationOwner(state, worktreeId, { paneKey, workspaceOwner })
-              )
+              executionHostId: bellHostId
             }),
           () => canonicalOrchestrationForRow(state, paneKey)
         )

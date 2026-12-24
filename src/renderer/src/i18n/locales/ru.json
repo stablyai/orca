@@ -3749,6 +3749,13 @@
       },
       "description": "Оставьте видимым хотя бы один раздел.",
       "botsUnavailable": "Bots выключены."
+    },
+    "remoteHosts": {
+      "hiddenChip": "Скрыт",
+      "hideHost": "Скрыть хост",
+      "showHost": "Показать хост",
+      "hiddenToast": "{{name}} скрыт. Его можно в любой момент снова включить в Настройках.",
+      "shownToast": "{{name}} снова отображается."
     }
   },
   "menu": {

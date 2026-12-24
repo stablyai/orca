@@ -26,6 +26,7 @@ import { RuntimeServerRowMenuItems } from './runtime-server-row-menu'
 import { useRuntimeServerRowState } from './runtime-server-row-state'
 import {
   ServerListRow,
+  ServerRowChip,
   ServerRowDetailsToggle,
   ServerRowTag,
   isHealthyServerRowStatus,
@@ -59,6 +60,7 @@ type RuntimeServerRowProps = {
   hasManagedSshTwin?: boolean
   details: RuntimeHostDetails | undefined
   isActive: boolean
+  isHidden?: boolean
   remoteUpdate: RemoteServerUpdateEntry | undefined
   remoteServerUpdatesRunning: boolean
   connecting: boolean
@@ -73,6 +75,7 @@ type RuntimeServerRowProps = {
   onDisconnect: (environment: PublicKnownRuntimeEnvironment) => void
   onConnect: (environment: PublicKnownRuntimeEnvironment) => void
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
+  onToggleHidden?: (environment: PublicKnownRuntimeEnvironment, hidden: boolean) => void
   onMakeDefault?: (
     environment: PublicKnownRuntimeEnvironment,
     trigger: HTMLButtonElement | null
@@ -94,6 +97,7 @@ export function RuntimeServerRow({
   hasManagedSshTwin = false,
   details,
   isActive,
+  isHidden = false,
   remoteUpdate,
   remoteServerUpdatesRunning,
   connecting,
@@ -107,6 +111,7 @@ export function RuntimeServerRow({
   onDisconnect,
   onConnect,
   onRemove,
+  onToggleHidden,
   onMakeDefault,
   onMakeLocalDefault,
   onCheckForUpdates,
@@ -232,7 +237,17 @@ export function RuntimeServerRow({
   )
 
   const primaryAction =
-    primary === 'managed' && managed ? (
+    isHidden && onToggleHidden ? (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        onClick={() => onToggleHidden(environment, false)}
+        disabled={isBusy}
+      >
+        {t('settings.remoteHosts.showHost', 'Show host')}
+      </Button>
+    ) : primary === 'managed' && managed ? (
       <ManagedServerPrimaryAction lifecycle={managed} />
     ) : primary === 'managed-update' && managed ? (
       <ManagedServerUpdateAction lifecycle={managed} />
@@ -313,6 +328,9 @@ export function RuntimeServerRow({
         layout="inline-status"
         chips={
           <>
+            {isHidden ? (
+              <ServerRowChip>{t('settings.remoteHosts.hiddenChip', 'Hidden')}</ServerRowChip>
+            ) : null}
             {isActive ? (
               <ServerRowTag>
                 {t('auto.components.settings.serverList.defaultChip', 'Default')}
@@ -339,8 +357,9 @@ export function RuntimeServerRow({
               !row.isReachable && canConnect && primary !== 'connect' && primary !== 'retry'
             }
             showDisconnect={row.isReachable}
-            showMakeDefault={Boolean(onMakeDefault) && !isActive}
+            showMakeDefault={Boolean(onMakeDefault) && !isActive && !isHidden}
             showMakeLocalDefault={Boolean(onMakeLocalDefault) && isActive}
+            isHidden={isHidden}
             sshAccessLinked={showSshAccess ? Boolean(sshAccess) : null}
             detailsExpanded={expanded}
             actionBusy={actionBusy}
@@ -356,6 +375,9 @@ export function RuntimeServerRow({
             onDisconnect={() => onDisconnect(environment)}
             onMakeDefault={() => onMakeDefault?.(environment, menuTriggerRef.current)}
             onMakeLocalDefault={() => onMakeLocalDefault?.(menuTriggerRef.current)}
+            onToggleHidden={
+              onToggleHidden ? () => onToggleHidden(environment, !isHidden) : undefined
+            }
             onCheckForUpdates={
               onCheckForUpdates
                 ? (options) => onCheckForUpdates(options, menuTriggerRef.current)

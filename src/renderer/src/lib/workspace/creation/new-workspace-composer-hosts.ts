@@ -11,6 +11,8 @@ import {
   expandEquivalentExecutionHostIds,
   type MergedExecutionHost
 } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
+import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
 
 export function buildComposerHosts(
   state: Pick<
@@ -19,6 +21,7 @@ export function buildComposerHosts(
   >,
   runtimeStatusByEnvironmentId: RuntimeStatuses
 ): ExecutionHostRegistryEntry[] {
+  const hiddenHostIds = readHiddenExecutionHostIdSet(state)
   return buildExecutionHostRegistry({
     repos: state.repos,
     settings: state.settings,
@@ -28,7 +31,7 @@ export function buildComposerHosts(
     runtimeEnvironments: state.runtimeEnvironments,
     runtimeStatusByEnvironmentId,
     hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
-  })
+  }).filter((host) => !isExecutionHostHidden(host.id, hiddenHostIds))
 }
 
 export function resolveComposerHostScope(

@@ -11,7 +11,12 @@ import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thr
 import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-event-builder-context'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { aiVaultTitleOfSession } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
   applyTabDropAsToday,
@@ -30,7 +35,9 @@ export function sidebarThreads(
   { allThreads, storeData }: ActivityThreadSnapshot,
   names: StructuredChatTabNames,
   newTitle: string,
-  isBotWorkspace: (workspace: Worktree) => boolean
+  isBotWorkspace: (workspace: Worktree) => boolean,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>,
+  defaultHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ) {
   const owners = getTerminalTabOwners(storeData.tabsByWorktree)
   const threads: SidebarThread[] = allThreads.filter(
@@ -59,6 +66,16 @@ export function sidebarThreads(
     const repo = owner
       ? findIndexedRepoOwnerForHost(storeData.repos, worktree.repoId, owner)
       : (storeData.repoMap.get(worktree.repoId) ?? null)
+    if (
+      hiddenHostIds &&
+      hiddenHostIds.size > 0 &&
+      isExecutionHostHidden(
+        owner ?? getWorktreeExecutionHostId(worktree, repo ?? undefined, defaultHostId),
+        hiddenHostIds
+      )
+    ) {
+      return
+    }
     keys.add(paneKey)
     const title = tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
     // A resumed session brings its own name; the tab's other names may describe an earlier one.

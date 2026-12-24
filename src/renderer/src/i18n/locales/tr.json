@@ -3491,6 +3491,13 @@
     "openIn": {
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
+    },
+    "remoteHosts": {
+      "hiddenChip": "Gizli",
+      "hideHost": "Ana bilgisayarı gizle",
+      "showHost": "Ana bilgisayarı göster",
+      "hiddenToast": "{{name}} gizlendi. İstediğiniz zaman Ayarlar’dan yeniden etkinleştirebilirsiniz.",
+      "shownToast": "{{name}} yeniden görünür oldu."
     }
   },
   "menu": {

@@ -3491,6 +3491,13 @@
     "openIn": {
       "labelRequired": "Gib eine Menübeschriftung ein, um diese App zu speichern.",
       "commandRequired": "Gib einen Terminalbefehl ein, um diese App zu speichern."
+    },
+    "remoteHosts": {
+      "hiddenChip": "Ausgeblendet",
+      "hideHost": "Host ausblenden",
+      "showHost": "Host einblenden",
+      "hiddenToast": "{{name}} ist ausgeblendet. Sie können ihn jederzeit in den Einstellungen wieder einblenden.",
+      "shownToast": "{{name}} ist wieder sichtbar."
     }
   },
   "menu": {

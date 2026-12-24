@@ -31,6 +31,10 @@ import { useRuntimeEnvironmentConnectionActions } from './use-runtime-environmen
 import { useRuntimeEnvironmentMutationActions } from './use-runtime-environment-mutation-actions'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
 import { appStoreActions } from '@/store/actions'
+import { toast } from 'sonner'
+import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { setRemoteHostHidden } from '@/runtime/hosts/hidden/hidden-remote-hosts'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 type RuntimeEnvironmentsPaneProps = {
   settings: GlobalSettings
@@ -54,6 +58,7 @@ export function RuntimeEnvironmentsPane({
   const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const remoteServerUpdates = useRemoteServerUpdates()
   const remoteServerUpdatesRunning = useAppStoreKey('remoteServerUpdatesRunning')
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const refreshRemoteServerUpdates = appStoreActions.refreshRemoteServerUpdates
   const consumedAddServerIntentSignalRef = useRef(0)
   const {
@@ -192,6 +197,28 @@ export function RuntimeEnvironmentsPane({
     })
   }
 
+  const handleToggleHidden = (
+    environment: PublicKnownRuntimeEnvironment,
+    hidden: boolean
+  ): void => {
+    void setRemoteHostHidden(toRuntimeExecutionHostId(environment.id), hidden).then(() => {
+      if (!mountedRef.current) {
+        return
+      }
+      toast.success(
+        hidden
+          ? t(
+              'settings.remoteHosts.hiddenToast',
+              '{{name}} is hidden. Re-enable it anytime in Settings.',
+              { name: environment.name }
+            )
+          : t('settings.remoteHosts.shownToast', '{{name}} is visible again.', {
+              name: environment.name
+            })
+      )
+    })
+  }
+
   return (
     <SearchableSetting
       title={searchEntry.title}
@@ -212,6 +239,7 @@ export function RuntimeEnvironmentsPane({
           environments={environments}
           detailsByEnvironmentId={detailsByEnvironmentId}
           activeRuntimeEnvironmentId={settings.activeRuntimeEnvironmentId}
+          hiddenHostIds={hiddenHostIds}
           remoteServerUpdates={remoteServerUpdates}
           remoteServerUpdatesRunning={remoteServerUpdatesRunning}
           connectingId={connectingId}
@@ -226,6 +254,7 @@ export function RuntimeEnvironmentsPane({
             setRemoveError(null)
             setPendingRemove(environment)
           }}
+          onToggleHidden={handleToggleHidden}
           onMakeDefault={(environment, trigger) => requestSwitch(environment.id, trigger)}
           onMakeLocalDefault={
             allowLocalRuntime ? (trigger) => requestSwitch(LOCAL_RUNTIME_VALUE, trigger) : undefined

@@ -4,6 +4,12 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { getManagedOrcadSshTargetId } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import {
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 import type {
   AutomationCatalogRuntimeSource,
   AutomationCatalogSshSource,
@@ -34,11 +40,25 @@ export function useAutomationHostCatalogSourceState({
   const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const runtimeCatalogSettled = useAppStoreKey('runtimeEnvironmentCatalogSettled')
+  const hiddenHostIds = useHiddenExecutionHostIds()
+
+  const visibleSshTargetLabels = useMemo(() => {
+    if (hiddenHostIds.size === 0) {
+      return sshTargetLabels
+    }
+    const next = new Map<string, string>()
+    for (const [targetId, label] of sshTargetLabels) {
+      if (!isExecutionHostHidden(toSshExecutionHostId(targetId), hiddenHostIds)) {
+        next.set(targetId, label)
+      }
+    }
+    return next
+  }, [sshTargetLabels, hiddenHostIds])
 
   const desktopSsh = useMemo(
     (): AutomationCatalogSshSource => ({
       targetsHydrated: sshTargetsHydrated,
-      targetLabels: sshTargetLabels,
+      targetLabels: visibleSshTargetLabels,
       targetGenerations: desktopSshGenerations,
       removedTargetLabels: removedSshTargetLabels,
       connectionStates: sshConnectionStates
@@ -47,36 +67,41 @@ export function useAutomationHostCatalogSourceState({
       desktopSshGenerations,
       removedSshTargetLabels,
       sshConnectionStates,
-      sshTargetLabels,
+      visibleSshTargetLabels,
       sshTargetsHydrated
     ]
   )
 
   const runtimes = useMemo(
     (): AutomationCatalogRuntimeSource[] =>
-      runtimeEnvironments.map((environment) => {
-        const bucket = sshStateByEnvironment.get(environment.id)
-        const status = runtimeStatusByEnvironmentId.get(environment.id)
-        const managedSshTargetId = getManagedOrcadSshTargetId(environment)
-        return {
-          environmentId: environment.id,
-          label: environment.name,
-          // Use creation time until a pairing revision exists, matching owner refs so re-pairs still change identity.
-          pairingRevision: environment.pairingRevision ?? environment.createdAt,
-          status: status ? { status: status.status } : undefined,
-          ssh: bucket
-            ? {
-                targetsHydrated: bucket.targetsHydrated,
-                targetLabels: bucket.targetLabels,
-                targetGenerations: bucket.targetGenerations,
-                removedTargetLabels: bucket.removedTargetLabels,
-                connectionStates: bucket.connectionStates
-              }
-            : undefined,
-          ...(managedSshTargetId ? { managedSshTargetId } : {})
-        }
-      }),
-    [runtimeEnvironments, runtimeStatusByEnvironmentId, sshStateByEnvironment]
+      runtimeEnvironments
+        .filter(
+          (environment) =>
+            !isExecutionHostHidden(toRuntimeExecutionHostId(environment.id), hiddenHostIds)
+        )
+        .map((environment) => {
+          const bucket = sshStateByEnvironment.get(environment.id)
+          const status = runtimeStatusByEnvironmentId.get(environment.id)
+          const managedSshTargetId = getManagedOrcadSshTargetId(environment)
+          return {
+            environmentId: environment.id,
+            label: environment.name,
+            // Use creation time until a pairing revision exists, matching owner refs so re-pairs still change identity.
+            pairingRevision: environment.pairingRevision ?? environment.createdAt,
+            status: status ? { status: status.status } : undefined,
+            ssh: bucket
+              ? {
+                  targetsHydrated: bucket.targetsHydrated,
+                  targetLabels: bucket.targetLabels,
+                  targetGenerations: bucket.targetGenerations,
+                  removedTargetLabels: bucket.removedTargetLabels,
+                  connectionStates: bucket.connectionStates
+                }
+              : undefined,
+            ...(managedSshTargetId ? { managedSshTargetId } : {})
+          }
+        }),
+    [runtimeEnvironments, runtimeStatusByEnvironmentId, sshStateByEnvironment, hiddenHostIds]
   )
 
   // A web client's local calls are its paired server's, so Desktop and that runtime are one authority.

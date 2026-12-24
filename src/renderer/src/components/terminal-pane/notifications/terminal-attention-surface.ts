@@ -54,9 +54,10 @@ function isViewedTerminalPane(state: StoreSnapshot, workspaceId: string, paneKey
 
 export function createTerminalAttentionSurface(
   state: StoreSnapshot,
-  options?: { ownerWindowClosed?: boolean }
+  options?: { ownerWindowClosed?: boolean; explicitHostId?: string | null }
 ): AgentAttentionSurface {
   const ownerWindowClosed = options?.ownerWindowClosed === true
+  const explicitHostId = options?.explicitHostId
   return {
     // Shutdown clears PTY IDs before async kills; checking liveness here rejects every late timer/closure source.
     hasLiveSession: (subject: AgentAttentionSubject) =>
@@ -81,7 +82,12 @@ export function createTerminalAttentionSurface(
     isWorkspaceActive: (workspaceId) =>
       !ownerWindowClosed && state.activeWorktreeId === workspaceId,
     isWorkspaceMuted: (workspaceId) =>
-      isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
+      isWorkspaceNotificationMutedBySidebarFilters(
+        state,
+        readRuntimeStatuses(),
+        workspaceId,
+        explicitHostId
+      ),
     resolveViewedSubjectKey: (groupId) => resolveViewedPaneKey(state, groupId)
   }
 }

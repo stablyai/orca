@@ -2399,6 +2399,13 @@
     "openIn": {
       "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
       "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
+    },
+    "remoteHosts": {
+      "hiddenChip": "非表示",
+      "hideHost": "ホストを非表示",
+      "showHost": "ホストを表示",
+      "hiddenToast": "{{name}} を非表示にしました。設定からいつでも再表示できます。",
+      "shownToast": "{{name}} を再び表示しました。"
     }
   },
   "menu": {

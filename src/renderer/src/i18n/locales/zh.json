@@ -2400,6 +2400,13 @@
     "openIn": {
       "labelRequired": "请输入菜单标签以保存此应用。",
       "commandRequired": "请输入终端命令以保存此应用。"
+    },
+    "remoteHosts": {
+      "hiddenChip": "已隐藏",
+      "hideHost": "隐藏主机",
+      "showHost": "启用主机",
+      "hiddenToast": "已隐藏 {{name}}。随时可在「设置」中重新启用。",
+      "shownToast": "{{name}} 已重新启用。"
     }
   },
   "menu": {

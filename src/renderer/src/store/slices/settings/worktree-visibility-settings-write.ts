@@ -7,6 +7,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { normalizeHiddenExecutionHostIds } from '../../../../../shared/execution-host/hidden-remote-hosts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -90,7 +91,7 @@ export async function persistVisibilityAwareSettings(args: {
   set: (updater: (state: AppState) => Partial<AppState>) => void
 }): Promise<void> {
   const {
-    normalizedUpdates,
+    normalizedUpdates: rawNormalizedUpdates,
     currentSettings,
     supportedRuntimeEnvironmentId,
     sourceDefaultsSupportedRuntimeEnvironmentId = null,
@@ -98,6 +99,15 @@ export async function persistVisibilityAwareSettings(args: {
     onAcknowledged,
     set
   } = args
+  const normalizedUpdates =
+    'hiddenExecutionHostIds' in rawNormalizedUpdates
+      ? {
+          ...rawNormalizedUpdates,
+          hiddenExecutionHostIds: normalizeHiddenExecutionHostIds(
+            rawNormalizedUpdates.hiddenExecutionHostIds
+          )
+        }
+      : rawNormalizedUpdates
   // Why: the write lands on the default scope host whose defaults the store mirrors.
   const target = defaultScopeHost(currentSettings)
   if ('worktreeVisibilityDefaults' in normalizedUpdates && target.kind === 'environment') {

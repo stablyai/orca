@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/app-lifecycle/computer-awake-mode'
 import { normalizeTerminalCursorStyleDefault } from '../../../../../shared/terminal/appearance/terminal-cursor-style-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
+import { normalizeHiddenExecutionHostIds } from '../../../../../shared/execution-host/hidden-remote-hosts'
 import {
   isPerfNoticeOff,
   withPerfNoticeOff
@@ -105,6 +106,11 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
         if ('defaultWorktreeHostId' in sanitizedUpdates) {
           sanitizedUpdates.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(
             sanitizedUpdates.defaultWorktreeHostId
+          )
+        }
+        if ('hiddenExecutionHostIds' in sanitizedUpdates) {
+          sanitizedUpdates.hiddenExecutionHostIds = normalizeHiddenExecutionHostIds(
+            sanitizedUpdates.hiddenExecutionHostIds
           )
         }
         const stored = getStoredSettings()

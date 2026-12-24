@@ -86,6 +86,7 @@ export function resolveFeedFolderScope(args: {
   readonly scopedRepos: readonly Repo[]
   readonly botListedWorktreeIdentities: ReadonlySet<string> | undefined
   readonly visibleHostIdSet: ReadonlySet<ExecutionHostId> | null
+  readonly hiddenHostIds?: ReadonlySet<ExecutionHostId>
   readonly defaultHostId: ExecutionHostId
   readonly hideWorkspacesFromOtherDevices: boolean
   readonly pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
@@ -113,7 +114,8 @@ export function resolveFeedFolderScope(args: {
         filteredFolders,
         args.projectGroups,
         args.visibleHostIdSet,
-        args.defaultHostId
+        args.defaultHostId,
+        args.hiddenHostIds
       )
   return {
     visibleFolderWorkspaces:
@@ -125,7 +127,8 @@ export function resolveFeedFolderScope(args: {
       : filterProjectGroupsForVisibleHosts(
           args.projectGroups,
           args.visibleHostIdSet,
-          args.defaultHostId
+          args.defaultHostId,
+          args.hiddenHostIds
         )
   }
 }

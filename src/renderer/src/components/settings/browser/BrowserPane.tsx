@@ -162,7 +162,8 @@ export function BrowserPane({
             settings,
             runtimeEnvironments,
             runtimeStatusByEnvironmentId,
-            hostLabelOverrides
+            hostLabelOverrides,
+            includeHiddenHosts: true
           },
           t
         ).map((host) => browserSessionHostOption(host, t))

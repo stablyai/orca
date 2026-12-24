@@ -3108,6 +3108,13 @@
     "openIn": {
       "labelRequired": "Saisissez un libellé de menu pour enregistrer cette application.",
       "commandRequired": "Saisissez une commande de terminal pour enregistrer cette application."
+    },
+    "remoteHosts": {
+      "hiddenChip": "Masqué",
+      "hideHost": "Masquer l’hôte",
+      "showHost": "Afficher l’hôte",
+      "hiddenToast": "{{name}} est masqué. Vous pouvez le réactiver à tout moment dans les Paramètres.",
+      "shownToast": "{{name}} est de nouveau visible."
     }
   },
   "menu": {

@@ -35,6 +35,7 @@ import {
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 export function visibleSidebarFolders(
   folders: readonly FolderWorkspace[],
@@ -42,13 +43,15 @@ export function visibleSidebarFolders(
   visibleHosts: ReadonlySet<ExecutionHostId> | null,
   defaultHostId: ExecutionHostId,
   botListed: ReadonlySet<string> | undefined,
-  pairedDevices: ReadonlyMap<string, string> | undefined
+  pairedDevices: ReadonlyMap<string, string> | undefined,
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
 ): readonly FolderWorkspace[] {
   const hostVisible = filterFolderWorkspacesForVisibleHosts(
     withoutBotListedFolderWorkspaces(folders, botListed),
     groups,
     visibleHosts,
-    defaultHostId
+    defaultHostId,
+    hiddenHostIds
   )
   return pairedDevices
     ? filterFolderWorkspacesFromOtherDevices(hostVisible, pairedDevices)
@@ -94,13 +97,14 @@ export function useSidebarHostVisibleScope(args: {
     () => getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope),
     [visibleWorkspaceHostIds, workspaceHostScope]
   )
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const pendingCreationKeys = useAppStoreKey(
     'pendingWorktreeCreations',
     useShallow((creations) => selectPendingWorktreeCreationKeys(creations))
   )
   const hostRepos = useMemo(
-    () => filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId),
-    [defaultHostId, repos, visibleHostIdSet]
+    () => filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId, hiddenHostIds),
+    [defaultHostId, hiddenHostIds, repos, visibleHostIdSet]
   )
   const visibleReposForRows = useMemo(
     () =>
@@ -138,12 +142,14 @@ export function useSidebarHostVisibleScope(args: {
         visibleHostIdSet,
         defaultHostId,
         botListedWorktreeIdentities,
-        hideWorkspacesFromOtherDevices ? pairedDeviceIdsByEnvironment : undefined
+        hideWorkspacesFromOtherDevices ? pairedDeviceIdsByEnvironment : undefined,
+        hiddenHostIds
       ),
     [
       botListedWorktreeIdentities,
       defaultHostId,
       folderWorkspaces,
+      hiddenHostIds,
       hideWorkspacesFromOtherDevices,
       pairedDeviceIdsByEnvironment,
       projectGroups,
@@ -167,13 +173,19 @@ export function useSidebarHostVisibleScope(args: {
   const visibleProjectGroupsForRows = useMemo(
     () =>
       withoutPoppedOutProjectGroups(
-        filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+        filterProjectGroupsForVisibleHosts(
+          projectGroups,
+          visibleHostIdSet,
+          defaultHostId,
+          hiddenHostIds
+        ),
         { repos: hostRepos, folderWorkspaces: hostFolders },
         { repos: visibleReposForRows, folderWorkspaces: foldersHere }
       ),
     [
       defaultHostId,
       foldersHere,
+      hiddenHostIds,
       hostFolders,
       hostRepos,
       projectGroups,

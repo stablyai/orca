@@ -4559,6 +4559,13 @@
     "openIn": {
       "labelRequired": "Informe um rótulo de menu para salvar este app.",
       "commandRequired": "Informe um comando de terminal para salvar este app."
+    },
+    "remoteHosts": {
+      "hiddenChip": "Oculto",
+      "hideHost": "Ocultar host",
+      "showHost": "Mostrar host",
+      "hiddenToast": "{{name}} está oculto. Você pode reativá-lo a qualquer momento nas Configurações.",
+      "shownToast": "{{name}} está visível novamente."
     }
   },
   "auto": {

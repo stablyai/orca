@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react'
 import {
   AlertTriangle,
+  EyeOff,
   Link2,
   Pencil,
   Plug,
@@ -52,6 +53,7 @@ import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/exe
 import { runWithFinally } from '@/lib/run-with-finally'
 import { relayedWslHostOf } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
+import { setRemoteHostHidden } from '@/runtime/hosts/hidden/hidden-remote-hosts'
 
 function blockedTitle(
   reason: 'client-too-old' | 'server-too-old',
@@ -125,6 +127,19 @@ export function HostSectionHeaderMenuBody({
 
   const handleManage = useCallback(() => {
     openManageHost(row)
+  }, [row])
+
+  const handleHide = useCallback(() => {
+    const label = translateHostDisplayLabel(row)
+    void setRemoteHostHidden(row.hostId, true).then(() => {
+      toast.success(
+        translate(
+          'settings.remoteHosts.hiddenToast',
+          '{{name}} is hidden. Re-enable it anytime in Settings.',
+          { name: label }
+        )
+      )
+    })
   }, [row])
 
   const runSshAction = useCallback(
@@ -326,6 +341,12 @@ export function HostSectionHeaderMenuBody({
           <Settings2 className="size-3.5" />
           {t('auto.components.sidebar.HostSectionHeaderMenu.3c4d5e6f7a', 'Manage host…')}
         </DropdownMenuItem>
+        {model.actions.includes('hide') && (
+          <DropdownMenuItem onSelect={handleHide}>
+            <EyeOff className="size-3.5" />
+            {t('settings.remoteHosts.hideHost', 'Hide host')}
+          </DropdownMenuItem>
+        )}
         {model.actions.includes('remove') && (
           <>
             <DropdownMenuSeparator />

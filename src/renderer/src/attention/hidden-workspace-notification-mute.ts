@@ -13,14 +13,28 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isExecutionHostHidden } from '../../../shared/execution-host/hidden-remote-hosts'
+import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 
-/** Apply sidebar kind filters with project/host filters lifted so lineage and host twins follow sidebar visibility. Muting suppresses unread/banner/sound/push.
+/** Apply hidden-remote-host and sidebar kind filters with project/host filters lifted so lineage and host twins follow sidebar visibility. Muting suppresses unread/banner/sound/push.
  * Fail open until settings/UI and terminal reconnect hydrate, or when the workspace is unknown; restored rows otherwise look asleep. */
 export function isWorkspaceNotificationMutedBySidebarFilters(
   state: AppState,
   statuses: RuntimeStatuses,
-  workspaceId: string
+  workspaceId: string,
+  explicitHostId?: string | null
 ): boolean {
+  const hiddenHostIds = readHiddenExecutionHostIdSet(state)
+  if (hiddenHostIds.size > 0) {
+    if (isExecutionHostHidden(explicitHostId, hiddenHostIds)) {
+      return true
+    }
+    const resolvedHostId = getResolvedExecutionHostIdForWorktree(state, workspaceId)
+    if (isExecutionHostHidden(resolvedHostId, hiddenHostIds)) {
+      return true
+    }
+  }
   if (
     state.settings?.notifications?.notifyHiddenWorkspaces !== false ||
     !state.persistedUIReady ||

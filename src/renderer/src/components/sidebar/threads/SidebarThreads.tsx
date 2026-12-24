@@ -51,6 +51,7 @@ import { useActivityThreadActionBindings } from '../../activity/thread-list/use-
 import { createThreadOwnerChangeCheck, startThread } from './start-thread'
 
 import { placeUntitledChat, sidebarThreads } from './sidebar-threads'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 const loadReopener = () => import('./reopen-thread')
 
@@ -82,6 +83,7 @@ export default function SidebarThreads({
   const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
   const profile = useAppStoreKey('activeOrcaProfileId')
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
+  const hiddenHostIds = useHiddenExecutionHostIds()
   const listRef = useRef<HTMLDivElement>(null)
   const front = useAppStoreFieldsWhen(
     visible && !folded,
@@ -144,9 +146,10 @@ export default function SidebarThreads({
         { allThreads, storeData },
         names,
         t('threads.untitled', 'New thread'),
-        isBotWorkspace
+        isBotWorkspace,
+        hiddenHostIds
       ),
-    [allThreads, storeData, names, t, isBotWorkspace]
+    [allThreads, storeData, names, t, isBotWorkspace, hiddenHostIds]
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
   const { threads, doneThreads } = history

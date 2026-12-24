@@ -31,6 +31,7 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { normalizeHiddenExecutionHostIds } from '../../../shared/execution-host/hidden-remote-hosts'
 
 export type SettingsSetHostEffects = {
   confirmDisablePasswordReauth?: () => Promise<boolean>
@@ -138,6 +139,11 @@ export async function handleSettingsSet(
   }
   if ('defaultWorktreeHostId' in args) {
     sanitizedArgs.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(args.defaultWorktreeHostId)
+  }
+  if ('hiddenExecutionHostIds' in args) {
+    sanitizedArgs.hiddenExecutionHostIds = normalizeHiddenExecutionHostIds(
+      args.hiddenExecutionHostIds
+    )
   }
   if ('mobilePairingCustomAddress' in args) {
     sanitizedArgs.mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(

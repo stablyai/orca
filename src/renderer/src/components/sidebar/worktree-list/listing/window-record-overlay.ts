@@ -12,7 +12,12 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeHostIdentity
+} from '../../../../../../shared/worktree/host-qualified-identity'
+import { isExecutionHostHidden } from '../../../../../../shared/execution-host/hidden-remote-hosts'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 import type { SidebarListModelArgs } from './sidebar-list-model'
 
 const EMPTY_WORKTREE_BY_IDENTITY: ReadonlyMap<string, Worktree> = new Map()
@@ -104,8 +109,48 @@ export function useWindowSidebarFeedIndex(
   repos: SidebarListModelArgs['repos']
 ): SidebarFeedIndex {
   const pendingParents = useAppStoreKey('pendingSidebarParents')
+  const hiddenHostIds = useHiddenExecutionHostIds()
   return useMemo(() => {
-    const index = indexSidebarFeed(domains, repos)
+    const visibleDomains: SidebarFeedDomains =
+      hiddenHostIds.size === 0
+        ? domains
+        : {
+            ...domains,
+            workspaces: new Map(
+              [...domains.workspaces].filter(
+                ([identity]) =>
+                  !isExecutionHostHidden(
+                    getExecutionHostIdFromWorktreeHostIdentity(identity),
+                    hiddenHostIds
+                  )
+              )
+            ),
+            pairedServerRows: new Map(
+              [...domains.pairedServerRows].filter(
+                ([identity]) =>
+                  !isExecutionHostHidden(
+                    getExecutionHostIdFromWorktreeHostIdentity(identity),
+                    hiddenHostIds
+                  )
+              )
+            ),
+            pairedServerHosts: new Map(
+              [...domains.pairedServerHosts].filter(
+                ([hostId]) => !isExecutionHostHidden(hostId, hiddenHostIds)
+              )
+            ),
+            desktop: domains.desktop
+              ? {
+                  ...domains.desktop,
+                  sshHosts: Object.fromEntries(
+                    Object.entries(domains.desktop.sshHosts ?? {}).filter(
+                      ([hostId]) => !isExecutionHostHidden(hostId, hiddenHostIds)
+                    )
+                  )
+                }
+              : domains.desktop
+          }
+    const index = indexSidebarFeed(visibleDomains, repos)
     if (!pendingParents.size) {
       return index
     }
@@ -116,5 +161,5 @@ export function useWindowSidebarFeedIndex(
       ...index,
       lineageParentIdentities: overlayPendingSidebarParents(confirmed, rows, pendingParents)
     }
-  }, [domains, repos, pendingParents])
+  }, [domains, repos, pendingParents, hiddenHostIds])
 }

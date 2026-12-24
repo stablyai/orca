@@ -38,6 +38,7 @@ export function haveSameVisibleOptions(
     a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
     a.repoMap === b.repoMap &&
     a.hiddenProjects === b.hiddenProjects &&
+    a.hiddenHostIds === b.hiddenHostIds &&
     a.workspaceHostScope === b.workspaceHostScope &&
     a.visibleWorkspaceHostIds === b.visibleWorkspaceHostIds &&
     a.defaultHostId === b.defaultHostId &&

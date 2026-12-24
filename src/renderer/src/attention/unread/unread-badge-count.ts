@@ -8,7 +8,10 @@ import {
   filterFolderWorkspacesFromOtherDevices,
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../shared/workspace-view/workspace-creator-visibility'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -21,6 +24,7 @@ import {
   type RelayedWslCopies
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isExecutionHostHidden } from '../../../../shared/execution-host/hidden-remote-hosts'
 
 export type UnreadBadgeCountSources = {
   worktreeBuckets: Readonly<Record<string, readonly Worktree[]>>
@@ -29,6 +33,8 @@ export type UnreadBadgeCountSources = {
   repoMap: Map<string, Repo>
   /** null when the sidebar shows every host. */
   visibleHostIds: ReadonlySet<ExecutionHostId> | null
+  /** Remote hosts hidden by user preference on this client. */
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
   defaultHostId: ExecutionHostId
   /** null unless the sidebar hides workspaces created from other devices. */
   hiddenOtherDevicePairings: ReadonlyMap<string, string> | null
@@ -50,15 +56,24 @@ export const NOT_OWNED_ELSEWHERE: readonly Worktree[] = []
 
 // Why: the sidebar never renders an archived worktree, nor one on a host it is not showing.
 function isListedOnVisibleHost(worktree: Worktree, sources: WorktreeCountSources): boolean {
-  return (
-    !worktree.isArchived &&
-    !isWorktreeRetiredByRemoval(worktree) &&
-    worktreeMatchesVisibleHost(
+  if (worktree.isArchived || isWorktreeRetiredByRemoval(worktree)) {
+    return false
+  }
+  if (sources.hiddenHostIds && sources.hiddenHostIds.size > 0) {
+    const hostId = getWorktreeExecutionHostId(
       worktree,
-      sources.visibleHostIds,
-      sources.repoMap,
+      sources.repoMap.get(worktree.repoId),
       sources.defaultHostId
     )
+    if (isExecutionHostHidden(hostId, sources.hiddenHostIds)) {
+      return false
+    }
+  }
+  return worktreeMatchesVisibleHost(
+    worktree,
+    sources.visibleHostIds,
+    sources.repoMap,
+    sources.defaultHostId
   )
 }
 
@@ -187,7 +202,8 @@ export function countUnreadParentsKeptByChildren(
 export function countUnreadFolderRows(
   sources: Omit<UnreadBadgeCountSources, 'worktreeBuckets' | 'repoMap'>
 ): number {
-  const { projectGroups, visibleHostIds, defaultHostId, hiddenOtherDevicePairings } = sources
+  const { projectGroups, visibleHostIds, hiddenHostIds, defaultHostId, hiddenOtherDevicePairings } =
+    sources
   const unread = sources.folders.filter((folder) => folder.isUnread)
   if (unread.length === 0) {
     return 0
@@ -197,13 +213,14 @@ export function countUnreadFolderRows(
     copies ? sources.folders : unread,
     projectGroups,
     visibleHostIds,
-    defaultHostId
+    defaultHostId,
+    hiddenHostIds
   )
   const rows = getRenderableFolderWorkspaces(
     hiddenOtherDevicePairings
       ? filterFolderWorkspacesFromOtherDevices(onVisibleHosts, hiddenOtherDevicePairings)
       : onVisibleHosts,
-    filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIds, defaultHostId)
+    filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIds, defaultHostId, hiddenHostIds)
   )
   const shown = withoutRelayedWslCopies(
     rows.map(({ folderWorkspace }) => folderWorkspace),

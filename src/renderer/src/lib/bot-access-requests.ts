@@ -19,6 +19,8 @@ import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { createListenerSet } from '../../../shared/collections/listener-set'
+import { isHostHiddenInState } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
+import { useAppStore } from '@/store'
 
 /** A request as a host listed it: answered on that host, for that host's bot. */
 export type HostAccessRequest = ConnectorAccessRequest & { hostId: ExecutionHostId }
@@ -57,9 +59,12 @@ export function reviewAccessRequest(request: HostAccessRequest): void {
 
 // One toast for what this window had not listed before: the request itself, or how many asked.
 function announce(fresh: readonly HostAccessRequest[]): void {
+  const state = useAppStore.getState()
   const bots = readBots()
   const botOf = (request: HostAccessRequest) =>
-    bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId)
+    !isHostHiddenInState(state, request.hostId)
+      ? bots.find((bot) => bot.id === request.botId && bot.hostId === request.hostId)
+      : undefined
   const unseen = fresh.filter((request) => botOf(request))
   const [first] = unseen
   if (!first) {

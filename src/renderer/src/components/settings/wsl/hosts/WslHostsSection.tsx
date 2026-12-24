@@ -36,6 +36,9 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { WslHostRow } from './WslHostRow'
 import { useWslHostConnectOnLaunch } from './use-wsl-host-connect-on-launch'
 import { WslHostsEnabledSetting } from './WslHostsEnabledSetting'
+import { isExecutionHostHidden } from '../../../../../../shared/execution-host/hidden-remote-hosts'
+import { setRemoteHostHidden } from '@/runtime/hosts/hidden/hidden-remote-hosts'
+import { useHiddenExecutionHostIds } from '@/runtime/hosts/hidden/use-hidden-remote-hosts'
 
 /** Settings → Orca servers: the WSL hosts switch and the distros added as hosts (Windows). */
 export function WslHostsSection({
@@ -65,6 +68,25 @@ export function WslHostsSection({
   const [restarting, setRestarting] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const hosts = environments.filter(isWslHostRuntimeEnvironment)
   const connectOnLaunch = useWslHostConnectOnLaunch(hosts)
+  const hiddenHostIds = useHiddenExecutionHostIds()
+  const handleToggleHidden = (
+    environment: PublicKnownRuntimeEnvironment,
+    hidden: boolean
+  ): void => {
+    void setRemoteHostHidden(toRuntimeExecutionHostId(environment.id), hidden).then(() => {
+      toast.success(
+        hidden
+          ? t(
+              'settings.remoteHosts.hiddenToast',
+              '{{name}} is hidden. Re-enable it anytime in Settings.',
+              { name: environment.name }
+            )
+          : t('settings.remoteHosts.shownToast', '{{name}} is visible again.', {
+              name: environment.name
+            })
+      )
+    })
+  }
   // The switch stays reachable while off; disabled hosts stay listed so projects cannot appear to vanish.
   if (!wslHostsAvailable()) {
     return null
@@ -146,6 +168,11 @@ export function WslHostsSection({
                 connect={connect}
                 onRestart={setRestarting}
                 onRemove={setRemoving}
+                isHidden={isExecutionHostHidden(
+                  toRuntimeExecutionHostId(environment.id),
+                  hiddenHostIds
+                )}
+                onToggleHidden={handleToggleHidden}
                 connectOnLaunch={connectOnLaunch.isOn(environment.id)}
                 onConnectOnLaunchChange={
                   connectOnLaunch.set

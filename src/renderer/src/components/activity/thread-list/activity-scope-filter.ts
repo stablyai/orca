@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isExecutionHostHidden } from '../../../../../shared/execution-host/hidden-remote-hosts'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   isAutomationGeneratedWorkspace,
@@ -11,6 +12,8 @@ import type { AgentPaneThread } from '../threads/activity-thread-types'
 /** Persisted Agents scope, independent of workspace navigation; null hosts and empty repo IDs mean all. */
 export type ActivityScopeFilter = {
   visibleHostIds: readonly ExecutionHostId[] | null
+  /** Remote hosts hidden by user settings on this client. */
+  hiddenHostIds?: ReadonlySet<ExecutionHostId>
   filterRepoIds: readonly string[]
   defaultHostId: ExecutionHostId
   hideWorkspacesFromOtherDevices: boolean
@@ -23,6 +26,7 @@ export type ActivityScopeFilter = {
 function isActivityScopeActive(scope: ActivityScopeFilter): boolean {
   return (
     scope.visibleHostIds !== null ||
+    (scope.hiddenHostIds !== undefined && scope.hiddenHostIds.size > 0) ||
     scope.filterRepoIds.length > 0 ||
     scope.hideWorkspacesFromOtherDevices ||
     scope.hideAutomationGeneratedWorkspaces ||
@@ -57,6 +61,16 @@ export function filterThreadsByActivityScope(args: {
   const matchingThreads: AgentPaneThread[] = []
   const visibleThreads: AgentPaneThread[] = []
   for (const thread of threads) {
+    if (
+      scope.hiddenHostIds &&
+      scope.hiddenHostIds.size > 0 &&
+      isExecutionHostHidden(
+        getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined, scope.defaultHostId),
+        scope.hiddenHostIds
+      )
+    ) {
+      continue
+    }
     if (threadMatchesActivityScope(thread, scope)) {
       matchingThreads.push(thread)
       visibleThreads.push(thread)
@@ -75,6 +89,16 @@ export function threadMatchesActivityScope(
   thread: AgentPaneThread,
   scope: ActivityScopeFilter
 ): boolean {
+  if (scope.hiddenHostIds && scope.hiddenHostIds.size > 0) {
+    const hostId = getWorktreeExecutionHostId(
+      thread.worktree,
+      thread.repo ?? undefined,
+      scope.defaultHostId
+    )
+    if (isExecutionHostHidden(hostId, scope.hiddenHostIds)) {
+      return false
+    }
+  }
   if (scope.visibleHostIds) {
     const hostId = getWorktreeExecutionHostId(
       thread.worktree,

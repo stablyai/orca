@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
 import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
+import {
+  getHiddenExecutionHostIdSet,
+  isExecutionHostHidden
+} from '../../shared/execution-host/hidden-remote-hosts'
 import { createAnnouncedNotificationRegistry } from './announced-notification-registry'
 import { createNotificationDeliveryService } from './notification-delivery-service'
 
@@ -91,4 +95,55 @@ it('keeps no banner for a prompt answered before its dispatch arrived', () => {
   expect(service.dispatch(request)).toEqual({ delivered: false, reason: 'already-read' })
   expect(deliverNative).not.toHaveBeenCalled()
   expect(announced.hasAnnouncement(request)).toBe(false)
+})
+
+it('silences notifications, tray attention, and mobile fanout for hidden remote hosts', () => {
+  const setTrayAttention = vi.fn()
+  const deliverNative = vi.fn(() => ({ delivered: true }) as const)
+  const dispatchMobileNotification = vi.fn()
+  const hidden = getHiddenExecutionHostIdSet({ hiddenExecutionHostIds: ['runtime:env-prod'] })
+  const service = createNotificationDeliveryService({
+    readNotificationSettings: () => getDefaultNotificationSettings(),
+    isHostHidden: (dispatched) =>
+      isExecutionHostHidden(dispatched.executionHost, hidden) ||
+      isExecutionHostHidden(dispatched.workspaceExecutionHostId, hidden) ||
+      isExecutionHostHidden(dispatched.notificationSourceId, hidden),
+    findActiveWindow: () => null,
+    isWindowVisible: () => false,
+    isAppFocused: () => false,
+    setTrayAttention,
+    isNotificationSupported: () => true,
+    dispatchMobileNotification,
+    readAuthorizationStatus: async () => 'authorized',
+    recordDeliveryOutcome: () => {},
+    deliverNative,
+    platform: 'linux',
+    now: () => 100
+  })
+
+  expect(
+    service.dispatch({
+      source: 'agent-task-complete',
+      agentState: 'done',
+      executionHost: 'runtime:env-prod',
+      workspaceExecutionHostId: 'runtime:env-prod',
+      notificationSourceId: 'runtime:env-prod',
+      worktreeId: 'repo-remote::/srv/wt'
+    })
+  ).toEqual({ delivered: false, reason: 'host-muted' })
+  expect(setTrayAttention).not.toHaveBeenCalled()
+  expect(dispatchMobileNotification).not.toHaveBeenCalled()
+  expect(deliverNative).not.toHaveBeenCalled()
+
+  expect(
+    service.dispatch({
+      source: 'agent-task-complete',
+      agentState: 'done',
+      workspaceExecutionHostId: 'local',
+      notificationSourceId: 'local',
+      worktreeId: 'repo-local::/tmp/wt'
+    })
+  ).toEqual({ delivered: true })
+  expect(setTrayAttention).toHaveBeenCalledWith(true)
+  expect(deliverNative).toHaveBeenCalledOnce()
 })

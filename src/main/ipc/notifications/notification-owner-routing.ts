@@ -15,6 +15,8 @@ import {
   scopeSharedFolderWorkspaceKey,
   shareIdOfSharedHostId
 } from '../../../shared/workspace/identity/shared-folder-workspace-id'
+import { isNotificationRequestOnHiddenHost } from '../../../shared/execution-host/hidden-remote-hosts'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 
 export type NotificationWorkspaceRuntime = Pick<OrcaRuntimeService, 'resolveWorkspaceIdentity'>
 
@@ -80,4 +82,12 @@ export function scopeNotificationRequestToOwner(
     ? senderWindow.windowKey === ownerOfTab(ws, tabId)
     : !hasFullTrustWindow()
   return senderOwnsWorkspace ? request : { ...request, isActiveWorktree: false }
+}
+
+/** Main-process check for silencing notifications originating from a remote host hidden on this client. */
+export function isNotificationOnHiddenRemoteHost(
+  getSettings: () => Pick<GlobalSettings, 'hiddenExecutionHostIds'>,
+  request: NotificationDispatchRequest
+): boolean {
+  return isNotificationRequestOnHiddenHost(getSettings(), request)
 }

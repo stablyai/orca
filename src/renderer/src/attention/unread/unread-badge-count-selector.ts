@@ -25,9 +25,24 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { sameHiddenExecutionHostIds } from '../../../../shared/execution-host/hidden-remote-hosts'
+import { readHiddenExecutionHostIdSet } from '@/runtime/hosts/hidden/read-hidden-remote-hosts'
 
 /** Inputs both counts read: which hosts the sidebar shows. */
 function sameHostScope(previous: AppState, next: AppState): boolean {
+  const prevHidden = previous.settings?.hiddenExecutionHostIds
+  const nextHidden = next.settings?.hiddenExecutionHostIds
+  if (!sameHiddenExecutionHostIds(prevHidden, nextHidden)) {
+    return false
+  }
+  // Why gated on hidden hosts: a catalog edit when nothing is hidden cannot change hidden host expansion.
+  if (
+    nextHidden &&
+    nextHidden.length > 0 &&
+    previous.runtimeEnvironments !== next.runtimeEnvironments
+  ) {
+    return false
+  }
   return (
     previous.workspaceHostScope === next.workspaceHostScope &&
     previous.visibleWorkspaceHostIds === next.visibleWorkspaceHostIds &&
@@ -139,6 +154,7 @@ export function createUnreadBadgeCountSelector(): (
       (scope ??= {
         repoMap: getIndexedRepoMap(state.repos),
         visibleHostIds: getVisibleWorkspaceHostIdSet(state),
+        hiddenHostIds: readHiddenExecutionHostIdSet(state),
         defaultHostId: getSettingsFocusedExecutionHostId(state.settings),
         hiddenOtherDevicePairings: pairings,
         relayedWslCopies
@@ -245,6 +261,7 @@ export function createUnreadBadgeCountSelector(): (
           folders: nextFolders,
           projectGroups: state.projectGroups,
           visibleHostIds: scopeOf().visibleHostIds,
+          hiddenHostIds: scopeOf().hiddenHostIds,
           defaultHostId: scopeOf().defaultHostId,
           hiddenOtherDevicePairings: pairings,
           relayedWslCopies

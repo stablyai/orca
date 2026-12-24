@@ -15,6 +15,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import {
+  getHiddenExecutionHostIdSet,
+  isExecutionHostHidden
+} from '../../../../../shared/execution-host/hidden-remote-hosts'
 import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -50,12 +54,18 @@ export type BotCreateHostsInput = Pick<AppState, 'runtimeEnvironments' | 'sshTar
   /** WSL hosts this dialog started waking (`useBotWslWakes`). */
   waking?: ReadonlySet<string>
   runtimeStatusByEnvironmentId: RuntimeStatuses
-  settings?: Pick<NonNullable<AppState['settings']>, 'hostSettingOverrides'> | null
+  settings?: Pick<
+    NonNullable<AppState['settings']>,
+    'hostSettingOverrides' | 'hiddenExecutionHostIds'
+  > | null
   t?: Translate
 }
 
 /** Configured computers, with creation available locally and on bot-capable paired servers. */
 export function botCreateHosts(input: BotCreateHostsInput): BotCreateHost[] {
+  const hiddenHostIds = getHiddenExecutionHostIdSet(input.settings, {
+    runtimeEnvironments: input.runtimeEnvironments
+  })
   const registry = buildExecutionHostRegistry({
     repos: [],
     settings: null,
@@ -65,40 +75,50 @@ export function botCreateHosts(input: BotCreateHostsInput): BotCreateHost[] {
     hostLabelOverrides: getHostDisplayLabelOverrides(input.settings)
   })
   const labels = new Map(registry.map((host) => [host.id, host.label]))
-  const runtimes = (input.runtimeEnvironments ?? []).map((environment): BotCreateHost => {
-    const hostId = toRuntimeExecutionHostId(environment.id)
-    const base = {
-      hostId,
-      label: labels.get(hostId) ?? environment.name,
-      environmentId: environment.id,
-      ...(environment.orcadDeployment?.kind === 'wsl'
-        ? { wslDistro: environment.orcadDeployment.distro }
-        : {})
-    }
-    const entry = input.runtimeStatusByEnvironmentId?.get(environment.id)
-    const connection = runtimeHostConnectionStateForEntry(entry)
-    const status =
-      connection === 'connected' || connection === 'workspace-window-closed'
-        ? lastVerifiedRuntimeStatus(entry)
-        : null
-    if (!status) {
-      // Main's `idle` sleeps; a failure or a distro it reports stopped stays Can't reach.
-      if (input.waking?.has(environment.id)) {
-        return { ...base, platform: 'linux', waking: true }
+  const runtimes = (input.runtimeEnvironments ?? [])
+    .filter(
+      (environment) =>
+        !isExecutionHostHidden(toRuntimeExecutionHostId(environment.id), hiddenHostIds)
+    )
+    .map((environment): BotCreateHost => {
+      const hostId = toRuntimeExecutionHostId(environment.id)
+      const base = {
+        hostId,
+        label: labels.get(hostId) ?? environment.name,
+        environmentId: environment.id,
+        ...(environment.orcadDeployment?.kind === 'wsl'
+          ? { wslDistro: environment.orcadDeployment.distro }
+          : {})
       }
-      return input.wslHostStatuses?.[environment.id]?.state === 'idle'
-        ? { ...base, platform: 'linux', sleeping: true }
-        : { ...base, blocked: 'offline' }
-    }
-    const platform = status.hostPlatform ?? null
-    const windows = platform === 'win32'
-    if (!status.capabilities?.includes(BOTS_CREATE_RUNTIME_CAPABILITY)) {
-      return { ...base, platform, windows, blocked: 'no-bots' }
-    }
-    return { ...base, platform, windows }
-  })
+      const entry = input.runtimeStatusByEnvironmentId?.get(environment.id)
+      const connection = runtimeHostConnectionStateForEntry(entry)
+      const status =
+        connection === 'connected' || connection === 'workspace-window-closed'
+          ? lastVerifiedRuntimeStatus(entry)
+          : null
+      if (!status) {
+        // Main's `idle` sleeps; a failure or a distro it reports stopped stays Can't reach.
+        if (input.waking?.has(environment.id)) {
+          return { ...base, platform: 'linux', waking: true }
+        }
+        return input.wslHostStatuses?.[environment.id]?.state === 'idle'
+          ? { ...base, platform: 'linux', sleeping: true }
+          : { ...base, blocked: 'offline' }
+      }
+      const platform = status.hostPlatform ?? null
+      const windows = platform === 'win32'
+      if (!status.capabilities?.includes(BOTS_CREATE_RUNTIME_CAPABILITY)) {
+        return { ...base, platform, windows, blocked: 'no-bots' }
+      }
+      return { ...base, platform, windows }
+    })
   const sshOnly = registry
-    .filter((host) => host.kind === 'ssh' && !host.mergedIntoHostId)
+    .filter(
+      (host) =>
+        host.kind === 'ssh' &&
+        !host.mergedIntoHostId &&
+        !isExecutionHostHidden(host.id, hiddenHostIds)
+    )
     .map((host): BotCreateHost => ({
       hostId: host.id,
       label: host.label,
@@ -190,6 +210,10 @@ export function useBotCreateHost(
   const sshTargetLabels = useAppStoreKey('sshTargetLabels')
   const wslHostStatuses = useAppStoreKey('wslHostStatuses')
   const settings = useAppStoreKey('settings', (settings) => settings?.hostSettingOverrides)
+  const hiddenExecutionHostIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hiddenExecutionHostIds
+  )
   const ownEmail = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
     orcaProfileAuthStatus?.state === 'connected' ? orcaProfileAuthStatus.cloud?.email : undefined
   )
@@ -204,7 +228,7 @@ export function useBotCreateHost(
       sshTargetLabels,
       wslHostStatuses,
       waking,
-      settings: { hostSettingOverrides: settings },
+      settings: { hostSettingOverrides: settings, hiddenExecutionHostIds },
       t
     })
     const allowed = onlyKey?.split('\n')
@@ -218,6 +242,7 @@ export function useBotCreateHost(
     wslHostStatuses,
     waking,
     settings,
+    hiddenExecutionHostIds,
     onlyKey,
     t
   ])
