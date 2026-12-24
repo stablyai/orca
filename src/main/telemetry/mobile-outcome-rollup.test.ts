@@ -33,10 +33,7 @@ import * as rollup from './mobile-outcome-rollup'
 
 const [RATE, DAY_MS, DAY1] = [MOBILE_OUTCOME_SAMPLE_RATE, 86_400_000, Date.UTC(2026, 11, 20, 10)]
 const [DAY2, CURSOR] = [DAY1 + DAY_MS, { lastEmittedDay: '2026-12-19' }]
-const [SAMPLED_ID, UNSAMPLED_ID] = [
-  '07a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b',
-  '08a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b'
-]
+const [SAMPLED_ID, UNSAMPLED_ID] = ['07', '08'].map((p) => `${p}a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b`)
 const ENV_STR =
   'DO_NOT_TRACK ORCA_TELEMETRY_DISABLED CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION'
 const [yes, noop, defer] = [() => true, () => {}, () => Promise.withResolvers<void>()]
@@ -50,6 +47,10 @@ const relayMeta = (relayDeviceId: string): MobileSocketTransportMetadata => ({
   basisConnId: 'c1',
   credentialKind: 'resume'
 })
+const sink = () => {
+  const sent: unknown[] = []
+  return { sent, emit: (_n: string, r: unknown) => sent.push(r) > 0 }
+}
 type Telemetry = NonNullable<GlobalSettings['telemetry']>
 type RollupStore = Pick<Store, 'getSettings' | 'updateSettings' | 'flushPendingOrThrowAsync'>
 type FakeStore = RollupStore &
@@ -66,24 +67,17 @@ const outOf = (s: Pick<Store, 'getSettings'>) => tOf(s)?.mobileOutcomes
 const setT = (s: FakeStore, telemetry: Telemetry) => s.updateSettings({ telemetry })
 type Counts = NonNullable<Telemetry['mobileOutcomes']>['counts']
 const mo = (usageDay: string, counts: Counts) => ({ usageDay, counts, ...CURSOR })
-const dev = (deviceId: string, scope: 'mobile' | 'runtime', name = 'Phone'): DeviceEntry => ({
-  deviceId,
-  name,
-  scope,
-  pairedAt: 1,
-  lastSeenAt: 1
-})
+const dev = (deviceId: string, scope: 'mobile' | 'runtime', name = 'Phone'): DeviceEntry =>
+  Object.assign({ deviceId, name, scope }, { pairedAt: 1, lastSeenAt: 1 })
 const relayErr = (set: WeakSet<object>, id: string, reg: Pick<DeviceRegistry, 'getDevice'>) =>
   rollup.createRelayConnectOutcomeObserver({}, set, relayMeta(id), reg).onError('handshake_invalid')
 const obs = (feature: string, result: string, reason?: string) =>
   reason === undefined ? { feature, result } : { feature, result, reason }
-const mutedWarn = async (fn: (spy: ReturnType<typeof vi.spyOn>) => Promise<void> | void) => {
+const mutedWarn = (fn: (spy: ReturnType<typeof vi.spyOn>) => Promise<void> | void) => {
   const spy = vi.spyOn(console, 'warn').mockImplementation(noop)
-  try {
-    await fn(spy)
-  } finally {
-    spy.mockRestore()
-  }
+  return Promise.resolve()
+    .then(() => fn(spy))
+    .finally(() => spy.mockRestore())
 }
 function mkStore(overrides: Partial<Telemetry> = {}, initial?: GlobalSettings): FakeStore {
   const base = { optedIn: true, installId: SAMPLED_ID, existedBeforeTelemetryRelease: false }
@@ -130,30 +124,25 @@ describe('mobile outcome rollup', () => {
     expect([good.every((p) => inSample(`${p}ab-0`)), inSample('07ABCDEF')]).toEqual([true, true])
     const badIds = ['', null, undefined, '0', '08abcdef', '0fabcdef', 'ffabcdef', 'zzabcdef']
     expect(badIds.some((bad) => inSample(bad))).toBe(false)
-    const unsampled = mkStore({ installId: UNSAMPLED_ID })
-    const sent: unknown[] = []
-    const emit = (_n: string, r: unknown) => sent.push(r) > 0
+    const [unsampled, { sent, emit }] = [mkStore({ installId: UNSAMPLED_ID }), sink()]
     const peOk = obs('pair_exchange', 'success')
     const ok = rollup.rollUpMobileOutcome(peOk, DAY1, unsampled, emit, yes)
     expect([ok, outOf(unsampled), sent]).toEqual([false, undefined, []])
     const sampled = mkStore()
     const row = { usage_day: '2026-12-20', sample_rate: RATE, send_success: 1 }
     expect(telemetryEventSampleRate('mobile_outcomes_daily', row, DAY2, () => tOf(sampled))).toBe(1)
-    const isEv = (v: string): v is EventName => Object.hasOwn(eventSchemas, v)
+    const isEv = (v: string): v is EventName =>
+      Object.hasOwn(eventSchemas, v) && v !== 'mobile_outcomes_daily'
     for (const name of Object.keys(eventSchemas).filter(isEv)) {
-      if (name !== 'mobile_outcomes_daily') {
-        for (let i = 0; i < 30 && hasTelemetrySessionBudget(); i++) {
-          consumeBurstToken(name)
-        }
+      for (let i = 0; i < 30 && hasTelemetrySessionBudget(); i++) {
+        consumeBurstToken(name)
       }
     }
     expect(hasTelemetrySessionBudget()).toBe(false)
     expect(consumeBurstToken('mobile_outcomes_daily')).toBe(true)
   })
   it('requires durable cursor flush before emit, blocks restart replays, and handles failure/re-entry/opt-out', async () => {
-    const store = mkStore()
-    const sent: unknown[] = []
-    const emit = (_n: string, r: unknown) => sent.push(r) > 0
+    const [store, { sent, emit }] = [mkStore(), sink()]
     const roll = (s: RollupStore, o: unknown, ts: number) =>
       rollup.rollUpMobileOutcome(o, ts, s, emit, yes)
     const flush = (ts: number, s: RollupStore, e = emit, on = yes) =>
@@ -184,13 +173,12 @@ describe('mobile outcome rollup', () => {
     rGate.resolve()
     expect([await rFlush, sent]).toEqual([false, []])
     const [live, gate] = [failing.restore(), defer()]
-    let flushes = 0
-    let durableAtEmit: unknown = 'not-checked'
+    let [flushes, durableAtEmit]: [number, unknown] = [0, 'not-checked']
     live.setFlush(async (c) => void ((flushes += 1), await gate.promise, c()))
-    const emitLive = (_n: string, r: unknown) => {
-      durableAtEmit = live.getDurable().telemetry?.mobileOutcomes
-      return sent.push(r) > 0
-    }
+    const emitLive = (_n: string, r: unknown) => (
+      (durableAtEmit = live.getDurable().telemetry?.mobileOutcomes),
+      sent.push(r) > 0
+    )
     const p1 = flush(DAY2, live, emitLive)
     expect([flush(DAY2, live, emitLive) === p1, sent, flushes]).toEqual([true, [], 1])
     gate.resolve()
@@ -280,19 +268,16 @@ describe('mobile outcome rollup', () => {
     await delayedOff
     expect(state(enq)).toEqual([true, false, ['capture', 'optIn']])
     common = null
+    const errRe = new RegExp(`^${rollup.TELEMETRY_OPT_OUT_PERSIST_FAILED}$`)
+    const permErr = boom('EACCES: open /Users/alice/private/settings.json')
     const fail = mkStore({ mobileOutcomes: mo('2026-12-20', { send_success: 3 }) })
     await mutedWarn(async (warn) => {
       const [failStart, fGate] = [defer(), defer()]
-      fail.setFlush(async () => {
-        failStart.resolve()
-        await fGate.promise
-        throw new Error('EACCES: open /Users/alice/private/settings.json')
-      })
+      fail.setFlush(async () => (failStart.resolve(), await fGate.promise, permErr()))
       const [p1, p2] = [run(fail, false), run(fail, false)]
       await failStart.promise
       expect([fail.saves, fail.notified, pending]).toEqual([1, [], true])
       fGate.resolve()
-      const errRe = new RegExp(`^${rollup.TELEMETRY_OPT_OUT_PERSIST_FAILED}$`)
       await expect(p1).rejects.toThrow(errRe)
       await expect(p2).rejects.toThrow(errRe)
       expect(warn.mock.calls).toEqual([['[telemetry] failed to persist telemetry opt-out']])
@@ -333,6 +318,22 @@ describe('mobile outcome rollup', () => {
     const saved = [state(pubErr), pubErr.saves, pending, hasUnpersistedOptOut()]
     const want = [[false, true, ['optOut']], 2, false, false, false]
     expect([...saved, tOf(pubErr.restore())?.optedIn]).toEqual(want)
+    fakeSdk.optedOut = false
+    const [rb, rbAck] = [mkStore({ optedIn: null, existedBeforeTelemetryRelease: true }), vi.fn()]
+    rb.setFlush(async () => permErr())
+    rb.setNotify(boom('renderer-closed'))
+    await mutedWarn(async (warn) => {
+      await expect(run(rb, false, 'first_launch_banner')).rejects.toThrow(errRe)
+      const msgs = ['persist telemetry opt-out', 'notify telemetry opt-out']
+      expect(warn.mock.calls).toEqual(msgs.map((m) => [`[telemetry] failed to ${m}`]))
+    })
+    await run(rb, true, null, rbAck)
+    const rbSt = [tOf(rb)?.optedIn, pending, fakeSdk.optedOut, hasUnpersistedOptOut()]
+    expect([...rbSt, rbAck.mock.calls.length]).toEqual([null, true, true, true, 0])
+    rb.setFlush(async (c) => c())
+    rb.setNotify(noop)
+    await run(rb, false)
+    expect([tOf(rb)?.optedIn, pending, hasUnpersistedOptOut()]).toEqual([false, false, false])
   })
   it('clears pending and malformed counts on opt-out and disabled launch while preserving lastEmittedDay', async () => {
     const store = mkStore({ mobileOutcomes: mo('2026-12-20', { send_success: 3 }) })
@@ -348,8 +349,7 @@ describe('mobile outcome rollup', () => {
       ...telemetryWithOptIn(store.getSettings(), true, new Date(2026, 11, 22, 12)),
       mobileOutcomes: mo('2026-12-23', { notification_chat_success: 1 })
     })
-    const sent: unknown[] = []
-    const emit = (_n: string, r: unknown) => sent.push(r) > 0
+    const { sent, emit } = sink()
     const ok = await rollup.flushMobileOutcomes(Date.UTC(2026, 11, 24, 12), store, emit, yes)
     expect([ok, sent, outOf(store)]).toEqual([true, [], { lastEmittedDay: '2026-12-19' }])
     const day = new Date(DAY1)
@@ -360,11 +360,13 @@ describe('mobile outcome rollup', () => {
       [{ lastEmittedDay: 123 }, undefined],
       [{ counts: null, lastEmittedDay: '2026-12-19' }, { lastEmittedDay: '2026-12-19' }]
     ] as const) {
-      const s1 = mkStore({ optedIn: true })
+      const [s1, s2] = [
+        mkStore({ optedIn: true }),
+        mkStore({ optedIn: false, sharingWasOff: true })
+      ]
       Reflect.set(tOf(s1)!, 'mobileOutcomes', raw)
       setT(s1, telemetryWithOptIn(s1.getSettings(), false, day))
       expect([tOf(s1)?.optedIn, outOf(s1)]).toEqual([false, expected])
-      const s2 = mkStore({ optedIn: false, sharingWasOff: true })
       Reflect.set(tOf(s2)!, 'mobileOutcomes', raw)
       const next = telemetryAtLaunch(s2.getSettings(), day)
       expect(next?.mobileOutcomes).toEqual(expected)
@@ -373,15 +375,20 @@ describe('mobile outcome rollup', () => {
     }
   })
   it('caps observations at 1,000 per process and rejects malformed, unknown, host-only, and free-form payloads', async () => {
-    const store = mkStore()
-    const sent: unknown[] = []
-    const emit = (_n: string, r: unknown) => sent.push(r) > 0
+    const [store, { sent, emit }] = [mkStore(), sink()]
     const cap = rollup.MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP
     const sendOk = obs('send', 'success')
     for (let i = 0; i < cap + 25; i++) {
       expect(rollup.rollUpMobileOutcome(sendOk, DAY1, store, emit, yes)).toBe(i < cap)
     }
     expect([store.saves, outOf(store)?.counts?.send_success]).toEqual([cap, cap])
+    const rolled = defer()
+    const emitRolled = (_n: string, r: unknown) => (sent.push(r), rolled.resolve(), true)
+    expect(rollup.rollUpMobileOutcome(sendOk, DAY2, store, emitRolled, yes)).toBe(false)
+    expect(outOf(store)).toEqual({ lastEmittedDay: '2026-12-20' })
+    await rolled.promise
+    expect(sent).toEqual([{ usage_day: '2026-12-20', sample_rate: RATE, send_success: cap }])
+    sent.length = 0
     const parseDaily = eventSchemas.mobile_outcomes_daily.safeParse
     const baseRow = { usage_day: '2026-12-20', sample_rate: MOBILE_OUTCOME_SAMPLE_RATE }
     const dRes = [parseDaily(baseRow).success, parseDaily({ ...baseRow, send_success: 0 }).success]
@@ -510,9 +517,8 @@ describe('mobile outcome rollup', () => {
         }
         expect([rowVisits, outOf(store)]).toEqual([0, undefined])
         relayErr(observed, 'dev-0', registry)
-        expect([rowVisits, outOf(store)?.counts?.relay_connect_failure_handshake_invalid]).toEqual([
-          0, 1
-        ])
+        const hit = [rowVisits, outOf(store)?.counts?.relay_connect_failure_handshake_invalid]
+        expect(hit).toEqual([0, 1])
         const idx: unknown = Reflect.get(registry, 'devicesById')
         if (!(idx instanceof Map)) {
           throw new Error('expected Map')

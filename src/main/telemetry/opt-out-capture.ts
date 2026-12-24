@@ -107,12 +107,15 @@ export function runConsentTransition(
         await persistOptOut(store, optedIn)
       } catch {
         persistFailed = true
-        if (generation === consentGeneration && !optedIn && prev) {
-          const telemetry = { ...prev, mobileOutcomes: next.mobileOutcomes }
-          store.updateSettings({ telemetry }, { notifyListeners: true })
+        if (generation === consentGeneration && !optedIn) {
+          optOutPersistFailed = true
+          if (prev) {
+            const telemetry = { ...prev, mobileOutcomes: next.mobileOutcomes }
+            store.updateSettings({ telemetry }, { notifyListeners: false })
+          }
         }
       }
-      if (!optedIn && !persistFailed && generation === consentGeneration) {
+      if (!optedIn && generation === consentGeneration && (!persistFailed || prev)) {
         try {
           store.notifySettingsChanged?.({ telemetry: store.getSettings().telemetry ?? next })
         } catch {
@@ -144,7 +147,6 @@ export function runConsentTransition(
     if (optedIn) {
       onOptedIn()
     } else if (persistFailed) {
-      optOutPersistFailed = true
       throw new Error(TELEMETRY_OPT_OUT_PERSIST_FAILED)
     }
   })()

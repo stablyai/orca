@@ -75,15 +75,8 @@ export const isMobileOutcomeSampled = (): boolean =>
 
 export function recordMobileOutcome(observation: MobileOutcomeObservation): boolean {
   try {
-    return boundSession
-      ? rollUpMobileOutcome(
-          observation,
-          Date.now(),
-          boundSession.store,
-          boundSession.emit,
-          boundSession.isEnabled
-        )
-      : false
+    const s = boundSession
+    return s ? rollUpMobileOutcome(observation, Date.now(), s.store, s.emit, s.isEnabled) : false
   } catch {
     return false
   }
@@ -112,13 +105,8 @@ export function createRelayConnectOutcomeObserver(
   }
   return {
     onReady: (device) => {
-      if (
-        claim() &&
-        device.scope === 'mobile' &&
-        !device.botShare &&
-        !device.parentDeviceId &&
-        canAdmitMobileOutcome()
-      ) {
+      const ok = device.scope === 'mobile' && !device.botShare && !device.parentDeviceId
+      if (claim() && ok && canAdmitMobileOutcome()) {
         recordMobileOutcome({ feature: 'relay_connect', result: 'success' })
       }
     },
@@ -254,9 +242,17 @@ export function rollUpMobileOutcome(
   emit: EmitDailyRow,
   isEnabled: () => boolean
 ): boolean {
-  const key =
-    store && getSampledTelemetry(store, isEnabled) ? mobileOutcomeCounterKey(observation) : null
-  if (!store || !key || processObservationCount >= MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP) {
+  const telemetry = store ? getSampledTelemetry(store, isEnabled) : null
+  const key = telemetry ? mobileOutcomeCounterKey(observation) : null
+  if (!store || !telemetry || !key) {
+    return false
+  }
+  const today = utcDayString(now)
+  if (processObservationCount >= MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP) {
+    const savedUsageDay = telemetry.mobileOutcomes?.usageDay
+    if (isValidUtcDay(savedUsageDay) && today > savedUsageDay) {
+      startFlushMobileOutcomes(now, store, emit, isEnabled)
+    }
     return false
   }
   processObservationCount += 1
@@ -265,17 +261,14 @@ export function rollUpMobileOutcome(
     return false
   }
   const current = store.getSettings().telemetry
-  const today = utcDayString(now)
   const saved = current?.mobileOutcomes
   const savedDay = saved?.usageDay
-  if (started !== true && savedDay !== undefined && isValidUtcDay(savedDay) && savedDay < today) {
-    return false
-  }
   const lastEmittedDay = isValidUtcDay(saved?.lastEmittedDay) ? saved.lastEmittedDay : undefined
   if (
     !current ||
+    (started !== true && isValidUtcDay(savedDay) && savedDay < today) ||
     (lastEmittedDay !== undefined && today <= lastEmittedDay) ||
-    (savedDay !== undefined && isValidUtcDay(savedDay) && savedDay > today)
+    (isValidUtcDay(savedDay) && savedDay > today)
   ) {
     return false
   }
