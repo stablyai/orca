@@ -90,7 +90,7 @@ export function planProjectGroupTree<S extends object>(args: {
   entries: readonly ProjectEntry[]
   catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos'>
   folderRowsByGroupId: ReadonlyMap<string, Worktree[]>
-  /** Rows that rank their project's group even when the project has no section. */
+  /** Unlisted rows; one whose project has no section ranks its registration's group. */
   activityOnlyItems: readonly Worktree[]
   repoMap: ReadonlyMap<string, SectionRepo>
   /** Whether search or the project filter has narrowed the list. */
@@ -121,10 +121,12 @@ export function planProjectGroupTree<S extends object>(args: {
       .filter((row) => row.workspaceKind === 'folder-workspace')
       .map((row) => [groupId, row] as const)
   )
-  const hiddenRows = args.activityOnlyItems.map(
-    (row) => [args.repoMap.get(row.repoId)?.projectGroupId, row] as const
-  )
-  for (const [groupId, row] of [...folderRows, ...hiddenRows]) {
+  // A listed project's section already ranks the group it shows in, which can differ from the row's own.
+  const rankedBySection = new Set(args.entries.flatMap(([, entry]) => entry.activityItems ?? []))
+  const sectionlessRows = args.activityOnlyItems
+    .filter((row) => !rankedBySection.has(row))
+    .map((row) => [args.repoMap.get(row.repoId)?.projectGroupId, row] as const)
+  for (const [groupId, row] of [...folderRows, ...sectionlessRows]) {
     if (groupId) {
       activityByGroupId.set(
         groupId,
