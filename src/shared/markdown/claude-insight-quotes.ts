@@ -3,11 +3,12 @@ import { isNativeChatDirectiveLine } from '../native-chat/visuals/native-chat-vi
 import { createMarkdownFenceTracker } from './markdown-fence-scanner'
 
 const INSIGHT_HEADING = '★ Insight'
+const OPENING_START = `\`${INSIGHT_HEADING}`
 export const CLAUDE_INSIGHT_TITLE = 'Insight'
 // A rule without its closing backtick is still arriving.
 const OPENING_RULE = /^`★ Insight(?: ─{3,}`\s*| ?─*)$/
 const CLOSING_RULE = /^`─{3,}`\s*$/
-const PARTIAL_CLOSING_RULE = /^`─*$/
+const PARTIAL_CLOSING_RULE = /^(?:`─*)?$/
 const GITHUB_ALERT_LINE = /^ {0,3}> {0,4}\[![a-z]+\]/i
 // Past this, an insight still missing its closing rule would quote and re-parse a whole streaming reply.
 const MAX_OPEN_INSIGHT_LINES = 100
@@ -15,8 +16,11 @@ const MAX_OPEN_INSIGHT_LINES = 100
 /**
  * Claude Code's output styles frame an insight between inline-code rules drawn for a terminal. Quotes
  * the lines between them under a heading, one line for one line, so Markdown reads them as one block.
+ * While `growing`, a line that may yet become a rule is held back: text that only extends keeps its
+ * finished blocks, and a rewrite redraws them all.
  */
-export function quoteClaudeInsights(source: string, growing: boolean): string {
+export function quoteClaudeInsights(markdown: string, growing: boolean): string {
+  const source = growing ? withoutPartialOpeningRule(markdown) : markdown
   if (!source.includes(INSIGHT_HEADING)) {
     return source
   }
@@ -47,13 +51,20 @@ export function quoteClaudeInsights(source: string, growing: boolean): string {
     }
   })
   if (growing && start !== -1 && lines.length - start <= MAX_OPEN_INSIGHT_LINES) {
-    const last = lines.length - 1
-    if (!fences.insideFence && PARTIAL_CLOSING_RULE.test(lines[last] ?? '')) {
-      lines[last] = ''
+    if (!fences.insideFence && PARTIAL_CLOSING_RULE.test(lines.at(-1) ?? '')) {
+      lines.pop()
     }
     quoteUntil(lines.length)
   }
   return changed ? lines.join('\n') : source
+}
+
+function withoutPartialOpeningRule(markdown: string): string {
+  const lineStart = markdown.lastIndexOf('\n') + 1
+  const line = markdown.slice(lineStart)
+  return line !== OPENING_START && OPENING_START.startsWith(line)
+    ? markdown.slice(0, lineStart)
+    : markdown
 }
 
 /** Whether `node` is a quote `quoteClaudeInsights` wrote; takes off its heading, which the callout's title replaces. */

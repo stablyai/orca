@@ -14,10 +14,22 @@ describe('quoteClaudeInsights', () => {
   })
 
   it('quotes an insight that is still arriving and hides its half-written rules', () => {
-    const quoted = '> ###### ★ Insight\n> - A\n> '
+    const quoted = '> ###### ★ Insight\n> - A'
     expect(quoteClaudeInsights('`★ Insight ──', true)).toBe('> ###### ★ Insight')
     expect(quoteClaudeInsights(`${OPEN}\n- A\n`, true)).toBe(quoted)
     expect(quoteClaudeInsights(`${OPEN}\n- A\n\`────`, true)).toBe(quoted)
+  })
+
+  it('only ever extends what it returned while a reply is arriving', () => {
+    const insight = [OPEN, '- A', '', '- B', '```js', '`x`', '', '```', CLOSE]
+    const reply = ['Done.', '', ...insight, 'Next.', ...insight, '`★ I` stays.'].join('\n')
+    let previous = ''
+    for (let end = 1; end <= reply.length; end++) {
+      const shown = quoteClaudeInsights(reply.slice(0, end), true)
+      expect(shown.startsWith(previous), JSON.stringify(reply.slice(0, end))).toBe(true)
+      previous = shown
+    }
+    expect(previous).toBe(quoteClaudeInsights(reply, false))
   })
 
   it.each([
