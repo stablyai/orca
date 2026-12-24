@@ -49,13 +49,6 @@ async function queuedAnswer({ monitored = false, tasks = ['a', 'b'] } = {}) {
   })
   onTestFinished(() => chat.dispose())
   const { host } = chat
-  const clientMessageId = await chat.workingSend()
-  const fingerprint = (await chat.submission(clientMessageId))!.payloadFingerprint
-  const run = watchBotTurnEnds(host, { waitForBackgroundWork: true }).next({
-    sessionId,
-    clientMessageId,
-    fingerprint
-  })
   const events = chat.providerEvents()
   const translator = createClaudeJournalTranslator({ sink: events })
   const childWork = new ClaudeChildWorkDecoder(translator.taskInvocations)
@@ -68,16 +61,35 @@ async function queuedAnswer({ monitored = false, tasks = ['a', 'b'] } = {}) {
     publisher.closeAll()
     translator.dispose()
   })
-  const frame = (input: Record<string, unknown>) => {
+  const frame = (input: Record<string, unknown>, clientMessageId?: string) => {
     const message = { session_id: thread, parent_tool_use_id: null, ...input }
     childWork.observe(message, translator.childToolOwner)
     translator.handle({
       type: 'message',
       sessionId,
       message,
-      ...(input.uuid === 'prompt' ? { startsTurn: true, clientMessageId } : {})
+      ...(clientMessageId ? { startsTurn: true, clientMessageId } : {})
     })
     publisher.publish(sessionId, session, message)
+  }
+  const send = async (uuid: string) => {
+    const clientMessageId = await chat.workingSend()
+    const fingerprint = (await chat.submission(clientMessageId))!.payloadFingerprint
+    const run = watchBotTurnEnds(host, { waitForBackgroundWork: true }).next({
+      sessionId,
+      clientMessageId,
+      fingerprint
+    })
+    frame(
+      { type: 'user', uuid, message: { role: 'user', content: 'work on this' } },
+      clientMessageId
+    )
+    await host.settleLateDispatch({
+      sessionId,
+      clientMessageId,
+      providerIdentity: { provider: 'claude', sessionId: thread, uuid }
+    })
+    return { run }
   }
   const answer = (id: string, text: string) => {
     frame(assistantText(`text-${id}`, text))
@@ -88,12 +100,7 @@ async function queuedAnswer({ monitored = false, tasks = ['a', 'b'] } = {}) {
     })
   }
 
-  frame({ type: 'user', uuid: 'prompt', message: { role: 'user', content: 'work on this' } })
-  await host.settleLateDispatch({
-    sessionId,
-    clientMessageId,
-    providerIdentity: { provider: 'claude', sessionId: thread, uuid: 'prompt' }
-  })
+  const { run } = await send('prompt')
   for (const id of tasks) {
     frame(bgToolUse(`launch-${id}`, `call-${id}`, 'Agent', { prompt: id, run_in_background: true }))
     frame(taskStarted(id, `call-${id}`, 'local_agent'))
@@ -126,6 +133,7 @@ async function queuedAnswer({ monitored = false, tasks = ['a', 'b'] } = {}) {
   return {
     host,
     run,
+    send,
     frame,
     answer,
     hitUsageLimit: () =>
@@ -208,6 +216,22 @@ it.each([
     expect(await run).toEqual(reply.end)
   }
 )
+
+it("keeps a run's own answer when an earlier request's task joins its turn", async () => {
+  const { host, send, frame, answer } = await queuedAnswer({ tasks: ['a', 'b', 'x'] })
+  answer('b', 'Second.')
+  await host.flushStreamedEvents(sessionId)
+  const { run } = await send('second')
+  frame(assistantText('working', 'Working on it.'))
+  frame({ ...taskNotif('earlier', 'x', 'call-x'), run_id: 'x' })
+  frame(taskLine('x', { runId: 'x' }))
+  frame(assistantText('report', 'Here is the daily report.'))
+  frame({ ...successResult('own'), num_turns: 2, user_message_uuid: 'second' })
+  expect(await run).toEqual({
+    outcome: 'success',
+    message: 'Working on it.\n\nHere is the daily report.'
+  })
+})
 
 it('ten silent minutes release the run and a switch that waited on the answer', async () => {
   // A faked setTimeout would also expire journal reads still in flight.

@@ -81,14 +81,18 @@ export function resolveRunBackgroundWork(
     )
   )
   // Its words answer other requests too, so they are never this run's result.
-  const isMixed = (turn: AgentJournalTurnLifecycle) =>
-    !closedItsChat && turn.answeredTurnItemIds?.includes(sent.itemId) === true
+  const isMixed = ({ itemId, turn }: typeof sent) =>
+    !closedItsChat &&
+    itemId !== sent.itemId &&
+    turn.answeredTurnItemIds?.includes(sent.itemId) === true
   const chain = [
     sent,
     ...items.flatMap((item) => {
       const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
       const wake = turn?.originTurnItemId === sent.itemId && !steered.has(item.itemId)
-      return turn && (wake || isMixed(turn)) ? [{ itemId: item.itemId, turn }] : []
+      return turn && (wake || isMixed({ itemId: item.itemId, turn }))
+        ? [{ itemId: item.itemId, turn }]
+        : []
     })
   ]
   const replyOf = (id: string, o: AgentJournalTurnOutcome) => {
@@ -100,7 +104,7 @@ export function resolveRunBackgroundWork(
       if (entry.turn.state === 'running') {
         continue
       }
-      if (isMixed(entry.turn)) {
+      if (isMixed(entry)) {
         const answered = readAgentJournalTurnOutcome(entry.turn) !== null
         return { unavailable: answered ? ('shared' as const) : ('unattributed' as const) }
       }
@@ -138,7 +142,7 @@ export function resolveRunBackgroundWork(
   if (lastOutcome && lastOutcome !== 'success') {
     return {
       outcome: lastOutcome,
-      message: isMixed(last.turn) ? '' : replyOf(last.itemId, lastOutcome),
+      message: isMixed(last) ? '' : replyOf(last.itemId, lastOutcome),
       ...(lastOutcome === 'failure'
         ? {
             error: structuredAgentSessionTurnFailureLine(items, last.itemId),
