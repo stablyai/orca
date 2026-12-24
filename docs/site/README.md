@@ -55,7 +55,8 @@ pnpm start
 | `/docs/og/...`      | Per-page Open Graph PNG image route (1200×630)                                                           |
 | `/docs/sitemap.xml` | XML sitemap with per-page `lastModified` timestamps                                                      |
 | `/docs/llms.txt`    | Structured AI/LLM documentation index                                                                    |
-| `/docs/raw/...`     | Clean raw Markdown per page (`X-Robots-Tag: noindex, follow`)                                            |
+| `/docs/<page>.md`   | Clean Markdown per page (`X-Robots-Tag: noindex, follow`); the docs home is `/docs/index.md`             |
+| `/docs/raw/...`     | Backing route for the `.md` URLs                                                                         |
 
 ## Layout
 
