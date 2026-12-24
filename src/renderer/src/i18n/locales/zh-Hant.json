@@ -30973,7 +30973,15 @@
       "openUrl": "開啟 URL…",
       "shakeFailed": "無法搖動裝置。",
       "screenshotFailed": "無法擷取螢幕畫面。",
-      "openUrlFailed": "無法開啟連結。"
+      "openUrlFailed": "無法開啟連結。",
+      "failed": "裝置沒有回應，請再試一次。",
+      "back": "返回",
+      "recentApps": "最近使用的應用程式",
+      "rotateLeft": "向左旋轉",
+      "rotateRight": "向右旋轉",
+      "volumeUp": "調高音量",
+      "volumeDown": "調低音量",
+      "power": "電源鍵（鎖定或喚醒）"
     },
     "openUrl": {
       "label": "網頁連結或深層連結",

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useAppViewExternalStore } from '../retained-views/app-state-view'
+import { useAppStateView, useAppViewExternalStore } from '../retained-views/app-state-view'
 import { getAppLiveTabTitleStore, readLiveRuntimePaneTitlesRecord } from './live-tab-title-store'
 import type { AppState } from '../types'
 
@@ -23,6 +23,21 @@ export function useLiveRuntimePaneTitles(
       tabId ? (store?.paneTitles.get(tabId) ?? baseline ?? EMPTY_PANE_TITLES) : EMPTY_PANE_TITLES,
     () => baseline ?? EMPTY_PANE_TITLES
   )
+}
+
+/** Selects through one tab's live pane titles; pair it with a store subscription for the other inputs. */
+export function useLivePaneTitlesValue<T extends string | null | undefined>(
+  tabId: string | null | undefined,
+  selector: (state: AppState) => T
+): T {
+  const view = useAppStateView()
+  const store = getAppLiveTabTitleStore()
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      store && tabId ? store.paneTitles.subscribeKey(tabId, listener) : subscribeNothing(),
+    [store, tabId]
+  )
+  return useAppViewExternalStore(subscribe, () => selector(view.getState()))
 }
 
 export function useLiveTerminalTabTitle(
