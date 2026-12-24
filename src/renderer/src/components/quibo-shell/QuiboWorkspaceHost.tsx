@@ -7,6 +7,7 @@ import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layo
 import type { FloatingWorkspacePanelState } from '../floating-terminal/workspace/use-floating-workspace-panel'
 import { QuiboShell } from './QuiboShell'
 import { installOrcaAnnouncementsHold } from './orca-announcements-hold'
+import { installSameBuildCheck } from './quibo-same-build'
 
 export { shouldUseQuiboShell } from './quibo-shell-mode'
 
@@ -23,6 +24,7 @@ type QuiboWorkspaceHostProps = {
 
 export function QuiboWorkspaceHost(_props: QuiboWorkspaceHostProps): React.JSX.Element {
   useEffect(installOrcaAnnouncementsHold, [])
+  useEffect(installSameBuildCheck, [])
   const renderTerminalSlot = (isVisible: boolean): React.JSX.Element => (
     <TerminalWorkbenchContainer isVisible={isVisible}>
       <Suspense fallback={null}>

@@ -113,8 +113,10 @@ function WorkerRow({
             data-quibo-open-session={session.id}
             onClick={() => onOpenSession(session.id)}
           >
-            <SquareTerminal />
-            {t('quibo.shell.agents.openTerminal', 'Open terminal')}
+            {session.live ? <SquareTerminal /> : null}
+            {session.live
+              ? t('quibo.shell.agents.openTerminal', 'Open terminal')
+              : t('quibo.shell.cloud.open', 'Open')}
           </Button>
         ) : null}
         {cloud ? (
