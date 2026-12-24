@@ -8,7 +8,6 @@ import type {
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearGetProject } from '@/runtime/linear/runtime-linear-project-client'
 import {
-  evictStaleEntries,
   isFresh,
   linearCollectionCacheKey,
   looksLikeAuthError,
@@ -25,6 +24,7 @@ import {
   getLinearReadScope,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 export function createLinearProjectDetailActions(
   set: LinearSliceSet,
