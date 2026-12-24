@@ -9,7 +9,7 @@ import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../turns/native-chat-thread-goal
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../agent-session/journal/agent-session-turn-notice'
 import { repeatedAfterBoundary } from './native-chat-repeated-bot-answer'
-import * as reply from '../../../agent-session/journal/agent-session-reply-boundary'
+import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { nativeChatReportBeforeMarker } from '../turns/native-chat-quiet-turns'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
@@ -155,13 +155,13 @@ function deriveTurnFoldRow(
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
-    replyBoundary: message.blocks.length === 1 && reply.isAgentSessionReplyBoundary(message),
+    replyBoundary: message.blocks.some(isAgentSessionReplyBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
       (message.role === 'user' && message.from === undefined && content.tools.length === 0) ||
       message.blocks.some(
         (block) =>
-          reply.isAgentSessionReplyBoundaryBlock(block) ||
+          isAgentSessionReplyBoundaryBlock(block) ||
           (block.type === 'text' &&
             (block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
               block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION))
