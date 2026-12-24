@@ -162,7 +162,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   imageThumb: {
     width: 200,
-    height: 150,
+    maxWidth: '100%',
+    aspectRatio: 4 / 3,
     borderRadius: radii.surface,
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
