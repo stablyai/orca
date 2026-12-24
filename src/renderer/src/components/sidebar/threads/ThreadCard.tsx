@@ -97,7 +97,7 @@ export const ThreadCard = memo(function ThreadCard({
   const taskTitle = threadRowTitle(thread, { home: home ? homeTitle : undefined, untitled })
   const titled =
     Boolean(thread.paneTitle.trim()) &&
-    (thread.untitledChat || !isUntitled(thread.paneTitle, thread.untitledChat))
+    !isUntitled(thread.paneTitle, thread.untitledChat, Boolean(thread.saved))
   const repeats = (text: string | undefined) => Boolean(text) && !titled && text === taskTitle
   const location = [
     !repeats(project) && project,

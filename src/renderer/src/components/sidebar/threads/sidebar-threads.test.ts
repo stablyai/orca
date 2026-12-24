@@ -32,7 +32,7 @@ import { createServerLayoutApplyRoute } from '@/runtime/workspace-layout/server/
 import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { prepareThreadClose } from './close-thread'
 import { sidebarThreads, terminalThreadTitle, threadRowTitle } from './sidebar-threads'
-import type { SidebarThread } from './thread-record'
+import type { SavedThread } from './thread-record'
 import { useThreadHistory } from './thread-history'
 
 const initialAppState = useAppStore.getState()
@@ -356,18 +356,33 @@ it('drops an unconfirmed stop when a server that draws the workspace lists anoth
   }
 })
 
-it('hides a legacy placeholder title on a saved row', () => {
-  const thread: Pick<SidebarThread, 'paneTitle' | 'untitledChat' | 'repo' | 'worktree'> = {
-    paneTitle: 'New thread',
-    repo: null,
-    worktree: makeWorktree(worktreeId, 'repo-1', 'workspace', { branch: 'main' })
+it('hides a legacy placeholder on a saved row but keeps a live explicit title', () => {
+  const worktree = makeWorktree(worktreeId, 'repo-1', 'workspace', { branch: 'main' })
+  const saved: SavedThread = {
+    key: 'k',
+    host: 'local',
+    workspace: 'w',
+    agent: 'claude',
+    title: 'New thread',
+    at: 1,
+    chat: null,
+    provider: null,
+    pane: 'pane'
   }
-  expect(threadRowTitle(thread, { untitled: 'New thread' })).toBe('workspace')
   expect(
     threadRowTitle(
-      { ...thread, paneTitle: 'NEW THREAD', untitledChat: false },
+      { paneTitle: 'New thread', saved, repo: null, worktree },
       { untitled: 'New thread' }
     )
+  ).toBe('workspace')
+  expect(
+    threadRowTitle(
+      { paneTitle: 'New thread', untitledChat: true, repo: null, worktree },
+      { untitled: 'New thread' }
+    )
+  ).toBe('workspace')
+  expect(
+    threadRowTitle({ paneTitle: 'NEW THREAD', repo: null, worktree }, { untitled: 'New thread' })
   ).toBe('NEW THREAD')
 })
 
@@ -378,4 +393,7 @@ it('matches AI-vault titles to the same provider session', () => {
   })
   expect(terminalThreadTitle(tab, 'claude', 'session', true)).toBe('')
   expect(terminalThreadTitle(tab, 'claude', 'other', true)).toBe('Named')
+  expect(terminalThreadTitle({ ...tab, customTitle: '  Custom  ' }, 'claude', 'other', true)).toBe(
+    'Custom'
+  )
 })

@@ -48,9 +48,22 @@ it('keeps an explicit title that matches the untitled placeholder', () => {
 it('replaces a saved placeholder title with a real one and keeps a real title over a placeholder', () => {
   const placeholder = { ...session, title: 'New thread', untitled: true }
   const renamed = { ...session, title: 'Question', untitled: false, at: 300 }
-  expect(mergeThread(renamed, placeholder, undefined, 350, false).title).toBe('Question')
+  const merged = mergeThread(renamed, placeholder, undefined, 350, false)
+  expect(merged).toMatchObject({ title: 'Question', untitled: false })
   const nextPlaceholder = { ...session, title: 'New thread', untitled: true, at: 400 }
-  expect(mergeThread(nextPlaceholder, renamed, undefined, 450, false).title).toBe('Question')
+  expect(mergeThread(nextPlaceholder, renamed, undefined, 450, false)).toMatchObject({
+    title: 'Question',
+    untitled: false
+  })
+})
+
+it('keeps a named prior title together with its non-placeholder flag', () => {
+  const named = { ...session, title: 'Question', untitled: false, at: 200 }
+  const placeholder = { ...session, title: 'New thread', untitled: true, at: 300 }
+  expect(mergeThread(placeholder, named, undefined, 400, false)).toMatchObject({
+    title: 'Question',
+    untitled: false
+  })
 })
 
 it('keeps a same-turn Done choice when the provider ID arrives before the pane closes', () => {

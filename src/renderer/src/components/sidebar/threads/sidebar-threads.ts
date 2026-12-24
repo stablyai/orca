@@ -187,6 +187,10 @@ export function terminalThreadTitle(
   sessionId: string | undefined,
   generatedTitlesEnabled: boolean
 ): string {
+  const custom = tab.customTitle?.trim()
+  if (custom) {
+    return custom
+  }
   const sessionTitle = aiVaultTitleOfSession(tab.aiVaultTitle, agentType, sessionId)
   if (sessionTitle?.kind === 'named') {
     const named = sessionTitle.title.trim()
@@ -202,11 +206,11 @@ export function terminalThreadTitle(
 }
 
 export function threadRowTitle(
-  thread: Pick<SidebarThread, 'paneTitle' | 'untitledChat' | 'repo' | 'worktree'>,
+  thread: Pick<SidebarThread, 'paneTitle' | 'untitledChat' | 'repo' | 'worktree' | 'saved'>,
   names: { home?: string; untitled: string }
 ): string {
   const title = thread.paneTitle.trim()
-  if (title && (thread.untitledChat || !isUntitled(title, thread.untitledChat))) {
+  if (title && !isUntitled(title, thread.untitledChat, Boolean(thread.saved))) {
     return title
   }
   return (

@@ -159,7 +159,7 @@ function Sidebar({
   const folds = useAppStoreKey('collapsedGroups', selectSidebarFolds)
   const projectsCollapsed = projectsHidden || (botsShown && Boolean(folds & 1))
   const botsOnly = projectsHidden && !threadsShown
-  const threadsFill = !projectsHidden && threadsShown && !(folds & 2)
+  const threadsFill = projectsCollapsed && threadsShown && !(folds & 2)
   const threadsAboveBots = sectionOrder.indexOf('threads') < sectionOrder.indexOf('bots')
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {

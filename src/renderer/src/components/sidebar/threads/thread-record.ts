@@ -101,7 +101,7 @@ export function describe(
     cwd: entry?.providerSession?.cwd,
     pane,
     title: thread.untitledChat ? '' : thread.paneTitle,
-    untitled: thread.untitledChat,
+    untitled: Boolean(thread.untitledChat),
     turn:
       entry?.turnStartedAt ??
       // A conversation command or background child work keeps the row working without a request turn.
@@ -251,13 +251,12 @@ export function mergeThread(
   const completionAt = newTurn ? undefined : prior?.completionAt
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
-  const title = mergeThreadTitle(prior, row, { newTurn, named, standInTitle })
-  const reopenedAt = newTurn ? now : prior?.reopenedAt
+  const { title, untitled } = mergeThreadTitle(prior, row, { newTurn, named, standInTitle })
   if (
     old &&
     old.at === at &&
     old.title === title &&
-    old.untitled === row.untitled &&
+    old.untitled === untitled &&
     old.pane === row.pane &&
     old.provider === provider &&
     old.cwd === cwd &&
@@ -266,7 +265,7 @@ export function mergeThread(
     old.done === done &&
     old.completionAt === completionAt &&
     old.turn === turn &&
-    old.reopenedAt === reopenedAt &&
+    old.reopenedAt === (newTurn ? now : prior?.reopenedAt) &&
     old.resumedAt === row.resumedAt &&
     old.protectedFromCompletion === row.protectedFromCompletion
   ) {
@@ -279,12 +278,13 @@ export function mergeThread(
       provider,
       cwd,
       title,
+      untitled,
       at,
       archived: undefined,
       done,
       completionAt,
       turn,
-      reopenedAt
+      reopenedAt: newTurn ? now : prior?.reopenedAt
     },
     now
   )
