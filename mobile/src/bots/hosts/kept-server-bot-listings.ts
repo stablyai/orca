@@ -92,7 +92,7 @@ function dropHost(pairedHostId: string): void {
   fenceListeners.notify()
 }
 
-/** A definite revocation (K6) drops what this world keeps of the host's bots; the device store fences
+/** A definite revocation drops what this world keeps of the host's bots; the device store fences
  *  its own copy. Accepted again, the host is read off the device and kept afresh. */
 export function setKeptBotsRevoked(pairedHostId: string, revoked: boolean): void {
   if (revoked === revokedHosts.has(pairedHostId)) {

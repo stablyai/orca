@@ -211,6 +211,9 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         // Awaited so the removal result lands only after the host-state purge (and
         // the Codex pretrust deletion inside it) has finished.
         await args.finishRemoval(removalResult, true, refreshed.head)
+        if (removalResult?.preservedBranch && !args.removedPushTarget) {
+          removalResult = { ...removalResult, preservedBranchRefOnly: true }
+        }
       }
     }
     // Omit preservedBranch when a kept path skipped saving its cleanup target so force-delete is not offered.
