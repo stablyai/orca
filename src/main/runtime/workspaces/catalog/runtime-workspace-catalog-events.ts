@@ -1,5 +1,6 @@
 import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { onMcpHostListSignInChanged } from '../../../mcp-servers/mcp-host-list-sign-in'
+import { RuntimeWorkspaceNavigation } from '../startup/runtime-workspace-navigation'
 // Keeps the host list's epoch following sign-ins while chat MCP launch code stays lazy.
 import '../../../mcp-servers/mcp-host-list-epoch-sync'
 import { noteMcpHostListChanged } from '../../../mcp-servers/mcp-host-list-changes'
@@ -11,6 +12,11 @@ import type { PullRequestChange } from '../../../github/pull-requests/refresh/pu
 import { OrcaRuntimeWithGetStatus } from '../../hosts/runtime-status'
 
 export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetStatus {
+  protected readonly workspaceNavigation = new RuntimeWorkspaceNavigation({
+    getNotifier: () => this.notifier,
+    emitClientEvent: (event) => this.emitClientEvent(event)
+  })
+
   abstract invalidateResolvedWorktreeCache(): void
 
   abstract invalidateWorktreeScanCacheForRepo(repoId: string): void
