@@ -174,3 +174,38 @@ it('takes only a refusal of agy login itself as an older agy', () => {
     false
   ])
 })
+
+it('delivers the Google verification URL only to the client that started the sign-in flow', async () => {
+  const owner = 'verify-owner'
+  const verifyUrl =
+    'https://accounts.google.com/v3/signin/continue?plt=AKgnsbOwnerOnly&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn&authuser'
+  const proc = fakeAgy()
+  agy.queue = [proc]
+  const { flowId } = startAntigravityChatSignIn(
+    { agy: async () => ({ command: '/usr/local/bin/agy', env: {} }), signedIn: () => {} },
+    owner
+  )
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  proc.stdout.write(`Open this link in a browser to log in with Google:\n${LINK}\n`)
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('waiting'))
+  await completeAntigravityChatSignIn(owner, flowId, '4/0AeanS0secretCode12345')
+  proc.stderr.write(
+    `Error: Account verification is required for your personal Antigravity plan. Verify your account to continue.\nVerify:\n${verifyUrl}\n`
+  )
+  proc.emit('close', 1, null)
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('failed'))
+
+  expect(readAntigravityChatSignInStatus(owner).flow).toMatchObject({
+    flowId,
+    phase: 'failed',
+    verificationRequired: true,
+    verificationUrl: verifyUrl
+  })
+  const otherClient = readAntigravityChatSignInStatus('other-client').flow
+  expect(otherClient).toMatchObject({
+    flowId: null,
+    phase: 'failed',
+    verificationRequired: true
+  })
+  expect(otherClient?.verificationUrl).toBeUndefined()
+})

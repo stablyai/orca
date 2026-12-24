@@ -1,6 +1,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { isSameClaudeUsageWindow } from '../providers/claude/claude-usage-window'
+import { claudeWindowTime, isSameClaudeUsageReset } from '../providers/claude/claude-usage-window'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 
@@ -52,7 +52,14 @@ export function reconcileLiveClaudeCache(
     const terminal = live[kind]
     // Compare with the merged window. In-flight terminal changes have already won over the poll.
     const observed = settled[kind]
-    return observed && !isSameClaudeUsageWindow(terminal, observed) ? null : terminal
+    if (!terminal || !observed) {
+      return terminal
+    }
+    // The terminal can report fractional usage where OAuth rounds to a whole percent.
+    return isSameClaudeUsageReset(terminal.resetsAt, observed.resetsAt) &&
+      Math.abs(terminal.usedPercent - observed.usedPercent) <= 1
+      ? terminal
+      : null
   }
   const session = keep('session')
   const weekly = keep('weekly')
@@ -72,10 +79,19 @@ export function mergeFetchAlongsideLive(options: {
   ) => ProviderRateLimits
 }): ProviderRateLimits {
   const { fresh, before, current, now, applyStalePolicy } = options
-  const fetchedObservedAt = options.fetchedObservedAt ?? fresh.updatedAt
+  // Preparation can await credentials and proxy setup. The original dispatch stays with an
+  // OAuth sample even when another cycle reuses it.
+  const requestedAt =
+    fresh.provider === 'claude'
+      ? claudeWindowTime(fresh.session ?? fresh.weekly)?.requestedAt
+      : undefined
+  const fetchedObservedAt =
+    fresh.provider === 'claude'
+      ? Math.min(requestedAt ?? options.fetchedObservedAt ?? fresh.updatedAt, fresh.updatedAt)
+      : (options.fetchedObservedAt ?? fresh.updatedAt)
   if (
     !current ||
-    current === before ||
+    (current === before && fresh.provider !== 'claude') ||
     current.status !== 'ok' ||
     current.usageMetadata?.source !== 'live-session' ||
     current.updatedAt < fetchedObservedAt ||
@@ -92,8 +108,26 @@ export function mergeFetchAlongsideLive(options: {
     return settled
   }
   // Unchanged reports reuse the window object. A new one can return to the pre-fetch percentage.
-  const keepSession = Boolean(live.session && live.session !== before?.session)
-  const keepWeekly = Boolean(live.weekly && live.weekly !== before?.weekly)
+  const keep = (kind: 'session' | 'weekly') => {
+    const window = live[kind]
+    if (!window || fresh.provider !== 'claude') {
+      return Boolean(window && window !== before?.[kind])
+    }
+    const time = claudeWindowTime(window)
+    // A mixed reading can carry a previous poll in the other slot. Only terminal evidence wins.
+    if (!time) {
+      return window !== before?.[kind]
+    }
+    if (time.requestedAt !== undefined) {
+      return false
+    }
+    return (
+      time.observedAt > fetchedObservedAt ||
+      (time.observedAt === fetchedObservedAt && window !== before?.[kind])
+    )
+  }
+  const keepSession = keep('session')
+  const keepWeekly = keep('weekly')
   const keepMonthly = Boolean(live.monthly && live.monthly !== before?.monthly)
   if (!keepSession && !keepWeekly && !keepMonthly) {
     return settled

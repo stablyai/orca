@@ -10,17 +10,18 @@ import {
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from '@/components/editor/markdown/link-routing/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { scheduleEditorLineReveal } from '../focus/editor-focus-reveal'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createMarkdownLinkAction(
-  _set: EditorSet,
-  get: EditorGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'activateMarkdownLink'> {
   return {
     activateMarkdownLink: async (rawHref, ctx) => {
@@ -134,7 +135,7 @@ export function createMarkdownLinkAction(
           }
           if (line !== undefined) {
             // Why: MonacoEditor drops the reveal if the file stays in rich mode; switch to source using the resolved owner-qualified id.
-            if (language === 'markdown') {
+            if (lineRevealNeedsSourceView(file.filePath, language)) {
               get().setMarkdownViewMode(fileId, 'source')
             }
             scheduleEditorLineReveal(get, file.filePath, line, column, fileId)

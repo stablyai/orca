@@ -3,7 +3,10 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
-import type { AccountDeletionPreview } from '../../../../../../shared/orca-profiles/account-deletion'
+import {
+  typedEmailMatchesAccount,
+  type AccountDeletionPreview
+} from '../../../../../../shared/orca-profiles/account-deletion'
 import { openCloudConsoleHome } from '@/components/settings/accounts/orca/OrcaConsoleRow'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,12 +40,6 @@ type PreviewPhase =
   | { kind: 'blocked'; preview: AccountDeletionPreview }
   | { kind: 'ready'; preview: AccountDeletionPreview }
   | { kind: 'preview-error'; reason: AccountDeletionPreviewErrorReason }
-
-function emailsMatch(typed: string, accountEmail: string): boolean {
-  const normalizedTyped = typed.trim().toLowerCase()
-  const normalizedAccount = accountEmail.trim().toLowerCase()
-  return normalizedAccount.length > 0 && normalizedTyped === normalizedAccount
-}
 
 function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
   if (phase.kind === 'loading') {
@@ -162,14 +159,13 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
     phase.kind === 'ready' &&
     !submitting &&
     !deleteLocked &&
-    emailsMatch(typedEmail, phase.preview.email)
+    typedEmailMatchesAccount(typedEmail, phase.preview.email)
 
   const handleConfirmDelete = async (): Promise<void> => {
     if (phase.kind !== 'ready' || submitting || deleteLocked) {
       return
     }
-    const confirmedEmail = phase.preview.email
-    if (!emailsMatch(typedEmail, confirmedEmail)) {
+    if (!typedEmailMatchesAccount(typedEmail, phase.preview.email)) {
       return
     }
     setSubmitting(true)

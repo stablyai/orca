@@ -141,19 +141,23 @@ async function readMergeEvidence(
     return undefined
   }
   const branchName = worktree.branch.replace(/^refs\/heads\//, '')
-  // The proof reads the branch ref, so it only speaks for HEAD while HEAD is still that branch.
+  // Verify the branch under the proof's replacement policy, then pin both proofs to that tip.
   // Prove against the target alone: the default target list includes the worktree's HEAD, the branch itself.
   let branchAtHead: Promise<boolean> | undefined
   const isBranchAtHead = (): Promise<boolean> =>
     (branchAtHead ??=
       branchName.length > 0
-        ? resolveCommitOid(git, `refs/heads/${branchName}`).then((oid) => oid === headOid)
+        ? resolveCommitOid(
+            (argv) => git(['--no-replace-objects', ...argv]),
+            `refs/heads/${branchName}`
+          ).then((oid) => oid === headOid)
         : Promise.resolve(false))
   const headLandedIn = async (targetOid: string): Promise<boolean> =>
     (await isBranchAtHead()) &&
     localBranchHasNoUnmergedChanges({
       cwd: gitCwd,
       branchName,
+      branchOid: headOid,
       targetRefs: [targetOid],
       refreshRemoteTargets: false,
       options: { signal }
@@ -202,6 +206,16 @@ async function readMergeEvidence(
     ...(mergedReview ? { mergedReview } : {}),
     ...(closedReview ? { closedReview } : {})
   }
+}
+
+// Only GitHub PR state is cached in main today; non-GitHub providers have no persisted main cache.
+export function hasOpenCachedGitHubPR(
+  worktree: Worktree,
+  repo: Repo,
+  prCache: PRCacheView<PRInfo>
+): boolean {
+  const state = readWorkspaceReviewPR(worktree, repo, prCache)?.state
+  return state === 'open' || state === 'draft'
 }
 
 /** First resolvable of worktree base, project base, repo default; a pinned OID is not a branch the work could land in. */

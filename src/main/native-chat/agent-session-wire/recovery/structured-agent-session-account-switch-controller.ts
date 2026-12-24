@@ -122,7 +122,11 @@ export function createAccountSwitchController(
           cut.turnEndedAt,
           acquireCommit?.id === id ? 'refresh' : undefined
         ) &&
-        !auto?.isWorkspaceAsleep(live.location.workspaceId, live.location.executionHostId)
+        !auto?.isWorkspaceAsleep(
+          live.location.workspaceId,
+          live.location.executionHostId,
+          live.sleptAt === undefined
+        )
       )
     }
     return {
@@ -207,7 +211,7 @@ export function createAccountSwitchController(
                   : !read.signedOut
                 const currentCut =
                   sameSignedOut &&
-                  read.chain === 0 &&
+                  read.chain === trigger.cut.chain &&
                   read.switchOnly === trigger.cut.switchOnly &&
                   read.turnEndedAt === trigger.cut.turnEndedAt &&
                   usageLimitContinueIdentity(read) === usageLimitContinueIdentity(trigger.cut)

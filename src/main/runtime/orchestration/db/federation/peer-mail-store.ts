@@ -219,8 +219,8 @@ export function insertPeerMailMessage(
     environmentId?: string
     remoteParty: string | null
     message: MessageInsert & { id: string; from: string }
-    /** Runs in the same savepoint as a first store; a duplicate skips it. */
-    onFirstStore?: () => void
+    /** Resolve the first delivery's payload inside the savepoint. A duplicate skips it. */
+    onFirstStore?: () => Pick<MessageInsert, 'payload'> | undefined
   }
 ):
   | { message: MessageRow; duplicate: false }
@@ -247,14 +247,13 @@ export function insertPeerMailMessage(
       this.db.exec('RELEASE peer_mail_insert')
       return { message: this.getMessageById(params.message.id), duplicate: true }
     }
-    const message = this.insertMessage(params.message)
+    const message = this.insertMessage({ ...params.message, ...params.onFirstStore?.() })
     this.db
       .prepare(
         `INSERT INTO peer_mail_messages (message_id, conversation_id, sender_label, remote_party)
          VALUES (?, ?, ?, ?)`
       )
       .run(message.id, params.conversationId, params.message.from, params.remoteParty)
-    params.onFirstStore?.()
     this.db.exec('RELEASE peer_mail_insert')
     return { message, duplicate: false }
   } catch (error) {

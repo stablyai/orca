@@ -38,3 +38,39 @@ describe('the look prompt on Windows', () => {
     }
   )
 })
+
+it('includes links on history lines and instructs not to re-suggest started items', () => {
+  const prompt = lookAroundPrompt({
+    focus: '',
+    history: {
+      open: [
+        { title: 'Review PR 42', link: 'https://github.com/acme-test/widget/pull/42' },
+        { title: 'Fix local lint' }
+      ],
+      started: [{ title: 'Investigate ENG-12', link: 'https://linear.app/acme/issue/ENG-12' }],
+      dismissed: [
+        { title: 'Close stale ticket', link: 'https://github.com/acme-test/widget/issues/9' }
+      ]
+    }
+  })
+
+  expect(prompt).toContain(
+    [
+      'Still listed (suggest again with the same title and link only if still true):',
+      '- Review PR 42 (https://github.com/acme-test/widget/pull/42)',
+      '- Fix local lint'
+    ].join('\n')
+  )
+  expect(prompt).toContain(
+    [
+      'They already started these recently: never suggest them again, in any wording:',
+      '- Investigate ENG-12 (https://linear.app/acme/issue/ENG-12)'
+    ].join('\n')
+  )
+  expect(prompt).toContain(
+    [
+      'They dismissed these: never suggest them again, in any wording:',
+      '- Close stale ticket (https://github.com/acme-test/widget/issues/9)'
+    ].join('\n')
+  )
+})

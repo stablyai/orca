@@ -1,19 +1,16 @@
+import { reconcileLiveClaudeCache } from './service-live-merge'
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
-import { hasUsageWindows, withoutResetWindows } from './service-result-policy'
+import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import {
-  isSameClaudeUsageWindow,
-  mapClaudeUsageWindow
-} from '../providers/claude/claude-usage-window'
+import { isSameClaudeUsageWindow } from '../providers/claude/claude-usage-window'
 import { ClaudeLiveUsageSessionReports } from '../providers/claude/claude-live-usage-session-reports'
 import {
   reconcileLiveClaudeResetGrants,
   selectLiveClaudeWindows
 } from '../providers/claude/claude-live-window-selection'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   liveUsageHomeKey,
   type LiveUsageAccountResolver,
@@ -48,16 +45,13 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       !snapshot ||
       this.publicationStopped ||
       configDir !== snapshot.configDir ||
+      !this.providerUsageGate.isEnabled('claude', this.usageViewers > 0) ||
       (slot?.selectedOnHost && this.claudeFetchTarget.runtime !== 'host')
     ) {
       return
     }
     const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null
-    const cached = cacheId
-      ? this.inactiveClaudeCache.get(cacheId)
-      : this.state.claude === providerDisabledUsageSnapshot('claude')
-        ? this.providerUsageGate.peekSuspendedReading('claude')
-        : this.state.claude
+    const cached = cacheId ? this.inactiveClaudeCache.get(cacheId) : this.state.claude
     const previous =
       !slot ||
       isSameUsageSlot(
@@ -79,20 +73,6 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         ? JSON.stringify([event.paneKey, event.sessionId])
         : event.sessionId
       : null
-    // Idle statuslines whose last turn ended before the current reading only seed session baselines.
-    if (previous?.status === 'ok' && hasUsageWindows(previous) && activityAt < previous.updatedAt) {
-      this.claudeSessionReports.remember(
-        reporterKey,
-        reportHome,
-        {
-          session: mapClaudeUsageWindow(event.fiveHour ?? undefined, 300),
-          weekly: mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080),
-          apiDurationMs: event.apiDurationMs
-        },
-        activityAt
-      )
-      return
-    }
     const { incomingSession, incomingWeekly, freshSession, freshWeekly, unchangedRepeat } =
       selectLiveClaudeWindows({
         event,
@@ -138,7 +118,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         provider: 'claude',
         session: freshSession ?? priorLive?.session ?? null,
         weekly: freshWeekly ?? priorLive?.weekly ?? null,
-        updatedAt: activityAt,
+        updatedAt: Math.max(activityAt, priorLive?.updatedAt ?? 0),
         error: null,
         status: 'ok',
         usageMetadata: {
@@ -177,7 +157,8 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
         ...(sameLogin && inherited.rateLimitResetCredits
           ? { rateLimitResetCredits: inherited.rateLimitResetCredits }
           : {}),
-        updatedAt: activityAt,
+        // A partial report can fill an older gap without rolling the other window's clock back.
+        updatedAt: Math.max(activityAt, sameLogin ? inherited.updatedAt : 0),
         error: null,
         status: 'ok',
         usageMetadata: {
@@ -193,6 +174,26 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       cacheId,
       !slot
     )
+  }
+
+  protected reconcileLiveClaudeFetch(
+    fresh: ProviderRateLimits,
+    settled: ProviderRateLimits,
+    previous: ProviderRateLimits | null
+  ): void {
+    const now = Date.now()
+    this.liveClaudeUsage = reconcileLiveClaudeCache(this.liveClaudeUsage, settled, now)
+    if (fresh.status === 'ok') {
+      this.claudeSessionReports.reconcileAuthoritative(
+        this.lastClaudeAuthSnapshot?.configDir ?? null,
+        {
+          session: settled.session === fresh.session ? fresh.session : null,
+          weekly: settled.weekly === fresh.weekly ? fresh.weekly : null
+        },
+        previous,
+        now
+      )
+    }
   }
 
   private applyLiveUsage(

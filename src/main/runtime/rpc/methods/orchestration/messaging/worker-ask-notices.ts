@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import { armStrandedDispatchMailCheck } from './send-delivery-hold'
 import { currentRunCoordinatorSessionAddressSql } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 
@@ -43,7 +44,11 @@ export function workerAskNotices(
     | 'getOrchestrationDb'
     | 'notifyMessageArrived'
     | 'notifyMessageWaiters'
+    | 'hasMessageWaiterFor'
     | 'ensureOrchestrationFederationRelay'
+    | 'readTerminalMailHold'
+    | 'waitForMailHoldVerdict'
+    | 'getTerminalOrchestrationCliTarget'
   >,
   taker: string
 ): QuestionNoticeWriter {
@@ -86,14 +91,18 @@ export function workerAskNotices(
       }
       return 'told'
     }
-    db.insertMessage({
+    const inserted = db.insertMessage({
       ...notice,
       replyTo: messageId,
       to: `dispatch:${question.dispatch_id}`,
       runId: question.run_id
     })
     // After the write commits: a waiting `ask` takes it, else it's mail that wakes the worker.
-    queueMicrotask(() => deliverQuestionAnswer(runtime, question))
+    queueMicrotask(() => {
+      if (!deliverQuestionAnswer(runtime, question)) {
+        armStrandedDispatchMailCheck(runtime, db, `dispatch:${question.dispatch_id}`, inserted.id)
+      }
+    })
     return 'told'
   }
 }

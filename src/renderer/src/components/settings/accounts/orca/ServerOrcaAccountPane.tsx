@@ -3,7 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount, useBotHostOrcaAccountSettled } from '@/lib/bot-host-orca-account'
 import { useHostBots } from '@/lib/bot-catalog'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
-import { BotHostSignInControl } from '../../../bots/BotConnectorsHostNotice'
+import { BotHostSignInControl } from '../../../bots/connectors/BotConnectorsHostNotice'
 import { useBotHostLabel } from '../../../bots/use-bot-host-label'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -74,11 +74,7 @@ export function ServerOrcaAccountPane({
     (account?.state === 'signed-out' || account?.state === 'reconnect-required')
   return (
     <div className="space-y-6">
-      <OrcaAccountHeader
-        name={canRead ? account?.displayName : undefined}
-        connected={canRead && account?.state === 'signed-in'}
-        line={line}
-      >
+      <OrcaAccountHeader name={canRead ? account?.displayName : undefined} line={line}>
         {canSignIn && (hasBots || isWslHost) ? (
           <BotHostSignInControl
             hostId={hostId}

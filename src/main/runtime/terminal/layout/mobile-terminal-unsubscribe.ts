@@ -1,6 +1,12 @@
 import { OrcaRuntimeWithHandleMobileSubscribeInternal } from './mobile-terminal-subscribe-internal'
+import { MOBILE_SOFT_LEAVE_GRACE_MS } from './mobile-terminal-presence-timing'
 
 export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntimeWithHandleMobileSubscribeInternal {
+  canReleaseMobilePresence(ptyId: string, clientId: string, owner: AbortSignal): boolean {
+    const subscriber = this.mobileSubscribers.get(ptyId)?.get(clientId)
+    return !subscriber || subscriber.presenceOwner === owner
+  }
+
   // Only the last subscriber schedules restore; surviving peers retain the floor and elect their most recent actor. Debounce avoids tab-switch resize thrashing.
   handleMobileUnsubscribe(ptyId: string, clientId: string): void {
     const inner = this.mobileSubscribers.get(ptyId)
@@ -17,6 +23,10 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     this.notifyRemoteTerminalViewPresenceChanged(ptyId)
 
     if (inner.size > 0) {
+      const survivor = inner.values().next().value
+      if (survivor) {
+        survivor.reportFocusLost ??= subscriber.reportFocusLost
+      }
       // Donate the departing baseline to the earliest surviving subscriber; peer joiners against phone-fit dimensions have none.
       if (
         subscriber.previousCols != null &&
@@ -54,31 +64,40 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     this.mobileSubscribers.delete(ptyId)
     const mode = this.getMobileDisplayMode(ptyId)
 
-    // Hold mobile ownership ~250ms to avoid banner flashes on older-client resubscribe (docs/mobile-presence-lock.md).
-    const SOFT_LEAVE_GRACE_MS = 250
+    // Hold mobile ownership ~250ms to avoid banner flashes on older-client resubscribe.
     const existingSoft = this.pendingSoftLeavers.get(ptyId)
     if (existingSoft) {
       clearTimeout(existingSoft.timer)
       this.pendingSoftLeavers.delete(ptyId)
     }
     const softTimer = setTimeout(() => {
+      const soft = this.pendingSoftLeavers.get(ptyId)
       this.pendingSoftLeavers.delete(ptyId)
       if (!this.mobileSubscribers.has(ptyId)) {
         this.setDriver(ptyId, { kind: 'idle' })
         if (this.remoteDesktopFloor.hasViewers(ptyId)) {
           // A held phone fit waits for its restore timer, or for Restore when held indefinitely.
           const takeBack =
-            this.getAutoRestoreFitMs() != null && !this.pendingRestoreTimers.has(ptyId)
+            this.getAutoRestoreFitMs() != null &&
+            !this.pendingRestoreTimers.has(ptyId) &&
+            !this.terminalFitOverrides.has(ptyId)
           void this.applyRemoteDesktopLayout(ptyId, takeBack)
         }
       }
-    }, SOFT_LEAVE_GRACE_MS)
+      const survivor = this.mobileSubscribers.get(ptyId)?.values().next().value
+      if (survivor) {
+        survivor.reportFocusLost ??= soft?.reportFocusLost
+      } else {
+        soft?.reportFocusLost?.()
+      }
+    }, MOBILE_SOFT_LEAVE_GRACE_MS)
     if (typeof softTimer.unref === 'function') {
       softTimer.unref()
     }
     this.pendingSoftLeavers.set(ptyId, {
       clientId,
       timer: softTimer,
+      reportFocusLost: existingSoft?.reportFocusLost ?? subscriber.reportFocusLost,
       record: {
         clientId: subscriber.clientId,
         viewport: subscriber.viewport,
@@ -90,36 +109,50 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
       }
     })
 
-    if (mode === 'auto' && wasResizedToPhone) {
+    const pendingDesktopRestore = mode === 'desktop' && this.terminalFitOverrides.has(ptyId)
+    const pendingPhoneFit = this.layoutQueues
+      .get(ptyId)
+      ?.pending.some(({ target }) => target.kind === 'phone')
+    if (
+      (mode === 'auto' &&
+        (wasResizedToPhone || this.terminalFitOverrides.has(ptyId) || pendingPhoneFit)) ||
+      pendingDesktopRestore
+    ) {
       const existingTimer = this.pendingRestoreTimers.get(ptyId)
       if (existingTimer) {
         clearTimeout(existingTimer.timer)
         this.pendingRestoreTimers.delete(ptyId)
       }
-      // Null auto-restore means hold phone dimensions until explicit desktop Restore; finite values restore after the last unsubscribe (docs/mobile-fit-hold.md).
+      // Null auto-restore means hold phone dimensions until explicit desktop Restore; finite values restore after the last unsubscribe.
       const autoRestoreMs = this.getAutoRestoreFitMs()
       if (autoRestoreMs == null) {
         // Indefinite hold retains the fit override while soft-leave grace releases input ownership.
       } else {
         // Snapshot the baseline before subscriber deletion; timer-time fallback could read current phone dimensions.
-        const fallback = this.lastRendererSizes.get(ptyId)
+        const fallback = pendingDesktopRestore
+          ? this.resolveDesktopRestoreTarget(ptyId)
+          : this.lastRendererSizes.get(ptyId)
         const restoreCols =
           subscriber.previousCols ?? fallback?.cols ?? this.getTerminalSize(ptyId)?.cols ?? 80
         const restoreRows =
           subscriber.previousRows ?? fallback?.rows ?? this.getTerminalSize(ptyId)?.rows ?? 24
         const timer = setTimeout(() => {
+          if (this.pendingRestoreTimers.get(ptyId)?.timer !== timer) {
+            return
+          }
           this.pendingRestoreTimers.delete(ptyId)
-          if (this.isMobileSubscriberActive(ptyId)) {
+          if (this.isMobileSubscriberActive(ptyId) || !this.terminalFitOverrides.has(ptyId)) {
             return
           }
           if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
             void this.applyRemoteDesktopLayout(ptyId)
             return
           }
+          const latestRendererSize = this.lastRendererSizes.get(ptyId)
           void this.enqueueLayout(ptyId, {
             kind: 'desktop',
-            cols: restoreCols,
-            rows: restoreRows
+            cols: latestRendererSize?.cols ?? restoreCols,
+            rows: latestRendererSize?.rows ?? restoreRows
           })
         }, autoRestoreMs)
         // Pending mobile restores must not keep Electron alive after its windows/transports stop.

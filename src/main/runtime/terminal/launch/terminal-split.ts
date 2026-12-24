@@ -1,3 +1,6 @@
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { TerminalSplitOptions } from './terminal-split-surface'
 import type { SplitPaneInMainOptions, SplitPaneSource } from './terminal-split-in-main'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -78,6 +81,24 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
         throw splitRetryUnknownError(leaf.tabId, opts.retrySplit)
       }
       return await this.awaitRendererSplit(split, opts.retrySplit)
+    }
+    if (
+      opts.command &&
+      !getPtyExecutionHost(leaf.ptyId) &&
+      parseResumeInvocations(opts.command).length > 0
+    ) {
+      const workspace = await this.resolveTerminalWorkspaceLaunchScope(
+        `id:${physicalWorkspaceOf(leaf.worktreeId)}`,
+        createdWorktree,
+        { readOnly: true }
+      )
+      const session = this.getWorkspaceSessionForWorktree(leaf.worktreeId)
+      const tab = session?.tabsByWorktree[leaf.worktreeId]?.find((row) => row.id === leaf.tabId)
+      // A window-owned RPC split starts in the tab's startup directory.
+      await this.checkFreshTerminalStart(workspace, tab?.startupCwd ?? workspace.path, leaf.tabId, {
+        command: opts.command,
+        shellOverride: tab?.shellOverride
+      })
     }
     const newLeafId = randomUUID()
     const split = { tabId: leaf.tabId, paneRuntimeId: leaf.paneRuntimeId }

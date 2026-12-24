@@ -81,7 +81,11 @@ export function createAgentCliSchedule(
       }
       stop =
         store.onSettingsChanged?.((updates) => {
-          if ('agentCliUpdateMode' in updates || 'checkAgentCliUpdates' in updates) {
+          if (
+            'agentCliUpdateMode' in updates ||
+            'checkAgentCliUpdates' in updates ||
+            'agentCliAutoUpdateDefault' in updates
+          ) {
             schedule()
           }
         }) ?? (() => {})

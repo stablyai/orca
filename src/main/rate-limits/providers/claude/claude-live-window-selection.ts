@@ -7,6 +7,8 @@ import {
   type ClaudeStatusLineRateLimits
 } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import {
+  claudeWindowTime,
+  recordClaudeWindowTime,
   isSameClaudeUsageReset,
   isSameClaudeUsageWindow,
   isStaleClaudeUsageWindow,
@@ -67,9 +69,10 @@ export function selectLiveClaudeWindows(args: {
     ) {
       return false
     }
-    const freshAfter = previous.updatedAt + postThrottleMs
+    const observedAt = claudeWindowTime(current)?.observedAt ?? previous.updatedAt
+    const freshAfter = observedAt + postThrottleMs
     return (
-      (sessionBornAt !== null && sessionBornAt > previous.updatedAt) ||
+      (sessionBornAt !== null && sessionBornAt > observedAt) ||
       (hasBoundSlot && reporterKey !== null && activityAt > freshAfter) ||
       sessionReports.hasProgressedSince(
         reporterKey,
@@ -90,6 +93,14 @@ export function selectLiveClaudeWindows(args: {
     current: RateLimitWindow | null | undefined
   ): RateLimitWindow | null => {
     if (!incoming || (incoming.resetsAt !== null && incoming.resetsAt <= now)) {
+      return null
+    }
+    // An idle post still seeds the reporter baseline below, but cannot replace a newer sample.
+    if (
+      current &&
+      previous?.status === 'ok' &&
+      activityAt < (claudeWindowTime(current)?.observedAt ?? previous.updatedAt)
+    ) {
       return null
     }
     const reset = sessionReports.recordReset(reporterKey, reportHome, kind, incoming, activityAt)
@@ -114,7 +125,11 @@ export function selectLiveClaudeWindows(args: {
     ) {
       return null
     }
-    return isSameClaudeUsageWindow(current ?? null, incoming) ? (current ?? null) : incoming
+    if (current && isSameClaudeUsageWindow(current, incoming)) {
+      return current
+    }
+    recordClaudeWindowTime(incoming, { observedAt: activityAt })
+    return incoming
   }
 
   const unchangedRepeat =

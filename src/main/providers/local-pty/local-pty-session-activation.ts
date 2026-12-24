@@ -15,6 +15,7 @@ import { agentSuppressesOscColorQueryReplies } from '../../../shared/agent-launc
 import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import { resolvePtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import {
+  HOST_LOST_EXIT_CAUSE,
   type TerminalExitCause,
   resolveProcessExitCause
 } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -38,9 +39,11 @@ import {
   ptyLoadGeneration,
   ptyPhysicalExits,
   ptyProcesses,
+  ptyReplacedByRestartIncarnations,
   ptyReportsChildExitStatus,
   ptyShellPath,
   ptyTerminalHandle,
+  ptyOrphanSweeps,
   ptyTerminationMode,
   ptyWorktreeId,
   ptyWslDistroById,
@@ -177,6 +180,11 @@ export function activateLocalPtySession(args: {
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
     const wasTerminationRequested = ptyTerminationMode.has(id)
+    const wasCloseAskedFor = wasTerminationRequested && !ptyOrphanSweeps.has(id)
+    const replacedByRestart = ptyReplacedByRestartIncarnations.get(id) === incarnationId
+    if (replacedByRestart) {
+      ptyReplacedByRestartIncarnations.delete(id)
+    }
     ptyPhysicalExits.get(id)?.markExited()
     // Why: neutralize proc.kill before destroy — node-pty SIGHUPs on socket 'close', which can race here and signal a reaped/recycled pid.
     if (process.platform !== 'win32') {
@@ -185,19 +193,31 @@ export function activateLocalPtySession(args: {
     readiness.prepareForExit()
     clearPtyState(id)
     startupIngress.drainAndClose()
-    cause = withInitialOutputDiagnostic(
-      wasTerminationRequested ? { kind: 'operator_close' } : cause,
-      initialOutput?.detected() === true
-    )
+    cause = replacedByRestart
+      ? HOST_LOST_EXIT_CAUSE
+      : withInitialOutputDiagnostic(
+          wasCloseAskedFor ? { kind: 'operator_close' } : cause,
+          initialOutput?.detected() === true
+        )
     exitCause = cause
     startupIngressByPty.delete(id)
-    // Release the natural-exit ptmx fd now instead of waiting for GC (docs/fix-pty-fd-leak.md).
+    // Release the natural-exit ptmx fd now instead of waiting for GC.
     destroyPtyProcess(proc, { alreadyKilled: wasTerminationRequested })
     ptyReportsChildExitStatus.delete(id)
     const { onExit } = getOptions()
-    onExit?.(id, exitCode, incarnationId, cause)
+    // When replaced by restart, let bind-listeners mark intentionalPtyStops('replaced') before runtime.onPtyExit runs.
+    if (!replacedByRestart) {
+      onExit?.(id, exitCode, incarnationId, cause)
+    }
     for (const cb of exitListeners) {
-      cb({ id, code: exitCode, incarnationId, cause, runtimeFed: onExit ? true : undefined })
+      cb({
+        id,
+        code: exitCode,
+        incarnationId,
+        cause,
+        runtimeFed: !replacedByRestart && onExit ? true : undefined,
+        ...(replacedByRestart ? { replacedByRestart: true as const } : {})
+      })
     }
   })
   if (onExitDisposable) {

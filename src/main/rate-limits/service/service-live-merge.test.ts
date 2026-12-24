@@ -10,6 +10,8 @@ import {
 } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
+import { getMainHttpClient, setMainHttpClient } from '../../network/http-client'
+import { fetchClaudeOAuthUsage } from '../providers/claude/claude-oauth-usage-request'
 import { RateLimitService } from './rate-limit-service'
 
 vi.mock('../../telemetry/client', () => ({ track: vi.fn() }))
@@ -316,5 +318,93 @@ describe('Claude live statusline and OAuth usage reconciliation (#71444)', () =>
       serverAfterRestart.stop()
       service.stop()
     }
+  })
+
+  it.each([true, false])(
+    'keeps in-flight changes per window (pre-dispatch post: %s)',
+    async (preparing) => {
+      const service = createClaudeOnlyService()
+      const window = (used_percentage: number) => ({ used_percentage, resets_at: WEEKLY_RESET_SEC })
+      const post = (
+        id: string,
+        fiveHour: number | null,
+        sevenDay: number | null,
+        activity: number
+      ) =>
+        service.ingestLiveClaudeRateLimits({
+          sessionId: id,
+          configDir: TEST_CONFIG_DIR,
+          lastActivityAt: DAY_1 + activity,
+          fiveHour: fiveHour === null ? null : window(fiveHour),
+          sevenDay: sevenDay === null ? null : window(sevenDay)
+        })
+      vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValueOnce(oauthWeekly(40))
+      await service.refresh(['claude'])
+      const saved = getMainHttpClient()
+      setMainHttpClient({
+        proxySession: () => null,
+        fetch: async (_url, init) => {
+          // The first post happens during preparation, the second while HTTP is in flight.
+          vi.setSystemTime(DAY_1 + 1000)
+          if (preparing) {
+            post('preparation', null, 99, 1000)
+          }
+          vi.setSystemTime(DAY_1 + 2000)
+          init?.beforeSend?.()
+          vi.setSystemTime(DAY_1 + 3000)
+          post('live', 50, null, 3000)
+          vi.setSystemTime(DAY_1 + 5000)
+          return Response.json({ five_hour: window(20), seven_day: window(60) })
+        }
+      })
+      try {
+        let sample: Promise<ProviderRateLimits> | undefined
+        vi.mocked(fetchActiveClaudeRateLimits).mockImplementation(
+          () => (sample ??= fetchClaudeOAuthUsage('fixture'))
+        )
+        const merged = (await service.refresh(['claude'])).claude
+        expect([merged?.session?.usedPercent, merged?.weekly?.usedPercent]).toEqual([50, 60])
+        post('idle', 52, 98, 4000)
+        const next = (await service.getState()).claude
+        expect([next?.session?.usedPercent, next?.weekly?.usedPercent]).toEqual([52, 60])
+        // A shared OAuth sample retains its original dispatch time when read again.
+        vi.setSystemTime(DAY_1 + 7000)
+        const reused = (await service.refresh(['claude'])).claude
+        expect([reused?.session?.usedPercent, reused?.weekly?.usedPercent]).toEqual([52, 60])
+        service.setClaudeOAuthUsageEnabledResolver(() => false)
+        service.discardClaudeOAuthUsage()
+        const cached = (await service.getState()).claude
+        expect([cached?.session?.usedPercent, cached?.weekly]).toEqual([52, null])
+      } finally {
+        setMainHttpClient(saved)
+      }
+    }
+  )
+
+  it('allows an earlier terminal report to fill a missing window without replacing the newer one', async () => {
+    const service = createClaudeOnlyService()
+    service.setClaudeOAuthUsageEnabledResolver(() => false)
+    await service.refresh(['claude'])
+    vi.setSystemTime(DAY_1 + 5000)
+    const window = (used_percentage: number) => ({ used_percentage, resets_at: WEEKLY_RESET_SEC })
+    service.ingestLiveClaudeRateLimits({
+      configDir: TEST_CONFIG_DIR,
+      sessionId: 'recent',
+      fiveHour: window(40),
+      sevenDay: null
+    })
+    service.ingestLiveClaudeRateLimits({
+      configDir: TEST_CONFIG_DIR,
+      sessionId: 'older',
+      lastActivityAt: DAY_1 + 3000,
+      fiveHour: window(98),
+      sevenDay: window(60)
+    })
+    const result = (await service.getState()).claude
+    expect([result?.session?.usedPercent, result?.weekly?.usedPercent, result?.updatedAt]).toEqual([
+      40,
+      60,
+      DAY_1 + 5000
+    ])
   })
 })

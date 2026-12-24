@@ -48,6 +48,8 @@ const SHARED_PACKAGE_PREFIXES = [
   'config/scripts/desktop-build/',
   'config/scripts/native-build/build-journal-file-lock.mjs',
   'native/journal-file-lock/',
+  'config/scripts/native-build/build-worktree-cow-clone.mjs',
+  'native/worktree-cow-clone/',
   'config/scripts/build-',
   'config/scripts/cli-build/',
   'config/scripts/development/web-client/',
@@ -165,6 +167,7 @@ export const WINDOWS_PACKAGE_PREFIXES = [
   'native/windows-cli-launcher/',
   'native/windows-agent-hook/',
   'native/windows-notifications/',
+  'native/windows-power/',
   'native/windows-registry/',
   'native/windows-security/',
   'native/computer-use-windows/',
@@ -196,6 +199,7 @@ export function isCloudTestRunnerInput(file) {
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/windows/crashpad-pipe-state.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
   'src/main/git/command-runner/process-capture/process-spec-worker-launch.test.ts',
@@ -208,6 +212,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
+  'src/main/power/windows-power-request.win32.test.ts',
   'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
@@ -220,6 +225,8 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/browser/network/tunnels/remote-browser-socks-client-owner.test.ts',
   'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
+  'src/shared/shell/launch/agents/claude-shell-function.windows.test.ts',
+  'src/main/windows/windows-cmd-shim-command.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
@@ -227,7 +234,8 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/native-chat/checkpoints/git-checkpoint-blocking-ancestor.test.ts',
   'src/main/native-chat/checkpoints/git-checkpoint-restore-preflight.test.ts',
   'src/main/managed-server/install/remote-windows-script-file.windows.test.ts',
-  'src/main/plugins/workers/plugin-host-entry.test.ts'
+  'src/main/plugins/workers/plugin-host-entry.test.ts',
+  'src/main/ssh/system-transport/system-ssh-termination.win32.test.ts'
 ]
 
 const WINDOWS_BOUNDARY_PREFIXES = [
@@ -255,6 +263,7 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'config/scripts/native-build/windows/',
   'native/windows-agent-hook/',
   'native/windows-cli-launcher/',
+  'native/windows-power/',
   'native/windows-security/',
   ...NATIVE_RUNTIME_PREFIXES,
   'src/packages/process-host/',
@@ -279,9 +288,11 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/orca-profiles/',
   'src/main/persistence/profile-state/',
   'src/main/plugins/workers/',
+  'src/main/power/windows-power-request',
   'src/main/runtime/files/watch/windows-file-watch',
   'src/main/runtime/rpc/server/pairing/',
   'src/main/ssh/remote-exec/ssh-remote-powershell',
+  'src/main/ssh/system-transport/system-ssh-termination',
   'src/main/windows/',
   'src/shared/agent-launch/startup/setup-agent-sequencing',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands',

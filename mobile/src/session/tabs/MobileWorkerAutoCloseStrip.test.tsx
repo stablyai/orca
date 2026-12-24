@@ -4,8 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WorkerAutoCloseState } from '../../../../src/shared/orchestration/workers/worker-auto-close'
 import { HostRouteNoticeBanner } from '../../components/host-connection/HostRouteNoticeBanner'
 import { applyMobileColorScheme, paletteForScheme, radii } from '../../theme/mobile-theme'
-import type { MobileSessionController } from '../use-mobile-session-controller'
-import { MobileWorkerAutoCloseStrip } from './MobileWorkerAutoCloseStrip'
+import {
+  MobileWorkerAutoCloseStrip,
+  type MobileWorkerAutoCloseStripController
+} from './MobileWorkerAutoCloseStrip'
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -58,11 +60,8 @@ function styleOf(node: ReactTestInstance): Record<string, unknown> {
   return Object.assign({}, ...[resolved].flat(Infinity).filter(Boolean))
 }
 
-function makeController(): MobileSessionController {
-  const stub: Pick<
-    MobileSessionController,
-    'client' | 'connState' | 'sessionTabs' | 'activeSessionTabId'
-  > = {
+function makeController(): MobileWorkerAutoCloseStripController {
+  return {
     client: null,
     connState: 'connected',
     sessionTabs: [
@@ -77,19 +76,17 @@ function makeController(): MobileSessionController {
     ],
     activeSessionTabId: 'tab-1'
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: MobileWorkerAutoCloseStrip only reads client, connState, sessionTabs, and activeSessionTabId.
-  return stub as MobileSessionController
 }
 
 describe('MobileWorkerAutoCloseStrip', () => {
   it.each(['dark', 'light'] as const)(
-    'renders the inverted square Worker badge before running copy and invokes Keep open (%s)',
+    'renders the inverted square Worker badge before its countdown and invokes Keep open (%s)',
     (scheme) => {
       applyMobileColorScheme(scheme)
       const palette = paletteForScheme(scheme)
       const keepOpen = vi.fn()
       mockAutoClose.mockReturnValue({
-        state: { kept: false, closesAt: null },
+        state: { kept: false, closesAt: '2026-11-17T12:02:00.000Z' },
         nowMs: Date.parse('2026-11-17T12:00:00.000Z'),
         keepOpen
       })
@@ -115,7 +112,7 @@ describe('MobileWorkerAutoCloseStrip', () => {
       })
 
       const texts = tree!.root.findAll((node) => isHost(node, 'Text')).map((n) => n.props.children)
-      expect(texts).toEqual(['Worker', 'Closes 2m after finishing', 'Keep open'])
+      expect(texts).toEqual(['Worker', 'Closes in 2:00', 'Keep open'])
 
       const body = tree!.root.find(
         (node) => isHost(node, 'View') && styleOf(node).flexWrap === 'wrap'
@@ -135,6 +132,20 @@ describe('MobileWorkerAutoCloseStrip', () => {
       expect(keepOpen).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('stays hidden while the worker still works', () => {
+    mockAutoClose.mockReturnValue({
+      state: { kept: false, closesAt: null },
+      nowMs: Date.parse('2026-11-17T12:00:00.000Z'),
+      keepOpen: vi.fn()
+    })
+
+    act(() => {
+      tree = create(createElement(MobileWorkerAutoCloseStrip, { controller: makeController() }))
+    })
+
+    expect(tree!.toJSON()).toBeNull()
+  })
 
   it('shows the Worker badge with countdown once the worker finishes', () => {
     mockAutoClose.mockReturnValue({

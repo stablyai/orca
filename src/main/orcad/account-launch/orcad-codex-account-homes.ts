@@ -1,11 +1,18 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
   listGuestCodexAccountHomes,
-  resolveGuestCodexAccountHome
+  resolveGuestCodexAccountHomeAsync,
+  resolveGuestCodexAccountHomeNonBlocking
 } from '../../codex-accounts/managed-homes/guest-codex-account-homes'
+import {
+  codexAuthIdentityCurrent,
+  codexReplayAuthEpochForHome
+} from '../../codex/structured/launch/codex-auth-epoch'
 import { reconcileCodexAccountHomeHook } from '../../codex/hooks/reconciliation/codex-account-home-hook'
 import { stopCodexStateDbBackfillRecoveries } from '../../codex/history/index/codex-state-db-backfill-recovery'
+import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { GetSelectedCodexHomePath } from '../../ipc/pty/host-env/types'
 import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
@@ -18,9 +25,27 @@ export function orcadCodexAccountHomes(
   registerCleanup(() => stopCodexStateDbBackfillRecoveries())
   const selectLaunchHome: GetSelectedCodexHomePath = async (_target, launchEnv, context) => {
     // Wire-supplied CODEX_HOME must be managed; user-owned homes are not ours to edit.
-    const home = resolveGuestCodexAccountHome(launchEnv?.CODEX_HOME)
+    const home = await resolveGuestCodexAccountHomeAsync(launchEnv?.CODEX_HOME)
     if (!home) {
       return null
+    }
+    if (context?.assertHome) {
+      const authEpochBefore = codexReplayAuthEpochForHome(home)
+      if (!codexAuthIdentityCurrent(home, authEpochBefore)) {
+        throw launchAccountFencedError()
+      }
+      await context.assertHome(home)
+      const rechecked = await resolveGuestCodexAccountHomeAsync(launchEnv?.CODEX_HOME)
+      if (
+        !rechecked ||
+        normalizeRuntimePathForComparison(rechecked) !== normalizeRuntimePathForComparison(home) ||
+        !codexAuthIdentityCurrent(home, authEpochBefore)
+      ) {
+        throw launchAccountFencedError()
+      }
+    }
+    if (context?.reusePreparedLaunch) {
+      return home
     }
     const isEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
     // R42, COMPAT(wsl-bridge): the bridge's panes share these homes; off skips until D4 drops it.
@@ -32,8 +57,8 @@ export function orcadCodexAccountHomes(
   return {
     selectLaunchHome,
     /** Read selected homes without hook reconciliation for record-less catalogs. */
-    readLaunchHome: (launchEnv?: NodeJS.ProcessEnv): string | null =>
-      resolveGuestCodexAccountHome(launchEnv?.CODEX_HOME),
+    readLaunchHome: (launchEnv?: NodeJS.ProcessEnv): string | null | Promise<string | null> =>
+      resolveGuestCodexAccountHomeNonBlocking(launchEnv?.CODEX_HOME),
     listSessionHomes: (): readonly string[] => listGuestCodexAccountHomes()
   }
 }

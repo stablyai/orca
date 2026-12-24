@@ -1,6 +1,24 @@
 import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 
+// Readings share the underlying windows through merges and cache reuse. Keep their clocks local
+// to those objects, without exposing extra fields in snapshots or retaining retired accounts.
+type ClaudeWindowTime = { observedAt: number; requestedAt?: number }
+const windowTimes = new WeakMap<RateLimitWindow, ClaudeWindowTime>()
+
+export function recordClaudeWindowTime(
+  window: RateLimitWindow | null,
+  time: ClaudeWindowTime
+): void {
+  if (window) {
+    windowTimes.set(window, time)
+  }
+}
+
+export function claudeWindowTime(window: RateLimitWindow | null): ClaudeWindowTime | undefined {
+  return window ? windowTimes.get(window) : undefined
+}
+
 export type ClaudeUsageWindowInput = {
   utilization?: number
   used_percentage?: number

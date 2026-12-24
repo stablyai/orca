@@ -1,106 +1,121 @@
 /**
- * The workspaces a move's Sleep left awake. Saved rows can outlive their worktree (a checkout
- * deleted outside Orca), and Sleep cannot find one; it is skipped only when nothing of it is left to
- * pause: Git does not list it, no terminal of it still runs, and its folder is gone or holds no
- * `.git` (a leftover or recreated empty folder, #61856).
+ * The workspaces a move's Sleep left awake. Saved rows can outlive their workspace (a worktree
+ * removed outside Orca), and Sleep cannot find one; it is skipped only when proven gone with no
+ * terminal or chat of it left. The move's exit proof still covers every skipped one.
  */
-import { isAbsolute } from 'node:path'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+  AGENT_SESSION_MOVE_PAUSE_REFUSALS,
+  type AgentSessionWorkspaceSleepResult
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSleepOutcome } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import { isLocalRuntimeWorktreePathMissing } from '../../../runtime/workspaces/catalog/runtime-worktree-filesystem'
+import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
-import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
-import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { listWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import type { WslMoveSleepResult } from './wsl-move-quiesce'
+import {
+  wslMoveRemovedWorkspaces,
+  type WslMoveRemovedWorkspaceFacts
+} from './wsl-move-removed-workspace'
 
-const REMOVED_WORKTREE_CHECK_CONCURRENCY = 4
+// When several workspaces failed, the first of these names the move's reason.
+const REASON_ORDER = [
+  ...AGENT_SESSION_MOVE_PAUSE_REFUSALS,
+  'chat_unproven',
+  'terminal_stop',
+  'workspace_not_found'
+] as const
 
-export type WslMoveRemovedWorktreeFacts = {
-  store: ProjectRuntimeResolutionStore & { getRepos: () => Repo[] }
-  hasLiveTerminal: (worktreeId: string) => boolean
+export type WslMoveSleepFacts = WslMoveRemovedWorkspaceFacts & {
+  /** What this pause's earlier attempts already paused. */
+  pausedIds: readonly string[]
+  /** Stops the workspace's chats on this computer, outside Sleep's queue. */
+  stopChats: (worktreeId: string) => Promise<AgentSessionWorkspaceSleepResult>
 }
 
 export async function wslMoveSleepFailures(
-  outcomes: readonly WorkspaceSleepOutcome[],
-  facts: WslMoveRemovedWorktreeFacts
-): Promise<string[]> {
-  const notFoundIds = outcomes
-    .filter((outcome) => outcome.failure === WORKSPACE_SELECTOR_NOT_FOUND)
-    .map((outcome) => outcome.worktreeId)
-  // One Git listing per repo, shared by its stale rows; read only when a leftover folder needs it.
-  const listings = new Map<string, Promise<GitWorktreeInfo[]>>()
-  // Why: each check can spawn wsl.exe, and stale rows pile up over time.
-  const isRemoved = await mapWithConcurrency(
-    notFoundIds,
-    REMOVED_WORKTREE_CHECK_CONCURRENCY,
-    (worktreeId) => isRemovedWorktree(facts, worktreeId, listings)
+  slept: readonly WorkspaceSleepOutcome[],
+  facts: WslMoveSleepFacts
+): Promise<WslMoveSleepResult> {
+  const outcomes = await Promise.all(slept.map((outcome) => withChatsChecked(outcome, facts)))
+  const removed = await wslMoveRemovedWorkspaces(
+    outcomes.filter(onlyMissing).map((outcome) => outcome.worktreeId),
+    facts,
+    [
+      ...facts.pausedIds,
+      ...outcomes.filter((outcome) => !stayedAwake(outcome)).map((outcome) => outcome.worktreeId)
+    ]
   )
-  const removed = new Set(notFoundIds.filter((_, index) => isRemoved[index]))
-  return outcomes
-    .filter(
-      (outcome) =>
-        outcome.chatFailed ||
-        Boolean(outcome.vmSuspendFailure) ||
-        (Boolean(outcome.failure) && !removed.has(outcome.worktreeId))
-    )
-    .map((outcome) => outcome.worktreeId)
+  const failed = outcomes.filter(
+    (outcome) => stayedAwake(outcome) && !removed.has(outcome.worktreeId)
+  )
+  const unprovenChatIds = outcomes.flatMap(({ receipts }) =>
+    receipts.flatMap((receipt) => receipt.unprovenSessionIds ?? [])
+  )
+  const unproven = unprovenChatIds.length > 0 ? { unprovenChatIds } : {}
+  if (failed.length === 0) {
+    return { failedWorktreeIds: [], ...unproven }
+  }
+  const reasons = new Set(failed.flatMap(failureReasons))
+  return {
+    ...unproven,
+    failedWorktreeIds: failed.map((outcome) => outcome.worktreeId),
+    pauseReason: REASON_ORDER.find((reason) => reasons.has(reason)) ?? 'other'
+  }
 }
 
-/**
- * A listing gap (a failed scan, a create in flight) keeps its folder and `.git`; an unreadable one
- * counts as there. A folder without `.git` is a worktree only if Git still lists it.
- */
-async function isRemovedWorktree(
-  facts: WslMoveRemovedWorktreeFacts,
-  worktreeId: string,
-  listings: Map<string, Promise<GitWorktreeInfo[]>>
-): Promise<boolean> {
-  const parsed = splitWorktreeId(worktreeId)
-  const repo =
-    parsed &&
-    facts.store
-      .getRepos()
-      .find(
-        (candidate) =>
-          candidate.id === parsed.repoId &&
-          getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID
-      )
+/** A project id saved on two hosts makes Sleep look the workspace up first, so a removed one's chats
+ *  were never reached: stop them here. */
+async function withChatsChecked(
+  outcome: WorkspaceSleepOutcome,
+  { stopChats }: WslMoveSleepFacts
+): Promise<WorkspaceSleepOutcome> {
   if (
-    !parsed ||
-    !repo ||
-    isFolderRepo(repo) ||
-    !isAbsolute(parsed.worktreePath) ||
-    facts.hasLiveTerminal(worktreeId)
+    outcome.failure !== WORKSPACE_SELECTOR_NOT_FOUND ||
+    outcome.chatFailed ||
+    hasLocalReceipt(outcome)
   ) {
-    return false
+    return outcome
   }
   try {
-    const gitOptions = getLocalProjectWorktreeGitOptions(facts.store, repo)
-    if (await isLocalRuntimeWorktreePathMissing(parsed.worktreePath, gitOptions)) {
-      return true
+    const { failures = [], ...stopped } = await stopChats(outcome.worktreeId)
+    const chatMoveRefusals = failures.flatMap(({ moveRefusal }) => moveRefusal ?? [])
+    return {
+      ...outcome,
+      chatFailed: failures.length > 0,
+      ...(chatMoveRefusals.length > 0 ? { chatMoveRefusals } : {}),
+      receipts: [...outcome.receipts, { executionHostId: LOCAL_EXECUTION_HOST_ID, ...stopped }]
     }
-    if ((await readCheckoutMarkerState(parsed.worktreePath, gitOptions)).kind !== 'absent') {
-      return false
-    }
-    let listing = listings.get(repo.id)
-    if (!listing) {
-      // Strict: a failed scan rejects and keeps refusing; create preparations count as listed.
-      listing = listWorktreeGraphSharedStrict(repo.path, gitOptions)
-      listings.set(repo.id, listing)
-    }
-    const listed = await listing
-    return !listed.some((worktree) => areWorktreePathsEqual(worktree.path, parsed.worktreePath))
   } catch {
-    return false
+    return { ...outcome, chatFailed: true }
   }
+}
+
+function hasLocalReceipt(outcome: WorkspaceSleepOutcome): boolean {
+  return outcome.receipts.some((receipt) => receipt.executionHostId === LOCAL_EXECUTION_HOST_ID)
+}
+
+function stayedAwake(outcome: WorkspaceSleepOutcome): boolean {
+  return outcome.chatFailed || Boolean(outcome.vmSuspendFailure) || Boolean(outcome.failure)
+}
+
+/** Not found, with its chats checked: only a local receipt says this computer looked at them. */
+function onlyMissing(outcome: WorkspaceSleepOutcome): boolean {
+  return (
+    outcome.failure === WORKSPACE_SELECTOR_NOT_FOUND &&
+    !outcome.chatFailed &&
+    !outcome.vmSuspendFailure &&
+    hasLocalReceipt(outcome)
+  )
+}
+
+function failureReasons(outcome: WorkspaceSleepOutcome): readonly WslMovePauseReason[] {
+  if (outcome.chatFailed) {
+    return outcome.chatMoveRefusals ?? ['chat_unproven']
+  }
+  if (!outcome.failure) {
+    return ['other']
+  }
+  return [
+    outcome.failure === WORKSPACE_SELECTOR_NOT_FOUND ? 'workspace_not_found' : 'terminal_stop'
+  ]
 }
