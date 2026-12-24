@@ -1,7 +1,24 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MainWindowLaunchFailedReason } from '../../../shared/telemetry/schemas/telemetry-app-event-schemas'
+
+const { trackMock, powerGenerationMock, isStoppingMock, onHostShutdownMock } = vi.hoisted(() => ({
+  trackMock: vi.fn(),
+  powerGenerationMock: vi.fn(() => 0),
+  isStoppingMock: vi.fn(() => false),
+  onHostShutdownMock: vi.fn(() => () => {})
+}))
+
+vi.mock('../../telemetry/client', () => ({ track: trackMock }))
+vi.mock('../../power/system-power-lifecycle', () => ({
+  systemPowerGeneration: powerGenerationMock
+}))
+vi.mock('../quit/host-shutdown-state', () => ({
+  isHostStoppingOrShuttingDown: isStoppingMock,
+  onHostShutdown: onHostShutdownMock
+}))
+
 import {
   MAIN_WINDOW_LAUNCH_LATE_GRACE_MS,
   MAIN_WINDOW_LAUNCH_TIMEOUT_MS,
@@ -37,8 +54,20 @@ function createFakeWindow() {
   }
 }
 
+function reportedReasons(): MainWindowLaunchFailedReason[] {
+  return trackMock.mock.calls.map(([, props]) => props.reason)
+}
+
 describe('watchMainWindowLaunch', () => {
+  beforeEach(() => {
+    trackMock.mockReset()
+    powerGenerationMock.mockReset().mockReturnValue(0)
+    isStoppingMock.mockReset().mockReturnValue(false)
+    onHostShutdownMock.mockReset().mockImplementation(() => () => {})
+  })
+
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
@@ -117,17 +146,12 @@ describe('watchMainWindowLaunch', () => {
     ]
 
     for (const testCase of cases) {
+      trackMock.mockClear()
       const fake = createFakeWindow()
-      const reported: MainWindowLaunchFailedReason[] = []
-      watchMainWindowLaunch(fake.window, {
-        isQuitting: () => false,
-        getPowerGeneration: () => 0,
-        onShutdown: () => () => {},
-        reportFailure: (reason) => reported.push(reason)
-      })
+      watchMainWindowLaunch(fake.window, { isQuitting: () => false })
       testCase.drive(fake)
       vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
-      expect(reported, testCase.name).toEqual(testCase.expected ? [testCase.expected] : [])
+      expect(reportedReasons(), testCase.name).toEqual(testCase.expected ? [testCase.expected] : [])
       if (!fake.window.isDestroyed()) {
         expect(fake.ipcEmitter.listenerCount('crashReports:recordBreadcrumb'), testCase.name).toBe(
           0
@@ -136,62 +160,65 @@ describe('watchMainWindowLaunch', () => {
     }
   })
 
-  it('re-arms once when power generation changes or the timer fires more than 5 s late, and stays silent on quit', () => {
+  it('re-arms at most once for sleep and once for a late timer, and stays silent on quit', () => {
     vi.useFakeTimers()
 
-    // Sleep (power generation changes) gives another full 20 s window.
-    let powerGen = 1
     let currentNow = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => currentNow)
+
+    // Sleep re-arms once, not a second time even if the machine sleeps again.
+    let powerGen = 1
+    powerGenerationMock.mockImplementation(() => powerGen)
     const sleepFake = createFakeWindow()
-    const sleepReported: MainWindowLaunchFailedReason[] = []
-    watchMainWindowLaunch(sleepFake.window, {
-      isQuitting: () => false,
-      now: () => currentNow,
-      getPowerGeneration: () => powerGen,
-      onShutdown: () => () => {},
-      reportFailure: (reason) => sleepReported.push(reason)
-    })
+    watchMainWindowLaunch(sleepFake.window, { isQuitting: () => false })
     powerGen = 2
     currentNow = MAIN_WINDOW_LAUNCH_TIMEOUT_MS
     vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
-    expect(sleepReported).toEqual([])
-    currentNow += MAIN_WINDOW_LAUNCH_TIMEOUT_MS
+    expect(reportedReasons()).toEqual([])
+    powerGen = 3
+    currentNow += MAIN_WINDOW_LAUNCH_TIMEOUT_MS + MAIN_WINDOW_LAUNCH_LATE_GRACE_MS + 1
     vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
-    expect(sleepReported).toEqual(['page_never_loaded'])
+    expect(reportedReasons()).toEqual(['page_never_loaded'])
 
-    // Timer firing > 5 s late gives another 20 s window, where success sends nothing.
+    // Late timer re-arms once, not a second time even if the next timer is also late.
+    trackMock.mockClear()
+    powerGen = 0
     currentNow = 0
     const lateFake = createFakeWindow()
-    const lateReported: MainWindowLaunchFailedReason[] = []
-    watchMainWindowLaunch(lateFake.window, {
-      isQuitting: () => false,
-      now: () => currentNow,
-      getPowerGeneration: () => 0,
-      onShutdown: () => () => {},
-      reportFailure: (reason) => lateReported.push(reason)
-    })
+    watchMainWindowLaunch(lateFake.window, { isQuitting: () => false })
     currentNow = MAIN_WINDOW_LAUNCH_TIMEOUT_MS + MAIN_WINDOW_LAUNCH_LATE_GRACE_MS + 1
     vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
-    expect(lateReported).toEqual([])
-    lateFake.wcEmitter.emit('did-finish-load')
-    lateFake.ipcEmitter.emit('crashReports:recordBreadcrumb', {}, { name: 'renderer_app_mounted' })
-    lateFake.winEmitter.emit('ready-to-show')
+    expect(reportedReasons()).toEqual([])
+    currentNow += MAIN_WINDOW_LAUNCH_TIMEOUT_MS + MAIN_WINDOW_LAUNCH_LATE_GRACE_MS + 1
+    vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
+    expect(reportedReasons()).toEqual(['page_never_loaded'])
+
+    // Success during the late-timer extension sends nothing.
+    trackMock.mockClear()
+    currentNow = 0
+    const recoveredFake = createFakeWindow()
+    watchMainWindowLaunch(recoveredFake.window, { isQuitting: () => false })
+    currentNow = MAIN_WINDOW_LAUNCH_TIMEOUT_MS + MAIN_WINDOW_LAUNCH_LATE_GRACE_MS + 1
+    vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
+    expect(reportedReasons()).toEqual([])
+    recoveredFake.wcEmitter.emit('did-finish-load')
+    recoveredFake.ipcEmitter.emit(
+      'crashReports:recordBreadcrumb',
+      {},
+      { name: 'renderer_app_mounted' }
+    )
+    recoveredFake.winEmitter.emit('ready-to-show')
     currentNow += MAIN_WINDOW_LAUNCH_TIMEOUT_MS
     vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
-    expect(lateReported).toEqual([])
+    expect(reportedReasons()).toEqual([])
 
     // Quitting before timeout sends nothing.
+    trackMock.mockClear()
     let quitting = false
     const quitFake = createFakeWindow()
-    const quitReported: MainWindowLaunchFailedReason[] = []
-    watchMainWindowLaunch(quitFake.window, {
-      isQuitting: () => quitting,
-      getPowerGeneration: () => 0,
-      onShutdown: () => () => {},
-      reportFailure: (reason) => quitReported.push(reason)
-    })
+    watchMainWindowLaunch(quitFake.window, { isQuitting: () => quitting })
     quitting = true
     vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
-    expect(quitReported).toEqual([])
+    expect(reportedReasons()).toEqual([])
   })
 })

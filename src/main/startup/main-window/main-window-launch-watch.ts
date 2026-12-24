@@ -13,12 +13,6 @@ const ERR_ABORTED = -3
 
 export type WatchMainWindowLaunchOptions = {
   isQuitting?: () => boolean
-  timeoutMs?: number
-  lateGraceMs?: number
-  now?: () => number
-  getPowerGeneration?: () => number
-  onShutdown?: (listener: () => void) => () => void
-  reportFailure?: (reason: MainWindowLaunchFailedReason) => void
 }
 
 /** Watches the launch's first main window once and reports why it failed to appear within 20 s. */
@@ -26,18 +20,14 @@ export function watchMainWindowLaunch(
   window: BrowserWindow,
   options: WatchMainWindowLaunchOptions = {}
 ): () => void {
-  const webContents = window.webContents
-  if (window.isDestroyed() || !webContents || webContents.isDestroyed() || !webContents.ipc?.on) {
+  const isQuitting = () => isHostStoppingOrShuttingDown() || options.isQuitting?.() === true
+  if (isQuitting() || window.isDestroyed()) {
     return () => {}
   }
-
-  const timeoutMs = options.timeoutMs ?? MAIN_WINDOW_LAUNCH_TIMEOUT_MS
-  const lateGraceMs = options.lateGraceMs ?? MAIN_WINDOW_LAUNCH_LATE_GRACE_MS
-  const now = options.now ?? (() => performance.now())
-  const getPowerGeneration = options.getPowerGeneration ?? systemPowerGeneration
-  const isQuitting = () => isHostStoppingOrShuttingDown() || options.isQuitting?.() === true
-  const reportFailure =
-    options.reportFailure ?? ((reason) => void track('main_window_launch_failed', { reason }))
+  const { webContents } = window
+  if (webContents.isDestroyed() || !webContents.ipc?.on) {
+    return () => {}
+  }
 
   let settled = false
   let rendererGone = false
@@ -45,29 +35,11 @@ export function watchMainWindowLaunch(
   let pageLoaded = false
   let appMounted = false
   let readyToShow = false
+  let extendedForSleep = false
+  let extendedForLateTimer = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let armedAt = 0
   let armedPowerGeneration = 0
-
-  const failureReason = (): MainWindowLaunchFailedReason | null => {
-    if (rendererGone) {
-      return 'renderer_gone'
-    }
-    if (loadFailed) {
-      return 'load_failed'
-    }
-    if (!pageLoaded) {
-      return 'page_never_loaded'
-    }
-    if (!appMounted) {
-      return 'app_not_started'
-    }
-    if (!readyToShow) {
-      return 'not_painted'
-    }
-    return null
-  }
-
   let unsubscribeShutdown = () => {}
 
   const dispose = (): void => {
@@ -94,21 +66,19 @@ export function watchMainWindowLaunch(
     }
   }
 
-  const checkSuccess = (): void => {
-    if (appMounted && readyToShow) {
-      dispose()
-    }
-  }
-
   const onReadyToShow = (): void => {
     readyToShow = true
-    checkSuccess()
+    if (appMounted) {
+      dispose()
+    }
   }
 
   const onBreadcrumb = (_event: unknown, args?: { name?: unknown }): void => {
     if (args !== null && typeof args === 'object' && args.name === MOUNTED_BREADCRUMB) {
       appMounted = true
-      checkSuccess()
+      if (readyToShow) {
+        dispose()
+      }
     }
   }
 
@@ -128,11 +98,11 @@ export function watchMainWindowLaunch(
   const onDidFailLoad = (
     _event: unknown,
     errorCode: number,
-    errorDescription: string,
+    _errorDescription: string,
     _validatedURL: string,
     isMainFrame: boolean
   ): void => {
-    if (isMainFrame && errorCode !== ERR_ABORTED && errorDescription !== 'ERR_ABORTED') {
+    if (isMainFrame && errorCode !== ERR_ABORTED) {
       loadFailed = true
     }
   }
@@ -152,28 +122,41 @@ export function watchMainWindowLaunch(
     if (settled) {
       return
     }
-    if (window.isDestroyed() || isQuitting()) {
+    if (isQuitting()) {
       dispose()
       return
     }
-    if (
-      getPowerGeneration() !== armedPowerGeneration ||
-      now() - armedAt > timeoutMs + lateGraceMs
+    if (systemPowerGeneration() !== armedPowerGeneration) {
+      if (!extendedForSleep) {
+        extendedForSleep = true
+        armTimer()
+        return
+      }
+    } else if (
+      !extendedForLateTimer &&
+      performance.now() - armedAt > MAIN_WINDOW_LAUNCH_TIMEOUT_MS + MAIN_WINDOW_LAUNCH_LATE_GRACE_MS
     ) {
+      extendedForLateTimer = true
       armTimer()
       return
     }
-    const reason = failureReason()
+    const reason: MainWindowLaunchFailedReason = rendererGone
+      ? 'renderer_gone'
+      : loadFailed
+        ? 'load_failed'
+        : !pageLoaded
+          ? 'page_never_loaded'
+          : !appMounted
+            ? 'app_not_started'
+            : 'not_painted'
     dispose()
-    if (reason) {
-      reportFailure(reason)
-    }
+    void track('main_window_launch_failed', { reason })
   }
 
   const armTimer = (): void => {
-    armedAt = now()
-    armedPowerGeneration = getPowerGeneration()
-    timer = setTimeout(onTimeout, timeoutMs)
+    armedAt = performance.now()
+    armedPowerGeneration = systemPowerGeneration()
+    timer = setTimeout(onTimeout, MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
     timer.unref?.()
   }
 
@@ -185,7 +168,7 @@ export function watchMainWindowLaunch(
   webContents.on('did-finish-load', onDidFinishLoad)
   webContents.on('render-process-gone', onRendererProcessGone)
   webContents.ipc.on(BREADCRUMB_CHANNEL, onBreadcrumb)
-  unsubscribeShutdown = (options.onShutdown ?? onHostShutdown)(dispose)
+  unsubscribeShutdown = onHostShutdown(dispose)
   if (!settled) {
     armTimer()
   }

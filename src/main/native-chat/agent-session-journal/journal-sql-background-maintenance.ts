@@ -161,9 +161,10 @@ export class JournalSqlBackgroundMaintenance {
   }
 
   private async runOrdinaryWork(): Promise<void> {
-    const startedAt = Date.now()
+    let periodicTick = false
     if (this.periodic && !this.stopped.signal.aborted) {
       this.periodic = false
+      periodicTick = true
       const generation = this.writer.mutationGeneration
       this.idleGate.syncMutationGeneration(generation)
       let periodicSweep = this.idleGate.needsSweep
@@ -196,7 +197,7 @@ export class JournalSqlBackgroundMaintenance {
         pages: (op, limit, onPage) => this.pages(op, limit, onPage),
         idleGate: this.idleGate,
         reportError: (error) => this.report(error),
-        startedAt
+        periodicTick
       })
     }
   }

@@ -2,23 +2,24 @@ import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlMaintenance } from './journal-sql-maintenance'
 
 const RECLAIM_STEPS_PER_TICK = 1024
-const SWEEP_RETRY_BASE_MS = 60_000
-const SWEEP_RETRY_MAX_MS = 60 * 60_000
+const SWEEP_RETRY_MAX_TICKS = 60
 
 /** Tracks whether periodic background maintenance has real work to do so idle SQL workers can exit. */
 export class JournalMaintenanceIdleGate {
   private compactionCompletedAt: number | null | undefined
   private reclaimNeeded = true
-  private sweepNeeded = true
-  private sweepFailures = 0
-  private nextSweepAt = 0
+  private retiredNeeded = true
+  private forgottenNeeded = true
+  private forgottenFailures = 0
+  private forgottenSkipTicks = 0
   private lastMutationGeneration = -1
 
   constructor(private readonly compactionIntervalMs: number) {}
 
   markDirty(): void {
     this.reclaimNeeded = true
-    this.sweepNeeded = true
+    this.retiredNeeded = true
+    this.forgottenNeeded = true
   }
 
   syncMutationGeneration(generation: number | undefined): void {
@@ -41,34 +42,56 @@ export class JournalMaintenanceIdleGate {
   }
 
   get needsSweep(): boolean {
-    return this.sweepNeeded && (this.nextSweepAt === 0 || Date.now() >= this.nextSweepAt)
+    return this.retiredNeeded || this.forgottenNeeded
   }
 
-  recordSweep(failed: boolean, now = Date.now()): void {
-    if (!failed) {
-      this.sweepNeeded = false
-      this.sweepFailures = 0
-      this.nextSweepAt = 0
+  get needsRetiredSweep(): boolean {
+    return this.retiredNeeded
+  }
+
+  recordRetiredSweep(failed: boolean): void {
+    this.retiredNeeded = failed
+  }
+
+  takeForgottenSweep(periodicTick: boolean): boolean {
+    if (!this.forgottenNeeded) {
+      return false
+    }
+    if (this.forgottenSkipTicks > 0) {
+      if (periodicTick) {
+        this.forgottenSkipTicks -= 1
+      }
+      return false
+    }
+    return true
+  }
+
+  recordForgottenSweep(outcome: 'done' | 'slept' | 'failed'): void {
+    if (outcome === 'done') {
+      this.forgottenNeeded = false
+      this.forgottenFailures = 0
+      this.forgottenSkipTicks = 0
       return
     }
-    this.sweepNeeded = true
-    this.sweepFailures += 1
-    const waitMs = Math.min(
-      SWEEP_RETRY_BASE_MS * 2 ** Math.min(this.sweepFailures - 1, 6),
-      SWEEP_RETRY_MAX_MS
-    )
-    this.nextSweepAt = now + waitMs
+    this.forgottenNeeded = true
+    if (outcome === 'slept') {
+      this.forgottenSkipTicks = 0
+      return
+    }
+    this.forgottenFailures += 1
+    this.forgottenSkipTicks =
+      Math.min(2 ** Math.min(this.forgottenFailures - 1, 6), SWEEP_RETRY_MAX_TICKS) - 1
   }
 
-  recordSleptSweep(): void {
-    this.sweepNeeded = true
-    this.nextSweepAt = 0
+  recordSweep(failed: boolean): void {
+    this.recordRetiredSweep(failed)
+    this.recordForgottenSweep(failed ? 'failed' : 'done')
   }
 
   noteDeletion(): void {
-    this.sweepFailures = 0
-    this.nextSweepAt = 0
-    this.sweepNeeded = true
+    this.forgottenFailures = 0
+    this.forgottenSkipTicks = 0
+    this.forgottenNeeded = true
   }
 
   async runPeriodicPages(
