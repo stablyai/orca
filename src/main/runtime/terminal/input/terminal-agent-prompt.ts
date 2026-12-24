@@ -61,7 +61,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       handle,
       ptyId,
       admissionSignal,
-      options.onPermission
+      options
     )
     const writeHostPlatform = this.getPtyWriteHostPlatform(ptyId)
     const pty = this.ptysById.get(ptyId)
@@ -87,9 +87,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let withheldFor: RuntimeTerminalPromptSubmitHold | null = null
     let activeWrite: ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
-    let renderGate: ReturnType<
-      OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
-    > = null
+    let renderGate: ReturnType<typeof this.createAgentPromptRenderGate> = null
     const ensurePermissionSafe = (): Promise<void> | null => {
       assertWritable(admissionSignal)
       const catchUp = permission.checkSafe()
@@ -103,11 +101,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     const createArmedRenderGate = () => {
       renderGate?.dispose()
-      const next = options.composerReady
+      renderGate = options.composerReady
         ? null
         : this.createAgentPromptRenderGate(ptyId, activeWrite.pasteIngestMs, activeWrite.prompt)
-      next?.arm()
-      return next
+      renderGate?.arm()
+      return renderGate
     }
     try {
       await beforeWrite(admissionSignal)
@@ -131,6 +129,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       if (pasteSafe) {
         await pasteSafe
       }
+      options.assertContinuation?.()
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
       renderGate = createArmedRenderGate()
       const initialWrite = submitWithPaste
@@ -192,10 +191,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
                 current,
                 screen
               ),
-            rearmRenderGate: () => {
-              renderGate = createArmedRenderGate()
-              return renderGate
-            },
+            rearmRenderGate: createArmedRenderGate,
             writePaste: () => {
               assertTerminalInputAdmitted(this, ptyId, options.inputSource)
               return Boolean(
@@ -220,7 +216,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     // Why: the joined write follows the foreground agent but the retry the launch agent, so OMP run in another agent's pane keeps one Enter.
     const submits = withheldFor
       ? 0
-      : submitWithPaste && agent !== 'omp'
+      : options.skipSubmitRetry || (submitWithPaste && agent !== 'omp')
         ? 1
         : 1 +
           (await this.resubmitHeldAgentPromptForSend(
@@ -234,7 +230,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             {
               baseline,
               readActivity,
-              assertWritable: () => assertWritable(admissionSignal),
+              assertWritable: () => {
+                assertWritable(admissionSignal)
+                options.assertContinuation?.()
+              },
               prompt: activeWrite.prompt,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,

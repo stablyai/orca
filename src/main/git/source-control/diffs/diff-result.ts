@@ -67,8 +67,9 @@ export function buildDiffResult(
       : { originalIsBinary: false, modifiedIsBinary: true as const }
     return {
       kind: 'binary',
-      originalContent,
-      modifiedContent,
+      // Previews decode content as base64, so a text side (symlink target, LFS pointer) must not reach them.
+      originalContent: mimeType && !originalIsBinary ? '' : originalContent,
+      modifiedContent: mimeType && !modifiedIsBinary ? '' : modifiedContent,
       ...sides,
       // Why: renderer still checks legacy `isImage` before previewing, so set it for PDFs too until the contract is renamed.
       ...(mimeType ? { isImage: true, mimeType } : {}),

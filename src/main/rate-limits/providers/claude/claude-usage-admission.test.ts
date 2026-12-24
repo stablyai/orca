@@ -268,6 +268,21 @@ describe('claude usage host admission', () => {
     expect(wslA).not.toBe(hk('\\\\wsl.localhost\\ubuntu\\home\\me\\.claude'))
   })
 
+  it('replaces the oldest rejected token at the per-home cap instead of refusing a new login', async () => {
+    let sent = 0
+    http(async () => ((sent += 1), mkR(401)))
+    for (let i = 0; i < 64; i += 1) {
+      cred.token = `old-${i}`
+      await rB()
+      tick(1_000)
+    }
+    http(async () => ((sent += 1), ok5(33)))
+    cred.token = 'rotated'
+    const fresh = await rB()
+    eq([fresh.status, fresh.session?.usedPercent, sent], ['ok', 33, 65])
+    eq([holdSt('old-0'), holdSt('old-1'), holdSt('old-63')], [undefined, 401, 401])
+  })
+
   it('unlinks pending GETs on reset, restores POSTs, scopes explicit intent', async () => {
     let [bC, gC, pC] = [0, 0, 0]
     const [b2S, slowB, slowG] = [pwr<void>(), pwr(), pwr()]

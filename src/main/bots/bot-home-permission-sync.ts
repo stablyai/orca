@@ -81,12 +81,15 @@ async function applyBotPermission(
     if (!host || host.deps.store.readOnly) {
       return changes
     }
-    const [{ botEffectivePermissionMode }, { resolveCompatiblePermissionMode }] = await Promise.all(
-      [
-        import('./bot-start-options'),
-        import('../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff')
-      ]
-    )
+    const [
+      { configuredChatPermissionMode, isAgentChatPermissionChoice },
+      { isAgentFullAccessBlocked },
+      { resolveCompatiblePermissionMode }
+    ] = await Promise.all([
+      import('../../shared/agent-launch/permissions/agent-chat-permission-mode'),
+      import('../../shared/agent-launch/permissions/agent-full-access-policy'),
+      import('../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff')
+    ])
     const { store } = host.deps
     const sessionIds = [
       ...new Set([...botHomes(bot).map((home) => home.sessionId), ...groupSessionIds])
@@ -100,10 +103,7 @@ async function applyBotPermission(
       if (!record || entry === 'picked') {
         continue
       }
-      const mode = botEffectivePermissionMode(settings, {
-        agent: record.provider,
-        permissionMode: bot.permissionMode
-      })
+      const mode = configuredChatPermissionMode(record.provider, bot.permissionMode, settings)
       if (!mode) {
         continue
       }
@@ -120,6 +120,12 @@ async function applyBotPermission(
           : undefined
       if (expected !== undefined && record.permissionMode !== expected) {
         changes.entries[sessionId] = 'picked'
+        continue
+      }
+      // No chat can be moved to Full access while the team blocks it; this one follows once it can.
+      if (mode === 'full-access' && record.permissionMode !== mode && isAgentFullAccessBlocked()) {
+        const current = record.permissionMode
+        changes.entries[sessionId] = isAgentChatPermissionChoice(current) ? current : null
         continue
       }
       const moved =
@@ -268,15 +274,14 @@ export function syncDefaultBotHomePermissions(runtime: HomePermissionRuntime): P
 }
 
 async function defaultPass(runtime: HomePermissionRuntime): Promise<void> {
+  const defaults = runtime.bots.list().filter((bot) => !bot.permissionMode)
+  if (defaults.length === 0) {
+    return
+  }
   const groupLookup = readBotGroupPermissionSessions(runtime)
   const found = await Promise.all(
-    runtime.bots
-      .list()
-      .filter(
-        (bot) =>
-          !bot.permissionMode &&
-          (botHomes(bot).length > 0 || (groupLookup.byBotId.get(bot.id)?.length ?? 0) > 0)
-      )
+    defaults
+      .filter((bot) => botHomes(bot).length > 0 || groupLookup.byBotId.has(bot.id))
       .map((listed) =>
         runKeyedSerializedOperation(permissionSyncQueues, listed.id, async () => {
           const bot = botById(runtime.bots, listed.id)

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PaneStartGuard } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { locatePane } from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type {
   CommandOf,
@@ -21,6 +22,7 @@ import {
 } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { recordCleanCommittedSlice } from './committed-slice-projection'
+import { leafHeldByOtherTab } from '../pane-moves/terminal-leaf-move'
 import {
   followRemoteSessionAfterPaneClose,
   followRemoteSessionAfterPaneDetach
@@ -71,7 +73,8 @@ export type PaneLayoutChange<T> = {
 export type LayoutLiveContext = Pick<
   LayoutContext,
   'isBindingLive' | 'retiresBinding' | 'visibility' | 'isStartConsumed' | 'leadChatOf'
->
+> &
+  PaneStartGuard
 
 function applyPaneMutation(
   hostId: WorkspaceSessionPartitionId,
@@ -173,7 +176,14 @@ export function applyCommandToSession(
   const context = views
     ? { ...nameBasedLoadContext(), ...heldLayoutLoadContext(views) }
     : nameBasedLoadContext()
-  const { loaded, sliced } = loadLayoutCommand(hostId, session, command, context)
+  const { loaded, sliced, stored } = loadLayoutCommand(hostId, session, command, context)
+  if (command.type === 'movePaneToTab') {
+    // The slice includes every workspace sharing the leaf, before duplicate IDs are repaired.
+    const source = stored.unifiedTabs?.[command.workspace]?.find((tab) => tab.id === command.tabId)
+    if (leafHeldByOtherTab(stored, source?.entityId ?? command.tabId, command.leafId)) {
+      return { value: { ok: false, code: 'pane_in_other_tab' }, session: null }
+    }
+  }
   const taken = takenIds(loaded.layout, command)
   if (taken) {
     return { value: taken, session: null }
@@ -192,6 +202,7 @@ export function applyCommandToSession(
     prunedElsewhere = pruned.pruned
     const next = followRemoteSessionAfterPaneDetach(
       command,
+      session,
       followRemoteSessionAfterPaneClose(command, session, pruned.session)
     )
     if (sliced && !pruned.pruned && next !== patched) {
