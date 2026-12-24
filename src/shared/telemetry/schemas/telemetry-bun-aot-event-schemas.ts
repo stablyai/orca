@@ -59,6 +59,8 @@ export const bunAotRuntimeLifecycleSchema = lazyZodSchema(() =>
       ]),
       platform: z.enum(['darwin', 'linux', 'win32']),
       arch: z.enum(['arm64', 'x64']),
+      // Absent for `orca-runtime`, which runs the other helpers.
+      component: z.enum(['daemon_jit']).optional(),
       enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
       duration_ms: z.number().int().nonnegative().optional(),
       bytes: z.number().int().nonnegative().optional(),
@@ -71,7 +73,7 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
   z
     .object({
       runtime_mode: z.enum(['bun_aot', 'electron_node']),
-      child_role: z.enum(['daemon', 'jit_daemon', 'backend', 'scanner', 'sidecar']),
+      child_role: z.enum(['daemon', 'backend', 'scanner', 'sidecar']),
       enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
       ready_ms: z.number().int().nonnegative().optional(),
       failure_ms: z.number().int().nonnegative().optional(),
@@ -81,6 +83,8 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       // Absent on start and failed-start rows.
       phase: z.enum(['adopted', 'exited', 'memory']).optional(),
       daemon_kind: z.enum(['terminal', 'provider_relay']).optional(),
+      // Which Bun build a daemon row is about; `jit` is the fast one. Absent on plain Node rows.
+      daemon_build: z.enum(['jit', 'aot']).optional(),
       daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional(),
       helper_switch: z.enum(BUN_AOT_HELPER_SWITCH_STATES).optional(),
       uptime_bucket: z.enum(BUN_AOT_HELPER_UPTIME_BUCKETS).optional(),

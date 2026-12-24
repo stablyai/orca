@@ -214,9 +214,11 @@ describe('JIT terminal daemon switch', () => {
       jitDaemon: true,
       staged: at100('linux-daemon-v2')
     })
-    app.fail('jit_daemon', 'startup_timeout')
+    app.fail('daemon', 'launch_failed')
+    expect(app.daemonRuntime('daemon-entry.js')).toBe(app.jitDaemon)
     app.fail('jit_daemon', 'startup_timeout')
     expect(app.daemonRuntime('daemon-entry.js')).toBeNull()
+    app.fail('scanner', 'ready_timeout')
     expect(app.shared()).toBe(app.bundled)
   })
 })

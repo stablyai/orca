@@ -84,9 +84,11 @@ export async function reportAdoptedDaemonRuntimes(
         commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ||
         (isBun && commandLine.includes('Orca Agents.app/'))
       const helper: BunAotHelper = {
-        child_role: isJit ? 'jit_daemon' : 'daemon',
+        child_role: 'daemon',
         daemon_kind: 'terminal',
-        runtime_mode: isBun ? 'bun_aot' : 'electron_node'
+        ...(isBun
+          ? { runtime_mode: 'bun_aot', daemon_build: isJit ? 'jit' : 'aot' }
+          : { runtime_mode: 'electron_node' })
       }
       noteDaemonRuntime(launchNonce, helper)
       trackAdoptedDaemon(

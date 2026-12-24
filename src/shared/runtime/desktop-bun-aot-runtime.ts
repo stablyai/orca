@@ -102,7 +102,7 @@ export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHel
 
 export const DAEMON_JIT_RUNTIME_NAME = 'orca-daemon-runtime'
 
-/** The daemon-only runtime with a JIT, shipped beside `orca-runtime`. */
+/** The daemon-only runtime with a JIT, for builds that bundle it beside `orca-runtime`. */
 export function daemonJitRuntimePathBeside(aotRuntimePath: string): string {
   return join(
     dirname(aotRuntimePath),
