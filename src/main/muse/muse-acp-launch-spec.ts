@@ -27,8 +27,8 @@ export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
     argsInSessionFolder: (_folder, args) => [...args, '--no-session-log']
   },
   keepsEverySession: true,
-  // Muse reads the folder's rules only at session/new and session/load.
-  instructions: { eachStart: true, launch: deliverMuseBotInstructions },
+  // Muse keeps the rules it read at session/new; a reopen ignores changed ones (checked live on 1.5.5).
+  instructions: { eachStart: false, launch: deliverMuseBotInstructions },
   instructionsInWorkspace: true,
   transcriptImport: null,
   sessionHistory: {
