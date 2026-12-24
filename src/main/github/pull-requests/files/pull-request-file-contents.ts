@@ -79,12 +79,12 @@ async function fetchContentAtRef(args: {
     maxBuffer: GITHUB_RAW_CONTENT_MAX_BYTES + GITHUB_RESPONSE_HEADERS_MAX_BYTES
   }
   const load = async (): Promise<PRFileRefContent> => {
-    const guard = repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions)
-    if (guard.blocked) {
-      throw createGhRateLimitBlockedError('core', guard.resetAt * 1000)
-    }
     try {
       const readRaw = async (endpoint: string): Promise<GitHubRestResponse> => {
+        const guard = repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions)
+        if (guard.blocked) {
+          throw createGhRateLimitBlockedError('core', guard.resetAt * 1000)
+        }
         noteRepositoryRateLimitSpend(args.ownerRepo, 'core', 1, ghOptions)
         const { stdout } = await ghExecFileAsync(
           [
@@ -111,15 +111,17 @@ async function fetchContentAtRef(args: {
       if (submodulePointer !== null) {
         return { content: submodulePointer, isBinary: false }
       }
+      // Decoded binaries never match their blob id, so checking them would read each one twice.
+      if (response.body.slice(0, 2048).includes('\u0000')) {
+        return { content: '', isBinary: true }
+      }
       const linkBlob = symlinkBlobSha(response)
       if (linkBlob) {
         // Git diffs a symlink as its target path, so show the link blob like GitHub does.
-        response = await readRaw(`git/blobs/${linkBlob}`)
+        // Invalid UTF-8 mismatches too, so a failed read must not hide a regular file.
+        response = await readRaw(`git/blobs/${linkBlob}`).catch(() => response)
       }
-      const sample = response.body.slice(0, 2048)
-      return sample.includes('\u0000')
-        ? { content: '', isBinary: true }
-        : { content: response.body, isBinary: false }
+      return { content: response.body, isBinary: false }
     } catch (error) {
       if (isMaxBufferOverflowError(error)) {
         return { content: '', isBinary: false, tooLarge: true }

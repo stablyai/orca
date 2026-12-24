@@ -93,6 +93,7 @@ it('shows a symlink as its target path, not the contents of the file it points t
       .digest('hex')
   const target = '# Agent guide\n'
   const link = 'CLAUDE.md'
+  let blobReadFails = false
   const raw = (etag: string, body: string): { stdout: string; stderr: string } => ({
     stdout: `HTTP/2.0 200 OK\r\nContent-Type: application/vnd.github.raw; charset=utf-8\r\nEtag: "${etag}"\r\n\r\n${body}`,
     stderr: ''
@@ -103,6 +104,9 @@ it('shows a symlink as its target path, not the contents of the file it points t
       return { stdout: `${mergeBase}\n`, stderr: '' }
     }
     if (path.endsWith(`/git/blobs/${blobSha(link)}`)) {
+      if (blobReadFails) {
+        throw new Error('HTTP 502')
+      }
       return raw(blobSha(link), link)
     }
     // GitHub follows the link at head but keeps the link's own blob id in the ETag.
@@ -114,6 +118,11 @@ it('shows a symlink as its target path, not the contents of the file it points t
   await expect(
     getPRFileContents({ ...request, path: 'AGENTS.md', headSha })
   ).resolves.toMatchObject({ original: target, modified: link })
+
+  blobReadFails = true
+  await expect(
+    getPRFileContents({ ...request, path: 'AGENTS.md', headSha })
+  ).resolves.toMatchObject({ original: target, modified: target })
 })
 
 it('shows the commit of a submodule but keeps the text of a file that imitates one', async () => {
