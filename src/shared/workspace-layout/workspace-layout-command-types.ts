@@ -77,7 +77,7 @@ export type LayoutCommand =
       force?: boolean
       /** The sender confirms pinned closes itself (new phones, the CLI without --force). */
       refusePinned?: boolean
-      /** Editor tabs whose view reported an unsaved draft (rule 10). */
+      /** Editor tabs whose view reported an unsaved draft. */
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
       recordClose?: RuntimeSessionTabCloseReason

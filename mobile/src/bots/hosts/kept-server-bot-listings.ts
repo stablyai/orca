@@ -15,7 +15,7 @@ import { phoneBotSchema } from '../core/host-bots-operations'
 import type { ListedHostBots } from '../host-bot-listing'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
-export const KEEP_SERVER_BOTS_AFTER_MS = 2_000
+const KEEP_SERVER_BOTS_AFTER_MS = 2_000
 
 const KEY_PREFIX = 'bots.serverListing.v1|'
 
@@ -61,7 +61,6 @@ const generations = new Map<string, number>()
 // Paired hosts that definitely revoked this phone: their kept bots go until it is accepted again.
 const revokedHosts = new Set<string>()
 const fenceListeners = createListenerSet()
-let fenceVersion = 0
 
 export function keptBotsGeneration(pairedHostId: string): number {
   return generations.get(pairedHostId) ?? 0
@@ -80,10 +79,6 @@ export function keptBotsUsable(pairedHostId: string, generation: number): boolea
 /** Changes when a paired host's kept bots are forgotten or revoked, for screens holding copies. */
 export const subscribeKeptBotsFence = fenceListeners.subscribe
 
-export function keptBotsFenceVersion(): number {
-  return fenceVersion
-}
-
 function dropHost(pairedHostId: string): void {
   const prefix = `${pairedHostId}\n`
   for (const key of [...stored.keys(), ...pending.keys(), ...timers.keys()]) {
@@ -94,7 +89,6 @@ function dropHost(pairedHostId: string): void {
       stored.delete(key)
     }
   }
-  fenceVersion += 1
   fenceListeners.notify()
 }
 
