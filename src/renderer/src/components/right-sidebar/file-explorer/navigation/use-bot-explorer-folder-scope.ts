@@ -23,6 +23,18 @@ export type BotExplorerFolderScope = {
   hasExpandedInRoot: (expanded: ReadonlySet<string>) => boolean
 }
 
+/** Prefers the currently selected managed folder when nested attachments both contain the revealed path. */
+export function resolveBotManagedFolderForReveal(
+  selectedManagedFolder: string | null,
+  botManagedFolders: readonly string[],
+  filePath: string
+): string | null {
+  if (selectedManagedFolder && isPathInsideOrEqual(selectedManagedFolder, filePath)) {
+    return selectedManagedFolder
+  }
+  return botManagedFolders.find((folder) => isPathInsideOrEqual(folder, filePath)) ?? null
+}
+
 /** Coordinates bot-home vs user-added managed folders in the Bot Files sidebar, including watching and reveal switching. */
 export function useBotExplorerFolderScope({
   activeWorktreeId,
@@ -57,9 +69,11 @@ export function useBotExplorerFolderScope({
       ? pendingExplorerReveal
       : null
   const revealMatchedFolder = pendingRevealForBot
-    ? (botManagedFolders.find((folder) =>
-        isPathInsideOrEqual(folder, pendingRevealForBot.filePath)
-      ) ?? null)
+    ? resolveBotManagedFolderForReveal(
+        selectedManagedFolder,
+        botManagedFolders,
+        pendingRevealForBot.filePath
+      )
     : null
   const revealTargetsBotHome = Boolean(
     pendingRevealForBot &&

@@ -1,8 +1,15 @@
 import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import type { WatchWorktreeResult } from '../../../../shared/file-watch/watch-worktree-result'
+import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
+import { isDeviceNamespacePath, isNetworkSharePath } from '../access/automatic-load-path-text'
+import { isApprovedUncHost } from '../access/unc-host-approval'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import type * as FilesystemWatcherLocalSubscription from './filesystem-watcher-local-subscription'
+
+export type WatchUncSettingsStore = {
+  getSettings: () => { allowedUncHosts?: readonly string[] }
+}
 
 export type FilesystemIpcRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void
@@ -20,7 +27,10 @@ export function clearFilesystemChannels(
 let localSubscriptionModule: typeof FilesystemWatcherLocalSubscription | null = null
 
 /** Registers root folder watch IPC handlers on either Electron `ipcMain` or the backend registrar. */
-export function registerFilesystemWatcherHandlersOn(ipc: IpcHandleRegistrar): void {
+export function registerFilesystemWatcherHandlersOn(
+  ipc: IpcHandleRegistrar,
+  store?: WatchUncSettingsStore
+): void {
   ipc.handle(
     'fs:watchWorktree',
     async (
@@ -30,6 +40,17 @@ export function registerFilesystemWatcherHandlersOn(ipc: IpcHandleRegistrar): vo
       // Remote workspaces watch through runtime streams; local IPC has no SSH filesystem transport.
       if (args.connectionId) {
         return undefined
+      }
+      // Refuse device-namespace and unapproved UNC paths before stat/native watch can initiate network contact.
+      if (isDeviceNamespacePath(args.worktreePath)) {
+        return 'unavailable'
+      }
+      if (isNetworkSharePath(args.worktreePath)) {
+        const host = extractUncShareHost(args.worktreePath)
+        const allowedUncHosts = store?.getSettings().allowedUncHosts
+        if (!host || !isApprovedUncHost(host, allowedUncHosts)) {
+          return 'unavailable'
+        }
       }
       // Reopen for post-shutdown attachment; older callers retain the retired generation.
       watcherLifecycleState.localWatchersClosed = false
