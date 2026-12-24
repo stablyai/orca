@@ -163,10 +163,11 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'install'],
-    summary: 'Install an APK onto the target Android device',
+    summary:
+      'Install an Android .apk or iOS simulator .app (--upload and --on-client require an APK)',
     booleanFlags: ['on-client', 'upload'],
     usage:
-      'orca emulator install <apkPath> [--upload --environment <device-host-or-hub> --device <id>] [--on-client --environment <build-host> --worktree <selector> --device <id>] [--reinstall] [--device <id>] [--json]',
+      'orca emulator install <path> [--upload --environment <device-host-or-hub> --device <id>] [--on-client --environment <build-host> --worktree <selector> --device <id>] [--reinstall] [--device <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'device',
@@ -181,8 +182,8 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'launch'],
-    summary: 'Launch an Android app by package (and optional activity)',
-    usage: 'orca emulator launch <package> [--activity <name>] [--device <id>] [--json]',
+    summary: 'Launch an app by Android package (and optional activity) or iOS bundle id',
+    usage: 'orca emulator launch <package|bundleId> [--activity <name>] [--device <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'package', 'activity'],
     positionalArgs: ['package']
   },

@@ -7,6 +7,7 @@ import {
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { installSimulatorApp, launchSimulatorApp } from '../simulator-app-control'
 import {
   captureSimulatorScreenshot,
   openSimulatorUrl,
@@ -23,7 +24,6 @@ import {
   stripEmulatorTargetArgs,
   type ServeSimExecutable
 } from '../serve-sim-execution'
-import { toEmulatorDevice } from './ios-emulator-device'
 import { waitForServeSimEndpointReady } from '../serve-sim-endpoint-readiness'
 import {
   killServeSimHelperProcessesForDevice,
@@ -38,6 +38,8 @@ import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-
 import { syncServeSimOrientation } from '../simulator-orientation'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
 import { typeSimulatorText } from '../simulator-text-input'
+import { checkIosToolsAvailability } from './ios-emulator-availability'
+import { toEmulatorDevice } from './ios-emulator-device'
 import type {
   BackendAvailability,
   EmulatorBackend,
@@ -50,8 +52,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
   readonly kind = 'ios' as const
   readonly streamCodec = 'mjpeg' as const
   readonly capabilities: EmulatorBackendCapabilities = {
-    install: false,
-    launch: false,
+    install: true,
+    launch: true,
     permissions: false,
     accessibilityTree: true,
     logcat: false,
@@ -116,33 +118,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
     if (!this.isSupportedOnHost()) {
       return { available: false, devices: [], message: 'iOS Simulator requires macOS.' }
     }
-    let devices: EmulatorDevice[] = []
-    try {
-      devices = await this.listDevices()
-    } catch (error) {
-      return {
-        available: false,
-        devices: [],
-        message: error instanceof Error ? error.message : 'xcrun simctl is unavailable.'
-      }
-    }
-    if (devices.length === 0) {
-      return {
-        available: false,
-        devices,
-        message: 'No iOS simulators found. Add one in Xcode Settings > Platforms.'
-      }
-    }
-    try {
-      await this.checkServeSimAvailable()
-    } catch (error) {
-      return {
-        available: false,
-        devices,
-        message: error instanceof Error ? error.message : 'serve-sim is unavailable.'
-      }
-    }
-    return { available: true, devices, message: 'Ready' }
+    return checkIosToolsAvailability(this)
   }
 
   async tap(deviceId: string, x: number, y: number): Promise<void> {
@@ -204,6 +180,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
     return this.execServeSim([...rawArgs, '-d', udid], { json: true })
+  }
+
+  async installApp(deviceId: string, appPath: string): Promise<void> {
+    await installSimulatorApp(await this.resolveDeviceId(deviceId), appPath)
+  }
+
+  async launchApp(deviceId: string, bundleId: string, activity?: string): Promise<void> {
+    await launchSimulatorApp(await this.resolveDeviceId(deviceId), bundleId, activity)
   }
 
   async openUrl(deviceId: string, link: string): Promise<void> {

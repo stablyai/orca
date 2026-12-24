@@ -15,6 +15,7 @@ import { getEmulatorCommandTarget } from './emulator-command-target'
 import { EMULATOR_DEVICE_ACTION_HANDLERS } from './emulator-device-actions'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
+import { EMULATOR_LAUNCH_RPC_TIMEOUT_MS } from '../../shared/emulator/simulator-app-timeouts'
 
 type EmulatorAttachResult = {
   info?: {
@@ -232,13 +233,11 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     // A blank --activity must fail: dropped, it launches the app's default activity instead.
     const activity = getPresentNonBlankStringFlag(flags, 'activity')
     const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const res = await client.call('emulator.launch', {
-      package: packageName,
-      activity,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
+    const res = await client.call(
+      'emulator.launch',
+      { package: packageName, activity, ...target },
+      { timeoutMs: EMULATOR_LAUNCH_RPC_TIMEOUT_MS }
+    )
     printResult(res, json, () => `Launched ${packageName}`)
   },
   'emulator permissions': async ({ flags, client, cwd, json }) => {
