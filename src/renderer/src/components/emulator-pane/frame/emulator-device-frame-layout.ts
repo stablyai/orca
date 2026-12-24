@@ -63,7 +63,6 @@ export const orientationDegrees = {
 
 // The inner panel is mounted a quarter turn clockwise relative to the cover.
 const innerDegrees = {
-  portrait: 90,
   landscape_left: 180,
   portrait_upside_down: -90,
   landscape_right: 0
@@ -72,7 +71,7 @@ const innerDegrees = {
 function duoRotation(
   size: StreamSize,
   hinge: number,
-  view: EmulatorStreamOrientation
+  view: keyof typeof innerDegrees
 ): VisualStreamGeometry['streamRotation'] {
   // The hinge can cross 90° before the video switches panels. H.264 can round odd dimensions.
   const inner = Math.abs(size.width - 2007) <= 1 && Math.abs(size.height - 2853) <= 1
@@ -88,7 +87,11 @@ export function resolveVisualStreamGeometry(
   if (streamSize && config) {
     const { width, height } = streamSize
     const { orientation: reportedOrientation, hingeDegrees, duoViewOrientation } = config
-    const duo = hingeDegrees !== undefined && duoViewOrientation !== undefined
+    // serve-sim starts the Duo view at 'portrait' without reading the device, so only a turned view is trusted.
+    const duo =
+      hingeDegrees !== undefined &&
+      duoViewOrientation !== undefined &&
+      duoViewOrientation !== 'portrait'
     // Landscape-sized frames already carry upright pixels, matching serve-sim's own preview.
     const streamRotation = duo
       ? duoRotation(streamSize, hingeDegrees, duoViewOrientation)
