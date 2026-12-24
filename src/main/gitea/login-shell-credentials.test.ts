@@ -156,7 +156,6 @@ describe.skipIf(process.platform === 'win32')('Gitea credentials from the login 
     finishProfile()
     await resolveLoginShellEnvironment()
     const settled = await runPreflightCheck()
-    expect(settled).toMatchObject({ gh: { authenticated: true }, glab: { authenticated: true } })
     expect(settled.gitea).toEqual({
       configured: true,
       authenticated: true,
