@@ -73,6 +73,8 @@ export type UseTerminalPaneLifecycleDeps = {
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
+  /** Retires the pane's notice; with `ptyId`, only one about that PTY. */
+  clearPaneProcessExit?: (paneId: number, ptyId?: string) => void
   onPtyRecoveryStateRef?: React.RefObject<
     (paneId: number, state: PtyTransportRecoveryState | null) => void
   >

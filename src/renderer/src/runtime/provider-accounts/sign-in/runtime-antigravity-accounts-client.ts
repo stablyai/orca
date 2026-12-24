@@ -126,7 +126,7 @@ export function reorderAntigravityAccounts(
   target: AntigravityAccountTarget,
   accountIds: readonly string[]
 ): Promise<AntigravityAccountState> {
-  return callRuntimeRpc(owner, 'accounts.antigravityReorder', undefined, {
+  return callRuntimeRpc<AntigravityAccountState>(owner, 'accounts.antigravityReorder', undefined, {
     timeoutMs: 20_000,
     paramsForStatus: (status) => {
       if (
@@ -201,7 +201,7 @@ export async function callAntigravityChatSignIn<TResult>(
   params?: { flowId: string; callbackUrl?: string } | { intent: AntigravityChatSignInIntent }
 ): Promise<RuntimeRpcSuccess<TResult>> {
   await assertChatSignInHost(owner)
-  return callRuntimeRpcResponse(owner, `accounts.antigravityChatSignIn${action}`, params, {
+  return callRuntimeRpcResponse<TResult>(owner, `accounts.antigravityChatSignIn${action}`, params, {
     // Adding an account first saves agy's current login, which may wait on a keychain dialog.
     timeoutMs: action === 'Start' ? ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS : 20_000,
     ...(action === 'Start'
@@ -258,7 +258,7 @@ export async function callAntigravityChatAuthConfig(
       'Update Orca on this host to configure Gemini Enterprise for Antigravity chats.'
     )
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<AntigravityChatAuthConfig | null>(
     owner,
     config ? 'accounts.antigravityChatAuthApply' : 'accounts.antigravityChatAuthGet',
     config,
@@ -279,7 +279,7 @@ export async function callAntigravityChatApiKey(
     )
   }
   return action.kind === 'save'
-    ? callRuntimeRpc(
+    ? callRuntimeRpc<AntigravityChatApiKeyStatus>(
         owner,
         'accounts.antigravityChatApiKeySave',
         { apiKey: action.apiKey },
@@ -287,7 +287,7 @@ export async function callAntigravityChatApiKey(
           timeoutMs: 20_000
         }
       )
-    : callRuntimeRpc(
+    : callRuntimeRpc<AntigravityChatApiKeyStatus>(
         owner,
         action.kind === 'clear'
           ? 'accounts.antigravityChatApiKeyClear'
@@ -310,7 +310,12 @@ export async function callAntigravityChatAuthDetect(
   ) {
     return null
   }
-  return callRuntimeRpc(owner, 'accounts.antigravityChatAuthDetect', undefined, {
-    timeoutMs: 10_000
-  })
+  return callRuntimeRpc<AntigravityChatAuthDetection | null>(
+    owner,
+    'accounts.antigravityChatAuthDetect',
+    undefined,
+    {
+      timeoutMs: 10_000
+    }
+  )
 }

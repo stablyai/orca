@@ -39,6 +39,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     identityFlagRoles: { from: 'caller' },
     notes: [
       'This binds the selected Run to you and unbinds you from every other Run you coordinate. To inspect a Run without changing its coordinator, use run-show --id <run_id>.',
+      'If another terminal or chat held the Run, previousCoordinator names it with its liveness: live, exited, or unverifiable (its state is unknown). The Run moves to you in every case.',
       'A worker cannot bind its own or ancestor Run or use --takeover-legacy. --takeover-legacy must run in the live coordinator agent terminal it binds; it preserves existing worker assignments.'
     ]
   },
@@ -129,13 +130,14 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Show messages across recipients, or one Run with --run'
     },
     usage:
-      'orca orchestration inbox [--limit <n>] [--terminal <handle>] [--run <run_id>] [--full] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'terminal', 'run', 'full'],
+      'orca orchestration inbox [--limit <n>] [--terminal <handle>] [--run <run_id>] [--pending-questions] [--full] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'terminal', 'run', 'pending-questions', 'full'],
     identityFlagRoles: { terminal: 'target' },
     notes: [
       'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
       'With --json, result.messages[] uses from, optional to, and boolean handled. The from field omits the dispatch: prefix. With --full --json, read from_handle, optional to_handle, and SQLite integer read (0 or 1).',
-      'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.'
+      'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.',
+      '--pending-questions keeps worker questions no one has answered, even after a check handled them. A worker question shows questionStatus (pending, answered or closed); askerTold means its worker was already told to decide itself, and a pending one still takes your reply.'
     ]
   },
   {

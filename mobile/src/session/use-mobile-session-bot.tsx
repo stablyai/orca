@@ -182,6 +182,7 @@ export function useMobileSessionBot(
       const surface = getSendCompletionGeneration()
       const target = await readBotItemNumberTarget(
         client,
+        routeBotsKey,
         number,
         { id: routeBotId },
         () => readListedHostBots(routeBotsKey),
@@ -198,6 +199,7 @@ export function useMobileSessionBot(
         showToast(target.line, 2400)
         return
       }
+      target.seed()
       if (!target.opensFirst) {
         openBotPanel({ item: target.uid, fromChat: true })
         return

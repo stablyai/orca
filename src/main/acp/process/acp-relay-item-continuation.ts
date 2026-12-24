@@ -47,7 +47,8 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
       overflow: boolean,
       savedThrough: number,
       openChildren: readonly string[]
-    ) => void
+    ) => void,
+    private readonly readUpdate = acpSessionUpdateFields
   ) {}
 
   /** The messages this attach's cut split, as the client named them; null: unnamed, so guessed. */
@@ -81,7 +82,7 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
   }
 
   item(line: string): { key: string; start: boolean; end: boolean } | null {
-    const update = acpSessionUpdateFields(line)
+    const update = this.readUpdate(line)
     const kind = update?.sessionUpdate
     if (!update || !kind) {
       return null
