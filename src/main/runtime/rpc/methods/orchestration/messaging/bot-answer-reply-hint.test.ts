@@ -27,7 +27,6 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 
-const NOTHING_TO_ANSWER = '[For your information: there is nothing to answer]'
 const harness = createOrchestrationRpcHarness()
 let mail: ReturnType<typeof setupBotMail>
 
@@ -59,8 +58,11 @@ it.each(['question', 'handoff'])(
 
     for (const answer of ['On it', 'Guide updated']) {
       await mail.reply(DOCS_CHAT, { id: request.id, body: answer })
-      const { banner } = received(RANGER_THREAD, answer)
-      expect(banner).toContain(NOTHING_TO_ANSWER)
+      const { id, banner } = received(RANGER_THREAD, answer)
+      // The id stays: the answer may ask something back.
+      expect(banner).toContain(
+        `don't acknowledge it; reply to ${id} only if it asks you something]`
+      )
       expect(banner).not.toContain('[Reply: ')
     }
 

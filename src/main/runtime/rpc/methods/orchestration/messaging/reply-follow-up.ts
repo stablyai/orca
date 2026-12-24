@@ -26,7 +26,7 @@ import type { StructuredMailFollowUp } from '../../../../orchestration/mailbox/s
 
 /** What a view prints in place of `[Reply:]` for this reader, in reply's own order: a finished task's
  *  report offers its follow-up, mail reply would refuse the reader names the send that works, and
- *  status a bot got from another, or a bot's answer to a request, says there is nothing to answer. */
+ *  status a bot got from another, or a bot's answer to a request, says no reply is due. */
 export function replyFollowUp(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -43,10 +43,10 @@ export function replyFollowUp(
     return refused
   }
   // A reply hint on an answer sets two polite bots acknowledging each other without end (#51377).
-  const isAnswer = Boolean(message.reply_to && isBotAnswerTo(message.payload, message.reply_to))
-  return isAnswer || db.getBotRequest(message.id)?.purpose === 'status'
-    ? { kind: 'information' }
-    : undefined
+  if (message.reply_to && isBotAnswerTo(message.payload, message.reply_to)) {
+    return { kind: 'information', answer: message.id }
+  }
+  return db.getBotRequest(message.id)?.purpose === 'status' ? { kind: 'information' } : undefined
 }
 
 /** A chat's reply follow-up, as structured mail shows it to the chat that reads it. */
