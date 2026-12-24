@@ -2,21 +2,38 @@ import { stat } from 'node:fs'
 
 const STALLED_POOL_EXIT_MS = 2_000
 
-let exiting = false
+let probedAtMs: number | null = null
+let poolAnswered = false
+let onPoolAnswer: (() => void) | null = null
 
 /** `process.exit` joins libuv's workers, so a stalled pool (#68389) would keep the daemon alive forever. */
-export function exitDaemonProcess(code: number): void {
-  if (exiting) {
+export function probeWorkerPoolForExit(): void {
+  if (probedAtMs !== null) {
     return
   }
-  exiting = true
-  const forceExit = setTimeout(() => {
+  probedAtMs = performance.now()
+  stat(process.execPath, () => {
+    poolAnswered = true
+    onPoolAnswer?.()
+  })
+}
+
+/** Exits in this tick; a pool that never answered cannot be joined, so the process kills itself. */
+export function exitDaemonProcessNow(code: number): void {
+  if (!poolAnswered) {
     // Registered last, so the log flush and other exit listeners still run.
     process.once('exit', () => process.kill(process.pid, 'SIGKILL'))
-    process.exit(code)
-  }, STALLED_POOL_EXIT_MS)
-  stat(process.execPath, () => {
-    clearTimeout(forceExit)
-    process.exit(code)
-  })
+  }
+  process.exit(code)
+}
+
+export function exitDaemonProcess(code: number): void {
+  if (poolAnswered) {
+    exitDaemonProcessNow(code)
+    return
+  }
+  probeWorkerPoolForExit()
+  onPoolAnswer = () => exitDaemonProcessNow(code)
+  const waitedMs = performance.now() - (probedAtMs ?? 0)
+  setTimeout(() => exitDaemonProcessNow(code), Math.max(0, STALLED_POOL_EXIT_MS - waitedMs))
 }
