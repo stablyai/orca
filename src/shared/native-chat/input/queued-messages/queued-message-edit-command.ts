@@ -13,14 +13,16 @@ export function queuedMessageEditAcceptsText(
   reported: readonly AgentSessionSlashCommand[] | undefined,
   hostSetsGoals: boolean,
   hostSetsInteractionMode: boolean,
-  opensMcpPanel = false
+  opensMcpPanel = false,
+  startsNewHomeChat = false
 ): boolean {
   return prepareQueuedMessageEditText(
     agent,
     reported,
     hostSetsGoals,
     hostSetsInteractionMode,
-    opensMcpPanel
+    opensMcpPanel,
+    startsNewHomeChat
   )(text)
 }
 
@@ -29,7 +31,8 @@ export function prepareQueuedMessageEditText(
   reported: readonly AgentSessionSlashCommand[] | undefined,
   hostSetsGoals: boolean,
   hostSetsInteractionMode: boolean,
-  opensMcpPanel = false
+  opensMcpPanel = false,
+  startsNewHomeChat = false
 ): (text: string) => boolean {
   const hostCommand = prepareStructuredAgentSessionComposerCommand(agent, reported)
   return (text) =>
@@ -38,6 +41,7 @@ export function prepareQueuedMessageEditText(
       (hostSetsInteractionMode && parseAgentSessionInteractionCommand(agent, text) !== null) ||
       (hostSetsGoals && isStructuredAgentSessionGoalCommand(text)) ||
       /^\/resume(?:\s|$)/i.test(text) ||
-      (opensMcpPanel && /^\/mcp(?:\s|$)/i.test(text))
+      (opensMcpPanel && /^\/mcp(?:\s|$)/i.test(text)) ||
+      (startsNewHomeChat && /^\/new-chat(?:\s|$)/i.test(text))
     )
 }

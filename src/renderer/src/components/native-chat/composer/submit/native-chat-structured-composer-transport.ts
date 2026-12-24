@@ -80,6 +80,8 @@ export type NativeChatStructuredComposerTransport = {
   mcpPanel?: NativeChatMcpTrayState & { agent: string; agentLabel: string }
   /** Present only where this chat can fork; `run` answers with a notice when it didn't fork. */
   fork?: { run: () => string | null }
+  /** Present only in a bot's own Home Chat; `run` starts a fresh archived Home Chat and answers with a notice if it couldn't. */
+  newChat?: { run: () => string | null }
   onError: (message: string | null, detail?: NativeChatComposerErrorDetail) => void
   /** A local send: brings the latest into view at the press, not when the host answers. */
   onSubmitted?: () => void

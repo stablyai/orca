@@ -4,7 +4,9 @@ import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import {
+  NATIVE_CHAT_NEW_CHAT_COMMAND,
   NATIVE_CHAT_RESUME_COMMAND,
+  parseNativeChatNewChatDraft,
   withNativeChatOrcaCommands
 } from '../../../../../../shared/native-chat/input/commands/native-chat-orca-commands'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -26,11 +28,12 @@ const FORK_DRAFT = /^\/fork(?:\s+([\s\S]*))?$/i
 const FORK_DRAFT_MATCH = /^\s*\/fork(?:\s|$)/i
 const MCP_DRAFT = /^\/mcp\s*$/i
 
-/** Orca’s /resume, /usage and /fork rows in this app’s words. */
+/** Orca’s /resume, /usage, /fork and /new-chat rows in this app’s words. */
 export function withNativeChatResumeCommand(
   commands: readonly SlashCommandSuggestion[],
   accountUsage = false,
   fork = false,
+  newChat = false,
   t: Translate = translate
 ): SlashCommandSuggestion[] {
   return withNativeChatOrcaCommands(commands, {
@@ -49,6 +52,14 @@ export function withNativeChatResumeCommand(
           fork: t(
             'components.native-chat.fork.commandDescription',
             'Fork this chat from its latest response'
+          )
+        }
+      : {}),
+    ...(newChat
+      ? {
+          newChat: t(
+            'components.native-chat.newChat.commandDescription',
+            'Start a new Home Chat and archive the current one'
           )
         }
       : {})
@@ -80,7 +91,7 @@ export function useNativeChatResumeCommand(args: {
   structuredTransport:
     | Pick<
         NativeChatStructuredComposerTransport,
-        'worktreeId' | 'accountUsage' | 'fork' | 'mcpPanel'
+        'worktreeId' | 'accountUsage' | 'fork' | 'mcpPanel' | 'newChat'
       >
     | undefined
   agent: AgentType
@@ -107,6 +118,7 @@ export function useNativeChatResumeCommand(args: {
   const usage = structuredTransport?.accountUsage
   const fork = structuredTransport?.fork
   const mcp = structuredTransport?.mcpPanel
+  const newChat = structuredTransport?.newChat
   const openPanel = useCallback(
     (draft: string, panel: { open: () => void } | undefined): void => {
       const rest = draft.replace(/^\/\S+\s*/, '')
@@ -126,15 +138,13 @@ export function useNativeChatResumeCommand(args: {
     [setDraft, setCaret, setActiveSuggestion, setNotice, textareaRef]
   )
 
-  const runFork = useCallback(
-    (draft: string): void => {
-      // Why: a message after /fork has nowhere to go yet; dropping it silently would lose it.
-      const notice = FORK_DRAFT.exec(draft.trim())?.[1]?.trim()
-        ? translate(
-            'components.native-chat.fork.commandTakesNoText',
-            'Send /fork on its own, then write in the new chat.'
-          )
-        : (fork?.run() ?? null)
+  const runNoArgCommand = useCallback(
+    (
+      hasTrailingText: boolean,
+      takesNoTextNotice: string,
+      runner: (() => string | null) | undefined
+    ): void => {
+      const notice = hasTrailingText ? takesNoTextNotice : (runner?.() ?? null)
       setNotice(notice)
       if (notice !== null) {
         return
@@ -147,7 +157,37 @@ export function useNativeChatResumeCommand(args: {
         writeNativeChatComposerText(input, '', 0)
       }
     },
-    [fork, setActiveSuggestion, setCaret, setDraft, setNotice, textareaRef]
+    [setActiveSuggestion, setCaret, setDraft, setNotice, textareaRef]
+  )
+
+  const runFork = useCallback(
+    (draft: string): void => {
+      // Why: a message after /fork has nowhere to go yet; dropping it silently would lose it.
+      runNoArgCommand(
+        Boolean(FORK_DRAFT.exec(draft.trim())?.[1]?.trim()),
+        translate(
+          'components.native-chat.fork.commandTakesNoText',
+          'Send /fork on its own, then write in the new chat.'
+        ),
+        fork?.run
+      )
+    },
+    [fork, runNoArgCommand]
+  )
+
+  const runNewChat = useCallback(
+    (draft: string): void => {
+      // Why: text after /new-chat would be lost when switching to the fresh Home Chat.
+      runNoArgCommand(
+        parseNativeChatNewChatDraft(draft)?.hasTrailingText === true,
+        translate(
+          'components.native-chat.newChat.commandTakesNoText',
+          'Send /new-chat on its own, then write in the new chat.'
+        ),
+        newChat?.run
+      )
+    },
+    [newChat, runNoArgCommand]
   )
 
   const open = useCallback(
@@ -211,9 +251,10 @@ export function useNativeChatResumeCommand(args: {
         (usage !== undefined && /^\/usage\s*$/i.test(draft)) ||
         // Before goal mode too, so `/mcp` never becomes an objective.
         (mcp !== undefined && MCP_DRAFT.test(draft)) ||
-        (fork !== undefined && FORK_DRAFT_MATCH.test(draft))) &&
+        (fork !== undefined && FORK_DRAFT_MATCH.test(draft)) ||
+        (newChat !== undefined && parseNativeChatNewChatDraft(draft) !== null)) &&
       !isPickedSkill(draft),
-    [fork, isPickedSkill, mcp, structured, usage]
+    [fork, isPickedSkill, mcp, newChat, structured, usage]
   )
   const consume = useCallback(
     (draft: string): boolean => {
@@ -226,12 +267,14 @@ export function useNativeChatResumeCommand(args: {
         openPanel(draft, mcp)
       } else if (fork && FORK_DRAFT.test(draft.trim())) {
         runFork(draft)
+      } else if (newChat && parseNativeChatNewChatDraft(draft) !== null) {
+        runNewChat(draft)
       } else {
         open(parseNativeChatResumeDraft(draft) ?? '')
       }
       return true
     },
-    [fork, matchesDraft, mcp, open, openPanel, runFork, usage]
+    [fork, matchesDraft, mcp, newChat, open, openPanel, runFork, runNewChat, usage]
   )
 
   const interceptPick = useCallback(
@@ -244,7 +287,8 @@ export function useNativeChatResumeCommand(args: {
             item.name !== 'resume' &&
             !(item.name === 'usage' && usage) &&
             !(item.name === 'mcp' && mcp) &&
-            !(item.name === 'fork' && fork)
+            !(item.name === 'fork' && fork) &&
+            !(item.name === NATIVE_CHAT_NEW_CHAT_COMMAND && newChat)
           ) {
             pick(item)
             return
@@ -254,10 +298,11 @@ export function useNativeChatResumeCommand(args: {
             openPanel(textareaRef.current?.value ?? '', item.name === 'usage' ? usage : mcp)
             return
           }
-          if (item.name === 'fork') {
-            // The picked token may be partial (`/fo`) with text already typed past it.
+          if (item.name === 'fork' || item.name === NATIVE_CHAT_NEW_CHAT_COMMAND) {
+            // The picked token may be partial (`/fo`, `/new`) with text already typed past it.
             const rest = (textareaRef.current?.value ?? '').replace(/^\/\S*/, '')
-            runFork(`/fork${rest}`)
+            const run = item.name === 'fork' ? runFork : runNewChat
+            run(`/${item.name}${rest}`)
             return
           }
           // The caret can sit right after `/resume` with a search already typed past it.
@@ -266,7 +311,19 @@ export function useNativeChatResumeCommand(args: {
         }
         pick(item)
       },
-    [autocomplete, clearSkillOrigin, fork, mcp, open, openPanel, runFork, textareaRef, usage]
+    [
+      autocomplete,
+      clearSkillOrigin,
+      fork,
+      mcp,
+      newChat,
+      open,
+      openPanel,
+      runFork,
+      runNewChat,
+      textareaRef,
+      usage
+    ]
   )
 
   return { consume, interceptPick, matchesDraft }

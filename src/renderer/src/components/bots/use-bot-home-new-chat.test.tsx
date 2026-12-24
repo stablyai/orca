@@ -1,0 +1,217 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { useRef } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '../../../../shared/bot-types'
+import { queuedMessageEditAcceptsText } from '../../../../shared/native-chat/input/queued-messages/queued-message-edit-command'
+import { useNativeChatResumeCommand } from '../native-chat/composer/pickers/use-native-chat-resume-command'
+
+const mocks = vi.hoisted(() => ({
+  bot: null as Bot | null,
+  callBotRpc: vi.fn(),
+  refreshBotHost: vi.fn(),
+  openBotChatTab: vi.fn(),
+  openBotHomeTab: vi.fn(),
+  sharedBotHostOf: vi.fn((..._args: unknown[]) => null as unknown),
+  watchChatOpenIntent: vi.fn(() => ({
+    moved: () => false,
+    linkOpened: () => false,
+    navigate: <T,>(fn: () => T) => fn(),
+    stop: vi.fn()
+  }))
+}))
+
+vi.mock('./use-bot-chat-identity', () => ({
+  useBotChatIdentity: () => mocks.bot
+}))
+vi.mock('@/lib/bot-hosts', () => ({
+  callBotRpc: (...args: unknown[]) => mocks.callBotRpc(...args)
+}))
+vi.mock('@/lib/bot-catalog', () => ({
+  refreshBotHost: (...args: unknown[]) => mocks.refreshBotHost(...args),
+  openBotHomeTab: (...args: unknown[]) => mocks.openBotHomeTab(...args)
+}))
+vi.mock('./bot-session-open', () => ({
+  openBotChatTab: (...args: unknown[]) => mocks.openBotChatTab(...args)
+}))
+vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', () => ({
+  sharedBotHostOf: (...args: unknown[]) => mocks.sharedBotHostOf(...args)
+}))
+vi.mock('@/lib/agent-session/open/chat-open-intent', () => ({
+  watchChatOpenIntent: () => mocks.watchChatOpenIntent()
+}))
+
+import { useBotHomeNewChat } from './use-bot-home-new-chat'
+
+const HOME_BOT = {
+  id: 'bot-1',
+  name: 'Helper',
+  hostId: 'local',
+  folderWorkspaceId: 'folder-1',
+  chatSessionId: 'home-session-1',
+  agent: 'claude',
+  updatedAt: 1
+} as unknown as Bot
+
+describe('useBotHomeNewChat', () => {
+  afterEach(() => {
+    cleanup()
+  })
+
+  beforeEach(() => {
+    mocks.bot = null
+    mocks.callBotRpc.mockReset()
+    mocks.refreshBotHost.mockReset().mockResolvedValue(undefined)
+    mocks.openBotChatTab.mockReset().mockResolvedValue(true)
+    mocks.openBotHomeTab.mockReset().mockResolvedValue(true)
+    mocks.sharedBotHostOf.mockReset().mockReturnValue(null)
+  })
+
+  it('offers /new-chat only in the bot owner or teammate own Home Chat', () => {
+    const onError = vi.fn()
+    mocks.bot = null
+    const nonBot = renderHook(() =>
+      useBotHomeNewChat('folder:wt-1', 'session-1', { kind: 'local' }, onError)
+    )
+    expect(nonBot.result.current).toBeUndefined()
+
+    mocks.bot = HOME_BOT
+    const sideChat = renderHook(() =>
+      useBotHomeNewChat('folder:folder-1', 'side-session-2', { kind: 'local' }, onError)
+    )
+    expect(sideChat.result.current).toBeUndefined()
+
+    const homeChat = renderHook(() =>
+      useBotHomeNewChat('folder:folder-1', 'home-session-1', { kind: 'local' }, onError)
+    )
+    expect(homeChat.result.current).toBeDefined()
+  })
+
+  it('calls bots.chat.reset, refreshes host, opens the new Home Chat, and guards concurrent runs', async () => {
+    const onError = vi.fn()
+    const deferred = Promise.withResolvers<{ sessionId: string }>()
+    mocks.bot = HOME_BOT
+    mocks.callBotRpc.mockReturnValue(deferred.promise)
+
+    const { result } = renderHook(() =>
+      useBotHomeNewChat('folder:folder-1', 'home-session-1', { kind: 'local' }, onError)
+    )
+
+    let firstNotice: string | null = 'unset'
+    let secondNotice: string | null = null
+    act(() => {
+      firstNotice = result.current!.run()
+      secondNotice = result.current!.run()
+    })
+    expect(firstNotice).toBeNull()
+    expect(secondNotice).toContain('Starting')
+    expect(mocks.callBotRpc).toHaveBeenCalledTimes(1)
+    expect(mocks.callBotRpc).toHaveBeenCalledWith(HOME_BOT, 'bots.chat.reset', { botId: 'bot-1' })
+
+    deferred.resolve({ sessionId: 'home-session-2' })
+    await vi.waitFor(() => {
+      expect(mocks.openBotChatTab).toHaveBeenCalledWith(
+        HOME_BOT,
+        'home-session-2',
+        expect.anything()
+      )
+    })
+    expect(mocks.refreshBotHost).toHaveBeenCalledWith('local')
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('reports an error notice when bots.chat.reset fails', async () => {
+    const onError = vi.fn()
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mocks.bot = HOME_BOT
+    mocks.callBotRpc.mockRejectedValue(new Error('host offline'))
+
+    try {
+      const { result } = renderHook(() =>
+        useBotHomeNewChat('folder:folder-1', 'home-session-1', { kind: 'local' }, onError)
+      )
+      act(() => {
+        expect(result.current!.run()).toBeNull()
+      })
+      await vi.waitFor(() => {
+        expect(onError).toHaveBeenCalledTimes(1)
+      })
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
+
+  it('prevents saving /new-chat into a queued message edit when active', () => {
+    expect(
+      queuedMessageEditAcceptsText('/new-chat', 'claude', undefined, false, false, false, true)
+    ).toBe(false)
+    expect(
+      queuedMessageEditAcceptsText('/new-chat', 'claude', undefined, false, false, false, false)
+    ).toBe(true)
+  })
+
+  it('routes /new-chat through Orca commands only when enabled, preserves picked skills, and refuses trailing text', () => {
+    const runNewChat = vi.fn(() => null)
+    const setDraft = vi.fn()
+    const setCaret = vi.fn()
+    const setActiveSuggestion = vi.fn()
+    const setNotice = vi.fn()
+    const clearSkillOrigin = vi.fn()
+    let pickedSkill = false
+
+    const makeHook = (withNewChat: boolean) =>
+      renderHook(() => {
+        const textareaRef = useRef(null)
+        return useNativeChatResumeCommand({
+          structuredTransport: {
+            worktreeId: 'folder:folder-1',
+            ...(withNewChat ? { newChat: { run: runNewChat } } : {})
+          },
+          agent: 'claude',
+          terminalTabId: 'tab-1',
+          picker: {
+            autocomplete: {
+              mode: 'slash',
+              dispatchable: true,
+              query: 'new-chat',
+              items: [],
+              triggerKey: '/:0',
+              prefix: '/',
+              grouped: false,
+              commandsEnabled: true,
+              skillsEnabled: true,
+              skillStatus: 'ready'
+            },
+            isPickedSkill: () => pickedSkill,
+            clearSkillOrigin
+          },
+          editor: { textareaRef, setDraft, setCaret, setActiveSuggestion },
+          setNotice
+        })
+      })
+
+    const nonHome = makeHook(false)
+    expect(nonHome.result.current.matchesDraft('/new-chat')).toBe(false)
+    expect(nonHome.result.current.consume('/new-chat')).toBe(false)
+    expect(runNewChat).not.toHaveBeenCalled()
+
+    const home = makeHook(true)
+    expect(home.result.current.matchesDraft('/new-chat')).toBe(true)
+    // Picked skill with the same name is never hijacked.
+    pickedSkill = true
+    expect(home.result.current.matchesDraft('/new-chat')).toBe(false)
+    pickedSkill = false
+
+    // Trailing text shows a notice instead of dropping the user's message.
+    expect(home.result.current.consume('/new-chat hello')).toBe(true)
+    expect(runNewChat).not.toHaveBeenCalled()
+    expect(setNotice).toHaveBeenCalledWith(expect.stringContaining('/new-chat'))
+
+    // Bare /new-chat runs client-side and clears the draft.
+    setNotice.mockClear()
+    expect(home.result.current.consume('/new-chat')).toBe(true)
+    expect(runNewChat).toHaveBeenCalledTimes(1)
+    expect(setDraft).toHaveBeenCalledWith('')
+    expect(setNotice).toHaveBeenCalledWith(null)
+  })
+})
