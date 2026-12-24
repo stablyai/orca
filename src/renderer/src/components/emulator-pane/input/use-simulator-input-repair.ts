@@ -65,18 +65,16 @@ export function useSimulatorInputRepair({
     const repair = async (): Promise<void> => {
       const target = await emulatorHostTarget(worktreeId, EMULATOR_REPAIR_INPUT_CAPABILITY)
       const shared = await isSharedSimulator(target, worktreeId, deviceId)
+      const warning = t(
+        'emulator.repair.description',
+        "This restarts the simulator's system UI and closes its running apps, so unsaved app state may be lost. The simulator stays on."
+      )
       const confirmed = await confirm({
         title: t('emulator.repair.title', 'Repair input on {{device}}?', { device: deviceName }),
-        description: t(
-          'emulator.repair.description',
-          "This restarts the simulator's system UI and closes its running apps, so unsaved app state may be lost. The simulator stays on."
-        ),
-        details: shared
-          ? t(
-              'emulator.repair.shared',
-              'Other workspaces are using this simulator too. They will disconnect and need to connect again.'
-            )
-          : undefined,
+        description: shared
+          ? `${warning}\n\n${t('emulator.repair.shared', 'Other workspaces are using this simulator too, and will be disconnected.')}`
+          : warning,
+        descriptionClassName: 'whitespace-pre-line',
         confirmLabel: t('emulator.repair.action', 'Repair input'),
         initialFocus: 'cancel'
       })

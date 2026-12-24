@@ -30867,7 +30867,7 @@
       "title": "{{device}} girişi onarılsın mı?",
       "description": "Bu işlem simülatörün sistem arayüzünü yeniden başlatır ve çalışan uygulamaları kapatır; kaydedilmemiş uygulama durumu kaybolabilir. Simülatör açık kalır.",
       "action": "Girişi onar",
-      "shared": "Bu simülatörü başka çalışma alanları da kullanıyor. Bağlantıları kesilecek ve yeniden bağlanmaları gerekecek.",
+      "shared": "Bu simülatörü başka çalışma alanları da kullanıyor. Onların bağlantısı kesilecek.",
       "restarted": "Simülatörün giriş hizmetleri yeniden başlatıldı. Girişin çalıştığını görmek için ekrana dokunun.",
       "failed": "Simülatörün girişi onarılamadı.",
       "working": "Giriş onarılıyor ve yeniden bağlanılıyor…",

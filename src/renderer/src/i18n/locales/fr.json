@@ -31589,7 +31589,7 @@
       "title": "Réparer les entrées sur {{device}} ?",
       "description": "Cette action redémarre l’interface système du simulateur et ferme les apps en cours : les données non enregistrées peuvent être perdues. Le simulateur reste allumé.",
       "action": "Réparer les entrées",
-      "shared": "D’autres espaces de travail utilisent aussi ce simulateur. Ils seront déconnectés et devront se reconnecter.",
+      "shared": "D’autres espaces de travail utilisent aussi ce simulateur et seront déconnectés.",
       "restarted": "Les services d’entrée du simulateur ont été redémarrés. Touchez l’écran pour vérifier que les entrées fonctionnent.",
       "failed": "Impossible de réparer les entrées du simulateur.",
       "working": "Réparation des entrées et reconnexion…",

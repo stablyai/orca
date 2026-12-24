@@ -30960,7 +30960,7 @@
       "title": "Eingabe auf {{device}} reparieren?",
       "description": "Dadurch wird die Systemoberfläche des Simulators neu gestartet und laufende Apps werden geschlossen. Nicht gespeicherte App-Daten können verloren gehen. Der Simulator bleibt eingeschaltet.",
       "action": "Eingabe reparieren",
-      "shared": "Dieser Simulator wird auch in anderen Arbeitsbereichen verwendet. Dort wird die Verbindung getrennt und muss neu hergestellt werden.",
+      "shared": "Dieser Simulator wird auch in anderen Arbeitsbereichen verwendet. Deren Verbindung wird getrennt.",
       "restarted": "Die Eingabedienste des Simulators wurden neu gestartet. Tippe zum Testen auf den Bildschirm.",
       "failed": "Die Eingabe des Simulators konnte nicht repariert werden.",
       "working": "Eingabe wird repariert und neu verbunden…",

@@ -31503,7 +31503,7 @@
       "title": "Reparar a entrada em {{device}}?",
       "description": "Isso reinicia a interface do sistema do simulador e fecha os apps em execução, portanto dados não salvos podem ser perdidos. O simulador continua ligado.",
       "action": "Reparar entrada",
-      "shared": "Outros espaços de trabalho também estão usando este simulador. Eles serão desconectados e precisarão se conectar novamente.",
+      "shared": "Outros espaços de trabalho também estão usando este simulador e serão desconectados.",
       "restarted": "Os serviços de entrada do simulador foram reiniciados. Toque na tela para verificar se a entrada funciona.",
       "failed": "Não foi possível reparar a entrada do simulador.",
       "working": "Reparando a entrada e reconectando…",

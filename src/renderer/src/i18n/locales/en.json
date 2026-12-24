@@ -31245,7 +31245,7 @@
       "title": "Repair input on {{device}}?",
       "description": "This restarts the simulator's system UI and closes its running apps, so unsaved app state may be lost. The simulator stays on.",
       "action": "Repair input",
-      "shared": "Other workspaces are using this simulator too. They will disconnect and need to connect again.",
+      "shared": "Other workspaces are using this simulator too, and will be disconnected.",
       "restarted": "Restarted the simulator's input services. Try a tap to check that input works.",
       "failed": "Couldn't repair the simulator's input.",
       "working": "Repairing input and reconnecting…",
