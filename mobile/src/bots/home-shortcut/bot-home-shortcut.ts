@@ -14,6 +14,7 @@ import {
   isDarkBotAvatarColor
 } from '../../../../src/shared/bots/bot-avatar-color'
 import { botFallback } from '../../../../src/shared/bots/bot-avatar-fallback'
+import { wornBotOutfit } from '../../../../src/shared/bots/bot-avatar-outfit'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -41,9 +42,10 @@ import {
 const WHOLE_FACE = { left: 0, top: 0, width: 1, height: 1 }
 
 function lookOf(bot: PhoneBot): string {
-  // A picture this app can't draw counts as none, so an app update that can draw it redraws the icon.
+  // A picture or outfit this app can't draw counts as none, so an app update that can redraws the icon.
   const avatar = parseBotAvatar(bot.avatar) ? bot.avatar : null
-  return JSON.stringify([bot.name, avatar, bot.avatarColor ?? null, bot.avatarOutfit ?? null])
+  const outfit = wornBotOutfit(bot.avatarOutfit)
+  return JSON.stringify([bot.name, avatar, bot.avatarColor ?? null, outfit])
 }
 
 function bundled(source: ImageSourcePropType, place = WHOLE_FACE): HomeShortcutLayer {
