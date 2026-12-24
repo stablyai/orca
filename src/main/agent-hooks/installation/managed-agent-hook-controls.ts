@@ -1,4 +1,5 @@
 import {
+  isAgentHookInstallFailure,
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -29,6 +30,7 @@ import {
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
+import { reportAgentHookFailure, runHookRemovers } from './agent-hook-failure-sink'
 import {
   pluginAgents,
   installPluginAgents,
@@ -166,6 +168,12 @@ async function installHooks(
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {
+    if (
+      !options.shouldContinue ||
+      installers.some(([agent]) => !disabled.has(agent) && options.shouldContinue!(agent))
+    ) {
+      reportAgentHookFailure('setup', 'none', error)
+    }
     const detail = errorMessage(error)
     const skipped = installers.map(([agent]) =>
       disabled.has(agent)
@@ -178,6 +186,11 @@ async function installHooks(
 
   const { shouldContinue } = options
   const results = installPluginAgents(plugins, shouldContinue)
+  for (const status of results) {
+    if (isAgentHookInstallFailure(status) && shouldContinue?.(status.agent) !== false) {
+      reportAgentHookFailure('setup', status.agent, status)
+    }
+  }
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -236,35 +249,16 @@ export function removeManagedAgentHooks(
 async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStatus[]> {
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
-  const results: AgentHookInstallStatus[] = []
-  for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
-    if (allowed !== null && !allowed.has(agent)) {
-      continue
-    }
-    try {
-      results.push(await remove({ launchSettings: options.launchSettings }))
-    } catch (error) {
-      results.push(errorStatus(agent, error))
-    }
-  }
-  return results
+  return await runHookRemovers(MANAGED_AGENT_HOOK_REMOVERS, allowed, {
+    launchSettings: options.launchSettings
+  })
 }
 
 export async function removeManagedAgentHooksAsync(
   options: RemoveOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
   const allowed = options.agents ? new Set(options.agents) : null
-  return await Promise.all(
-    MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
-      ([agent]) => allowed === null || allowed.has(agent)
-    ).map(async ([agent, remove]) => {
-      try {
-        return await remove()
-      } catch (error) {
-        return errorStatus(agent, error)
-      }
-    })
-  )
+  return await runHookRemovers(MANAGED_AGENT_HOOK_ASYNC_REMOVERS, allowed, undefined, true)
 }
 
 export async function getManagedAgentHookStatuses(

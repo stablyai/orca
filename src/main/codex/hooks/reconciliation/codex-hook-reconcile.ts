@@ -1,5 +1,6 @@
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { reportCodexHookOutcome } from '../../../agent-hooks/installation/agent-hook-failure-sink'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   CODEX_HOOK_LAUNCH_WAIT_MS,
@@ -161,7 +162,11 @@ function scheduleAccountRepair(): void {
       .then(async () => failureIn(home, await current.prepareManagedHome?.(home.path)))
       .catch((error: unknown) => {
         console.warn('[codex-hook-reconcile] Codex account repair failed:', error)
-        return failureIn(home, errorStatus('codex', error))
+        const status = errorStatus('codex', error)
+        if (current.isEnabled()) {
+          reportCodexHookOutcome(status)
+        }
+        return failureIn(home, status)
       })
   }
 }
@@ -177,6 +182,9 @@ async function runUntilSettled(): Promise<HookResult> {
     } catch (error) {
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
       result = errorStatus('codex', error)
+      if (config?.isEnabled()) {
+        reportCodexHookOutcome(result)
+      }
     }
     // Clear running without yielding so new requests cannot join a finished run.
     if (!rerun) {
@@ -191,6 +199,7 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
   const current = config
   if (!current?.isEnabled()) {
     current?.onDisabled?.()
+    reportCodexHookOutcome(undefined)
     return
   }
   if (!realHomeLaunch && resolveHome(current).kind !== 'real') {
@@ -204,16 +213,25 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
   } finally {
     findingCodexAnswer = false
   }
-  if (answer?.kind === 'refused' || (answer?.kind === 'pending' && answer.codexMissing)) {
+  if (answer?.kind === 'refused') {
+    reportCodexHookOutcome('version')
+    return
+  }
+  if (answer?.kind === 'pending' && answer.codexMissing) {
+    reportCodexHookOutcome('cli_not_found')
     return
   }
   const convertOlderForms = convertRequested
   convertRequested = false
-  return await reconcileRealHomeCodexHookEntries({
+  const status = await reconcileRealHomeCodexHookEntries({
     hashes: answer?.kind === 'hashes' ? answer.hashes : null,
     isEnabled: () => current.isEnabled(),
     convertOlderForms
   })
+  if (current.isEnabled()) {
+    reportCodexHookOutcome(status ?? 'installed')
+  }
+  return status
 }
 
 async function findCodexAnswer(realHomeLaunch: boolean): Promise<CodexHookAnswer | null> {

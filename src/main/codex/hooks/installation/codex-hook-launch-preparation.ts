@@ -22,6 +22,7 @@ import {
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { CodexLaunchPreparationCache } from './codex-launch-preparation-cache'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
+import { reportCodexHookOutcome } from '../../../agent-hooks/installation/agent-hook-failure-sink'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 
 export type CodexLaunchConfigPreparation = {
@@ -197,6 +198,9 @@ export class CodexHookLaunchPreparation {
     const status = await (configPreparation
       ? run()
       : dedupeInFlightRun(this.launchPrepInFlight, key, run))
+    if (isHooksEnabled()) {
+      reportCodexHookOutcome(status)
+    }
     configPreparation?.complete()
     return status
   }
@@ -277,6 +281,7 @@ export class CodexHookLaunchPreparation {
     const status = await (configPreparation
       ? run()
       : dedupeInFlightRun(this.launchPrepInFlight, key, run))
+    reportCodexHookOutcome(undefined)
     configPreparation?.complete()
     return status
   }

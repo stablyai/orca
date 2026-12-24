@@ -34,6 +34,7 @@ import {
 } from './managed-agent-hook-controls'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { errorStatus } from './managed-agent-hook-status-report'
+import { reportAgentHookFailure } from './agent-hook-failure-sink'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
@@ -213,6 +214,13 @@ export function prepareAgentHookEdit(
       const hookResult = dispatch(previous, result, source, agents, full).catch(
         (error: unknown) => {
           console.warn('[settings] failed to reconcile managed agent hooks:', error)
+          if (!isHookStartupQuitting(store)) {
+            reportAgentHookFailure(
+              change.remove ? 'remove' : 'setup',
+              !full && agents.length === 1 ? agents[0] : 'none',
+              error
+            )
+          }
           const targets = full ? fullHookTargets(result) : agents
           return targets.map((agent) => errorStatus(agent, error))
         }
@@ -231,11 +239,18 @@ export async function saveAgentHookEdit(
     throw new Error('runtime_unavailable')
   }
   const prepared = prepareAgentHookEdit(store, edit, row)
-  const result = await store.updateSettingsAndFlush(edit, {
-    notifyListeners: true,
-    deriveUpdates: prepared.deriveUpdates,
-    // An agent switch that changes no saved choice still repairs its hooks, without a write.
-    shouldUpdate: (current) => !row || Object.keys(prepared.deriveUpdates(current)).length > 0
-  })
+  const result = await store
+    .updateSettingsAndFlush(edit, {
+      notifyListeners: true,
+      deriveUpdates: prepared.deriveUpdates,
+      // An agent switch that changes no saved choice still repairs its hooks, without a write.
+      shouldUpdate: (current) => !row || Object.keys(prepared.deriveUpdates(current)).length > 0
+    })
+    .catch((error: unknown): never => {
+      if (!isHookStartupQuitting(store)) {
+        reportAgentHookFailure('save', row?.agents.length === 1 ? row.agents[0] : 'none', error)
+      }
+      throw error
+    })
   return prepared.finish(result, 'runtime')
 }
