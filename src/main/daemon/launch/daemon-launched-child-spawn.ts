@@ -45,6 +45,11 @@ export { resolveAotDaemonExecutablePath }
 
 // Cap young generation so idle polling does not grow into a 32-64 MB semi-space pair.
 export const DAEMON_V8_FLAGS = ['--max-semi-space-size=4'] as const
+/** Makes the JIT heap collect sooner; the daemon entry removes both before any terminal starts. */
+export const JIT_DAEMON_MEMORY_ENV = {
+  BUN_OPTIONS: '--smol',
+  BUN_JSC_forceRAMSize: String(256 * 1024 * 1024)
+} as const
 /** Default readiness IPC budget; callers may allow longer. */
 export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
 /** Extended Windows readiness budget; cold starts under antivirus can exceed 10 s. */
@@ -255,8 +260,7 @@ export function spawnDaemonChildProcess(
     if (internalChild) {
       daemonEnv.BUN_OPTIONS = '--smol'
       if (daemonBunAotRole(options) === 'jit_daemon') {
-        // Makes the JIT heap collect sooner; the daemon entry removes it before any terminal starts.
-        daemonEnv.BUN_JSC_forceRAMSize = String(256 * 1024 * 1024)
+        Object.assign(daemonEnv, JIT_DAEMON_MEMORY_ENV)
       }
     }
   }

@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
+import { assertMacBunUuid, compileWithBun } from './mac-bun-compiler.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
 const outDirIndex = process.argv.indexOf('--out-dir')
@@ -15,8 +16,7 @@ const outDir = resolve(
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const outFile = join(outDir, `orca-daemon-runtime${process.platform === 'win32' ? '.exe' : ''}`)
 
-function run(command, args, options) {
-  const result = spawnSync(command, args, { timeout: 300_000, ...options })
+function assertSucceeded(command, result) {
   if (result.error || result.status !== 0) {
     throw new Error(
       `${command} failed (status=${result.status}): ${result.error?.message ?? result.stderr ?? ''}`
@@ -25,7 +25,7 @@ function run(command, args, options) {
 }
 
 mkdirSync(outDir, { recursive: true })
-run(
+const compiled = compileWithBun(
   bunExecutable,
   [
     'build',
@@ -48,17 +48,22 @@ run(
     '--outfile',
     outFile
   ],
-  { cwd: ROOT, stdio: 'inherit' }
+  ROOT
 )
+assertSucceeded(bunExecutable, compiled)
 if (process.platform !== 'win32') {
   chmodSync(outFile, 0o755)
 }
+if (process.platform === 'darwin') {
+  assertMacBunUuid(outFile)
+}
 verifyNativeBinaryFormat(outFile, process.platform, process.arch)
-run(outFile, ['--orca-internal-child', 'daemon-entry'], {
+const loadCheck = spawnSync(outFile, ['--orca-internal-child', 'daemon-entry'], {
   encoding: 'utf8',
   timeout: 30_000,
   env: { ...process.env, ORCA_DAEMON_ENTRY_LOAD_CHECK: '1' }
 })
+assertSucceeded(outFile, loadCheck)
 console.log(
   `[build-daemon-jit] Built ${outFile} (${(statSync(outFile).size / 1024 / 1024).toFixed(1)}MB)`
 )

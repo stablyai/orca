@@ -78,10 +78,15 @@ export async function reportAdoptedDaemonRuntimes(
       if (!commandLine) {
         continue
       }
+      const isBun = commandLine.includes(ORCA_INTERNAL_CHILD_FLAG)
+      // The macOS launchd helper is named after its bundle instead.
+      const isJit =
+        commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ||
+        (isBun && commandLine.includes('Orca Agents.app/'))
       const helper: BunAotHelper = {
-        child_role: commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ? 'jit_daemon' : 'daemon',
+        child_role: isJit ? 'jit_daemon' : 'daemon',
         daemon_kind: 'terminal',
-        runtime_mode: commandLine.includes(ORCA_INTERNAL_CHILD_FLAG) ? 'bun_aot' : 'electron_node'
+        runtime_mode: isBun ? 'bun_aot' : 'electron_node'
       }
       noteDaemonRuntime(launchNonce, helper)
       trackAdoptedDaemon(
