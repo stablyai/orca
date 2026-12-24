@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
 
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
+import { normalizeBotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -11,7 +12,7 @@ import {
 import { hostBotsKey } from '../../bots/host-bots-read'
 import { phoneBotSchema } from '../../bots/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { homeBotFolders } from './home-bot-folders'
+import { filterHomeBotRows, homeBotFolders } from './home-bot-folders'
 import { homeBotRows } from './home-bot-rows'
 import type { HomeComputerBots } from './home-bots-query'
 
@@ -65,14 +66,14 @@ function computer(
       needsYou: {},
       ...(folders
         ? {
-            folders: {
+            folders: normalizeBotFolderMirror({
               folders: Object.entries(folders).map(([name, keys]) => ({
                 id: name.toLowerCase(),
                 name,
                 folded: false,
                 keys: [...keys]
               }))
-            }
+            })
           }
         : {})
     }
@@ -138,6 +139,30 @@ it('retains the ancestor of a folder that owns a bot through a relayed computer'
   expect(homeBotFolders(bots.folderSource).map(({ id, keys }) => [id, keys])).toEqual([
     ['air/work', ['folder:air/remote']],
     ['air/remote', [triage?.key]]
+  ])
+})
+
+it('searches folded folder descendants in flat row order without matching another host', () => {
+  const bots = home(
+    ['studio', 'air'],
+    [
+      studio({ Other: ['folder:remote'], Remote: ['local/chief'] }),
+      air({
+        'Engineering Work': ['folder:remote'],
+        Remote: ['folder:work-api'],
+        'Work-API': [`${AIR_SERVER}/triage`]
+      }),
+      studioRelay,
+      airRelay
+    ]
+  )
+  const folders = homeBotFolders(bots.folderSource).map((folder) => ({ ...folder, folded: true }))
+
+  expect(filterHomeBotRows(bots.rows, 'engineering', folders).map(({ title }) => title)).toEqual([
+    'triage'
+  ])
+  expect(filterHomeBotRows(bots.rows, ' WORK ', folders).map(({ title }) => title)).toEqual([
+    'triage'
   ])
 })
 

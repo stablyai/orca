@@ -244,15 +244,13 @@ describe('dragging a folder out of the window', () => {
     home: { ...ENTRIES[0]!.home, id: 'fw-room' }
   }
 
-  function FolderOnly({ folded, keys }: { folded: boolean; keys: string[] }) {
+  function FolderOnly({ layout }: { layout: FolderLayout }) {
     const listRef = useRef<HTMLDivElement | null>(null)
     const all = [...ENTRIES, group]
-    const layout: FolderLayout = {
-      folders: [{ id: 'f', name: 'Release', icon: 'Box', folded, keys }],
-      loose: []
-    }
-    // Only the folder's row shows its folded members, so they are missing from the entries.
-    const entries = folded ? all.filter(({ id }) => !keys.includes(id)) : all
+    const foldedKeys = new Set(
+      layout.folders.filter(({ folded }) => folded).flatMap(({ keys }) => keys)
+    )
+    const entries = all.filter(({ id }) => !foldedKeys.has(id))
     const reorder = useBotSidebarReorder(entries, listRef, true, true, () => {}, {
       layout,
       rows: [{ id: 'folder:f' }, ...entries],
@@ -294,9 +292,15 @@ describe('dragging a folder out of the window', () => {
       keys: ['local/bot-1', 'local/room'],
       elsewhere: ['fw-bot-1', 'fw-room'],
       moved: null
+    },
+    {
+      name: 'a child, direct member and window owner change after release',
+      keys: ['folder:child', 'local/bot-2', 'local/bot-3', 'local/room'],
+      changeAfterRelease: true,
+      moved: ['room']
     }
   ])('moves what a folder still has here: $name', async (scenario) => {
-    const { folded = false, keys, elsewhere = [], moved } = scenario
+    const { folded = false, keys, elsewhere = [], changeAfterRelease, moved } = scenario
     const claims: unknown[] = []
     const highlights: unknown[] = []
     setBotHostListing({
@@ -311,12 +315,16 @@ describe('dragging a folder out of the window', () => {
     )
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace }, { hydrated: true })
     const frames: (() => void)[] = []
+    const dropTarget = Promise.withResolvers<string | null>()
+    if (!changeAfterRelease) {
+      dropTarget.resolve(null)
+    }
     vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run))
     vi.stubGlobal('api', {
       ownership: {
         windowKey: MAIN_WINDOW_KEY,
         windowKind: 'main',
-        dropTarget: async () => null,
+        dropTarget: () => dropTarget.promise,
         updateDropHighlight: (request: unknown) => highlights.push(request)
       },
       runtime: {
@@ -326,10 +334,13 @@ describe('dragging a folder out of the window', () => {
         }
       }
     })
-    const saved = JSON.stringify({ folders: [{ id: 'f', name: 'Release', folded, keys }] })
+    const root = { id: 'f', name: 'Release', icon: 'Box', folded, keys }
+    const child = { id: 'child', name: 'API', icon: 'Box', folded: false, keys: ['local/bot-1'] }
+    const layout = { folders: changeAfterRelease ? [root, child] : [root], loose: [] }
+    let saved = JSON.stringify(layout)
     localStorage.setItem(BOT_FOLDER_KEY, saved)
     document.elementFromPoint = () => null
-    const view = render(<FolderOnly folded={folded} keys={keys} />)
+    const view = render(<FolderOnly layout={layout} />)
     const send = (target: EventTarget, type: string, x: number) =>
       act(async () => {
         target.dispatchEvent(
@@ -349,6 +360,21 @@ describe('dragging a folder out of the window', () => {
     await send(window, 'pointermove', -300)
     await act(async () => frames.splice(0).forEach((run) => run()))
     await send(window, 'pointerup', -300)
+    if (changeAfterRelease) {
+      saved = JSON.stringify({
+        ...layout,
+        folders: [{ ...root, keys: ['local/bot-3', 'local/room'] }, child]
+      })
+      localStorage.setItem(BOT_FOLDER_KEY, saved)
+      setWindowOwnershipSnapshot(
+        {
+          claims: [],
+          ownerByWorkspace: { [workspaceIdentityOf('local', 'folder:fw-bot-3')]: 'win-2' }
+        },
+        { hydrated: true }
+      )
+      await act(async () => dropTarget.resolve(null))
+    }
     view.unmount()
 
     const label = { kind: 'name', name: 'Release' }
@@ -361,7 +387,9 @@ describe('dragging a folder out of the window', () => {
               method: 'window.claim',
               params: {
                 target: 'new-window',
-                items: moved.map((botId) => ({ kind: 'bot', botId }))
+                ...(moved.length === 1
+                  ? { item: { kind: 'bot', botId: moved[0] } }
+                  : { items: moved.map((botId) => ({ kind: 'bot', botId })) })
               }
             }
           ]

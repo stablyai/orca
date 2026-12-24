@@ -74,8 +74,8 @@ afterEach(() => {
   useAppStore.setState(initial, true)
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
   publishBots([])
-  localStorage.clear()
   vi.unstubAllGlobals()
+  localStorage.clear()
 })
 
 it('folds what is new to an open window as it was, and leaves what is not there alone', () => {
@@ -220,3 +220,110 @@ it("brings a subtree's, a row's and its chats' folds home without folding a shar
     [botChatFoldKey('local', 'crew', 'one')]: 'folded'
   })
 })
+
+function returnCrew() {
+  publishBots([bot('crew'), bot('resident')])
+  useAppStore.setState({ folderWorkspaces: [home('crew'), home('resident')] })
+  const folder = (id: string, keys: string[]) => ({ id, name: id, folded: false, keys })
+  const layout = {
+    folders: [
+      folder('team', ['folder:backend']),
+      folder('backend', ['folder:api']),
+      folder('api', ['local/crew']),
+      folder('other', ['local/resident'])
+    ],
+    loose: []
+  }
+  localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+  show(
+    'main',
+    owned(
+      [HOME],
+      [{ kind: 'bot', hostId: 'local', botId: 'crew', homeWorkspaceKey: 'folder:crew-home' }]
+    ),
+    []
+  )
+  const arrival = {
+    ...owned([]),
+    ...from('win-2', ['bot-folder:team', 'bot-folder:backend', 'bot-folder:api'])
+  }
+  return { layout, arrival }
+}
+
+it.each(['child reparented', 'arrival left again'])(
+  'revalidates a queued folder arrival when %s',
+  async (change) => {
+    const lock = Promise.withResolvers<void>()
+    const write = Promise.withResolvers<void>()
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: async (_key: string, run: () => boolean) => {
+          await lock.promise
+          const saved = run()
+          write.resolve()
+          return saved
+        }
+      }
+    })
+    const { layout, arrival } = returnCrew()
+    applyOwnershipSnapshot(arrival)
+    const folded = change === 'child reparented'
+    if (folded) {
+      layout.folders[0]!.keys.push('folder:other')
+      localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+    } else {
+      applyOwnershipSnapshot(owned([HOME]))
+    }
+    lock.resolve()
+    await write.promise
+
+    expect(readBotFolders().map(({ id, folded }) => [id, folded])).toEqual([
+      ['team', false],
+      ['backend', folded],
+      ['api', folded],
+      ['other', false]
+    ])
+  }
+)
+
+it.each(['lock', 'write'])(
+  'can retry the same folder arrival after a %s failure',
+  async (failure) => {
+    const { arrival } = returnCrew()
+    const raw = localStorage.getItem(BOT_FOLDER_KEY)
+    const storage = localStorage
+    let fail = true
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: async (_key: string, run: () => boolean) => {
+          if (fail && failure === 'lock') {
+            throw new Error('Lock unavailable')
+          }
+          return run()
+        }
+      }
+    })
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.getItem(key),
+      setItem: (key: string, value: string) => {
+        if (fail && failure === 'write') {
+          throw new Error('Write unavailable')
+        }
+        storage.setItem(key, value)
+      }
+    })
+
+    applyOwnershipSnapshot(arrival)
+    expect(localStorage.getItem(BOT_FOLDER_KEY)).toBe(raw)
+    fail = false
+    applyOwnershipSnapshot(arrival)
+
+    await vi.waitFor(() =>
+      expect(
+        readBotFolders()
+          .filter(({ folded }) => folded)
+          .map(({ id }) => id)
+      ).toEqual(['team', 'backend', 'api'])
+    )
+  }
+)

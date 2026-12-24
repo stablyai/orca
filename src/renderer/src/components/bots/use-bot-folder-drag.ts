@@ -12,6 +12,7 @@ import {
   indexBotFolders,
   listBotFolders,
   moveToFolder,
+  serializeFolderLayout,
   type BotFolder,
   type FolderPlacement,
   type FolderLayout
@@ -150,11 +151,11 @@ export function useBotFolderDrag(
 }
 
 function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {
-  const afterSignature = JSON.stringify(after)
+  const afterSignature = serializeFolderLayout(after)
   return async () => {
     let skipped = false
     const saved = await saveFolders((current) => {
-      if (JSON.stringify(current) !== afterSignature) {
+      if (serializeFolderLayout(current) !== afterSignature) {
         skipped = true
         return current
       }

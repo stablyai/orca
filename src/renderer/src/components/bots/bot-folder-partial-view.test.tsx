@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../shared/bots/bot-sidebar-view'
 import { BotFolderDialog } from './BotFolderDialog'
@@ -85,6 +86,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   localStorage.clear()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   if (originalLocks) {
     Object.defineProperty(navigator, 'locks', originalLocks)
@@ -272,6 +274,45 @@ it('keeps the folders here where they are shown when a drop switches to Manual',
   const here = arrangeFolders(['h1', 'h4', 'h2', 'h3'].map(item), stored(), true)
   expect(here.rows.map(({ id }) => id)).toEqual('folder:team h1 folder:ops h4 h3 h2'.split(' '))
 })
+
+it.each([
+  { moved: 'h2', anchor: 'h1', after: false, edited: false },
+  { moved: 'folder:backend', anchor: 'h3', after: true, edited: false },
+  { moved: 'h2', anchor: 'h1', after: false, edited: true }
+])(
+  'guards an undo of $moved across a nested save and read, concurrent edit: $edited',
+  async ({ moved, anchor, after, edited }) => {
+    const layout: FolderLayout = {
+      folders: [
+        folder('team', 'folder:backend h3'),
+        folder('api', 'h1 h2'),
+        folder('backend', 'folder:api')
+      ],
+      loose: []
+    }
+    const rows = () => arrangeFolders(HERE.map(item), stored(), true).rows.map(({ id }) => id)
+    localStorage.setItem(BOT_FOLDER_KEY, JSON.stringify(layout))
+    const before = rows()
+    const notification = vi.spyOn(toast, 'info')
+    drop({ relativeTo: anchor, after }, [moved], false, ['h1', 'h2', 'h3'], layout)
+    await vi.waitFor(() => expect(useAppStore.getState().botSidebarView.sortBy).toBe('manual'))
+    expect(rows()).not.toEqual(before)
+    expect(stored().folders.map(({ id }) => id)).toEqual(['team', 'backend', 'api'])
+
+    if (edited) {
+      await saveFolders((current) => moveToFolder(current, ['h3'], { folder: 'api' }))
+    }
+    const afterEdit = rows()
+    const action = notification.mock.lastCall?.[1]?.action
+    if (!action || typeof action !== 'object' || !('onClick' in action)) {
+      throw new Error('The drop did not offer to restore the previous order')
+    }
+    const button = render(<button onClick={action.onClick}>Restore order</button>)
+    fireEvent.click(button.getByRole('button', { name: 'Restore order' }))
+    await vi.waitFor(() => expect(useAppStore.getState().botSidebarView.sortBy).toBe('name'))
+    expect(rows()).toEqual(edited ? afterEdit : before)
+  }
+)
 
 it('leaves out only the folders whose every member is in another window, and keeps their place', () => {
   const layout: FolderLayout = {

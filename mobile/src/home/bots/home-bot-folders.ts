@@ -1,4 +1,7 @@
-import type { BotFolderMirror } from '../../../../src/shared/bots/bot-folder-mirror'
+import {
+  botFolderMirrorKeys,
+  type BotFolderMirror
+} from '../../../../src/shared/bots/bot-folder-mirror'
 import {
   botFolderId,
   botFolderKey,
@@ -11,7 +14,9 @@ import type { HomeBotRow } from './home-bot-row-views'
 import type { HomeComputerEntry } from './home-computer-record'
 
 /** A desktop's folder, with Home's row keys and host-qualified child folder keys. */
-export type HomeBotFolder = BotFolderMirror['folders'][number] & { hostLabel: string }
+export type HomeBotFolder = Omit<BotFolderMirror['folders'][number], 'childFolderIds'> & {
+  hostLabel: string
+}
 
 /** What places bots in folders, for the Bots tab to work out only while it shows. */
 export type HomeBotFolderSource = {
@@ -41,7 +46,8 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
     }
     desktops.add(desktop)
     const hostLabel = hostNames.get(pairedHostId) ?? ''
-    for (const { id, name, folded, keys, icon, color } of answer.folders.folders) {
+    for (const mirrored of answer.folders.folders) {
+      const { id, name, folded, icon, color } = mirrored
       const folder: HomeBotFolder = {
         id: `${pairedHostId}/${id}`,
         name,
@@ -52,7 +58,7 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
         hostLabel
       }
       folders.push(folder)
-      for (const key of keys) {
+      for (const key of botFolderMirrorKeys(mirrored)) {
         const child = botFolderId(key)
         if (child !== undefined) {
           folder.keys.push(botFolderKey(`${pairedHostId}/${child}`))
@@ -105,6 +111,45 @@ export function homeBotFolders({ routes, rows, hostNames }: HomeBotFolderSource)
           }
         ]
       : []
+  )
+}
+
+export function filterHomeBotRows(
+  rows: readonly HomeBotRow[],
+  query: string,
+  folders: readonly HomeBotFolder[]
+): readonly HomeBotRow[] {
+  const words = query.trim().toLowerCase()
+  if (!words) {
+    return rows
+  }
+  const pending = folders.filter(({ name }) => name.toLowerCase().includes(words))
+  const byId = new Map(folders.map((folder) => [folder.id, folder]))
+  const visited = new Set<string>()
+  const inFoundFolder = new Set<string>()
+  while (pending.length > 0) {
+    const folder = pending.pop()!
+    if (visited.has(folder.id)) {
+      continue
+    }
+    visited.add(folder.id)
+    for (const key of folder.keys) {
+      const childId = botFolderId(key)
+      if (childId === undefined) {
+        inFoundFolder.add(key)
+      } else {
+        const child = byId.get(childId)
+        if (child) {
+          pending.push(child)
+        }
+      }
+    }
+  }
+  return rows.filter(
+    (row) =>
+      row.title.toLowerCase().includes(words) ||
+      row.hostLabel.toLowerCase().includes(words) ||
+      inFoundFolder.has(row.key)
   )
 }
 

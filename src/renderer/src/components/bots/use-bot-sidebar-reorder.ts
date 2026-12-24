@@ -11,7 +11,11 @@ import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-owners
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import type { WindowDropHighlightItem } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { botFolderPath, indexBotFolders } from '../../../../shared/bots/bot-folder-tree'
+import {
+  botFolderPath,
+  indexBotFolders,
+  isBotFolderKey
+} from '../../../../shared/bots/bot-folder-tree'
 import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { ProjectGroupDragState } from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
@@ -23,6 +27,8 @@ import { poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
 import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
+import { readBotFolders } from './bot-folder-storage'
+import type { BotFolder } from './bot-sidebar-folders'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const NO_KEYS: readonly string[] = []
@@ -74,16 +80,25 @@ export function useBotSidebarReorder(
   const batchRef = useRef<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
 
   const buildBotDrop = useCallback(
-    (draggedIds: readonly string[]): WindowDropPayload | null => {
+    (
+      draggedIds: readonly string[],
+      latestFolders?: readonly BotFolder[]
+    ): WindowDropPayload | null => {
       const items: WindowDropHighlightItem[] = []
       let firstName: string | undefined
       let of: 'bots' | 'items' = 'bots'
       // A folder stays here and sends what is still in this window, folded rows too.
       const folder = folders?.find(({ id }) => draggedIds.includes(`folder:${id}`))
       const byKey = folder && folders ? indexBotFolders(folders).byKey : null
+      const latestByKey = latestFolders && indexBotFolders(latestFolders).byKey
       const members =
         folder && byKey
-          ? listedEntries?.filter(({ id }) => botFolderPath(byKey, id).includes(folder))
+          ? listedEntries?.filter(
+              ({ id }) =>
+                botFolderPath(byKey, id).includes(folder) &&
+                (!latestByKey ||
+                  botFolderPath(latestByKey, id).some((ancestor) => ancestor.id === folder.id))
+            )
           : undefined
       const elsewhere = members && poppedOutBotEntryKeys(members, getWindowOwnershipIndex())
       const dragged = members
@@ -153,7 +168,8 @@ export function useBotSidebarReorder(
     const draggedIds = draggedIdsFor(id)
     const clearSelection = batchRef.current.clearSelection
     const drop = dropOutsideWindow(event, (target, dropPoint, deadline) => {
-      const items = buildBotDrop(draggedIds)?.items ?? []
+      const latestFolders = isBotFolderKey(id) ? readBotFolders() : undefined
+      const items = buildBotDrop(draggedIds, latestFolders)?.items ?? []
       const options = { onSuccess: clearSelection, deadline }
       return dispatchWindowDropClaims(items, target, dropPoint, options)
     })

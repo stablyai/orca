@@ -95,7 +95,10 @@ it('keeps the mirrored ancestry after pruning invalid links and preserves a grou
     ]
   })
   const restored = normalizeBotFolderMirror(JSON.parse(JSON.stringify(sent)))
-  expect(restored.folders.map(({ keys }) => keys)).toEqual([['folder:work'], ['local/group']])
+  expect(restored.folders.map(({ keys, childFolderIds }) => [keys, childFolderIds])).toEqual([
+    [[], ['work']],
+    [['local/group'], undefined]
+  ])
   expect(arrangeByFolders(['local/group', 'local/loose'], restored, (row) => row)).toEqual({
     loose: ['local/loose'],
     folders: [
@@ -108,4 +111,39 @@ it('keeps the mirrored ancestry after pruning invalid links and preserves a grou
       }
     ]
   })
+})
+
+it('preserves the full direct membership budget alongside bounded folder links', () => {
+  const keys = Array.from({ length: 2000 }, (_, index) => `local/${index}`)
+  const sent = botFolderMirrorOf({
+    folders: [
+      {
+        id: 'root',
+        name: 'Root',
+        folded: false,
+        keys: ['folder:work', 'folder:work', 'folder:missing', ...keys.slice(0, 1000)]
+      },
+      {
+        id: 'work',
+        name: 'Work',
+        folded: false,
+        keys: ['folder:root', 'local/0', ...keys.slice(1000), 'local/overflow']
+      }
+    ]
+  })
+  const restored = normalizeBotFolderMirror(JSON.parse(JSON.stringify(sent)))
+  const { folders, loose } = arrangeByFolders([...keys, 'local/overflow'], restored, (key) => key)
+
+  expect(folders[0]?.rows).toEqual(keys.slice(0, 1000))
+  expect(folders[0]?.children.map(({ id, rows }) => [id, rows])).toEqual([
+    ['work', keys.slice(1000)]
+  ])
+  expect(loose).toEqual(['local/overflow'])
+  expect(
+    restored.folders.map(({ id, keys, childFolderIds }) => [id, keys.length, childFolderIds])
+  ).toEqual([
+    ['root', 1000, ['work']],
+    ['work', 1000, undefined]
+  ])
+  expect(restored).toEqual(sent)
 })
