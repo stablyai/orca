@@ -87,7 +87,10 @@ export function useNativeChatOlderHistory({
     if (!latestEnabled.current || !sessionId || read.phase !== 'ready') {
       return Promise.resolve('unchanged')
     }
-    const nextLimit = nextNativeChatLimit(limitRef.current)
+    // Live rows can outgrow the last read, so a reread must reach past them to add older ones.
+    const nextLimit = nextNativeChatLimit(
+      Math.max(limitRef.current, liveTailRef.current.list.length)
+    )
     const requestEpoch = transcriptEpochRef.current
     const lifecycleRevision = transcriptLifecycleControl.revision()
     const loadedCount = read.messages.length
