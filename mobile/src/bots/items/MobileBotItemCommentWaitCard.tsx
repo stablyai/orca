@@ -22,7 +22,7 @@ import { MobileNativeChatBreathing } from '../../session/native-chat/transcript/
 import { useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { BOT_ITEM_COMMENT_FACE, botItemCommentCardStyles } from './MobileBotItemCommentCard'
 
 const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })

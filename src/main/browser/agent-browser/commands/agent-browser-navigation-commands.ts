@@ -25,6 +25,7 @@ import { navigateWebContentsHistory } from './agent-browser-history-navigation'
 import { browserGuestHasNothingToReload } from '../../../../shared/browser/guest-lifecycle/browser-guest-reloadability'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { requireUnqueuedWebContents } from './agent-browser-unqueued-target'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export class AgentBrowserNavigationCommands {
   constructor(
@@ -118,7 +119,7 @@ export class AgentBrowserNavigationCommands {
             )
             throw new BrowserError(
               'browser_error',
-              `Failed to navigate browser page ${target.browserPageId}: ${privateFailure ? 'Private navigation failed.' : error instanceof Error ? error.message : String(error)}`
+              `Failed to navigate browser page ${target.browserPageId}: ${privateFailure ? 'Private navigation failed.' : errorMessage(error)}`
             )
           }
           navigationAborted = true

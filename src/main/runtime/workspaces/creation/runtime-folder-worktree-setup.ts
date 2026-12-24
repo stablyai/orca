@@ -5,6 +5,7 @@ import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   startRuntimeLocalWorktreeTerminals,
@@ -69,7 +70,7 @@ export async function prepareFolderWorktreeSetup(args: {
     })
   } catch (error) {
     console.error(`[hooks] setup preparation failed for ${worktree.path}:`, error)
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { warning: `Setup did not run for this folder workspace: ${message}` }
   }
 }

@@ -294,11 +294,3 @@ export function customAcpRuntimeRegistration(
   const entry = customAcpRuntimeCatalogEntry(agent)
   return entry ? { ...entry.metadata, createAdapter: createAcpAdapter(entry.spec) } : null
 }
-
-/** The registration of `agent`; null for an agent this runtime does not drive. */
-export function structuredAgentRuntimeRegistration(
-  agent: string
-): StructuredAgentRuntimeRegistration | null {
-  const builtIn = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.find((r) => r.definition.agent === agent)
-  return builtIn ?? customAcpRuntimeRegistration(agent)
-}
