@@ -322,7 +322,7 @@ export function buildWorkspaceSessionPayload(
       terminalSessionData.remoteSessionIdsByTabId ?? null
     ),
     remoteSessionIdsByTabId: terminalSessionData.remoteSessionIdsByTabId,
-    // Why: omit when empty so builds that never stamped focus-recency don't bloat the payload. See docs/cmd-j-empty-query-ordering.md.
+    // Why: omit when empty so builds that never stamped focus-recency don't bloat the payload.
     lastVisitedAtByWorktreeId: buildLastVisitedAtByWorktreeId(snapshot),
     defaultTerminalTabsAppliedByWorktreeId:
       snapshot.defaultTerminalTabsAppliedByWorktreeId &&
