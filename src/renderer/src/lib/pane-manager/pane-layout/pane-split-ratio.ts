@@ -1,6 +1,3 @@
-// Why: serialization drops ratios this close to 0.5, so an apply within it must not write either.
-import '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-
 /** Inline flex a pane had before zoom overrode it, so the split ratio survives while expanded. */
 export const PRE_ZOOM_FLEX_ATTRIBUTE = 'data-pre-zoom-flex'
 

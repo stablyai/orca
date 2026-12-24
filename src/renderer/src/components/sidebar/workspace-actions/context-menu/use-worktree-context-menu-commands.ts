@@ -204,7 +204,17 @@ export function useWorktreeContextMenuCommands(args: {
       return
     }
     args.setMenuOpenState(false)
+    // Detached, bare and unborn parents (all-zero head) keep the project default base.
+    const { branch, head, isBare } = args.worktree
+    const hasCommit = !isBare && /[^0]/.test(head.trim())
+    const parentBranch = hasCommit ? branch.trim().replace(/^refs\/heads\//, '') : ''
     args.openModal('new-workspace-composer', {
+      ...(parentBranch
+        ? {
+            initialBaseBranch: `refs/heads/${parentBranch}`,
+            initialBaseBranchStartPoint: 'parent-branch'
+          }
+        : {}),
       initialRepoId: repo.id,
       initialWorkspaceTarget: getRepoWorkspaceCreationTargetHint(repo, state.projectHostSetups),
       initialParentWorktreeId: args.worktree.id,

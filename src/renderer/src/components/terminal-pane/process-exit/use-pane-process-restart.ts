@@ -12,6 +12,7 @@ import { clearRetainedInlineScrollback } from '../snapshots/terminal-scrollback-
 export function usePaneProcessRestart({
   clearCodexRestartNotice,
   clearExitedPanePtyLayoutBinding,
+  clearPaneProcessExit,
   clearRuntimePaneTitle,
   clearTabPtyId,
   cwd,
@@ -48,6 +49,7 @@ export function usePaneProcessRestart({
   TerminalPaneCloseController,
   | 'clearCodexRestartNotice'
   | 'clearExitedPanePtyLayoutBinding'
+  | 'clearPaneProcessExit'
   | 'clearRuntimePaneTitle'
   | 'clearTabPtyId'
   | 'cwd'
@@ -102,6 +104,7 @@ export function usePaneProcessRestart({
           clearCodexRestartNotice(existingPtyId)
           clearTabPtyId(tabId, existingPtyId)
         }
+        clearPaneProcessExit(paneId)
         panePtyBinding?.dispose()
         panePtyBindingsRef.current.delete(paneId)
         syncPanePtyLayoutBinding(paneId, null)
@@ -137,6 +140,7 @@ export function usePaneProcessRestart({
           onPtyErrorRef,
           onPtyErrorClearedRef,
           onPaneProcessDied: handlePaneProcessDied,
+          clearPaneProcessExit,
           onPtyRecoveryStateRef,
           clearTabPtyId,
           consumeSuppressedPtyExit: useAppStore.getState().consumeSuppressedPtyExit,
@@ -164,6 +168,7 @@ export function usePaneProcessRestart({
     [
       clearCodexRestartNotice,
       clearExitedPanePtyLayoutBinding,
+      clearPaneProcessExit,
       clearRuntimePaneTitle,
       clearTabPtyId,
       cwd,

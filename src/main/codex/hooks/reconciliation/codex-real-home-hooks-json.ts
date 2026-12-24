@@ -8,16 +8,13 @@ import { join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
-import {
-  isPlainObject,
-  readHooksJsonWithRaw
-} from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import '../../trust/toml/config-toml-trust'
 import {
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
   normalizeCodexTrustSourcePath as normalizeCodexHookSourcePath
 } from '../../trust/identity/codex-trust-identity'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function getRealHomeHooksJsonPath(): string {
   return join(getSystemCodexHomePath(), 'hooks.json')
@@ -64,7 +61,7 @@ export function isAddableHooksFile(config: HooksConfig | null): config is HooksC
     config !== null &&
     Object.keys(config).every((key) => key === 'hooks' || key === 'description') &&
     (config.hooks === undefined ||
-      (isPlainObject(config.hooks) && Object.values(config.hooks).every(Array.isArray)))
+      (isPlainRecord(config.hooks) && Object.values(config.hooks).every(Array.isArray)))
   )
 }
 

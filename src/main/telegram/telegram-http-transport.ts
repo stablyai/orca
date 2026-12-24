@@ -7,6 +7,7 @@ import {
   type TelegramApiResponse,
   type TelegramChatType
 } from './telegram-api-types'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org'
 export const TELEGRAM_API_BASE_URL_ENV = 'ORCA_TELEGRAM_API_BASE_URL'
@@ -56,7 +57,7 @@ function combinedSignal(callerSignal: AbortSignal | undefined, timeoutMs: number
 }
 
 function networkError(method: string, error: unknown): TelegramApiError {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return new TelegramApiError({
     method,
     httpStatus: 0,

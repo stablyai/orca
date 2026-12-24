@@ -461,6 +461,74 @@ describe('Feishu / Lark local actions', () => {
     })
   })
 
+  it.each([
+    [
+      'the group listing fails',
+      async () => {
+        throw new Error('listing failed')
+      }
+    ],
+    [
+      'the bot is in more groups than are listed',
+      async () => ({ items: [], hasMore: true, pageToken: 'more' })
+    ]
+  ])('never takes a bare name for a person when %s', async (_case, listChats) => {
+    const { context, client } = makeFakeRig({ listChats: vi.fn(listChats) })
+    const post = (ref: string) =>
+      larkChatActions.act({ verb: 'post', ref, args: { text: 'hi team' } }, context)
+
+    const bare = await post('Nora')
+    expect(bare).toMatchObject({ ok: false, refusal: 'ambiguous' })
+    expect(bare).toMatchObject({ message: expect.stringContaining(`lark:${APP_ID}:user:ou_nora`) })
+    expect(client.sendMessage).not.toHaveBeenCalled()
+
+    for (const ref of ['@Nora', 'ou_nora', `lark:${APP_ID}:user:ou_nora`]) {
+      expect(await post(ref)).toMatchObject({ ok: true })
+    }
+    expect(client.sendMessage).toHaveBeenCalledTimes(3)
+  })
+
+  it('still sends to a bare person name when only the member lists are partial', async () => {
+    const { context, client } = makeFakeRig({
+      listChats: vi.fn(async () => ({
+        items: Array.from({ length: 21 }, (_, i) => ({ chatId: `oc_${i}`, name: `Group ${i}` })),
+        hasMore: false
+      }))
+    })
+    expect(
+      await larkChatActions.act({ verb: 'post', ref: 'Nora', args: { text: 'hi' } }, context)
+    ).toMatchObject({ ok: true })
+    expect(client.sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ receiveIdType: 'open_id', receiveId: 'ou_nora' })
+    )
+  })
+
+  it('answers a thread read with a ref that posts back into that thread', async () => {
+    const { context, client } = makeFakeRig()
+    client.authedGet.mockResolvedValue({
+      data: { items: [{ message_id: 'om_in', chat_id: CHAT_ID, thread_id: 'omt_abc' }] }
+    })
+    for (const ref of [`lark:${APP_ID}:${CHAT_ID}:omt_abc`, `lark:${APP_ID}:${CHAT_ID}::om_in`]) {
+      expect(await larkChatActions.act({ verb: 'read', ref, args: {} }, context)).toMatchObject({
+        ok: true,
+        result: { target: { ref: `lark:${APP_ID}:${CHAT_ID}:omt_abc` } }
+      })
+    }
+    await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}:omt_abc`, args: { text: 'in thread' } },
+      context
+    )
+    expect(client.replyMessage).toHaveBeenCalledOnce()
+    expect(client.sendMessage).not.toHaveBeenCalled()
+
+    expect(
+      await larkChatActions.act(
+        { verb: 'read', ref: `lark:${APP_ID}:${CHAT_ID}`, args: {} },
+        context
+      )
+    ).toMatchObject({ ok: true, result: { target: { ref: `lark:${APP_ID}:${CHAT_ID}` } } })
+  })
+
   it('produces stable <=50 char dedup uuids per postId and step suffix', () => {
     const longId = `post-${'x'.repeat(80)}`
     const u1 = larkActionUuid(longId)
