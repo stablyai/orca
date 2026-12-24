@@ -11,9 +11,11 @@ import {
   PANE_KEY,
   PTY_ID,
   TAB_ID,
+  TERMINAL_HANDLE,
   temporaryDirectories,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { failWorkerStartWithReceipt } from '../../rpc/methods/orchestration/worker/start/worker-start-receipt'
 import { seedReadyWorker } from './worker-in-place-replacement.test-fixture'
 
 vi.mock('electron', () => ({
@@ -105,4 +107,59 @@ it('keeps a worker whose terminal someone closed out of the dock', async () => {
   runtime.markPtyStopRequested(PTY_ID)
   await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
   expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
+})
+
+it.each([
+  { stop: 'closed by someone', replaced: false, reason: 'operator_close', dock: [] },
+  { stop: 'replaced by Orca', replaced: true, reason: null, dock: ['failed'] }
+])('settles a start whose terminal was $stop', async ({ replaced, reason, dock }) => {
+  const db = new OrchestrationDb(':memory:')
+  const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+  const run = db.createRun({
+    objective: 'start',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab_coord:leaf_coord'
+  })
+  const { dispatch } = db.createStartingWorkerDispatch({
+    creator: { kind: 'system' },
+    maxDepth: Number.MAX_SAFE_INTEGER,
+    taskId: db.createTask({ spec: 'work', runId: run.id }).id,
+    startOptions: {}
+  })
+  db.db
+    .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
+    .run(session, dispatch.id)
+  const failure = runtime
+    .waitForTerminal(TERMINAL_HANDLE, { condition: 'tui-idle' })
+    .catch((error: unknown) => error)
+  if (replaced) {
+    runtime.intentionalPtyStops.mark(PTY_ID, 'replaced', 'mailbox-incarnation')
+  }
+  runtime.markPtyStopRequested(PTY_ID)
+  await runtime.onPtyExit(PTY_ID, 1, 'mailbox-incarnation', { hostExitConfirmed: true })
+  await failWorkerStartWithReceipt({
+    runtime,
+    structuredSession: null,
+    db,
+    runId: run.id,
+    taskId: dispatch.task_id,
+    dispatchId: dispatch.id,
+    failedStage: 'agent_readiness',
+    error: await failure,
+    setup: {
+      requested: 'not_applicable',
+      effective: 'not_applicable',
+      source: 'none',
+      hookFound: false,
+      startupPolicy: 'start-immediately',
+      state: 'not_applicable'
+    },
+    launch: {
+      requested: { agent: 'claude', model: null, effort: null },
+      effective: { agent: 'claude', model: null, effort: null }
+    },
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the receipt only echoes it back.
+    mode: {} as never
+  })
+  expect(seen(db, dispatch.id)).toEqual({ status: 'failed', reason, dock })
 })
