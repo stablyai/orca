@@ -20,6 +20,8 @@ export type ClaudeRateLimitFetchOptions = {
 }
 
 export type ClaudeManagedAccountUsageOptions = {
+  /** A user asked for this read, so a held 400 may be retried. */
+  explicit?: boolean
   allowUsagePanelSupplement?: boolean
   networkProxySettings?: NetworkProxySettings
   /** One cycle's reads by login home, so accounts sharing a login are read once. */

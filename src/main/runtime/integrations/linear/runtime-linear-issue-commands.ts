@@ -1,18 +1,28 @@
+import type { LinearWorkspaceSelection } from '../../../../shared/linear/workspace-types'
 import { clampLinearIssueListLimit } from '../../../../shared/linear/issue-read-limits'
+import {
+  searchIssues as searchLinearIssues,
+  getIssue as getLinearIssue
+} from '../../../linear/issues/linear-issue-lookups'
 import { addIssueComment as addLinearIssueComment } from '../../../linear/issues/linear-issue-comments'
 import {
   createIssue as createLinearIssue,
   updateIssue as updateLinearIssue
 } from '../../../linear/issues/linear-issue-mutations'
-import { getIssue as getLinearIssue } from '../../../linear/issues/linear-issue-lookups'
 import { listIssues as listLinearIssues } from '../../../linear/issues/linear-issue-listing'
 import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
-import type { LinearWorkspaceSelection } from '../../../../shared/linear/workspace-types'
 import type { LinearListFilter } from '../../../linear/issues/linear-issue-listing'
 import type { LinearIssueListOptions } from '../../../linear/issues/linear-issue-query-documents'
-import { RuntimeLinearStateCommands } from './runtime-linear-state-commands'
 
-export class RuntimeLinearContextCommands extends RuntimeLinearStateCommands {
+export class RuntimeLinearIssueCommands {
+  async linearSearchIssues(
+    query: string,
+    limit = 20,
+    workspaceId?: LinearWorkspaceSelection
+  ): ReturnType<typeof searchLinearIssues> {
+    return searchLinearIssues(query, Math.min(Math.max(1, limit), 50), workspaceId)
+  }
+
   async linearListIssues(
     filter?: LinearListFilter,
     limit = 20,
