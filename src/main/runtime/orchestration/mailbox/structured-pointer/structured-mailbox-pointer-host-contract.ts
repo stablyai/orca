@@ -1,6 +1,7 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { MailOwnershipRow } from '../../db/messages/undelivered-inbox-query'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMessageWaiter } from '../terminal-pointer/mailbox-pointer-eligibility'
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
@@ -56,6 +57,8 @@ export type StructuredMailboxPointerHost = {
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that
    *  can't be read. */
   idle?: (sessionId: string) => Promise<boolean>
+  /** Codex is writing its answer, so only urgent mail goes in now. */
+  writingAnswer?: (sessionId: string) => boolean
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null
   /** Coalesced journal publications of a session; returns the unsubscribe. */
@@ -72,11 +75,11 @@ export type StructuredMailboxPointerHost = {
 
 /** A session owner's rules for the mail it receives: what one turn carries, and admitting it. */
 export type StructuredMailOwner = {
-  narrowBatch: (
+  narrowBatch: <T extends MailOwnershipRow>(
     sessionId: string,
-    messages: MessageRow[],
+    messages: T[],
     mailboxHandle?: string
-  ) => { messages: MessageRow[]; ended: string[]; held?: true }
+  ) => { messages: T[]; ended: string[]; held?: true }
   beforeSend: (input: Parameters<StructuredMailboxPointerHost['send']>[0]) => void
   /** The session takes no mail now (a paused bot's chat): it stays unread, and waiting cards stay queued. */
   mailHeld: (sessionId: string, mailboxHandle?: string) => boolean

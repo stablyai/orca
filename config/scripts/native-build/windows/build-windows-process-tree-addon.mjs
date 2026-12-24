@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compile patched N-API addon with Node headers for compiler-free relay hosts; arm64 cross-builds from Windows x64.
 // Published binaries predate the >1024-process fix, while remote npm rebuild needs Spectre libraries; ship patched output instead.
-// Usage: node config/scripts/build-windows-process-tree-addon.mjs --arch=arm64
+// Usage: node config/scripts/native-build/windows/build-windows-process-tree-addon.mjs --arch=arm64
 import { execFileSync } from 'node:child_process'
 import {
   copyFileSync,

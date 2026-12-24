@@ -6,7 +6,7 @@ import type { TaskFolderMemberCheckout } from '../../../shared/project/task-fold
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { mergeWorktree } from '../worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../workspaces/catalog/worktree-metadata-merge'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
   resolveWorkspaceCleanupActivityWithTimeout,

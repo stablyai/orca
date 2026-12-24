@@ -63,6 +63,26 @@ it('a short probe never replaces a longer one from this process, and lists again
   expect(store.shouldRefresh('fp')).toBe(true)
 })
 
+it('a shorter probe drops a remembered row only once it lists that model under its new spelling', () => {
+  const { write, ids } = catalog()
+  const byok = ['byok-neon', 'byok-argon', 'byok-helium']
+  const base = byok.flatMap((id) => levels(id, id))
+  const builtIn = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'].flatMap((id) => levels(id, id))
+  const respelled = (id: string, spelling: string) => `${id}-${spelling}\t${id} (Extra High)`
+  const before = listing([...builtIn, ...base, ...byok.map((id) => respelled(id, 'x-high'))])
+  expect(before).toHaveLength(15)
+  write(before, 'discovery')
+
+  write(listing([...builtIn, ...base, respelled('byok-neon', 'xhigh')]), 'discovery')
+  expect(ids()).toHaveLength(14)
+  expect(ids()).toEqual(expect.arrayContaining(['byok-argon-x-high', 'byok-helium-x-high']))
+
+  const after = listing([...builtIn, ...base, ...byok.map((id) => respelled(id, 'xhigh'))])
+  expect(after).toHaveLength(12)
+  write(after, 'discovery')
+  expect(ids()).toEqual(after.map((model) => model.id))
+})
+
 it('a short probe lists again 5 minutes later by the clock, also after the clock stepped back', () => {
   const { clock, write, store } = catalog()
   write(FULL, 'discovery')
