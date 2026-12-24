@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, CircleHelp } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { ArrowUp, Check, ChevronDown, CircleHelp, RefreshCw } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   getTaskFolderStatus,
@@ -84,18 +84,16 @@ export function TaskFolderRepoPicker({
   const t = useTranslate()
   const [summaries, setSummaries] = useState<Map<string, RepoSummary> | null>(null)
   const [hideClean, setHideClean] = useState(false)
-  const reading = useRef(false)
+  const [reading, setReading] = useState(false)
 
-  async function readOnOpen(open: boolean) {
-    if (!open || reading.current) {
-      return
-    }
+  // Older hosts may run a full Git status. Only scan other checkouts on explicit request.
+  async function checkAllRepositories() {
     const target = taskFolderSourceControlTarget(hostId)
     if (!target) {
       setSummaries(new Map())
       return
     }
-    reading.current = true
+    setReading(true)
     setSummaries(null)
     try {
       const { repositories } = await getTaskFolderStatus(
@@ -116,7 +114,7 @@ export function TaskFolderRepoPicker({
     } catch {
       setSummaries(new Map())
     }
-    reading.current = false
+    setReading(false)
   }
 
   const duplicateDisplayNames = useMemo(() => {
@@ -139,7 +137,13 @@ export function TaskFolderRepoPicker({
   return (
     <div className="flex min-w-0 items-center gap-1 border-b border-border/60 px-3 py-1.5">
       {gitMembers.length > 1 ? (
-        <DropdownMenu onOpenChange={(open) => void readOnOpen(open)}>
+        <DropdownMenu
+          onOpenChange={(open) => {
+            if (open) {
+              setSummaries(null)
+            }
+          }}
+        >
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
@@ -154,16 +158,28 @@ export function TaskFolderRepoPicker({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-64 max-w-[calc(100vw-1rem)]">
-            <DropdownMenuCheckboxItem
-              checked={hideClean && canFilter}
-              disabled={!canFilter}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={(checked) => setHideClean(checked === true)}
+            <DropdownMenuItem
+              disabled={reading}
+              onSelect={(event) => {
+                event.preventDefault()
+                void checkAllRepositories()
+              }}
             >
-              {summaries === null
+              <RefreshCw className={cn('size-3.5', reading && 'animate-spin')} />
+              {reading
                 ? t('sourceControl.multiRepo.loadingOverview', 'Checking repositories…')
-                : t('sourceControl.multiRepo.hideClean', 'Hide clean repositories')}
-            </DropdownMenuCheckboxItem>
+                : t('sourceControl.multiRepo.checkAll', 'Check all repositories')}
+            </DropdownMenuItem>
+            {summaries ? (
+              <DropdownMenuCheckboxItem
+                checked={hideClean && canFilter}
+                disabled={!canFilter}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={(checked) => setHideClean(checked === true)}
+              >
+                {t('sourceControl.multiRepo.hideClean', 'Hide clean repositories')}
+              </DropdownMenuCheckboxItem>
+            ) : null}
             <DropdownMenuSeparator />
             {visible.map((member) => (
               <DropdownMenuItem

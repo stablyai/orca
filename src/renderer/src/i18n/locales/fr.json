@@ -27946,6 +27946,7 @@
       "projectHint": "Vue en lecture seule. Créez un espace de travail pour travailler sur des branches distinctes.",
       "createWorkspace": "Créer un espace de travail",
       "missingMember": "{{name}} est indisponible",
+      "checkAll": "Vérifier tous les dépôts",
       "loadingOverview": "Vérification des dépôts…",
       "hideClean": "Masquer les dépôts sans modification",
       "selectRepo": "Sélectionner un dépôt",
