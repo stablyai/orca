@@ -14,13 +14,24 @@ import { resolveEnvironment } from '../runtime/pairing/environments'
 
 type RemoteCardClient = Pick<
   HandlerContext['client'],
-  'isRemote' | 'userDataPath' | 'environmentSelector' | 'call'
->
+  'isRemote' | 'userDataPath' | 'environmentSelector'
+> & {
+  call: (
+    method: 'status.get'
+  ) => Promise<{ result: { hostDescriptor?: { installationId?: string } } }>
+}
+
+type ResolveSavedEnvironment = (
+  userDataPath: string,
+  selector: string
+) => Promise<{ id: string; name: string }>
 
 type RemoteSavedCardDeps = {
   readCallerSessionId?: () => string | undefined
-  resolveSavedEnvironment?: typeof resolveEnvironment
-  createLocalClient?: (userDataPath: string) => Pick<RuntimeClient, 'call'>
+  resolveSavedEnvironment?: ResolveSavedEnvironment
+  createLocalClient?: (userDataPath: string) => {
+    call: (method: 'automation.recordSavedCard', params: unknown) => Promise<unknown>
+  }
 }
 
 const DEFAULT_LOCAL_CARD_TIMEOUT_MS = 5000
@@ -28,14 +39,14 @@ const DEFAULT_LOCAL_CARD_TIMEOUT_MS = 5000
 async function resolveRemoteHostMetadata(
   client: RemoteCardClient,
   botName: string | undefined,
-  resolveSavedEnvironment: typeof resolveEnvironment
+  resolveSavedEnvironment: ResolveSavedEnvironment
 ): Promise<AgentJournalAutomationSavedHost> {
   const selector = client.environmentSelector?.trim() || undefined
   const env = selector
     ? await resolveSavedEnvironment(client.userDataPath, selector).catch(() => null)
     : null
   const status = await client
-    .call<{ hostDescriptor?: { installationId?: string } }>('status.get')
+    .call('status.get')
     .then((response) => response.result)
     .catch(() => null)
   const installationId = status?.hostDescriptor?.installationId?.trim() || undefined

@@ -33,7 +33,7 @@ describe('recordRemoteAutomationSavedCard', () => {
           ok: true as const,
           result:
             method === 'status.get' ? { hostDescriptor: { installationId: 'inst-orca-ha' } } : {}
-        })) as never
+        }))
       },
       'created',
       makeAutomation(),
@@ -43,12 +43,12 @@ describe('recordRemoteAutomationSavedCard', () => {
         resolveSavedEnvironment: vi.fn(async () => ({
           id: 'env-orca-ha',
           name: 'orca-ha'
-        })) as never,
+        })),
         createLocalClient: () => ({
           call: vi.fn(async (method: string, params: unknown) => {
             localCalls.push({ method, params })
             return { id: 'rpc-local', ok: true as const, result: { recorded: true } }
-          }) as never
+          })
         })
       }
     )
@@ -82,7 +82,7 @@ describe('recordRemoteAutomationSavedCard', () => {
         isRemote: false,
         userDataPath: '/tmp/orca-test',
         environmentSelector: null,
-        call: vi.fn() as never
+        call: vi.fn()
       },
       'created',
       makeAutomation(),
@@ -99,7 +99,7 @@ describe('recordRemoteAutomationSavedCard', () => {
           environmentSelector: 'orca-ha',
           call: vi.fn(async () => {
             throw new Error('offline')
-          }) as never
+          })
         },
         'created',
         makeAutomation(),
@@ -108,11 +108,11 @@ describe('recordRemoteAutomationSavedCard', () => {
           readCallerSessionId: () => 'session-mac-studio',
           resolveSavedEnvironment: vi.fn(async () => {
             throw new Error('not found')
-          }) as never,
+          }),
           createLocalClient: () => ({
             call: vi.fn(async () => {
               throw new Error('local runtime down')
-            }) as never
+            })
           })
         }
       )
