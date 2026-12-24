@@ -1,4 +1,5 @@
 import type { Blockquote, RootContent } from 'mdast'
+import { isNativeChatDirectiveLine } from '../native-chat/visuals/native-chat-visual-directive'
 import { createMarkdownFenceTracker } from './markdown-fence-scanner'
 
 const INSIGHT_HEADING = '★ Insight'
@@ -7,6 +8,7 @@ export const CLAUDE_INSIGHT_TITLE = 'Insight'
 const OPENING_RULE = /^`★ Insight(?: ─{3,}`\s*| ?─*)$/
 const CLOSING_RULE = /^`─{3,}`\s*$/
 const PARTIAL_CLOSING_RULE = /^`─*$/
+const GITHUB_ALERT_LINE = /^ {0,3}> ?\[![a-z]+\]/i
 // Past this, an insight still missing its closing rule would quote and re-parse a whole streaming reply.
 const MAX_OPEN_INSIGHT_LINES = 100
 
@@ -39,6 +41,9 @@ export function quoteClaudeInsights(source: string, growing: boolean): string {
     } else if (start !== -1 && CLOSING_RULE.test(line)) {
       quoteUntil(index)
       lines[index] = ''
+    } else if (isNativeChatDirectiveLine(line) || GITHUB_ALERT_LINE.test(line)) {
+      // Charts, cards and alerts only draw at the top level, so an insight holding one stays unquoted.
+      start = -1
     }
   })
   if (growing && start !== -1 && lines.length - start <= MAX_OPEN_INSIGHT_LINES) {

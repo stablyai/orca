@@ -20,6 +20,18 @@ describe('quoteClaudeInsights', () => {
     expect(quoteClaudeInsights(`${OPEN}\n- A\n\`────`, true)).toBe(quoted)
   })
 
+  it.each([
+    '::orca-visual{file="latency.html" title="Latency"}',
+    '::orca-webhook{hook="wh_0123456789abcdef"}',
+    '> [!NOTE]'
+  ])('keeps %s at the top level, where it draws', (line) => {
+    const reply = [OPEN, '- A', line, CLOSE].join('\n')
+    expect(quoteClaudeInsights(reply, false)).toBe(reply)
+    expect(quoteClaudeInsights(reply, true)).toBe(reply)
+    const fenced = [OPEN, '```', line, '```', CLOSE].join('\n')
+    expect(quoteClaudeInsights(fenced, false)).toContain(`> ${line}`)
+  })
+
   it('leaves rules inside code fences as code', () => {
     const fenced = ['```markdown', OPEN, '- A', CLOSE, '```'].join('\n')
     expect(quoteClaudeInsights(fenced, false)).toBe(fenced)
