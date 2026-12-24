@@ -41,7 +41,7 @@ function room() {
     turns: []
   })
   const mailbox = `run:${activeRunId}`
-  const ask = (toBotId: string, subject: string) => {
+  const ask = (toBotId: string, subject: string, threadId?: string) => {
     const question = { fromBotId: 'A', toBotId, purpose: 'question', depth: 1 } as const
     const to = `orca_session_id:${session(toBotId)}`
     const admitted = db.admitBotRequest({
@@ -62,22 +62,22 @@ function room() {
           targetSessionId: session(toBotId)
         }
       }),
-      message: { from: mailbox, to, subject, type: 'question' }
+      message: { from: mailbox, to, subject, type: 'question', threadId }
     })
     if (admitted.kind !== 'sent') {
       throw new Error('Question not admitted')
     }
     return admitted.message
   }
-  const answer = (request: MessageRow) =>
+  const reply = (original: MessageRow) =>
     db.insertMessage({
-      from: request.to_handle,
-      to: mailbox,
-      subject: request.subject,
+      from: original.to_handle,
+      to: original.from_handle,
+      subject: original.subject,
       body: 'Yes',
-      threadId: request.id,
-      replyTo: request.id,
-      payload: botAnswerPayload(db, request)
+      threadId: original.thread_id ?? original.id,
+      replyTo: original.id,
+      payload: botAnswerPayload(db, original)
     })
   const wake = (...batch: MessageRow[]) => {
     const from = structuredMailSource({
@@ -101,21 +101,35 @@ function room() {
   const review = ask('C', 'Review done?')
   tellSender(runtime, db, draft, 'unanswered', 'ended')
   const notice = db.getThreadMessagesFor(draft.id, mailbox)[0]!
-  return { wake, notice, draft, review, answer, ask, lines }
+  return { wake, notice, draft, review, reply, ask, lines }
 }
 
 it('keeps the notice neutral and credits late and repeated answers on distinct requests', () => {
-  const { wake, notice, draft, review, answer, ask, lines } = room()
+  const { wake, notice, draft, review, reply, ask, lines } = room()
   wake(notice)
   expect(botGroupPeerLine(lines()[0]!)).toEqual({ kind: 'followed', bot: 'A' })
-  wake(answer(review))
-  wake(answer(draft))
-  wake(answer(ask('B', 'Notes ready?')))
+  wake(reply(review))
+  wake(reply(draft))
+  wake(reply(ask('B', 'Notes ready?')))
   expect(lines().map((line) => line.answeredBy?.name)).toEqual([undefined, 'C', 'B', 'B'])
 })
 
 it('credits the answering peer when an unanswered notice leads the same wake', () => {
-  const { wake, notice, review, answer, lines } = room()
-  wake(notice, answer(review))
+  const { wake, notice, review, reply, lines } = room()
+  wake(notice, reply(review))
   expect(lines().map((line) => line.answeredBy)).toEqual([{ id: 'C', name: 'C' }])
+})
+
+it('credits the answer to a question sent inside an older thread', () => {
+  const { wake, draft, reply, ask, lines } = room()
+  wake(reply(ask('C', 'Follow-up?', draft.id)))
+  expect(lines().map((line) => line.answeredBy?.name)).toEqual(['C'])
+})
+
+it('credits a second reply in the same exchange', () => {
+  const { wake, review, reply, lines } = room()
+  const first = reply(review)
+  wake(first)
+  wake(reply(reply(first)))
+  expect(lines().map((line) => line.answeredBy?.name)).toEqual(['C', 'C'])
 })
