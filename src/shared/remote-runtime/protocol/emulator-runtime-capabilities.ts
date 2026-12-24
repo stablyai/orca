@@ -5,6 +5,8 @@ export const EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY =
 /** A shared workspace's collaborators may attach to its simulator and forward its stream's ports. */
 export const EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY =
   'emulator.shared-workspace-stream.v1' as const
+/** emulator.attach honours gpu; older servers drop it and boot with the AVD's own renderer. */
+export const EMULATOR_ANDROID_GPU_CAPABILITY = 'emulator.android-gpu.v1' as const
 /** emulator.listTabs and closeTab, closeTab on kill and shutdown, and split on attach. */
 export const EMULATOR_TABS_CAPABILITY = 'emulator.tabs.v1' as const
 /** emulator.key exists. */
@@ -21,6 +23,7 @@ export const EMULATOR_RUNTIME_CAPABILITIES = [
   EMULATOR_OPENING_PREFERENCES_CAPABILITY,
   EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY,
   EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY,
+  EMULATOR_ANDROID_GPU_CAPABILITY,
   EMULATOR_TABS_CAPABILITY,
   EMULATOR_KEY_CAPABILITY,
   EMULATOR_AX_FRAME_TAP_CAPABILITY,

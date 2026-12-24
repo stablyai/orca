@@ -47,6 +47,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'first_agent_interaction',
   'meaningful_activity_day',
   'native_chat_prompt_submitted',
+  'native_chat_switch_outcome',
   'plugin_installed',
   'ssh_remote_runtime_resolved',
   'ssh_host_server_decided',
@@ -65,6 +66,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_started',
   'agent_hook_setup_ended',
   'agent_hook_first_heard',
+  'agent_hook_setting_changed',
   'agent_hook_failed'
 ])
 
