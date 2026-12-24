@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
+import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -105,8 +107,88 @@ describe('OpenCode child sessions', () => {
       21
     )
     const late = reattached.subagents.drainEvidence()
-    expect(late.map((edge) => (edge.type === 'live' ? edge.child.handle.runId : 'other'))).toEqual([
-      undefined
-    ])
+    // Its tool is reported too, but only a live edge can claim a run.
+    expect(late.flatMap((edge) => (edge.type === 'live' ? [edge.child.handle.runId] : []))).toEqual(
+      [undefined]
+    )
+    expect(late.map((edge) => edge.type)).toEqual(['live', 'operation'])
   })
+
+  it('caps a streamed reply without splitting an emoji or refilling past it', () => {
+    const lane = new AcpTimelineTranslator({ sessionId: 'root', dialect: OPENCODE_ACP_DIALECT })
+    lane.openPrompt('prompt-1', 1)
+    const report = (params: Record<string, unknown>, at: number): void => {
+      lane.notification('opencode/session/child_update', { ...child, ...params }, at)
+    }
+    const says = (text: string, at: number): void => {
+      report(
+        {
+          type: 'update',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            messageId: 'msg-1',
+            content: { type: 'text', text }
+          }
+        },
+        at
+      )
+    }
+    const kept = 'a'.repeat(AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - 1)
+    report({ type: 'status', status: 'created' }, 2)
+    report({ type: 'status', status: 'running' }, 3)
+    says(kept, 4)
+    says('\u{1F600}', 5)
+    says('Z tail', 6)
+    report({ type: 'status', status: 'completed' }, 7)
+
+    const ended = lane.subagents.drainEvidence().flatMap((e) => (e.type === 'ended' ? [e] : []))
+    expect(ended.map(({ lastMessage }) => lastMessage)).toEqual([kept])
+  })
+})
+
+it('shows an Antigravity subagent’s latest call, reported once and even before its start', () => {
+  const id = '31221156-8f02-4153-9562-3cf1803472b6'
+  const lane = new AcpTimelineTranslator({ sessionId: 'root', dialect: ANTIGRAVITY_ACP_DIALECT })
+  const report = (params: Record<string, unknown>, at: number) => {
+    lane.notification(
+      'antigravity/session/child_update',
+      { rootSessionId: 'root', childSessionId: id, ...params },
+      at
+    )
+    return lane.subagents.drainEvidence()
+  }
+  lane.openPrompt('prompt-1', 1)
+  lane.notification(
+    'session/update',
+    {
+      sessionId: 'root',
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: `${id}:s0:0`,
+        name: 'run_command',
+        title: 'sleep 45',
+        kind: 'execute',
+        status: 'completed',
+        rawInput: { CommandLine: 'sleep 45' }
+      }
+    },
+    2
+  )
+  expect(lane.subagents.drainEvidence()).toEqual([])
+  expect(report({ type: 'status', state: 'working', started: true }, 3)).toMatchObject([
+    { type: 'live', restart: true },
+    { type: 'operation', childId: id, operation: { input: 'sleep 45' } }
+  ])
+  const read = {
+    sessionUpdate: 'tool_call',
+    toolCallId: `${id}:s7:0`,
+    name: 'read_file',
+    title: 'read_file mod3.js',
+    kind: 'read',
+    status: 'completed',
+    rawInput: { Path: '/repo/mod3.js' }
+  }
+  expect(report({ type: 'update', update: read }, 4)).toMatchObject([
+    { type: 'operation', childId: id, operation: { input: '/repo/mod3.js' } }
+  ])
 })

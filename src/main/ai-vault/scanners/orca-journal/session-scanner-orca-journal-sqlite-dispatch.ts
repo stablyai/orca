@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { extractString } from '../../../../shared/text/trimmed-string'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../parsing/session-record-fields'
@@ -20,10 +21,8 @@ import {
   type OrcaJournalSqliteRequest,
   type OrcaJournalSqliteResponse
 } from './orca-journal-sqlite-protocol'
-import {
-  captureOrcaJournalSqliteSession,
-  parseOrcaJournalSqliteSession
-} from './session-scanner-orca-journal-sqlite-read'
+import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-capture'
+import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
 
 const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
 export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 256
@@ -219,6 +218,7 @@ export function handleOrcaJournalSqliteRequest(
           orcaSessionId: request.orcaSessionId,
           platform: request.platform,
           folderWorkspacePathsById: request.folderWorkspacePathsById,
+          resume: request.resume,
           onSnapshot
         })
         return {
@@ -234,7 +234,7 @@ export function handleOrcaJournalSqliteRequest(
     return {
       id: request.id,
       ok: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
       ...slowSnapshotField(maxSnapshotMs)
     }
   }

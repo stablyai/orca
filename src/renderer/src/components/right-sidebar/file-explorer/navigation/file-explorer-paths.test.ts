@@ -11,7 +11,7 @@ function node(path: string, isDirectory: boolean): TreeNode {
 }
 
 function requested(filePath: string) {
-  const target = getRevealTarget('/r', filePath)!
+  const target = getRevealTarget('/r', filePath, true)!
   return { ...target, listedAncestorCount: target.ancestorDirs.length }
 }
 

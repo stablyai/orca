@@ -1,3 +1,4 @@
+import { workerSettings } from '../../../shared/orchestration/workers/worker-settings'
 import { renderOrchestrationArgv, type OrchestrationAgentView } from '../agent-view'
 import type { WorkerListRunScope } from './worker-list-run-scope'
 import { isActionableOrchestrationFleetAttention } from '../../../shared/orchestration/fleet/orchestration-fleet-attention'
@@ -14,6 +15,7 @@ import type {
 } from './worker-view-results'
 
 type WorkerShowFields = {
+  settings?: ReturnType<typeof workerSettings>
   dispatchId: string
   taskId?: string
   runId?: string
@@ -55,6 +57,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       followUpOf: value.dispatch?.followUpOf ?? undefined,
       state: value.worker.state,
       stage: value.worker.stage,
+      settings: workerSettings(value.worker.startOptions),
       liveness: livenessField(value.projection),
       activity: knownActivity(value.projection),
       lastActivity: lastActivity(value.projection),
@@ -247,19 +250,23 @@ export function modelWaitText(projection: WorkerProjection | null | undefined): 
     return undefined
   }
   const after = wait.toolReturnedAt === undefined ? '' : ' after its last tool call returned'
-  return `no model output${sinceIso(wait.since)}${after} (likely stuck waiting on the model provider)`
+  return `no model output${sinceIso(wait.since)}${after}`
 }
 
 function lastActivity(projection: WorkerProjection | null | undefined): string | undefined {
   // A stalled worker's last activity is the start of its silence, not its last status change.
   const at = projection?.stage.modelWait?.since ?? projection?.evidence?.lastObservedAt
-  return knownActivity(projection) && typeof at === 'number'
-    ? formatPrCommentRelativeTime(new Date(at).toISOString(), Date.now())
-    : undefined
+  const iso = typeof at === 'number' ? isoTime(at) : undefined
+  return iso && knownActivity(projection) ? formatPrCommentRelativeTime(iso, Date.now()) : undefined
+}
+
+function sinceIso(since: number): string {
+  const iso = isoTime(since)
+  return iso ? ` since ${iso}` : ''
 }
 
 /** A relayed copy may carry a time no date can hold. */
-function sinceIso(since: number): string {
-  const date = new Date(since)
-  return Number.isFinite(date.getTime()) ? ` since ${date.toISOString()}` : ''
+function isoTime(at: number): string | undefined {
+  const date = new Date(at)
+  return Number.isFinite(date.getTime()) ? date.toISOString() : undefined
 }

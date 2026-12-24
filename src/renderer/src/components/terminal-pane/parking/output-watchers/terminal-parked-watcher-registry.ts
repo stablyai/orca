@@ -13,6 +13,7 @@ import {
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { releaseTerminalScrollIntentKey } from '../../../../lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
+import { clearPreservedParkedWatcherEviction } from './parked-watcher-eviction-preservation'
 
 export type ParkedTerminalPaneCapture = {
   noticeLifetime?: TerminalNoticeLifetime
@@ -261,6 +262,7 @@ export function disposeRemovedWorktreeParkedTerminalWatchers(
 }
 
 export function disposeAllParkedTerminalWatchers(): void {
+  clearPreservedParkedWatcherEviction()
   for (const tabId of Array.from(parkedWatchersByTabId.keys())) {
     disposeParkedTabWatchers(tabId)
   }
@@ -278,6 +280,7 @@ function disposeRemovedWorktreeParkedTabWatchers(
 }
 
 export function retireParkedTerminalWorktree(worktreeId: string): void {
+  clearPreservedParkedWatcherEviction(worktreeId)
   disposeRemovedWorktreeParkedTerminalWatchers(worktreeId)
   for (const tabId of Array.from(capturedPanesByTabId.workspaceTabIds(worktreeId))) {
     retireParkedTerminalTab(tabId)

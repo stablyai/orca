@@ -3,21 +3,28 @@ import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import { RateLimitService } from './rate-limit-service'
 
-const { claudeFetch, codexFetch, antigravityFetch, copilotFetch, resolveWslDefaultDistro } =
-  vi.hoisted(() => ({
-    claudeFetch: vi.fn(),
-    codexFetch: vi.fn(),
-    antigravityFetch: vi.fn(),
-    copilotFetch: vi.fn(),
-    resolveWslDefaultDistro: vi.fn()
-  }))
+const {
+  claudeFetch,
+  codexFetch,
+  codexConsumeResetCredit,
+  antigravityFetch,
+  copilotFetch,
+  resolveWslDefaultDistro
+} = vi.hoisted(() => ({
+  claudeFetch: vi.fn(),
+  codexFetch: vi.fn(),
+  codexConsumeResetCredit: vi.fn(),
+  antigravityFetch: vi.fn(),
+  copilotFetch: vi.fn(),
+  resolveWslDefaultDistro: vi.fn()
+}))
 
 vi.mock('../providers/claude/claude-active-usage-fetch', () => ({
   fetchActiveClaudeRateLimits: claudeFetch
 }))
 vi.mock('../providers/codex/codex-fetcher', () => ({
   fetchCodexRateLimits: codexFetch,
-  consumeCodexRateLimitResetCredit: vi.fn()
+  consumeCodexRateLimitResetCredit: codexConsumeResetCredit
 }))
 vi.mock('../providers/antigravity/antigravity-usage-fetcher', () => ({
   fetchAntigravityRateLimits: antigravityFetch
@@ -108,14 +115,14 @@ it('reads System default in WSL on an explicit request while automatic reads rem
   const selection = () => ({ claude: null, codex: null })
 
   expect(await service.readUsageForRuntimeTarget(ubuntu, both, selection)).toEqual({
-    claude: { accountId: null, reading: null },
-    codex: { accountId: null, reading: null }
+    claude: { accountId: null, reading: null, automaticUsageOff: true },
+    codex: { accountId: null, reading: null, automaticUsageOff: true }
   })
   expect(claudeFetch).not.toHaveBeenCalled()
   expect(codexFetch).not.toHaveBeenCalled()
   expect(await service.readUsageForRuntimeTarget(ubuntu, both, selection, true)).toEqual({
-    claude: { accountId: null, reading: ok('claude', 42) },
-    codex: { accountId: null, reading: ok('codex', 24) }
+    claude: { accountId: null, reading: ok('claude', 42), automaticUsageOff: true },
+    codex: { accountId: null, reading: ok('codex', 24), automaticUsageOff: true }
   })
 
   expect((await service.refreshClaudeForTarget(ubuntu, true)).claude?.session?.usedPercent).toBe(42)
@@ -128,6 +135,34 @@ it('reads System default in WSL on an explicit request while automatic reads rem
   service.setClaudeOAuthUsageEnabledResolver(() => false)
   expect(await service.readUsageForRuntimeTarget(ubuntu, ['claude'], selection)).toEqual({
     claude: { accountId: null, reading: null }
+  })
+})
+
+it.each([
+  { explicit: false, name: 'an automatic skip' },
+  { explicit: true, name: 'an explicit reading' }
+])('withdraws $name when Claude OAuth usage is turned off behind a slow Codex read', async (c) => {
+  claudeFetch.mockReset().mockResolvedValue(ok('claude', 42))
+  const codex = Promise.withResolvers<ProviderRateLimits>()
+  codexFetch.mockReset().mockReturnValue(codex.promise)
+  let oauthEnabled = true
+  const service = new RateLimitService()
+  service.setProviderUsagePolicyResolver((id) => (id === 'claude' ? 'disabled' : 'enabled'))
+  service.setClaudeOAuthUsageEnabledResolver(() => oauthEnabled)
+  service.setClaudeAuthPreparationResolver(async () => preparation)
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: '/home/u/.codex' }))
+  const selection = () => ({ claude: null, codex: null })
+
+  const pending = service.readUsageForRuntimeTarget(ubuntu, both, selection, c.explicit)
+  await vi.waitFor(() => {
+    expect(codexFetch).toHaveBeenCalledTimes(1)
+    expect(claudeFetch).toHaveBeenCalledTimes(c.explicit ? 1 : 0)
+  })
+  oauthEnabled = false
+  codex.resolve(ok('codex', 24))
+  expect(await pending).toEqual({
+    claude: { accountId: null, reading: null },
+    codex: { accountId: null, reading: ok('codex', 24) }
   })
 })
 
@@ -430,4 +465,62 @@ it('reads WSL Copilot as System default across selection moves, keeps errors att
   policy = 'disabled'
   service.reconcileProviderUsage()
   expect(await pending).toEqual({ copilot: { accountId: null, reading: null } })
+})
+
+it('settles unconfirmed before running host Antigravity target reads on missing login or snapshot failure', async () => {
+  antigravityFetch.mockReset().mockResolvedValue(ok('antigravity', 91))
+  const service = new RateLimitService()
+  const hostTarget = { runtime: 'host', wslDistro: null } as const
+  const saved = [
+    {
+      accountId: 'acc-1',
+      email: 'saved@example.test',
+      active: false,
+      selected: true,
+      rateLimits: null
+    }
+  ]
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot: vi.fn().mockResolvedValue({ accounts: saved, login: null }),
+    finish: vi.fn().mockResolvedValue(null),
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+  const missingLogin = await service.readAntigravityUsageForTarget(hostTarget)
+  expect(missingLogin.switched).toBeUndefined()
+  expect(missingLogin.reading?.status).toBe('error')
+  expect(missingLogin.reading?.session).toBeNull()
+  expect(missingLogin.accounts).toEqual(saved)
+  expect(antigravityFetch).not.toHaveBeenCalled()
+
+  // Snapshot failure (even with a warm cache) must also settle unconfirmed without running usage.
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot: vi.fn().mockRejectedValue(new Error('vault unreadable')),
+    finish: vi.fn().mockResolvedValue(null),
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+  const failedSnapshot = await service.readAntigravityUsageForTarget(hostTarget, true)
+  expect(failedSnapshot.switched).toBeUndefined()
+  expect(failedSnapshot.reading?.status).toBe('error')
+  expect(failedSnapshot.reading?.session).toBeNull()
+  expect(failedSnapshot.accounts).toEqual([])
+  expect(antigravityFetch).not.toHaveBeenCalled()
+})
+
+it('guards shared-home Codex reset-credit switches from overwriting the newly selected account', async () => {
+  const service = new RateLimitService()
+  const hostTarget = { runtime: 'host', wslDistro: null } as const
+  const redeem = Promise.withResolvers<'reset'>()
+  codexConsumeResetCredit.mockReset().mockReturnValueOnce(redeem.promise)
+  codexFetch.mockReset().mockResolvedValue(ok('codex', 0))
+  service.setCodexHomePathResolver(async () => ({ kind: 'ready', codexHomePath: '/shared-codex' }))
+  const pendingReset = service.consumeCodexRateLimitResetCredit({
+    idempotencyKey: 'reset-key-1',
+    target: hostTarget,
+    codexHomePath: '/shared-codex'
+  })
+  await vi.waitFor(() => expect(codexConsumeResetCredit).toHaveBeenCalledTimes(1))
+  await service.refreshForCodexAccountChange('acc-old', hostTarget, { skipFetch: true })
+  redeem.resolve('reset')
+  await pendingReset
+  expect((await service.getState()).codex).toBeNull()
 })

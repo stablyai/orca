@@ -5,17 +5,19 @@ const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\
 
 const NOT_PROSE_URL_TERMINATOR = `(?!${PROSE_URL_TERMINATOR_SOURCE})`
 
-const HTTP_URL_EXCLUDED_CHARS = String.raw`\s"'!*(){}|\\^<>\x60`
+// Why no `!`: RFC 3986 allows it in a path, query or fragment (`/#!/route`); it is trimmed only as trailing punctuation.
+/** Regex character-class source of the ascii characters that end an http url body. */
+export const HTTP_URL_EXCLUDED_CHARS = String.raw`\s"'*(){}|\\^<>\x60`
 
 // Why no lookbehind: the mobile terminal WebView bundles this, and WebKit before Safari 16.4 cannot parse it.
 /** A bracketed IPv6 host after the scheme, e.g. `user@[::1]`; its `]` is not trailing punctuation. */
-export const IPV6_HTTP_HOST_SOURCE = String.raw`(?:(?:${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}\/?#\[\]])*@)?\[[\dA-Fa-f:.]+\]`
+export const IPV6_HTTP_HOST_SOURCE = String.raw`(?:(?:${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}!\/?#\[\]])*@)?\[[\dA-Fa-f:.]+\]`
 
 // Why no `](`: in `[https://a.com/x](https://a.com/y)` it starts a markdown link target, not a path `(...)`.
 const PROSE_HTTP_URL_CHAR_SOURCE = String.raw`(?:(?!\]\()${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}])`
-const PROSE_HTTP_URL_LAST_CHAR_SOURCE = String.raw`${NOT_PROSE_URL_TERMINATOR}[^\s"':,.!?{}|\\^~\[\]\x60()<>]`
+const PROSE_HTTP_URL_LAST_CHAR_SOURCE = String.raw`${NOT_PROSE_URL_TERMINATOR}[^\s"'*:;,.!?{}|\\^~\[\]\x60()<>]`
 const PROSE_HTTP_URL_PARENS_SOURCE = String.raw`\(${PROSE_HTTP_URL_CHAR_SOURCE}*\)`
-const PROSE_HTTP_URL_HOST_CHAR_SOURCE = String.raw`(?:${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}\/?#])`
+const PROSE_HTTP_URL_HOST_CHAR_SOURCE = String.raw`(?:${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}!\/?#])`
 
 // Why parens only after `/`, `?` or `#`: `https://a.com(note)` is a host and a remark, `/wiki/Foo_(bar)` a title.
 const PROSE_HTTP_URL_BODY_SOURCE =
@@ -37,10 +39,112 @@ const PROSE_URL_END = new RegExp(String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}`, 
 const PROSE_URL_TERMINATOR_RUN = new RegExp(`((?:${PROSE_URL_TERMINATOR_SOURCE})+)`, 'u')
 const GLUED_CLOSER_SOURCE = String.raw`\)(?=(?![\0-\x7f])\p{L})`
 const GLUED_CLOSER = new RegExp(GLUED_CLOSER_SOURCE, 'u')
-const PAREN_OR_SCHEME = new RegExp(String.raw`(${GLUED_CLOSER_SOURCE})|[()]|:\/\/`, 'gu')
+// In order: a glued closer, a url given as a value (`?next=(https://`), a paren, a scheme, what ends a url.
+const PAREN_OR_SCHEME = new RegExp(
+  String.raw`(${GLUED_CLOSER_SOURCE})|=(\(*)https?:\/\/|[()]|:\/\/|[\s"'<>\x60]+`,
+  'gu'
+)
+
+const CJK_LETTER_SOURCE = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]`
+const CJK_LETTER = new RegExp(CJK_LETTER_SOURCE, 'u')
+const CJK_BOUNDARY_OR_PAREN = new RegExp(`([A-Za-z0-9*])(?=${CJK_LETTER_SOURCE})|[()]`, 'gu')
+const BOLD_BEFORE_CJK = new RegExp(String.raw`\*\*(?=${CJK_LETTER_SOURCE})`, 'u')
+const CJK_URL_START_SOURCE = String.raw`${CJK_LETTER_SOURCE}(\*{0,3}(?:https?:\/\/|www\.(?=[\p{L}\p{N}-]+\.[\p{L}\p{N}])))`
+const CJK_URL_START = new RegExp(CJK_URL_START_SOURCE, 'giu')
+const PROSE_URL_END_OR_NEXT_START = new RegExp(
+  String.raw`\s|${PROSE_URL_TERMINATOR_SOURCE}|${CJK_URL_START_SOURCE}`,
+  'iu'
+)
+// Only digits can follow a port (RFC 3986): CJK there is prose, or a password if an `@` follows.
+const PORT_BEFORE_CJK_PROSE = new RegExp(
+  String.raw`^[^\/?#\u0080-\u{10FFFF}]*:\d+(?=${CJK_LETTER_SOURCE})(?![^\/?#]*@)`,
+  'u'
+)
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
+}
+
+// Bare URLs need a heuristic; explicit Markdown links retain their complete destination.
+function cjkProseCutIndex(text: string, hostStart: number): number {
+  if (!CJK_LETTER.test(text)) {
+    return -1
+  }
+  const port = PORT_BEFORE_CJK_PROSE.exec(text.slice(hostStart))
+  if (port) {
+    return hostStart + port[0].length
+  }
+  const body = text.slice(hostStart).split(/[?#]/, 1)[0]
+  // `**` before a CJK letter is bold markup, even in a query; one `*` can be a search wildcard.
+  const bold = text.search(BOLD_BEFORE_CJK)
+  if (bold !== -1) {
+    const cut = cjkProseCutIndex(text.slice(0, bold), hostStart)
+    return cut === -1 ? bold + 2 : cut
+  }
+  if (/[^?#]/.test(text.slice(hostStart + body.length))) {
+    return -1
+  }
+  let end = body.length
+  while (end > 0 && '.,;:!?)'.includes(body[end - 1])) {
+    end--
+  }
+  const slash = body.lastIndexOf('/')
+  const lastDot = body.lastIndexOf('.', end - 1)
+  const lastAt = body.lastIndexOf('@')
+  let depth = 0
+  for (const match of body.matchAll(CJK_BOUNDARY_OR_PAREN)) {
+    if (match[0] === '(') {
+      depth++
+    } else if (match[0] === ')') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0) {
+      // A following path segment, extension or DNS label establishes that CJK belongs to the URL.
+      const boundary =
+        slash === -1 && match[1] !== '*'
+          ? lastDot > lastAt && match.index > lastDot
+          : match.index > Math.max(slash, lastDot) && /[A-Za-z*]/.test(match[1])
+      if (boundary) {
+        return hostStart + match.index + 1
+      }
+    }
+  }
+  return -1
+}
+
+function cutBeforeCjkProse(text: string): string[] {
+  if (!CJK_LETTER.test(text)) {
+    return [text]
+  }
+  let start = 0
+  const pieces: string[] = []
+  const cutAt = (index: number): void => {
+    pieces.push(text.slice(start, index), '')
+    start = index
+  }
+  // Keep quoted query values whole; restart only after a confirmed CJK prose cut.
+  for (const match of text.matchAll(
+    /(https?:\/\/|www\.)[^\s<>"'`?#]+(?:[?#]+(?:(?:'(?=https?:\/\/|www\.)|[^\s<>"'`?#])[^\s<>"`]*)?)?/gi
+  )) {
+    let offset = 0
+    let hostStart = match[1].length
+    // After a confirmed prose cut, a URL prefix takes priority over an ambiguous DNS label.
+    for (const next of match[0].matchAll(CJK_URL_START)) {
+      const nextStart = next.index + next[0].length - next[1].length
+      const cut = cjkProseCutIndex(match[0].slice(offset, nextStart), hostStart)
+      if (cut === -1) {
+        break
+      }
+      cutAt(match.index + offset + cut)
+      cutAt(match.index + nextStart)
+      offset = nextStart
+      hostStart = next[1].length
+    }
+    const cut = cjkProseCutIndex(match[0].slice(offset), hostStart)
+    if (cut !== -1) {
+      cutAt(match.index + offset + cut)
+    }
+  }
+  return [...pieces, text.slice(start)]
 }
 
 // Why count parens: `(https://x)대로` must end the url after its unbalanced `)`, while a title path
@@ -53,35 +157,65 @@ function cutAfterUnbalancedClosers(text: string): string[] {
   const pieces: string[] = []
   let start = 0
   let depth = 0
+  let inUrl = false
   let urlEnded = false
   for (const match of text.matchAll(PAREN_OR_SCHEME)) {
     if (match[0] === '(') {
       depth++
-    } else if (match[0] === '://') {
+    } else if (match[2] !== undefined && inUrl) {
+      depth += match[2].length
+    } else if (match[0].endsWith('://')) {
       depth = 0
+      inUrl = true
       urlEnded = false
+    } else if (match[0] !== ')') {
+      inUrl = false
     } else if (depth > 0) {
       depth--
-    } else if (match[1] && !urlEnded) {
-      pieces.push(text.slice(start, match.index + 1), '')
-      start = match.index + 1
-      urlEnded = true
+    } else {
+      inUrl = false
+      if (match[1] && !urlEnded) {
+        pieces.push(text.slice(start, match.index + 1), '')
+        start = match.index + 1
+        urlEnded = true
+      }
     }
   }
   pieces.push(text.slice(start))
   return pieces
 }
 
-/** Index of the first whitespace, terminator or cut after an unbalanced glued `)`, where a url starting the text ends, or -1. */
-export function findProseUrlEnd(text: string): number {
-  const end = text.search(PROSE_URL_END)
-  const [url, cut] = cutAfterUnbalancedClosers(end === -1 ? text : text.slice(0, end))
-  return cut === undefined ? end : url.length
+/** Where the first cut in text without terminators is, or -1. */
+function firstCutIndex(text: string): number {
+  const [beforeCloser, closerCut] = cutAfterUnbalancedClosers(text)
+  const [url, cjkCut] = cutBeforeCjkProse(beforeCloser)
+  return (cjkCut ?? closerCut) === undefined ? -1 : url.length
 }
 
-/** The text cut around each run of terminators; odd entries are the runs, empty after an unbalanced `)`. */
+/** Index of the first whitespace, terminator, unbalanced glued `)` or glued CJK prose, or -1. */
+export function findProseUrlEnd(text: string): number {
+  // Linkify asks this per url, so try up to the next glued url before cutting all the text after it.
+  const stop = PROSE_URL_END_OR_NEXT_START.exec(text)
+  if (stop?.[1]) {
+    const cut = firstCutIndex(text.slice(0, stop.index + stop[0].length - stop[1].length))
+    if (cut !== -1) {
+      return cut
+    }
+  }
+  const end = stop?.[1] ? text.search(PROSE_URL_END) : (stop?.index ?? -1)
+  const cut = firstCutIndex(end === -1 ? text : text.slice(0, end))
+  return cut === -1 ? end : cut
+}
+
+/** The text cut around each run of terminators and glued CJK prose; odd entries are the runs, empty after a cut. */
 export function splitAtProseUrlTerminators(text: string): string[] {
   return text
     .split(PROSE_URL_TERMINATOR_RUN)
-    .flatMap((piece, index) => (index % 2 === 1 ? [piece] : cutAfterUnbalancedClosers(piece)))
+    .flatMap((piece, index) =>
+      index % 2 === 1
+        ? [piece]
+        : cutAfterUnbalancedClosers(piece).flatMap((part, partIndex) =>
+            partIndex % 2 === 1 ? [part] : cutBeforeCjkProse(part)
+          )
+    )
 }

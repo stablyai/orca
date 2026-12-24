@@ -8,6 +8,7 @@ import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/f
 import { useAppStore } from '@/store/index'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { useListedRevealTarget, useNewlyListedAncestors } from './use-listed-reveal-target'
+import { expandRevealAncestors, isRevealBehindHiddenFolder } from './file-explorer-reveal-ancestors'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { fileExplorerRevealDirToReadOn } from '../tree/file-explorer-dir-pages'
@@ -134,29 +135,7 @@ export function useFileExplorerReveal({
       return
     }
 
-    useAppStore.setState((state) => {
-      const currentExpanded = state.expandedDirs[activeWorktreeId] ?? new Set<string>()
-      const nextExpanded = new Set(currentExpanded)
-      let changed = false
-
-      for (const dirPath of ancestorDirs) {
-        if (!nextExpanded.has(dirPath)) {
-          nextExpanded.add(dirPath)
-          changed = true
-        }
-      }
-
-      if (!changed) {
-        return state
-      }
-
-      return {
-        expandedDirs: {
-          ...state.expandedDirs,
-          [activeWorktreeId]: nextExpanded
-        }
-      }
-    })
+    expandRevealAncestors(activeWorktreeId, ancestorDirs)
 
     void (async () => {
       const rootLoaded = await loadDir(
@@ -189,6 +168,20 @@ export function useFileExplorerReveal({
     worktreePath,
     displayRootPath
   ])
+
+  const isRevealHidden = isRevealBehindHiddenFolder(
+    pendingRevealTarget?.ancestorDirs ?? [],
+    expanded,
+    dirCache,
+    loadingDirPaths,
+    rowProjection
+  )
+  useEffect(() => {
+    // Waiting for a row that never comes would block every later reveal.
+    if (isRevealHidden && pendingExplorerReveal) {
+      clearPendingExplorerReveal(pendingExplorerReveal)
+    }
+  }, [clearPendingExplorerReveal, isRevealHidden, pendingExplorerReveal])
 
   useEffect(() => {
     if (

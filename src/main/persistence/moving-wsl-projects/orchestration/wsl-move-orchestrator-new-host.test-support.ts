@@ -1,4 +1,4 @@
-/** Rig for R38's Move to a replaced distro's host: the real plan, journal and host record. */
+/** Rig for Move to a replaced distro's host: the real plan, journal and host record. */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,8 @@ const ENVIRONMENT_ID = 'wsl:Ubuntu'
 export const nothingHeld: WslMoveHostHolding = {
   repoIds: [],
   folderWorkspaceIds: [],
-  highestGeneration: 0
+  highestGeneration: 0,
+  repos: []
 }
 
 /** A finished move into the old distro, its manifest signed with the GUID it moved under. */

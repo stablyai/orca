@@ -65,7 +65,7 @@ export function NativeChatSubagentSheetHeader({
   const parentId = chain.at(-2)
   const entry = entries.get(agentId)
   const state = entry ? normalizeSubagentState(entry.state) : null
-  const role = subagentRoleLabel(entry?.agentType)
+  const role = subagentRoleLabel(entry?.agentType, t)
   const runsOn = entry ? subagentEntryRunsOn(entry, sayOption) : null
   const { waiting } = controls
   const counting = state === 'working'
@@ -89,7 +89,7 @@ export function NativeChatSubagentSheetHeader({
                 <span className="truncate">{labelOf(parentId)}</span>
               </Button>
             ) : null}
-            {state ? <NativeChatSubagentStatusIcon state={state} /> : null}
+            {state ? <NativeChatSubagentStatusIcon state={state} still /> : null}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -124,7 +124,7 @@ export function NativeChatSubagentSheetHeader({
                       >
                         <span className="flex size-3 shrink-0 items-center justify-center">
                           {listedState ? (
-                            <NativeChatSubagentStatusIcon state={listedState} />
+                            <NativeChatSubagentStatusIcon state={listedState} still />
                           ) : null}
                         </span>
                         {/* Wraps rather than ellipsizing, so a label's own period never runs into one. */}

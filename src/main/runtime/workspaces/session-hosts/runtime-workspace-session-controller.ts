@@ -1,5 +1,4 @@
 import {
-  getConnectionExecutionHostId,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -7,15 +6,14 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 import { workspaceSessionPartitionHostId } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { PartitionRuntimeOwnedPtyCandidateCache } from '../../session-lifecycle/projection/runtime-owned-pty-candidate-cache'
 import { resolveTwinRepoSessionHostId, type CachedWorktreeHost } from './twin-repo-session-host'
 import {
   isExecutionHostPartition,
@@ -26,12 +24,11 @@ import {
 
 /** Match window save routing without repo lookup; mixed-host folders may route here but still refuse terminal starts. */
 function layoutOwnerFolderHostId(workspace: FolderWorkspace, store: RuntimeStore): ExecutionHostId {
-  return getFolderWorkspaceHostId(workspace, store.getProjectGroups?.() ?? [])
+  return getFolderWorkspaceHostId(workspace, store.getProjectGroups())
 }
 
 type RuntimeWorkspaceSessionDependencies = {
   getStore: () => RuntimeStore | null
-  resolveFolderConnectionId: (workspace: FolderWorkspace) => string | null
   hasRuntimeOwnedPtyCandidate: (
     session: WorkspaceSessionState,
     worktreeId: string,
@@ -46,6 +43,8 @@ type RuntimeWorkspaceSessionDependencies = {
 }
 
 export class RuntimeWorkspaceSessionController {
+  private readonly candidateCache = new PartitionRuntimeOwnedPtyCandidateCache()
+
   constructor(private readonly deps: RuntimeWorkspaceSessionDependencies) {}
 
   private getPreferredHostId(
@@ -62,18 +61,8 @@ export class RuntimeWorkspaceSessionController {
       if (!workspace) {
         return null
       }
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        return layoutOwnerFolderHostId(workspace, store)
-      }
-      // Explicit folder host wins; connectionId is the fallback for records predating host ids.
-      if (workspace.executionHostId != null) {
-        const parsedHostId = parseExecutionHostId(workspace.executionHostId)?.id
-        if (!parsedHostId) {
-          return null
-        }
-        return parsedHostId
-      }
-      return getConnectionExecutionHostId(this.deps.resolveFolderConnectionId(workspace))
+
+      return layoutOwnerFolderHostId(workspace, store)
     }
     const resolvedWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
     const repoId = getRepoIdFromWorktreeId(resolvedWorktreeId)
@@ -94,7 +83,7 @@ export class RuntimeWorkspaceSessionController {
     worktreeId: string,
     repos?: readonly Repo[]
   ): ExecutionHostId | null {
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || !splitWorktreeId(worktreeId)) {
+    if (!splitWorktreeId(worktreeId)) {
       return null
     }
     if (store.getRepoRegistrations) {
@@ -153,7 +142,7 @@ export class RuntimeWorkspaceSessionController {
     if (!preferredHostId || preferredHostId === TEAMMATE_HOMES_SESSION_PARTITION) {
       return preferredHostId
     }
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
+    if (parseExecutionHostId(preferredHostId)?.kind !== 'runtime') {
       return preferredHostId
     }
     const persistedHostIds = store?.getWorkspaceSessionHostIds?.()
@@ -246,15 +235,7 @@ export class RuntimeWorkspaceSessionController {
     }
     const folderHostIdByWorkspaceId = new Map(
       (store?.getFolderWorkspaces?.() ?? []).map((workspace) => {
-        if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-          return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
-        }
-        const explicitHostId =
-          workspace.executionHostId != null
-            ? (parseExecutionHostId(workspace.executionHostId)?.id ?? null)
-            : null
-        const connectionId = explicitHostId ? null : this.deps.resolveFolderConnectionId(workspace)
-        return [workspace.id, explicitHostId ?? getConnectionExecutionHostId(connectionId)] as const
+        return [workspace.id, layoutOwnerFolderHostId(workspace, store)] as const
       })
     )
     const hostIds = new Set<WorkspaceSessionPartitionId>(['local'])
@@ -279,18 +260,14 @@ export class RuntimeWorkspaceSessionController {
       ? this.deps.collectRecentExpiredSshLeaseTabIdsByWorktree?.()
       : undefined
     for (const [hostId, session] of sessionsByHostId) {
-      for (const [worktreeId, tabs] of Object.entries(session.tabsByWorktree ?? {})) {
-        if (
-          !includeAllPersistedWorktrees &&
-          !this.deps.hasRuntimeOwnedPtyCandidate(
-            session,
-            worktreeId,
-            tabs,
-            expiredLeaseTabIdsByWorktree
-          )
-        ) {
-          continue
-        }
+      const worktreeIds = this.candidateCache.getWorktreeIdsForPartition(
+        hostId,
+        session,
+        includeAllPersistedWorktrees,
+        this.deps.hasRuntimeOwnedPtyCandidate,
+        expiredLeaseTabIdsByWorktree
+      )
+      for (const worktreeId of worktreeIds) {
         const scope = parseWorkspaceKey(worktreeId)
         const rawWorktreeId = scope?.type === 'worktree' ? scope.worktreeId : worktreeId
         const repoId = getRepoIdFromWorktreeId(rawWorktreeId)

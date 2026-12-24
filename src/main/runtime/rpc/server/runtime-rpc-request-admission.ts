@@ -5,19 +5,41 @@ import type { RpcMessageContext } from '../transport'
 import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
 import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
-import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
+import { classifyRuntimeLongPoll } from './runtime-rpc-long-poll'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
+import { isLocalChatAppSource } from '../../../../shared/connectors/chat-app-registry'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
+  'agentTeams.tmuxCompat',
   'browser.eval',
+  'google.docs.create',
+  'google.drive.mkdir',
+  'google.drive.move',
+  'google.drive.upload',
   'linear.commentEdit',
   'linear.commentDelete'
 ])
 
+function stopsOnDisconnect({ method, params }: RpcRequest): boolean {
+  if (method.startsWith('linear.') || DISCONNECT_FORWARDED_METHODS.has(method)) {
+    return true
+  }
+  // Only chats this host sends to itself: a cloud post keeps running, so its outcome is still recorded.
+  return (
+    method === 'connector.act' &&
+    typeof params === 'object' &&
+    params !== null &&
+    'source' in params &&
+    typeof params.source === 'string' &&
+    isLocalChatAppSource(params.source)
+  )
+}
+
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
-  // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
+  // One-shot Unix requests use shared tokens from mode-0600 metadata.
   protected async handleMessage(
     rawMessage: string,
     context?: RpcMessageContext
@@ -36,9 +58,9 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     }
     const { request, callerScope } = parsed
 
-    // Only long polls consume admission slots; short RPCs bypass (design §7).
+    // Only long polls consume admission slots; short RPCs bypass.
     const longPoll = classifyRuntimeLongPoll(request)
-    const rejection = this.admitLongPoll(longPoll)
+    const rejection = this.longPolls.admit(longPoll)
     if (rejection) {
       return this.buildError(request.id, 'runtime_busy', rejection)
     }
@@ -49,12 +71,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
 
     try {
       return await this.dispatcher.dispatch(request, {
-        signal:
-          longPoll ||
-          request.method.startsWith('linear.') ||
-          DISCONNECT_FORWARDED_METHODS.has(request.method)
-            ? context?.signal
-            : undefined,
+        signal: longPoll || stopsOnDisconnect(request) ? context?.signal : undefined,
         connectionSignal: context?.signal,
         caller: LOCAL_CLI_RPC_CALLER,
         callerScope,
@@ -64,90 +81,79 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
             : undefined
       })
     } finally {
-      this.releaseLongPoll(longPoll)
+      this.longPolls.release(longPoll)
     }
   }
 
-  // Pairing lives above this class in the server chain; RuntimeRpcMobilePairing provides it.
-  protected ownerPairingAdmin(): PairingAdminRpcContext | undefined {
+  /** Streaming Unix-socket dispatch for local sidecar proxies (e.g. orcad browser.screencast). */
+  protected async handleStreamingMessage(
+    rawMessage: string,
+    reply: (response: string) => void,
+    context?: RpcMessageContext
+  ): Promise<void> {
+    if (this.idleStopFenced || this.candidateFenced) {
+      reply(JSON.stringify(this.idleStopRefusal(rawMessage)))
+      return
+    }
+    if (!rawMessage) {
+      reply(
+        JSON.stringify(
+          this.buildError('unknown', 'request_too_large', 'RPC request exceeds the maximum size')
+        )
+      )
+      return
+    }
+    const parsed = this.parseAndAuth(rawMessage)
+    if ('error' in parsed) {
+      reply(JSON.stringify(parsed.error))
+      return
+    }
+    const { request, callerScope } = parsed
+    // Only browser.screencast streams over local Unix sockets; keep unary methods on handleMessage.
+    if (request.method !== 'browser.screencast') {
+      reply(JSON.stringify(await this.handleMessage(rawMessage, context)))
+      return
+    }
+    await this.dispatcher.dispatchStreaming(request, reply, {
+      connectionId: context?.connectionId,
+      sendBinary: context?.sendBinary,
+      signal: context?.signal,
+      connectionSignal: context?.signal,
+      caller: LOCAL_CLI_RPC_CALLER,
+      callerScope
+    })
+  }
+
+  protected dispatchUnixMessage(
+    msg: string,
+    reply: (response: string) => void,
+    context?: RpcMessageContext
+  ): void | Promise<void> {
+    const fail = (error: unknown): void => {
+      const message = errorMessage(error)
+      let id = 'unknown'
+      try {
+        const parsed = JSON.parse(msg) as { id?: unknown }
+        if (typeof parsed.id === 'string' && parsed.id.length > 0) {
+          id = parsed.id
+        }
+      } catch {}
+      reply(JSON.stringify(this.buildError(id, 'internal_error', message)))
+    }
+    if (context?.sendBinary) {
+      return this.trackClientRequest(() => this.handleStreamingMessage(msg, reply, context)).catch(
+        fail
+      )
+    }
+    void this.trackClientRequest(() => this.handleMessage(msg, context))
+      .then((response) => reply(JSON.stringify(response)))
+      .catch(fail)
     return undefined
   }
 
-  // Share total/ask fences across transports: preserve short-RPC slots and reserve wait/check capacity from slow asks.
-  protected admitLongPoll(
-    longPoll: RuntimeLongPollClass | null,
-    pairedDeviceId?: string
-  ): string | null {
-    if (!longPoll) {
-      return null
-    }
-    if (longPoll === 'agent-wait') {
-      if (this.activeAgentWaitLongPolls >= this.agentWaitLongPollCap) {
-        return 'agent.wait capacity reached; retry with backoff'
-      }
-      this.activeAgentWaitLongPolls += 1
-      return null
-    }
-    if (this.activeLongPolls >= this.longPollCap) {
-      return 'long-poll capacity reached; retry with backoff'
-    }
-    if (
-      (longPoll === 'ask' || longPoll === 'browser-host') &&
-      this.activeAskLongPolls + this.activeBrowserHostLongPolls >= this.specializedLongPollCap
-    ) {
-      return longPoll === 'ask'
-        ? 'orchestration.ask capacity reached; retry with backoff'
-        : 'browser-host capacity reached; retry with backoff'
-    }
-    if (longPoll === 'ask' && this.activeAskLongPolls >= this.askLongPollCap) {
-      return 'orchestration.ask capacity reached; retry with backoff'
-    }
-    if (
-      longPoll === 'browser-host' &&
-      (this.activeBrowserHostLongPolls >= this.browserHostLongPollCap ||
-        (pairedDeviceId !== undefined &&
-          (this.activeBrowserHostLongPollsByDevice.get(pairedDeviceId) ?? 0) >=
-            this.browserHostLongPollCapPerDevice))
-    ) {
-      return 'browser-host capacity reached; retry with backoff'
-    }
-    this.activeLongPolls += 1
-    if (longPoll === 'ask') {
-      this.activeAskLongPolls += 1
-    } else if (longPoll === 'browser-host') {
-      this.activeBrowserHostLongPolls += 1
-      if (pairedDeviceId !== undefined) {
-        this.activeBrowserHostLongPollsByDevice.set(
-          pairedDeviceId,
-          (this.activeBrowserHostLongPollsByDevice.get(pairedDeviceId) ?? 0) + 1
-        )
-      }
-    }
-    return null
-  }
-
-  protected releaseLongPoll(longPoll: RuntimeLongPollClass | null, pairedDeviceId?: string): void {
-    if (!longPoll) {
-      return
-    }
-    if (longPoll === 'agent-wait') {
-      this.activeAgentWaitLongPolls = Math.max(0, this.activeAgentWaitLongPolls - 1)
-      return
-    }
-    this.activeLongPolls = Math.max(0, this.activeLongPolls - 1)
-    if (longPoll === 'ask') {
-      this.activeAskLongPolls = Math.max(0, this.activeAskLongPolls - 1)
-    } else if (longPoll === 'browser-host') {
-      this.activeBrowserHostLongPolls = Math.max(0, this.activeBrowserHostLongPolls - 1)
-      if (pairedDeviceId !== undefined) {
-        const remaining = (this.activeBrowserHostLongPollsByDevice.get(pairedDeviceId) ?? 1) - 1
-        if (remaining > 0) {
-          this.activeBrowserHostLongPollsByDevice.set(pairedDeviceId, remaining)
-        } else {
-          this.activeBrowserHostLongPollsByDevice.delete(pairedDeviceId)
-        }
-      }
-    }
+  // Pairing lives above this class in the server chain; OrcaRuntimeRpcServer provides it.
+  protected ownerPairingAdmin(): PairingAdminRpcContext | undefined {
+    return undefined
   }
 
   protected parseAndAuth(

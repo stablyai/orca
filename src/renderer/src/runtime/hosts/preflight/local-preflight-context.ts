@@ -26,7 +26,6 @@ import type {
   LocalProjectRuntimeWslContext,
   LocalPreflightContext
 } from './local-preflight-context-cache'
-import './local-preflight-context-key'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -45,6 +44,12 @@ export function getWslDistroFromPath(path?: string | null): string | null {
   return path ? (parseWslUncPath(path)?.distro ?? null) : null
 }
 
+import type { LocalRuntimeProjectLookup } from './local-runtime-project-lookup'
+export {
+  createLocalRuntimeProjectLookup,
+  type LocalRuntimeProjectLookup
+} from './local-runtime-project-lookup'
+
 export function getLocalProjectExecutionRuntimeContext(
   state: LocalProjectRuntimeState,
   worktreeId?: string | null,
@@ -53,7 +58,8 @@ export function getLocalProjectExecutionRuntimeContext(
   resolvedTarget?: {
     worktree: Pick<Worktree, 'repoId' | 'projectId' | 'path' | 'hostId'>
     repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>
-  }
+  },
+  projectLookup?: LocalRuntimeProjectLookup
 ): ProjectExecutionRuntimeResolution | undefined {
   if (appPlatform !== 'win32' || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return undefined
@@ -72,7 +78,9 @@ export function getLocalProjectExecutionRuntimeContext(
   const projectId = resolvedTarget
     ? (resolvedTarget.worktree.projectId ?? resolvedTarget.worktree.repoId)
     : getLocalPreflightProjectId(state, worktreeId)
-  const project = getLocalRuntimeProject(state, projectId, repo.id)
+  const project = projectLookup
+    ? projectLookup(projectId, repo.id)
+    : getLocalRuntimeProject(state, projectId, repo.id)
   const projectRuntimePreference = getWorkspaceRuntimePreference(
     project?.localWindowsRuntimePreference,
     worktree?.path ?? repo?.path

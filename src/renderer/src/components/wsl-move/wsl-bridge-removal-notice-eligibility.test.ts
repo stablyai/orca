@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
+  wslBridgeDistroProjects,
+  type WslBridgeMovePromptInput
+} from './wsl-bridge-move-prompt-eligibility'
+import {
   nextWslBridgeDistroRegistry,
   withWslBridgeRemovalDismissal,
   wslBridgeCardsMount,
@@ -29,18 +33,26 @@ const notice = (cohort: WslBridgeRemovalNotice['cohort']): WslBridgeRemovalNotic
   cohort
 })
 
-function input(overrides: Partial<WslBridgeRemovalNoticeInput> = {}): WslBridgeRemovalNoticeInput {
+type Catalog = Pick<WslBridgeMovePromptInput, 'repos' | 'folders' | 'settings'>
+
+function input({
+  repos = [
+    { id: 'r1', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\a' },
+    { id: 'win', path: 'C:\\src\\c' }
+  ],
+  folders = [{ id: 'f1', folderPath: '\\\\wsl$\\Ubuntu\\home\\u\\notes' }],
+  settings = { wslDriveLegacyGitRepoIds: [] },
+  ...overrides
+}: Partial<
+  Omit<WslBridgeRemovalNoticeInput, 'distroProjects'> & Catalog
+> = {}): WslBridgeRemovalNoticeInput {
   return {
     settingOn: true,
+    bridgeOffline: false,
     acceptsNewWork: true,
     recordsLoaded: true,
     records: {},
-    repos: [
-      { id: 'r1', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\a' },
-      { id: 'win', path: 'C:\\src\\c' }
-    ],
-    folders: [{ id: 'f1', folderPath: '\\\\wsl$\\Ubuntu\\home\\u\\notes' }],
-    settings: { wslDriveLegacyGitRepoIds: [] },
+    distroProjects: wslBridgeDistroProjects({ repos, folders, settings }),
     registry: registry(),
     dismissed: [],
     ...overrides
@@ -119,6 +131,16 @@ describe('wslBridgeRemovalNotices', () => {
     ])
   })
 
+  it('stays quiet with the switch off once the bridge is offline: a restart is the way back', () => {
+    for (const wsl1 of [[], ['ubuntu']]) {
+      expect(
+        wslBridgeRemovalNotices(
+          input({ settingOn: false, bridgeOffline: true, registry: registry(wsl1) })
+        )
+      ).toEqual([])
+    }
+  })
+
   it('gives WSL 1 distros the conversion first, whatever the switch says', () => {
     for (const settingOn of [true, false]) {
       expect(wslBridgeRemovalNotices(input({ registry: registry(['ubuntu']), settingOn }))).toEqual(
@@ -149,6 +171,16 @@ describe('wslBridgeRemovalNotices', () => {
         input({ settingOn: false, dismissed: [...dismissed, 'distro:ubuntu:switch-off'] })
       )
     ).toEqual([])
+  })
+
+  it('counts every row the removal strands, even two that name the same folder', () => {
+    const repos = [
+      { id: 'dup', path: '\\\\wsl.localhost\\Ubuntu\\home\\u\\dup' },
+      { id: 'dup-again', path: '\\\\wsl$\\ubuntu\\home\\u\\dup' }
+    ]
+    expect(
+      wslBridgeRemovalNotices(input({ repos, folders: [], records: { ubuntu: declined } }))
+    ).toEqual([notice('declined')])
   })
 
   it('ignores Windows-drive projects, which name no distro', () => {

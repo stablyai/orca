@@ -265,8 +265,7 @@ describe('pure usage-limit notice rows in the main transcript', () => {
         method,
         googleSignIn: { personal: true, business: false },
         apiKey: { available: false, source: null },
-        adc: { available: true, project: 'stably-gemini' },
-        liveChats: 1
+        adc: { available: true, project: 'stably-gemini' }
       }
     })
     const countRecovery = (
@@ -370,8 +369,7 @@ describe('pure usage-limit notice rows in the main transcript', () => {
           method: 'oauth-personal',
           googleSignIn: { personal: true, business: false },
           apiKey: { available: false, source: null },
-          adc: { available: true, project: 'stably-gemini' },
-          liveChats: 1
+          adc: { available: true, project: 'stably-gemini' }
         }
       })
       const auth = makeClockAuth()
@@ -474,8 +472,7 @@ describe('pure usage-limit notice rows in the main transcript', () => {
           method: 'oauth-personal',
           googleSignIn: { personal: true, business: false },
           apiKey: { available: true, source: 'environment' },
-          adc: { available: false, project: null },
-          liveChats: 1
+          adc: { available: false, project: null }
         }
       })
       const auth = makeUiAuth()

@@ -6,22 +6,20 @@ import type { PageInitiatedTabBudget } from '../popups/browser-page-initiated-ta
 import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import type { BrowserLoadError } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { resolveBrowserRouteGuestPopupOpener } from '../../routing/guest-authority/browser-route-guest-popup-ownership'
+import type { BrowserPageEvents } from '../page-activity/browser-page-events'
+import { BrowserGuestEventForwarder } from './browser-guest-event-forwarder'
+import { BrowserDownloadClaims } from './downloads/browser-download-claims'
+import { BrowserDownloadIntake } from './downloads/browser-download-intake'
+import { BrowserPageDownloads } from './downloads/browser-page-downloads'
 import type { BrowserPagePromptTarget } from '../prompts/browser-page-prompts'
 import { browserPagePromptStreamTarget } from '../prompts/browser-page-prompt-viewers'
-import type { ActiveDownload } from './downloads/browser-active-download'
 import type { CdpUserAgentOverrideState } from './navigation/browser-user-agent-override-state'
 import type { PendingMainFrameNavigation } from './navigation/browser-main-frame-navigation'
-import type { PendingPermissionEvent, PendingPopupEvent } from './browser-manager-event-forwarding'
 import type { BrowserGuestPolicy } from './registration/browser-guest-policy-profile'
 import type { PopupOwnerContext } from '../popups/browser-popup-ownership'
-import type {
-  BrowserDownloadFinishedEvent,
-  BrowserDownloadProgressEvent,
-  BrowserLoadStall
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserGrabCancelReason } from '../../../../shared/browser/element-grab/browser-grab-types'
 import { BrowserManagerViewportScrollState } from './viewport/browser-manager-viewport-scroll-state'
-import { BrowserGuestDevToolsDock } from '../devtools/browser-guest-devtools-dock'
+import { BrowserGuestDevTools } from './devtools/browser-guest-devtools'
 import { createKeyedTrailingEdgeCoalescer } from '../../../runtime/client/events/keyed-trailing-edge-coalescer'
 
 export type BrowserManagerSettings = {
@@ -39,6 +37,7 @@ export type OffscreenBrowserTabOpenRequest = {
   activate: boolean
   /** The paired client whose click or key press opened it, if one did. */
   pairedDeviceId: string | null
+  httpReferrer?: Electron.Referrer
 }
 
 export abstract class BrowserManagerState extends BrowserManagerViewportScrollState {
@@ -50,13 +49,6 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     policy?: BrowserGuestPolicy
   ): void
 
-  protected abstract forwardOrQueuePopupEvent(
-    guestWebContentsId: number,
-    event: PendingPopupEvent
-  ): void
-
-  protected abstract cancelPendingDownloadsForGuest(guestWebContentsId: number): void
-
   protected abstract cleanupGuestPolicyAttachment(guestWebContentsId: number): void
   protected abstract notifyBrowserGuestStateChanged(webContentsId: number): void
   protected abstract buildLoadError(
@@ -64,88 +56,22 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     description: string,
     rawUrl: string
   ): BrowserLoadError
-  protected abstract forwardOrQueueGuestLoadFailure(
-    guestWebContentsId: number,
-    loadError: BrowserLoadError
-  ): void
-  protected abstract forwardOrQueuePermissionDenied(
-    guestWebContentsId: number,
-    event: PendingPermissionEvent
-  ): void
-  protected abstract flushPendingLoadFailure(browserTabId: string, guestWebContentsId: number): void
-  protected abstract flushPendingLoadStall(browserTabId: string, guestWebContentsId: number): void
-  protected abstract sendLoadStall(
-    browserPageId: string,
-    webContentsId: number,
-    stall: BrowserLoadStall | null
-  ): void
-  protected abstract flushPendingPermissionEvents(
-    browserTabId: string,
-    guestWebContentsId: number
-  ): void
-  protected abstract flushPendingPopupEvents(browserTabId: string, guestWebContentsId: number): void
-  protected abstract flushPendingDownloadRequests(
-    browserTabId: string,
-    guestWebContentsId: number
-  ): void
-  protected abstract setupContextMenu(browserTabId: string, guest: Electron.WebContents): void
-  protected abstract setupGrabShortcut(browserTabId: string, guest: Electron.WebContents): void
-  protected abstract setupShortcutForwarding(
-    browserTabId: string,
-    guest: Electron.WebContents
-  ): void
-  protected abstract setupMouseWheelZoomForwarding(
-    browserTabId: string,
-    guest: Electron.WebContents
-  ): void
-  protected abstract setupTargetUrlForwarding(
-    browserTabId: string,
-    guest: Electron.WebContents
-  ): void
   protected abstract cancelGrabOp(browserTabId: string, reason: BrowserGrabCancelReason): void
   protected abstract hasActiveGrabOp(browserTabId: string): boolean
   protected abstract unregisterGuest(
     browserTabId: string,
     reason?: 'page-closed' | 'guest-destroyed'
   ): void
-  protected abstract cancelDownloadInternal(
-    downloadId: string,
-    reason: string,
-    status?: 'canceled' | 'failed'
-  ): void
-  protected abstract bindDownloadToTab(downloadId: string, browserTabId: string): void
-  protected abstract flushDownloadSnapshot(downloadId: string): void
-  protected abstract sendDownloadStarted(downloadId: string): void
-  protected abstract sendDownloadProgress(
-    browserTabId: string | null,
-    payload: BrowserDownloadProgressEvent
-  ): void
-  protected abstract sendDownloadFinished(
-    browserTabId: string | null,
-    payload: BrowserDownloadFinishedEvent
-  ): void
-  protected abstract stopOversizedRemoteDownload(download: ActiveDownload): boolean
-  protected abstract settleClientHostedDownload(
-    download: ActiveDownload,
-    status: BrowserDownloadFinishedEvent['status'],
-    failure: string | null
-  ): Promise<void>
-  protected abstract finishDownloadInternal(
-    downloadId: string,
-    status: BrowserDownloadFinishedEvent['status'],
-    error: string | null
-  ): void
-  protected abstract getDownloadReceivedBytes(item: Electron.DownloadItem): number
-  protected abstract isAwaitingDownloadFrom(
-    guestWebContentsId: number,
-    rootGuestWebContentsId: number
-  ): boolean
   protected abstract openLinkInOrcaTab(
     browserTabId: string,
     rawUrl: string,
     activate?: boolean,
-    agentOpened?: boolean
+    agentOpened?: boolean,
+    httpReferrer?: Electron.Referrer
   ): boolean
+  protected abstract allowsNamedTabPopup(guestId: number, browserTabId: string): boolean
+
+  protected abstract readonly pageEvents: Pick<BrowserPageEvents, 'emit'>
 
   protected settingsResolver: (() => BrowserManagerSettings) | null = null
   protected readonly webContentsIdByTabId = new Map<string, number>()
@@ -165,22 +91,25 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   >()
   // getURL() names the outgoing page until commit; retain the in-flight target separately.
   protected readonly pendingNavigationByGuestId = new Map<number, PendingMainFrameNavigation>()
-  protected readonly contextMenuCleanupByTabId = new Map<string, () => void>()
-  protected readonly grabShortcutCleanupByTabId = new Map<string, () => void>()
-  protected readonly shortcutForwardingCleanupByTabId = new Map<string, () => void>()
-  protected readonly mouseWheelZoomCleanupByTabId = new Map<string, () => void>()
-  protected readonly targetUrlCleanupByTabId = new Map<string, () => void>()
   protected readonly annotationViewportBridgeOpsByTabId = new Map<string, Promise<unknown>>()
   protected readonly worktreeIdByTabId = new Map<string, string>()
   protected readonly policyAttachedGuestIds = new Set<number>()
   // Guests an agent command targeted since the desktop user last gave them input.
   protected readonly agentLedGuestIds = new Set<number>()
   protected readonly offscreenGuestIds = new Set<number>()
-  protected readonly devToolsDock = new BrowserGuestDevToolsDock()
+  // Popups opened by a paired viewer on a desktop-hosted streamed page stay hidden here and stream as tabs.
+  protected readonly viewerStreamedPopupGuestIds = new Set<number>()
+  readonly devTools = new BrowserGuestDevTools({
+    guestIdByPageId: this.webContentsIdByTabId,
+    offscreenGuestIds: this.offscreenGuestIds,
+    rendererForPage: (browserPageId) => this.resolveRendererForBrowserTab(browserPageId),
+    unregisterPage: (browserPageId) => this.unregisterGuest(browserPageId)
+  })
   protected readonly policyCleanupByGuestId = new Map<number, () => void>()
   protected readonly loadErrorsByGuestId = new Map<number, BrowserLoadError>()
   // Restore the optimistically hidden error if navigation aborts.
   protected readonly clearedLoadErrorsByGuestId = new Map<number, BrowserLoadError>()
+  protected readonly httpStatusByGuestId = new Map<number, { status: number; pathKey: string }>()
   // Offscreen pages have no renderer to hold their icon for session-tab rows.
   protected readonly remoteTabFaviconUrlByGuestId = new Map<number, string>()
   // A viewer's mute outlives the page's guest, as a desktop tab re-mutes each new guest.
@@ -195,17 +124,30 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
   protected certificateTrustController: BrowserCertificateTrustController | null = null
   protected siteDisplayController: BrowserSiteDisplayController | null = null
   protected shouldForwardDictationShortcut: (() => boolean) | null = null
-  protected readonly pendingLoadFailuresByGuestId = new Map<
-    number,
-    { code: number; description: string; validatedUrl: string }
-  >()
-  protected readonly pendingLoadStallsByGuestId = new Map<number, BrowserLoadStall>()
-  /** The page showing a guest's stall; cleanup unmaps the guest before its clear is sent. */
-  protected readonly loadStallPageIdByGuestId = new Map<number, string>()
-  protected readonly pendingPermissionEventsByGuestId = new Map<number, PendingPermissionEvent[]>()
-  protected readonly pendingPopupEventsByGuestId = new Map<number, PendingPopupEvent[]>()
-  protected readonly pendingDownloadIdsByGuestId = new Map<number, string[]>()
-  protected readonly downloadsById = new Map<string, ActiveDownload>()
+  protected readonly guestEvents = new BrowserGuestEventForwarder({
+    pageIdByGuestId: this.tabIdByWebContentsId,
+    policyAttachedGuestIds: this.policyAttachedGuestIds,
+    emitPageEvent: (browserPageId, event) => this.pageEvents.emit(browserPageId, event),
+    owningPageId: (guestId) => this.resolveBrowserTabIdForGuestWebContentsId(guestId),
+    rendererForPage: (browserPageId) => this.resolveRendererForBrowserTab(browserPageId)
+  })
+  readonly downloads = new BrowserPageDownloads({
+    guestIdByPageId: this.webContentsIdByTabId,
+    rendererIdByPageId: this.rendererWebContentsIdByTabId,
+    emitPageEvent: (browserPageId, event) => this.pageEvents.emit(browserPageId, event),
+    rendererForPage: (browserPageId) => this.resolveRendererForBrowserTab(browserPageId)
+  })
+  readonly downloadClaims = new BrowserDownloadClaims((guestId) =>
+    this.resolvePopupOwnerContext(guestId)
+  )
+  readonly downloadIntake = new BrowserDownloadIntake(
+    {
+      guestIdByPageId: this.webContentsIdByTabId,
+      popupOwnerContext: (guestId) => this.resolvePopupOwnerContext(guestId)
+    },
+    this.downloadClaims,
+    this.downloads
+  )
   protected readonly grabSessionController = new BrowserGrabSessionController((pageId, guest) => {
     if (this.webContentsIdByTabId.get(pageId) === guest.id) {
       this.invalidateGuestMemoryProtection(guest)
@@ -260,7 +202,7 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
       this.cdpUserAgentOverrideStateByGuestId.delete(guest.id)
       const browserTabId = this.tabIdByWebContentsId.get(guest.id)
       if (browserTabId) {
-        this.recordAppliedViewportOverride(browserTabId, guest.id, null)
+        this.recordDetachedViewport(browserTabId, guest)
       }
       this.invalidateGuestMemoryProtection(guest)
     }
@@ -282,15 +224,15 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     guestWebContentsId: number
   ): { browserPageId: string; renderer: Electron.WebContents } | null {
     const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(guestWebContentsId)
-    if (!browserPageId) {
-      return null
-    }
-    const renderer = this.resolveRendererForBrowserTab(browserPageId)
-    return renderer ? { browserPageId, renderer } : null
+    const renderer = browserPageId ? this.resolveRendererForBrowserTab(browserPageId) : null
+    return browserPageId && renderer ? { browserPageId, renderer } : null
   }
 
   resolvePagePromptTarget(guest: Electron.WebContents): BrowserPagePromptTarget | null {
-    const context = this.getRendererContextForGuest(guest.id)
+    // Hidden viewer-streamed popups must route prompts to the stream, never the host window.
+    const context = this.viewerStreamedPopupGuestIds.has(guest.id)
+      ? null
+      : this.getRendererContextForGuest(guest.id)
     if (context) {
       return { ...context, standaloneWindow: !this.tabIdByWebContentsId.has(guest.id) }
     }
@@ -332,12 +274,10 @@ export abstract class BrowserManagerState extends BrowserManagerViewportScrollSt
     return null
   }
 
-  protected tryConsumePageInitiatedTab(rootGuestWebContentsId: number): boolean {
-    let budget = this.pageInitiatedTabBudgetByRootGuestId.get(rootGuestWebContentsId)
-    if (!budget) {
-      budget = createPageInitiatedTabBudget()
-      this.pageInitiatedTabBudgetByRootGuestId.set(rootGuestWebContentsId, budget)
-    }
+  protected tryConsumePageInitiatedTab(rootId: number): boolean {
+    const map = this.pageInitiatedTabBudgetByRootGuestId
+    const budget = map.get(rootId) ?? createPageInitiatedTabBudget()
+    map.set(rootId, budget)
     return budget.tryConsume(Date.now())
   }
 }

@@ -9,8 +9,8 @@ import { WORKSPACE_ON_OTHER_RUNTIME } from '../../../shared/remote-runtime/proto
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../terminal/launch/terminal-workspace-scope'
 import { OrcaRuntimeWithHasTerminalsForWorktree } from './session-graph-reload-lifecycle'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
+import { windowStatusReplicaPool } from './window-status-replica-pool'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   assertFolderWorkspacePathUsable,
@@ -30,10 +30,11 @@ import {
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import {
-  folderCatalogOf,
-  resolveKeyedFolderWorkspace,
+  resolveKeyedFolderWorkspaceFromStore as resolveFolderKey,
+  type FolderCatalog,
   type WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
 
@@ -47,8 +48,17 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected getAvailableAuthoritativeWindowId(): number | null {
+    const surface = getRuntimeDesktopSurface()
     const windowId = this.authoritativeWindowId
-    return windowId !== null && getRuntimeDesktopSurface().hasWindow(windowId) ? windowId : null
+    if (windowId !== null && surface.hasWindow(windowId)) {
+      return windowId
+    }
+    for (const candidateId of this.windowPublishers.entries.keys()) {
+      if (candidateId !== HEADLESS_RUNTIME_WINDOW_ID && surface.hasWindow(candidateId)) {
+        return candidateId
+      }
+    }
+    return null
   }
 
   protected hasAuthoritativeWindow(): boolean {
@@ -73,6 +83,17 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     ResolveBrowserNetworkExecutionHostForWorktreeMethods['resolveBrowserNetworkExecutionHostForWorktree']
   >
 
+  private clearRendererTerminalGraphState(): void {
+    this.terminalIdentity.clearTabs()
+    this.terminalIdentity.clearLeaves()
+    this.leavesByPtyId.clear()
+    this.terminalIdentity.clearHandles()
+    this.terminalIdentity.clearLeafBindings()
+    this.clearPtyIncarnationHandles()
+    this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
+    this.refreshWritableFlags()
+  }
+
   protected transitionGraphReloadToTerminalState(windowId: number): void {
     if (this.shouldRestoreHeadlessGraph(windowId)) {
       this.restoreHeadlessGraphAuthority()
@@ -81,46 +102,38 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.graphStatus = 'unavailable'
     this.setTerminalSideEffectConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()
-    this.terminalIdentity.clearTabs()
-    this.terminalIdentity.clearLeaves()
-    this.leavesByPtyId.clear()
-    this.terminalIdentity.clearHandles()
-    this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
-    this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
-    this.refreshWritableFlags()
+    this.clearRendererTerminalGraphState()
     this.releaseUnseededPhoneFrames()
     this.releaseAgentSenderHistoryIfUnobserved()
   }
 
   protected shouldRestoreHeadlessGraph(windowId: number): boolean {
-    return windowId !== HEADLESS_RUNTIME_WINDOW_ID && this.headlessGraphFallbackAvailable
+    return (
+      !this.isFrozenForQuit() &&
+      windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+      this.headlessGraphFallbackAvailable
+    )
   }
 
   protected restoreHeadlessGraphAuthority(): void {
     this.terminalIdentity.advanceRendererEpoch()
+    this.windowPublishers.clearForHeadless()
     this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
     this.graphStatus = 'ready'
     this.rendererGeneration = null
     this.setTerminalSideEffectConsumerAvailable(false)
-    this.terminalIdentity.clearTabs()
-    this.terminalIdentity.clearLeaves()
-    this.leavesByPtyId.clear()
-    this.terminalIdentity.clearHandles()
-    this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
-    this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
-    this.refreshWritableFlags()
+    this.clearRendererTerminalGraphState()
     this.markSessionTabsInventoryPublished()
     this.releaseUnseededPhoneFrames()
+    windowStatusReplicaPool(this).clear()
     this.releaseAgentSenderHistoryIfUnobserved()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.headlessGraphFallbackAvailable = true
-      const surfaces = startedMainTerminalSurfaces(this)
-      // The window's view no longer leads: every workspace falls back to clients or the saved view.
-      surfaces?.refreshOwnedRows()
-      surfaces?.republish({ force: true })
-    }
+
+    this.headlessGraphFallbackAvailable = true
+    const surfaces = startedMainTerminalSurfaces(this)
+    surfaces?.clearWindowContributions()
+    // The window's view no longer leads: every workspace falls back to clients or the saved view.
+    surfaces?.refreshOwnedRows()
+    surfaces?.republish({ force: true })
   }
 
   /** A reloading graph keeps main-created tabs; only an unavailable one cannot hold a run terminal. */
@@ -161,7 +174,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
 
   protected resolveFolderWorkspaceConnectionId(workspace: FolderWorkspace): string | null {
     const repos = this.store?.getRepos() ?? []
-    const projectGroups = this.store?.getProjectGroups?.() ?? []
+    const projectGroups = this.store?.getProjectGroups() ?? []
     const connection = inferFolderWorkspacePathConnection({
       folderPath: workspace.folderPath,
       projectGroupId: workspace.projectGroupId,
@@ -179,11 +192,12 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   /** `wslUserAct`: the user's start, so its folder check may start a stopped WSL distro (E9). */
   protected async resolveFolderWorkspaceLaunchScope(
     selector: string,
-    options: { wslUserAct?: boolean } = {},
+    options: { wslUserAct?: boolean; folderCatalog?: FolderCatalog } = {},
     resolvedFolder?: FolderWorkspace,
     checkPath = true
   ): Promise<(TerminalWorkspaceLaunchScope & { folderWorkspace: FolderWorkspace }) | null> {
-    const workspace = resolvedFolder ?? this.resolveFolderWorkspaceSelector(selector)
+    const workspace =
+      resolvedFolder ?? resolveFolderKey(this.store, selector, undefined, options.folderCatalog)
     if (!workspace) {
       return null
     }
@@ -206,7 +220,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
         // Background work holds with Start, before any physical folder check.
         const blocked = await blockedWslDistroForPath(workspace.folderPath)
         if (blocked?.state === 'offline') {
-          throw new WslBridgeOfflineError(blocked.distro)
+          throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
         }
         if (blocked) {
           throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
@@ -227,7 +241,7 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     selector: string,
     requiredHostId?: ExecutionHostId
   ): FolderWorkspace | null {
-    return resolveKeyedFolderWorkspace(folderCatalogOf(this.store), selector, requiredHostId)
+    return resolveFolderKey(this.store, selector, requiredHostId)
   }
 
   /** Folder workspaces first, then Git worktrees; project-group folders have no repo row (STA-12562). Launching needs the folder on disk; teardown must not. */
@@ -255,6 +269,9 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected async resolveEmulatorWorkspaceId(selector: string): Promise<string> {
+    if (isFloatingWorkspaceSelector(selector)) {
+      return FLOATING_TERMINAL_WORKTREE_ID
+    }
     const key = selector.startsWith('id:') ? selector.slice(3) : selector
     const parsed = parseWorkspaceKey(key)
     // Emulator association needs a unique folder identity, not a physical launch host.

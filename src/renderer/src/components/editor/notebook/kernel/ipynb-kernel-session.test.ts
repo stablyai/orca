@@ -1,18 +1,27 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
+import { toast } from 'sonner'
 import type {
   KernelFrameEvent,
   KernelStartResult
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { interruptKernel, runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
+import {
+  createVirtualEnvironment,
+  interruptKernel,
+  offerVirtualEnvironment,
+  runCells,
+  selectEnvironment,
+  trustNotebook
+} from './ipynb-kernel-session'
 import { getSession, setEnvironment } from './ipynb-kernel-store'
 
-const { startKernel, execute, frameHandlers } = vi.hoisted(() => {
+const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
   const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
   const api = {
     startKernel: vi.fn(),
     execute: vi.fn(),
     interrupt: vi.fn(),
+    createVenv: vi.fn(),
     onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
       frameHandlers.push(handler)
       return () => {}
@@ -78,4 +87,84 @@ it('does not let an earlier interrupt deadline mark a rerun of the same cell as 
   interruptKernel(filePath)
   vi.advanceTimersByTime(10_000)
   expect(getSession(filePath).interruptStalled).toBe(true)
+})
+
+it('does not run cells interrupted while the kernel was starting', async () => {
+  const filePath = '/project/starting.ipynb'
+  let reply: (result: KernelStartResult) => void = () => {}
+  startKernel.mockImplementation(
+    () =>
+      new Promise<KernelStartResult>((resolve) => {
+        reply = resolve
+      })
+  )
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  const started = runCells(filePath, [{ key: 'cell', code: 'delete_rows()' }], null)
+
+  interruptKernel(filePath)
+  reply({ status: 'ready' })
+  await started
+
+  expect(getSession(filePath).status).toBe('ready')
+  expect(execute).not.toHaveBeenCalledWith({ filePath, code: 'delete_rows()' })
+})
+
+it('runs a cell with its latest code when it is run again while waiting or executing', async () => {
+  const filePath = '/project/rerun.ipynb'
+  const run = (...cells: [string, string][]): Promise<void> =>
+    runCells(
+      filePath,
+      cells.map(([key, code]) => ({ key, code })),
+      null
+    )
+  const finish = (): void =>
+    frameHandlers.forEach((handler) =>
+      handler({ filePath, frame: { type: 'done', status: 'ok', execution_count: 1 } })
+    )
+  startKernel.mockResolvedValue({ status: 'ready' })
+  execute.mockClear()
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+
+  await run(['load', 'load()'], ['rate', 'rate = 0.1'], ['report', 'report()'])
+  await run(['load', 'load()'], ['rate', 'rate = 0.5'], ['report', 'report()'])
+  finish()
+  await run(['rate', 'rate = 0.7'])
+  for (let done = 0; done < 5; done++) {
+    finish()
+  }
+
+  expect(execute.mock.calls).toEqual(
+    ['load()', 'rate = 0.5', 'rate = 0.7', 'report()'].map((code) => [{ filePath, code }])
+  )
+})
+
+it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
+  const filePath = '/project/deleted.ipynb'
+  startKernel.mockRejectedValue(
+    new Error(
+      "Error invoking remote method 'notebook:startKernel': Error: no such file or directory"
+    )
+  )
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+
+  await runCells(filePath, [], null)
+
+  expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
+    description: 'no such file or directory'
+  })
+})
+
+it('shows the venv creation reason without Electron’s IPC wrapper', async () => {
+  const filePath = '/project/setup.ipynb'
+  createVenv.mockRejectedValue(
+    new Error("Error invoking remote method 'notebook:createVenv': Error: Path is not authorized")
+  )
+  offerVirtualEnvironment(filePath, { path: '/usr/bin/python3', name: 'system' })
+
+  await createVirtualEnvironment(filePath, null)
+
+  expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
 })

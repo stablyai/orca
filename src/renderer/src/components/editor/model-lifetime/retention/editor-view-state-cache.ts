@@ -1,47 +1,176 @@
 import type { editor, ISelection } from 'monaco-editor'
+import type {
+  PanZoomSize,
+  PanZoomView
+} from '../../../../../../shared/document-preview/pan-zoom-view'
 
-// Sixty-four entries preserves scroll/cursor/selection/fold state across multi-worktree sessions.
+// Pinned views do not count against the unpinned entry limit.
 const CACHE_MAX_ENTRIES = 64
 
-/** Bound module-scoped maps with insertion-order LRU, evicting one oldest entry after each set. Consumers may supply their own limit. */
-export function setWithLRU<K, V>(
-  map: Map<K, V>,
-  key: K,
-  value: V,
-  maxEntries: number = CACHE_MAX_ENTRIES
-): void {
-  map.delete(key)
-  map.set(key, value)
-  if (map.size > maxEntries) {
-    // Use iterator.done: undefined can be a valid generic Map key and must still be evicted.
-    const first = map.keys().next()
-    if (!first.done) {
-      map.delete(first.value)
+type MapPinState = {
+  ownersByKey: Map<unknown, Set<string>>
+  unpinnedKeys: Set<unknown>
+  maxEntries: number
+  map: Map<unknown, unknown>
+}
+
+type PinnedCacheEntry = {
+  state: MapPinState
+  key: unknown
+}
+
+const mapPinStateByMap = new WeakMap<object, MapPinState>()
+const pinnedEntriesByOwner = new Map<string, PinnedCacheEntry[]>()
+export type EditorTabViewStateOwner = { fileId: string; tabId: string }
+export type EditorViewStateOwner = string | EditorTabViewStateOwner
+type OwnerResolver = (owner: EditorViewStateOwner) => string | undefined
+const liveOwnerResolvers = new Set<OwnerResolver>()
+
+export function registerEditorViewStateOwnerResolver(resolve: OwnerResolver): () => void {
+  liveOwnerResolvers.add(resolve)
+  return () => {
+    liveOwnerResolvers.delete(resolve)
+  }
+}
+
+function liveOwnerKey(owner: EditorViewStateOwner): string | undefined {
+  if (liveOwnerResolvers.size === 0 && typeof owner === 'string') {
+    return owner
+  }
+  for (const resolve of liveOwnerResolvers) {
+    const key = resolve(owner)
+    if (key !== undefined) {
+      return key
+    }
+  }
+  return undefined
+}
+
+function evictOverflowUnpinned(state: MapPinState): void {
+  while (state.unpinnedKeys.size > state.maxEntries) {
+    const oldest = state.unpinnedKeys.values().next().value
+    state.unpinnedKeys.delete(oldest)
+    state.map.delete(oldest)
+  }
+}
+
+function pinCacheKey(state: MapPinState, key: unknown, ownerId: string): void {
+  let owners = state.ownersByKey.get(key)
+  if (!owners) {
+    owners = new Set()
+    state.ownersByKey.set(key, owners)
+  }
+  if (!owners.has(ownerId)) {
+    owners.add(ownerId)
+    state.unpinnedKeys.delete(key)
+    let entries = pinnedEntriesByOwner.get(ownerId)
+    if (!entries) {
+      entries = []
+      pinnedEntriesByOwner.set(ownerId, entries)
+    }
+    entries.push({ state, key })
+  }
+}
+
+/** Release open-view pins in O(1) amortized time per entry so bulk tab close scales linearly. */
+export function unpinEditorViewStateOwner(ownerId: string): void {
+  const entries = pinnedEntriesByOwner.get(ownerId)
+  if (!entries) {
+    return
+  }
+  pinnedEntriesByOwner.delete(ownerId)
+  for (const { state, key } of entries) {
+    const owners = state.ownersByKey.get(key)
+    if (!owners) {
+      continue
+    }
+    owners.delete(ownerId)
+    if (owners.size === 0) {
+      state.ownersByKey.delete(key)
+      if (state.map.has(key)) {
+        state.unpinnedKeys.add(key)
+        evictOverflowUnpinned(state)
+      }
     }
   }
 }
 
+/** Bound module-scoped maps with insertion-order LRU while keeping still-open views pinned until close. */
+export function setWithLRU<K, V>(
+  map: Map<K, V>,
+  key: K,
+  value: V,
+  maxEntries: number = CACHE_MAX_ENTRIES,
+  owner?: EditorViewStateOwner
+): void {
+  map.delete(key)
+  map.set(key, value)
+  const pin = owner && liveOwnerKey(owner)
+  const limit = Math.max(0, maxEntries)
+  let state = mapPinStateByMap.get(map)
+  if (!state) {
+    // Caches that never pin already have their full LRU order in the map.
+    if (!pin) {
+      while (map.size > limit) {
+        const oldest = map.keys().next()
+        if (oldest.done) {
+          break
+        }
+        map.delete(oldest.value)
+      }
+      return
+    }
+    state = { map, ownersByKey: new Map(), unpinnedKeys: new Set(map.keys()), maxEntries: limit }
+    mapPinStateByMap.set(map, state)
+  }
+  state.maxEntries = limit
+  if (pin) {
+    pinCacheKey(state, key, pin)
+  } else if (!state.ownersByKey.has(key)) {
+    state.unpinnedKeys.delete(key)
+    state.unpinnedKeys.add(key)
+  }
+  evictOverflowUnpinned(state)
+}
+
+// Caches that pin views have a separate eviction order even when callers delete entries directly.
+export class EditorViewStateCache<V> extends Map<string, V> {
+  override delete(key: string): boolean {
+    mapPinStateByMap.get(this)?.unpinnedKeys.delete(key)
+    return super.delete(key)
+  }
+
+  override clear(): void {
+    mapPinStateByMap.get(this)?.unpinnedKeys.clear()
+    super.clear()
+  }
+}
+
 // Module maps preserve positions across remount without broadcasting store updates on every scroll.
-export const scrollTopCache = new Map<string, number>()
+export const scrollTopCache = new EditorViewStateCache<number>()
 
 // Keep cursor/selection changes outside Zustand for the same no-rerender reason.
-export const editorSelectionCache = new Map<string, readonly ISelection[]>()
+export const editorSelectionCache = new EditorViewStateCache<readonly ISelection[]>()
 
 // Store pdf.js user-space locations; pixel offsets drift when pane width/zoom rebuilds page layout.
 export type PdfViewPosition = { pageNumber: number; top: number; left: number }
-export const pdfViewPositionCache = new Map<string, PdfViewPosition>()
+export const pdfViewPositionCache = new EditorViewStateCache<PdfViewPosition>()
 
 // Persist per-clip position and speed across media-tab unmounts so return does not restart the clip.
-export const mediaPlaybackStateCache = new Map<
-  string,
-  { currentTime: number; playbackRate: number }
->()
+export const mediaPlaybackStateCache = new EditorViewStateCache<{
+  currentTime: number
+  playbackRate: number
+}>()
 
 // One volume/mute choice shared by every media preview so new previews open at the user's last level.
 export const mediaVolumePreference = { volume: 1, muted: false }
 
 // Monaco diff view state includes both cursors/selections and model state; preserve that context beyond numeric scrolling, as VS Code does.
-export const diffViewStateCache = new Map<string, editor.IDiffEditorViewState>()
+export const diffViewStateCache = new EditorViewStateCache<editor.IDiffEditorViewState>()
 
 // Full Monaco view state carries folds and horizontal scroll that scrollTop/selection caches miss.
-export const editorViewStateCache = new Map<string, editor.ICodeEditorViewState>()
+export const editorViewStateCache = new EditorViewStateCache<editor.ICodeEditorViewState>()
+
+// Preserve per-pane image pan/zoom transforms across parking remounts until the tab closes.
+export type ImagePanZoomSnapshot = { content: PanZoomSize; view: PanZoomView }
+export const imagePanZoomCache = new EditorViewStateCache<ImagePanZoomSnapshot>()

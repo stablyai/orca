@@ -14,6 +14,8 @@ import {
   isSshExecTimeout,
   isUnconfirmedSshCommandTermination
 } from '../remote-exec/remote-exec-command'
+import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
 
 import { powerShellCommand } from '../remote-exec/ssh-remote-powershell'
@@ -109,7 +111,7 @@ function isTransportFailure(error: unknown): boolean {
 }
 
 function wrapProbeError(error: unknown): Error {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return new Error(`Could not detect the remote platform: ${message}`, { cause: error })
 }
 
@@ -134,7 +136,9 @@ function probeEvidence(outcome: PlatformProbeOutcome): string {
 // Marker is last, so retain bounded tail and collapse banner whitespace for status display.
 function summarizeProbeOutput(output: string, maxChars: number): string {
   const collapsed = output.replace(/\s+/gu, ' ').trim()
-  return collapsed.length > maxChars ? `…${collapsed.slice(-maxChars)}` : collapsed
+  return collapsed.length > maxChars
+    ? `…${sliceTailAtCodeUnitLimit(collapsed, maxChars)}`
+    : collapsed
 }
 
 async function detectUnamePlatform(

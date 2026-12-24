@@ -38,6 +38,13 @@ vi.mock('../../git/command-runner/host-routing/git-command-resolution', async (i
     cwd: options.cwd,
     wsl: null,
     wslMode: null
+  }),
+  resolveGitCommandAsync: async (args: string[], options: { cwd: string }) => ({
+    binary: 'git',
+    args,
+    cwd: options.cwd,
+    wsl: null,
+    wslMode: null
   })
 }))
 vi.mock('../../git/worktrees/checkout/branch-rename', async (importOriginal) => ({
@@ -74,6 +81,8 @@ const deps: FirstWorkRetryDeps = {
   getCurrentDisplayName: () => undefined,
   canRenameOrcaCreatedBranch: () => true,
   setDisplayName: () => {},
+  getTaskFolder: () => undefined,
+  setTaskFolderMembers: () => {},
   setRenameError: () => {},
   isPendingFirstAgentMessageRename: (id) => id === FOLDER_ID,
   getFolderWorkspacePath: (id) => (id === FOLDER_ID ? '/orca-test/notes' : undefined),

@@ -28,10 +28,11 @@ import { ListRow } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsSection } from '../../settings/settings-screen-frame'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botShareCheckSummary, botShareLines } from './bot-share-copy'
 import type { useHostOrcaSignIn } from './use-host-orca-sign-in'
 import type { PhoneShareLinkState } from './use-phone-bot-share-link'
@@ -305,7 +306,9 @@ export function ShareFoot(props: {
         ) : (
           <Text style={[styles.hint, signIn.view.phase === 'failed' && styles.secret]}>
             {signIn.view.phase === 'failed'
-              ? signIn.view.error || t('bots.share.signIn', 'Sign in to Orca to share.')
+              ? hostCopyCodeText(signIn.view.errorCode, t, signIn.view.errorParams) ||
+                signIn.view.error ||
+                t('bots.share.signIn', 'Sign in to Orca to share.')
               : t('bots.share.signIn', 'Sign in to Orca to share.')}
           </Text>
         )}

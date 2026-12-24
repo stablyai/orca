@@ -35,14 +35,19 @@ vi.mock('@/runtime/provider-accounts/ownership/use-active-account-owner', () => 
 vi.mock('@/attention/orca-window-foreground-focus', () => ({
   isOrcaWindowForegroundFocused: () => mocks.focused
 }))
-vi.mock('../../../store/index', () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      settings: mocks.settings,
-      statusBarVisible: mocks.statusBarVisible,
-      statusBarItems: mocks.statusBarItems,
-      runtimeEnvironments: []
-    })
+vi.mock('../../../store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    get settings() {
+      return mocks.settings
+    },
+    get statusBarVisible() {
+      return mocks.statusBarVisible
+    },
+    get statusBarItems() {
+      return mocks.statusBarItems
+    },
+    runtimeEnvironments: []
+  }))
 }))
 
 const { useAccountOwnerUsage, useOwnerUsageRateLimits } =
@@ -305,6 +310,78 @@ describe('WSL host owner usage', () => {
       rerender({ state: polled })
     })
     expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps a manual reading across automatic policy skips until its authorization ends', async () => {
+    vi.useFakeTimers()
+    mocks.distro = 'Oracle'
+    mocks.settings = { claudeOAuthUsageEnabled: true }
+    const start = Date.now()
+    const window5h = (usedPercent: number, resetsAt: number | null) => ({
+      usedPercent,
+      windowMinutes: 300,
+      resetsAt,
+      resetDescription: null
+    })
+    const claude: ProviderRateLimits = {
+      ...provider('claude', 42),
+      session: window5h(42, start + 150_000),
+      weekly: window5h(17, null)
+    }
+    const skip = { accountId: null, reading: null, automaticUsageOff: true }
+    let automatic: Record<string, unknown> = {
+      claude: { accountId: null, reading: provider('claude', 5) },
+      codex: { accountId: null, reading: provider('codex', 6) }
+    }
+    const manual = {
+      claude: { ...skip, reading: claude },
+      codex: { ...skip, reading: provider('codex', 24) }
+    }
+    mocks.readUsageForRuntimeTarget.mockImplementation(
+      async (_target: unknown, _providers: unknown, explicit?: boolean) =>
+        explicit ? manual : automatic
+    )
+    const { result, rerender } = renderHook(() => useOwnerUsageRateLimits(local))
+    const automaticRead = async (): Promise<void> => {
+      await act(() => vi.advanceTimersByTimeAsync(90_001))
+      const before = mocks.readUsageForRuntimeTarget.mock.calls.length
+      await act(async () => window.dispatchEvent(new Event('focus')))
+      expect(mocks.readUsageForRuntimeTarget).toHaveBeenCalledTimes(before + 1)
+    }
+    await act(async () => {})
+    expect(result.current.rateLimits.claude?.session?.usedPercent).toBe(5)
+
+    // Turning a provider off still clears a reading the user never asked for.
+    automatic = { claude: skip, codex: skip }
+    await automaticRead()
+    expect(result.current.rateLimits.claude).toBeNull()
+    expect(result.current.rateLimits.codex).toBeNull()
+
+    await act(async () => result.current.refreshRemote?.())
+    await automaticRead()
+    expect(result.current.rateLimits.claude?.weekly?.usedPercent).toBe(17)
+    expect(result.current.rateLimits.claude?.updatedAt).toBe(claude.updatedAt)
+    expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
+    // The session window reset at 150 s, so its old percentage must not outlive it.
+    expect(result.current.rateLimits.claude?.session).toBeNull()
+
+    // An unmarked null is main withdrawing the reading.
+    automatic = { claude: { accountId: null, reading: null }, codex: skip }
+    await automaticRead()
+    expect(result.current.rateLimits.claude).toBeNull()
+    expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
+
+    automatic = { claude: skip, codex: skip }
+    await act(async () => result.current.refreshRemote?.())
+    expect(result.current.rateLimits.claude).not.toBeNull()
+    mocks.settings = { claudeOAuthUsageEnabled: false }
+    rerender()
+    expect(result.current.rateLimits.claude).toBeNull()
+    expect(readWslProviderUsage(wslProviderUsageKey('Oracle', 'claude', null))).toBeNull()
+    mocks.settings = { claudeOAuthUsageEnabled: true }
+    rerender()
+    await act(async () => {})
+    expect(result.current.rateLimits.claude).toBeNull()
   })
 
   it('evicts cached entries when account or distro owners are removed', async () => {
@@ -713,7 +790,7 @@ describe('WSL host owner usage', () => {
 
     // Policy gating, 30m stable-unavailable cooldown, 90s null TTL, and transient gh ok-preservation + 3m backoff.
     mocks.distro = 'Arch-CopilotPolicy'
-    mocks.settings = { disabledTuiAgents: ['copilot'] }
+    mocks.settings = { disabledTuiAgents: [] }
     mocks.statusBarItems = ['claude', 'codex']
     mocks.readUsageForRuntimeTarget
       .mockReset()

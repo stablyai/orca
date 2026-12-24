@@ -1,9 +1,12 @@
 import type { TreeNode } from './file-explorer-types'
 
+export type VisibleExplorerRow = TreeNode & { segments?: readonly TreeNode[] }
+
 export type FileExplorerRowProjection = {
+  getCompactedLevels: (directory: string) => number
   getVisibleCount: () => number
   getVisibleSlice: (startIndex: number, endIndex: number) => TreeNode[]
-  getRowAtIndex: (index: number) => TreeNode | null
+  getRowAtIndex: (index: number) => VisibleExplorerRow | null
   getRowByPath: (path: string) => TreeNode | null
   getIndexByPath: (path: string) => number | null
   hasPath: (path: string) => boolean
@@ -12,7 +15,7 @@ export type FileExplorerRowProjection = {
   getOrderedPaths: () => string[]
   getRowsByPaths: (paths: Set<string>) => TreeNode[]
   countVisiblePaths: (paths: Set<string>) => number
-  getInsertIndexAfterSubtree: (parentPath: string, worktreePath: string | null) => number
+  getCreateIndex: (parentPath: string, displayRootPath: string | null) => number
   getParentIndex: (index: number) => number | null
   getFirstChildIndex: (index: number) => number | null
 }
@@ -30,8 +33,9 @@ export function createFileExplorerRowProjection(
 }
 
 export function createFileExplorerRowProjectionFromParts(
-  visibleFlatRows: TreeNode[],
-  rowsByPath: ReadonlyMap<string, TreeNode>
+  visibleFlatRows: VisibleExplorerRow[],
+  rowsByPath: ReadonlyMap<string, TreeNode>,
+  compactedLevels?: ReadonlyMap<string, number>
 ): FileExplorerRowProjection {
   let indexByPath: Map<string, number> | null = null
   const getIndexByPathMap = (): Map<string, number> => {
@@ -42,7 +46,14 @@ export function createFileExplorerRowProjectionFromParts(
     // Defer path-to-index construction until reveal/create/selection; normal refresh needs only path lookup.
     const nextIndexByPath = new Map<string, number>()
     for (let index = 0; index < visibleFlatRows.length; index += 1) {
-      nextIndexByPath.set(visibleFlatRows[index].path, index)
+      const row = visibleFlatRows[index]
+      if (row.segments) {
+        for (const segment of row.segments) {
+          nextIndexByPath.set(segment.path, index)
+        }
+      } else {
+        nextIndexByPath.set(row.path, index)
+      }
     }
     indexByPath = nextIndexByPath
     return nextIndexByPath
@@ -58,21 +69,22 @@ export function createFileExplorerRowProjectionFromParts(
     }
     if (pathsByFoldedPath === null) {
       pathsByFoldedPath = new Map()
-      for (const row of visibleFlatRows) {
-        const folded = row.path.normalize('NFC')
+      for (const listed of rowsByPath.keys()) {
+        const folded = listed.normalize('NFC')
         if (!pathsByFoldedPath.has(folded)) {
-          pathsByFoldedPath.set(folded, row.path)
+          pathsByFoldedPath.set(folded, listed)
         }
       }
     }
     return pathsByFoldedPath.get(path.normalize('NFC')) ?? null
   }
 
-  const getRowAtIndex = (index: number): TreeNode | null => visibleFlatRows[index] ?? null
+  const getRowAtIndex = (index: number): VisibleExplorerRow | null => visibleFlatRows[index] ?? null
   const getRowByPath = (path: string): TreeNode | null => rowsByPath.get(path) ?? null
   const getIndexByPath = (path: string): number | null => getIndexByPathMap().get(path) ?? null
 
   return {
+    getCompactedLevels: (directory) => compactedLevels?.get(directory) ?? 0,
     getVisibleCount: () => visibleFlatRows.length,
     getVisibleSlice: (startIndex, endIndex) => visibleFlatRows.slice(startIndex, endIndex + 1),
     getRowAtIndex,
@@ -80,28 +92,35 @@ export function createFileExplorerRowProjectionFromParts(
     getIndexByPath,
     hasPath: (path) => rowsByPath.has(path),
     resolveListedPath,
-    getOrderedPaths: () => visibleFlatRows.map((row) => row.path),
+    getOrderedPaths: () => [...getIndexByPathMap().keys()],
     getRowsByPaths: (paths) =>
-      getRowsByPathsInProjectionOrder(visibleFlatRows, rowsByPath, getIndexByPathMap, paths),
+      getRowsByPathsInProjectionOrder(rowsByPath, getIndexByPathMap, paths),
     countVisiblePaths: (paths) => countVisiblePaths(rowsByPath, paths),
-    getInsertIndexAfterSubtree: (parentPath, worktreePath) =>
-      getInsertIndexAfterSubtree(visibleFlatRows, getIndexByPathMap, parentPath, worktreePath),
+    // Keep the input beside its parent even when splitting a long expanded path.
+    getCreateIndex: (parentPath, displayRootPath) =>
+      parentPath === displayRootPath
+        ? visibleFlatRows.length
+        : (getIndexByPath(parentPath) ?? -1) + 1,
     getParentIndex: (index) => getParentIndex(visibleFlatRows, index),
     getFirstChildIndex: (index) => getFirstChildIndex(visibleFlatRows, index)
   }
 }
 
-function getParentIndex(visibleFlatRows: readonly TreeNode[], index: number): number | null {
+function getParentIndex(
+  visibleFlatRows: readonly VisibleExplorerRow[],
+  index: number
+): number | null {
   const current = visibleFlatRows[index]
   if (!current) {
     return null
   }
-  if (current.depth <= 0) {
+  const depth = current.segments?.[0].depth ?? current.depth
+  if (depth <= 0) {
     return null
   }
   for (let i = index - 1; i >= 0; i -= 1) {
     const node = visibleFlatRows[i]
-    if (node && node.depth < current.depth) {
+    if (node && node.depth < depth) {
       return i
     }
   }
@@ -114,14 +133,13 @@ function getFirstChildIndex(visibleFlatRows: readonly TreeNode[], index: number)
     return null
   }
   const next = visibleFlatRows[index + 1]
-  if (next && next.depth === current.depth + 1) {
+  if (next && next.depth > current.depth) {
     return index + 1
   }
   return null
 }
 
 function getRowsByPathsInProjectionOrder(
-  visibleFlatRows: readonly TreeNode[],
   rowsByPath: ReadonlyMap<string, TreeNode>,
   getIndexByPathMap: () => ReadonlyMap<string, number>,
   paths: Set<string>
@@ -135,17 +153,17 @@ function getRowsByPathsInProjectionOrder(
     return row ? [row] : []
   }
 
-  const visibleIndexes: number[] = []
+  const selected: TreeNode[] = []
   const indexByPath = getIndexByPathMap()
   for (const path of paths) {
-    const index = indexByPath.get(path)
-    if (index !== undefined) {
-      visibleIndexes.push(index)
+    const row = rowsByPath.get(path)
+    if (row) {
+      selected.push(row)
     }
   }
-
-  visibleIndexes.sort((a, b) => a - b)
-  return visibleIndexes.map((index) => visibleFlatRows[index])
+  return selected.sort(
+    (a, b) => indexByPath.get(a.path)! - indexByPath.get(b.path)! || a.depth - b.depth
+  )
 }
 
 function countVisiblePaths(rowsByPath: ReadonlyMap<string, TreeNode>, paths: Set<string>): number {
@@ -160,27 +178,4 @@ function countVisiblePaths(rowsByPath: ReadonlyMap<string, TreeNode>, paths: Set
     }
   }
   return count
-}
-
-function getInsertIndexAfterSubtree(
-  visibleFlatRows: readonly TreeNode[],
-  getIndexByPathMap: () => ReadonlyMap<string, number>,
-  parentPath: string,
-  worktreePath: string | null
-): number {
-  if (parentPath === worktreePath) {
-    return visibleFlatRows.length
-  }
-
-  const parentIndex = getIndexByPathMap().get(parentPath)
-  if (parentIndex === undefined) {
-    return 0
-  }
-
-  const parentDepth = visibleFlatRows[parentIndex].depth
-  let insertIndex = parentIndex + 1
-  while (insertIndex < visibleFlatRows.length && visibleFlatRows[insertIndex].depth > parentDepth) {
-    insertIndex += 1
-  }
-  return insertIndex
 }

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
 import type { DirCache } from '../tree/file-explorer-types'
@@ -32,6 +33,7 @@ export function useListedRevealTarget({
   dirCache,
   loadingDirPaths
 }: ListedRevealTargetInputs): ListedRevealTarget | null {
+  const showGitIgnoredFiles = useAppStoreKey('settings', (s) => s?.showGitIgnoredFiles ?? true)
   const requested = useMemo((): ListedRevealTarget | null => {
     if (
       !pendingExplorerReveal ||
@@ -45,9 +47,13 @@ export function useListedRevealTarget({
     if (getRelativePathInsideRoot(pendingExplorerReveal.filePath, worktreePath) === null) {
       return null
     }
-    const target = getRevealTarget(displayRootPath ?? worktreePath, pendingExplorerReveal.filePath)
+    const target = getRevealTarget(
+      displayRootPath ?? worktreePath,
+      pendingExplorerReveal.filePath,
+      showGitIgnoredFiles
+    )
     return target && { ...target, listedAncestorCount: target.ancestorDirs.length }
-  }, [activeWorktreeId, pendingExplorerReveal, worktreePath, displayRootPath])
+  }, [activeWorktreeId, pendingExplorerReveal, worktreePath, displayRootPath, showGitIgnoredFiles])
 
   const foldUnicode =
     requested !== null &&

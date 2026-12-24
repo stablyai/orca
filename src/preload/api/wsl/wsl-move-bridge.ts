@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   WSL_MOVE_PROGRESS_CHANNEL,
   type WslMovePreview,
@@ -49,7 +50,7 @@ export type WslMoveApi = {
   distroRegistrations: (request?: {
     fresh?: boolean
   }) => Promise<WslBridgeDistroRegistration[] | null>
-  /** Per-distro state (D3a); empty while the gate is closed, null until the orchestrator exists. */
+  /** Per-distro state; empty while the gate is closed, null until the orchestrator exists. */
   listOrchestrator: () => Promise<WslMoveOrchestratorRecord[] | null>
   /** Null when refused (gate closed, not the main window, unknown action). */
   orchestratorUserAction: (request: {
@@ -58,7 +59,7 @@ export type WslMoveApi = {
     /** For `added-on-host`: the projects' kind:id keys. */
     projects?: string[]
   }) => Promise<{ record: WslMoveOrchestratorRecord } | null>
-  /** T2: the window opened a bridge project of this distro; main never boots it. */
+  /** The window opened a bridge project of this distro; main never boots it. */
   orchestratorProjectOpened: (distro: string) => Promise<void>
   /** Returns the unsubscribe. `choicesLoaded` is false while main has not read the saved choices. */
   onOrchestratorStatus: (
@@ -82,8 +83,7 @@ export const wslMoveApi: WslMoveApi = {
   onProgress: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, progress: WslMoveProgressEvent): void =>
       listener(progress)
-    ipcRenderer.on(WSL_MOVE_PROGRESS_CHANNEL, handler)
-    return () => ipcRenderer.removeListener(WSL_MOVE_PROGRESS_CHANNEL, handler)
+    return subscribeToIpc(WSL_MOVE_PROGRESS_CHANNEL, handler)
   },
   listPendingRendererRewrites: () => ipcRenderer.invoke('wslMove:listPendingRendererRewrites'),
   recordStoreRewritten: (request) => ipcRenderer.invoke('wslMove:recordStoreRewritten', request),
@@ -100,17 +100,15 @@ export const wslMoveApi: WslMoveApi = {
       records: WslMoveOrchestratorRecord[],
       choicesLoaded?: boolean
     ) => listener(records, choicesLoaded !== false)
-    ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
-    return () => ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
+    return subscribeToIpc(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
   },
   onOrchestratorSleptPanesRequest: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, request: { requestId: string }) =>
       listener(request.requestId)
-    ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
+    const unsubscribe = subscribeToIpc(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
     // Main waits for this before asking, so a page still loading is never asked and timed out.
     void ipcRenderer.invoke('wslMoveOrchestrator:sleptPanesReady').catch(() => {})
-    return () =>
-      ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
+    return unsubscribe
   },
   answerOrchestratorSleptPanes: (requestId, sleptPanes) =>
     ipcRenderer.invoke('wslMoveOrchestrator:answerSleptPanes', { requestId, sleptPanes })

@@ -151,6 +151,27 @@ describe('WSL Git pathspec and lock env forwarding', () => {
   })
 
   it.skipIf(originalPlatform === 'win32')(
+    'keeps the guest committer when Windows inherits a checkpoint name',
+    () => {
+      stubWin32Wsl()
+      vi.stubEnv('GIT_COMMITTER_NAME', 'Orca')
+      const cmd = resolveCommand('git', ['var', 'GIT_COMMITTER_IDENT'], undefined, 'Ubuntu', {
+        env: { ...process.env }
+      })
+      Object.defineProperty(process, 'platform', { value: originalPlatform })
+      const identity = execFileSync('bash', ['-c', cmd.args.at(-1) ?? ''], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          GIT_COMMITTER_NAME: 'Guest',
+          GIT_COMMITTER_EMAIL: 'guest@example.test'
+        }
+      })
+      expect(identity).toMatch(/^Guest <guest@example\.test> /)
+    }
+  )
+
+  it.skipIf(originalPlatform === 'win32')(
     'neutralizes all four WSL guest pathspec exports when running generated shell commands in bash',
     () => {
       const repo = mkdtempSync(path.join(tmpdir(), 'orca-wsl-pathspec-'))
@@ -239,6 +260,20 @@ describe('WSL Git pathspec and lock env forwarding', () => {
       }
     }
   )
+})
+
+describe('WSL direct-git argv', () => {
+  it('never hands wsl.exe --exec an empty argument', () => {
+    stubWin32Wsl()
+    const resolved = resolveGitCommand(['config', '--get', '--default', '', 'init.defaultBranch'], {
+      cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+      wslDistro: 'Ubuntu'
+    })
+
+    expect(resolved.wslMode).toBe('direct-git')
+    expect(resolved.args).not.toContain('')
+    expect(resolved.args.at(-1)).toContain("'--default' '' 'init.defaultBranch'")
+  })
 })
 
 describe('native Windows Git long paths', () => {
