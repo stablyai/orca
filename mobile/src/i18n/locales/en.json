@@ -10641,5 +10641,17 @@
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
     }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comment by {{author}} marked as abuse",
+      "duplicate": "Comment by {{author}} marked as duplicate",
+      "lowQuality": "Comment by {{author}} marked as low quality",
+      "offTopic": "Comment by {{author}} marked as off-topic",
+      "outdated": "Comment by {{author}} marked as outdated",
+      "resolved": "Comment by {{author}} marked as resolved",
+      "spam": "Comment by {{author}} marked as spam",
+      "hidden": "Hidden comment by {{author}}"
+    }
   }
 }
