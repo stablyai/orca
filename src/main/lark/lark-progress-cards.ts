@@ -1,7 +1,7 @@
 // Card JSON 2.0 progress/steps builders and chat-list summary previews.
-import { formatNativeChatDuration } from '../../shared/native-chat/transcript/turns/native-chat-duration'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { formatPlanSteps } from '../local-connectors/plan-steps'
+import { larkCardText, larkTurnTime, type LarkCardText } from './lark-card-words'
 
 /** Safe margin below Feishu/Lark's 30 KB interactive card limit. */
 export const LARK_CARD_MAX_BYTES = 24 * 1024
@@ -12,7 +12,7 @@ export type LarkCard2 = {
     wide_screen_mode: true
     update_multi: true
     width_mode?: 'compact'
-    summary?: { content: string }
+    summary?: LarkCardText
   }
   header?: {
     title: { tag: 'plain_text'; content: string }
@@ -75,7 +75,7 @@ export function serializedCardByteLength(card: LarkCard2): number {
 export function makeCard(
   elements: Record<string, unknown>[],
   header?: LarkCard2['header'],
-  summary?: string,
+  summary?: string | LarkCardText,
   widthMode?: 'compact'
 ): LarkCard2 {
   return {
@@ -84,7 +84,7 @@ export function makeCard(
       wide_screen_mode: true,
       update_multi: true,
       ...(widthMode ? { width_mode: widthMode } : {}),
-      ...(summary ? { summary: { content: summary } } : {})
+      ...(summary ? { summary: typeof summary === 'string' ? { content: summary } : summary } : {})
     },
     ...(header ? { header } : {}),
     body: { elements }
@@ -182,11 +182,11 @@ export const formatPlanStepsMarkdown = (steps: readonly LarkCardStep[]): string 
 export function formatSettledStatusTitle(input: {
   kind: LarkSettledStatusKind
   tookMs?: number
-}): string {
-  const label = input.kind === 'done' ? 'Done' : input.kind === 'failed' ? 'Failed' : 'Stopped'
-  return input.tookMs !== undefined
-    ? `${label} · ${formatNativeChatDuration(Math.max(1, Math.round(input.tookMs / 1_000)))}`
-    : label
+}): LarkCardText {
+  const { kind, tookMs } = input
+  return larkCardText((words) =>
+    tookMs === undefined ? words[kind] : `${words[kind]} · ${larkTurnTime(words, tookMs)}`
+  )
 }
 
 export function buildStatusCard(input: {
@@ -198,6 +198,10 @@ export function buildStatusCard(input: {
 }): LarkCard2 {
   const statusText =
     clipCardChars(input.statusText, LARK_STEP_TITLE_MAX_CHARS) || LARK_WORKING_STATUS_TEXT
+  const status =
+    statusText === LARK_WORKING_STATUS_TEXT
+      ? larkCardText((words) => words.working)
+      : { content: statusText }
   const columns: Record<string, unknown>[] = [
     {
       tag: 'column',
@@ -212,7 +216,7 @@ export function buildStatusCard(input: {
             token: statusIconToken(statusText, input.isCommand),
             color: 'blue'
           },
-          text: { tag: 'plain_text', content: statusText, lines: 1 }
+          text: { tag: 'plain_text', ...status, lines: 1 }
         }
       ]
     }
@@ -228,7 +232,7 @@ export function buildStatusCard(input: {
           type: 'default',
           size: 'tiny',
           icon: { tag: 'standard_icon', token: 'stop_outlined', color: 'grey' },
-          text: { tag: 'plain_text', content: 'Stop' },
+          text: { tag: 'plain_text', ...larkCardText((words) => words.stop) },
           behaviors: [{ type: 'callback', value: input.stopValue }]
         }
       ]
@@ -245,5 +249,10 @@ export function buildStatusCard(input: {
   if (planMarkdown) {
     elements.push({ tag: 'markdown', text_size: 'notation', content: planMarkdown })
   }
-  return makeCard(elements, undefined, formatCardSummary(statusText), 'compact')
+  return makeCard(
+    elements,
+    undefined,
+    { ...status, content: formatCardSummary(statusText) },
+    'compact'
+  )
 }

@@ -1,4 +1,4 @@
-// Per-tab diffing for incremental desktop-only overlay patches on pure-client paired servers (M1, S3).
+// Per-tab diffing for incremental desktop-only overlay patches on pure-client paired servers.
 
 import type { AppState } from '@/store/types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
