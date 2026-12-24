@@ -69,16 +69,15 @@ export async function findGroupWriteRisk(paths: string[]): Promise<string | null
     }
   }
   const subject = `${paths.join(', ')} can be written by group ${gid}`
-  const [unlisted, passwd, group, acl] = await Promise.all([
-    hasUnlistedAccounts(),
+  if (await hasUnlistedAccounts()) {
+    return `${subject}, and a network directory may add members`
+  }
+  const [passwd, group, acl] = await Promise.all([
     readLookup('getent', ['passwd']),
     readLookup('getent', ['group']),
     // A named ACL user hides behind the group bits; --skip-base prints only directories that have one.
     readLookup('getfacl', ['--absolute-names', '--skip-base', '--', ...paths])
   ])
-  if (unlisted) {
-    return `${subject}, and a network directory may add members`
-  }
   if (!isPrivateGroup(uid, gid, passwd, group)) {
     return `${subject}, which has other members`
   }
