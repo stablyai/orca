@@ -128,6 +128,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.settle(ptyId, flight)
   }
   flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
+  args.deps.noteTypedNotice?.(ptyId, pointer)
   try {
     const writeResult = args.deps.writePty(ptyId, pointer)
     if (isSettledWrite(writeResult)) {
