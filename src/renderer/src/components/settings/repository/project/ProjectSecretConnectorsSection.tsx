@@ -113,14 +113,14 @@ export function ProjectSecretConnectorsSection({
       description={sectionDescription}
       keywords={searchKeywords(
         [
-          {
-            key: 'settings.project.search.connector',
-            fallback: 'connector',
-            aliases: ['oidc', 'aws', '1password', 'iam']
-          },
-          { key: 'auto.components.settings.accounts.search.9f70aa706c', fallback: 'provider' },
-          { key: 'settings.project.search.secretsManager', fallback: 'secrets manager' },
-          { key: 'settings.browser.passwords.searchKeywords.vault', fallback: 'vault' }
+          [
+            'settings.project.search.connector',
+            'connector',
+            { aliases: ['oidc', 'aws', '1password', 'iam'] }
+          ],
+          ['auto.components.settings.accounts.search.9f70aa706c', 'provider'],
+          ['settings.project.search.secretsManager', 'secrets manager'],
+          ['settings.browser.passwords.searchKeywords.vault', 'vault']
         ],
         t
       )}

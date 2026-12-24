@@ -178,8 +178,7 @@ export class ChatTurns {
     }
     if (
       // Resumed from an answered prompt: the same turn.
-      previous === 'blocked' ||
-      previous === 'waiting' ||
+      (open !== undefined && (previous === 'blocked' || previous === 'waiting')) ||
       open === lead.stateStartedAt ||
       // Still working with no delivery waiting to start another, a new date is the row re-dating its
       // turn (from the send to its handover), not a new turn.
@@ -300,9 +299,11 @@ export class ChatTurns {
         current: live,
         leave: turnLeave(linked.link, ended.turnId, this.deps.leaveLines, live)
       }
+      // Capture confirmed shown async question ids before readTurn() so a new turn cannot clear them.
+      const shownAsyncIds = this.deps.shownAsyncPromptIds?.(paneKey)
       // A synced Orca-typed turn the thread didn't hear posts its reply too.
       if (mirrored && !heard) {
-        return settle.track(endMirroredTurn(end, mirrored, linked.link))
+        return settle.track(endMirroredTurn(end, mirrored, linked.link, shownAsyncIds))
       }
       // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
       // whatever opened the turn.
@@ -324,6 +325,7 @@ export class ChatTurns {
           heard,
           persistedAdopted,
           mirrored,
+          shownAsyncIds,
           links: readOnce(() => this.toldLinks.next(paneKey, linked.link)),
           emitEndedTurn,
           deps: this.deps

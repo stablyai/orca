@@ -47,7 +47,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     private readonly releaseIfCurrent: (
       environmentId: string,
       multiplexer: RemoteRuntimeTerminalMultiplexerBase
-    ) => void
+    ) => void,
+    /** Set when this carries one terminal only (see the registry). */
+    protected readonly soleTerminal = false,
+    protected readonly onSharedStreamCut?: (environmentId: string) => void
   ) {
     this.pairingId = pairingEnvironmentId(environmentId)
     this.registration = getRuntimeEnvironmentRegistration(this.pairingId)

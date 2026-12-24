@@ -1,5 +1,5 @@
 import { PROFILE_STATE_SPLIT_DOMAIN_DEPTHS } from '../document-parts/profile-state-document-parts'
-import { isRecord } from './profile-state-document-validation'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** Paths are object keys from the domain root, no deeper than the domain's split depth. */
 export type ProfileStateDomainPatchOperation =
@@ -28,7 +28,11 @@ function isStringArray(value: unknown): value is string[] {
 }
 
 function prepareOperation(operation: unknown, depth: number): PreparedOperation {
-  if (!isRecord(operation) || !isStringArray(operation.path) || operation.path.length > depth) {
+  if (
+    !isPlainRecord(operation) ||
+    !isStringArray(operation.path) ||
+    operation.path.length > depth
+  ) {
     throw new Error('Profile state patch operation is invalid')
   }
   const { path } = operation
@@ -67,14 +71,14 @@ export function prepareProfileStateDomainPatches(
   }
   const domains = new Set<string>()
   return patches.map((patch: unknown) => {
-    const domain: unknown = isRecord(patch) ? patch.domain : undefined
+    const domain: unknown = isPlainRecord(patch) ? patch.domain : undefined
     const depth =
       typeof domain === 'string' ? PROFILE_STATE_SPLIT_DOMAIN_DEPTHS.get(domain) : undefined
     if (
       typeof domain !== 'string' ||
       depth === undefined ||
       domains.has(domain) ||
-      !isRecord(patch) ||
+      !isPlainRecord(patch) ||
       !Array.isArray(patch.operations)
     ) {
       throw new Error('Profile state patch domain is invalid or repeated')
@@ -100,12 +104,12 @@ function defineOwn(target: Record<string, unknown>, key: string, value: unknown)
 function containerAt(root: unknown, path: readonly string[]): Record<string, unknown> {
   let current = root
   for (const key of path) {
-    if (!isRecord(current) || !Object.hasOwn(current, key)) {
+    if (!isPlainRecord(current) || !Object.hasOwn(current, key)) {
       throw new Error('Profile state patch parent is missing')
     }
     current = current[key]
   }
-  if (!isRecord(current)) {
+  if (!isPlainRecord(current)) {
     throw new Error('Profile state patch parent is not an object')
   }
   return current
@@ -116,7 +120,7 @@ export function applyProfileStateDomainPatch(
   base: unknown,
   patch: PreparedProfileStateDomainPatch
 ): unknown {
-  if (!isRecord(base)) {
+  if (!isPlainRecord(base)) {
     throw new Error('Profile state patch base is not an object')
   }
   for (const operation of patch.operations) {

@@ -78,7 +78,7 @@ it('refuses a relayed browser’s desktop-only settings on the host, and lets th
   const [browserChild, appChild] = host.upsertDelegatedMobileDevices(windows, entries)
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
-  runtime.setArtifactService(new ArtifactCloudService(directory, () => true))
+  runtime.artifacts.setService(new ArtifactCloudService(directory, () => true))
   runtime.setSkillCloudService(new SkillCloudService(directory))
   const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
   const update = (child: typeof browserChild, params: unknown) =>

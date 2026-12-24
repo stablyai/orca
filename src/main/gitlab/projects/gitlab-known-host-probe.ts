@@ -49,16 +49,6 @@ export function _resetKnownHostsCache(): void {
   unauthenticatedHostExpiries.clear()
 }
 
-/** @internal - exposed for tests only */
-export function _resetGlabUnauthenticatedHosts(): void {
-  unauthenticatedHostExpiries.clear()
-}
-
-/** @internal - exposed for cache-bound tests only. */
-export function _getKnownHostsCacheSize(): number {
-  return knownHostsCacheByExecutionContext.size
-}
-
 function trimKnownHostsCache(): void {
   while (knownHostsCacheByExecutionContext.size > KNOWN_HOSTS_CACHE_MAX_ENTRIES) {
     const oldest = knownHostsCacheByExecutionContext.keys().next()

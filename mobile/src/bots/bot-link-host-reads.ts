@@ -126,9 +126,10 @@ export async function readBotComputerAnswers(
   const answers = await Promise.all(
     servers.map(async (server): Promise<BotComputerAnswer> => {
       const key = hostBotsKey(pairedHostId, server.hostId)
-      const relay = options?.signal
-        ? { installationId: server.installationId, bindPeer }
-        : undefined
+      const relay = {
+        installationId: server.installationId,
+        bindPeer: bindPeer && !!options?.signal
+      }
       const answer: BotComputerRead =
         server.relay === 'ready'
           ? await readHostBots(scoped(server.hostId), key, options, undefined, relay)

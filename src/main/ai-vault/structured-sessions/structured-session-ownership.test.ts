@@ -9,6 +9,7 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { createScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
 import { createStoreWorkspaceDirectoryReader } from '../../runtime/workspaces/catalog/store-workspace-directory-resolution'
+import { parseResumeInvocations } from './resume-invocations'
 import {
   assertLegacyAiVaultResumeCommandAllowed,
   OPENS_EVERY_STRUCTURED_CHAT,
@@ -36,6 +37,56 @@ it.each([
   await expect(
     assertLegacyAiVaultResumeCommandAllowed(command, async () => undefined)
   ).rejects.toThrow('agent_session_conflict')
+})
+
+it('reads a line of any length: refuses an owned resume at its end, allows long prose', async () => {
+  installOwnership()
+  const ensure = async () => undefined
+  const resumeAtEnd = `${'echo a; '.repeat(20_000)}codex resume ${PROVIDER_SESSION}`
+  // The bounded read cannot reach the resume, so it must not report the line as clear.
+  expect(parseResumeInvocations(resumeAtEnd)).not.toEqual([])
+  await expect(assertLegacyAiVaultResumeCommandAllowed(resumeAtEnd, ensure)).rejects.toThrow(
+    'agent_session_conflict'
+  )
+  const prose = 'please look at the log (below) and fix it. '.repeat(5_000)
+  await assertLegacyAiVaultResumeCommandAllowed(prose, ensure)
+  await assertLegacyAiVaultResumeCommandAllowed(`codex "${prose}"`, ensure)
+})
+
+it('allows a resume quoted in prose but refuses one in a subshell', async () => {
+  const scope = { wslDistro: null }
+  const ensure = async () => undefined
+  installOwnership({ provider: 'claude' })
+  for (const prose of [
+    'Pick up the earlier work (claude --continue) and finish the tests',
+    'Document the short form (claude -c).',
+    'Explain what $(claude --continue) prints',
+    `The old session is there (claude --resume ${PROVIDER_SESSION}) if needed`,
+    'Run it there (cd /repo && claude --continue) first',
+    'Explain $(cd /repo && claude --continue) now',
+    '(Reminder) claude --continue restores the chat'
+  ]) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(prose, ensure, scope),
+      prose
+    ).resolves.toBeUndefined()
+  }
+  for (const command of [
+    '(claude --continue)',
+    `echo $(claude --resume ${PROVIDER_SESSION})`,
+    'x=$(cd /repo && claude -c -p "fix")'
+  ]) {
+    await expect(
+      assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
+      command
+    ).rejects.toThrow('agent_session_conflict')
+  }
+  installOwnership()
+  await assertLegacyAiVaultResumeCommandAllowed(
+    'Say how to reopen it (codex resume) in the README',
+    ensure,
+    scope
+  )
 })
 
 it('blocks an Agent Teams lead from writing a chat-owned Claude session but allows a fork', async () => {
