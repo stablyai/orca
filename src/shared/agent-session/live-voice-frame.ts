@@ -71,7 +71,10 @@ export function voiceFrames(
     }
     const initial = !status
     status = next
-    refreshed?.()
+    // The host refuses another photo while it is still sending one.
+    if (next.phase !== 'sending') {
+      refreshed?.()
+    }
     if (initial) {
       show('idle')
     }
