@@ -8,6 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { LocalWindowsRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
 import type { Project } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import {
   getRepoMainWorktreeId,
@@ -19,10 +20,16 @@ import {
   isWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { withCrossStoreChildKey } from '../../../shared/worktree/lineage/cross-store-lineage-records'
 import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
+import { wslMoveDriveLetterOf } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
 import { wslMoveRepoPaths } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
-import { isLocalFolderWorkspace, isLocalRepo } from './wsl-drive-unc-project-scope'
+import {
+  isLocalFolderWorkspace,
+  isLocalRepo,
+  isOtherHostsRepoId
+} from './wsl-drive-unc-project-scope'
 import { withoutDiscoveryShadows } from './wsl-drive-unc-discovery-shadows'
 import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
 import {
@@ -73,7 +80,7 @@ export function rewriteWslDriveUncState(
   }
   next.projects = sameIfUnchanged(
     next.projects,
-    withWindowsGit(next.projects, repoIds, scope.distro)
+    withWindowsGit(next.projects, next.repos, repoIds, scope.distro)
   )
   next.projectGroups = sameIfUnchanged(
     next.projectGroups,
@@ -144,7 +151,8 @@ function collectRewriteRoots(
   const roots = [
     ...saved.repos
       .filter((repo) => repoIds.has(repo.id) && isLocalRepo(repo))
-      .flatMap(wslMoveRepoPaths),
+      // Forgotten checkouts are not scope, but converting keeps them hidden under the new spelling.
+      .flatMap((repo) => [...wslMoveRepoPaths(repo), ...(repo.forgottenWorktreePaths ?? [])]),
     ...saved.folderWorkspaces
       .filter(
         (folder) => folderWorkspaceIds.has(folder.id) && isLocalFolderWorkspace(saved, folder)
@@ -200,7 +208,8 @@ function bareWorktreeId(value: string): string | null {
   return id &&
     splitWorktreeId(id) &&
     !id.includes(PTY_SESSION_ID_SEPARATOR) &&
-    !id.startsWith('editor:')
+    !id.startsWith('editor:') &&
+    !id.startsWith(MARKDOWN_PREVIEW_ID_PREFIX)
     ? id
     : null
 }
@@ -216,14 +225,16 @@ function worktreePathOf(worktreeId: string): string[] {
  */
 function withWindowsGit(
   projects: Project[],
+  repos: readonly Repo[],
   repoIds: ReadonlySet<string>,
   distro: string
 ): Project[] {
+  // Another host's repo never follows this computer's runtime, so it neither converts nor splits.
   return projects.map((project) => {
     if (!project.sourceRepoIds.some((id) => repoIds.has(id))) {
       return project
     }
-    if (!project.sourceRepoIds.every((id) => repoIds.has(id))) {
+    if (!project.sourceRepoIds.every((id) => repoIds.has(id) || isOtherHostsRepoId(repos, id))) {
       throw new Error('wsl_drive_unc_project_split')
     }
     const preference = windowsGitPreference(project.localWindowsRuntimePreference, distro)
@@ -245,24 +256,32 @@ function windowsGitPreference(
   return { kind: 'wsl', distro, git: 'windows-host' }
 }
 
-/** A group whose projects all convert was made from their parent folder, which converts too. */
+/**
+ * A group's folder converts with the last of its projects, whichever pass the others converted in:
+ * left behind, it would name a WSL folder that no remaining project can convert.
+ */
 function withConvertedGroupFolders(
+  /** Already rewritten, so a project converted by any pass is at its drive path. */
   state: PersistedState,
   repoIds: ReadonlySet<string>,
   folderWorkspaceIds: ReadonlySet<string>,
   distro: string
 ): PersistedState['projectGroups'] {
   return state.projectGroups.map((group) => {
-    const members = [
-      ...state.repos
-        .filter((repo) => repo.projectGroupId === group.id)
-        .map((repo) => repoIds.has(repo.id) && isLocalRepo(repo)),
-      ...state.folderWorkspaces
-        .filter((folder) => folder.projectGroupId === group.id)
-        .map((folder) => folderWorkspaceIds.has(folder.id) && isLocalFolderWorkspace(state, folder))
-    ]
     const parentPath = group.parentPath && wslUncDrivePathToWindows(group.parentPath, distro)
-    return parentPath && members.length > 0 && members.every(Boolean)
+    if (!parentPath) {
+      return group
+    }
+    const repos = state.repos.filter((repo) => repo.projectGroupId === group.id)
+    const folders = state.folderWorkspaces.filter((folder) => folder.projectGroupId === group.id)
+    const convertsNow =
+      repos.some((repo) => repoIds.has(repo.id)) ||
+      folders.some((folder) => folderWorkspaceIds.has(folder.id))
+    return convertsNow &&
+      repos.every((repo) => isLocalRepo(repo) && wslMoveDriveLetterOf(repo.path)) &&
+      folders.every(
+        (folder) => isLocalFolderWorkspace(state, folder) && wslMoveDriveLetterOf(folder.folderPath)
+      )
       ? { ...group, parentPath }
       : group
   })

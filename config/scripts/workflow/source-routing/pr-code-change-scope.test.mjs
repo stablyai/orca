@@ -28,3 +28,16 @@ it.each([
 ])('skips cross-version-wire for unit-only %s', (file) => {
   expect(classifyPrJobs([file])['cross-version-wire']).toBe(false)
 })
+
+it.each([
+  ['src/main/github/pull-requests/files/pull-request-file-contents.ts', true],
+  ['src/renderer/src/i18n/locales/en.json', true],
+  ['cloud/packages/connector-contract/src/phone-pass.ts', true],
+  ['src/renderer/src/App.tsx', false],
+  ['src/main/github/pull-requests/files/pull-request-file-contents.test.ts', false]
+])('routes %s to the main bundle build: %s', (file, expected) => {
+  const jobs = classifyPrJobs([file])
+  expect(jobs.main_bundle).toBe(expected)
+  // The build is a step of a job that static_analysis selects.
+  expect(jobs.static_analysis).toBe(true)
+})

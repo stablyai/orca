@@ -13,11 +13,12 @@ import {
 } from './lark-attachments'
 import { replyLarkNote } from './lark-bridge-delivery'
 import { LarkApiError } from './lark-http-transport'
-import { extractLarkMessageText } from './lark-message-text'
+import { formatLarkListedMessage } from './lark-message-text'
+import { addLarkCardNames, withOriginalLarkCards } from './lark-original-cards'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
-import { clipTopicText, extractCardTitle } from './lark-topic-history'
+import { clipTopicText } from './lark-topic-history'
 
 export const MAX_FORWARD_CHILDREN = 50
 export const MAX_FORWARD_MESSAGE_CHARS = 2_000
@@ -45,20 +46,17 @@ const attachmentStub = (item: InboundAttachmentItem): string =>
       ? `[${item.name === 'sticker' ? 'sticker' : 'attachment'}]`
       : `[${item.kind}]`
 
-function formatChildBody(item: LarkListedMessage): string {
+function formatChildBody(
+  item: LarkListedMessage,
+  mentionNames?: ReadonlyMap<string, string>
+): string {
   if (item.msgType === 'merge_forward') {
     return '[Nested merged forward]'
   }
   const content = item.bodyContent ?? ''
-  if (item.msgType === 'interactive') {
-    return clipTopicText(extractCardTitle(content), MAX_FORWARD_MESSAGE_CHARS)
-  }
-  const text =
-    item.msgType === 'text' || item.msgType === 'post'
-      ? (extractLarkMessageText(item.msgType, content, item.mentions ?? []) ?? '')
-          .replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1')
-          .trim()
-      : ''
+  const text = ['text', 'post', 'interactive'].includes(item.msgType)
+    ? formatLarkListedMessage(item, { mentionNames })
+    : ''
   const stubs = listLarkMessageAttachments(item.msgType, content).map(attachmentStub).join(' ')
   const combined = [text, stubs].filter(Boolean).join(' ')
   return combined ? clipTopicText(combined, MAX_FORWARD_MESSAGE_CHARS) : `[${item.msgType}]`
@@ -67,7 +65,8 @@ function formatChildBody(item: LarkListedMessage): string {
 export function renderMergeForwardItems(
   items: readonly LarkListedMessage[],
   containerMessageId: string,
-  resolveSenderName?: (item: LarkListedMessage) => string | undefined
+  resolveSenderName?: (item: LarkListedMessage) => string | undefined,
+  mentionNames?: ReadonlyMap<string, string>
 ): { text: string; selected: LarkListedMessage[] } {
   const children = items
     .filter((item) => !item.deleted && item.messageId !== containerMessageId)
@@ -80,7 +79,7 @@ export function renderMergeForwardItems(
   const lines = selected.map((child) => {
     const ts = formatTime(child.createTime)
     const sender = child.senderId ? (resolveSenderName?.(child) ?? child.senderId) : undefined
-    return `- ${ts ? `[${ts}] ` : ''}${sender ? `${sender}: ` : ''}${formatChildBody(child)}`
+    return `- ${ts ? `[${ts}] ` : ''}${sender ? `${sender}: ` : ''}${formatChildBody(child, mentionNames)}`
   })
   if (children.length > selected.length) {
     lines.push(`... and ${children.length - selected.length} more messages`)
@@ -136,12 +135,15 @@ export type LarkPreparedInbound = {
   extraNote?: string
 }
 
-export function extractLarkFetchedMessage(
+export async function readLarkFetchedMessage(
   input: LarkInboundExpandInput,
-  items: readonly LarkListedMessage[],
+  fetched: LarkListedMessage[],
   target: LarkListedMessage
-): { senderName?: string; text: string; attachments: LarkAttachmentSource[] } {
+): Promise<{ senderName?: string; text: string; attachments: LarkAttachmentSource[] }> {
   const { app, bot, event } = input.routed
+  const items = await withOriginalLarkCards(fetched, (request) =>
+    input.client.getMessage(target.messageId, request)
+  )
   const names = new Map<string, string>()
   const addName = (id?: string, name?: string) => {
     if (id && name && name !== id && !names.has(id)) {
@@ -158,6 +160,7 @@ export function extractLarkFetchedMessage(
   ;[...event.mentions, ...items.flatMap((m) => m.mentions ?? [])].forEach((m) =>
     addName(m.openId, m.name)
   )
+  await addLarkCardNames(names, items, input.client, event.chatId)
   const resolveName = (msg: LarkListedMessage) =>
     !msg.senderId
       ? undefined
@@ -167,7 +170,7 @@ export function extractLarkFetchedMessage(
   const senderName = resolveName(target) ?? target.senderId
   const forward =
     target.msgType === 'merge_forward'
-      ? renderMergeForwardItems(items, target.messageId, resolveName)
+      ? renderMergeForwardItems(items, target.messageId, resolveName, names)
       : null
   const attachments: LarkAttachmentSource[] = (forward ? forward.selected : [target]).flatMap(
     (msg) =>
@@ -177,7 +180,13 @@ export function extractLarkFetchedMessage(
           downloadForwardResource(input.client, msg.messageId, target.messageId, it, opts)
       }))
   )
-  return { senderName, text: forward ? forward.text : formatChildBody(target), attachments }
+  return {
+    senderName,
+    text: forward
+      ? forward.text
+      : formatChildBody(items.find((m) => m.messageId === target.messageId) ?? target, names),
+    attachments
+  }
 }
 
 export async function expandLarkMergeForward(
@@ -202,7 +211,7 @@ export async function expandLarkMergeForward(
     }
   }
 
-  const { text: rendered, attachments } = extractLarkFetchedMessage(input, items, {
+  const { text: rendered, attachments } = await readLarkFetchedMessage(input, items, {
     messageId: event.messageId,
     msgType: 'merge_forward'
   })

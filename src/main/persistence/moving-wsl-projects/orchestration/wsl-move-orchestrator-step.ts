@@ -1,7 +1,7 @@
 /**
- * One orchestrator step for a distro: the pending-Remove and R38 checks, the A1 gate, then the
- * preview and, when it is clear, the move. Every wait re-reads the record, so a choice the user
- * made meanwhile (a release, Not now) wins over the step's stale view.
+ * One orchestrator step for a distro: the pending-Remove and replaced-distro checks, the
+ * running-distro gate, then the preview and, when it is clear, the move. Every wait re-reads the
+ * record, so a choice the user made meanwhile (a release, Not now) wins over the step's stale view.
  */
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
@@ -38,7 +38,8 @@ import type {
 import {
   applyWslMoveOutcome,
   mayStartWslMove,
-  withWslMoveOrchestratorState
+  withWslMoveOrchestratorState,
+  wslMoveIsWaiting
 } from './wsl-move-orchestrator-transitions'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
@@ -78,7 +79,7 @@ export function readWslMoveFinishedMove(
   }
 }
 
-/** The finished move as R38 checks it: a new GUID the user's Move accepted counts as its own. */
+/** The finished move as the replaced-distro check sees it: a new GUID the user's Move accepted counts as its own. */
 export function wslMoveAcceptedFinishedMove(
   record: WslMoveOrchestratorRecord,
   finished: WslMoveFinishedMove
@@ -169,7 +170,7 @@ export async function runWslMoveOrchestratorStep(
     }
     record = commit(applyWslMoveHostRemovalSettled(record, hostKept, now()))
   }
-  // A timer re-check leaves R38 to the triggers, so a deferred move never polls the registry.
+  // A timer re-check leaves the replaced-distro check to the triggers, so a deferred move never polls the registry.
   const finished = trigger === 'timer' ? null : readWslMoveFinishedMove(ports, distro)
   if (finished === 'unknown') {
     return
@@ -180,7 +181,7 @@ export async function runWslMoveOrchestratorStep(
   if (confirmed !== record) {
     record = commit(confirmed)
   }
-  // The user's Move to a replaced distro's host already answered R38: it goes ahead.
+  // The user's Move to a replaced distro's host already answered that check: it goes ahead.
   if (finished && !context.newHost) {
     const verdict = await ports
       .checkMovedDistro(distro, wslMoveAcceptedFinishedMove(record, finished))
@@ -233,11 +234,12 @@ export async function runWslMoveOrchestratorStep(
   if (!mayStartWslMove(record, trigger, now(), ports.appVersion)) {
     return
   }
-  // A1: only an explicit user action may wake a distro; every other step needs it running.
+  // Only an explicit user action may wake a distro; every other step needs it running.
   // A timer step never connects either (connecting can hold a running distro up), except the
-  // re-check of a move that waited for the user: its distro may have no host up yet.
+  // re-check of a move that waits (for the user, busy work or a retry): its host may be down or idle.
   const awayRecheck = trigger === 'timer' && context.awayRecheck === true
-  if (trigger === 'timer' && !awayRecheck && !ports.isHostReady(distro)) {
+  const mayConnect = trigger !== 'timer' || awayRecheck || wslMoveIsWaiting(record)
+  if (!mayConnect && !ports.isHostReady(distro)) {
     // Nothing learned about the user or the distro: a re-check waiting for the user stays armed.
     return { held: true }
   }
@@ -248,10 +250,10 @@ export async function runWslMoveOrchestratorStep(
   if (present) {
     return present
   }
-  if (trigger !== 'user' && (trigger !== 'timer' || (awayRecheck && !ports.isHostReady(distro)))) {
+  if (trigger !== 'user' && (trigger !== 'timer' || !ports.isHostReady(distro))) {
     const seen = record
     const readiness = await ports
-      .prepareHost(distro, () => !changedUnder(seen))
+      .prepareHost(distro, () => !changedUnder(seen), trigger === 'timer')
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.

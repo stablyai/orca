@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import * as exitWait from './daemon-endpoint-exit-wait'
+import { deferUnexitedOwnerToPreflight } from './daemon-guard-liveness'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import * as probe from '../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonExitClassification, takeLastDaemonExit } from './daemon-exit-record'
@@ -218,11 +219,10 @@ export async function probePreConnectCleanupResult(params: {
     if (waitResult.status === 'exited') {
       return { cleaned: true, killedCount: 0 }
     }
-    throw new DaemonEndpointOwnershipError(
-      waitResult.status === 'replaced'
-        ? OWNERSHIP_CHANGED_ERROR
-        : 'Daemon cleanup aborted: could not verify the terminal daemon endpoint'
-    )
+    // A signal-live PID may be recycled: refusing here wedged Restart, so while the endpoint stays
+    // proven dead the relaunch preflight re-proves the owner by identity instead.
+    const { status } = waitResult
+    return deferUnexitedOwnerToPreflight(status, params.socketPath, OWNERSHIP_CHANGED_ERROR)
   }
   if (probeOutcome === 'connected') {
     return null

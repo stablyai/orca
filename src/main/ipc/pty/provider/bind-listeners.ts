@@ -1,5 +1,5 @@
 import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
-import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
+import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
 import {
   localBackgroundStreamUnsub,
   localDataUnsub,
@@ -30,14 +30,20 @@ export function bindProviderListeners(session: PtyIpcSession): void {
   // Daemon death invalidates every session; notify background panes too so they can remount (STA-2373).
   setLocalWriteUnavailableUnsub(
     localProvider.onWriteUnavailable?.((payload) => {
-      // Before the window check: a headless host has no window, only remote streams.
-      publishPtyEndpointLoss(payload.id)
-      session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
+      // The endpoint outlives closed input; loss would remount every viewer onto the same dead input.
+      if (!payload.inputClosed) {
+        // Before the window check: a headless host has no window, only remote streams.
+        publishPtyEndpointLoss(payload.id)
+        session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
+      }
       const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
       if (!slot || !windowHearsPty(payload.id)) {
         return
       }
-      slot.webContents.send('pty:writeUnavailable', { id: payload.id })
+      slot.webContents.send('pty:writeUnavailable', {
+        id: payload.id,
+        inputClosed: payload.inputClosed
+      })
     }) ?? null
   )
 
@@ -92,8 +98,16 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       if (!isCurrentPtyExit(payload)) {
         return
       }
+      // A resize or write that beat a start to the daemon: that start's own reply says if it lives.
+      if (
+        payload.hostLost &&
+        !payload.incarnationId &&
+        session.runtime?.isPtyRegistrationPending(payload.id)
+      ) {
+        return
+      }
       // Its distro's hook relay may idle out once no bridge terminal remains.
-      const wasWslBridgePty = wslBridgePtyPresence.noteExited(payload.id)
+      const wasWslBridgePty = wslLocalPtyPresence.noteExited(payload.id)
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart

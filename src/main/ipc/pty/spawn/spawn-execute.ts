@@ -114,6 +114,7 @@ export async function executePtySpawn(
         ctx.validateCodexResumeDispatch?.()
       }
       facts.beforeProviderSpawn?.()
+      ctx.applyTeamRules?.(ctx.spawnOptions)
     }
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
       // Claims can outlive this controller; import authoritative owner listings before deciding absence.
@@ -177,8 +178,8 @@ export async function executePtySpawn(
           throw error
         }
         // The claim has unwound; the refused shell must never become its agent owner.
-        await chooseFresh(error.admission)
         suppressSavedResumeLaunch(args, ctx.spawnOptions)
+        await chooseFresh(error.admission)
         ctx.validateCodexResumeDispatch = undefined
         facts.suppressRefusedLaunch?.()
         delete args.agentSessionEnsure

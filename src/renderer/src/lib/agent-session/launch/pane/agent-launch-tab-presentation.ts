@@ -24,7 +24,7 @@ export function presentAgentLaunchTab(
   if (windowShowsTab || viewer === 'reveal-owner') {
     // focus-window revealed its owner above; focus-in-workspace stays where the user is.
     if (viewer === 'reveal-owner') {
-      current.revealWorktreeInSidebar(worktreeId)
+      current.revealWorktreeInSidebar(worktreeId, { keepFolds: true })
     }
     focusTerminalInitiatedTab(tabId, leafId, worktreeId)
   }

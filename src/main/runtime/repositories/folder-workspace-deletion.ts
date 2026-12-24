@@ -14,6 +14,7 @@ import {
   assertWslMoveProjectWritable,
   isLocalWslMoveRow
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { keepsWslMovedFolderSessions } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import {
   assertUniqueIdWhenRequired,
   type FolderWorkspaceMutationOptions
@@ -118,9 +119,7 @@ export async function deleteFolderWorkspaceRow(
       if (!options.allowBotHome) {
         options.assertNoLiveChildWorker?.(worktreeId)
       }
-      const group = store
-        .getProjectGroups?.()
-        .find((entry) => entry.id === workspace.projectGroupId)
+      const group = store.getProjectGroups().find((entry) => entry.id === workspace.projectGroupId)
       const owner = group && projectGroupHookOwner(group)
       if (owner) {
         archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({
@@ -169,7 +168,10 @@ export async function deleteFolderWorkspaceRow(
       // only resolve after the purge has landed. `folder:<uuid>` ids parse to
       // no filesystem path, so the pretrust drop inside the purge skips here —
       // safe: the folder itself stays and sibling workspaces may share its path.
-      cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      // A kept moved folder's tabs still need its history and metadata.
+      if (!keepsWslMovedFolderSessions(workspace)) {
+        cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
+      }
     }
     const deleted = store.removeFolderWorkspace(folderWorkspaceId)
     if (deleted) {

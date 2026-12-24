@@ -11,12 +11,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
-import {
-  MilestonesMenuItem,
-  type HelpMenuController,
-  type SetupMilestones
+import type {
+  HelpMenuController,
+  SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
-import { useAppRailTriggerFocus } from './app-rail-menu-focus'
+import { HelpMenuItems, MilestonesMenuItemContent } from '@/components/sidebar/chrome/HelpMenuItems'
+import { cancelOrcaSignIn } from '@/components/orca-profiles/OrcaSignInProgress'
+import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
 export type AppRailAccountMenuContentProps = {
@@ -54,24 +55,30 @@ export function AppRailAccountMenuContent({
   const signingIn = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
     Boolean(orcaProfileSignInProgress)
   )
+  const canCancelSignIn = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
+    Boolean(orcaProfileSignInProgress?.link)
+  )
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
-  const refocusTrigger = useAppRailTriggerFocus(triggerRef)
 
   return (
     <DropdownMenuContent
       side="right"
       align="end"
       sideOffset={8}
-      className="w-52"
+      className={canCancelSignIn ? 'w-max min-w-52' : 'w-52'}
       onCloseAutoFocus={(event) => {
-        // A settings deep link can leave focus on body even when we suppress Radix's own return.
-        refocusTrigger(event)
+        // Why: Settings and Keyboard Shortcuts open the settings page, which focuses its search (or the deep-linked
+        // pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
+        // focus; yielding lets the page keep it.
         if (
           useAppStore.getState().activeView === 'settings' &&
           viewAtOpenRef.current !== 'settings'
         ) {
           event.preventDefault()
         }
+        // If nothing took focus a frame later, hand it back to the button: a deep link (Keyboard Shortcuts) turns
+        // off the page's search autofocus and its pane takes none, and a click on blank space leaves the body.
+        refocusTriggerIfFocusLost(triggerRef.current)
       }}
     >
       {account ? (
@@ -97,8 +104,14 @@ export function AppRailAccountMenuContent({
         </div>
       ) : canSignIn ? (
         <DropdownMenuItem
-          disabled={signingIn}
-          onSelect={() => void useAppStore.getState().connectCurrentOrcaProfile()}
+          disabled={signingIn && !canCancelSignIn}
+          onSelect={() => {
+            if (canCancelSignIn) {
+              cancelOrcaSignIn()
+            } else {
+              void useAppStore.getState().connectCurrentOrcaProfile()
+            }
+          }}
         >
           {signingIn ? (
             <Loader2 className="size-3.5 animate-spin" />
@@ -110,10 +123,15 @@ export function AppRailAccountMenuContent({
             : reconnect
               ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
               : t('appRail.signIn', 'Sign in')}
+          {canCancelSignIn ? (
+            <span className="ml-auto text-2xs text-muted-foreground">
+              {t('auto.components.OrcaSignInProgress.cancel', 'Cancel')}
+            </span>
+          ) : null}
         </DropdownMenuItem>
       ) : null}
       {account || canSignIn ? <DropdownMenuSeparator /> : null}
-      {milestones ? <MilestonesMenuItem milestones={milestones} progress="badge" /> : null}
+      {milestones ? <MilestonesMenuItemContent milestones={milestones} progress="badge" /> : null}
       <DropdownMenuItem
         onSelect={onOpenSettings}
         aria-current={settingsActive ? 'page' : undefined}
@@ -123,7 +141,7 @@ export function AppRailAccountMenuContent({
         {settingsShortcut ? <DropdownMenuShortcut>{settingsShortcut}</DropdownMenuShortcut> : null}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
-      {help.items}
+      <HelpMenuItems {...help.itemProps} />
       {account ? (
         <>
           <DropdownMenuSeparator />

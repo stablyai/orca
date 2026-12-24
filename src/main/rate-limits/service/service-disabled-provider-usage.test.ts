@@ -72,6 +72,9 @@ vi.mock('../providers/cursor/cursor-auth', () => ({
 vi.mock('../providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
 }))
+vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
+  fetchMistralVibeRateLimits: async () => okReading('mistral-vibe', 99)
+}))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
 }))
@@ -300,8 +303,8 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
           })
         )
       ).toEqual({
-        claude: { accountId: null, reading: null },
-        codex: { accountId: null, reading: null }
+        claude: { accountId: null, reading: null, automaticUsageOff: true },
+        codex: { accountId: null, reading: null, automaticUsageOff: true }
       })
 
       // Active native-chat quota recovery keeps working even when the TUI agent is disabled.

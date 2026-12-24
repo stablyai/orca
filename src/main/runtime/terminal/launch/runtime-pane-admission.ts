@@ -137,7 +137,7 @@ export async function admitRuntimePane(
   return store?.admitTerminalPane?.(admission, hostId)
 }
 
-/** Admit before starting (design 4.1); withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */
+/** Admit before starting; withdraw failed newly admitted panes unless keepOnFailure retains the error surface. */
 export async function startInAdmittedPane<T>(
   store: RuntimeStore | null | undefined,
   admission: TerminalPaneAdmission,

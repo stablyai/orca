@@ -61,6 +61,9 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       createdWorktree,
       { wslUserAct: opts.wslUserAct === true }
     )
+    await this.checkFreshTerminalStart(workspace, workspace.path, parentTabId, {
+      command: opts.command
+    })
     const sourceAuthority = this.resolveTerminalSplitSourceAuthority(
       list,
       parentTabId,
@@ -99,7 +102,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
       persistHostSessionBinding: true,
       ...teammateTerminalStart(list),
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
-      // Layout-owner build: views mounting the pane from main's frame attach, never spawn.
+      // Views mounting the pane from main's frame attach, never spawn.
       ...this.paneStartStatusArgs({}),
       ...(sourceAuthority.persisted
         ? {

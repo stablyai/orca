@@ -2,10 +2,11 @@ import {
   RELAY_HOST_CLOSE_REASON,
   type RelayHostCloseReason
 } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
-import { relayStatusCellUrl } from '../../../../shared/remote-runtime/relay/mobile-relay-status'
-import type * as RelayStatus from '../../../../shared/remote-runtime/relay/mobile-relay-status'
+import * as RelayStatus from '../../../../shared/remote-runtime/relay/mobile-relay-status'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
 
+import { recordRelayHistory } from '../../../observability/relay-history'
 import { shouldRetryRelayConnectionError } from '../director/relay-http-client'
 import * as relayReadiness from './relay-readiness'
 import { RelayRetrySchedule, RelaySuspendGate } from './relay-retry-schedule'
@@ -109,9 +110,12 @@ export class RelayAuthCoordinator {
 
   // Derive the cell from ownership so coordinator republishes cannot blank the broker's announced cell.
   private publish(status: RelayStatus.MobileRelayStatus): void {
+    if (status === 'offline') {
+      recordRelayHistory('unavailable', this.unavailable.reason)
+    }
     this.options.onStatus(
       status,
-      relayStatusCellUrl(status, this.ownership?.broker?.endpoint?.cellUrl),
+      RelayStatus.relayStatusCellUrl(status, this.ownership?.broker?.endpoint?.cellUrl),
       status === 'offline' || status === 'connecting' ? this.unavailable.clockOffsetMs : undefined
     )
   }
@@ -129,8 +133,7 @@ export class RelayAuthCoordinator {
   // Revive untimed failures without disturbing live brokers, scheduled retries or in-flight opens.
   // A recovering pool retries against the director alone; a rebuild would add an API round trip.
   ensureLive(): void {
-    const broker = this.getActiveBroker()
-    const alive = Boolean(broker && ((broker.isLive?.() ?? true) || broker.isRecovering?.()))
+    const alive = Boolean(this.getLiveBroker() || this.getActiveBroker()?.isRecovering?.())
     const busy = this.isBusyReconciling() || this.retry.pending || alive
     if (!busy && !this.suspendGate.shouldDeferEnsureLive()) {
       this.beginReconcile(false, undefined, true)
@@ -195,7 +198,7 @@ export class RelayAuthCoordinator {
       }
       // A connect still in flight at a mint deadline must not report an earlier sign-out.
       this.unavailable = relayReadiness.relayUnavailableAfterEntitledRead(this.unavailable)
-      if (!(this.options.hasDemand?.(context) ?? true)) {
+      if (!this.hasDemand(context)) {
         this.retry.reset()
         if (this.ownership?.valid && this.ownership.identityKey !== nextIdentityKey) {
           this.linger.cancel()
@@ -240,7 +243,13 @@ export class RelayAuthCoordinator {
         broker = await this.options.openBroker({
           context,
           isCurrent,
-          refreshAccessToken: () => this.refreshAccessToken(ownership, nextIdentityKey)
+          // Ownership, not the epoch: a reconcile that keeps this broker must not refuse its renewal.
+          refreshAccessToken: () =>
+            relayIdentity.resolveRelayAccessTokenRefresh(
+              this.options.readContext,
+              nextIdentityKey,
+              isCurrent
+            )
         })
       } finally {
         this.pendingOwnerships.delete(ownership)
@@ -253,6 +262,12 @@ export class RelayAuthCoordinator {
       this.ownership = ownership
       this.retry.reset()
       this.unavailable = { reason: 'control_not_active' }
+      // An invite that expired asleep mid-open leaves no later reconcile to notice demand ended.
+      if (!this.hasDemand(context)) {
+        this.scheduleLinger(context, ownership)
+        this.publish('standby')
+        return
+      }
       this.publish('registered')
     } catch (error) {
       if (!this.isEpochCurrent(epoch)) {
@@ -264,7 +279,7 @@ export class RelayAuthCoordinator {
       if (!fg && this.suspendGate.deferErrorIfSuspended(floorMs, retryIdentityKey)) {
         return
       }
-      const msg = error instanceof Error ? error.message : String(error)
+      const msg = errorMessage(error)
       console.warn('[relay] broker reconcile failed:', msg)
       this.unavailable = relayReadiness.relayUnavailableFor(error)
       this.publish('offline')
@@ -280,18 +295,6 @@ export class RelayAuthCoordinator {
     }
   }
 
-  private refreshAccessToken(
-    ownership: { valid: boolean },
-    key: string
-  ): Promise<RelayAccessTokenRefresh> {
-    const epoch = this.authEpoch
-    return relayIdentity.resolveRelayAccessTokenRefresh(
-      this.options.readContext,
-      key,
-      () => ownership.valid && this.isEpochCurrent(epoch)
-    )
-  }
-
   private invalidateOwnership(hostCloseReason?: RelayHostCloseReason): void {
     const ownership = this.ownership
     this.ownership = null
@@ -301,16 +304,16 @@ export class RelayAuthCoordinator {
     }
   }
 
+  private hasDemand(context: relayIdentity.RelayAuthContext): boolean {
+    return this.options.hasDemand?.(context) ?? true
+  }
+
   private scheduleLinger(
     context: relayIdentity.RelayAuthContext,
     ownership: BrokerOwnership
   ): void {
     this.linger.arm(this.options.lingerMs ?? 10 * 60_000, () => {
-      if (
-        this.ownership === ownership &&
-        ownership.valid &&
-        !(this.options.hasDemand?.(context) ?? true)
-      ) {
+      if (this.ownership === ownership && ownership.valid && !this.hasDemand(context)) {
         this.invalidateOwnership()
         this.publish('standby')
       }
