@@ -16,8 +16,6 @@ import {
   type WorkspaceStatusIconOption
 } from './workspace-status-icon-options'
 
-import './workspace-status-drag-data'
-
 type WorkspaceStatusColorOption = {
   id: string
   label: string

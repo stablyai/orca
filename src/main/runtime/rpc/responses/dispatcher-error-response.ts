@@ -14,6 +14,7 @@ import { errorResponse, mapEmulatorError, mapRuntimeError } from './rpc-response
 import { PluginHookDeniedError } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withEffectFreeRefusal } from './effect-free-refusal'
+import { retiredBranchCleanupErrors } from '../../repositories/runtime-preserved-branch-cleanup'
 import {
   FILE_WRITE_REFUSED_CODE,
   FileWriteRefusedError
@@ -41,11 +42,19 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
+  const reply = withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  if (
+    !reply.ok &&
+    request.method === 'worktree.rm' &&
+    error instanceof Error &&
+    (retiredBranchCleanupErrors.has(error) ||
+      (error.cause instanceof Error && retiredBranchCleanupErrors.has(error.cause)))
+  ) {
+    const data = reply.error.data
+    reply.error.data = { ...(typeof data === 'object' ? data : {}), branchCleanupRetired: true }
+  }
   // The scrub runs last, so nothing the refusal mapping adds can carry a filled password out.
-  return scrubBrowserPasswordRpcResponse(
-    request.method,
-    withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
-  )
+  return scrubBrowserPasswordRpcResponse(request.method, reply)
 }
 
 function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unknown): RpcResponse {

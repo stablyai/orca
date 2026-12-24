@@ -155,8 +155,7 @@ it.skipIf(process.platform === 'win32')(
       untracked: true
     })
 
-    expect(diff).toContain(`+++ b/${literalName}`)
-    expect(diff).toContain('+one')
+    expect(diff).toBe(`--- /dev/null\n+++ b/${literalName}\n+one\n+two`)
   }
 )
 

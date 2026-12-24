@@ -8,6 +8,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 /** Which changes the Source Control list shows; Staged/Changes/Committed on Branch is `all`. */
 export type SourceControlChangeScope =
@@ -62,23 +63,18 @@ export function rememberChangeScope(
 }
 
 let scopeSessionRevision = 0
-const scopeSessionListeners = new Set<() => void>()
+const scopeSessionListeners = createListenerSet()
 
 export function getChangeScopeSessionRevision(): number {
   return scopeSessionRevision
 }
 
-export function subscribeChangeScopeSession(listener: () => void): () => void {
-  scopeSessionListeners.add(listener)
-  return () => scopeSessionListeners.delete(listener)
-}
+export const subscribeChangeScopeSession = scopeSessionListeners.subscribe
 
 export function clearRememberedChangeScope(): void {
   rememberedScopes.clear()
   scopeSessionRevision += 1
-  for (const listener of scopeSessionListeners) {
-    listener()
-  }
+  scopeSessionListeners.notify()
 }
 
 export function changeScopeKey(scope: SourceControlChangeScope): string {

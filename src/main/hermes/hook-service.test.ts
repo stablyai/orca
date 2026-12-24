@@ -42,6 +42,16 @@ function createMemorySftp(
       }
       cb(enoent(path))
     },
+    lstat(
+      path: string,
+      cb: (err: Error | null, stats?: { isSymbolicLink: () => boolean }) => void
+    ) {
+      if (files.has(path)) {
+        cb(null, { isSymbolicLink: () => false })
+        return
+      }
+      cb(enoent(path))
+    },
     ext_openssh_rename(src: string, dst: string, cb: (err: Error | null) => void) {
       const value = files.get(src)
       if (value === undefined) {
