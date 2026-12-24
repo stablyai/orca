@@ -15,15 +15,15 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { foldBotStatus } from '../../../../shared/bots/bot-row-status'
-import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import { botPurposeSnippet } from '../../../../shared/bots/bot-sidebar-search'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotGroupTabIcon } from './BotGroupTabIcon'
+import { selectBotGroupRowLine } from './bot-row-activity-line'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
-import { UpNextIcon } from './BotUpNextCount'
+import { BotUpNextCount } from './BotUpNextCount'
 
 /** Which bot servers are unreachable, as one string so a catalog rebuilds only when that changes. */
 export function readOfflineHostKey(): string {
@@ -153,7 +153,7 @@ export function BotGroupPaletteLine({
 }): React.JSX.Element {
   const t = useTranslate()
   const now = useNow(60_000)
-  const line = botGroupRowLine(group, members, t('bots.groups.you', 'You'))
+  const line = selectBotGroupRowLine(group, members, t('bots.groups.you', 'You'))
   return (
     <span className={cn(home.isUnread && 'text-foreground')}>
       <BotRowLineText line={{ kind: 'activity', place: null, ...line }} now={now} />
@@ -162,21 +162,6 @@ export function BotGroupPaletteLine({
 }
 
 export function BotPaletteUpNext({ bot }: { bot: BotRef }): React.JSX.Element | null {
-  const t = useTranslate()
   const count = useBotUpNextUnseen(bot)
-  if (count === 0) {
-    return null
-  }
-  return (
-    <span
-      className="flex items-center gap-0.5 text-xs text-muted-foreground tabular-nums"
-      aria-label={t('bots.palette.upNext', '{{count}} new suggestions', {
-        count,
-        defaultValue_one: '{{count}} new suggestion'
-      })}
-    >
-      <UpNextIcon className="size-3" aria-hidden="true" />
-      {count}
-    </span>
-  )
+  return count === 0 ? null : <BotUpNextCount count={count} />
 }

@@ -50,8 +50,12 @@ export function onPaneAttachMiss(
       showPaneStartFailure(session, miss.reason)
       break
     case 'exited':
-      // Main's start ran and its terminal is gone; nothing runs it again but a user act.
-      showPaneTerminalEnded(session)
+      // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
+      if (
+        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+      ) {
+        showPaneTerminalEnded(session)
+      }
       break
     case 'unstarted':
     case 'unknown': {
@@ -112,6 +116,14 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
         }
         void reattach()
       },
+      exited: () => {
+        attachMissStartPaneSettled.add(session)
+        if (
+          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
+        ) {
+          showPaneTerminalEnded(session)
+        }
+      },
       ...(today ? { today } : {})
     })
     // Not sent (no local owner to ask): never leave the pane unstarted without a word.
@@ -128,6 +140,10 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
   } else {
     session.mainPaneStartOnReveal = start
   }
+}
+
+export type MainPaneAttachMiss = {
+  mainAttachTriedPtyIds?: Set<string>
 }
 
 /**

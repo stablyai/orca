@@ -587,7 +587,7 @@ it.each([
   }
 )
 
-it('retries stale account attribution with one running-root query per sweep', async () => {
+it('retries stale account attribution without rediscovering clean running-root candidates', async () => {
   const ctx = await setupQuietSwitchRig('codex')
   try {
     await appendUsageLimitedTurn(ctx.journal, { fence: ctx.fence(), resetsAt: RESET })
@@ -619,7 +619,7 @@ it('retries stale account attribution with one running-root query per sweep', as
       reads.mock.calls
         .map(([operation]) => operation)
         .filter(({ kind }) => kind === 'running-root-chats')
-    ).toEqual([{ kind: 'running-root-chats', sessionIds: [SESSION] }])
+    ).toEqual([])
   } finally {
     await ctx.rig.dispose()
   }

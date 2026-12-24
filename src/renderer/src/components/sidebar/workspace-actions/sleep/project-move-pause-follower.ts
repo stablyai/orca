@@ -55,7 +55,8 @@ export function createProjectMovePauseFollower(
           }
           const state = useAppStore.getState()
           const targets = [...ids].map((id) => {
-            const target = workspaceSleepTarget(state, id)
+            // A project move (to a WSL host, or to a Windows drive) pauses only this computer's rows.
+            const target = workspaceSleepTarget(state, id, { host: 'local' })
             if ('refused' in target) {
               throw new Error(target.refused)
             }

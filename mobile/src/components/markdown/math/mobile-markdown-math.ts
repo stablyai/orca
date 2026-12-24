@@ -10,7 +10,7 @@ import {
   rejectsSingleDollarOpen
 } from '../../../../../src/shared/markdown/markdown-math-rules'
 
-// Desktop chat's math grammar (src/renderer/src/components/comment-markdown/chat-markdown-math.ts) for markdown-it.
+// Desktop chat's math grammar (src/shared/markdown/chat-markdown-math.ts) for markdown-it.
 
 /** markdown-it's env for every parse of one document. */
 export type MathEnv = {
@@ -145,7 +145,7 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
     return false
   }
   const bodyStart = pos + opener.length
-  if (opener === '$' && rejectsSingleDollarOpen(src[bodyStart])) {
+  if (opener === '$' && rejectsSingleDollarOpen(src[pos - 1], src[bodyStart])) {
     return false
   }
   const closer = markdownMathCloser(opener)

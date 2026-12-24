@@ -1,3 +1,4 @@
+import { gitExecutableBitChange } from './git-executable-bit-change'
 import type { GitStatusEntry } from './git-status-types'
 import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
 import { isAtOrInsideLink } from '../paths/git-shared-link-rows'
@@ -184,11 +185,12 @@ export class StatusPorcelainParser {
     const worktreeStatus = line[3]
     const submoduleEnd = line.indexOf(' ', 5)
     const submodule = line.slice(5, submoduleEnd)
-    let start = submoduleEnd + 1
-    // Skip mH, mI, mW and hH. Hash widths differ between SHA-1 and SHA-256.
-    for (let field = 0; field < 4; field++) {
-      start = line.indexOf(' ', start) + 1
-    }
+    const headModeEnd = line.indexOf(' ', submoduleEnd + 1)
+    const headMode = line.slice(submoduleEnd + 1, headModeEnd)
+    const indexModeEnd = line.indexOf(' ', headModeEnd + 1)
+    const indexMode = line.slice(headModeEnd + 1, indexModeEnd)
+    const worktreeModeEnd = line.indexOf(' ', indexModeEnd + 1)
+    let start = line.indexOf(' ', worktreeModeEnd + 1) + 1
     const oidEnd = line.indexOf(' ', start)
     const indexOid = line.slice(start, oidEnd)
     start = oidEnd + 1
@@ -204,8 +206,10 @@ export class StatusPorcelainParser {
           path,
           status: parseStatusChar(indexStatus),
           area: 'staged',
+          ...(indexMode !== '100644' ? { indexMode } : {}),
           oldPath,
           indexOid,
+          ...gitExecutableBitChange(headMode, indexMode),
           ...submoduleStatusField(submodule, indexStatus)
         })
       }
@@ -228,7 +232,9 @@ export class StatusPorcelainParser {
         path,
         status: parseStatusChar(indexStatus),
         area: 'staged',
+        ...(indexMode !== '100644' ? { indexMode } : {}),
         indexOid,
+        ...gitExecutableBitChange(headMode, indexMode),
         ...submoduleStatusField(submodule, indexStatus)
       })
     }

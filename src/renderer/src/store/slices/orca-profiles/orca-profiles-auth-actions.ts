@@ -11,8 +11,7 @@ import type {
   SignOutCurrentOrcaProfileResult
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { AppState } from '../../types'
-
-export const SIGN_IN_FAILED_TOAST_ID = 'orca-sign-in-failed'
+import { SIGN_IN_FAILED_TOAST_ID } from './orca-sign-in-failed-toast-id'
 
 function showSignInFailedToast(description: string): void {
   toast.error(
@@ -77,6 +76,8 @@ export const createOrcaProfilesAuthActions: StateCreator<
             ),
             { description: result.error }
           )
+          // A profile whose local setup failed is still saved, so list it.
+          void get().fetchOrcaProfiles()
         }
         return result
       } catch (err) {

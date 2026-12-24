@@ -5,11 +5,12 @@ import { runProcess } from '@orca/process-host'
 import {
   findCommandsOnLocalPath,
   resolveCommandOnLocalPath
-} from '../ipc/command-path/command-path-resolver'
-import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
+} from '../command-path/command-path-resolver'
+import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
+import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { detectInstalledAgents } from '../preflight/installed-agent-detection'
-import { resolveGitBashPath } from '../pty/shell-startup/git-bash'
+import { resolveGitBashPathAsync } from '../pty/shell-startup/git-bash'
 import {
   buildPosixRunnerScript,
   buildWindowsRunnerScript
@@ -30,16 +31,19 @@ export function createHostEnvironmentDoctorDeps(
     refreshShellPath?: boolean
   } = {}
 ): EnvironmentDoctorDeps {
-  const baseEnv = (): NodeJS.ProcessEnv => buildLocalPreflightEnv() ?? process.env
+  const baseEnv = async (): Promise<NodeJS.ProcessEnv> =>
+    (await buildLocalPreflightEnv()) ?? process.env
   const run: EnvironmentDoctorDeps['run'] = async (program, args, options) => {
     // Git probes also force the C locale: folder detection reads Git's English "not a git repository".
+    const rawEnv = await baseEnv()
     const env = options.guardGitPrompts
-      ? { ...gitCredentialPromptGuardEnv(baseEnv()), LC_ALL: 'C', LANGUAGE: 'C' }
-      : baseEnv()
+      ? { ...gitCredentialPromptGuardEnv(rawEnv), LC_ALL: 'C', LANGUAGE: 'C' }
+      : rawEnv
     // Windows npm shims are .cmd files that a bare name cannot spawn.
     const resolved =
       process.platform === 'win32'
-        ? ((await resolveCommandOnLocalPath(program, { env })) ?? program)
+        ? ((await resolveCommandOnLocalPath(program, { env: withWindowsDiscoveryPath(rawEnv) })) ??
+          program)
         : program
     return toResult(
       await runProcess(
@@ -53,7 +57,8 @@ export function createHostEnvironmentDoctorDeps(
     // Agent detection's login-shell PATH, applied before any probe so all checks agree.
     prepare: () => hydrateShellPathForAgentDetection(undefined, options.refreshShellPath === true),
     run,
-    findCommands: (commands) => findCommandsOnLocalPath(commands, { env: baseEnv() }),
+    findCommands: async (commands) =>
+      findCommandsOnLocalPath(commands, { env: withWindowsDiscoveryPath(await baseEnv()) }),
     detectAgents: () => detectInstalledAgents(),
     readFile: (path) => readFile(path, 'utf8').catch(() => null),
     exists: (path) =>
@@ -74,7 +79,7 @@ export function createHostEnvironmentDoctorDeps(
           process.platform !== 'win32'
             ? 'bash'
             : scriptDeclaresPosixShell(script)
-              ? resolveGitBashPath()
+              ? await resolveGitBashPathAsync()
               : null
         const runnerPath = join(dir, bash ? 'setup-runner.sh' : 'setup-runner.cmd')
         await writeFile(
@@ -84,7 +89,7 @@ export function createHostEnvironmentDoctorDeps(
         )
         // Unattended like Orca's setup run: no credential prompt can wait on a terminal.
         const env = gitCredentialPromptGuardEnv({
-          ...baseEnv(),
+          ...(await baseEnv()),
           ...getSetupEnvVars({ path: rootPath }, worktreePath)
         })
         // cmd.exe prints its own messages in the OEM code page, so decode the raw bytes once at the end.

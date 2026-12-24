@@ -5,6 +5,7 @@ const {
   cpSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -12,6 +13,7 @@ const {
   writeFileSync
 } = require('node:fs')
 const { builtinModules } = require('node:module')
+const { tmpdir } = require('node:os')
 const { basename, dirname, join, relative, resolve, sep } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const {
@@ -48,13 +50,12 @@ function macAppExecutableName(appPath) {
   return basename(appPath, '.app')
 }
 
-/** Throws unless the helper executable carries the app's main-executable UUID for every CPU type. */
+/** Throws unless both processes macOS can hold responsible for terminals carry the app's main-executable UUID. */
 function assertMacTerminalHostUuid(appPath, appId) {
-  assertMacExecutableUuid(
-    macTerminalHostPaths(appPath).executable,
-    appId,
-    macAppExecutableName(appPath)
-  )
+  const { executable, terminalHostBin } = macTerminalHostPaths(appPath)
+  for (const binary of [executable, terminalHostBin]) {
+    assertMacExecutableUuid(binary, appId, macAppExecutableName(appPath))
+  }
 }
 
 function macTerminalHostPaths(appPath) {
@@ -66,11 +67,13 @@ function macTerminalHostPaths(appPath) {
     bundle,
     infoPlist: join(contents, 'Info.plist'),
     executable: join(contents, 'MacOS', MAC_TERMINAL_HOST_EXECUTABLE),
+    processQueryBin: join(contents, 'MacOS', 'orca-process-query'),
     icon: join(contents, 'Resources', 'icon.icns'),
     daemon,
     entry: join(daemon, 'out', 'main', 'daemon-entry.js'),
     outPackageJson: join(daemon, 'out', 'package.json'),
-    terminalHostBin: join(daemon, 'bin', 'orca-terminal-host'),
+    // Beside the main executable, so macOS finds this bundle's name and usage descriptions for it.
+    terminalHostBin: join(contents, 'MacOS', 'orca-terminal-host'),
     nodePty: join(daemon, 'node_modules', 'node-pty'),
     ptyNode: join(ptyRelease, 'pty.node'),
     spawnHelper: join(ptyRelease, 'spawn-helper')
@@ -300,11 +303,13 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
   const daemonOut = join(resourcesDir, 'app.asar.unpacked', 'out')
   const nodePty = join(resourcesDir, 'node_modules', 'node-pty')
   const sourceTerminalHostBin = join(resourcesDir, 'bin', 'orca-terminal-host')
+  const sourceProcessQueryBin = join(appPath, 'Contents', 'MacOS', 'orca-process-query')
   for (const required of [
     join(daemonOut, 'main', 'daemon-entry.js'),
     nodePty,
     nodeExecutable,
-    sourceTerminalHostBin
+    sourceTerminalHostBin,
+    sourceProcessQueryBin
   ]) {
     if (!existsSync(required)) {
       throw new Error(`[macos-terminal-host] missing ${required}`)
@@ -344,11 +349,37 @@ function assembleMacTerminalHost({ appPath, nodeExecutable, iconPath, info }) {
     cpSync(join(nodePty, file), join(paths.nodePty, file), { recursive: true })
   }
   chmodSync(paths.spawnHelper, 0o755)
-  mkdirSync(dirname(paths.terminalHostBin), { recursive: true })
-  cpSync(sourceTerminalHostBin, paths.terminalHostBin)
-  chmodSync(paths.terminalHostBin, 0o755)
+  placeTerminalHost(appPath, paths.terminalHostBin, info.CFBundleIdentifier)
+  cpSync(sourceProcessQueryBin, paths.processQueryBin)
+  chmodSync(paths.processQueryBin, 0o755)
   writePlist(paths.infoPlist, info)
   return paths
+}
+
+/** Copies the Rust host in with the app's UUID, because macOS holds it responsible for its terminals. */
+function placeTerminalHost(appPath, target, appId) {
+  cpSync(join(appPath, 'Contents', 'Resources', 'bin', 'orca-terminal-host'), target)
+  chmodSync(target, 0o755)
+  giveMacExecutableUniqueUuid(target, appId, macAppExecutableName(appPath))
+}
+
+/** The app's privacy entitlements without its code-execution ones, which only a JavaScript runtime needs. */
+function privacyEntitlements(entitlements) {
+  return Object.fromEntries(
+    Object.entries(entitlements).filter(([key]) => !key.startsWith('com.apple.security.cs.'))
+  )
+}
+
+/** Signs the host as the app itself: macOS judges a terminal's access by this signature. */
+async function signTerminalHost(binary, { appId, entitlementsPath, signCode }) {
+  const staging = mkdtempSync(join(tmpdir(), 'orca-terminal-host-entitlements-'))
+  try {
+    const entitlements = join(staging, 'entitlements.plist')
+    writePlist(entitlements, privacyEntitlements(readPlist(entitlementsPath)))
+    await signCode(binary, { entitlements, identifier: appId })
+  } finally {
+    rmSync(staging, { recursive: true, force: true })
+  }
 }
 
 async function loadNodeRuntimePin() {
@@ -368,8 +399,8 @@ async function pinnedDarwinNode(arch) {
 }
 
 /**
- * Assembles and signs the helper inside-out. `signCode(path, { entitlements })` signs one path
- * with the build's helper identity and verifies it.
+ * Assembles and signs the helper inside-out. `signCode(path, { entitlements, identifier })`
+ * signs one path with the build's helper identity and verifies it.
  */
 async function buildMacTerminalHost({
   appPath,
@@ -380,19 +411,25 @@ async function buildMacTerminalHost({
   signCode
 }) {
   const { NODE_RUNTIME_DARWIN_MINIMUM_OS } = await loadNodeRuntimePin()
+  const appInfo = readPlist(join(appPath, 'Contents', 'Info.plist'))
   const paths = assembleMacTerminalHost({
     appPath,
     nodeExecutable: await pinnedDarwinNode(arch),
     iconPath,
     info: buildMacTerminalHostInfo({
-      appInfo: readPlist(join(appPath, 'Contents', 'Info.plist')),
+      appInfo,
       usageDescriptions,
       minimumOs: NODE_RUNTIME_DARWIN_MINIMUM_OS
     })
   })
   await signCode(paths.ptyNode, {})
   await signCode(paths.spawnHelper, {})
-  await signCode(paths.terminalHostBin, {})
+  await signTerminalHost(paths.terminalHostBin, {
+    appId: appInfo.CFBundleIdentifier,
+    entitlementsPath,
+    signCode
+  })
+  await signCode(paths.processQueryBin, {})
   await signCode(paths.bundle, { entitlements: entitlementsPath })
   return paths
 }
@@ -403,15 +440,36 @@ function readCodesignDetails(bundle) {
   return { identifier: field('Identifier'), teamId: field('TeamIdentifier') }
 }
 
-function hasAllowJitEntitlement(bundle) {
+function readEntitlements(signedPath) {
   const { stdout } = spawnChecked('/usr/bin/codesign', [
     '-d',
     '--entitlements',
     '-',
     '--xml',
-    bundle
+    signedPath
   ])
-  return /<key>com\.apple\.security\.cs\.allow-jit<\/key>\s*<true\/>/.test(stdout)
+  return Object.fromEntries(
+    [...stdout.matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map((match) => [match[1], true])
+  )
+}
+
+/** Where macOS would judge the host differently from the helper that starts it. */
+function findTerminalHostIdentityProblems({ bundle, terminalHostBin }) {
+  const problems = []
+  const helper = readCodesignDetails(bundle)
+  const host = readCodesignDetails(terminalHostBin)
+  if (host.identifier !== helper.identifier || host.teamId !== helper.teamId) {
+    problems.push(
+      `the terminal host is signed as ${host.identifier} (${host.teamId}), its helper as ${helper.identifier} (${helper.teamId})`
+    )
+  }
+  const names = (entitlements) => Object.keys(entitlements).sort().join(', ')
+  const expected = names(privacyEntitlements(readEntitlements(bundle)))
+  const actual = names(readEntitlements(terminalHostBin))
+  if (actual !== expected) {
+    problems.push(`the terminal host has entitlements ${actual}, expected ${expected}`)
+  }
+  return problems
 }
 
 /** Fails packaging on any layout, plist, OS floor, architecture or signature drift. */
@@ -426,7 +484,8 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
     'outPackageJson',
     'ptyNode',
     'spawnHelper',
-    'terminalHostBin'
+    'terminalHostBin',
+    'processQueryBin'
   ]) {
     if (!existsSync(paths[key])) {
       problems.push(`missing ${paths[key]}`)
@@ -437,6 +496,9 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
   }
   if (problems.length === 0 && (statSync(paths.terminalHostBin).mode & 0o111) === 0) {
     problems.push('orca-terminal-host is not executable')
+  }
+  if (problems.length === 0 && (statSync(paths.processQueryBin).mode & 0o111) === 0) {
+    problems.push('orca-process-query is not executable')
   }
   if (problems.length > 0) {
     throw new Error(`[macos-terminal-host] ${problems.join('; ')}`)
@@ -468,7 +530,8 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
     paths.executable,
     paths.ptyNode,
     paths.spawnHelper,
-    paths.terminalHostBin
+    paths.terminalHostBin,
+    paths.processQueryBin
   ]
   for (const binary of binariesToVerify) {
     const archs = lipoArchsToNodeArchs(spawnChecked('/usr/bin/lipo', ['-archs', binary]).stdout)
@@ -483,7 +546,8 @@ async function verifyMacTerminalHost({ appPath, arch, usageDescriptions, expecte
   if (expectedTeamId && teamId !== expectedTeamId) {
     problems.push(`signed team is ${teamId}, expected ${expectedTeamId}`)
   }
-  if (!hasAllowJitEntitlement(paths.bundle)) {
+  problems.push(...findTerminalHostIdentityProblems(paths))
+  if (!readEntitlements(paths.bundle)['com.apple.security.cs.allow-jit']) {
     problems.push('the signature lacks the allow-jit entitlement Node needs')
   }
   // After the boot check, so a write into the bundle while it ran fails the build.

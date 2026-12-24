@@ -28,6 +28,7 @@ export function ConversationTabActivity({
   resolvedTimelineItemsLength,
   issueConversationEntries,
   commentCardProps,
+  resolvedReplyingTo,
   onCommentFilterChange
 }: {
   item: GitHubWorkItem
@@ -48,11 +49,11 @@ export function ConversationTabActivity({
     headSha: string | undefined
     baseSha: string | undefined
     markdownGitHubRepo: GitHubOwnerRepo | null
-    resolvedReplyingTo: number | null
     onToggleReply: (commentId: number) => void
     onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
     onCancelReply: () => void
   }
+  resolvedReplyingTo: number | null
   onCommentFilterChange: (filter: PRCommentAudienceFilter) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -112,6 +113,7 @@ export function ConversationTabActivity({
                   itemType={item.type}
                   key={entry.id}
                   comment={entry.comment}
+                  isReplying={resolvedReplyingTo === entry.comment.id}
                   {...commentCardProps}
                 />
               ) : (
@@ -135,6 +137,7 @@ export function ConversationTabActivity({
               itemType={item.type}
               key={group.kind === 'thread' ? group.root.id : group.comment.id}
               group={group}
+              resolvedReplyingTo={resolvedReplyingTo}
               {...commentCardProps}
             />
           ))}

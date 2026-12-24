@@ -17,6 +17,7 @@ import {
   type PanZoomInsets,
   type PanZoomPoint,
   type PanZoomSize,
+  canPanPanZoomView,
   getFittedPanZoomView,
   getMaxPanZoom,
   getMinPanZoom,
@@ -298,10 +299,12 @@ export function usePanZoomViewport({
     ]
   )
 
+  // A viewer that a click beside the image closes keeps its zoom cursor, drawn on the image alone.
+  const showsGrab = zoomedDragPans && !onClickOutsideContent && !atFit
   let cursor: PanZoomCursor | null = null
   if (dragging) {
     cursor = 'grabbing'
-  } else if (altHeld) {
+  } else if (altHeld || (showsGrab && geometry && view && canPanPanZoomView(view, geometry))) {
     cursor = 'grab'
   } else if (geometry && view && (!atFit || clickZoom)) {
     // Zoom is relative to the fit, so a click's target is clickZoom from the fit and 1 otherwise.
@@ -311,6 +314,7 @@ export function usePanZoomViewport({
 
   return {
     canvas,
+    viewport,
     setCanvas,
     canvasHandlers,
     cursor,
