@@ -12,6 +12,8 @@ import {
   type WindowOwnershipSnapshot
 } from '../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { openBotGroupMemberRoom } from '@/lib/agent-session/open/open-bot-group-member-room'
 import { applyBotOpenRequest } from '@/runtime/window-ownership/bot-open-routing-listener'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -63,7 +65,11 @@ const SPLIT_HOME_HERE = { ...HOME_HERE, splitByWorkspace: ROOM_IN_TAB_WINDOW }
 const select = vi.fn(async () => ({ ok: true }))
 const openBot = vi.fn(async () => ({ ok: true }))
 /** Main's `layout.apply`: another window already shows the room. */
-const applyLayout = vi.fn(async () => ({ ok: true, result: { tabId: ROOM_TAB } }))
+type LayoutReply = { ok: boolean; code?: string; result?: { tabId: string } }
+const applyLayout = vi.fn(async (): Promise<LayoutReply> => ({
+  ok: true,
+  result: { tabId: ROOM_TAB }
+}))
 
 /** This window's store holds only what main sends it: its terminals, and the room where it draws it. */
 function openWindow(options: {
@@ -148,6 +154,19 @@ const requestFor = (roomId?: string): BotOpenRequest => ({
   botId: group.id,
   target: roomId ? { kind: 'groupRoom', roomId } : { kind: 'groupRoom' }
 })
+
+/** A terminal workspace in front that is not the group's home, as a person left it. */
+function standOn(folderId: string): string {
+  const key = folderWorkspaceKey(folderId)
+  useAppStore.setState({
+    folderWorkspaces: ['before', 'picked', FOLDER_ID].map((id) => makeFolderWorkspace({ id })),
+    activeView: 'terminal',
+    activeWorktreeId: key,
+    worktreeNavHistory: [key],
+    worktreeNavHistoryIndex: 0
+  })
+  return key
+}
 
 const initial = useAppStore.getState()
 beforeEach(() => {
@@ -258,6 +277,31 @@ describe('opening a room', () => {
       })
     }
     expect(select).not.toHaveBeenCalled()
+  })
+
+  it('reports a member room main refused after going back from the home it brought up', async () => {
+    openWindow({ snapshot: HOME_HERE })
+    const before = standOn('before')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    applyLayout.mockImplementation(async () => ({ ok: false, code: 'invalid_command' }))
+    const unavailable = vi.fn()
+    const intent = watchChatOpenIntent()
+
+    const outcome = await openBotGroupMemberRoom(
+      { structuredSession: { sessionId: 'bot-group-member-1', workspaceId: FOLDER_ID } },
+      HOST,
+      {
+        current: () => !intent.moved(),
+        retry: async () => {},
+        feedback: { unavailable, gone: vi.fn(), hostCannotOpen: vi.fn() }
+      }
+    )
+    intent.stop()
+
+    expect(useAppStore.getState().activeWorktreeId).toBe(before)
+    expect(outcome).toBe('unavailable')
+    expect(unavailable).toHaveBeenCalledOnce()
+    applyLayout.mockImplementation(async () => ({ ok: true, result: { tabId: ROOM_TAB } }))
   })
 })
 
