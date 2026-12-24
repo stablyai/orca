@@ -1,4 +1,3 @@
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
   agentPickerListsCliModels,
@@ -44,52 +43,31 @@ export function agentPickerModelCatalogReads(
         ? readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
         : !target
           ? undefined
-          : entry.agent === 'antigravity'
-            ? callStructuredAgentSession<AgentSessionModelCatalogResult>(
+          : readModelMenuCatalog(
+              {
+                ...input,
                 target,
-                'agentSession.modelCatalog',
-                {
-                  ...(input.worktree ? { worktree: input.worktree } : {}),
-                  agent: entry.agent,
-                  ...(waitForListing ? { waitForListing } : {}),
-                  // The catalog this read answers from, on its host, lists again.
-                  ...(relist &&
-                  (await structuredAgentSessionHostSupports(
-                    target,
-                    AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
-                  ))
-                    ? { relist: true }
-                    : {})
-                }
-              )
-            : readModelMenuCatalog(
-                {
-                  ...input,
+                agent: entry.agent,
+                ...(canDiscoverEfforts && selectedModel && usesModelSpecificAcpEfforts(entry.agent)
+                  ? { selectedModel }
+                  : {}),
+                ...(relist &&
+                (await structuredAgentSessionHostSupports(
                   target,
-                  agent: entry.agent,
-                  ...(canDiscoverEfforts &&
-                  selectedModel &&
-                  usesModelSpecificAcpEfforts(entry.agent)
-                    ? { selectedModel }
-                    : {}),
-                  ...(relist &&
-                  (await structuredAgentSessionHostSupports(
-                    target,
-                    AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
-                  ))
-                    ? { relist: true }
-                    : {})
-                },
-                waitForListing,
-                signal
-              ),
+                  AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
+                ))
+                  ? { relist: true }
+                  : {})
+              },
+              waitForListing,
+              signal
+            ),
     canDiscoverEfforts,
     refreshOnInvalidation: (entry: Pick<AgentPickerEntry, 'agent'>) =>
-      !!target &&
-      !(cliDiscoveryRuntime && agentPickerListsCliModels(entry)) &&
-      entry.agent !== 'antigravity',
+      !!target && !(cliDiscoveryRuntime && agentPickerListsCliModels(entry)),
     subscribeInvalidation: target
-      ? (listener: () => void) => subscribeModelMenuInvalidation(target, listener)
+      ? (listener: (agents?: ReadonlySet<string>) => void) =>
+          subscribeModelMenuInvalidation(target, listener)
       : undefined
   }
 }

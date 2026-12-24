@@ -293,3 +293,38 @@ it('a failed launch support read keeps the listed default once host settings alr
   expect(state.currentModel).toBe('gemini-4-neon')
   stop()
 })
+
+it('scoped invalidation requeues only matching canonical agents', async () => {
+  const entries = (['claude', 'claude-agent-teams', 'codex', 'antigravity'] as const).map(
+    (agent) => ({ ...ENTRY, agent, label: agent })
+  )
+  let invalidate: ((agents?: ReadonlySet<string>) => void) | undefined
+  const counts = new Map<string, number>()
+  let shown: AgentPickerEntry[] = []
+  const ids = () =>
+    shown.map((e) => (e.catalog.origin !== 'unknown' ? e.catalog.models[0].id : null))
+  const stop = observeAgentPickerAcquisition(
+    'scoped-invalidation',
+    entries,
+    {
+      catalog: async (e) => {
+        const n = (counts.get(e.agent) ?? 0) + 1
+        counts.set(e.agent, n)
+        return catalog(`${e.agent}-v${n}`)
+      },
+      subscribeInvalidation: (l) => ((invalidate = l), () => (invalidate = undefined)),
+      support: async () => undefined
+    },
+    { publish: (next) => (shown = next), selected: () => 'antigravity' }
+  )
+  await Promise.all([settle(), settle(), settle(), settle()])
+  expect(ids()).toEqual(['claude-v1', 'claude-agent-teams-v1', 'codex-v1', 'antigravity-v1'])
+  invalidate?.(new Set(['antigravity']))
+  expect(shown[3].catalogRead).toBe('pending')
+  await settle()
+  expect(ids()).toEqual(['claude-v1', 'claude-agent-teams-v1', 'codex-v1', 'antigravity-v2'])
+  invalidate?.(new Set(['claude']))
+  await settle()
+  expect(ids()).toEqual(['claude-v2', 'claude-agent-teams-v2', 'codex-v1', 'antigravity-v2'])
+  stop()
+})

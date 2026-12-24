@@ -58,7 +58,7 @@ export function useAgentSettingsModelCatalog(
     useShallow((state) => HOST_MODEL_CATALOG_ACCOUNT_SETTINGS.map((name) => state.settings?.[name]))
   )
   // A host can change account with no setting changing here, such as a paired host reconnecting.
-  const readGeneration = (): number => (target ? hostModelCatalogGeneration(target) : 0)
+  const readGeneration = (): number => (target ? hostModelCatalogGeneration(target, agent) : 0)
   const generation = useSyncExternalStore(subscribeHostModelCatalogForgotten, readGeneration)
   // A paired host's command and environment live in its own settings; re-read, keeping the shown list meanwhile.
   const [hostRevision, setHostRevision] = useState(0)

@@ -11,14 +11,21 @@ import { structuredAgentSessionHostKey } from '../host-capabilities/structured-a
 
 // Per host and agent; absence or an account-setting change drops them.
 const snapshots = new Map<string, HostModelCatalogSnapshot>()
-// Bumped when a host's answers are dropped, so a preload sent before then records nothing.
-const generations = new Map<string, number>()
+// Bumped per host (full forget) or per host+agent (selective forget) so stale preloads record nothing.
+let nextGeneration = 0
+const hostGenerations = new Map<string, number>()
+const agentGenerations = new Map<string, number>()
 const forgottenListeners = new Set<() => void>()
 // Bumped per host and agent by each chat's answer, so an older preload never replaces it.
 const chatAnswers = new Map<string, number>()
 
 function snapshotKey(hostKey: string, agent: string): string {
   return `${hostKey}\u0000${agent}`
+}
+
+function readGeneration(hostKey: string, agent?: string): number {
+  const host = hostGenerations.get(hostKey) ?? 0
+  return agent ? Math.max(host, agentGenerations.get(snapshotKey(hostKey, agent)) ?? 0) : host
 }
 
 /** Undefined until host answers for this frame. */
@@ -57,20 +64,29 @@ export function forgetHostModelCatalogSnapshots(
   target: RuntimeClientTarget,
   agents?: readonly string[]
 ): void {
+  if (agents && agents.length === 0) {
+    return
+  }
   const hostKey = structuredAgentSessionHostKey(target)
-  generations.set(hostKey, (generations.get(hostKey) ?? 0) + 1)
-  for (const key of snapshots.keys()) {
-    const [keyHost, keyAgent] = key.split('\u0000')
-    if (keyHost === hostKey && (!agents || agents.includes(keyAgent ?? ''))) {
+  const prefix = `${hostKey}\u0000`
+  const next = ++nextGeneration
+  if (agents) {
+    agents.forEach((agent) => agentGenerations.set(snapshotKey(hostKey, agent), next))
+  } else {
+    hostGenerations.set(hostKey, next)
+    agentGenerations.forEach((_, key) => key.startsWith(prefix) && agentGenerations.delete(key))
+  }
+  snapshots.forEach((_, key) => {
+    if (key.startsWith(prefix) && (!agents || agents.includes(key.slice(prefix.length)))) {
       snapshots.delete(key)
     }
-  }
+  })
   forgottenListeners.forEach((listener) => listener())
 }
 
-/** Changes whenever this host's answers are dropped, so a held answer can tell it is out of date. */
-export function hostModelCatalogGeneration(target: RuntimeClientTarget): number {
-  return generations.get(structuredAgentSessionHostKey(target)) ?? 0
+/** Changes whenever this host's (or agent's) answers are dropped, so a held answer can tell it is out of date. */
+export function hostModelCatalogGeneration(target: RuntimeClientTarget, agent?: string): number {
+  return readGeneration(structuredAgentSessionHostKey(target), agent)
 }
 
 export function subscribeHostModelCatalogForgotten(listener: () => void): () => void {
@@ -93,10 +109,10 @@ export async function preloadHostModelCatalogSnapshots(
   options: { savedOnly?: true } = {}
 ): Promise<void> {
   const hostKey = structuredAgentSessionHostKey(target)
-  const generation = generations.get(hostKey) ?? 0
   await Promise.all(
     agents.map((agent) => {
       const key = snapshotKey(hostKey, agent)
+      const generation = readGeneration(hostKey, agent)
       const answersAtSend = chatAnswers.get(key) ?? 0
       return callStructuredAgentSession<AgentSessionModelCatalogResult>(
         target,
@@ -105,7 +121,7 @@ export async function preloadHostModelCatalogSnapshots(
       )
         .then((catalog) => {
           if (
-            (generations.get(hostKey) ?? 0) === generation &&
+            readGeneration(hostKey, agent) === generation &&
             (chatAnswers.get(key) ?? 0) === answersAtSend
           ) {
             recordHostModelCatalogSnapshot(target, agent, null, catalog)
@@ -118,6 +134,8 @@ export async function preloadHostModelCatalogSnapshots(
 
 export function resetHostModelCatalogSnapshotsForTests(): void {
   snapshots.clear()
-  generations.clear()
+  hostGenerations.clear()
+  agentGenerations.clear()
+  nextGeneration = 0
   chatAnswers.clear()
 }

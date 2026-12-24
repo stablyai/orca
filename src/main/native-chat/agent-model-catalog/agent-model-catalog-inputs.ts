@@ -5,6 +5,8 @@ import { retireAgentModelCatalogListing, type InFlightListing } from './agent-mo
 
 export class AgentModelCatalogInputs {
   private readonly inputStamps = new Map<string, string | null>()
+  private readonly scopeRevisions = new Map<string, number>()
+  private nextScopeRevision = 0
 
   constructor(
     private readonly state: {
@@ -23,6 +25,10 @@ export class AgentModelCatalogInputs {
 
   stampFor(fingerprint: string): string | null | undefined {
     return this.inputStamps.get(fingerprint)
+  }
+
+  scopeRevision(fingerprint: string): number {
+    return this.scopeRevisions.get(fingerprint) ?? 0
   }
 
   /** Hydrate a persisted stamp without triggering scope expiration on startup. */
@@ -44,6 +50,11 @@ export class AgentModelCatalogInputs {
   }
 
   expireScope(fingerprint: string): void {
+    this.scopeRevisions.delete(fingerprint)
+    this.scopeRevisions.set(fingerprint, ++this.nextScopeRevision)
+    if (this.scopeRevisions.size > this.state.cap * 4) {
+      this.scopeRevisions.delete(this.scopeRevisions.keys().next().value!)
+    }
     const flight = this.state.refreshes.get(fingerprint)
     if (flight) {
       retireAgentModelCatalogListing(
