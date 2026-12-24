@@ -40,7 +40,6 @@ export type FreshSpawnFollowReset = {
     terminalOwner?: 'shell',
     imageTitle?: string
   ) => string
-  consumeRestoredViewportBlankingMarker: () => boolean
   writeFreshShellViewport: (rows?: number) => void
   prepareFreshShellViewportForSpawn: (options: FreshSpawnOptions) => void
 }
@@ -196,10 +195,6 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
       : POST_REPLAY_REATTACH_RESET
   }
 
-  session.consumeRestoredViewportBlankingMarker = (): boolean => {
-    return session.deps.restoredViewportBlankingPanesRef?.current.delete(session.pane.id) ?? false
-  }
-
   session.writeFreshShellViewport = (rows = session.pane.terminal.rows): void => {
     // A remote owner whose OS has not arrived yet may be ConPTY; blanking is safe for either.
     const ownerIsConpty = session.windowsPtyModel?.ownerUsesConpty() !== false
@@ -207,14 +202,9 @@ export function bindFreshSpawnFollowReset(session: ConnectPanePtySession): void 
   }
 
   session.prepareFreshShellViewportForSpawn = (options: FreshSpawnOptions): void => {
-    const hadRestoredViewport = session.consumeRestoredViewportBlankingMarker()
-    if (!options.forceBlankRestoredViewport && !hadRestoredViewport) {
-      return
+    if (options.forceBlankRestoredViewport && !isTerminalBlank(session.pane.terminal)) {
+      session.writeFreshShellViewport()
     }
-    if (!hadRestoredViewport && isTerminalBlank(session.pane.terminal)) {
-      return
-    }
-    session.writeFreshShellViewport()
   }
 }
 

@@ -3103,6 +3103,9 @@
         "remoteHostUnsupported": "Aktualisiere Orca auf diesem Host oder setze <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>, um die Gitea-Server-URL zu konfigurieren.",
         "loadFailed": "Die gespeicherte Gitea-Server-URL für diesen Host konnte nicht geladen werden.",
         "retryLoad": "Erneut versuchen"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Für einen selbst gehosteten Azure DevOps Server zusätzlich ORCA_AZURE_DEVOPS_API_BASE_URL setzen."
       }
     },
     "shareSkills": {
@@ -21326,7 +21329,7 @@
           "b11170a008": "Die Automatisierung konnte nicht gespeichert werden.",
           "2a20596d6b": "Die Automatisierung wurde gespeichert.",
           "244727e655": "Die Automatisierung wurde aktualisiert.",
-          "moved": "Die Automatisierung wurde auf {host} verschoben.",
+          "moved": "Die Automatisierung wurde auf {{host}} verschoben.",
           "moveOriginalKept": "Auf {host} erstellt, aber das Original konnte nicht gelöscht werden. Es muss auf dem alten Host entfernt werden.",
           "moveOriginalUnverified": "Auf {host} erstellt, aber das Löschen des Originals konnte nicht bestätigt werden. Vor einem erneuten Versuch den alten Host prüfen.",
           "32534e7c9c": "Vor dem Speichern einen verfügbaren Arbeitsbereich auswählen.",
@@ -21593,8 +21596,8 @@
           "orphan": "Ohne Host lassen sich keine neuen Automatisierungen speichern. Einen Host auswählen, auf dem diese Automatisierung erstellt werden soll.",
           "unavailable": "Auf diesem Host kann noch keine neue Automatisierung gespeichert werden. Einen anderen Host auswählen, auf dem diese Automatisierung erstellt werden soll.",
           "projectUnavailable": "Vor dem Speichern ein verfügbares Projekt auf diesem Host auswählen.",
-          "stale": "{host} hat sich geändert, während dieses Formular geöffnet war. Den Host vor dem Speichern erneut auswählen.",
-          "projectStale": "{host} hat sich geändert, während dieses Formular geöffnet war. Das Projekt vor dem Speichern erneut auswählen.",
+          "stale": "{{host}} hat sich geändert, während dieses Formular geöffnet war. Den Host vor dem Speichern erneut auswählen.",
+          "projectStale": "{{host}} hat sich geändert, während dieses Formular geöffnet war. Das Projekt vor dem Speichern erneut auswählen.",
           "projectMismatch": "Dieses Projekt befindet sich nicht auf {host}. Ein Projekt auf diesem Host oder einen anderen Host auswählen.",
           "noProjects": "Auf {host} sind keine Projekte eingerichtet. Dort ein Projekt hinzufügen oder einen anderen Host auswählen.",
           "updateRequired": "Den Orca-Server auf {hosts} aktualisieren, um dort Automatisierungen zu speichern.",
@@ -25650,6 +25653,8 @@
           "noWorkspaces": "Keine Arbeitsbereiche gefunden.",
           "fallbackRepository": "ein Repository",
           "gitListFailed": "Git konnte die Worktrees nicht auflisten",
+          "sharedReasonWithMore_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}, +{{moreCount}} weitere): {{reason}}. Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
+          "sharedReasonWithMore_other": "{{count}} Repositorys konnten nicht geprüft werden ({{names}}, +{{moreCount}} weitere): {{reason}}. Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsWithMore_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}, +{{moreCount}} weitere). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsWithMore_other": "{{count}} Repositorys konnten nicht geprüft werden ({{names}}, +{{moreCount}} weitere). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsCount_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
@@ -27523,7 +27528,9 @@
         "stackRegistrationFailed": "Der Pull Request wurde erstellt, aber GitHub konnte ihn nicht zum Stack hinzufügen. Erneut versuchen, um die Stack-Registrierung abzuschließen."
       },
       "baseHeadTitleRequired": "Basis-Branch, Quell-Branch und Titel sind erforderlich.",
-      "baseAndTitleRequired": "Basis-Branch und Titel sind erforderlich."
+      "baseAndTitleRequired": "Basis-Branch und Titel sind erforderlich.",
+      "authRequiredAzureDevOps": "Azure DevOps ist nicht authentifiziert. Nächster Schritt: ORCA_AZURE_DEVOPS_TOKEN in dieser Umgebung setzen (bei selbst gehosteten Servern zusätzlich ORCA_AZURE_DEVOPS_API_BASE_URL).",
+      "signInHintAzureDevOps": "ORCA_AZURE_DEVOPS_TOKEN setzen (bei selbst gehosteten Servern zusätzlich ORCA_AZURE_DEVOPS_API_BASE_URL)"
     },
     "model": {
       "auto": "Automatisch",
@@ -29137,7 +29144,7 @@
     "wslMoveInstallHeld": "Ein Projekt wird auf seinen WSL-Host verschoben. Das Update nach Abschluss des Verschiebens installieren.",
     "wslMoveUndoInstallHeld": "Ein Projekt wird von seinem WSL-Host zurückgeholt. Das Update danach installieren.",
     "failure": {
-      "automaticInstallTerminalBusy": "Einige Terminals würden beim Neustart beendet. Orca versucht es bei einer späteren Update-Prüfung erneut.",
+      "automaticInstallTerminalBusy": "Ein Neustart würde laufende Vorgänge unterbrechen. Orca versucht es bei einer späteren Updateprüfung erneut.",
       "macStagingTimeout": "macOS bereitet das Update noch vor. Falls es dabei bleibt, beende Orca und öffne es erneut.",
       "automaticInstallCheckpointFailed": "Orca konnte das aktuelle Fenster vor dem Neustart nicht sichern. Versuche erneut, das Update zu installieren.",
       "releaseNotReady": "Für dieses Gerät ist noch keine neuere Version verfügbar. Später erneut prüfen.",
@@ -30866,6 +30873,7 @@
       "noIosSimulators": "Keine iOS-Simulatoren gefunden. Einen unter Xcode Settings > Platforms hinzufügen.",
       "simctlUnavailable": "xcrun simctl ist nicht verfügbar.",
       "simulatorToolsUnavailable": "Die Tools für Xcode Simulator sind nicht verfügbar. Die Vollversion von Xcode installieren, einmal öffnen und dann mit `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` auswählen.",
+      "requiresMacos14": "iOS Simulator erfordert macOS 14 oder neuer.",
       "requiresMacosXcode": "iOS Simulator erfordert macOS mit den Xcode Command Line Tools.",
       "simulatorNotFound": "Simulator {{udid}} nicht gefunden. Einen über Xcode > Window > Devices and Simulators erstellen.",
       "serveSimUnavailable": "serve-sim ist nicht verfügbar.",
@@ -30880,7 +30888,9 @@
       "avdBootTimeout": "AVD „{{avdName}}“ wurde nicht rechtzeitig vollständig gestartet.",
       "avdExitedBeforeBoot": "AVD „{{avdName}}“ wurde beendet, bevor der Start abgeschlossen war: {{detail}}",
       "scrcpyDownloadFailed": "scrcpy-Server konnte nicht heruntergeladen werden: {{detail}}",
-      "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig."
+      "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig.",
+      "simulatorNotResponding": "Der Simulator reagiert nicht mehr (Zeitüberschreitung bei simctl {{command}}). Starten Sie den Simulator neu und versuchen Sie es dann erneut.",
+      "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen."
     },
     "pane": {
       "listDevicesFailed": "Emulator-Geräte konnten nicht aufgelistet werden.",
@@ -30908,6 +30918,9 @@
       "missingOnServer": "Das gespeicherte Gerät ist auf {{host}} nicht mehr vorhanden. Wähle ein anderes Gerät aus.",
       "firstUseOnServer": "Wähle dein erstes Gerät aus. Orca merkt sich erfolgreiche Auswahlen auf {{host}}."
     },
+    "menu": {
+      "chooseDevice": "Emulator-Gerät auswählen…"
+    },
     "picker": {
       "choose": "Emulator auswählen",
       "search": "Geräte suchen…",
@@ -30928,6 +30941,34 @@
       "keywordClipboard": "Zwischenablage",
       "keywordCopy": "Kopieren",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Aktualisiere Orca auf {{host}}, um dies zu verwenden.",
+      "updateOrca": "Starte Orca neu, um dies zu verwenden."
+    },
+    "actions": {
+      "more": "Weitere Aktionen",
+      "shake": "Schütteln",
+      "screenshot": "Screenshot aufnehmen",
+      "openUrl": "URL öffnen…",
+      "shakeFailed": "Das Gerät konnte nicht geschüttelt werden.",
+      "screenshotFailed": "Der Screenshot konnte nicht aufgenommen werden.",
+      "openUrlFailed": "Der Link konnte nicht geöffnet werden.",
+      "failed": "Das Gerät hat nicht reagiert. Versuche es erneut.",
+      "back": "Zurück",
+      "recentApps": "Letzte Apps",
+      "rotateLeft": "Nach links drehen",
+      "rotateRight": "Nach rechts drehen",
+      "volumeUp": "Lauter",
+      "volumeDown": "Leiser",
+      "power": "Ein/Aus-Taste (sperren oder aktivieren)"
+    },
+    "openUrl": {
+      "label": "Weblink oder Deep Link",
+      "submit": "Öffnen",
+      "recent": "Letzte Links",
+      "clearRecent": "Löschen",
+      "invalid": "Gib einen vollständigen Link ohne Leerzeichen ein, z. B. https://example.com oder myapp://path."
     }
   },
   "ephemeralVm": {
@@ -32934,7 +32975,8 @@
         "ask": "Admin fragen",
         "asked": "Dein Slack-Admin wurde benachrichtigt.",
         "check": "Erneut prüfen",
-        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
+        "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       }
     },
     "whoCanAsk": {
@@ -34858,6 +34900,7 @@
         "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App.",
         "manualGeneric": "Verbindung zu {{service}} fehlgeschlagen. Versuche es erneut.",
         "apiRefused": "{{service}} hat die Verbindung abgelehnt: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Korrigiere oder entferne diese Umgebungsvariable auf {{host}} und starte Orca dann neu.",
         "platformPolicy": "{{service}} hat diese App blockiert (Plattformrichtlinie).",
         "botFeatureDisabled": "Aktiviere die Bot-Funktion für diese App in der {{service}} Developer Console.",
         "network": "{{service}} konnte nicht erreicht werden (Netzwerk oder Proxy)."

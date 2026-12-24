@@ -5,17 +5,17 @@ import type { AutomationsChangedPayload } from '../../../../shared/remote-runtim
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../../ipc/worktrees/creation/worktree-base-directory-watcher'
 import { wakeFolderRepoGitUpgradeWatch } from '../../../ipc/worktrees/listing/folder-repo-git-upgrade-wake'
-import { runWorktreeChangeInvalidators } from '../../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
-import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
+import { RuntimeNotifierBinding } from '../../client/events/runtime-notifier-binding'
 
 type CatalogDesktopSink = Pick<
   RuntimeNotifier,
   'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet' | 'workspaceCleanupRunFinished'
 >
 
-export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraftOwner {
+export abstract class RuntimeWorkspaceChangeEvents extends RuntimeNotifierBinding {
   protected abstract pruneUnregisteredWorktreeScans(): void
 
   notifyWorktreesChanged(

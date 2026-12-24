@@ -249,10 +249,6 @@ export function requeueOrRejectAiVaultServiceStart(
   queue.unshift(call)
 }
 
-export function aiVaultServiceErrorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export function clearAiVaultServiceCall(call: AiVaultServicePendingCall): void {
   if (call.timer) {
     clearTimeout(call.timer)
