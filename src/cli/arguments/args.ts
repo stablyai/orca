@@ -184,6 +184,11 @@ export function isCommandGroup(specs: CommandSpec[], commandPath: string[]): boo
 }
 
 export function normalizeCommandPositionals(specs: CommandSpec[], parsed: ParsedArgs): ParsedArgs {
+  // Never let a shorter command's positional argument steal an exact canonical subcommand.
+  if (specs.some((spec) => matches(spec.path, parsed.commandPath))) {
+    return parsed
+  }
+  let best: { spec: CommandSpec; base: string[]; positionalArgs: string[] } | undefined
   for (const spec of specs) {
     const positionalArgs = spec.positionalArgs ?? []
     // Alias-only paths still need canonicalization without positional arguments.
@@ -202,23 +207,29 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
       if (!matches(parsed.commandPath.slice(0, base.length), base)) {
         continue
       }
-      const flags = new Map(parsed.flags)
-      const values = parsed.commandPath.slice(base.length)
-      // Record ambiguity here; validation reports it through the CLI error formatter.
-      const providedPositionals = values.map(
-        (_, index) => positionalArgs[Math.min(index, positionalArgs.length - 1)]
-      )
-      const positionalFlagConflicts = providedPositionals.filter((name) => flags.has(name))
-      values.forEach((value, index) => {
-        const name = providedPositionals[index]
-        if (!parsed.flags.has(name)) {
-          setFlagValue(flags, name, value, new Set(spec.repeatableFlags ?? []))
-        }
-      })
-      return { commandPath: spec.path, flags, positionalFlagConflicts }
+      if (!best || base.length > best.base.length) {
+        best = { spec, base, positionalArgs }
+      }
     }
   }
-  return parsed
+  if (!best) {
+    return parsed
+  }
+  const { spec, base, positionalArgs } = best
+  const flags = new Map(parsed.flags)
+  const values = parsed.commandPath.slice(base.length)
+  // Record ambiguity here; validation reports it through the CLI error formatter.
+  const providedPositionals = values.map(
+    (_, index) => positionalArgs[Math.min(index, positionalArgs.length - 1)]
+  )
+  const positionalFlagConflicts = providedPositionals.filter((name) => flags.has(name))
+  values.forEach((value, index) => {
+    const name = providedPositionals[index]
+    if (!parsed.flags.has(name)) {
+      setFlagValue(flags, name, value, new Set(spec.repeatableFlags ?? []))
+    }
+  })
+  return { commandPath: spec.path, flags, positionalFlagConflicts }
 }
 
 export function findCommandSpec(
