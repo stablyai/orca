@@ -218,12 +218,8 @@ export function ensureProcessRuntimeNotifier(
         launchToken
       )
     },
-    clientHostedBrowserRowsChanged: (event) =>
-      targets.sendToWorktreeOwner(
-        event.worktreeId,
-        'runtime:clientHostedBrowserRowsChanged',
-        event
-      ),
+    clientHostedBrowserRowsChanged: (rows) =>
+      targets.sendToWorktreeOwner(rows.worktreeId, 'runtime:clientHostedBrowserRowsChanged', rows),
 
     renameTerminal: (tabId, title, _worktreeId, options) =>
       targets.sendToTabOwner(tabId, 'ui:renameTerminal', { tabId, title, ...options }),
