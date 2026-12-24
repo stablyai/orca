@@ -87,7 +87,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  vm env doctor             Check that this environment can run agents',
   '',
   'Automations:',
-  '  automations list          List scheduled Orca automations',
+  '  automations list          List automations and one-time bot waits',
   '  automations show          Show one Orca automation',
   '  automations create        Create a scheduled Orca automation',
   '  automations edit          Edit an Orca automation',
