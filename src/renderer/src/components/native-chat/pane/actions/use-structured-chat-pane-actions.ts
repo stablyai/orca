@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { LinkedChatLayout } from '../../linked-tabs/linked-chat-layout'
+import { useContext, useMemo } from 'react'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTabGroupTabCloseCommands } from '../../../tab-group/workspace-model/useTabGroupTabCloseCommands'
 import { runNativeChatSplitTarget } from '../routing/native-chat-layout-actions'
@@ -22,7 +23,20 @@ export function canCloseChatPane(
   return groupCount > 1 || !tab?.isPinned
 }
 
-export function useStructuredChatPaneActions(tabId: string, worktreeId: string, groupId: string) {
+export function useStructuredChatPaneActions(
+  sourceTabId: string,
+  sourceWorktreeId: string,
+  sourceGroupId: string
+) {
+  const {
+    id: tabId,
+    worktreeId,
+    groupId
+  } = useContext(LinkedChatLayout) ?? {
+    id: sourceTabId,
+    worktreeId: sourceWorktreeId,
+    groupId: sourceGroupId
+  }
   const t = useTranslate()
   const tabs = useAppStoreEntry('unifiedTabsByWorktree', worktreeId, (value) => value ?? EMPTY_TABS)
   const groups = useAppStoreEntry('groupsByWorktree', worktreeId, (value) => value ?? EMPTY_GROUPS)

@@ -1,3 +1,4 @@
+import { forgetLinkedChat } from '@/lib/agent-session/linked-chat-reference'
 import { editorTabRetirement, shouldRememberEditorTab } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
@@ -246,6 +247,7 @@ export function createTabsCloseActions(
             : {}),
           closeHere: () => {
             closeHere()
+            forgetLinkedChat(tab)
             retireEditor()
             recordClosedChat()
           },
@@ -271,6 +273,7 @@ export function createTabsCloseActions(
                 }
               }
             : {}),
+          ...(tab.contentType === 'room' ? { closed: () => forgetLinkedChat(tab) } : {}),
           ...(isEditorTabContentType(tab.contentType) ? { closed: retireEditor } : {})
         })
       ) {
@@ -280,6 +283,7 @@ export function createTabsCloseActions(
         return { closedTabId: tabId, wasLastTab, worktreeId }
       }
       closeHere()
+      forgetLinkedChat(tab)
       retireEditor()
       recordClosedChat()
       if (opts?.recordInteraction !== false) {

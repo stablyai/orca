@@ -1,4 +1,9 @@
 {
+  "linkedChat": {
+    "pickHost": "호스트별 채팅",
+    "unavailable": "원래 워크스페이스에서 채팅을 먼저 열어 주세요.",
+    "newChat": "새 {{agent}} 채팅"
+  },
   "agentLaunch": {
     "connectSsh": "이 워크스페이스의 SSH 호스트에 연결한 후 다시 시도하세요.",
     "sshUnavailable": "이 SSH 호스트에서는 터미널 실행을 사용할 수 없습니다. 워크스페이스에서 터미널을 열고 에이전트를 시작하세요.",

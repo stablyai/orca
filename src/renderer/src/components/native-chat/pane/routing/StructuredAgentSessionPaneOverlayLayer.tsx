@@ -1,3 +1,5 @@
+import { isLinkedChat } from '@/lib/agent-session/linked-chat-reference'
+import { LinkedChatPane } from '../../linked-tabs/LinkedChatPane'
 import { Activity, memo, Suspense, useCallback, useId, useLayoutEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -243,16 +245,25 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             onFocusOwningGroup={focusOwningGroup}
           />
         ))}
-        {visibleRoomTabs.map((tab) => (
-          <RoomOverlaySlot
-            key={tab.id}
-            tab={tab}
-            isActive={isActive(tab)}
-            isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
-            hasSplitGroups={groups.length > 1}
-            onFocusOwningGroup={focusOwningGroup}
-          />
-        ))}
+        {visibleRoomTabs.map((tab) =>
+          isLinkedChat(tab) ? (
+            <LinkedChatPane
+              key={tab.id}
+              tab={tab}
+              isFocusedGroup={tab.groupId === activeGroupId}
+              hasSplitGroups={groups.length > 1}
+            />
+          ) : (
+            <RoomOverlaySlot
+              key={tab.id}
+              tab={tab}
+              isActive={isActive(tab)}
+              isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
+              hasSplitGroups={groups.length > 1}
+              onFocusOwningGroup={focusOwningGroup}
+            />
+          )
+        )}
       </>
     )
   }

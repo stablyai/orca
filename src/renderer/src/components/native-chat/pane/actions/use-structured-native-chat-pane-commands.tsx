@@ -1,4 +1,5 @@
-import { useCallback, useMemo } from 'react'
+import { LinkedChatLayout } from '../../linked-tabs/linked-chat-layout'
+import { useContext, useCallback, useMemo } from 'react'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { resolveStructuredSessionOrcaSessionId } from '../../../../runtime/native-chat/orchestration/structured-session-orca-session-id'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
@@ -28,7 +29,16 @@ export function useStructuredNativeChatPaneCommands({
   composerRef: React.RefObject<NativeChatComposerHandle | null>
   rewind?: NativeChatSurfaceMenu['rewind']
 }): { menu: NativeChatSurfaceMenu; onSplit: (shortcut: NativeChatPaneShortcut) => boolean } {
-  const { tabId, groupId, isVisible, sessionId, target } = pane
+  const { isVisible, sessionId, target } = pane
+  const {
+    id: tabId,
+    worktreeId,
+    groupId
+  } = useContext(LinkedChatLayout) ?? {
+    id: pane.tabId,
+    worktreeId: ownerWorktreeId,
+    groupId: pane.groupId
+  }
   const terminalPaneActions = pane.contextMenuActions
   const focusSource = useCallback(() => composerRef.current?.focus(), [composerRef])
   const resolveOrcaSessionId = useMemo(
@@ -73,8 +83,8 @@ export function useStructuredNativeChatPaneCommands({
           }
         : undefined,
     chatPane:
-      ownerWorktreeId && groupId && terminalPaneActions === undefined
-        ? { tabId, worktreeId: ownerWorktreeId, groupId, sessionId }
+      worktreeId && groupId && terminalPaneActions === undefined
+        ? { tabId, worktreeId, groupId, sessionId }
         : undefined
   }
   return { menu, onSplit }

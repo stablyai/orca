@@ -133,9 +133,11 @@ function resolveShownEntries(
 }
 
 export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
-  entry
+  entry,
+  sourceGroupId
 }: {
   entry: ShownNativeChatSurfaceEntry
+  sourceGroupId?: string
 }): React.JSX.Element | null {
   const { tab, groupId, owner, worktreeId, isActive, isFocusedGroup, preparingHandoff } = entry
   const focusGroup = appStoreActions.focusGroup
@@ -182,7 +184,7 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
                       <NativeChatView
                         mode="structured"
                         tabId={tab.id}
-                        groupId={groupId}
+                        groupId={sourceGroupId ?? groupId}
                         sessionId={tab.entityId}
                         agent={tab.agentSessionAgent}
                         isVisible={isActive}
