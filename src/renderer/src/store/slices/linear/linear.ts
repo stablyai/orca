@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
 import { collectionWithWorkspaceError, emptyLinearCollection } from './linear-cache'
 import { createLinearCustomViewIssueActions } from './linear-custom-view-issue-actions'
@@ -14,7 +14,6 @@ import { createLinearTeamActions } from './linear-team-actions'
 import { createLinearStatusActions } from './linear-slice-status-actions'
 import { getLinearReadScope } from './linear-slice-scope'
 import type { LinearSlice } from './linear-slice-contract'
-import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export const createLinearSlice: StateCreator<AppState, [], [], LinearSlice> = (set, get) => ({
   linearStatus: { connected: false, viewer: null },
