@@ -1051,7 +1051,7 @@
       "providerAccounts": "Учётная запись {{agent}}",
       "providerAccountsNote": "Меняет учётную запись для всех чатов с {{agent}} на этом компьютере.",
       "accountOutUntil": "Лимит исчерпан до {{time}}",
-      "continuesAt": "Продолжение запланировано · {{time}}",
+      "continuesAt": "Продолжится · {{time}}",
       "continueAt": "Продолжить · {{time}}",
       "continueOnReset": "Продолжить после сброса лимита",
       "sessionReached": "Достигнут лимит на сессию",

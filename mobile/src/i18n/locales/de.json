@@ -986,7 +986,7 @@
       "providerAccounts": "{{agent}}-Konto",
       "providerAccountsNote": "Ändert das Konto für alle Chats mit {{agent}} auf diesem Computer.",
       "accountOutUntil": "Limit erreicht bis {{time}}",
-      "continuesAt": "Automatische Fortsetzung · {{time}}",
+      "continuesAt": "Geht weiter · {{time}}",
       "continueAt": "Fortsetzen · {{time}}",
       "continueOnReset": "Nach dem Zurücksetzen fortsetzen",
       "sessionReached": "Sitzungslimit erreicht",

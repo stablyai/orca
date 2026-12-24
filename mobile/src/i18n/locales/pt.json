@@ -1029,7 +1029,7 @@
       "accountOutUntil": "Cota esgotada até {{time}}",
       "continuesAt": "Retomada prevista · {{time}}",
       "continueAt": "Continuar · {{time}}",
-      "continueOnReset": "Continuar quando o limite for redefinido",
+      "continueOnReset": "Continuar após a redefinição",
       "sessionReached": "Limite da sessão atingido",
       "weeklyReached": "Limite semanal atingido",
       "weeklyModelReached": "Limite semanal do modelo atingido",

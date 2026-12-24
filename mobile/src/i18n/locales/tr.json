@@ -980,7 +980,7 @@
       "providerAccounts": "{{agent}} hesabı",
       "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",
       "accountOutUntil": "Sınır doldu · Yenilenme: {{time}}",
-      "continuesAt": "Otomatik devam edecek · {{time}}",
+      "continuesAt": "Devam edecek · {{time}}",
       "continueAt": "Devam et · {{time}}",
       "continueOnReset": "Sınır sıfırlanınca devam et",
       "sessionReached": "Oturum sınırına ulaşıldı",
