@@ -7,10 +7,12 @@ import { formatTabReference, type TabReference } from './tab-reference'
 
 export function CopyTabIdMenuItem({
   reference,
-  menuKind = 'dropdown'
+  menuKind = 'dropdown',
+  label
 }: {
   reference: TabReference
   menuKind?: 'dropdown' | 'context'
+  label?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const Item = menuKind === 'context' ? ContextMenuItem : DropdownMenuItem
@@ -26,7 +28,7 @@ export function CopyTabIdMenuItem({
   return (
     <Item onSelect={() => void copyTabId()}>
       <Copy className="size-3.5" />
-      {t('components.tab.bar.CopyTabIdMenuItem.copy', 'Copy Tab ID')}
+      {label ?? t('components.tab.bar.CopyTabIdMenuItem.copy', 'Copy Tab ID')}
     </Item>
   )
 }

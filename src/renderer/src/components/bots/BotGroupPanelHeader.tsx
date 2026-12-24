@@ -2,24 +2,44 @@
 // faces) opening its member list, its name, a counts-only line, then the filter, gear and more.
 import { Suspense, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
+import { ChevronDown, MessageSquare, MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
+import {
+  BotGroupRoomUnavailableError,
+  openBotGroup,
+  selectActiveBotGroupRoomId
+} from '@/lib/bot-group-catalog'
+import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
+import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { useAllBotOthersWorkPaneKeys } from '@/lib/bot-own-work'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { useShallow } from '@/store/shallow'
+import type { AppState } from '@/store/types'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { BOT_GROUP_FACE_SLOT, botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
+import {
+  botGroupUncountedTurns,
+  type BotGroupCountedSessions
+} from '../../../../shared/bots/bot-group-status'
+import { botErrorMessage } from './bot-presentation'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { botQuietLine } from './BotPanelHeader'
@@ -67,11 +87,64 @@ function MemberLine({
   return line || limit ? <BotRowLineText line={line} limit={limit} now={now} /> : null
 }
 
+/** The group's saved rooms, so a thread with no tab on this computer can still be opened. Mounted
+ *  only while the menu is open. */
+function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): React.JSX.Element {
+  const active = useAppStore(selectActiveBotGroupRoomId)
+  return (
+    <DropdownMenuRadioGroup
+      value={active ?? ''}
+      onValueChange={(roomId) =>
+        void openBotGroup(group, roomId).catch((error: unknown) => {
+          const unavailable = error instanceof BotGroupRoomUnavailableError ? error : null
+          if (!unavailable?.userNotified) {
+            toast.error(unavailable?.message ?? botErrorMessage(error))
+          }
+        })
+      }
+    >
+      <DropdownMenuRadioItem value={group.id} indicator="check" disabled={offline}>
+        <Users />
+        <span className="truncate">{group.name}</span>
+      </DropdownMenuRadioItem>
+      {group.threads?.map((thread) => (
+        <DropdownMenuRadioItem
+          key={thread.id}
+          value={thread.id}
+          indicator="check"
+          disabled={offline}
+        >
+          <MessageSquare />
+          <span className="truncate">{botGroupRoomLabel(group, thread.id)}</span>
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  )
+}
+
+const createUncountedTurnsSelector = () =>
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
+      group: BotGroup,
+      othersPaneKeys: ReadonlySet<string>,
+      counted: BotGroupCountedSessions
+    ) =>
+      botGroupUncountedTurns(
+        group,
+        state.agentStatusByPaneKey,
+        getAgentStatusEpochNow(state.agentStatusEpoch),
+        othersPaneKeys,
+        counted
+      )
+  )
+
 export function BotGroupPanelHeader({
   group,
   members,
-  needsYou,
-  working,
+  needsYou: membersNeedYou,
+  working: membersWorking,
+  countedSessions,
   next,
   now,
   filter
@@ -81,6 +154,8 @@ export function BotGroupPanelHeader({
   /** Every member's whole Needs you, as each one's own tab counts it. */
   needsYou: number
   working: number
+  /** The chat sessions `needsYou` and `working` include, so a live turn counts once. */
+  countedSessions: BotGroupCountedSessions
   /** The members' soonest run, said while nothing waits or works. */
   next: { bot: Bot; at: number } | null
   now: number
@@ -89,6 +164,14 @@ export function BotGroupPanelHeader({
   const t = useTranslate()
   // The group's own server, so an empty room still says it is down.
   const offline = useBotHostOffline(group.hostId)
+  const othersPaneKeys = useAllBotOthersWorkPaneKeys()
+  const [selectUncountedTurns] = useState(createUncountedTurnsSelector)
+  const uncounted = useAppStoreFields(
+    ['agentStatusByPaneKey', 'agentStatusEpoch'],
+    useShallow((state) => selectUncountedTurns(state, group, othersPaneKeys, countedSessions))
+  )
+  const needsYou = membersNeedYou + uncounted.needsYou
+  const working = membersWorking + uncounted.working
   const [managing, setManaging] = useState(false)
   const deleteGroup = useBotGroupDelete()
   const names = members.slice(0, NAMED).map((bot) => bot.name)
@@ -131,6 +214,10 @@ export function BotGroupPanelHeader({
         <span className="hidden @max-[284px]:inline">{idle.short}</span>
       </>
     )
+  const groupName = (
+    <span className="block truncate text-sm font-semibold leading-5">{group.name}</span>
+  )
+  const chatsLabel = t('bots.chats.title', 'Chats')
   const fullLine =
     needsYou > 0 && working > 0
       ? `${needs} · ${workingText}`
@@ -182,7 +269,36 @@ export function BotGroupPanelHeader({
         </DropdownMenuContent>
       </DropdownMenu>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold leading-5">{group.name}</div>
+        {group.threads?.length ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="inline"
+                aria-label={`${group.name} · ${chatsLabel}`}
+                className="flex h-5 max-w-full"
+              >
+                {groupName}
+                <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              sideOffset={6}
+              className="max-h-[min(20rem,var(--radix-dropdown-menu-content-available-height))] w-72"
+            >
+              <DropdownMenuLabel className="flex items-center justify-between">
+                {chatsLabel}
+                {offline ? (
+                  <span className="font-normal">{t('bots.offline', 'Offline')}</span>
+                ) : null}
+              </DropdownMenuLabel>
+              <GroupChats group={group} offline={offline} />
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          groupName
+        )}
         <BotPanelHostLine hostId={group.hostId} offline={offline} title={fullLine}>
           {(compact) =>
             members.length > 0
@@ -191,46 +307,48 @@ export function BotGroupPanelHeader({
           }
         </BotPanelHostLine>
       </div>
-      {filter}
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={settingsLabel}
-            onClick={() => setManaging(true)}
-          >
-            <Settings />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
-          {settingsLabel}
-        </TooltipContent>
-      </Tooltip>
-      <DropdownMenu>
+      <div className="flex shrink-0 items-center gap-1">
+        {filter}
         <Tooltip>
           <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
+            <Button
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={settingsLabel}
+              onClick={() => setManaging(true)}
+            >
+              <Settings className="size-3.5" />
+            </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={4}>
-            {moreLabel}
+            {settingsLabel}
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setManaging(true)}>
-            <Users />
-            {t('bots.groups.manageMembersMenu', 'Manage members…')}
-          </DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
-            <Trash2 />
-            {t('bots.groups.deleteGroupMenu', 'Delete group…')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost-muted" size="icon-xs" aria-label={moreLabel}>
+                  <MoreHorizontal className="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {moreLabel}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setManaging(true)}>
+              <Users />
+              {t('bots.groups.manageMembersMenu', 'Manage members…')}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
+              <Trash2 />
+              {t('bots.groups.deleteGroupMenu', 'Delete group…')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       {managing ? (
         <Suspense fallback={null}>
           <LazyBotGroupMembersDialog group={group} onClose={() => setManaging(false)} />

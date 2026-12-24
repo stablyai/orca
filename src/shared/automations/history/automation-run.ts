@@ -123,6 +123,10 @@ export type AutomationPrecheckResult = {
   completedAt: number
 }
 
+export type AutomationRunStarter = {
+  sessionId: string
+}
+
 export type AutomationRun = {
   id: string
   automationId: string
@@ -149,6 +153,8 @@ export type AutomationRun = {
   /** Localizes `error`; old records omit it and clients show `error` as stored. */
   errorCode?: string
   errorParams?: Record<string, string | number>
+  /** Redacted one-line provider error behind a failure's Details; older hosts omit it. */
+  providerDetail?: string
   startedAt: number | null
   dispatchedAt: number | null
   /**
@@ -170,6 +176,8 @@ export type AutomationRun = {
   event?: AutomationRunEvent
   /** Who did the event that started it, kept as it was when later events fold in; never whom it acts for. */
   triggeredBy?: AutomationTriggeredBy
+  /** The chat that manually started this run, notified once if it blocks or goes quiet. */
+  startedBy?: AutomationRunStarter
   /** Keys of the earlier events folded into it, oldest first, so a resend of any is known. */
   eventKeys?: readonly string[]
   /** Its event was a message the bot answered: the bot's conversation turn ran it, in that chat. */
@@ -226,6 +234,7 @@ export type AutomationDispatchResult = Pick<
   error?: string | null
   errorCode?: string | null
   errorParams?: Record<string, string | number> | null
+  providerDetail?: string | null
   /** With `dispatched`: when the agent was handed the run, if not now. */
   dispatchedAt?: number
   /** Dispatch-start time, set once the launch produced a terminal or session; kept once recorded. */
