@@ -175,7 +175,7 @@ export default function SidebarThreads({
         : terminalId && leaf && isTerminalLeafId(leaf)
           ? makePaneKey(terminalId, leaf)
           : undefined
-  useFinishedRunsDone(history, statuses, selectedKey)
+  useFinishedRunsDone(history, statuses, visible && !folded, selectedKey)
   const { selectThread, markThreadRead } = useActivityThreadActionBindings({
     visibleThreads: noBulkThreads,
     markAllReadThreads: noBulkThreads,

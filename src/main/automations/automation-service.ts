@@ -76,7 +76,7 @@ export class AutomationService {
     this.store = store
     this.tickMs = opts.tickMs ?? DEFAULT_TICK_MS
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false
-    this.runs = createAutomationRunWriter(store, opts.onAutomationsChanged ?? null)
+    this.runs = createAutomationRunWriter(store, opts.onAutomationsChanged ?? null, opts.onRunSaved)
     this.completionWatcher = opts.terminalObserver
       ? new AutomationRunCompletionWatcher({
           observer: opts.terminalObserver,

@@ -1,9 +1,5 @@
 import type Database from '../../sqlite/sync-database'
-import type { JournalSqlDatabaseReadResult } from './journal-sql-database-read-types'
-import {
-  JOURNAL_ASYNC_QUESTION_ROWS,
-  JOURNAL_PERSON_PROMPT_ROWS
-} from './database/journal-async-question-index'
+import { JOURNAL_ASYNC_QUESTION_ROWS } from './database/journal-async-question-index'
 
 const senderOf = (json: string, body: string): string =>
   ['automationRun.runId', 'from.kind']
@@ -41,31 +37,4 @@ export function readJournalSqlRunOnlyChats(
     .flatMap(({ id, run }): [string, string][] =>
       typeof run === 'string' ? [[String(id), run]] : []
     )
-}
-
-/** The chats with one message that is no agent's, their first, and whose agent asked nothing. */
-export function readJournalSqlSinglePromptChats(
-  db: Database.Database,
-  sessionIds: readonly string[]
-): string[] {
-  const rows = `FROM journal_items WHERE session_id=chat.value AND epoch=head.epoch AND hidden=0`
-  return db
-    .prepare(`SELECT chat.value AS id FROM json_each(?) chat
-      JOIN journal_chat_state head ON head.session_id=chat.value
-      WHERE (SELECT COUNT(*) ${rows} AND ${JOURNAL_PERSON_PROMPT_ROWS})=1
-        AND NOT EXISTS (SELECT 1 ${rows} AND ${JOURNAL_ASYNC_QUESTION_ROWS})`)
-    .all(JSON.stringify(sessionIds))
-    .map(({ id }) => String(id))
-}
-
-export function readJournalSqlRunChats(
-  db: Database.Database,
-  {
-    kind,
-    sessionIds
-  }: { kind: 'run-only-chats' | 'single-prompt-chats'; sessionIds: readonly string[] }
-): JournalSqlDatabaseReadResult {
-  return kind === 'run-only-chats'
-    ? { kind, chats: readJournalSqlRunOnlyChats(db, sessionIds) }
-    : { kind, chats: readJournalSqlSinglePromptChats(db, sessionIds) }
 }

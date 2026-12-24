@@ -3,7 +3,7 @@ import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shar
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
-import { untouchedFinishedRuns } from '../../../../automations/run-history/untouched-finished-runs'
+import { listRunEnds } from '../../../../automations/run-history/run-ends'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
   attachAutomationRunsWaiting,
@@ -216,11 +216,11 @@ export const AUTOMATION_METHODS = [
     })
   }),
   defineMethod({
-    name: 'automation.untouchedFinishedRuns',
+    name: 'automation.runEnds',
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: async (_params, { runtime }) => ({ threads: await untouchedFinishedRuns(runtime) })
+    handler: async () => ({ ends: await listRunEnds() })
   }),
   defineMethod({
     name: 'automation.runs',

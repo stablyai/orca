@@ -57,7 +57,8 @@ export function createAutomationRunWriter(
     | 'automationChangeSelector'
     | 'flushPendingOrThrowAsync'
   >,
-  publish: PublishAutomationsChanged | null
+  publish: PublishAutomationsChanged | null,
+  onSaved?: OnRunAccepted
 ): CancellableRunWriter {
   const cancelCompletions = new Map<string, () => void>()
   // Scope to the run’s host; missing records fall back to an authority-wide event.
@@ -106,6 +107,7 @@ export function createAutomationRunWriter(
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     const committed = clearAutomationRunUnflushed(run)
     if (committed) {
+      onSaved?.(run)
       announce(run.automationId, result.usage ? 'usage' : 'run')
     }
     return { run, committed }

@@ -5,6 +5,7 @@ import { automationRunFailure } from '../../shared/automations/history/automatio
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { AutomationService } from './automation-service'
+import { noteRunEnd } from './run-history/run-ends'
 import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
 import {
   getTuiAgentDetectCommands,
@@ -265,6 +266,7 @@ export function createRuntimeAutomationService(input: {
       }
     },
     isHostQuitting: input.isHostQuitting,
+    onRunSaved: (run) => noteRunEnd(runtime, run),
     onAutomationsChanged: (payload) => runtime.notifyAutomationsChanged(payload),
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),

@@ -26,7 +26,7 @@ import {
   readJournalSqlRunningRootChats,
   readJournalSqlUsageLimitChats
 } from './journal-sql-usage-limit-lookup'
-import { readJournalSqlRunChats } from './journal-sql-run-only-chats'
+import { readJournalSqlRunOnlyChats } from './journal-sql-run-only-chats'
 import { readJournalSqlAsyncQuestionChats } from './journal-sql-async-question-chats'
 import { readJournalSqlBotPeer } from './journal-sql-bot-peer-reads'
 import { journalRowSizeExpression } from './journal-domain-import-discard'
@@ -258,8 +258,7 @@ function read(
         sessionIds: readJournalSqlRunningRootChats(db, operation.sessionIds)
       }
     case 'run-only-chats':
-    case 'single-prompt-chats':
-      return readJournalSqlRunChats(db, operation)
+      return { kind: 'run-only-chats', chats: readJournalSqlRunOnlyChats(db, operation.sessionIds) }
     case 'async-question-chats':
       return readJournalSqlAsyncQuestionChats(db, operation.sessionIds)
     case 'turn-overlaps':
