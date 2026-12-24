@@ -4017,6 +4017,7 @@ var METHODS = {
     issueToken: true,
     revokeToken: true,
     setRunAgents: true,
+    setOwnerKey: true,
     remove: true,
     seen: true
   },

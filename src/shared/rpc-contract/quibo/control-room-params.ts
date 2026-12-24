@@ -143,6 +143,9 @@ export const QuiboSetAutoStartParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboGetRunAgentsParams = QuiboGetAutoStartParams
+export const QuiboSetRunAgentsParams = QuiboSetAutoStartParams
+
 /** Without `app`, the organisation's own secret. Development secrets are Orca's `project.*` ones. */
 export const QuiboDeleteSecretParams = lazyZodSchema(() =>
   z.object({

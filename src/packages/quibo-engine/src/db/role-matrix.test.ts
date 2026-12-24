@@ -175,6 +175,7 @@ const ENGINE_ONLY = {
   environments: `DELETE FROM environments`,
   event_counter: `UPDATE event_counter SET last_sequence = 0`,
   library_entries: `DELETE FROM library_entries`,
+  machine_owner_keys: `DELETE FROM machine_owner_keys`,
   machine_tokens: `DELETE FROM machine_tokens`,
   member_logins: `DELETE FROM member_logins`,
   outbox: `DELETE FROM outbox`,
@@ -205,6 +206,7 @@ const READS: Record<string, string> = {
   goals: 'OAMV',
   library_entries: '',
   machine_allowances: 'OAMV',
+  machine_owner_keys: '',
   machine_tokens: '',
   machines: 'OAMVR',
   member_logins: '',
@@ -245,6 +247,7 @@ const SEED = `
   INSERT INTO ticket_overrides (ticket_id, runner) VALUES ('t1', '{}');
   INSERT INTO approvals (id, ticket_id, step) VALUES ('ap', 't1', 'ship');
   INSERT INTO machine_allowances (ticket_id, machine_id) VALUES ('t1', 'm-R');
+  INSERT INTO machine_owner_keys (machine_id, public_key) VALUES ('m-R', 'k');
   INSERT INTO machine_tokens (machine_id, token_hash) VALUES ('m-R', 'h');
   INSERT INTO budgets (scope_kind, limit_amount) VALUES ('global', 1);
   INSERT INTO spend (ticket_id, machine_id, amount) VALUES ('t3', 'm-other', 5);

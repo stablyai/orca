@@ -52,16 +52,27 @@ async function ensureHostToken(
   context: EngineContext,
   envFile: string,
   actor: Actor,
-  machineId: Id
+  machineId: Id,
+  replace = false
 ): Promise<void> {
   const env = readEnvFile(envFile)
   const token = env[ENV_KEYS.token]
   const holder = token ? await context.authenticator.authenticate(token) : null
-  if (holder?.machineId !== machineId) {
+  if (holder?.machineId !== machineId || replace) {
     const issued = await context.machines.issueToken(actor, machineId)
     writeEnvFile(envFile, { ...env, [ENV_KEYS.token]: issued.token })
     refreshTokenCopies(token, issued.token)
   }
+}
+
+/** Run agents went off while agents were at work: their token still stands, with a machine's rights. */
+async function keepsAgentToken(context: EngineContext, machineId: Id): Promise<boolean> {
+  const kept = await context.db.query(
+    `SELECT 1 FROM machine_tokens t JOIN machines m ON m.id = t.machine_id
+     WHERE m.id = $1 AND t.machine_only AND NOT m.run_agents`,
+    [machineId]
+  )
+  return kept.length > 0
 }
 
 /**
@@ -76,7 +87,8 @@ export async function followRunAgentsOff(
   checkMs = 1000
 ): Promise<() => void> {
   const actor = engineActor(centralMemberId ?? (await ensureOwner(context)))
-  let pending = false
+  // The service may have stopped while agents were finishing.
+  let pending = await keepsAgentToken(context, machineId)
   let busy = false
   const unsubscribe = context.events.subscribe((event) => {
     if (
@@ -100,7 +112,13 @@ export async function followRunAgentsOff(
       return
     }
     pending = false
-    await ensureHostToken(context, envFile, actor, machineId)
+    await ensureHostToken(
+      context,
+      envFile,
+      actor,
+      machineId,
+      await keepsAgentToken(context, machineId)
+    )
   }
   const timer = setInterval(() => {
     if (!pending || busy) {

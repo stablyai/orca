@@ -349,6 +349,8 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(autoStart).not.toBeChecked()
       await autoStart.click()
       await expect(autoStart).toBeChecked()
+      // Not clicked: changing it opens the system's own prompt.
+      await expect(settings.getByRole('switch', { name: 'Run agents' })).not.toBeChecked()
       const sidebar = settings.locator('[data-settings-sidebar]')
       await expect(sidebar.getByRole('button', { name: 'Back to app' })).toBeHidden()
       await sidebar.getByTestId('quibo-org-page-secrets').click()

@@ -193,7 +193,7 @@ export function startSmokeEngine(port) {
       return send(401, { error: { message: 'unauthorized' } })
     }
     if (req.method === 'GET' && req.url === '/connect') {
-      const actor = { kind: 'person', role: 'owner', name: 'Smoke' }
+      const actor = { kind: 'person', role: 'owner', name: 'Smoke', machineId: 'm3' }
       return send(200, { protocol: 1, schemaVersion: SCHEMA_VERSION, actor })
     }
     if (req.method === 'POST' && req.url === '/rpc') {

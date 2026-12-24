@@ -64,6 +64,7 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
     issueToken: true,
     revokeToken: true,
     setRunAgents: true,
+    setOwnerKey: true,
     remove: true,
     seen: true
   },

@@ -46,7 +46,8 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     register: [1, 1],
     issueToken: [1, 1],
     revokeToken: [1, 1],
-    setRunAgents: [2, 2],
+    setRunAgents: [2, 3],
+    setOwnerKey: [2, 2],
     remove: [1, 1],
     seen: [2, 2]
   },

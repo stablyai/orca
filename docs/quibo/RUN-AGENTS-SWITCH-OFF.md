@@ -1,6 +1,7 @@
 # Stopping agents on the only computer, and removing a computer
 
-Status: design (Q-527). Part 1 can be built now. Part 2 needs the owner's decision.
+Status: built (Q-527), except `paused`. Removing a computer is done, and the owner chose option A
+of part 2. See "What was built".
 
 ## The problem
 
@@ -68,6 +69,31 @@ A file or an environment variable is no proof: agents run as the same system use
 
 With A, turning off must also end every process that an agent run left behind **before** the new
 token is written, or keep that token out of `engine.env`. The second is stronger.
+
+## What was built
+
+Settings > organisation has a **Run agents** switch for the computer whose engine it is.
+
+- Every change opens the system's own prompt: Touch ID or Apple Watch, else the account's password.
+  A Mac without Touch ID asks for the password. Only Quibo's window on that computer can open it.
+- Turning on first makes an Ed25519 key. The private half is sealed by the system in the app's data
+  (`quibo-owner-keys.json`). The engine keeps the public half and takes it only from this computer's
+  token while that token still speaks for a person, so an agent cannot bring its own.
+- Turning off sends a signature over this computer and the time. The engine accepts it for 60
+  seconds and once. It never turns agents on.
+- Agents at work finish their step. Their token keeps working until then, with a machine's rights
+  only, so the app stays connected. The new token is written when no claim is live.
+- A separate `paused` flag was not needed: Run agents off already stops new claims.
+
+Not covered:
+
+- Windows and Linux have no prompt here yet. There, a second computer is still needed.
+- If agents were turned on from the command line, the app has no key, so it cannot turn them off.
+- While agents are on, this computer cannot approve. Turn them off first, or approve from another
+  computer.
+- The new token still goes to `engine.env`. Processes an agent left in its workspace are stopped
+  when its run ends, but one that moved elsewhere could still read it.
+- Turning on from the command line needs a person's token, not the prompt.
 
 ## Limits this does not change
 

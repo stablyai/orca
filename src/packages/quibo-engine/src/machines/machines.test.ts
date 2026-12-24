@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { generateKeyPairSync, randomUUID, sign } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createAuthenticator, createMachineService } from '.'
 import { TEST_DSN_ENV, type Actor, type EngineContext, type Role } from '../contracts'
@@ -94,6 +94,87 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('machine tokens', () => {
 
     await machines.setRunAgents(omar, mini.id, false)
     expect(await createAuthenticator(context).authenticate(token)).toBeNull()
+  })
+
+  it('turns agents off with its own token only when the owner signed it, once', async () => {
+    const machines = createMachineService(context)
+    const { authenticate } = createAuthenticator(context)
+    const mini = await machines.register(omar, { name: 'mini', kind: 'computer' })
+    const other = await machines.register(omar, { name: 'other', kind: 'computer' })
+    const { token } = await machines.issueToken(omar, mini.id)
+    const owner = generateKeyPairSync('ed25519')
+    const agent = generateKeyPairSync('ed25519')
+    const spki = (pair: typeof owner) =>
+      pair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64')
+    const prove = (pair: typeof owner, issuedAt: string, machineId = mini.id) => ({
+      issuedAt,
+      signature: sign(
+        null,
+        Buffer.from(`["quibo-run-agents-off",1,"${machineId}","${issuedAt}"]`),
+        pair.privateKey
+      ).toString('base64')
+    })
+    const now = '2026-01-01T00:00:00.000Z'
+
+    const itself = await authenticate(token)
+    await machines.setOwnerKey(itself!, mini.id, spki(owner))
+    await machines.setRunAgents(itself!, mini.id, true)
+    const runner = (await authenticate(token))!
+    expect(runner.kind).toBe('machine')
+
+    const refused = { code: 'forbidden' }
+    await expect(machines.setOwnerKey(runner, mini.id, spki(agent))).rejects.toMatchObject(refused)
+    for (const proof of [
+      undefined,
+      prove(agent, now),
+      prove(owner, now, other.id),
+      prove(owner, '2025-12-31T23:58:59.000Z'),
+      prove(owner, '2026-01-01T00:01:01.000Z'),
+      { ...prove(owner, now), issuedAt: '2026-01-01T00:00:01.000Z' }
+    ]) {
+      await expect(machines.setRunAgents(runner, mini.id, false, proof)).rejects.toMatchObject(
+        refused
+      )
+    }
+    // A proof is for this computer only, and never turns anything on.
+    await machines.issueToken(omar, other.id)
+    await expect(
+      machines.setRunAgents(runner, other.id, true, prove(owner, now, other.id))
+    ).rejects.toMatchObject(refused)
+
+    const proof = prove(owner, now)
+    expect((await machines.setRunAgents(runner, mini.id, false, proof)).runAgents).toBe(false)
+    expect(await authenticate(token)).toBeNull()
+
+    await machines.setRunAgents(omar, mini.id, true)
+    await expect(machines.setRunAgents(runner, mini.id, false, proof)).rejects.toMatchObject(
+      refused
+    )
+  })
+
+  it('keeps the token of agents that are finishing, but never as a person', async () => {
+    const machines = createMachineService(context)
+    const { authenticate } = createAuthenticator(context)
+    const mini = await machines.register(omar, { name: 'mini', kind: 'computer' })
+    const { token } = await machines.issueToken(omar, mini.id)
+    await machines.setRunAgents(omar, mini.id, true)
+    await temp.db.query(`INSERT INTO projects (id, name) VALUES ('p', 'P')`)
+    await temp.db.query(`INSERT INTO tickets (id, project_id, title) VALUES ('t', 'p', 'T')`)
+    await temp.db.query(
+      `INSERT INTO claims (ticket_id, machine_id, lease_id, claim_number, expires_at)
+       VALUES ('t', $1, 'l', 1, '2026-01-01T01:00:00Z')`,
+      [mini.id]
+    )
+
+    await machines.setRunAgents(omar, mini.id, false)
+    expect((await authenticate(token))?.kind).toBe('machine')
+    await machines.setRunAgents(omar, mini.id, true)
+    await machines.setRunAgents(omar, mini.id, false)
+    expect((await authenticate(token))?.kind).toBe('machine')
+
+    const { token: fresh } = await machines.issueToken(omar, mini.id)
+    expect(await authenticate(token)).toBeNull()
+    expect((await authenticate(fresh))?.kind).toBe('person')
   })
 
   it('removes a computer for good and keeps its history', async () => {

@@ -3,6 +3,7 @@ import { SettingsGroup } from '@/components/settings/section-layout/SettingsGrou
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import { QuiboOrgAutoStart } from './QuiboOrgAutoStart'
+import { QuiboOrgRunAgents } from './QuiboOrgRunAgents'
 import { QuiboOrgSignOut } from './QuiboOrgSignOut'
 import { computerDotClass } from './quibo-computer-connection'
 import { formatComputerName } from './QuiboTopBar'
@@ -118,6 +119,7 @@ export function QuiboOrgOverviewPage({
         </dl>
       </SettingsGroup>
       <QuiboOrgAutoStart key={entry.computer.id} org={org} entry={entry} />
+      <QuiboOrgRunAgents key={`run-agents:${entry.computer.id}`} org={org} entry={entry} />
       {online && directory?.status === 'needs-update' ? (
         <p role="status" className="text-xs text-muted-foreground">
           {t(

@@ -1,9 +1,8 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
   EngineError,
   type Actor,
-  type Authenticator,
   type EngineContext,
   type Id,
   type Machine,
@@ -11,6 +10,10 @@ import {
   type Queryable,
   type Role
 } from '../contracts'
+import { hashToken } from './authenticator'
+import { ownerProofSchema, saveOwnerKey, useOwnerProof } from './owner-key'
+
+export { createAuthenticator } from './authenticator'
 
 type MachineRow = {
   id: string
@@ -48,9 +51,6 @@ function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   }
   return result.data
 }
-
-// Tokens are 256 random bits, so a fast unsalted hash cannot be guessed back.
-const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')
 
 function toMachine(row: MachineRow): Machine {
   return {
@@ -166,7 +166,8 @@ export function createMachineService(context: EngineContext): MachineService {
         await tx.query(
           `INSERT INTO machine_tokens (machine_id, token_hash, issued_at) VALUES ($1, $2, $3)
            ON CONFLICT (machine_id) DO UPDATE
-           SET token_hash = EXCLUDED.token_hash, issued_at = EXCLUDED.issued_at`,
+           SET token_hash = EXCLUDED.token_hash, issued_at = EXCLUDED.issued_at,
+             machine_only = false`,
           [machineId, hashToken(token), context.clock.now()]
         )
         await record(tx, actor, 'machine.token-issued', { machineId })
@@ -189,19 +190,37 @@ export function createMachineService(context: EngineContext): MachineService {
       })
     },
 
-    async setRunAgents(actor, machineId, on) {
+    async setOwnerKey(actor, machineId, publicKey) {
+      const key = parse(z.string().max(200), publicKey)
+      await context.db.transaction(async (tx) => {
+        const row = await findMachine(tx, machineId, true)
+        // Only while no agent holds this token, so an agent can never bring its own key.
+        assertAllowed(isOwnMachine(actor, row) && actor.machineId === machineId)
+        assertAllowed(actor.role !== 'viewer' && actor.role !== 'cloud-runner')
+        await saveOwnerKey(tx, machineId, key)
+        await record(tx, actor, 'machine.owner-key', { machineId })
+      })
+    },
+
+    async setRunAgents(caller, machineId, on, ownerProof) {
       const runAgents = parse(z.boolean(), on)
+      const proof = parse(ownerProofSchema.optional(), ownerProof)
       return context.db.transaction(async (tx) => {
         const row = await findMachine(tx, machineId, true)
+        let actor = caller
         // Repeating the current state grants nothing, so the machine's own token may confirm it.
         if (row.run_agents === runAgents && actor.machineId === machineId) {
           return toMachine(row)
+        }
+        if (proof && !runAgents && actor.kind === 'machine' && actor.machineId === machineId) {
+          await useOwnerProof(tx, machineId, proof, context.clock.now())
+          actor = { ...actor, kind: 'person' }
         }
         if (actor.kind === 'machine') {
           // Turning off would make the service write a person's token where agents could read it.
           throw new EngineError(
             'forbidden',
-            'This token belongs to a machine that runs agents, so it cannot change Run agents. Use a token from a computer that does not run agents'
+            'This token belongs to a machine that runs agents, so it cannot change Run agents. Turn it off in Quibo on that computer, or use a token from a computer that does not run agents'
           )
         }
         assertAllowed(canManage(actor, row))
@@ -213,7 +232,15 @@ export function createMachineService(context: EngineContext): MachineService {
         await record(tx, actor, 'machine.run-agents', { machineId, runAgents })
         if (!runAgents) {
           // Agents could read this token, so it must not come to speak for a person.
-          await tx.query('DELETE FROM machine_tokens WHERE machine_id = $1', [machineId])
+          await tx.query('UPDATE machine_tokens SET machine_only = true WHERE machine_id = $1', [
+            machineId
+          ])
+          // Kept only while they finish, so the owner's app can still follow them.
+          await tx.query(
+            `DELETE FROM machine_tokens WHERE machine_id = $1
+             AND NOT EXISTS (SELECT 1 FROM claims WHERE machine_id = $1 AND expires_at > $2)`,
+            [machineId, context.clock.now()]
+          )
         }
         return toMachine({ ...row, run_agents: runAgents })
       })
@@ -283,31 +310,6 @@ export function createMachineService(context: EngineContext): MachineService {
         }
         return toMachine(next)
       })
-    }
-  }
-}
-
-export function createAuthenticator(context: EngineContext): Authenticator {
-  return {
-    async authenticate(token) {
-      const [row] = await context.db.query<MachineRow>(
-        `SELECT m.*, o.role AS owner_role FROM machine_tokens t
-         JOIN machines m ON m.id = t.machine_id AND m.removed_at IS NULL
-         JOIN members o ON o.id = m.owner_id AND o.removed_at IS NULL
-         WHERE t.token_hash = $1`,
-        [hashToken(token)]
-      )
-      if (!row) {
-        return null
-      }
-      // Agents can read a runner's token, so only a direct-only computer speaks for a person.
-      const person = row.kind === 'computer' && !row.run_agents && row.owner_role !== 'cloud-runner'
-      return {
-        kind: person ? 'person' : 'machine',
-        memberId: row.owner_id,
-        machineId: row.id,
-        role: row.owner_role
-      }
     }
   }
 }
