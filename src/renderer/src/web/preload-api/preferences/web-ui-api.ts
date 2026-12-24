@@ -250,7 +250,6 @@ export function createWebUiApi(): WebUiApi {
     replyTabClose: () => {},
     onBrowserPageTabShortcut: () => noopUnsubscribe,
     onToggleProjectsCollapse: () => noopUnsubscribe,
-    onToggleTabGroupMaximize: () => noopUnsubscribe,
     onFocusBrowserAddressBar: () => noopUnsubscribe,
     onShowBrowserHistory: () => noopUnsubscribe,
     onFindInBrowserPage: () => noopUnsubscribe,
