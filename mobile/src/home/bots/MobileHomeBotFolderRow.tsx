@@ -68,7 +68,7 @@ import {
   Workflow,
   Zap
 } from 'lucide-react-native'
-import { createElement } from 'react'
+import { createElement, memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { REDUCED_MOTION_FADE_MS } from '../../components/motion/content-resize-motion'
@@ -76,14 +76,17 @@ import { cssTransition, MotionView } from '../../components/motion/css-transitio
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { MobileRepoIcon, REPO_LUCIDE_ICONS } from '../../components/icons/MobileRepoIcon'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { LineageRail } from '../list-style/LineageRail'
-import type { HomeBotFolder } from './home-bot-folders'
-import type { HomeBotRow } from './home-bot-rows'
+import {
+  HOME_FOLDER_FACES,
+  type HomeBotFolder,
+  type HomeBotFolderSummary
+} from './home-bot-folders'
 import { BOT_LANE } from '../../bots/BotFace'
 import { BOT_RAIL_CENTER } from './MobileHomeBotListRow'
 
@@ -165,7 +168,6 @@ function folderGlyph(name: string): LucideIcon {
 // quad): the box's own curve is front-loaded, so on it the faces popped in.
 const SWAP = cssTransition(['opacity', 'transform'], REDUCED_MOTION_FADE_MS, [0.45, 0, 0.55, 1])
 const FACES_FROM_SCALE = 0.9
-const SHOWN_FACES = 3
 const FACE = 20
 // Below the 32 pt tile, centred in a 62 pt row, with a small gap.
 const RAIL_TOP = 31 + 16 + 4
@@ -175,22 +177,22 @@ const RAIL_TOP = 31 + 16 + 4
  * and "3 bots" with a chevron. Open, its bots hang off a thin line under it; closed, their faces sit
  * at the bottom right, where a bot's time would be.
  */
-export function MobileHomeBotFolderRow(props: {
-  name: string
-  icon?: HomeBotFolder['icon']
-  color?: HomeBotFolder['color']
-  rows: readonly HomeBotRow[]
-  folded: boolean
-  t: Translate
-  onToggle: () => void
-}) {
+function HomeBotFolderRowComponent(
+  props: HomeBotFolderSummary & {
+    id: string
+    name: string
+    icon?: HomeBotFolder['icon']
+    color?: HomeBotFolder['color']
+    folded: boolean
+    t: Translate
+    onFoldChange: (id: string, folded: boolean) => void
+  }
+) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const { rows, folded, t, icon, color } = props
+  const { count, unread, folded, t, icon, color } = props
   const mark = icon && icon.type !== 'lucide' ? icon : null
-  const count = rows.length
-  const unread = folded && rows.some((row) => row.unread)
-  const line = rows.some((row) => row.kind === 'group')
+  const line = props.hasGroup
     ? t('bots.import.folderItems', '{{count}} items', {
         count,
         defaultValue_one: '{{count}} item'
@@ -206,7 +208,7 @@ export function MobileHomeBotFolderRow(props: {
         <LineageRail depth={1} fades={false} top={RAIL_TOP} center={BOT_RAIL_CENTER} />
       </MotionView>
       <Pressable
-        onPress={props.onToggle}
+        onPress={() => props.onFoldChange(props.id, !folded)}
         accessibilityRole="button"
         accessibilityState={{ expanded: !folded }}
         accessibilityLabel={[props.name, line, unread && t('bots.chats.unread', 'Unread')]
@@ -251,7 +253,7 @@ export function MobileHomeBotFolderRow(props: {
                 }
               ]}
             >
-              <FolderFaces rows={rows} />
+              <FolderFaces count={count} shown={props.faces} />
             </MotionView>
           </View>
         </View>
@@ -260,18 +262,18 @@ export function MobileHomeBotFolderRow(props: {
   )
 }
 
+export const MobileHomeBotFolderRow = memo(HomeBotFolderRowComponent, areStructurallyEqual)
+
 /** A closed folder's members, newest first, overlapping like the rooms' faces. */
-function FolderFaces({ rows }: { rows: readonly HomeBotRow[] }) {
+function FolderFacesComponent({
+  shown,
+  count
+}: {
+  shown: HomeBotFolderSummary['faces']
+  count: number
+}) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const avatars = rows.flatMap((row) =>
-    row.kind === 'bot'
-      ? [{ key: row.key, avatar: mobileBotAvatarSource(row.bot, row.computerKey) }]
-      : row.kind === 'shared'
-        ? [{ key: row.key, avatar: row.avatar }]
-        : row.faces.slice(0, 1).map((face) => ({ key: row.key, avatar: face.avatar }))
-  )
-  const shown = avatars.slice(0, SHOWN_FACES)
   return (
     <View style={styles.faces} accessibilityElementsHidden importantForAccessibility="no">
       {shown.map(({ key, avatar }, at) => (
@@ -279,12 +281,14 @@ function FolderFaces({ rows }: { rows: readonly HomeBotRow[] }) {
           <MobileBotAvatar avatar={avatar} size={FACE} circular />
         </View>
       ))}
-      {rows.length > SHOWN_FACES ? (
-        <Text style={[styles.more, { color: colors.textMuted }]}>+{rows.length - SHOWN_FACES}</Text>
+      {count > HOME_FOLDER_FACES ? (
+        <Text style={[styles.more, { color: colors.textMuted }]}>+{count - HOME_FOLDER_FACES}</Text>
       ) : null}
     </View>
   )
 }
+
+const FolderFaces = memo(FolderFacesComponent, areStructurallyEqual)
 
 const stylesSheet = themedStyleSheet((colors) => ({
   cell: { backgroundColor: colors.groupedPage },

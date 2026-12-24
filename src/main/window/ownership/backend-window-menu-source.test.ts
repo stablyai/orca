@@ -437,6 +437,14 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
         splitByWorkspace: { [ws1]: [{ windowKey: 'tab-win-1', tabIds: ['tab-1', 'tab-2'] }] }
       })
       expect(buildWindowMenuState().canMoveTabToNewWindow).toBe(true)
+      expect(buildWindowMenuState().moveBackLandsOnlyInMain).toBe(true)
+      const groupClaim = { kind: 'group', ...wsRef, groupId: 'g1' } as const
+      bridge.reader.update({
+        ...baseSnap,
+        claims: [...baseSnap.claims, { windowKey: 'tab-win-1', claims: [groupClaim] }],
+        ownerByWorkspace: { [ws1]: secKey }
+      })
+      expect(buildWindowMenuState().moveBackLandsOnlyInMain).toBe(false)
       bridge.reader.update(baseSnap)
       tabWin.destroy()
 

@@ -190,7 +190,8 @@ describe('per-window workspace.readContext and workspace.changed', () => {
         listTerminals,
         sendTerminal: async () => ({ accepted: false }),
         dispatchPluginNotification: async () => ({ delivered: false }),
-        listAgentTasksByPaneKey: () => ({})
+        listAgentTasksByPaneKey: () => ({}),
+        requireStore: () => ({ getSettings: () => ({}) })
       },
       () => [],
       undefined,
@@ -303,7 +304,8 @@ describe('per-window workspace.readContext and workspace.changed', () => {
         listTerminals: async () => ({ terminals: [] }),
         sendTerminal: async () => ({ accepted: false }),
         dispatchPluginNotification: async () => ({ delivered: false }),
-        listAgentTasksByPaneKey: () => ({})
+        listAgentTasksByPaneKey: () => ({}),
+        requireStore: () => ({ getSettings: () => ({}) })
       },
       () => [],
       undefined,

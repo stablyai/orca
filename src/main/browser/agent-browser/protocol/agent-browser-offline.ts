@@ -1,11 +1,11 @@
 import { setImmediate } from 'node:timers/promises'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
 import { UnreadableAgentBrowserReply } from './agent-browser-batch-command'
 import {
   BATCH_OPTIONS,
   parseBatchStepTokens
 } from '../observation/agent-browser-passthrough-frame-scope'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type AgentBrowserOfflineState = boolean | 'unknown'
 
@@ -83,7 +83,7 @@ export async function agentBrowserOfflineChange(
   firstCurrentStep = 0
 ): Promise<AgentBrowserOfflineState | undefined> {
   if (args[0] === 'set' && args[1] === 'offline') {
-    return isRecord(result) && typeof result.offline === 'boolean' ? result.offline : undefined
+    return isPlainRecord(result) && typeof result.offline === 'boolean' ? result.offline : undefined
   }
   if (args[0] !== 'batch' || !Array.isArray(result)) {
     return undefined
@@ -96,12 +96,12 @@ export async function agentBrowserOfflineChange(
       await setImmediate()
     }
     const step: unknown = result[i]
-    if (!isRecord(step)) {
+    if (!isPlainRecord(step)) {
       continue
     }
     if (
       step.success === true &&
-      isRecord(step.result) &&
+      isPlainRecord(step.result) &&
       typeof step.result.offline === 'boolean'
     ) {
       acknowledged = step.result.offline

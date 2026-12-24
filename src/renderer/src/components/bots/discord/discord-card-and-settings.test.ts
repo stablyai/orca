@@ -6,7 +6,7 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { BOT_DISCORD_GUILD_IN_USE } from '../../../../../shared/connector-bot-discord-contract'
-import { discordRoleColorHex } from '../bot-connector-people'
+import { discordRoleColorHex } from '../connectors/bot-connector-people'
 import { removeDiscordServerFromBot } from './BotDiscordCard'
 import { shouldShowDiscordAccountSettings } from './DiscordAccountSettings'
 import { discordCardFace, discordRoleMeta } from './use-discord-who-can-ask'

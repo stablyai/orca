@@ -7,6 +7,7 @@ import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/fold
 import { admitsClaim } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
+  claimItemIdentity,
   isFloatingTerminalWindowClaim,
   isTabWindowClaims,
   parseWindowClaim,
@@ -15,6 +16,7 @@ import {
   type Stage1WindowClaim,
   type WindowClaim,
   type WindowOwnershipView,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
@@ -107,8 +109,12 @@ export type ClaimableWindowClaim = Stage1WindowClaim | BotWindowClaim
 export function initialViewForClaim(
   claim: ClaimableWindowClaim,
   diff: WorkspaceOwnerDiff,
-  targetWindowKey: string
+  targetWindowKey: string,
+  front: WindowWorkspaceRef | null = null
 ): WindowOwnershipView {
+  if (front) {
+    return { activeWorkspace: front, activeRepoId: claim.kind === 'project' ? claim.repoId : null }
+  }
   if (claim.kind === 'workspace') {
     return {
       activeWorkspace: { hostId: claim.hostId, workspaceKey: claim.workspaceKey },
@@ -147,12 +153,34 @@ export function workspacesInDiff(
   return [...set]
 }
 
+export function currentOwnerOfClaim(
+  state: {
+    readonly applied: ReadonlyMap<WorkspaceIdentity, string>
+    readonly claimByItem: ReadonlyMap<string, string>
+  },
+  claim: ClaimableWindowClaim
+): string {
+  if (claim.kind === 'workspace') {
+    return (
+      state.applied.get(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ?? MAIN_WINDOW_KEY
+    )
+  }
+  if (claim.kind === 'bot') {
+    return (
+      state.applied.get(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)) ??
+      MAIN_WINDOW_KEY
+    )
+  }
+  return state.claimByItem.get(claimItemIdentity(claim)) ?? MAIN_WINDOW_KEY
+}
+
 export function validateWindowClaimRequest(
   claimsByWindow: ReadonlyMap<string, readonly WindowClaim[]>,
   ports: WindowOwnershipPorts,
   item: WindowClaim,
   target: ClaimTarget,
-  findWorkspaceRow?: WindowOwnershipCatalogPort['findWorkspaceRow']
+  findWorkspaceRow?: WindowOwnershipCatalogPort['findWorkspaceRow'],
+  closingWindows?: ReadonlySet<string>
 ): { ok: true; claim: ClaimableWindowClaim } | { ok: false; code: ClaimRefusalCode } {
   if (item.kind === 'group') {
     return { ok: false, code: 'group_unsupported' }
@@ -173,7 +201,8 @@ export function validateWindowClaimRequest(
     if (
       !target.windowKey ||
       target.windowKey === MAIN_WINDOW_KEY ||
-      !ports.windows.isLive(target.windowKey)
+      !ports.windows.isLive(target.windowKey) ||
+      closingWindows?.has(target.windowKey)
     ) {
       return { ok: false, code: 'invalid_target' }
     }
@@ -257,34 +286,16 @@ export function validateWindowClaimRequest(
   if (row.isArchived) {
     return { ok: false, code: 'workspace_archived' }
   }
+  if (
+    normalized.instanceId !== undefined &&
+    row.instanceId !== undefined &&
+    row.instanceId !== normalized.instanceId
+  ) {
+    return { ok: false, code: 'item_not_found' }
+  }
   const claimWithInstance: ClaimableWindowClaim =
     normalized.instanceId === undefined && row.instanceId !== undefined
       ? { ...normalized, instanceId: row.instanceId }
       : normalized
   return { ok: true, claim: claimWithInstance }
-}
-
-/** Merges a view patch; returns null when nothing changed. */
-export function applyWindowViewPatch(
-  current: WindowOwnershipView,
-  patch: Partial<WindowOwnershipView>
-): { next: WindowOwnershipView; workspaceChanged: boolean } | null {
-  const split = patch.split ?? current.split
-  const next: WindowOwnershipView = {
-    activeWorkspace:
-      patch.activeWorkspace !== undefined ? patch.activeWorkspace : current.activeWorkspace,
-    activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId,
-    ...(split ? { split } : {})
-  }
-  const workspaceChanged =
-    next.activeWorkspace?.hostId !== current.activeWorkspace?.hostId ||
-    next.activeWorkspace?.workspaceKey !== current.activeWorkspace?.workspaceKey
-  if (
-    !workspaceChanged &&
-    next.activeRepoId === current.activeRepoId &&
-    next.split?.activeGroupId === current.split?.activeGroupId
-  ) {
-    return null
-  }
-  return { next, workspaceChanged }
 }
