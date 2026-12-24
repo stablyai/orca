@@ -7,7 +7,6 @@ import {
   type RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { OrcaRuntimeWithResolveTerminalPane } from './resolve-terminal-pane'
 
@@ -23,7 +22,7 @@ export abstract class OrcaRuntimeWithRecoverTerminalPane extends OrcaRuntimeWith
     if (handlePaneKey === paneKey) {
       return true
     }
-    if (!ORCA_LAYOUT_OWNER_IS_MAIN || handlePaneKey !== null) {
+    if (handlePaneKey !== null) {
       return false
     }
     // A pane-resolved handle may learn its connected replacement only after its own terminal ended; never spawn here.
@@ -76,7 +75,7 @@ export abstract class OrcaRuntimeWithRecoverTerminalPane extends OrcaRuntimeWith
       throw new Error('terminal_not_recoverable')
     }
     // Expired leases and disconnected records prove only lost routing; live/unverifiable verdicts refuse duplicate spawns.
-    // Do not require exited: host-certified exits terminate leases, while reachable not-found can follow relay restart (docs/reference/ssh-execution-boundary.md).
+    // Do not require exited: host-certified exits terminate leases, while reachable not-found can follow relay restart (docs/agents-md-refs/ssh-execution-boundary.md).
     const liveness = this.getPtyLivenessVerdict(pty.ptyId)
     if (liveness?.status === 'unverifiable' || liveness?.status === 'live') {
       throw new Error('terminal_not_recoverable')

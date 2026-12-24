@@ -2,9 +2,12 @@ import type React from 'react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { GeneralRemoteServerUpdates } from './GeneralRemoteServerUpdates'
 import { ReleaseChannelSection } from './ReleaseChannelSection'
 import { UpdateDelaySetting } from './UpdateDelaySetting'
@@ -21,14 +24,15 @@ import { UpdateStatusRow } from './UpdateStatusRow'
 import { getUpdateStatusRowModel } from './update-status-row-model'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
+import { getCheckForUpdatesSearchEntry } from './updates-search'
 
 export function GeneralUpdateSettingsSection({
   headerAction
 }: { headerAction?: React.ReactNode } = {}): React.JSX.Element {
   const t = useTranslate()
-  const updateStatus = useAppStore((s) => s.updateStatus)
+  const updateStatus = useAppStoreKey('updateStatus')
   // Why: searching the card's name (or its old About name) means the whole card, not rows that also match.
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showAllRows = matchesSettingsSearch(searchQuery, getGeneralUpdatesTitleSearchEntries())
   // Older hosts omit error versions; retain the target for accurate failure copy. Derived state,
   // not a ref, so the render stays pure.
@@ -47,11 +51,14 @@ export function GeneralUpdateSettingsSection({
   }
 
   const [appVersion, setAppVersion] = useState<string | null>(null)
-  const installTarget = useAppStore((s) => s.retainedUpdateTarget)
-  const appIcon = useAppStore((s) => s.settings?.appIcon)
-  const automaticUpdateMode = useAppStore((s) => resolveAutomaticUpdateMode(s.settings))
-  const teamPolicy = useAppStore(
-    (s) => getOrcaCloudTeamCapabilities(s.orcaProfileAuthStatus)?.teamPolicy
+  const installTarget = useAppStoreKey('retainedUpdateTarget')
+  const appIcon = useAppStoreKey('settings', (settings) => settings?.appIcon)
+  const automaticUpdateMode = useAppStoreKey('settings', (settings) =>
+    resolveAutomaticUpdateMode(settings)
+  )
+  const teamPolicy = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
   )
   const teamDelayDays = teamPolicy?.updateDelayDays
   const updatesDisabledByTeam = teamDisablesUpdatesFor(teamPolicy, appVersion)
@@ -90,29 +97,38 @@ export function GeneralUpdateSettingsSection({
   }, [])
 
   const handleRestartToUpdate = (): void => {
-    void window.api.updater.quitAndInstall().catch((error: unknown) => {
-      setFailedRestartTarget(installTarget)
-      // Read the status now, not when the click happened: macOS may have staged it meanwhile.
-      if (!useAppStore.getState().updateStatus.installOnQuit) {
-        toast.error(
-          t(
-            'auto.components.UpdateCard.restartToInstallFailed',
-            'Could not restart to install the update.'
-          ),
-          { description: error instanceof Error ? error.message : String(error) }
-        )
-      }
-    })
+    appStoreActions.setUpdateStartedInSettings(true)
+    const unmark = (): void => appStoreActions.setUpdateStartedInSettings(false)
+    void window.api.updater
+      .quitAndInstall()
+      // A refused or failed request emits no status, so its mark must not claim a later run.
+      .then((admission) => !admission.accepted && unmark())
+      .catch((error: unknown) => {
+        unmark()
+        setFailedRestartTarget(installTarget)
+        // Read the status now, not when the click happened: macOS may have staged it meanwhile.
+        if (!useAppStore.getState().updateStatus.installOnQuit) {
+          toast.error(
+            t(
+              'auto.components.UpdateCard.restartToInstallFailed',
+              'Could not restart to install the update.'
+            ),
+            { description: readIpcErrorDetail(error) }
+          )
+        }
+      })
   }
 
   const handleDownload = (): void => {
+    appStoreActions.setUpdateStartedInSettings(true)
     void window.api.updater.download().catch((error) => {
+      appStoreActions.setUpdateStartedInSettings(false)
       toast.error(
         t(
           'auto.components.settings.GeneralUpdateSettingsSection.02dc082e70',
           'Could not start the update download.'
         ),
-        { description: String((error as Error)?.message ?? error) }
+        { description: readIpcErrorDetail(error) }
       )
     })
   }
@@ -128,7 +144,7 @@ export function GeneralUpdateSettingsSection({
   return (
     <SettingsGroup
       key="updates"
-      title={t('settings.general.about.title', 'Orca Updates')}
+      title={t('settings.general.about.title', 'Updates')}
       action={
         // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.
         headerAction ? <div className="pe-2">{headerAction}</div> : undefined
@@ -150,7 +166,7 @@ export function GeneralUpdateSettingsSection({
           'auto.components.settings.GeneralUpdateSettingsSection.ceb579abaf',
           'Check for app updates and install a newer Orca version.'
         )}
-        keywords={['about', 'update', 'version', 'release notes', 'download']}
+        keywords={getCheckForUpdatesSearchEntry().keywords}
         forceVisible={showAllRows}
       >
         <UpdateStatusRow

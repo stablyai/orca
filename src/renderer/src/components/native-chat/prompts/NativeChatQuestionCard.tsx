@@ -20,6 +20,8 @@ import { useNativeChatQuestionStepHeight } from './use-native-chat-question-step
 import {
   foldNativeChatQuestionOnEscape,
   confirmNativeChatQuestionOnCardEnter,
+  nativeChatQuestionFooterClassName,
+  nativeChatQuestionSurfaceClassName,
   type NativeChatQuestionCardProps
 } from './NativeChatQuestionCardParts'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'
@@ -94,6 +96,8 @@ export function NativeChatQuestionCard({
     [attachments, index, takesFiles]
   )
   const showsPreviews = askQuestionShowsPreviews(q)
+  // A typed-answer-only step drops the icons, so its question, answer and the composer share one text edge.
+  const typedOnly = q.options.length === 0
   const answerPlaceholder =
     freeTextInput?.placeholder ??
     t('components.native-chat.question.otherPlaceholder', 'Type your answer')
@@ -212,7 +216,7 @@ export function NativeChatQuestionCard({
     // Focus first, so Enter after any digit acts on the row that digit named.
     if (showsPreviews && via === 'digit') {
       cardRef.current
-        ?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')
+        ?.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]')
         [optionIndex]?.focus()
     }
     // Enter on a chosen single-select row does what the footer says (Next/Submit), never deselects.
@@ -312,24 +316,19 @@ export function NativeChatQuestionCard({
           <div
             ref={surfaceRef}
             data-native-chat-dock-clip
-            className={cn(
-              'native-chat-question-card-surface scrollbar-sleek relative z-[1] flex min-h-0 flex-col overflow-y-auto rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))]',
-              joinedAbove !== null ? 'rounded-t-none' : 'shadow-sm',
-              look?.surfaceClassName
-            )}
+            className={nativeChatQuestionSurfaceClassName(joinedAbove !== null, typedOnly, look)}
           >
             <NativeChatQuestionCardHeader
-              steps={prompt.questions.map((_, i) => ({
-                answered: answeredAt(i)
-              }))}
+              steps={prompt.questions.map((_, i) => ({ answered: answeredAt(i) }))}
               index={index}
+              icon={!typedOnly}
               question={
                 look?.renderQuestion ? (
                   look.renderQuestion(q.question)
                 ) : (
                   <NativeChatQuestionText
                     content={q.question}
-                    className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_p+p]:mt-2"
+                    className="break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2"
                   />
                 )
               }
@@ -348,8 +347,8 @@ export function NativeChatQuestionCard({
               {q.options.length > 0 ? (
                 // Padded so each tile's outside focus outline clears the scroll clip.
                 <div
-                  // The fit keeps option 1 whole before it lets the options shrink further.
-                  data-native-chat-dock-floor-first-item
+                  // Two choices stay in view to compare before the transcript keeps its larger share.
+                  data-native-chat-dock-floor-items={2}
                   className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3.5 pt-2.5 pb-1"
                 >
                   <div data-native-chat-dock-content className="flex flex-col gap-1.5">
@@ -373,6 +372,7 @@ export function NativeChatQuestionCard({
                 <NativeChatQuestionAnswerField
                   step={index}
                   multiline={freeTextInput?.multiline === true}
+                  compact={typedOnly}
                   value={otherText[index] ?? ''}
                   chosen={currentTypedAnswerChosen}
                   disabled={isSubmitting}
@@ -393,7 +393,7 @@ export function NativeChatQuestionCard({
               ) : null}
               {attachments && takesFiles ? (
                 <NativeChatQuestionAttachmentChips
-                  className="mx-3.5 mt-2.5"
+                  className={cn('mt-2.5', typedOnly ? 'mx-1.5' : 'mx-3.5')}
                   files={attachments.list(index)}
                   hostEnvironmentId={attachments.hostEnvironmentId}
                   onRemove={isSubmitting ? undefined : attachments.remove}
@@ -402,19 +402,18 @@ export function NativeChatQuestionCard({
             </div>
             <div
               data-native-chat-dock-pinned
-              className="native-chat-question-card-footer relative flex shrink-0 items-center gap-2 px-3.5 pt-3 pb-3.5"
+              className={nativeChatQuestionFooterClassName(typedOnly, index > 0)}
             >
               {index > 0 ? (
                 <button
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => goTo(index - 1)}
-                  className="inline-flex h-8 shrink-0 items-center rounded-lg px-3 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:opacity-50"
+                  className="inline-flex h-8 shrink-0 items-center rounded-lg px-3 @max-[17rem]/question-footer:px-1.5 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:opacity-50"
                 >
                   {t('components.native-chat.question.back', 'Back')}
                 </button>
               ) : null}
-              <span className="flex-1" />
               <NativeChatQuestionConfirmButton
                 label={
                   isSubmitting
@@ -424,6 +423,7 @@ export function NativeChatQuestionCard({
                       : CONFIRM_LABEL[confirmLabel]()
                 }
                 answered={confirmLabel !== 'skip' && !outlinedConfirm}
+                hugsLabel={typedOnly}
                 enterHint={
                   currentAnswered && !isSubmitting && !q.multiSelect && !freeTextInput?.multiline
                 }

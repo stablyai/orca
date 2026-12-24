@@ -45,10 +45,6 @@ export function recordWslHostKeptForPeers(userDataPath: string, environmentId: s
   )
 }
 
-export function wasWslHostKeptForPeers(userDataPath: string, environmentId: string): boolean {
-  return readKeptList(userDataPath).includes(environmentId)
-}
-
 /** A later Remove proved the server stopped: nothing of the host runs on. */
 export function forgetWslHostKeptForPeers(userDataPath: string, environmentId: string): void {
   const current = readKeptList(userDataPath)

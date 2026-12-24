@@ -1,12 +1,13 @@
-import type { ComponentProps, ReactNode } from 'react'
+import { useContext, type ComponentProps, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
+import { pressedStyle } from '../../../../theme/mobile-theme'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileNativeChatQueueAbovePromptContext } from '../../lower-region/mobile-native-chat-lower-region-context'
 import {
   QUEUE_ICON_SIZE,
   queuedMessageStylesSheet
@@ -14,6 +15,7 @@ import {
 
 export function MobileQueuedCardHeader({
   count,
+  unsent,
   paused,
   open,
   foldable,
@@ -23,6 +25,7 @@ export function MobileQueuedCardHeader({
   onToggle
 }: {
   count: number
+  unsent?: boolean
   paused: boolean
   open: boolean
   /** An inline editor, or an empty paused queue, keeps the card as it is. */
@@ -40,10 +43,13 @@ export function MobileQueuedCardHeader({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
-  const controls = sendAll ? (
+  const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
+  // Above a prompt card, keep the header to one line by omitting a blocked Send all and its reason.
+  const shownSendAll = abovePrompt && sendAll?.accessibilityHint ? undefined : sendAll
+  const controls = shownSendAll ? (
     <>
       <MobilePendingButton
-        {...sendAll}
+        {...shownSendAll}
         label={t('chat.queuedMessages.sendAll', 'Send all')}
         icon={paused && <Send size={12} color={colors.textPrimary} strokeWidth={2} />}
         labelStyle={styles.actionLabel}
@@ -55,11 +61,12 @@ export function MobileQueuedCardHeader({
     actions
   )
   const stateStyle = [styles.headerLabel, paused && styles.headerLabelPaused, { flexShrink: 1 }]
-  const reasonStyle = [styles.headerLabel, { paddingHorizontal: spacing.md }]
-  const reason = sendAll?.accessibilityHint
-  const state = paused
-    ? t('chat.queuedMessages.pausedState', 'Paused')
-    : t('chat.queuedMessages.queuedState', 'Queued')
+  const reason = shownSendAll?.accessibilityHint
+  const state = unsent
+    ? t('chat.offlineQueue.unsent', 'Unsent')
+    : paused
+      ? t('chat.queuedMessages.pausedState', 'Paused')
+      : t('chat.queuedMessages.queuedState', 'Queued')
   const countLabel =
     count === 1
       ? t('chat.queuedMessages.queuedCount_one', '{{count}} queued message', { count })
@@ -79,7 +86,7 @@ export function MobileQueuedCardHeader({
           testID="queued-fold-toggle"
           disabled={!foldable}
           accessibilityRole={foldable ? 'button' : undefined}
-          accessibilityLabel={summary}
+          accessibilityLabel={unsent ? `${state}, ${count}` : summary}
           accessibilityState={foldable ? { expanded: open } : undefined}
           // react-native-web maps aria-expanded but not accessibilityState.expanded.
           aria-expanded={foldable ? open : undefined}
@@ -121,7 +128,7 @@ export function MobileQueuedCardHeader({
         <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
       ) : null}
       {reason && (
-        <Text style={reasonStyle} accessibilityLiveRegion="polite">
+        <Text style={styles.headerNotice} accessibilityLiveRegion="polite">
           {reason}
         </Text>
       )}

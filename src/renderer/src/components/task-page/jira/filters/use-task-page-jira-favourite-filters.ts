@@ -8,6 +8,7 @@ import type { JiraFavouriteFilter } from '../../../../../../shared/jira/jira-fav
 import type { TaskPageLinearViewStateModel } from '../../linear/use-task-page-linear-view-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_FAVOURITES: readonly JiraFavouriteFilter[] = []
 type FavouriteModel = Pick<
@@ -91,9 +92,8 @@ export function useTaskPageJiraFavouriteFilters(model: FavouriteModel) {
             request,
             result: null,
             error:
-              reason instanceof Error
-                ? reason.message
-                : translate('jira.favourites.loadFailed', 'Could not load Jira favourites.')
+              readIpcErrorDetail(reason) ??
+              translate('jira.favourites.loadFailed', 'Could not load Jira favourites.')
           })
         }
       }

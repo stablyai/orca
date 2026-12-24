@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -20,7 +22,6 @@ import {
 import { buildNewExternalWorktreesInboxCandidates } from './new-external-worktrees-inbox-candidates'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_IMPORTED_ACTION_STATE = new Map<string, ImportedWorktreeCardActionState>()
 const EMPTY_INBOX_ACTION_STATE = new Map<string, NewExternalWorktreesInboxActionState>()
 const EMPTY_FORCE_VISIBLE_REPO_IDS = new Set<string>()
@@ -36,13 +37,16 @@ export function useSidebarExternalWorktreeCards(args: {
     () => getExternalWorktreeNoticeFilterRepoIds(args.filterRepoIds, repos),
     [args.filterRepoIds, repos]
   )
-  const { updateRepo, fetchWorktrees } = getAppStoreState()
-  const worktreeVisibilityDefaults = useAppStore((s) => s.settings?.worktreeVisibilityDefaults)
+  const { updateRepo, fetchWorktrees } = appStoreActions
+  const worktreeVisibilityDefaults = useAppStoreKey(
+    'settings',
+    (settings) => settings?.worktreeVisibilityDefaults
+  )
   const visibilitySettings = useMemo(
     () => (worktreeVisibilityDefaults !== undefined ? { worktreeVisibilityDefaults } : null),
     [worktreeVisibilityDefaults]
   )
-  const visibilityDefaultsByHost = useAppStore((s) => s.worktreeVisibilityDefaultsByHost)
+  const visibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
   const [importedWorktreeCardActionState, setImportedWorktreeCardActionState] = useState<
     Map<string, ImportedWorktreeCardActionState>
   >(EMPTY_IMPORTED_ACTION_STATE)

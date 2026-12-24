@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   ChevronRight,
   GitMerge,
@@ -210,10 +209,10 @@ export const AgentKanbanCard = memo(
     onOpenTerminal
   }: AgentKanbanCardProps): React.JSX.Element {
     const t = useTranslate()
-    useTranslation()
     // Tint only attention and done so scan-worthy outcomes retain distinct meaning.
     const needsYou = card.bucket === 'attention'
     const displayState = dashboardCardDisplayState(card)
+    const dotState = displayState === 'idle' && card.dotState === 'done' ? 'done' : displayState
     const isDone = displayState === 'done'
     // Prefer the conversation heading; otherwise use the worktree once and omit its duplicate footer.
     const heading = card.conversationName ?? card.worktreeName
@@ -250,7 +249,9 @@ export const AgentKanbanCard = memo(
             >
               {heading}
             </span>
-            {card.askSummary ? null : <AgentStateDot state={displayState} className="ml-auto" />}
+            {card.askSummary ? null : (
+              <AgentStateDot state={dotState} unread={card.unseen} className="ml-auto" />
+            )}
           </div>
 
           {hasAgentCardLastMessages(card) ? (

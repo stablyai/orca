@@ -1,5 +1,6 @@
 // Reads a paired host's Activity marks: everything on connect, then only what changed since the revision this
 // window holds, on each activityMarksChanged. Keys come back in the host's terms and are mapped to this client's.
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -24,6 +25,7 @@ import {
   hasQueuedActivityMark,
   hostSupportsActivityMarks
 } from './activity-mark-host-sync'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export { toClientPaneKey }
 
@@ -109,19 +111,15 @@ export function readHostActivityMarks(environmentId: string): void {
   void readHost(environmentId, read, 0)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** The host's marks in this client's keys; malformed entries are dropped. */
 function toClientPatch(raw: unknown): ActivityMarkPatch {
   const patch: ActivityMarkPatch = {}
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return patch
   }
   for (const field of ACTIVITY_MARK_FIELDS) {
     const changes = raw[field]
-    if (!isRecord(changes)) {
+    if (!isPlainRecord(changes)) {
       continue
     }
     for (const [hostKey, value] of Object.entries(changes)) {
@@ -229,7 +227,8 @@ function applyResult(
 }
 
 async function readHost(environmentId: string, read: HostRead, attempt: number): Promise<void> {
-  if (useAppStore.getState().removedRuntimeEnvironmentIds?.has(environmentId)) {
+  const removed = useAppStore.getState().removedRuntimeEnvironmentIds
+  if (removed && isRemovedRuntimeEnvironmentId(environmentId, removed)) {
     reads.delete(environmentId)
     return
   }
@@ -249,7 +248,11 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
       { suppressFeatureInteraction: true, background: true }
     )
     // Why: a read stopped (or its host removed) while in flight must not apply marks or retry.
-    if (reads.get(environmentId) === read && isRecord(result) && typeof result.epoch === 'string') {
+    if (
+      reads.get(environmentId) === read &&
+      isPlainRecord(result) &&
+      typeof result.epoch === 'string'
+    ) {
       applyResult(environmentId, read, result, generation)
     }
   } catch (error) {

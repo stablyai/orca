@@ -8,7 +8,6 @@ import { createManagedCommandMatcher } from '../agent-hooks/installation/command
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import {
-  isPlainObject,
   parseHooksJsonText,
   type HooksJsonSnapshot
 } from '../agent-hooks/installation/configuration/hooks-json-read'
@@ -26,12 +25,14 @@ import { restoreManagedScript } from '../agent-hooks/installation/scripts/manage
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { ConcurrentFileEditError } from '../filesystem/concurrent-file-edit-guard'
 import { getAntigravityTuiStateScript } from './tui-state-script'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export { getAntigravityTuiStateScript } from './tui-state-script'
 
 const MAX_CAS_ATTEMPTS = 3
 const POSIX_SCRIPT = 'antigravity-tui-state.sh'
 const WINDOWS_SCRIPT = 'antigravity-tui-state.cmd'
+export const ANTIGRAVITY_TUI_STATE_SCRIPT_NAMES = [POSIX_SCRIPT, WINDOWS_SCRIPT] as const
 const getSettingsPath = (): string => join(homedir(), '.gemini', 'antigravity-cli', 'settings.json')
 const getMarkerPath = (): string => getSharedManagedScriptPath('antigravity-tui-state.installed')
 
@@ -46,12 +47,12 @@ export const isManagedAntigravityTuiStateCommand = (command: string): boolean =>
   createManagedCommandMatcher(WINDOWS_SCRIPT)(command)
 
 const isManagedSlot = (value: unknown): boolean =>
-  isPlainObject(value) &&
+  isPlainRecord(value) &&
   typeof value.command === 'string' &&
   isManagedAntigravityTuiStateCommand(value.command)
 
 const matchesEntry = (value: unknown, expected: Readonly<Record<string, unknown>>): boolean =>
-  isPlainObject(value) &&
+  isPlainRecord(value) &&
   Object.keys(value).length === Object.keys(expected).length &&
   Object.entries(expected).every(([k, v]) => value[k] === v)
 

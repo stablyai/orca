@@ -1,4 +1,6 @@
 import type { StateCreator } from 'zustand'
+import { selectAgentCliMode } from './select-agent-cli-mode'
+import { createAgentCliAutoUpdateFollower } from './follow-agent-cli-auto-update'
 import type { AppState } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 import {
@@ -23,11 +25,15 @@ import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-se
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import {
+  agentCliUpdateHostKey,
   agentCliCheckScopeKey,
+  agentCliCheckScopeAskedWithin,
   applyAgentCliCheckAnswer,
+  applyAgentCliRunAnswer,
   FULL_CHECK_SCOPE,
   setScopedEntry
 } from './agent-cli-update-check-scope'
+import { isRemovedRuntimeEnvironmentId } from '../../host-catalog/removed-runtime-host-rows'
 
 // Chat starts come in bursts; one ask per host in this window is enough.
 const CHECK_INTERVAL_MS = 10 * 60_000
@@ -41,14 +47,7 @@ export type CheckAgentCliUpdatesOnOpenOptions = {
   refreshModelList?: boolean
 }
 
-/** '' is this computer; otherwise the paired server's environment id. */
-export function agentCliUpdateHostKey(target: RuntimeClientTarget): string {
-  return target.kind === 'local' ? '' : target.environmentId
-}
-
-export function agentCliUpdateHostTarget(key: string): RuntimeClientTarget {
-  return key === '' ? { kind: 'local' } : { kind: 'environment', environmentId: key }
-}
+export { agentCliUpdateHostKey, agentCliUpdateHostTarget } from './agent-cli-update-check-scope'
 
 const EMPTY_HOST: AgentCliUpdateHost = { updates: [], runs: {} }
 const LOCAL_TARGET = { kind: 'local' } as const
@@ -64,7 +63,8 @@ const rechecking = new Set<string>()
 export type AgentCliUpdatesSlice = {
   agentCliUpdates: ReadonlyMap<string, AgentCliUpdateHost>
   /** Asks the host which of the user's own CLIs are behind; the host caches its answer. */
-  checkAgentCliUpdates: (target: RuntimeClientTarget) => Promise<void>
+  checkAgentCliUpdates: (target: RuntimeClientTarget, onFresh?: () => void) => Promise<void>
+  followAgentCliAutoUpdate: () => () => void
   /** Checks again now, after any answer already on its way, e.g. once an update finished on the host. */
   recheckAgentCliUpdates: (target: RuntimeClientTarget) => void
   /** Checks as `checkAgentCliUpdates` does, but past a much shorter interval, when the user opens the list. */
@@ -85,10 +85,18 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   get,
   store
 ) => {
-  const writeHost = (key: string, write: (host: AgentCliUpdateHost) => AgentCliUpdateHost) =>
+  const disabled = (key: string) => !key && selectAgentCliMode(get()) === 'off'
+  const writeHost = (
+    key: string,
+    write: (host: AgentCliUpdateHost) => AgentCliUpdateHost,
+    settling?: AgentCliUpdateAgent
+  ) =>
     set((state) => {
       // A run result from a removed host must not list it again.
-      if (state.removedRuntimeEnvironmentIds.has(key)) {
+      if (
+        isRemovedRuntimeEnvironmentId(key, state.removedRuntimeEnvironmentIds) ||
+        (disabled(key) && !(settling && state.agentCliUpdates.get(key)?.runs[settling]))
+      ) {
         return state
       }
       const next = new Map(state.agentCliUpdates)
@@ -110,24 +118,15 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   const settleRun = (
     key: string,
     agent: AgentCliUpdateAgent,
-    result: AgentCliUpdateRunResult
+    result: AgentCliUpdateRunResult | null
   ): AgentCliUpdateRun | null => {
-    const failed = agentCliUpdateRunAfter(result, Date.now())
-    if (failed) {
-      writeRun(key, agent, failed)
-      return failed
-    }
-    writeHost(key, (host) => {
-      const runs = { ...host.runs }
-      delete runs[agent]
-      return {
-        updates: host.updates.filter((update) => update.agent !== agent),
-        ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
-        runs,
-        updated: { ...host.updated, [agent]: true }
-      }
-    })
-    return null
+    const failed = result && agentCliUpdateRunAfter(result, Date.now())
+    writeHost(
+      key,
+      (host) => applyAgentCliRunAnswer(host, agent, failed, result?.ok === true),
+      agent
+    )
+    return failed
   }
   const hostAnswers = (target: RuntimeClientTarget): boolean =>
     target.kind === 'local' ||
@@ -178,12 +177,13 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   const checkPastInterval = (
     target: RuntimeClientTarget,
     interval: number,
-    options?: CheckAgentCliUpdatesOnOpenOptions
+    options?: CheckAgentCliUpdatesOnOpenOptions,
+    onFresh?: () => void
   ): Promise<void> => {
-    if (get().settings?.checkAgentCliUpdates === false) {
+    const key = agentCliUpdateHostKey(target)
+    if (disabled(key)) {
       return Promise.resolve()
     }
-    const key = agentCliUpdateHostKey(target)
     const scopedAgents = options?.agents?.length ? [...new Set(options.agents)] : undefined
     const refreshModelList = options?.refreshModelList === true
     const scope = agentCliCheckScopeKey(scopedAgents, refreshModelList)
@@ -193,9 +193,9 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     if (target.kind === 'local') {
       followLocal()
     }
-    const last = checkedAt.get(key)?.get(scope)
-    if (last !== undefined && Date.now() - last < interval) {
-      return checks.get(key)?.get(scope) ?? Promise.resolve()
+    const answeredBy = agentCliCheckScopeAskedWithin(checkedAt.get(key), scope, interval)
+    if (answeredBy !== null) {
+      return checks.get(key)?.get(answeredBy) ?? Promise.resolve()
     }
     let check = checks.get(key)?.get(scope)
     if (!check) {
@@ -233,6 +233,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
               applyAgentCliCheckAnswer(fresh, updates, lags, atLatest, eligible, sentAt)
             )
           }
+          onFresh?.()
         })
         .catch((error: unknown) => {
           // Still asked (so rechecks apply), but a failure must not hold off the next ask for the interval.
@@ -254,7 +255,10 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   return {
     agentCliUpdates: new Map(),
 
-    checkAgentCliUpdates: (target) => checkPastInterval(target, CHECK_INTERVAL_MS),
+    checkAgentCliUpdates: (target, onFresh) =>
+      checkPastInterval(target, CHECK_INTERVAL_MS, undefined, onFresh),
+
+    followAgentCliAutoUpdate: createAgentCliAutoUpdateFollower(writeRun, settleRun),
 
     checkAgentCliUpdatesOnOpen: (target, options) =>
       checkPastInterval(target, OPEN_CHECK_INTERVAL_MS, options),
@@ -264,6 +268,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
         checkedAt.delete(id)
         checks.delete(id)
         appliedSeq.delete(id)
+        rechecking.delete(id)
       })
       set((state) => {
         const next = new Map(state.agentCliUpdates)
@@ -272,13 +277,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       })
     },
 
-    clearAgentCliUpdates: () => {
-      checkedAt.clear()
-      checks.clear()
-      appliedSeq.clear()
-      rechecking.clear()
-      set((state) => (state.agentCliUpdates.size === 0 ? state : { agentCliUpdates: new Map() }))
-    },
+    clearAgentCliUpdates: () => get().forgetAgentCliUpdateHosts(['']),
 
     recheckAgentCliUpdates: (target) => {
       const key = agentCliUpdateHostKey(target)
@@ -313,7 +312,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           target,
           'agentCliUpdate.run',
           { agent },
-          { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
+          { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
         )
       ).finally(release)
       const settled = settleRun(key, agent, result)

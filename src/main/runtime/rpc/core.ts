@@ -54,6 +54,7 @@ import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
 } from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+import type { RenewPhonePassResult } from '../../../shared/phone-pass-contract'
 import type {
   ExchangePairingTicketParams,
   ExchangePairingTicketResult
@@ -151,6 +152,8 @@ export type RpcContext = {
   signal?: AbortSignal
   // Cleanup is socket-scoped so sibling sockets sharing a device token survive.
   connectionId?: string
+  // Local Electron full-window key ('main' or UUID); absent for phones, paired desktops, agents, and CLI.
+  windowKey?: string
   // An unsubscribe cannot retire a registration created after its dispatch began.
   subscriptionRegistrationVersion?: number
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
@@ -215,6 +218,8 @@ export type RpcContext = {
   pairingDirectEndpoints?: () => Promise<string[]>
   pairingAdmin?: PairingAdminRpcContext
   deviceSelf?: DeviceSelfRpcContext
+  /** Only for a phone opened by sign-in, or paired to this computer. */
+  renewPhonePass?: (phonePass: string) => Promise<RenewPhonePassResult>
   // Available only on a desktop relay for its configured servers.
   mobileRelayHosts?: {
     list(
@@ -311,7 +316,7 @@ export function defineStreamingMethod<TName extends string, TSchema extends ZodT
   return { ...spec, stream: true }
 }
 
-type RpcMethodWithParams<P> = {
+type RpcMethodBase<P> = {
   readonly name: string
   readonly permission: RpcMethodPermission
   readonly share: RpcMethodShare
@@ -319,17 +324,14 @@ type RpcMethodWithParams<P> = {
   readonly requires?: OrcadFeatureRequirement<P>
   // Set only by defineOrchestrationMethod, whose checked handler the registry requires.
   readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
+}
+
+type RpcMethodWithParams<P> = RpcMethodBase<P> & {
   readonly answersLayoutWrite?: true
   readonly handler: (params: P, ctx: RpcContext) => unknown
 }
 
-type RpcStreamingMethodWithParams<P> = {
-  readonly name: string
-  readonly permission: RpcMethodPermission
-  readonly share: RpcMethodShare
-  readonly params: ZodType | null
-  readonly requires?: OrcadFeatureRequirement<P>
-  readonly orchestrationAccess?: OrchestrationMethodAccessDeclaration
+type RpcStreamingMethodWithParams<P> = RpcMethodBase<P> & {
   readonly stream: true
   readonly handler: (params: P, ctx: RpcContext, emit: (result: unknown) => void) => Promise<void>
 }

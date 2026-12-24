@@ -1,7 +1,9 @@
+import { hasOtherEditorView } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { removeGroupLayoutLeaf } from '../tab-groups/tab-group-layout-tree'
 import { withoutKey } from '../persistence/stored-record-fields'
 import { layoutContainsLeafId, removeLayoutLeaf } from '../terminal-topology/terminal-pane-tree'
 import type {
+  LayoutTab,
   LayoutTerminalTab,
   WorkspaceLayout,
   WorkspaceLayoutModel
@@ -19,6 +21,27 @@ export function findTerminalTab(
         return { workspaceKey, tab }
       }
     }
+  }
+  return null
+}
+
+/** Refusal code for an unforced close of a pinned tab or the last view of a dirty editor. */
+export function closeTabRefusal(
+  workspace: WorkspaceLayout,
+  tab: LayoutTab,
+  options: { force?: boolean; refusePinned?: boolean; dirtyTabIds?: readonly string[] }
+): 'tab_pinned' | 'editor_tab_has_unsaved_draft' | null {
+  if (options.force) {
+    return null
+  }
+  if (options.refusePinned && tab.isPinned) {
+    return 'tab_pinned'
+  }
+  if (
+    options.dirtyTabIds?.includes(tab.id) &&
+    !(tab.kind === 'editor' && hasOtherEditorView(workspace, tab.id, tab.entityId))
+  ) {
+    return 'editor_tab_has_unsaved_draft'
   }
   return null
 }

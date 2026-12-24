@@ -48,6 +48,7 @@ export type WorkspaceCleanupGitEvidence = {
   branch?: string
   missingCheckout?: boolean
   blockers: WorkspaceCleanupBlocker[]
+  blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
 }
 
 /** Unique changed paths; null when the status read was capped, since the total is then unknown. */
@@ -204,6 +205,7 @@ async function readLocalGitEvidence(
     status = await withWorkspaceCleanupTimeout(
       (signal) =>
         getStatus(worktree.path, {
+          admissionTier: 'background',
           includeLineStats: false,
           signal,
           ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
@@ -318,7 +320,7 @@ async function readCleanupAtRiskLocalFiles(
     return await readWorktreeAtRiskLocalFiles({
       worktreePath: worktree.path,
       mainCheckoutPath: repo.path,
-      gitOptions: signal ? { signal } : {},
+      gitOptions: { admissionTier: 'background', ...(signal ? { signal } : {}) },
       deadlineMs: WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
     })
   } catch (error) {

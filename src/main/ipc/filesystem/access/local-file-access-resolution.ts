@@ -12,7 +12,7 @@ import {
   resolveAuthorizedPath,
   type ResolveAuthorizedPathOptions
 } from './filesystem-auth'
-import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { isDescendantOrEqualAsync } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { getFloatingWorkspaceFileRoots } from '../../worktrees/floating-workspace-directory'
 import { isDeviceNamespacePath, isNetworkSharePath } from './automatic-load-path-text'
 import { isWindowsReservedDeviceName } from '../../../filesystem/windows-entry-name'
@@ -100,16 +100,18 @@ async function resolveDocumentResourcePath(
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   const documentFolder = dirname(resolve(documentPath))
-  if (isNetworkSharePath(resolvedTarget) || !isDescendantOrEqual(resolvedTarget, documentFolder)) {
-    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
   if (
-    !isDescendantOrEqual(realTarget, resolve(await realpathAcrossWslDriveMount(documentFolder)))
+    isNetworkSharePath(resolvedTarget) ||
+    !(await isDescendantOrEqualAsync(resolvedTarget, documentFolder))
   ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
-  if (isRefusedAutomaticLoadPath(realTarget)) {
+  const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
+  const realFolder = resolve(await realpathAcrossWslDriveMount(documentFolder))
+  if (
+    !(await isDescendantOrEqualAsync(realTarget, realFolder)) ||
+    isRefusedAutomaticLoadPath(realTarget)
+  ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   return realTarget
@@ -159,13 +161,16 @@ async function resolveDocumentFolderPath(
   const documentFolder = dirname(resolve(documentPath))
   if (
     isRefusedAutomaticLoadPath(resolvedTarget) ||
-    !isDescendantOrEqual(resolvedTarget, documentFolder)
+    !(await isDescendantOrEqualAsync(resolvedTarget, documentFolder))
   ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   const realTarget = resolve(await realpathAcrossWslDriveMount(resolvedTarget))
   const realFolder = resolve(await realpathAcrossWslDriveMount(documentFolder))
-  if (isRefusedAutomaticLoadPath(realTarget) || !isDescendantOrEqual(realTarget, realFolder)) {
+  if (
+    isRefusedAutomaticLoadPath(realTarget) ||
+    !(await isDescendantOrEqualAsync(realTarget, realFolder))
+  ) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   return realTarget
