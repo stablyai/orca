@@ -392,12 +392,6 @@ function AntigravitySwitcherForOwner({
             label={row.label}
             detail={row.detail}
             active={row.active}
-            paused={
-              owner.wslHostDistro === null &&
-              targetRuntime === 'host' &&
-              row.id !== null &&
-              ownerUsage.pausedAccounts?.antigravity?.has(row.id)
-            }
             footer={row === liveRow ? readingFooter : undefined}
             disabled={isSwitching}
             onSelect={(event) => {
