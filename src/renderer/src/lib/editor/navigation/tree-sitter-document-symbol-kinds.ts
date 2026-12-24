@@ -22,12 +22,16 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
-  // Go embedded fields (`pkg.Base`, `Base[T]`) name the field via a `qualified_type`/`generic_type` wrapper.
-  if (
-    (current.type === 'qualified_type' || current.type === 'generic_type') &&
-    current.parent?.type === 'field_declaration'
+  // Go embedded fields (`pkg.Base`, `Base[T]`, `pkg.Gen[T]`) nest their name inside type wrappers.
+  let embeddedFieldOwner: Node | null = current
+  while (
+    embeddedFieldOwner?.type === 'qualified_type' ||
+    embeddedFieldOwner?.type === 'generic_type'
   ) {
-    current = current.parent
+    embeddedFieldOwner = embeddedFieldOwner.parent
+  }
+  if (embeddedFieldOwner?.type === 'field_declaration') {
+    current = embeddedFieldOwner
   }
   // Python 3.12 type aliases (`type Alias = ...`, `type Box[T] = ...`) nest their name under `type`/`generic_type`.
   if (current.type === 'type' || current.type === 'generic_type') {

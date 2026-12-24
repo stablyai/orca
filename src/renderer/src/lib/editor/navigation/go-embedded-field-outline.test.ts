@@ -12,6 +12,8 @@ const STRUCT_SOURCE = [
   '\tpkg.Client',
   '\tBase[T]',
   '\t*Gen[U]',
+  '\tpkg.Gen[T]',
+  '\t*pkg.Gen[T]',
   '\tAddr string',
   '}',
   ''
@@ -28,6 +30,8 @@ describe('Go embedded struct fields in Go to Symbol', () => {
       'Logger:property:true',
       'Client:property:true',
       'Base:property:true',
+      'Gen:property:true',
+      'Gen:property:true',
       'Gen:property:true',
       'Addr:property:true'
     ])
