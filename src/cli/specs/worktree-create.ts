@@ -56,7 +56,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'A parent may belong to another project, but a worktree parent and its child in the same environment must be on the same execution host.',
     'Use --no-parent when the new worktree should be independent of the current context.',
     'Pass --branch to name the Git branch without the configured prefix (a taken name gets a numeric suffix); --base-branch selects the starting ref instead.',
-    'Repeat --sparse to check out only those repo-relative folders (Git cone mode), which keeps large repos small and fast to create. Files at the repo root always come along.',
+    'Repeat --sparse to check out only those repo-relative folders (Git cone mode), which keeps large repos small and fast to create. Files at the repo root, and files directly in each parent of a chosen folder, always come along. In a project with several repos, only the main one is narrowed.',
     '--no-parent only affects Orca lineage; omit --base-branch to use the repo default base, or pass the default base ref explicitly for independent top-level work.',
     'By default this creates the worktree and its first terminal without switching the active Orca view.',
     'Pass --agent to start an agent with the worktree, as a chat or a terminal per your Chat | CLI choice for that agent, exactly as a new agent tab does; --prompt sends initial work to it. --model and --effort pick its model and reasoning effort, and --surface chat|terminal picks chat or terminal for this launch instead of your setting.',
