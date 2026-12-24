@@ -43,6 +43,13 @@ function revealCaret(view: EditorView): void {
   }
 }
 
+function clearUnfocusedCaret(field: HTMLElement): void {
+  const selection = document.getSelection()
+  if (document.activeElement !== field && field.contains(selection?.anchorNode ?? null)) {
+    selection?.removeAllRanges()
+  }
+}
+
 export function MobileNativeChatComposerField(props: MobileNativeChatComposerFieldProps) {
   const { value, skillToken, dictationPreview, placeholder, ref, mentionBots, draftScopeKey } =
     props
@@ -141,6 +148,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         props.onFocus?.()
       } else {
         TextInput.State?.currentlyFocusedField?.()
+        if (props.onAcceptSuggestion) {
+          clearUnfocusedCaret(view.dom)
+        }
         props.onBlur?.()
       }
     }
@@ -319,6 +329,11 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   })
 
   const offersSuggestion = props.onAcceptSuggestion !== undefined
+  useLayoutEffect(() => {
+    if (editor && offersSuggestion) {
+      clearUnfocusedCaret(editor.view.dom)
+    }
+  }, [editor, offersSuggestion])
   const hintColor =
     typeof placeholderTextColor === 'string' ? placeholderTextColor : colors.textMuted
   return (

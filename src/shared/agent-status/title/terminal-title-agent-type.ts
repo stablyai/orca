@@ -46,10 +46,6 @@ function computeIsClaudeAgent(title: string): boolean {
   if (!title || isClaudeManagementTitle(title) || isOpenCodeNativeTitle(title)) {
     return false
   }
-  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
-  if (isDshTerminalTitle(title)) {
-    return false
-  }
   const lower = title.toLowerCase()
 
   // Claude-specific status prefixes outrank agent names mentioned in task text.
@@ -59,6 +55,10 @@ function computeIsClaudeAgent(title: string): boolean {
   // Claude owns . / * status prefixes even when its task mentions another agent.
   if (title.startsWith('. ') || title.startsWith('* ')) {
     return true
+  }
+  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
+  if (isDshTerminalTitle(title)) {
+    return false
   }
   // Why: a working DeepSeek Build title uses Claude's braille frame.
   if (isDeepSeekBuildTerminalTitle(title)) {

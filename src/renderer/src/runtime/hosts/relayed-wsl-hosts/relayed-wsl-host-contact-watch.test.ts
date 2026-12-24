@@ -1,4 +1,4 @@
-// E9 on reconnect: a host can stop idle while this window is away from its machine. The list read
+// On reconnect: a host can stop idle while this window is away from its machine. The list read
 // before the outage must not let anything automatic (streams, bot reads, status reads) reach the
 // host on reconnect; only a fresh answer from the machine does.
 import { afterEach, expect, it, vi } from 'vitest'

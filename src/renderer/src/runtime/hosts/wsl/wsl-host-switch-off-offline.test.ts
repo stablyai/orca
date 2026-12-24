@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Decision 4: once the bridge is offline, the WSL hosts switch off means no host connects. Today
+// Once the bridge is offline, the WSL hosts switch off means no host connects. Today
 // (gate off) a saved host keeps serving with the switch off, so focusing its project connects it.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
