@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DropdownMenuCheckboxItem,
@@ -28,8 +28,6 @@ function boardAttr(preserveWorkspaceBoardOpen: boolean): '' | undefined {
   return preserveWorkspaceBoardOpen ? '' : undefined
 }
 
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
-
 function useToggleCardProperty(): (property: WorktreeCardProperty, checked: boolean) => void {
   const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
   return useCallback(
@@ -37,7 +35,7 @@ function useToggleCardProperty(): (property: WorktreeCardProperty, checked: bool
       const next = checked
         ? [...worktreeCardProperties, property]
         : worktreeCardProperties.filter((candidate) => candidate !== property)
-      getAppStoreState().setWorktreeCardProperties(next)
+      appStoreActions.setWorktreeCardProperties(next)
     },
     [worktreeCardProperties]
   )
@@ -55,7 +53,7 @@ export function AgentModelProperty({
     <DropdownMenuCheckboxItem
       checked={showAgentModels}
       disabled={!persistedUIReady}
-      onCheckedChange={(checked) => getAppStoreState().setShowAgentModels(checked === true)}
+      onCheckedChange={(checked) => appStoreActions.setShowAgentModels(checked === true)}
       onSelect={(e) => e.preventDefault()}
     >
       {children ?? t('sidebar.cardProperties.agentModel', 'Agent model')}
@@ -89,7 +87,7 @@ export function WorktreeCardLayoutMenuItem({
           value={cardLayout}
           onValueChange={(value) => {
             // Apply layout presets so menu selection stays aligned with card-property defaults.
-            getAppStoreState().setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
+            appStoreActions.setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
           }}
         >
           {CARD_LAYOUT_OPTIONS.map((opt) => (
@@ -111,7 +109,7 @@ export function WorktreeCardPropertiesMenuItem({
   const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
   const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
   const agentActivityDisplayMode = useAppStoreKey('agentActivityDisplayMode')
-  const setAgentActivityDisplayMode = getAppStoreState().setAgentActivityDisplayMode
+  const setAgentActivityDisplayMode = appStoreActions.setAgentActivityDisplayMode
   const toggleProperty = useToggleCardProperty()
   const value = getWorkspaceCardPropertiesValue(worktreeCardProperties, compact)
   return (

@@ -16,7 +16,7 @@ import {
   claimItemIdentity,
   claimedBotHomesOf,
   hasMembershipClaim,
-  isBotWindowClaims,
+  isFloatingTerminalWindowClaim,
   isTabWindowClaims,
   projectIdentityOf,
   workspaceIdentityOf,
@@ -236,4 +236,13 @@ export function resolveAndCheck(params: {
   expectOwners(desired, expected)
   assertBotInvariants({ windows, rows, roots, desired, layoutGroups })
   return { roots, desired }
+}
+
+/** True for a bot window's claims: one or more bot claims (claims[0] is a bot), plus at most the floating terminal (W11). */
+export function isBotWindowClaims(claims: readonly WindowClaim[]): boolean {
+  const first = claims[0]
+  if (first?.kind !== 'bot') {
+    return false
+  }
+  return claims.every((claim) => claim.kind === 'bot' || isFloatingTerminalWindowClaim(claim))
 }

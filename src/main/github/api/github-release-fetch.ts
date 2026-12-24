@@ -1,13 +1,12 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
 import {
   getGhRateLimitBlockedUntilMs,
   ghRateLimitScopeKey,
   recordGhPrimaryRateLimit
 } from '../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
 import { getMainHttpClient } from '../../network/http-client'
+import { rateLimitResetAtMs } from './github-rate-limit-reset'
 
-const RETRY_AFTER_MAX_MS = 60 * 60_000
 const NATIVE_GITHUB_SCOPE = ghRateLimitScopeKey('native', 'github.com')
 
 export type GitHubReleaseApiToken = { token: string; rateLimitScope: string }
@@ -46,19 +45,6 @@ async function isSecondaryRateLimited(res: Response): Promise<boolean> {
   }
   const text = await res.text().catch(() => '')
   return /secondary rate limit/i.test(text)
-}
-
-function resetAtMsFromHeaders(headers: Headers, nowMs: number): number | null {
-  const retryAfterMs = parseRetryAfterHeaderMs(
-    headers.get('retry-after'),
-    RETRY_AFTER_MAX_MS,
-    nowMs
-  )
-  if (retryAfterMs !== null) {
-    return nowMs + retryAfterMs
-  }
-  const resetEpochSeconds = Number(headers.get('x-ratelimit-reset'))
-  return resetEpochSeconds > 0 ? resetEpochSeconds * 1000 : null
 }
 
 let rejectedEnvToken: { token: string; expiresAt: number } | null = null
@@ -118,7 +104,7 @@ export async function fetchGitHubPublicApiJson(
     usedToken = false
     res = await doFetch(null)
   } else if (token && isPrimaryRateLimited(res)) {
-    const resetAtMs = resetAtMsFromHeaders(res.headers, Date.now())
+    const resetAtMs = rateLimitResetAtMs(res.headers, Date.now())
     if (resetAtMs !== null && credential) {
       recordGhPrimaryRateLimit('core', resetAtMs, credential.rateLimitScope)
     }
