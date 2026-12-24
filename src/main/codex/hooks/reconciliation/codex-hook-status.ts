@@ -112,6 +112,23 @@ function readHomeStatus(
     return hooksJsonErrorStatus('codex', configPath, 'Could not parse Codex hooks.json', unparsable)
   }
   const slots = findOrcaEntrySlots(config.hooks, command)
+  // The approval key identifies a slot, so a timeout edit leaves the key unchanged.
+  const changedTimeouts: string[] = []
+  for (const [eventName, slot] of slots) {
+    if (
+      answer?.kind === 'hashes' &&
+      typeof answer.hashes[CODEX_EVENT_LABEL[eventName]] !== 'string'
+    ) {
+      continue
+    }
+    const hook = config.hooks?.[eventName]?.[slot.groupIndex]?.hooks?.[slot.handlerIndex]
+    if (hook?.timeout !== buildCodexManagedHook(command, eventName).timeout) {
+      changedTimeouts.push(eventName)
+    }
+  }
+  const timeoutProblem = changedTimeouts.length
+    ? `Managed hook timeout differs for events: ${changedTimeouts.join(', ')}`
+    : null
   // Distinguish unreadable config from absence, which reads as an empty map.
   let trustStates: ReadonlyMap<string, CodexHookTrustState>
   let spelled: (key: string) => boolean = () => false
@@ -140,6 +157,9 @@ function readHomeStatus(
     }
     if (slots.size === 0) {
       return status('not_installed', false, reason)
+    }
+    if (timeoutProblem) {
+      return status('partial', true, timeoutProblem)
     }
     // Known or local approvals may stand until Codex answers.
     const known = readKnownOrcaHashes(home, command)
@@ -187,6 +207,7 @@ function readHomeStatus(
   }
   const parts = [
     missing.length > 0 ? `Managed hook missing for events: ${missing.join(', ')}` : null,
+    timeoutProblem,
     trustReadError !== null
       ? `Trust entries unverifiable: ${trustReadError}`
       : unapproved.length > 0
