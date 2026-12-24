@@ -117,6 +117,12 @@ export async function findExistingWorktreeSymlinkPaths(
     )
   const isSymlink = await mapWithConcurrency(safePaths, SYMLINK_PROBE_CONCURRENCY, async (rel) => {
     try {
+      // A symlinked parent redirects cleanup into another directory.
+      for (let end = rel.indexOf('/'); repo && end > 0; end = rel.indexOf('/', end + 1)) {
+        if ((await lstat(resolve(hostWorktreePath, rel.slice(0, end)))).isSymbolicLink()) {
+          return false
+        }
+      }
       return (await lstat(resolve(hostWorktreePath, rel))).isSymbolicLink()
     } catch (error) {
       const code = error instanceof Error && 'code' in error ? error.code : undefined

@@ -24,6 +24,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../../filesystem/local-file-io/local-regular-file-read'
+import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
@@ -244,6 +245,14 @@ async function linkedCheckoutProject(
       }
     }
   })
+  if (!project && purpose === 'stage') {
+    check()
+    const args = ['--git-dir=.', 'config', '--no-includes', '--bool', '--get', 'core.bare']
+    const { stdout } = await gitExecFileAsync(args, { cwd: common, wslDistro: options.wslDistro })
+    if (stdout.trim() !== 'true') {
+      throw new Error('Cannot verify shared directories. Stage paths individually.')
+    }
+  }
   return project
 }
 
