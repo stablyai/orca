@@ -16,6 +16,10 @@ const TITLE_SCRUB_RE = new RegExp(
   'gu'
 )
 
+// Marks a list number ("1. ", "1) ", "1\u3001"), not a version or file name such as "1.5" or "1.md".
+const LIST_NUMBER_END_SOURCE = String.raw`(?:\.(?![\p{Ll}\p{N}/\\])|[)\u3001])\s*`
+const LEADING_LIST_NUMBER_RE = new RegExp(String.raw`^\s*(\d{1,2})${LIST_NUMBER_END_SOURCE}`, 'u')
+
 const LEADING_FILLER_PATTERNS: RegExp[] = [
   /^(?:can|could|would)\s+you(?:\s+please)?\s+/i,
   /^please(?:\s+|$)/i,
@@ -82,12 +86,24 @@ function isGeneratedTabTitleWhitespace(code: number): boolean {
   )
 }
 
+/** The first item's text when a prompt opens with a numbered list, otherwise the prompt unchanged. */
+export function firstNumberedItemText(prompt: string): string {
+  const marker = LEADING_LIST_NUMBER_RE.exec(prompt)
+  if (!marker) {
+    return prompt
+  }
+  const item = prompt.slice(marker[0].length)
+  // Status previews fold newlines to spaces, so only the next number shows where the item ends.
+  const next = new RegExp(String.raw`\s${Number(marker[1]) + 1}${LIST_NUMBER_END_SOURCE}`, 'u')
+  return item.split(next)[0]
+}
+
 export function deriveGeneratedTabTitle(prompt: string): string | null {
   // Bound renderer title cleanup before scanning paste-sized prompts.
   const promptPreview = sliceAtCodeUnitLimit(prompt, GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT)
-  const firstClause = getAgentPromptLabel(promptPreview)
-    // Strip URLs before punctuation: underscores in /merge_requests would leak fragments. Avoid a word boundary so _https://…_ also matches.
-    .replace(/https?:\/\/\S+/gi, ' ')
+  // Strip URLs before punctuation: underscores in /merge_requests would leak fragments. Avoid a word boundary so _https://…_ also matches.
+  const label = getAgentPromptLabel(promptPreview).replace(/https?:\/\/\S+/gi, ' ')
+  const firstClause = firstNumberedItemText(label)
     .replace(/[`*_~#>[\]{}()]/g, ' ')
     // Leading URLs, blank lines, or sentence marks would otherwise leave the first clause empty.
     .replace(LEADING_CLAUSE_PUNCT_RE, '')

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deriveGeneratedTabTitle } from './agent-tab-title'
+import { resolvePaneHeaderTitle } from './pane-header-title'
 
 describe('deriveGeneratedTabTitle', () => {
   it.each([
@@ -18,6 +19,20 @@ describe('deriveGeneratedTabTitle', () => {
     ['Fix abcdefghijklmnopqrstuvwxyzabcdefghi.json', 'Fix abcdefghijklmnopqrstuvwxyzabcdefghi']
   ])('keeps dots inside file names and versions: %s', (prompt, title) => {
     expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
+  it.each([
+    ['1. Fix login timeout\n2. Add a test', 'Fix login timeout'],
+    ['1. Fix login timeout 2. Add a test', 'Fix login timeout'],
+    ['1) Fix login timeout 2) Add a test', 'Fix login timeout'],
+    ['1、修复登录超时 2、补测试', '修复登录超时'],
+    ['1.修复登录超时 2.补测试', '修复登录超时'],
+    ['1. Upgrade Node to 2.5 first', 'Upgrade Node to 2.5 first']
+  ])('names a numbered list after its first item: %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+    expect(resolvePaneHeaderTitle({ agentStatus: { agentType: 'codex', prompt } }).title).toBe(
+      title
+    )
   })
 
   it('keeps vowel signs and combining accents in the title', () => {
