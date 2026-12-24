@@ -193,7 +193,7 @@ export function rankProjectOptions(
   return liftUsedAboveEqualUnused(scored, recencyById)
 }
 
-/** A negative recency orders used projects among themselves, but never sinks one below an equal unused match. */
+/** A negative recency only orders used projects among themselves, so it alone cannot sink one below an equal unused match. */
 function liftUsedAboveEqualUnused(
   ranked: readonly ScoredProjectOption[],
   recencyById: ReadonlyMap<string, number>
