@@ -4,10 +4,7 @@ import type {
   PersistedBrowserPage,
   PersistedOpenFile
 } from '../../../shared/workspace-session/workspace-session-state-types'
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Merge local-only scrollback leaves so an unhydrated window cannot erase omitted leaves on the same tab. */
 export function mergeProtectedLocalOnlyScrollback(

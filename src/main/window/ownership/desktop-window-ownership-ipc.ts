@@ -22,6 +22,7 @@ import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
@@ -36,10 +37,6 @@ type FollowUpRelease = {
   readonly webContentsId: number
   readonly workspaces: ReadonlySet<claims.WorkspaceIdentity>
   readonly timer: ReturnType<typeof setTimeout>
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export type DesktopWindowOwnershipIpcCore = Pick<
@@ -210,7 +207,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
-        !isPlainObject(workspace) ||
+        !isPlainRecord(workspace) ||
         typeof workspace.hostId !== 'string' ||
         typeof workspace.workspaceKey !== 'string' ||
         workspace.workspaceKey.length === 0
