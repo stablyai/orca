@@ -1,28 +1,19 @@
 import { useMemo, useRef } from 'react'
 import type React from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   SourceControlAiSettingsPatch,
   SourceControlAiSettings
 } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import {
-  readSourceControlAiModelChoiceForHost,
-  selectSourceControlAiModelChoiceForHost,
-  withDiscoveredModels
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { SOURCE_CONTROL_TEXT_ACTION_IDS } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 
 import {
   CUSTOM_AGENT_ID,
-  isCustomAgentId,
-  type CommitMessageModelCapability
+  isCustomAgentId
 } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { getCommitMessageModelDiscoveryHostKeyForScope } from '../../../../../shared/source-control/ai/generation/commit-message-host-key'
-import { getRuntimeGitScope } from '../../../runtime/source-control/git/runtime-git-client-context'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CustomAgentCommandField } from './CustomAgentCommandField'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
@@ -55,42 +46,6 @@ function readSettings(settings: GlobalSettings): SourceControlAiSettings {
   return normalizeSourceControlAiSettings(settings.sourceControlAi, settings.commitMessageAi)
 }
 
-export function mergeDiscoveredModelsIntoCommitMessageConfig(
-  config: SourceControlAiSettings,
-  agentId: TuiAgent,
-  models: CommitMessageModelCapability[],
-  defaultModelId: string,
-  hostKey = 'local'
-): SourceControlAiSettings {
-  const currentChoice = {
-    selectedModelByAgent: config.selectedModelByAgent,
-    selectedModelByAgentByHost: config.selectedModelByAgentByHost
-  }
-  const persisted = readSourceControlAiModelChoiceForHost(currentChoice, hostKey, agentId)
-  const nextModelId = models.some((model) => model.id === persisted) ? persisted : defaultModelId
-  const selectedModelChoice =
-    nextModelId && nextModelId !== persisted
-      ? selectSourceControlAiModelChoiceForHost(currentChoice, hostKey, agentId, nextModelId)
-      : currentChoice
-  return {
-    ...config,
-    ...withDiscoveredModels(config, agentId, models, hostKey),
-    selectedModelByAgent: selectedModelChoice.selectedModelByAgent ?? config.selectedModelByAgent,
-    selectedModelByAgentByHost: selectedModelChoice.selectedModelByAgentByHost
-  }
-}
-
-export function getCommitMessageSettingsPaneDiscoveryHostKey(
-  target: RuntimeClientTarget,
-  activeConnectionId: string | null | undefined,
-  hasActiveWorktree: boolean
-): string {
-  const runtimeScope = hasActiveWorktree
-    ? getRuntimeGitScope(target, activeConnectionId)
-    : activeConnectionId
-  return getCommitMessageModelDiscoveryHostKeyForScope(runtimeScope)
-}
-
 export function CommitMessageAiPane({
   settings,
   updateSettings,
@@ -100,7 +55,7 @@ export function CommitMessageAiPane({
   settingsSearchQuery
 }: CommitMessageAiPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const storeSearchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSettings(settings)
   const ownership = getSettingOwnershipSummary('sourceControlAiDefaults', t)
@@ -219,7 +174,7 @@ export function CommitMessageAiPane({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.CommitMessageAiPane.2339a89104',
-              'Adds AI buttons that run the selected agent with the command template for that action.'
+              'Show buttons that run the selected agent with each action’s template.'
             )}
           </p>
         </div>

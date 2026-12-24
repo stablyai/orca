@@ -1,3 +1,4 @@
+import { allowedAgentPermission } from '../../../agent-launch/permissions/agent-full-access-policy'
 import {
   agentChoiceSettingsOccurrences,
   rewriteAgentChoiceSettings,
@@ -139,7 +140,7 @@ export function resolveAgentSessionOptionLaunch(
     modelContext,
     effortContext
   )
-  const permission = readLaunchPermissionChoice(values)
+  const permission = allowedAgentPermission(readLaunchPermissionChoice(values))
   if (!permission || !isTuiAgent(agent) || !agentPermissionHasTerminalChoice(agent, permission)) {
     return resolved
   }
@@ -182,7 +183,7 @@ function resolveModelOptionLaunch(
   const modelValues = yieldAgentChoicesToArgs(
     agent,
     {
-      ...launchModelValues(model, modelOptions, values, includeCatalogDefaults),
+      ...launchModelValues(catalog, model, modelOptions, values, includeCatalogDefaults),
       ...(requestedModelId ? { model: requestedModelId } : {})
     },
     trailingAgentArgs
@@ -242,7 +243,25 @@ function resolveModelOptionLaunch(
   return { args, appliedValues }
 }
 
+/** Unlisted models also accept the catalog's launch-only efforts, which their picker menu never offers. */
+export function launchAcceptsChoice(
+  catalog: AgentSessionOptionCatalog,
+  model: CatalogModel | null | undefined,
+  option: CatalogOption,
+  value: SessionOptionValue
+): boolean {
+  return (
+    option.kind.type === 'select' &&
+    (option.kind.choices.some((choice) => choice.value === value) ||
+      (!model &&
+        option.id === 'effort' &&
+        typeof value === 'string' &&
+        catalog.unknownModelLaunchOnlyEfforts?.includes(value) === true))
+  )
+}
+
 function launchModelValues(
+  catalog: AgentSessionOptionCatalog,
   model: CatalogModel | null,
   options: readonly CatalogOption[],
   values: Readonly<Record<string, unknown>>,
@@ -260,7 +279,7 @@ function launchModelValues(
           !model &&
           option.kind.type === 'select' &&
           option.kind.choices.length > 0 &&
-          !option.kind.choices.some((choice) => choice.value === explicitValue)
+          !launchAcceptsChoice(catalog, model, option, explicitValue)
         ) {
           return []
         }
@@ -287,5 +306,8 @@ export function composeAgentLaunchModel(
     return modelId || undefined
   }
   const { model, options } = launchOptionsFor(catalog, modelId, values)
-  return catalog.composeModelValue(modelId, launchModelValues(model, options, values, false))
+  return catalog.composeModelValue(
+    modelId,
+    launchModelValues(catalog, model, options, values, false)
+  )
 }

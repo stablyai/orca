@@ -5,7 +5,7 @@ import {
   clearDefinitionResolutionCache,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
-import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
+import { extractDeclarationSnippet, resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { clearTsconfigPathsCache } from './tsconfig-paths-resolver'
 
 beforeEach(() => {
@@ -48,7 +48,9 @@ async function hover(
         ? 'python'
         : relativePath.endsWith('.cpp')
           ? 'cpp'
-          : 'typescript',
+          : relativePath.endsWith('.rs')
+            ? 'rust'
+            : 'typescript',
       sourceText,
       lineText,
       lineNumber,
@@ -122,4 +124,51 @@ it('caps C/C++ include candidates to one batch of 16 paths', async () => {
     'helper'
   )
   expect(result).toEqual({ label: undefined, batches: [16], reads: [] })
+})
+
+// #67177, #67165 and #67372 added module navigation, but a module has no hover signature.
+it.each([
+  ['app.ts', "import * as tools from './tools'\ntools.run()", 'tools'],
+  [
+    'src/main.rs',
+    'use crate::net::frame::{self, parse_frame};\nfn run() { frame::parse_frame(); }',
+    'frame'
+  ]
+])('skips all module probes for %s', async (path, source, name) => {
+  const result = await hover({ [`/repo/${path}`]: source }, path, 2, name)
+  expect(result).toEqual({ label: undefined, batches: [], reads: [] })
+})
+
+it('checks only the Python parent for declarations on hover', async () => {
+  const result = await hover(
+    {
+      '/repo/main.py': 'from app import utils\nutils.run()',
+      '/repo/app/__init__.py': '',
+      '/repo/app/utils.py': 'def run(): pass'
+    },
+    'main.py',
+    2,
+    'utils'
+  )
+  expect(result).toEqual({ label: undefined, batches: [4], reads: ['app/__init__.py'] })
+})
+
+// #79709 materialized the entire prefix on every uncached hover.
+it.each([
+  ['const y = 2', null],
+  ['/** **例** */', '**例**']
+])('bounds source slices for a deep declaration after %s', (previous, docComment) => {
+  const source = `${'const x = 1\n'.repeat(4998)}${previous}\nfunction run() {\n${'x\n'.repeat(5)}`
+  let slices = 0
+  const measured = Object.assign(Object(source), {
+    slice(start: number, end: number) {
+      slices++
+      return source.slice(start, end)
+    }
+  })
+  expect(extractDeclarationSnippet(measured, 5000)).toEqual({
+    signature: 'function run()',
+    docComment
+  })
+  expect(slices).toBeLessThanOrEqual(24)
 })

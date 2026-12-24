@@ -170,6 +170,7 @@ export function useHomeNewGroup(input: {
       />
       {editing ? (
         <MobileBotGroupMembers
+          place={editing.candidate}
           bots={editing.bots}
           client={editing.client}
           hostName={editing.candidate.label}

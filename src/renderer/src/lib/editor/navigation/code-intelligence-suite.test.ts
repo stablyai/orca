@@ -98,6 +98,59 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(buildTsconfigAliasCandidates('@m/x', manyTargets).length).toBeLessThanOrEqual(64)
   })
 
+  it('expands TypeScript 5.5 ${configDir} in paths and baseUrl against the extending config', async () => {
+    const parsed = parseTsconfigPathsJson(`{
+      "compilerOptions": {
+        "baseUrl": "\${configDir}/app",
+        "paths": {
+          "@/*": ["\${configDir}/src/*"],
+          "@escape/*": ["\${configDir}/../../../etc/*"],
+          "@bare/*": ["\${configDir}lib/*"]
+        }
+      }
+    }`)
+    expect(buildTsconfigAliasCandidates('@/utils/id', parsed.config)[0]).toBe('src/utils/id.ts')
+    expect(buildTsconfigAliasCandidates('features/home', parsed.config)[0]).toBe(
+      'app/features/home.ts'
+    )
+    expect(buildTsconfigAliasCandidates('@escape/passwd', parsed.config)).toEqual([])
+    expect(buildTsconfigAliasCandidates('@bare/x', parsed.config)[0]).toBe('lib/x.ts')
+    const catchAll = parseTsconfigPathsJson(
+      `{ "compilerOptions": { "paths": { "*": ["*"] } } }`,
+      'a/b'
+    )
+    expect(buildTsconfigAliasCandidates('${configDir}/../../etc', catchAll.config)[0]).toBe(
+      'a/etc.ts'
+    )
+
+    clearTsconfigPathsCache()
+    const files: Record<string, string> = {
+      '/repo/tsconfig.json': `{
+        "extends": "./config/tsconfig.base.json",
+        "references": [{ "path": "./packages/web" }]
+      }`,
+      '/repo/config/tsconfig.base.json': `{
+        "compilerOptions": {
+          "paths": {
+            "@shared/*": ["\${configDir}/src/shared/*"]
+          }
+        }
+      }`,
+      '/repo/packages/web/tsconfig.json': `{
+        "compilerOptions": {
+          "paths": {
+            "@web/*": ["\${configDir}/src/*"]
+          }
+        }
+      }`
+    }
+    const config = await loadWorktreeTsconfigPaths('/repo', async (filePath) =>
+      files[filePath] ? { content: files[filePath] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@shared/env', config)[0]).toBe('src/shared/env.ts')
+    expect(buildTsconfigAliasCandidates('@web/app', config)[0]).toBe('packages/web/src/app.ts')
+  })
+
   it('resolves tsconfig aliased imports and direct alias clicks without workspace search', async () => {
     const files: Record<string, string> = {
       '/repo/tsconfig.json': `{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }`,
@@ -345,8 +398,17 @@ describe('POSIX literal backslash in navigation paths', () => {
 describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
   const SAMPLES: Record<TreeSitterGrammarId, { code: string; expectedNames: string[] }> = {
     typescript: {
-      code: `export interface Config { id: string }\nexport const runTask = () => { const localTmp = 1; return localTmp }\nexport const MAX_ITEMS = 10\n`,
-      expectedNames: ['Config', 'runTask', 'MAX_ITEMS']
+      code: `export interface Config { id: string; load(): void }\nexport type Options = { retries: number; reload(): void }\nexport function configure(options: { retry: boolean }) {}\nexport const runTask = () => { const localTmp = 1; return localTmp }\nexport const MAX_ITEMS = 10\n`,
+      expectedNames: [
+        'Config',
+        'id',
+        'load',
+        'Options',
+        'retries',
+        'reload',
+        'runTask',
+        'MAX_ITEMS'
+      ]
     },
     tsx: {
       code: `export function Card() { return <div /> }\nexport const Badge = () => <span />\n`,
@@ -361,12 +423,12 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Worker', 'run', 'helper']
     },
     go: {
-      code: `package p\ntype Server struct{}\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
-      expectedNames: ['Server', 'Start', 'New']
+      code: `package p\ntype Server struct{}\ntype Handler interface{}\ntype List[T any] struct{ items []T }\ntype ID int64\ntype Wrapped (struct{})\ntype Noted (/* doc */ struct{})\nfunc (s *Server) Start() {}\nfunc New() {}\n`,
+      expectedNames: ['Server', 'Handler', 'List', 'ID', 'Wrapped', 'Noted', 'Start', 'New']
     },
     rust: {
-      code: `pub struct Engine {}\npub trait Runner {}\npub fn init() {}\n`,
-      expectedNames: ['Engine', 'Runner', 'init']
+      code: `pub struct Engine {}\nimpl Engine { pub fn start(&self) {} }\npub trait Runner { fn run(&self) {} }\npub fn init() {}\n`,
+      expectedNames: ['Engine', 'start', 'Runner', 'run', 'init']
     },
     java: {
       code: `public class App { public void main() {} }\n`,
@@ -381,12 +443,12 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       expectedNames: ['Service', 'Run']
     },
     ruby: {
-      code: `class Client\n  def fetch\n  end\nend\n`,
+      code: `class Client\n  DEFAULT_TIMEOUT = 30\n  def fetch\n  end\nend\n`,
       expectedNames: ['Client', 'fetch']
     },
     php: {
-      code: `<?php\nclass Repo { public function find() {} }\n`,
-      expectedNames: ['Repo', 'find']
+      code: `<?php\nnamespace App\\Sub;\nclass Repo { public string $name; public const LIMIT = 1; public function find() {} }\n`,
+      expectedNames: ['App\\Sub', 'Repo', '$name', 'LIMIT', 'find']
     },
     bash: {
       code: `deploy() {\n  echo ok\n}\n`,
@@ -412,13 +474,117 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     expect(tsSymbols.find((s) => s.name === 'runTask')?.kind).toBe('function')
     expect(tsSymbols.find((s) => s.name === 'MAX_ITEMS')?.kind).toBe('constant')
     expect(tsSymbols.find((s) => s.name === 'localTmp')).toBeUndefined()
+    expect(tsSymbols.find((s) => s.name === 'id')?.kind).toBe('property')
+    expect(tsSymbols.find((s) => s.name === 'load')?.kind).toBe('method')
+    expect(tsSymbols.find((s) => s.name === 'retries')?.kind).toBe('property')
+    expect(tsSymbols.find((s) => s.name === 'reload')?.kind).toBe('method')
+    expect(await findDefinitionsInText('typescript', SAMPLES.typescript.code, 'load')).toEqual([])
+    // Object types in parameter annotations are not named declarations.
+    expect(tsSymbols.find((s) => s.name === 'retry')).toBeUndefined()
+
+    // Interface members fill capacity left by top-level declarations, never displace them.
+    const crowdedTs = await findAllDefinitionsInText(
+      'typescript',
+      [
+        'export interface Big { m0(): void; m1(): void; m2(): void }',
+        ...Array.from({ length: 500 }, (_, i) => `export function f${i}() {}`),
+        ''
+      ].join('\n')
+    )
+    expect(crowdedTs).toHaveLength(500)
+    expect(crowdedTs.some((s) => s.name === 'f498')).toBe(true)
+    expect(crowdedTs.some((s) => s.name === 'm0')).toBe(false)
 
     const pySymbols = await findAllDefinitionsInText('python', SAMPLES.python.code)
     expect(pySymbols.find((s) => s.name === 'run')?.kind).toBe('method')
 
+    const goKinds = new Map(
+      (await findAllDefinitionsInText('go', SAMPLES.go.code)).map((s) => [s.name, s.kind])
+    )
+    expect(goKinds.get('Server')).toBe('struct')
+    expect(goKinds.get('Handler')).toBe('interface')
+    expect(goKinds.get('List')).toBe('struct')
+    expect(goKinds.get('ID')).toBe('type')
+    expect(goKinds.get('Wrapped')).toBe('struct')
+    expect(goKinds.get('Noted')).toBe('struct')
+
+    const rustSymbols = await findAllDefinitionsInText('rust', SAMPLES.rust.code)
+    expect(rustSymbols.find((s) => s.name === 'start')?.kind).toBe('method')
+    expect(rustSymbols.find((s) => s.name === 'run')?.kind).toBe('method')
+    expect(rustSymbols.find((s) => s.name === 'init')?.kind).toBe('function')
+
+    const phpSymbols = await findAllDefinitionsInText('php', SAMPLES.php.code)
+    expect(phpSymbols.find((s) => s.name === 'App\\Sub')?.kind).toBe('module')
+    expect(phpSymbols.find((s) => s.name === '$name')?.kind).toBe('property')
+
+    const rbSymbols = await findAllDefinitionsInText('ruby', SAMPLES.ruby.code)
+    expect(rbSymbols.find((s) => s.name === 'DEFAULT_TIMEOUT')?.kind).toBe('constant')
+
     // Minified single-line bundles (>4,000 chars on line 1) are skipped immediately.
     const minified = `const a=1;${'function f(){return 1;}'.repeat(250)}`
     expect(await findAllDefinitionsInText('javascript', minified)).toEqual([])
+  })
+
+  it('lists Rust and C++ union types in the document outline', async () => {
+    const rust = await findAllDefinitionsInText('rust', 'pub union Bits { int: u32, float: f32 }\n')
+    expect(rust.map((s) => `${s.name}:${s.kind}`)).toEqual(['Bits:struct'])
+
+    const cpp = await findAllDefinitionsInText(
+      'cpp',
+      'union Value { int i; float f; };\nunion Value *p;\n'
+    )
+    expect(cpp.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Value:struct',
+      'i:property',
+      'f:property',
+      'p:variable'
+    ])
+  })
+
+  it('lists Rust trait associated types in the document outline', async () => {
+    const src = [
+      'trait Store {',
+      '    type Item;',
+      '    type Output: Clone;',
+      '    fn get(&self) -> Self::Item;',
+      '}',
+      ''
+    ].join('\n')
+    await expect(
+      findAllDefinitionsInText('rust', src).then((symbols) =>
+        symbols.map((s) => `${s.name}:${s.kind}`)
+      )
+    ).resolves.toEqual(['Store:interface', 'Item:type', 'Output:type', 'get:method'])
+    // A bare `Item` never names the trait member, so it must not win over an imported type.
+    expect(await findDefinitionsInText('rust', src, 'Item')).toEqual([])
+  })
+
+  it('lists Rust struct fields as outline-only properties', async () => {
+    const src = [
+      'pub struct Config {',
+      '    pub name: String,',
+      '    count: usize,',
+      '    items: Vec<String>,',
+      '}',
+      '',
+      'impl Config {',
+      '    fn save(&self) {}',
+      '}',
+      '',
+      'enum E { V { hidden: u8 } }',
+      ''
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('rust', src)
+    expect(symbols.map((s) => `${s.name}:${s.kind}`)).toEqual([
+      'Config:struct',
+      'name:property',
+      'count:property',
+      'items:property',
+      'save:method',
+      'E:enum',
+      'V:constant'
+    ])
+    expect(symbols.filter((s) => s.kind === 'property').every((s) => s.outlineOnly)).toBe(true)
   })
 })
 

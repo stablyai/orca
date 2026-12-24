@@ -1,15 +1,19 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { LazyBotNowProbe } from '../bots/LazyBotNowProbe'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { RightSidebarPendingBotChats } from './RightSidebarPendingBotChats'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { cn } from '@/lib/class-names'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { DndContext, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
+import { DndContext, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { TabDragPointerSensor } from '../tab-group/drag/tab-drag-pointer-sensor'
 import { getTopActivityBarLayout } from './activity-bar/activity-bar-overflow'
 import { measureTabTitle } from './right-sidebar-tab-title-width'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
@@ -25,9 +29,7 @@ import { getActiveChecksStatus } from './checks-panel/status/active-checks-statu
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
   RIGHT_SIDEBAR_MIN_WIDTH,
-  clampRightSidebarPanelWidth,
-  computeMaxRightSidebarPanelWidth,
-  RIGHT_SIDEBAR_SIDE_ACTIVITY_BAR_WIDTH as ACTIVITY_BAR_SIDE_WIDTH
+  selectRightSidebarActivityBarWidth
 } from './layout/right-sidebar-width'
 import { useTranslate } from '@/i18n/use-translate'
 import { RightSidebarResizeHandle, useWidthReadout } from './layout/right-sidebar-resize-handle'
@@ -54,12 +56,18 @@ import {
   RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING,
   RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
 } from './layout/right-sidebar-titlebar-drag-regions'
-import { useRightSidebarActivityItems } from './activity-bar/use-right-sidebar-activity-items'
+import { useRightSidebarBotActivityItems } from './activity-bar/use-right-sidebar-bot-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
-import { useWindowWidth } from './layout/use-window-width'
-import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
+import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
+
+const RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS = { activationConstraint: { distance: 5 } }
+// Stable props keep one member's catalog update from re-rendering every probe.
+const MemberProbe = memo(LazyBotNowProbe)
+
+// Tracked across unmounts so a route request fired while the lazy sidebar was closed still focuses vault search on first mount.
+let seenVaultFocusRouteRequestId = 0
 
 function RightSidebarInner(): React.JSX.Element {
   const t = useTranslate()
@@ -71,17 +79,13 @@ function RightSidebarInner(): React.JSX.Element {
     isWebClient: isPairedWebClientWindow()
   })
   const rightSidebarShortcut = useShortcutLabel('sidebar.right.toggle')
-  const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
-  const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
-  const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
-  const routeFocusesVaultSearch = useAppStore((s) => s.rightSidebarRouteFocusesVaultSearch)
-  const settingsFocusRequested = useAppStore((s) => s.aiVaultSearchFocusRequested)
-  const lastRouteRequestId = useRef(routeRequestId)
+  const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
+  const rightSidebarTab = useAppStoreKey('rightSidebarTab')
+  const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
+  const routeFocusesVaultSearch = useAppStoreKey('rightSidebarRouteFocusesVaultSearch')
+  const settingsFocusRequested = useAppStoreKey('aiVaultSearchFocusRequested')
+  const lastRouteRequestId = useRef(seenVaultFocusRouteRequestId)
   const [focusVaultSearch, setFocusVaultSearch] = useState(false)
-  const userRightSidebarWidth = useAppStore((s) => s.rightSidebarWidth)
-  // `orca plugin shot --width` sizes the panel for one capture without touching the saved width.
-  const captureWidth = usePluginViewCaptureStore((s) => s.panelWidth)
-  const rightSidebarWidth = captureWidth ?? userRightSidebarWidth
   const setRightSidebarWidth = appStoreActions.setRightSidebarWidth
   const toggleRightSidebar = appStoreActions.toggleRightSidebar
   // Creation keeps the prior worktree active until handoff, so its panels would show that worktree.
@@ -90,27 +94,15 @@ function RightSidebarInner(): React.JSX.Element {
   const checksStatus = useAppStore((s) =>
     s.rightSidebarOpen && !creatingWorktree ? getActiveChecksStatus(s) : null
   )
-  const activityBarPosition = useAppStore((s) => s.activityBarPosition)
+  const activityBarPosition = useAppStoreKey('activityBarPosition')
   const setActivityBarPosition = appStoreActions.setActivityBarPosition
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
-  const {
-    visibleItems: availableItems,
-    activeFolderWorkspaceKey,
-    pluginSystemEnabled,
-    pluginFetchStatus,
-    installedPluginTabKeys,
-    isBotPage
-  } = useRightSidebarActivityItems({ rightSidebarOpen })
-  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
-    visibleItems: availableItems,
-    activeFolderWorkspaceKey,
-    pluginSystemEnabled,
-    pluginFetchStatus,
-    installedPluginTabKeys,
-    isBotPage
-  })
+  const items = useRightSidebarBotActivityItems({ rightSidebarOpen })
+  const { visibleItems: availableItems, botBadgeSource, groupMembers, showsHomeTab } = items
+  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting(items)
 
-  const { order, botOrder, hidden } = useAppStore(
+  const { order, botOrder, hidden } = useAppStoreFields(
+    ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
     useShallow((s) => ({
       order: s.activityBarOrder,
       botOrder: s.activityBarBotOrder,
@@ -121,17 +113,20 @@ function RightSidebarInner(): React.JSX.Element {
   const setBotOrder = appStoreActions.setActivityBarBotOrder
   const orderedItems = useMemo(
     () =>
-      arrangeActivityItems(availableItems, activityOrderForPage({ order, botOrder }, isBotPage)),
-    [availableItems, order, botOrder, isBotPage]
+      arrangeActivityItems(availableItems, activityOrderForPage({ order, botOrder }, showsHomeTab)),
+    [availableItems, order, botOrder, showsHomeTab]
   )
   const visibleItems = useMemo(
     () => orderedItems.filter((item) => !hidden.includes(item.id) || !item.pluginKey),
     [orderedItems, hidden]
   )
+  const tabTitle = orderedItems.find((item) => item.id === effectiveTab)?.title
+  const visibleItemIds = useMemo(() => visibleItems.map((item) => item.id), [visibleItems])
   const hiddenActiveItem = orderedItems.find(
     (item) => item.id === effectiveTab && hidden.includes(item.id) && item.pluginKey
   )
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  // PointerSensor takes macOS full screen's one stray move after a press for a drag and eats the click (#49455).
+  const sensors = useSensors(useSensor(TabDragPointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
   useEffect(() => cancelActivityBarFocusHandoff, [])
 
   useEffect(() => {
@@ -142,6 +137,7 @@ function RightSidebarInner(): React.JSX.Element {
       return
     }
     lastRouteRequestId.current = routeRequestId
+    seenVaultFocusRouteRequestId = routeRequestId
     setFocusVaultSearch(
       routeFocusesVaultSearch &&
         rightSidebarOpen &&
@@ -162,14 +158,8 @@ function RightSidebarInner(): React.JSX.Element {
 
   useCancelVaultSearchFocusOnPress(focusVaultSearch, setFocusVaultSearch)
 
-  const activityBarSideWidth = activityBarPosition === 'side' ? ACTIVITY_BAR_SIDE_WIDTH : 0
-  const windowWidth = useWindowWidth()
-  const maxWidth = computeMaxRightSidebarPanelWidth(windowWidth, activityBarSideWidth)
-  const renderedRightSidebarWidth = clampRightSidebarPanelWidth(
-    rightSidebarWidth,
-    windowWidth,
-    activityBarSideWidth
-  )
+  const activityBarSideWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
+  const { maxWidth, renderedWidth: renderedRightSidebarWidth } = useRightSidebarPanelWidth()
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   const announceDraftWidth = useWidthReadout(resizeHandleRef)
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
@@ -227,6 +217,7 @@ function RightSidebarInner(): React.JSX.Element {
         <RightSidebarGutterResizeProvider value={gutterResize}>
           <RightSidebarPanelContent
             effectiveTab={effectiveTab}
+            tabTitle={tabTitle}
             rightSidebarOpen={rightSidebarOpen}
             focusVaultSearch={focusVaultSearch}
             onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}
@@ -295,7 +286,7 @@ function RightSidebarInner(): React.JSX.Element {
     onChangeActivityBarPosition: setActivityBarPosition,
     arrangementItems: orderedItems,
     hiddenActiveItem,
-    isBotPage
+    isBotPage: showsHomeTab
   }
 
   return (
@@ -319,8 +310,8 @@ function RightSidebarInner(): React.JSX.Element {
           String(over.id)
         )
         if (next) {
-          const orders = reorderActivityOrders({ order, botOrder }, isBotPage, next)
-          if (isBotPage) {
+          const orders = reorderActivityOrders({ order, botOrder }, showsHomeTab, next)
+          if (showsHomeTab) {
             setBotOrder(orders.botOrder)
           } else {
             setOrder(orders.order)
@@ -346,13 +337,14 @@ function RightSidebarInner(): React.JSX.Element {
           {activityBarPosition === 'top' ? (
             <RightSidebarTopActivityBar {...topActivityBarProps} />
           ) : (
-            /* The 40px activity bar absorbs part of the 138px window-control overlay; inset the header by the remaining 98px. */
-            <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center justify-between border-b border-sidebar-border px-3 right-sidebar-header-side-inset right-sidebar-header-drag">
+            <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center border-b border-sidebar-border pl-3 right-sidebar-header-side-inset right-sidebar-header-drag">
               <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-foreground">
-                {orderedItems.find((item) => item.id === effectiveTab)?.title ?? ''}
+                {tabTitle}
               </span>
               <TooltipProvider>
-                <div className="flex items-center">{closeButton}</div>
+                <div className="flex items-center pr-1 right-sidebar-header-no-drag">
+                  {closeButton}
+                </div>
               </TooltipProvider>
             </div>
           )}
@@ -386,10 +378,7 @@ function RightSidebarInner(): React.JSX.Element {
             >
               <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset">
                 <TooltipProvider>
-                  <SortableContext
-                    items={visibleItems.map((item) => item.id)}
-                    strategy={verticalListSortingStrategy}
-                  >
+                  <SortableContext items={visibleItemIds} strategy={verticalListSortingStrategy}>
                     {sideActivityBarIcons}
                   </SortableContext>
                   {hiddenActiveItem && (
@@ -401,7 +390,7 @@ function RightSidebarInner(): React.JSX.Element {
                       arrangementItems={orderedItems}
                       activityBarPosition={activityBarPosition}
                       onChangeActivityBarPosition={setActivityBarPosition}
-                      isBotPage={isBotPage}
+                      isBotPage={showsHomeTab}
                     />
                   )}
                 </TooltipProvider>
@@ -414,10 +403,14 @@ function RightSidebarInner(): React.JSX.Element {
               pluginKey={contextPlugin.pluginKey}
               itemId={contextPlugin.itemId}
               items={orderedItems}
-              isBotPage={isBotPage}
+              isBotPage={showsHomeTab}
             />
           </ContextMenu>
         )}
+        {botBadgeSource}
+        {/* Home already publishes each member's count while mounted. */}
+        {(!showsPanels || shownPluginPanel) &&
+          groupMembers.map((bot) => <MemberProbe key={botRefKey(bot)} bot={bot} />)}
       </div>
     </DndContext>
   )

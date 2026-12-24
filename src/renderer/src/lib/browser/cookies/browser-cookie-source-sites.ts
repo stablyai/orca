@@ -1,5 +1,6 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
 
@@ -37,9 +38,7 @@ export async function listBrowserCookieImportSourceSites(args: {
             'browser.cookieImport.errors.serverCantImportSites',
             'Update Orca on this server to import chosen sites.'
           )
-        : error instanceof Error
-          ? error.message
-          : String(error)
+        : (readIpcErrorDetail(error) ?? String(error))
     }
   }
 }

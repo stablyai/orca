@@ -1,3 +1,4 @@
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import { AutomationWontFireNote } from './AutomationWontFireNote'
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
@@ -49,6 +50,7 @@ type AutomationDetailProps = {
   runsNotice?: AutomationActionNotice | null
   onRecoverHistory?: (action: AutomationHostRecoveryAction) => void
   onOpenRun: (run: AutomationRun) => void
+  back: AutomationPageBack
   onShowAllRuns: () => void
   /** Moves a row its host's Orca server now serves onto that server. */
   onMigrate?: (automation: Automation) => void
@@ -135,6 +137,7 @@ export function AutomationDetail({
   runsNotice = null,
   onRecoverHistory = NO_HISTORY_RECOVERY,
   onOpenRun,
+  back,
   onShowAllRuns,
   onMigrate,
   isMigrating
@@ -311,7 +314,9 @@ export function AutomationDetail({
     <div className="flex w-full flex-col gap-5 pt-5">
       <header className="min-w-0">
         <div className="flex min-w-0 items-center gap-2.5">
-          <AutomationsPageTitle title={automation.name}>{automation.name}</AutomationsPageTitle>
+          <AutomationsPageTitle back={back} title={automation.name}>
+            {automation.name}
+          </AutomationsPageTitle>
           <Badge variant={automation.enabled ? 'secondary' : 'outline'} className="shrink-0">
             {automation.enabled && !needsMigration ? (
               <span className="size-1.5 rounded-full bg-status-success" aria-hidden="true" />

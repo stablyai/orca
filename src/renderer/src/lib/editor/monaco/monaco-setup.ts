@@ -2,27 +2,23 @@ import { loader } from '@monaco-editor/react'
 import { editorModelRegistry } from './editor-model-registry'
 import * as monaco from 'monaco-editor'
 import { typescript as monacoTS } from 'monaco-editor'
-import 'monaco-editor/min/vs/editor/editor.main.css'
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker'
 import jsonWorker from './jsonc-aware-json.worker?worker'
 import { connectJsonSchemaWorker, installMonacoJsonSchemas } from './monaco-json-schemas'
 import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker'
 import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker'
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker'
-import { registerArkTsLanguage } from '../../monaco-languages/register-arkts'
 import { registerAstroLanguage } from '../../monaco-languages/register-astro'
 import { registerCMakeLanguage } from '../../monaco-languages/register-cmake'
 import { registerCudaLanguage } from '../../monaco-languages/register-cuda'
 import { registerDotenvLanguage } from '../../monaco-languages/register-dotenv'
 import { registerGlimmerLanguages } from '../../monaco-languages/register-glimmer'
 import { registerGroovyLanguage } from '../../monaco-languages/register-groovy'
-import { registerJinjaLanguages } from '../../monaco-languages/register-jinja'
 import { registerJsonlLanguage } from '../../monaco-languages/register-jsonl'
 import { registerLeanLanguage } from '../../monaco-languages/register-lean'
 import { registerMakeLanguage } from '../../monaco-languages/register-make'
 import { registerMarkdownLanguage } from '../../monaco-languages/register-markdown'
 import { registerNimLanguage } from '../../monaco-languages/register-nim'
-import { registerOdinLanguage } from '../../monaco-languages/register-odin'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
 import { registerShellMarkdownAliases } from '../../monaco-languages/register-shell-markdown-aliases'
@@ -37,6 +33,7 @@ import { installMonacoDiffEditorDisposalGuard } from './monaco-diff-editor-dispo
 import { installMonacoDiffViewportTokenization } from './monaco-diff-viewport-tokenization'
 import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview-options'
 import { installMonacoContextMenuPaste } from '@/components/editor/monaco/install-monaco-context-menu-paste'
+import { installMonacoAppMenuActions } from '@/components/editor/monaco/install-monaco-app-menu-actions'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
 import { installMonacoCodeNavigation } from '../navigation/monaco-code-navigation'
@@ -107,15 +104,12 @@ monacoTS.javascriptDefaults.setCompilerOptions({
 })
 
 runMonacoSetupSteps([
-  ['ArkTS language registration', () => registerArkTsLanguage(monaco)],
   ['Vue language registration', () => registerVueLanguage(monaco)],
   ['Svelte language registration', () => registerSvelteLanguage(monaco)],
   ['Astro language registration', () => registerAstroLanguage(monaco)],
-  ['Jinja language registration', () => registerJinjaLanguages(monaco)],
   ['Glimmer language registration', () => registerGlimmerLanguages(monaco)],
   ['CUDA language registration', () => registerCudaLanguage(monaco)],
   ['Nim language registration', () => registerNimLanguage(monaco)],
-  ['Odin language registration', () => registerOdinLanguage(monaco)],
   ['Lean language registration', () => registerLeanLanguage(monaco)],
   ['Typst language registration', () => registerTypstLanguage(monaco)],
   ['Zig language registration', () => registerZigLanguage(monaco)],
@@ -146,11 +140,13 @@ loader.config({ monaco })
 const unregisterEditorModelRegistry = editorModelRegistry.register(monaco)
 const unregisterJsonSchemas = installMonacoJsonSchemas(monaco)
 const disposeCodeNavigation = installMonacoCodeNavigation(monaco)
+const disposeAppMenuActions = installMonacoAppMenuActions(monaco)
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     unregisterEditorModelRegistry()
     unregisterJsonSchemas()
     disposeCodeNavigation()
+    disposeAppMenuActions()
   })
 }
 export { monaco }

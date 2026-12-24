@@ -16,6 +16,7 @@ import type { WriteSchedulingOperations } from '../profile-writing/write-schedul
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
 
@@ -23,6 +24,7 @@ type BotRuntime = Pick<StoreRuntimeState, 'state'>
 const BOT_SAVE_DOMAINS = [
   'bots',
   'botsNewerAgents',
+  'botsUnreadable',
   'botOrder',
   'botShares',
   'botsPermissionDefaultMigrated'
@@ -244,6 +246,17 @@ export class BotPersistence {
     }
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
     const { state } = this[botPersistenceContext].runtime
+    if (Array.isArray(state.botsUnreadable)) {
+      // A later build that can read the rejected copy must not resurrect a deleted bot.
+      const kept = state.botsUnreadable.filter(
+        (raw) => !(isPlainRecord(raw) && raw.id === bot.id && raw.hostId === bot.hostId)
+      )
+      if (kept.length > 0) {
+        state.botsUnreadable = kept
+      } else {
+        delete state.botsUnreadable
+      }
+    }
     if (!remaining.some((entry) => entry.id === bot.id)) {
       const botShares = removeBotShares(state.botShares, bot.id)
       if (botShares === undefined) {

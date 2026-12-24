@@ -1,8 +1,9 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
 import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
+import { warnPullAutostashConflict } from './git-pull-autostash-warning'
+import type { GitPullResult } from '../../../../../../shared/git/status/git-status-types'
 import {
   fetchRuntimeGit,
   pullRuntimeGit,
@@ -13,10 +14,11 @@ import {
   isNonFastForwardRemoteError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitRemotePushPull(
-  _set: EditorSet,
-  get: EditorGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'pushBranch' | 'pullBranch' | 'fastForwardBranch'> {
   return {
     pushBranch: async (
@@ -85,11 +87,13 @@ export function createGitRemotePushPull(
     pullBranch: async (worktreeId, worktreePath, connectionId, pushTarget, options) => {
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
       const endRemoteOperation = get().beginRemoteOperation('pull', worktreeId)
+      let autostashConflict = false
       try {
-        await pullRuntimeGit(
+        const pull = await pullRuntimeGit(
           { target: runtimeTarget, worktreeId, worktreePath, connectionId },
           pushTarget
         )
+        autostashConflict = pull.autostashConflict === true
       } catch (error) {
         toast.error(resolveRemoteOperationErrorMessage(error))
         throw error
@@ -110,12 +114,16 @@ export function createGitRemotePushPull(
           gitOperationExecutionHostId(runtimeTarget, connectionId)
         )
       }
+      if (autostashConflict) {
+        warnPullAutostashConflict()
+      }
     },
     fastForwardBranch: async (worktreeId, worktreePath, connectionId, pushTarget, options) => {
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
       const endRemoteOperation = get().beginRemoteOperation('fast_forward', worktreeId)
+      let result: GitPullResult
       try {
-        await fastForwardRuntimeGit(
+        result = await fastForwardRuntimeGit(
           { target: runtimeTarget, worktreeId, worktreePath, connectionId },
           pushTarget
         )
@@ -139,6 +147,10 @@ export function createGitRemotePushPull(
           gitOperationExecutionHostId(runtimeTarget, connectionId)
         )
       }
+      if (result.autostashConflict === true) {
+        warnPullAutostashConflict()
+      }
+      return result
     }
   }
 }

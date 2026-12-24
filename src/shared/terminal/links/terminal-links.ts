@@ -5,8 +5,17 @@ import {
 import { sliceCandidatePastRootSegments } from '../../file-access/cross-platform-path'
 import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-link-target'
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
+import { readDollarNameRanges } from './terminal-dollar-name-path'
+import {
+  LOCAL_PATH_ROOTS,
+  readGoEscapeSplitRanges,
+  readScopedPackageRange,
+  readWordGluedDriveRange
+} from './terminal-local-path-readings'
 import {
   hasPathSeparator,
+  LOCAL_PATH_CHAR,
+  LOCAL_PATH_LOCATION,
   mergeTerminalFileLinkRanges,
   readParenthesizedTerminalPathRange,
   toParsedTerminalFileLink,
@@ -17,12 +26,15 @@ import {
 } from './terminal-file-link-detection-ranges'
 import {
   detectQuotedSpacedPathRanges,
-  growSpacedPathRanges
+  growSpacedPathStartRanges,
+  type SpacedPathGrowthStart
 } from './terminal-spaced-path-candidates'
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
-import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
+import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
+import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
+import { createRemoteTargetClassifier } from './terminal-remote-target'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -43,42 +55,52 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // filename tokens that only become links if they resolve against the cwd.
 
 // Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
-const RELATIVE_WORD_ROOT = String.raw`[\p{L}\p{N}\p{M}._-]+[\\/]`
-const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|[A-Za-z]:[\\/]|${RELATIVE_WORD_ROOT}`
-const LOCAL_PATH_CHAR = String.raw`[\p{L}\p{N}\p{M}._~\-/%+@\\()[\]\u30FB\uFF65\u301C\uFF5E]`
-const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?::\d+)?(?::\d+)?(?:${TERMINAL_LINE_HASH_FRAGMENT})?`
+// Why: Go's module cache spells a capital as `!` + lowercase (`github.com/!burnt!sushi/toml`); a drive (`cjs.js!c:\a.css`) is never escaped.
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?:!(?![a-z]:[\\/])[a-z]${LOCAL_PATH_CHAR}*)*${LOCAL_PATH_LOCATION}`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
 // Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
 const UNC_ROOT_SEGMENT = String.raw`[\p{L}\p{N}\p{M}._-]+(?:\$(?=[\\/]|(?!${LOCAL_PATH_CHAR})))?`
 const WINDOWS_UNC_ROOT = String.raw`[\\/]{2}${UNC_ROOT_SEGMENT}[\\/]${UNC_ROOT_SEGMENT}`
+// Why: Rust tools (Codex, cargo) print canonicalized Win32 verbatim paths (`\\?\C:\a.rs`, `\\?\UNC\srv\share`).
+const WINDOWS_VERBATIM_ROOT = String.raw`\\\\\?\\(?:UNC\\${UNC_ROOT_SEGMENT}\\${UNC_ROOT_SEGMENT}|[A-Za-z]:\\)`
 
 const LOCAL_PATH_REGEX = new RegExp(`(?:${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`, 'gu')
 const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
-  `(?:${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
+  `(?:${WINDOWS_VERBATIM_ROOT}|${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
   'gu'
 )
 
-const SCOPE_MARK_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}"'`]/u
-// Why: a scope is a word name; rooted ranges after `@` (`@/lib/u` aliases, `@./x`, `@C:\x`) are never scoped packages.
-const SCOPE_NAME_ROOT_REGEX = new RegExp(String.raw`^(?!\.)${RELATIVE_WORD_ROOT}`, 'u')
+// Why: git diff headers prefix repo-root paths (`a/`, mnemonic `i/`, `1/`); like VS Code, offer them without.
+const GIT_DIFF_PATH_PREFIX_PATTERN = /^[abciow12]\//
+// Why: git's rename/copy headers (`-M`/`-C`) name repo-root paths with no a/ or b/ prefix.
+const GIT_RENAME_COPY_HEADER_PATTERN = /^(?:rename|copy) (?:from|to) /
+// Why: a `Binary files a/old and b/new differ` line names both repo-root paths with the a/ b/ prefix.
+const GIT_BINARY_FILES_PREFIX = 'Binary files '
+const GIT_BINARY_FILES_PATH_JOINER = ' and '
+const isGitBinaryFilesPath = (lineText: string, startIndex: number): boolean =>
+  lineText.startsWith(GIT_BINARY_FILES_PREFIX) &&
+  (startIndex === GIT_BINARY_FILES_PREFIX.length ||
+    (startIndex >= GIT_BINARY_FILES_PATH_JOINER.length &&
+      lineText.startsWith(
+        GIT_BINARY_FILES_PATH_JOINER,
+        startIndex - GIT_BINARY_FILES_PATH_JOINER.length
+      )))
 
-function readScopedPackageRange(
+function readGitDiffUnprefixedRange(
   lineText: string,
   range: DetectedTerminalFileLinkRange
 ): DetectedTerminalFileLinkRange | null {
-  const markIndex = range.startIndex - 1
-  if (lineText[markIndex] !== '@') {
-    return null
+  const renameOrCopy = GIT_RENAME_COPY_HEADER_PATTERN.exec(lineText)
+  if (renameOrCopy) {
+    return range.startIndex === renameOrCopy[0].length ? range : null
   }
-  const before = lineText[markIndex - 1]
-  if (
-    (before !== undefined && !SCOPE_MARK_BOUNDARY_PATTERN.test(before)) ||
-    !SCOPE_NAME_ROOT_REGEX.test(range.text)
-  ) {
-    return null
-  }
-  return { text: `@${range.text}`, startIndex: markIndex, endIndex: range.endIndex }
+  const header = /^[-+]{3} /.test(lineText)
+    ? range.startIndex === 4
+    : lineText.startsWith('diff --git ') || isGitBinaryFilesPath(lineText, range.startIndex)
+  return header && GIT_DIFF_PATH_PREFIX_PATTERN.test(range.text)
+    ? { text: range.text.slice(2), startIndex: range.startIndex + 2, endIndex: range.endIndex }
+    : null
 }
 
 const URI_PREFIX_CHAR_PATTERN = /^[A-Za-z0-9+./:-]$/
@@ -108,16 +130,27 @@ function detectLocalPathLinks(
 ): {
   paths: ParsedTerminalFileLink[]
   spacedPaths: ParsedTerminalFileLink[]
+  repoRootPaths: ParsedTerminalFileLink[]
 } {
   const paths: ParsedTerminalFileLink[] = []
   const spacedPaths: ParsedTerminalFileLink[] = []
+  const repoRootPaths: ParsedTerminalFileLink[] = []
   if (!hasPathSeparator(lineText)) {
-    return { paths, spacedPaths }
+    return { paths, spacedPaths, repoRootPaths }
   }
+  const hasDollar = lineText.includes('$')
+  const isInsideRemoteTarget = createRemoteTargetClassifier(lineText)
   let grownWordEndIndex = 0
+  let matchEndIndex = 0
+  let dollarPathEndIndex = 0
   const pathRegex = windowsHost ? WINDOWS_HOST_LOCAL_PATH_REGEX : LOCAL_PATH_REGEX
   for (const match of lineText.matchAll(pathRegex)) {
     const rawStart = match.index ?? 0
+    const previousMatchEndIndex = matchEndIndex
+    matchEndIndex = rawStart + match[0].length
+    if (isInsideRemoteTarget(rawStart)) {
+      continue
+    }
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
     const parenthesizedRange = readParenthesizedTerminalPathRange(match[0], rawStart)
     const range = parenthesizedRange ?? literalRange
@@ -128,18 +161,48 @@ function detectLocalPathLinks(
     if (link) {
       paths.push(link)
     }
-    // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
-    const unglued = trimGluedNonAsciiProse(range)
-    // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
-    const proseCut = trimLeadingGluedCjkProse(unglued ?? range)
-    // Why: a word-start `@` begins a scoped package (`@scope/pkg/a.ts`) or an agent mention (`@src/a.ts`); the host keeps the `@` reading only if it exists.
-    const scoped = readScopedPackageRange(lineText, range)
-    for (const reading of [unglued, proseCut, scoped]) {
-      const readingLink = reading ? toParsedTerminalFileLink(reading) : null
-      if (readingLink) {
-        spacedPaths.push(readingLink)
+    // Why: grep prints the path first on a context line, so only a line-start word is read as one.
+    if (rawStart === 0) {
+      spacedPaths.push(...readGrepContextLineLinks(match[0]))
+    }
+    // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
+    const dollarPaths =
+      hasDollar && rawStart >= dollarPathEndIndex
+        ? readDollarNameRanges(lineText, rawStart, matchEndIndex, match[0])
+        : []
+    const growthStarts: SpacedPathGrowthStart[] = []
+    for (const start of [{ range, rawEndIndex: matchEndIndex }, ...dollarPaths]) {
+      const path = start.range
+      // A guess: `docs/v2메모` may be the real name, so the host settles which reading exists.
+      const unglued = trimGluedNonAsciiProse(path)
+      // Prose glued on the left (`见src/a.ts文件`) is cut after the right side; `作业1/` keeps the right-cut reading.
+      const proseCut = trimLeadingGluedCjkProse(unglued ?? path)
+      // Why: a word-start `@` begins a scoped package (`@scope/pkg/a.ts`) or an agent mention (`@src/a.ts`); the host keeps the `@` reading only if it exists.
+      const scoped = readScopedPackageRange(lineText, path)
+      const wordGluedDrive = readWordGluedDriveRange(lineText, path, previousMatchEndIndex)
+      // Why: `"-IC:\Program Files\a.h"` grows from the glued drive too; the host keeps the reading that exists.
+      growthStarts.push(start, ...(wordGluedDrive ? [{ ...start, range: wordGluedDrive }] : []))
+      const dollarReading = path === range ? null : path
+      for (const reading of [
+        dollarReading,
+        unglued,
+        proseCut,
+        scoped,
+        wordGluedDrive,
+        ...readGoEscapeSplitRanges(path)
+      ]) {
+        const readingLink = reading ? toParsedTerminalFileLink(reading) : null
+        if (readingLink) {
+          spacedPaths.push(readingLink)
+        }
+      }
+      const gitDiffUnprefixed = readGitDiffUnprefixedRange(lineText, path)
+      const gitDiffLink = gitDiffUnprefixed ? toParsedTerminalFileLink(gitDiffUnprefixed) : null
+      if (gitDiffLink) {
+        repoRootPaths.push(gitDiffLink)
       }
     }
+    dollarPathEndIndex = Math.max(dollarPathEndIndex, dollarPaths[0]?.rawEndIndex ?? 0)
     // A closer followed by prose may also be a literal filename; let the host settle that reading.
     if (parenthesizedRange && literalRange && literalRange.endIndex > range.endIndex) {
       const literalLink = toParsedTerminalFileLink(literalRange)
@@ -147,11 +210,11 @@ function detectLocalPathLinks(
         spacedPaths.push(literalLink)
       }
     }
-    // Why: a path inside an earlier path's word (`a!b/c`) shares its growth; regrowing would rescan the word.
+    // Why: a path inside an earlier path's word (`a!B/c`) shares its growth; regrowing would rescan the word.
     if (rawStart < grownWordEndIndex) {
       continue
     }
-    const grown = growSpacedPathRanges(lineText, range, rawStart + match[0].length)
+    const grown = growSpacedPathStartRanges(lineText, growthStarts)
     grownWordEndIndex = grown.wordEndIndex
     for (const spacedRange of grown.ranges) {
       const spacedLink = toParsedTerminalFileLink(spacedRange)
@@ -160,7 +223,7 @@ function detectLocalPathLinks(
       }
     }
   }
-  return { paths, spacedPaths }
+  return { paths, spacedPaths, repoRootPaths }
 }
 
 export type TerminalFileLinkReadings = {
@@ -168,20 +231,31 @@ export type TerminalFileLinkReadings = {
   links: ParsedTerminalFileLink[]
   /** A path continued across the following words or cut before glued prose; act on one only after the host finds it exists. */
   guesses: ParsedTerminalFileLink[]
+  /** Guesses git printed relative to the repository root (diff headers, `{old => new}` renames), not the cwd. */
+  repoRootGuesses: ParsedTerminalFileLink[]
 }
 
 export function extractTerminalFileLinkReadings(
   lineText: string,
-  windowsHost = false
+  windowsHost = false,
+  options?: { trimmedLineStart?: boolean }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const uriLinks = detectTerminalFileUriLinks(markdown.remainingText)
-  const { paths, spacedPaths } = detectLocalPathLinks(markdown.remainingText, windowsHost)
+  const { paths, spacedPaths, repoRootPaths } = detectLocalPathLinks(
+    markdown.remainingText,
+    windowsHost
+  )
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
-  const bare = detectBareFilenameLinks(markdown.remainingText, claimed)
+  const bare = detectBareFilenameLinks(
+    markdown.remainingText,
+    claimed,
+    lineText,
+    options?.trimmedLineStart !== true
+  )
   const withLine = createTerminalLineSuffixReader(markdown.remainingText)
   // Growth already reads a quoted path whose first word has a separator.
   const grownRanges = new Set(spacedPaths.map((link) => `${link.startIndex}:${link.endIndex}`))
@@ -195,7 +269,10 @@ export function extractTerminalFileLinkReadings(
           ? []
           : (toParsedTerminalFileLink(range) ?? [])
       )
-    ].map(withLine)
+    ].map(withLine),
+    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(markdown.remainingText)].map(
+      withLine
+    )
   }
 }
 

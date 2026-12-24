@@ -16,6 +16,7 @@ import {
   focusSplitWebRuntimeTerminalPane,
   type WebRuntimeSplitSource
 } from './web-runtime-split-focus'
+import { expectOwnSplitPane } from '../../workspace-layout/intents/layout-owner-pane-intents'
 
 const pendingWebRuntimeSplitMirrorTelemetry = new Map<string, Set<string>>()
 
@@ -51,6 +52,7 @@ export function splitWebRuntimeTerminal(
   const focusRequest = source
     ? beginWebRuntimeSplitFocusRequest(intentOwner, source.worktreeId)
     : null
+  const settleOwnSplit = source ? expectOwnSplitPane(source.tabId, source.leafId) : null
   void captureRuntimeEnvironmentCall(
     environmentId,
     intentOwner.pairingRevision
@@ -65,11 +67,20 @@ export function splitWebRuntimeTerminal(
   })
     .then(async (response) => {
       const result = unwrapRuntimeRpcResult(
-        response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit }>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.split returns RuntimeTerminalSplit plus optional frameSeq from defineLayoutWriteMethod.
+        response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit; frameSeq?: number }>
       )
-      await focusSplitWebRuntimeTerminalPane(intentOwner, focusTarget, focusRequest, result?.split)
+      settleOwnSplit?.(result?.split?.leafId)
+      await focusSplitWebRuntimeTerminalPane(
+        intentOwner,
+        focusTarget,
+        focusRequest,
+        result?.split,
+        result?.frameSeq
+      )
     })
     .catch((error) => {
+      settleOwnSplit?.()
       releasePendingMirrorSuppression()
       const message = error instanceof Error ? error.message : String(error)
       // Report failed splits visibly or the requested pane silently never appears.

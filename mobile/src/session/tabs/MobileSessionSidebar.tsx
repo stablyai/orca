@@ -25,7 +25,10 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileSessionController } from '../use-mobile-session-controller'
 import type { MobileSessionTabSummary } from './mobile-session-tab-rows'
 import { MobileSessionOtherWorkspaces } from './MobileSessionOtherWorkspaces'
-import { MobileSessionSidebarPlaces } from './MobileSessionSidebarPlaces'
+import {
+  MobileSessionSidebarPlaces,
+  type MobileSessionSidebarPlacesController
+} from './MobileSessionSidebarPlaces'
 import { MobileSessionSidebarTabs } from './MobileSessionSidebarTabs'
 import {
   useTabSummaries,
@@ -33,6 +36,7 @@ import {
 } from './use-mobile-session-tab-summaries'
 import { SidebarFade } from './MobileSessionSidebarFade'
 import {
+  useMobileSessionKeepRunningOnClose,
   useMobileSessionTabStopConfirm,
   type MobileSessionTabStop
 } from './MobileSessionTabStopConfirm'
@@ -44,6 +48,22 @@ import type { MobileSessionSidebar as SidebarState } from './use-mobile-session-
 
 const PILL_HEIGHT = 48
 
+export type MobileSessionSidebarController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'worktreeId'
+  | 'worktreeName'
+  | 'client'
+  | 'activeSessionTabId'
+  | 'switchSessionTab'
+  | 'handleCloseSessionTab'
+  | 'handleOpenNewTab'
+  | 'createTabBusy'
+  | 'connState'
+  | 'statusDot'
+> &
+  MobileSessionSidebarPlacesController
+
 /** The sidebar's contents: the workspace, its places, its tabs (what needs you first), other workspaces. */
 export function MobileSessionSidebar({
   controller,
@@ -52,7 +72,7 @@ export function MobileSessionSidebar({
   place,
   connectionIssue
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionSidebarController
   sidebar: SidebarState
   /** The top bar's tab summaries, read here rather than built twice. */
   summaries: MobileSessionTabSummaryChannel
@@ -71,6 +91,7 @@ export function MobileSessionSidebar({
     hostId,
     worktreeId,
     worktreeName,
+    client,
     activeSessionTabId,
     switchSessionTab,
     handleCloseSessionTab,
@@ -88,7 +109,7 @@ export function MobileSessionSidebar({
     if (tab.id !== activeSessionTabId) {
       // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
       triggerSelection()
-      switchSessionTab(tab)
+      switchSessionTab(tab, { wakeWslDistro: true })
     }
     if (!sidebar.docked) {
       sidebar.close()
@@ -104,6 +125,7 @@ export function MobileSessionSidebar({
     (tab, closingTogether) => latest.current.close(tab, closingTogether),
     []
   )
+  const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
   const createDisabled = createTabBusy || connState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
@@ -205,6 +227,7 @@ export function MobileSessionSidebar({
             frozen={!sidebar.docked}
             onPick={onPick}
             onStopTabs={onStopTabs}
+            keepsRunningOnClose={keepsRunningOnClose}
             onCurrentLayout={revealCurrent}
           />
           <MobileSessionOtherWorkspaces

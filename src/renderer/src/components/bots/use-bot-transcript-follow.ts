@@ -6,6 +6,7 @@ import {
   NATIVE_CHAT_FOLLOW_REARM_PX,
   type ScrollGeometry
 } from '../native-chat/viewport/scroll/native-chat-autoscroll'
+import { nativeChatDockFade } from '../native-chat/appearance/native-chat-dock-fade'
 import { useNativeChatReaderScrollInput } from '../native-chat/viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatToolRunScroll } from '../native-chat/viewport/scroll/native-chat-transcript-scroll-context'
 import { useNativeChatTranscriptScroll } from '../native-chat/viewport/scroll/use-native-chat-transcript-scroll'
@@ -28,12 +29,14 @@ function noCopyText(): null {
 export function useBotTranscriptFollow({
   rows,
   preserveReaderOnViewportResize = false,
+  disableReaderAnchor = false,
   ...input
 }: {
   itemCount: number
   isWorking: boolean
   isVisible: boolean
   preserveReaderOnViewportResize?: boolean
+  disableReaderAnchor?: boolean
   rows?: BotGroupTranscriptRows
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -70,8 +73,9 @@ export function useBotTranscriptFollow({
         const layoutDelta = scale > 0 ? visualDelta / scale : visualDelta
         const rowTop = layoutDelta + scroller.scrollTop
         if (edge === 'end') {
-          // The row's end at the viewport's bottom, for a row taller than the room below the header.
-          scrollTo(Math.max(0, rowTop + row.offsetHeight - scroller.clientHeight))
+          // The row's end just above the end fade, for a row taller than the room below the header.
+          const room = scroller.clientHeight - nativeChatDockFade(scroller)
+          scrollTo(Math.max(0, rowTop + row.offsetHeight - room))
           return
         }
         const stickyTop = Number.parseFloat(scroller.style.scrollPaddingTop) || 0
@@ -117,8 +121,9 @@ export function useBotTranscriptFollow({
   const recordAnchor = useBotTranscriptReaderAnchor({
     scrollRef,
     contentRef,
-    readerAtEnd: scroll.readerAtEnd,
-    scrollTo
+    followingEnd: scroll.isFollowingEnd,
+    scrollTo,
+    enabled: !disableReaderAnchor
   })
   const followScroll = scroll.onScroll
   const onScroll = useCallback(
@@ -170,9 +175,13 @@ export function useBotTranscriptFollow({
     toolRunScroll,
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
+    repinIfFollowing: scroll.repinIfFollowing,
+    isFollowingEnd: scroll.isFollowingEnd,
+    readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
-    scrollMessageToTop
+    scrollMessageToTop,
+    programmaticScrollMarks: marks
   }
 }

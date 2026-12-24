@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, vi } from 'vitest'
+import { expect } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
 import { credential } from '../../antigravity/native-account-test-fixtures'
@@ -54,7 +54,7 @@ export function storedAccount(
     authMethod: 'consumer',
     createdAt: NOW,
     updatedAt: NOW,
-    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage }] } : {})
+    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage, source: 'active' as const }] } : {})
   }
 }
 
@@ -133,7 +133,6 @@ export async function createAgyHarness(
       }
     },
     () => NOW,
-    undefined,
     undefined,
     () => true
   )
@@ -228,8 +227,10 @@ export async function createAgyHarness(
     makeCut,
     runSwitch,
     settleRateLimits: async () => {
-      await rateLimits?.syncAntigravityAccountsSnapshot()
-      await vi.waitFor(async () => expect(await service.automaticSelectionBlock()).toBeNull())
+      // Drain the post-switch active fetch so its late finish() op cannot race the next switch.
+      await rateLimits?.refreshForAntigravityAccountChange(undefined, { awaitFetch: true })
+      await service.settled()
+      expect(await service.automaticSelectionBlock()).toBeNull()
     },
     settings: () => settings,
     setPaused: (ids: string[]) => {

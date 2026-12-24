@@ -1,4 +1,4 @@
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabsSlice } from './tabs-slice-contract'
 import { findTabAndWorktree, updateGroup } from './tab-group-state'
 import {
   applyTabOrderSortValues,
@@ -8,14 +8,14 @@ import { mirrorTabPinnedToHost, patchTerminalTabRow } from './tabs-host-mirrorin
 import { sendTabChangeToLayoutOwner } from '../../terminals/tabs/presentation/tab-change-through-layout-owner'
 import { withPreviewEnded } from './tab-preview-flag'
 import { endsPreviewHere, promotePreviewTabsThroughLayoutOwner } from './preview-tab-promotion'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 // oxfmt-ignore
 import { replaceRecordEntries, replaceTabBuckets } from '../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 /** Pin and unpin for every caller: the tab menu, and placements that pin on their own. */
 export function createTabPinActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'pinTab' | 'unpinTab'> {
   function drawTabPinnedInStore(tabId: string, isPinned: boolean): void {
     set((state) => {
@@ -24,7 +24,7 @@ export function createTabPinActions(
         return state
       }
       const { tab, worktreeId } = found
-      // Switch point: main makes a pinned preview permanent; its frame clears the flag.
+      // Main makes a pinned preview permanent; its frame clears the flag.
       const shouldEndPreview = isPinned && endsPreviewHere(state, worktreeId)
       const tabs = (state.unifiedTabsByWorktree[worktreeId] ?? []).map((candidate) =>
         candidate.id !== tabId
@@ -60,7 +60,7 @@ export function createTabPinActions(
     const before = findTabAndWorktree(get().unifiedTabsByWorktree, tabId)?.tab
     drawTabPinnedInStore(tabId, true)
     mirrorTabPinnedToHost(get(), tabId, true)
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && before?.isPreview) {
+    if (before?.isPreview) {
       promotePreviewTabsThroughLayoutOwner(get(), set, [before])
     }
   }
@@ -90,8 +90,8 @@ export function createTabPinActions(
   return {
     pinTab: (tabId, opts) => {
       const exists = get().getTab(tabId) !== null
-      // Switch point: main pins its copy and its frame draws it, else this window's copy is all there is.
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || opts?.layoutOwnerHandled || !sendPinned(tabId, true)) {
+      // Main pins its copy and its frame draws it, else this window's copy is all there is.
+      if (opts?.layoutOwnerHandled || !sendPinned(tabId, true)) {
         pinTabHere(tabId)
       }
       if (exists && opts?.recordInteraction !== false) {
@@ -101,7 +101,7 @@ export function createTabPinActions(
 
     unpinTab: (tabId, opts) => {
       const exists = get().getTab(tabId) !== null
-      if (!ORCA_LAYOUT_OWNER_IS_MAIN || opts?.layoutOwnerHandled || !sendPinned(tabId, false)) {
+      if (opts?.layoutOwnerHandled || !sendPinned(tabId, false)) {
         unpinTabHere(tabId)
       }
       if (exists && opts?.recordInteraction !== false) {
