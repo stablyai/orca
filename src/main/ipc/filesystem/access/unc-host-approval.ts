@@ -8,6 +8,10 @@ export function getUncHostApprovalRevision(): number {
   return uncHostApprovalRevision
 }
 
+export function getSessionApprovedUncHosts(): readonly string[] {
+  return [...sessionApprovedUncHosts]
+}
+
 export function approveUncHostForSession(host: string): void {
   const key = normalizeUncHostKey(host)
   if (key && !sessionApprovedUncHosts.has(key)) {

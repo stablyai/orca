@@ -26,7 +26,7 @@ export function registerBackendFilesystemIpcHandlers(options: {
 
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   clearFilesystemChannels(registrar, FILESYSTEM_WATCHER_CHANNELS)
-  registerFilesystemWatcherHandlersOn(registrar, store)
+  registerFilesystemWatcherHandlersOn(registrar, store, { trustForwardedSessionUncHosts: true })
   clearFilesystemChannels(registrar, FILE_WATCH_CHANNELS)
   registerLazyBackendIpcGroup(registrar, FILE_WATCH_CHANNELS, async (ipc) => {
     const { registerFileWatchHandlers } =

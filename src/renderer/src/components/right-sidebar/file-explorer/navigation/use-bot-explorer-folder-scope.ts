@@ -1,4 +1,5 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
@@ -128,12 +129,22 @@ export function useBotExplorerFolderScope({
     return false
   }
 
+  const handleSelectManagedFolder = useCallback(
+    (folderPath: string | null) => {
+      if (pendingRevealForBot) {
+        appStoreActions.clearPendingExplorerReveal(pendingRevealForBot)
+      }
+      setSelectedManagedFolder(folderPath)
+    },
+    [pendingRevealForBot, setSelectedManagedFolder]
+  )
+
   return {
     activeBot,
     showsBotManagedFolders,
     browsingManagedFolder,
     selectedManagedFolder: activeSelectedFolder,
-    setSelectedManagedFolder,
+    setSelectedManagedFolder: handleSelectManagedFolder,
     effectiveWorktreePath,
     folderDisplayTitle: activeSelectedFolder
       ? basename(activeSelectedFolder) || activeSelectedFolder

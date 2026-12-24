@@ -102,6 +102,10 @@ import type { StatsCollector } from '../../stats/collector'
 import { registerGitHubPRRefreshHandlers } from '../source-control/github-pr-refresh-handlers'
 import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
+import {
+  approveUncHostForSession,
+  clearApprovedUncHostsForTest
+} from '../filesystem/access/unc-host-approval'
 import { registerBackendRepoPickers } from '../repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
@@ -656,6 +660,53 @@ describe('backend core IPC forwarding and host', () => {
       setPRRefreshRendererPort(null)
       setPRRefreshRegistrationCheck(null)
       rmSync(repoPath, { recursive: true, force: true })
+    }
+  })
+
+  it('strips untrusted sessionApprovedUncHosts from renderer fs:watchWorktree args and forwards main session approvals', async () => {
+    clearApprovedUncHostsForTest()
+    const callRuntimeControl = vi.fn(async () => 'watching')
+    const coreForwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    coreForwarder.register()
+    const sender = createFakeSender(91)
+    const event = { sender, senderFrame: sender.mainFrame }
+    const handler = ipcHandles.get('fs:watchWorktree')!
+
+    try {
+      await handler(event, {
+        worktreePath: '\\\\spoofed.corp\\team',
+        sessionApprovedUncHosts: ['spoofed.corp']
+      })
+      expect(callRuntimeControl).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          channel: 'fs:watchWorktree',
+          args: [{ worktreePath: '\\\\spoofed.corp\\team' }]
+        }),
+        expect.any(AbortSignal)
+      )
+
+      approveUncHostForSession('APPROVED.CORP')
+      await handler(event, { worktreePath: '\\\\approved.corp\\team' })
+      expect(callRuntimeControl).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          channel: 'fs:watchWorktree',
+          args: [
+            {
+              worktreePath: '\\\\approved.corp\\team',
+              sessionApprovedUncHosts: ['approved.corp']
+            }
+          ]
+        }),
+        expect.any(AbortSignal)
+      )
+    } finally {
+      clearApprovedUncHostsForTest()
+      coreForwarder.dispose()
     }
   })
 })

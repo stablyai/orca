@@ -28,8 +28,34 @@ import {
 import { maybeBroadcastWslRetry } from './backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 import { worktreeSenderWindow } from './backend-worktree-visibility'
+import { getSessionApprovedUncHosts } from '../filesystem/access/unc-host-approval'
 
 export { routeAgentStatusHostSend, tagAgentStatusSnapshotForSender }
+
+function withForwardedSessionUncApprovals(
+  channel: BackendCoreIpcInvokeChannel,
+  args: unknown[]
+): unknown[] {
+  if (channel !== 'fs:watchWorktree') {
+    return args
+  }
+  const first = args[0]
+  if (typeof first !== 'object' || first === null || Array.isArray(first)) {
+    return args
+  }
+  // Strip any renderer-supplied field and stamp only main-process session UNC approvals.
+  const sanitized: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(first)) {
+    if (key !== 'sessionApprovedUncHosts') {
+      sanitized[key] = value
+    }
+  }
+  const sessionHosts = getSessionApprovedUncHosts()
+  if (sessionHosts.length > 0) {
+    sanitized.sessionApprovedUncHosts = sessionHosts
+  }
+  return [sanitized, ...args.slice(1)]
+}
 
 export type BackendCoreIpcForwarder = {
   register(): void
@@ -115,11 +141,17 @@ export function createBackendCoreIpcForwarder(
     const abortCall = (): void => controller.abort()
     lifetime.signal.addEventListener('abort', abortCall, { once: true })
     try {
+      const forwardedArgs = withForwardedSessionUncApprovals(channel, args)
       const result = await backend.callRuntimeControl(
         isBackendRuntimeControlInvokeChannel(channel)
           ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
           : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-        { channel, args, senderId: event.sender.id, ...(senderWindow && { senderWindow }) },
+        {
+          channel,
+          args: forwardedArgs,
+          senderId: event.sender.id,
+          ...(senderWindow && { senderWindow })
+        },
         controller.signal
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {

@@ -26,10 +26,17 @@ import {
 
 type WatchHandler = (
   event: { sender: { id: number } },
-  args: { worktreePath: string; connectionId?: string }
+  args: {
+    worktreePath: string
+    connectionId?: string
+    sessionApprovedUncHosts?: readonly string[]
+  }
 ) => Promise<string | undefined>
 
-function registerHarness(allowedUncHosts?: readonly string[]): WatchHandler {
+function registerHarness(
+  allowedUncHosts?: readonly string[],
+  options?: { trustForwardedSessionUncHosts?: boolean }
+): WatchHandler {
   const handlers = new Map<string, WatchHandler>()
   const registrar: IpcHandleRegistrar = {
     handle: (channel, listener) => {
@@ -40,7 +47,7 @@ function registerHarness(allowedUncHosts?: readonly string[]): WatchHandler {
   const store: WatchUncSettingsStore = {
     getSettings: () => ({ allowedUncHosts })
   }
-  registerFilesystemWatcherHandlersOn(registrar, store)
+  registerFilesystemWatcherHandlersOn(registrar, store, options)
   return handlers.get('fs:watchWorktree')!
 }
 
@@ -96,5 +103,25 @@ describe('fs:watchWorktree UNC and device path gate', () => {
       watchWorktree(fakeEvent, { worktreePath: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo' })
     ).resolves.toBe('watching')
     expect(subscribeLocalWatcher).toHaveBeenCalledTimes(3)
+  })
+
+  it('honors forwarded session UNC approvals only in trusted backend mode and ignores spoofed renderer fields', async () => {
+    const directWatch = registerHarness()
+    await expect(
+      directWatch(fakeEvent, {
+        worktreePath: '\\\\spoofed.corp\\team\\docs',
+        sessionApprovedUncHosts: ['spoofed.corp']
+      })
+    ).resolves.toBe('unavailable')
+    expect(subscribeLocalWatcher).not.toHaveBeenCalled()
+
+    const backendWatch = registerHarness(undefined, { trustForwardedSessionUncHosts: true })
+    await expect(
+      backendWatch(fakeEvent, {
+        worktreePath: '\\\\forwarded.corp\\team\\docs',
+        sessionApprovedUncHosts: ['forwarded.corp']
+      })
+    ).resolves.toBe('watching')
+    expect(subscribeLocalWatcher).toHaveBeenCalledTimes(1)
   })
 })

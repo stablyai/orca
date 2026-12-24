@@ -11,6 +11,11 @@ export type WatchUncSettingsStore = {
   getSettings: () => { allowedUncHosts?: readonly string[] }
 }
 
+export type RegisterFilesystemWatcherHandlersOptions = {
+  /** True only when IPC arrives via main's trusted backend forwarder (never direct renderer IPC). */
+  trustForwardedSessionUncHosts?: boolean
+}
+
 export type FilesystemIpcRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void
 }
@@ -29,13 +34,18 @@ let localSubscriptionModule: typeof FilesystemWatcherLocalSubscription | null = 
 /** Registers root folder watch IPC handlers on either Electron `ipcMain` or the backend registrar. */
 export function registerFilesystemWatcherHandlersOn(
   ipc: IpcHandleRegistrar,
-  store?: WatchUncSettingsStore
+  store?: WatchUncSettingsStore,
+  options?: RegisterFilesystemWatcherHandlersOptions
 ): void {
   ipc.handle(
     'fs:watchWorktree',
     async (
       event,
-      args: { worktreePath: string; connectionId?: string }
+      args: {
+        worktreePath: string
+        connectionId?: string
+        sessionApprovedUncHosts?: readonly string[]
+      }
     ): Promise<WatchWorktreeResult | undefined> => {
       // Remote workspaces watch through runtime streams; local IPC has no SSH filesystem transport.
       if (args.connectionId) {
@@ -48,7 +58,14 @@ export function registerFilesystemWatcherHandlersOn(
       if (isNetworkSharePath(args.worktreePath)) {
         const host = extractUncShareHost(args.worktreePath)
         const allowedUncHosts = store?.getSettings().allowedUncHosts
-        if (!host || !isApprovedUncHost(host, allowedUncHosts)) {
+        const forwardedSessionHosts = options?.trustForwardedSessionUncHosts
+          ? args.sessionApprovedUncHosts
+          : undefined
+        if (
+          !host ||
+          (!isApprovedUncHost(host, allowedUncHosts) &&
+            !isApprovedUncHost(host, forwardedSessionHosts))
+        ) {
           return 'unavailable'
         }
       }
