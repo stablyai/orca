@@ -6,13 +6,13 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 
 const MAX_COMPUTERS = 100
 const MAX_OPEN_REQUESTS = 20
-const MAX_REMOVED_SESSIONS = 200
+export const MAX_REMOVED_SESSIONS = 200
 
 const Id = lazyZodSchema(() => z.string().regex(/^[A-Za-z0-9_-]{1,128}$/))
 const Name = lazyZodSchema(() => z.string().min(1).max(200))
 const Time = lazyZodSchema(() => z.number().int().nonnegative())
 const PhonePass = lazyZodSchema(() => z.string().min(1).max(4096))
-const SessionId = lazyZodSchema(() => z.string().min(1).max(256))
+export const SessionId = lazyZodSchema(() => z.string().min(1).max(256))
 // wss only; plain ws only to loopback, for local runs (the contract's WakeUrlSchema).
 const WakeUrl = lazyZodSchema(() =>
   z
@@ -68,6 +68,9 @@ export const ComputerRegisterSchema = lazyZodSchema(() =>
         asks.flatMap((ask) => PendingComputerOpenSchema.safeParse(ask).data ?? [])
       ),
     removedSessionIds: z.array(SessionId).max(MAX_REMOVED_SESSIONS),
+    // Teammates' phones, let into a shared agent; an older cloud leaves it out, which is not empty. Read
+    // by its own reader (teammate-phones.ts), so a broken one never costs the rest of the answer.
+    removedShareSessionIds: z.unknown().optional(),
     wake: z
       .object({
         wakeUrl: WakeUrl,

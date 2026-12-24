@@ -10,6 +10,10 @@ const {
 const { execFileSync } = require('node:child_process')
 const { join, resolve } = require('node:path')
 const {
+  WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME,
+  WSL_BROWSER_NETWORK_RELAY_VERSION_FILE
+} = require('../src/shared/browser/network/tunnels/wsl-browser-network-relay-contract.ts')
+const {
   MACOS_FOLDER_USAGE_DESCRIPTIONS,
   applyMacHelperFolderUsageDescriptions
 } = require('./scripts/desktop-distribution/macos/macos-folder-usage-descriptions.cjs')
@@ -88,6 +92,7 @@ const {
 } = require('./bundled-ripgrep-resources.cjs')
 const {
   BUNDLED_BUN_AOT_MAC_SIGN_IGNORE,
+  bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
   stageBundledBunAotRuntime,
   verifyBundledBunAotRuntimeSmoke
@@ -212,10 +217,11 @@ const nativeChatVisualsResource = {
   from: 'resources/native-chat-visuals',
   to: 'native-chat-visuals'
 }
-// SSH deploy resolves process.resourcesPath/relay; extraResources keeps bundles on real disk.
-const relayExtraResource = {
-  from: 'out/relay',
-  to: 'relay'
+// SSH hosts share the browser relay. Only Windows launches the other WSL helpers.
+const browserRelayResource = {
+  from: 'out/relay/wsl',
+  to: 'relay/wsl',
+  filter: [WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME, WSL_BROWSER_NETWORK_RELAY_VERSION_FILE]
 }
 // Bootstrap verifies/publishes immutable plugin bytes from ordinary directories.
 const bundledPluginResources = {
@@ -265,7 +271,6 @@ const commonExtraResources = [
     to: 'bin',
     filter: ['journal-file-lock', 'journal-file-lock.exe']
   },
-  relayExtraResource,
   orcadTemplateExtraResource,
   orcadTemplateNodeModulesExtraResource,
   ...bundledRipgrepExtraResources,
@@ -374,6 +379,7 @@ module.exports = {
     // Repo inputs already bundled/copied through extraResources would bloat app.asar.
     '!src{,/**/*}',
     '!out/desktop-bun-aot{,/**/*}',
+    '!out/desktop-bun-aot-core{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',
@@ -563,6 +569,16 @@ module.exports = {
           )
         }
       ),
+      ...(context.electronPlatformName === 'darwin'
+        ? [
+            import('./scripts/native-build/macos/build-process-query-macos.mjs').then(
+              ({ buildProcessQueryMacos }) => {
+                const arch = normalizeElectronArchitecture(context.arch)
+                buildProcessQueryMacos({ target: `darwin-${arch}` })
+              }
+            )
+          ]
+        : []),
       ...(context.electronPlatformName !== 'win32'
         ? [
             import('./scripts/native-build/build-worktree-cow-clone.mjs').then(
@@ -746,6 +762,11 @@ module.exports = {
     const canExecuteTargetArch = context.arch === hostArchEnum || context.arch === 4
     if (context.electronPlatformName === 'darwin' && bundledBunAotPath) {
       await signMacStandaloneHelper(
+        bunAotSqliteLibraryPath(bundledBunAotPath),
+        'bun aot SQLite library',
+        context.packager
+      )
+      await signMacStandaloneHelper(
         bundledBunAotPath,
         'bun aot runtime',
         context.packager,
@@ -902,6 +923,11 @@ module.exports = {
         'orca-provider-exec',
         context.packager
       )
+      await signMacStandaloneHelper(
+        join(resourcesDir, '..', 'MacOS', 'orca-process-query'),
+        'orca-process-query',
+        context.packager
+      )
       await packageMacTerminalHost(join(resourcesDir, '..', '..'), context)
     }
     verifyPackagedRustTerminalHostBoots(resourcesDir, {
@@ -938,6 +964,7 @@ module.exports = {
     ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [
       ...commonExtraResources,
+      { from: 'out/relay', to: 'relay' },
       ...createPlatformRustHelperResources('win32'),
       ...windowsRuntimeResources,
       {
@@ -970,6 +997,8 @@ module.exports = {
     ]
   },
   nsis: {
+    // Assisted for the folder page; orca-install-directory.nsh owns it (never allowToChangeInstallationDirectory).
+    oneClick: false,
     artifactName: getWindowsInstallerArtifactName(),
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
@@ -1015,16 +1044,19 @@ module.exports = {
       '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit (#27320).
       '/Contents/Resources/Orca Computer Use\\.app(?:/|$)',
-      '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
+      '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec|process-query)$',
       ...macTerminalHostSignIgnore
     ],
-    extendInfo: macUsageDescriptions,
+    // Assets.car lets macOS 26+ render the layered icon; icon.icns alone freezes in an old bevel.
+    extendInfo: { ...macUsageDescriptions, CFBundleIconName: 'icon' },
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
     hardenedRuntime: isMacRelease,
     // Dev notarization preserves TCC identifier/team identity across cdhash changes; unticketed hourly updates otherwise lose folder grants with EPERM and no prompt.
     notarize: isMacRelease,
     extraResources: [
       ...commonExtraResources,
+      { from: 'resources/build/Assets.car', to: 'Assets.car' },
+      browserRelayResource,
       worktreeCowCloneExtraResource,
       ...createPlatformRustHelperResources('darwin'),
       ...createPackagedRuntimeNodeModuleResources('darwin'),
@@ -1068,6 +1100,10 @@ module.exports = {
       {
         from: 'native/provider-exec/.build/darwin-${arch}/orca-provider-exec',
         to: 'MacOS/orca-provider-exec'
+      },
+      {
+        from: 'native/process-query-macos/.build/darwin-${arch}/orca-process-query',
+        to: 'MacOS/orca-process-query'
       }
     ],
     target: [
@@ -1109,6 +1145,7 @@ module.exports = {
     },
     extraResources: [
       ...commonExtraResources,
+      browserRelayResource,
       worktreeCowCloneExtraResource,
       ...createPlatformRustHelperResources('linux'),
       ...createPackagedRuntimeNodeModuleResources('linux'),
@@ -1294,8 +1331,8 @@ async function packageMacTerminalHost(appPath, context) {
     iconPath: resolve(__dirname, '../resources/build/icon.icns'),
     entitlementsPath: resolve(__dirname, '../resources/build/entitlements.mac.plist'),
     usageDescriptions: macUsageDescriptions,
-    signCode: (path, { entitlements }) =>
-      signMacStandaloneHelper(path, 'terminal host', context.packager, entitlements)
+    signCode: (path, { entitlements, identifier }) =>
+      signMacStandaloneHelper(path, 'terminal host', context.packager, entitlements, identifier)
   })
   // Only a local build may skip a slice this host cannot run; a shipped slice must serve a PTY.
   await verifyPackagedMacTerminalHostBoots(appPath, {
@@ -1310,7 +1347,7 @@ async function packageMacTerminalHost(appPath, context) {
   })
 }
 
-async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements) {
+async function signMacStandaloneHelper(helperPath, helperName, packager, entitlements, identifier) {
   if (!existsSync(helperPath)) {
     if (isMacRelease) {
       throw new Error(`Missing ${helperName} helper at ${helperPath}`)
@@ -1335,6 +1372,9 @@ async function signMacStandaloneHelper(helperPath, helperName, packager, entitle
   }
   if (entitlements) {
     args.push('--entitlements', entitlements)
+  }
+  if (identifier) {
+    args.push('--identifier', identifier)
   }
   args.push(helperPath)
   execFileSync('codesign', args, { stdio: 'inherit' })

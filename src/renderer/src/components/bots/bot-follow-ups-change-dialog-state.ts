@@ -1,12 +1,12 @@
-const listeners = new Set<() => void>()
+import { createListenerSet } from '../../../../shared/collections/listener-set'
+
+const listeners = createListenerSet()
 let open = false
 
 function set(next: boolean): void {
   if (open !== next) {
     open = next
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
 }
 
@@ -14,7 +14,4 @@ export const openBotFollowUpsChangeDialog = (): void => set(true)
 export const closeBotFollowUpsChangeDialog = (): void => set(false)
 export const isBotFollowUpsChangeDialogOpen = (): boolean => open
 
-export function subscribeBotFollowUpsChangeDialog(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeBotFollowUpsChangeDialog = listeners.subscribe

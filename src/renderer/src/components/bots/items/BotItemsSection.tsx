@@ -3,6 +3,7 @@
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -87,6 +88,8 @@ export function BotItemsSection({
   const groups = read ? (searchResult?.groups ?? list.groups) : NO_GROUPS
   const filtered = isBotItemFilterOn(filter)
   const asking = asks.needs.length + asks.stoppedForSignIn.length > 0
+  const activeAsks = asking ? asks : undefined
+  const openItem = useLatestHandler(onOpen)
   // Every message here speaks for items only; the asks above it stand on their own.
   const itemsNote = (): React.ReactNode => {
     if (!read) {
@@ -179,8 +182,8 @@ export function BotItemsSection({
         staleDays={staleDays}
         now={now}
         focusUid={focusUid}
-        onOpen={onOpen}
-        asks={asks}
+        onOpen={openItem}
+        asks={activeAsks}
         offline={offline}
         focusFallback={focusFallback}
         scroller={scroller}

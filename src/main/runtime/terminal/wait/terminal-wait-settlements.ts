@@ -6,6 +6,7 @@ import {
   buildPtyTerminalWaitResult
 } from './terminal-wait-results'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { isCursorInAgentComposer } from '../input/agent-composer-draft-reader'
 import { detectExplicitIdleStatusFromTitle } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import { evaluateTuiIdle } from './tui-idle-evidence'
@@ -20,7 +21,7 @@ import {
   mergeDeferredReservedTypesByMailbox,
   type DeferredReservedTypesByMailbox
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
-import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
+import { rankTerminalDeliveryRefusal, settlesForMidTurnInput } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
 import { deliveryRecheckDelayMs, evaluatePtyDeliveryHold } from './terminal-delivery-hold'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
@@ -255,7 +256,10 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
           isStatuslessPty(pty) &&
           hasQuietStatuslessComposer(pty, this.statuslessMailAdmissionDeps())))
     )
-    const refusal = t ? this.deliveryRefusal(t.ptyId) : null
+    let refusal = t ? this.deliveryRefusal(t.ptyId) : null
+    if (!refusal && pty && this.unprovenMailHookOwners.has(pty)) {
+      refusal = this.readMailHookOwner(pty.ptyId) && { kind: 'busy-program' }
+    }
     return classifyTerminalMailboxHold(t, notRead, refusal, opts?.immediate === true, takingInput)
   }
 
@@ -273,41 +277,35 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
         waking: true
       }
     }
-    const hold = this.ptyDeliveryHold(ptyId)
+    const agent = this.getMailRecipientAgent(ptyId)
+    const hold = this.ptyDeliveryHold(ptyId, undefined, agent)
     if (hold) {
       return { kind: hold }
     }
-    const { verdict, readScreenInputVeto } = this.deliveryTuiVerdict(pty)
-    return terminalDeliveryRefusal({
-      verdict,
-      recognizedAgent: !!this.getPaneTerminalAgent(ptyId),
-      readScreenInputVeto
-    })
+    // Why the cursor: a wrapper and a program that merely runs the agent look alike to the process
+    // table, so a hook-named agent takes mid-turn mail only while its own composer is in front.
+    const recognized =
+      this.getPaneTerminalAgent(ptyId) !== null ||
+      (agent !== null &&
+        !this.isMailHookOwnerStillUnproven(ptyId) &&
+        isCursorInAgentComposer(this.readCaughtUpCursor(ptyId), agent))
+    return rankTerminalDeliveryRefusal(this.tuiIdleEvidenceSource, pty, recognized)
   }
 
-  private deliveryTuiVerdict(pty: RuntimePtyWorktreeRecord) {
-    const readWait = () => readTerminalWaitText(pty)
-    const evidence = ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, readWait)
-    // Why no blocked reader or cursor-draft veto: a lingering tail prompt would spin rechecks, and
-    // delivery runs `ptyDeliveryHold` first so its capped draft hold owns ready-lane draft checks.
-    const verdict = evaluateTuiIdle({
-      ...evidence,
-      readTailBlockedReason: () => null,
-      readComposerHoldsDraft: undefined
-    })
-    return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
-  }
-
-  protected override ptyDeliveryHold(ptyId: string, viaPromptChannel = this.viaChannel(ptyId)) {
+  protected override ptyDeliveryHold(
+    ptyId: string,
+    viaPromptChannel = this.viaChannel(ptyId),
+    agent = this.getMailRecipientAgent(ptyId)
+  ) {
     return evaluatePtyDeliveryHold({
       ptyId,
-      screenHold: this.readPtyDeliveryInputHold(ptyId),
+      screenHold: this.readPtyDeliveryInputHold(ptyId, agent),
       viaPromptChannel,
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
-      agent: this.getPaneTerminalAgent(ptyId),
-      providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
+      agent,
+      providerHasDraft: this.providerScreenHasComposerDraft(ptyId, agent)
     })
   }
 

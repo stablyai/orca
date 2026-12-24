@@ -76,7 +76,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
       listMobile: () => listPairedDesktopMobileDevices(this.readPairingDevices(), device.deviceId),
       revokeMobile: (deviceId) =>
         revokePairedDesktopMobileDevice(this.readPairingDevices(), device.deviceId, deviceId, (d) =>
-          this.revokeDeviceEntry(d)
+          this.revokeDevicesNow([d])
         )
     }
   }
@@ -165,15 +165,12 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     )
   }
 
-  /** Cuts off phones opened by sign-in: all until each shows its pass again, or removed sign-ins' for
-   *  good. Cut off first, so a cleanup that fails keeps the row, not the access. */
   endAccountPhones(removedSessionIds?: readonly string[]): void {
     this.accountPhones.end(removedSessionIds)
-    for (const device of removedSessionIds ? (this.deviceRegistry?.listDevices() ?? []) : []) {
-      if (!device.forkedFrom && removedSessionIds?.includes(device.accountPhone?.sessionId ?? '')) {
-        this.revokeDeviceEntry(device)
-      }
-    }
+  }
+
+  forgetAccountPhones(keptAccount: string | null): void {
+    this.accountPhones.forget(keptAccount)
   }
 
   // Expired offers leave through discard so their Relay invites are revoked too.

@@ -34,9 +34,14 @@ export const phoneBotSchema = z.looseObject({
   slack: BotSchema.shape.slack,
   // Every Slack workspace, for its Connectors rows.
   slackApps: BotSchema.shape.slackApps,
+  // A Slack setup left waiting, listed as Finish setup.
+  slackPending: BotSchema.shape.slackPending,
   linear: BotSchema.shape.linear,
   linearWorkspaces: BotSchema.shape.linearWorkspaces,
   github: BotSchema.shape.github,
+  discordServers: BotSchema.shape.discordServers,
+  telegramBots: BotSchema.shape.telegramBots,
+  larkApps: BotSchema.shape.larkApps,
   google: BotSchema.shape.google,
   lookAround: BotSchema.shape.lookAround,
   tidyUp: BotSchema.shape.tidyUp,
@@ -56,6 +61,7 @@ export const phoneBotSchema = z.looseObject({
   // Its offer cards' answers and the bots made from them, so a card reads how it ended.
   offerAnswers: BotSchema.shape.offerAnswers,
   acceptedOffers: BotSchema.shape.acceptedOffers,
+  shares: BotSchema.shape.shares,
   shareViewer: BotSchema.shape.shareViewer,
   // The link a bot was made from, so opening that link again offers it.
   sharedFrom: BotSchema.shape.sharedFrom,
