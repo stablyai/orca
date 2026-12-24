@@ -90,5 +90,5 @@ function holdsEntryAtApprovedSlot(hooksJsonPath: string, approval: CodexTrustEnt
   const hook = Array.isArray(definitions)
     ? definitions[approval.groupIndex]?.hooks?.[approval.handlerIndex]
     : undefined
-  return hook?.command === approval.command
+  return hook?.command === approval.command && hook?.timeout === approval.timeoutSec
 }
