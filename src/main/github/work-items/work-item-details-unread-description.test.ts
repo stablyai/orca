@@ -108,13 +108,15 @@ it('keeps the files of a pull request whose description cannot be read', async (
 it('keeps the comments of an issue whose description cannot be read', async () => {
   answer({
     rest: {
-      'repos/acme/project/issues/7/comments': {
-        id: 1,
-        user: { login: 'hubot', avatar_url: '' },
-        body: 'Still happens',
-        created_at: '2026-01-01T00:00:00Z',
-        html_url: 'https://github.com/acme/project/issues/7#issuecomment-1'
-      }
+      'repos/acme/project/issues/7/comments': [
+        {
+          id: 1,
+          user: { login: 'hubot', avatar_url: '' },
+          body: 'Still happens',
+          created_at: '2026-01-01T00:00:00Z',
+          html_url: 'https://github.com/acme/project/issues/7#issuecomment-1'
+        }
+      ]
     }
   })
   await expect(getWorkItemDetails('/repo', 7, 'issue')).resolves.toMatchObject({

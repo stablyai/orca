@@ -22,6 +22,7 @@ import {
 
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import { laterCommentPageOptions, readRestIssueComments } from './issue-comment-pages'
 import { getIssueTimelineItems, withIssueClosers } from './issue-timeline'
 import { readViewerLogin } from '../client/fetch/authenticated-viewer'
 import { finishSource } from '../client/fetch/pr-conversation-pagination'
@@ -60,6 +61,7 @@ export async function getIssueDetailsViaGraphQL(
   if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
     return null
   }
+  const laterPageOptions = laterCommentPageOptions(ghOptions, fresh)
   try {
     const timelinePromise = getIssueTimelineItems(repository, issueNumber, ghOptions, fresh)
     // Attach a handler immediately so early returns never emit an unhandled rejection; fresh still awaits timelinePromise.
@@ -78,21 +80,27 @@ export async function getIssueDetailsViaGraphQL(
     if (fresh && (typeof issue.body !== 'string' || !Array.isArray(issue.comments?.nodes))) {
       return null
     }
-    // A page that cannot be read throws, so the caller reads REST instead of showing a short thread.
-    await finishSource(issue.comments, async (cursor) => {
-      if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
-        return undefined
+    try {
+      await finishSource(issue.comments, async (cursor) => {
+        if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+          return undefined
+        }
+        const page = await queryIssue(
+          repository,
+          issueNumber,
+          laterPageOptions,
+          ISSUE_COMMENTS_QUERY,
+          '-f',
+          `cursor=${cursor}`
+        )
+        return page?.comments
+      })
+    } catch (error) {
+      // finishSource appends in place, so opening keeps the pages already read; a refresh must be complete.
+      if (fresh) {
+        throw error
       }
-      const page = await queryIssue(
-        repository,
-        issueNumber,
-        ghOptions,
-        ISSUE_COMMENTS_QUERY,
-        '-f',
-        `cursor=${cursor}`
-      )
-      return page?.comments
-    })
+    }
     const itemData = includeItem ? issueItemSchema.safeParse(issue) : undefined
     if (itemData?.success && itemData.data.number !== issueNumber) {
       return null
@@ -163,6 +171,13 @@ export async function getIssueDetailsViaGraphQL(
   }
 }
 
+type RestIssue = {
+  body?: string | null
+  body_html?: unknown
+  assignees?: { login: string }[]
+  comments?: number
+}
+
 const UNREAD_ISSUE_CONTENT = {
   body: '',
   bodyUnavailable: true,
@@ -189,54 +204,29 @@ export async function getIssueBodyAndComments(
         throw new Error('GitHub details unavailable')
       }
       noteRepositoryRateLimitSpend(repository, 'core', 3, ghOptions)
-      const [issueResult, commentsResult, timelineItems, viewerLogin] = await Promise.all([
-        ghExecFileAsync(
-          [
-            'api',
-            '-H',
-            GITHUB_BODY_MEDIA_TYPE,
-            `repos/${repository.owner}/${repository.repo}/issues/${issueNumber}`
-          ],
-          ghOptions
-        ).catch((error: unknown) => (fresh ? Promise.reject(error) : null)),
-        ghExecFileAsync(
-          [
-            'api',
-            '-H',
-            GITHUB_BODY_MEDIA_TYPE,
-            // One comment per line, because gh before 2.48 has no --slurp.
-            '--paginate',
-            '--jq',
-            '.[] | @json',
-            `repos/${repository.owner}/${repository.repo}/issues/${issueNumber}/comments?per_page=100`
-          ],
-          ghOptions
-        ),
+      const issueRead = ghExecFileAsync(
+        [
+          'api',
+          '-H',
+          GITHUB_BODY_MEDIA_TYPE,
+          `repos/${repository.owner}/${repository.repo}/issues/${issueNumber}`
+        ],
+        ghOptions
+      )
+        .then(({ stdout }): RestIssue => JSON.parse(stdout))
+        .catch((error: unknown) => (fresh ? Promise.reject(error) : null))
+      const [issueResult, restComments, timelineItems, viewerLogin] = await Promise.all([
+        issueRead,
+        readRestIssueComments(repository, issueNumber, ghOptions, issueRead, fresh),
         getIssueTimelineItems(repository, issueNumber, ghOptions, fresh),
         readViewerLogin(ghOptions)
       ])
-      const issue: {
-        body?: string | null
-        body_html?: unknown
-        assignees?: { login: string }[]
-      } = issueResult ? JSON.parse(issueResult.stdout) : {}
-      type RESTComment = {
-        id: number
-        user: { login: string; avatar_url: string; type?: string } | null
-        body: string
-        body_html?: unknown
-        created_at: string
-        html_url: string
-      }
+      const issue: RestIssue = issueResult ?? {}
       if (fresh && !('body' in issue)) {
         throw new Error('GitHub details unavailable')
       }
-      const parsedComments = commentsResult.stdout
-        .split('\n')
-        .filter(Boolean)
-        .map((line): RESTComment => JSON.parse(line))
       const comments = await Promise.all(
-        parsedComments.map(async (comment): Promise<PRComment> => ({
+        restComments.map(async (comment): Promise<PRComment> => ({
           id: comment.id,
           author: comment.user?.login ?? 'ghost',
           authorAvatarUrl: comment.user?.avatar_url ?? '',
