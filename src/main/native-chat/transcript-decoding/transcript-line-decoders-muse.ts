@@ -105,15 +105,22 @@ function toolResultBlock(value: unknown): NativeChatBlock[] {
   const text = typeof result.text === 'string' ? result.text : ''
   // bash/bash_input results are JSON envelopes; show their captured output, not the envelope.
   const shell = asRecord(parseJsonText(text))
+  // A command moved to the background reports `execution_state` in place of `terminal_status`.
   const shellOutput =
-    typeof shell?.output === 'string' && typeof shell.terminal_status === 'string'
+    typeof shell?.output === 'string' &&
+    (typeof shell.terminal_status === 'string' || typeof shell.execution_state === 'string')
       ? shell.output
       : null
+  // Calls that never ran carry only this text prefix; the log has no error field.
+  const isError =
+    shellOutput === null
+      ? /^tool (?:failed: |denied: |cancelled$)/.test(text)
+      : typeof shell?.terminal_status === 'string' && shell.terminal_status !== 'completed'
   return [
     {
       type: 'tool-result',
       output: shellOutput ?? text,
-      ...(shellOutput !== null && shell?.terminal_status === 'failed' ? { isError: true } : {}),
+      ...(isError ? { isError: true } : {}),
       ...(callId ? { callId } : {})
     }
   ]

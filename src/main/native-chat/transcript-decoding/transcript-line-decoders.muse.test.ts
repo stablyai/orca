@@ -90,11 +90,43 @@ describe('decodeMuseTranscriptLine', () => {
         {
           output:
             "tool denied: approval aborted\nThe user rejected this action. Don't retry it unless they ask.",
-          isError: undefined,
+          isError: true,
           callId: 'call_01a1afb672c47064a43a19902a669d47'
         }
       ],
       ['system', 'Conversation interrupted']
+    ])
+  })
+
+  it('marks 1.5.5 results that failed, timed out or never ran, and unwraps background ones', () => {
+    const envelope = (fields: object) => JSON.stringify({ chunk_id: 'exec-1-1', ...fields })
+    const results = [
+      envelope({ exit_code: 3, terminal_status: 'failed', output: 'no such file' }),
+      envelope({ terminal_status: 'timed_out', output: 'partial' }),
+      envelope({ execution_state: 'background_running', model_guidance: 'wait', output: '' }),
+      'tool failed: Blocked',
+      'tool cancelled',
+      'tool cancelled is what the file says'
+    ].map((text, index) => ({ tool_call_id: `call_${index}`, text }))
+    const [decoded] = nativeChatDecodedMessages(
+      decodeMuseTranscriptLine(
+        JSON.stringify({
+          id: 'r1',
+          payload_type: 'runtime.session',
+          payload: { kind: 'run', event: { kind: 'tool_result_batch_committed', results } }
+        }),
+        'f'
+      )
+    )
+    expect(
+      decoded?.blocks.map((block) => block.type === 'tool-result' && [block.output, block.isError])
+    ).toEqual([
+      ['no such file', true],
+      ['partial', true],
+      ['', undefined],
+      ['tool failed: Blocked', true],
+      ['tool cancelled', true],
+      ['tool cancelled is what the file says', undefined]
     ])
   })
 
