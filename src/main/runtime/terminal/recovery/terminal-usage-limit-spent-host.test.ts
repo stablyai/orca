@@ -31,7 +31,7 @@ import type * as telemetryClient from '../../../telemetry/client'
 import { makePty, makeRow, movedToDone, PANE_KEY } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
-const tracked = vi.hoisted(() => [] as { event: string; props: Record<string, unknown> }[])
+const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
 vi.mock('../../../telemetry/client', async (orig) => ({
   ...(await orig<typeof telemetryClient>()),
   track: (event: string, props: Record<string, unknown>) => tracked.push({ event, props })
@@ -536,7 +536,7 @@ describe('terminal limit when host is already on a spent account', () => {
     for (const o of [
       { provider: 'claude' as const, cannotFollow: true },
       { provider: 'codex' as const, resumes: false },
-      { provider: 'antigravity' as const, host: null, order: [] as string[] }
+      { provider: 'antigravity' as const, host: null, order: [] satisfies string[] }
     ]) {
       const h = await setup(o)
       expect(await h.stop()).toEqual(UNMOVED)
