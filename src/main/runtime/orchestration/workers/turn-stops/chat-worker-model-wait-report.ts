@@ -29,32 +29,10 @@ export function clearChatWorkerModelWaitStalls(state: ChatWorkerModelWaitReportS
 export type ChatWorkerModelWaitElapsedState = ChatWorkerModelWaitReportState & {
   turnKey: string
   turnItemId?: string
-  turnStartedAt?: number
   activityAt: number
   lastRetry?: string
   earlyWaitingReported: boolean
   quietReported: boolean
-}
-
-/** The lead's own background command from this turn is still running. */
-function runsBackgroundCommand(
-  deps: ChatWorkerModelWaitDeps,
-  sessionId: string,
-  { turnItemId, turnStartedAt }: ChatWorkerModelWaitElapsedState
-): boolean {
-  if (turnItemId === undefined || turnStartedAt === undefined) {
-    return false
-  }
-  const children = deps.readChatChildWork?.(sessionId) ?? []
-  return children.some(
-    (child) =>
-      child.kind === 'command' &&
-      child.membership === 'live' &&
-      child.state === 'working' &&
-      child.residency === 'background' &&
-      child.parentChildWorkId === undefined &&
-      child.firstObservedAt >= turnStartedAt
-  )
 }
 
 export function reportChatWorkerModelWaitElapsed(
@@ -73,7 +51,7 @@ export function reportChatWorkerModelWaitElapsed(
   if (
     !toolName &&
     waitedMs < BACKGROUND_COMMAND_WAIT_MS &&
-    runsBackgroundCommand(deps, sessionId, state)
+    deps.chatRunsInTurnBackgroundCommand?.(sessionId)
   ) {
     return
   }
