@@ -3748,7 +3748,6 @@
       "unchecked": "Не удалось проверить изменения",
       "ignoredNamesMore": "{{names}} и другие",
       "ignoredNamesCount": "{{names}} +{{value0}}",
-      "archiveHookOnlyInCheckout": "Скрипт архивации не запустится: он указан в orca.yaml рабочего дерева, но в корне проекта нет orca.yaml.",
       "ignoredUnchecked": "Не удалось полностью проверить игнорируемые файлы",
       "removeTitle": "Убрать рабочее пространство",
       "removeFolderMessage": "Убрать «{{name}}» из Orca? Папка на диске сохранится."

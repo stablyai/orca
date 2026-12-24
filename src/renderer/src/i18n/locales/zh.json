@@ -24634,7 +24634,6 @@
           "line_one": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}",
           "line_other": "{{count}} 个文件中未保存的编辑内容将被丢弃：{{files}}"
         },
-        "archiveHookOnlyInCheckout": "归档脚本不会运行：它位于检出目录的 orca.yaml 中，但项目根目录没有 orca.yaml。若要运行，请先在“项目设置 › 钩子”中保存相同的命令。",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ 个仅本地文件",
           "count_one": "{{count}} 个仅本地文件",
@@ -28844,8 +28843,6 @@
       "failedHowToRun": "删除操作已继续。请从仓库手动运行归档脚本，或检查“项目设置 › 钩子”。",
       "failedToStart": "归档脚本未运行：在删除前启动或完成失败。",
       "manualHowToRun": "请从仓库手动运行归档脚本，或检查“项目设置 › 钩子”。",
-      "checkoutOnly": "归档脚本未运行：只有已删除检出目录的 orca.yaml 中有它。",
-      "checkoutOnlyHowToRun": "在“项目设置 › 钩子”中保存相同的命令，下次删除前就会运行。",
       "checkoutMissing": "归档脚本未运行：工作树检出目录已不存在。",
       "checkoutMissingHowToRun": "如果仍需清理，请从仓库手动运行归档脚本。",
       "hostUnsupported": "归档脚本未运行：工作区主机需要更新才能运行归档脚本。",

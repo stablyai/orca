@@ -3350,7 +3350,6 @@
       "unchecked": "Änderungen konnten nicht geprüft werden",
       "ignoredNamesMore": "{{names}} und weitere",
       "ignoredNamesCount": "{{names}} +{{value0}}",
-      "archiveHookOnlyInCheckout": "Das Archivierungsskript wird nicht ausgeführt: Es steht in der orca.yaml des Checkouts, aber im Projektstammverzeichnis gibt es keine orca.yaml.",
       "ignoredUnchecked": "Ignorierte Dateien konnten nicht vollständig geprüft werden",
       "removeTitle": "Arbeitsbereich entfernen",
       "removeFolderMessage": "„{{name}}“ aus Orca entfernen? Der Ordner auf dem Datenträger bleibt erhalten."

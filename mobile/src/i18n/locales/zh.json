@@ -3344,7 +3344,6 @@
       "unchecked": "无法检查更改",
       "ignoredNamesMore": "{{names}} 等",
       "ignoredNamesCount": "{{names}} +{{value0}}",
-      "archiveHookOnlyInCheckout": "归档脚本不会运行：它位于检出目录的 orca.yaml 中，但项目根目录没有 orca.yaml。",
       "ignoredUnchecked": "无法完整检查 Git 忽略的文件",
       "removeTitle": "移除工作区",
       "removeFolderMessage": "要从 Orca 中移除“{{name}}”吗？磁盘上的文件夹会保留"

@@ -27142,7 +27142,6 @@
           "line_other": "As edições não salvas em {{count}} arquivos serão descartadas: {{files}}",
           "line_many": "As edições não salvas em {{count}} arquivos serão descartadas: {{files}}"
         },
-        "archiveHookOnlyInCheckout": "O script de arquivamento não será executado: ele está no orca.yaml do checkout, mas a raiz do projeto não tem orca.yaml. Para executá-lo, salve primeiro o mesmo comando em Configurações do projeto › Hooks.",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ arquivos somente locais",
           "count_one": "{{count}} arquivo somente local",
@@ -29409,8 +29408,6 @@
       "failedHowToRun": "A exclusão continuou mesmo assim. Execute o script de arquivamento manualmente a partir do repositório ou verifique Configurações do projeto › Hooks.",
       "failedToStart": "O script de arquivamento não foi executado: falhou ao iniciar ou concluir antes da exclusão.",
       "manualHowToRun": "Execute o script de arquivamento manualmente a partir do repositório ou verifique Configurações do projeto › Hooks.",
-      "checkoutOnly": "O script de arquivamento não foi executado: ele estava apenas no orca.yaml do checkout excluído.",
-      "checkoutOnlyHowToRun": "Salve o mesmo comando em Configurações do projeto › Hooks para executá-lo antes da próxima exclusão.",
       "checkoutMissing": "O script de arquivamento não foi executado: o checkout da worktree já estava ausente.",
       "checkoutMissingHowToRun": "Execute o script de arquivamento manualmente a partir do repositório se a limpeza ainda for necessária.",
       "hostUnsupported": "O script de arquivamento não foi executado: o host do espaço de trabalho precisa de uma atualização para executar scripts de arquivamento.",
