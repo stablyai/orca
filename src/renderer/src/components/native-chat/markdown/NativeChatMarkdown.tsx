@@ -23,6 +23,7 @@ import { cn } from '@/lib/class-names'
 import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
+import { withNativeChatQuoteCopy } from './NativeChatBlockquote'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
   useNativeChatFileLinkExists,
@@ -258,7 +259,12 @@ function createNativeChatImageExtension(
   renderImages: boolean,
   documentVariant: boolean
 ): CommentMarkdownExtension {
-  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
+  const documentComponents = createDocumentCommentMarkdownComponents(
+    onLinkClick,
+    undefined,
+    renderImages
+  )
+  const Anchor = documentComponents.a
   const base = withFileDestinations(
     visualExtension,
     mentionNames,
@@ -266,7 +272,7 @@ function createNativeChatImageExtension(
     slackMentions,
     slackPeople
   )
-  return {
+  const extension: CommentMarkdownExtension = {
     ...base,
     ...(documentVariant
       ? {
@@ -328,6 +334,9 @@ function createNativeChatImageExtension(
       }
     }
   }
+  return documentVariant
+    ? withNativeChatQuoteCopy(extension, documentComponents.blockquote)
+    : extension
 }
 
 export function NativeChatMarkdown({
