@@ -26,7 +26,21 @@ import type { MobileSessionTab, MobileSessionTabType } from '../../session/tabs/
 import type { TerminalGestureInputBucket, TerminalGestureInputQueue } from './mobile-terminal-model'
 import type { MobileSessionScreenStateModel } from '../../session/use-mobile-session-screen-state'
 
-export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateModel) {
+type MobileSessionTerminalRuntimeScope = Pick<
+  MobileSessionScreenStateModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'connState'
+  | 'client'
+  | 'clientId'
+  | 'sessionTabs'
+  | 'terminals'
+  | 'setLiveInputCapture'
+  | 'activeHandle'
+  | 'activeSessionTabId'
+>
+
+export function useMobileSessionTerminalRuntime(scope: MobileSessionTerminalRuntimeScope) {
   const {
     hostId,
     worktreeId,

@@ -33,6 +33,7 @@ export type FeedAsk =
 
 // One line each on Feed, so a glance holds them; Activity and the Bots tab read the rest.
 export const FEED_ASKS_SHOWN = 3
+const EMPTY_UNFETCHED_ITEMS: ReadonlyMap<string, number> = new Map()
 
 /**
  * Everything waiting on you, newest first: chats stopped on a permission or a question, bot items that
@@ -53,6 +54,7 @@ export function useFeedAsks(input: {
   askingBotIds: ReadonlySet<string>
   unfetchedAsks: number
   unfetchedBots: number
+  unfetchedItemsByBot: ReadonlyMap<string, number>
   loading: boolean
 } {
   const t = useMobileTranslation()
@@ -103,19 +105,28 @@ export function useFeedAsks(input: {
     )
     let unfetchedAsks = 0
     let unfetchedBots = 0
+    let unfetchedItemsByBot: Map<string, number> | null = null
     for (const bot of askingBots) {
       const count = bot.itemsNeedingYou ?? 0
       // Any bot whose items have not landed yet (past cap, loading, failed, or idle) keeps its count
       // and orange ring, matching useActivityBotCount without badge or face flicker.
       if (count > 0 && itemsByBot.get(bot.key) === undefined) {
         unfetchedAsks += count
+        unfetchedItemsByBot ??= new Map()
+        unfetchedItemsByBot.set(bot.key, count)
         if (!askingBotIds.has(bot.bot.id)) {
           unfetchedBots += 1
         }
         askingBotIds.add(bot.bot.id)
       }
     }
-    return { asks, askingBotIds, unfetchedAsks, unfetchedBots }
+    return {
+      asks,
+      askingBotIds,
+      unfetchedAsks,
+      unfetchedBots,
+      unfetchedItemsByBot: unfetchedItemsByBot ?? EMPTY_UNFETCHED_ITEMS
+    }
   }, [agents, askingBots, itemsByBot, clears, now, t])
   return { ...listed, loading }
 }

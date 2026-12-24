@@ -99,7 +99,7 @@ function isFunctionNode(node) {
 }
 
 /** Module-scope components and hooks of a parsed module, with their inferred names. */
-export function listReactFunctions(sourceFile) {
+function listReactFunctions(sourceFile) {
   const found = []
   const visit = (node) => {
     if (isFunctionNode(node)) {
@@ -317,13 +317,6 @@ export function findMemoizedHookCalls(fileName, compiledCode) {
   return findMemoizedCalls(fileName, compiledCode)
     .filter(({ kind }) => kind === 'hook')
     .map(({ fn, name }) => ({ fn, hook: name }))
-}
-
-/** `getState()` calls the compiler placed inside a memo-cache guarded block: `{ fn }`. */
-export function findMemoizedStoreReads(fileName, compiledCode) {
-  return findMemoizedCalls(fileName, compiledCode)
-    .filter(({ kind }) => kind === 'store-read')
-    .map(({ fn }) => ({ fn }))
 }
 
 /** Source lines of render-time `getState()` calls in `fnName`; a useMemo/callback read is excluded. */

@@ -2,7 +2,7 @@ import {
   onMainWindowBecameVisible,
   onMainWindowHidden
 } from '../window/visibility/main-window-visibility'
-import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
+import { anyWindowVisible, hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { notifyWatchedWorktreeCatalogChanged } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { notifyWorktreeGitStatusMetadataChanged } from '../ipc/worktrees/worktree-change-notifications'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
@@ -59,7 +59,6 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
     runtime,
     store,
     userDataPath: testState.dir,
-    rewatchMountedPaths: () => {},
     hostSend: async (sender, channel, args) => {
       events.push([sender, channel, args])
     }
@@ -206,7 +205,6 @@ it('attributes folder creation to its sender and releases watcher signals on shu
     store,
     runtime,
     userDataPath: testState.dir,
-    rewatchMountedPaths: () => {},
     hostSend: async (id, channel, args) => {
       events.push([id, channel, ...args])
     }
@@ -221,10 +219,17 @@ it('attributes folder creation to its sender and releases watcher signals on shu
   const transitions: string[] = []
   const offShow = onMainWindowBecameVisible(() => transitions.push('show'))
   const offHide = onMainWindowHidden(() => transitions.push('hide'))
+  vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '')
+  vi.stubEnv('ORCA_ORCAD_SIDECAR', '')
+  vi.stubEnv('ORCA_E2E_HEADLESS', '')
+  vi.stubEnv('ORCA_E2E_HEADFUL', '')
   try {
+    expect(anyWindowVisible()).toBe(true)
     visibility(true, true)
+    expect(anyWindowVisible()).toBe(true)
     visibility(true, true)
     visibility(true, false)
+    expect(anyWindowVisible()).toBe(false)
     expect(hasLiveFullWindowOrFallback(null)).toBe(true)
     const created = await host.invoke(
       {
@@ -271,6 +276,7 @@ it('attributes folder creation to its sender and releases watcher signals on shu
     runtime.notifyWorktreesChanged('folder')
     expect(events).toEqual([])
   } finally {
+    vi.unstubAllEnvs()
     offShow()
     offHide()
     await dispose()

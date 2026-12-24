@@ -17,11 +17,12 @@ import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionTerminalCreateActionsModel } from '../terminal/session/creation/use-mobile-session-terminal-create-actions'
+import type { MobileSessionContentCreateActionsScope } from './mobile-session-content-create-actions-scope'
 
 const PENDING_BROWSER_FOCUS_TIMEOUT_MS = 15_000
 
 export function useMobileSessionContentCreateActions(
-  scope: MobileSessionTerminalCreateActionsModel
+  scope: MobileSessionContentCreateActionsScope
 ) {
   const {
     worktreeId,

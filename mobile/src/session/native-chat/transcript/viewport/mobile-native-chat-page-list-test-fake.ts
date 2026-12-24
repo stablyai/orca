@@ -2,6 +2,7 @@ import {
   createElement,
   isValidElement,
   useLayoutEffect,
+  useMemo,
   useRef,
   type ReactElement,
   type ReactNode
@@ -233,6 +234,7 @@ export function PageListTestHarness({
   scope,
   rows,
   resolveRow,
+  turnLive,
   header = null,
   onFollowing,
   onTail
@@ -240,21 +242,29 @@ export function PageListTestHarness({
   scope: string
   rows: readonly NativeChatMessage[]
   resolveRow?: Parameters<typeof MobileNativeChatPageList>[0]['resolveRow']
+  turnLive?: boolean
   header?: ReactElement | null
   onFollowing?: (isFollowing: () => boolean) => void
   onTail?: (tail: MobileNativeChatTailFollow) => void
 }): ReactElement {
-  const tail = useMobileNativeChatTailFollow({ scopeKey: scope, hasItems: rows.length > 0 })
+  const tail = useMobileNativeChatTailFollow({
+    scopeKey: scope,
+    hasItems: rows.length > 0,
+    turnLive
+  })
   useLayoutEffect(() => {
     onFollowing?.(tail.pageListProps.isFollowing)
     onTail?.(tail)
   })
-  const rowKeys = useRef({
-    scope,
-    keyOf: (row: NativeChatMessage) => row.id,
-    current: (key: string) => key,
-    placement: () => 'row'
-  }).current
+  const rowKeys = useMemo(
+    () => ({
+      scope,
+      keyOf: (row: NativeChatMessage) => row.id,
+      current: (key: string) => key,
+      placement: () => 'row'
+    }),
+    [scope]
+  )
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
   return createElement(MobileNativeChatPageList, {
     ...tail.pageListProps,

@@ -9,7 +9,7 @@ import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { BOT_LANE } from './BotFace'
+import { BOT_LANE } from './avatars/BotFace'
 import { BoldMatches } from './MobileBotPreviewMatches'
 
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
@@ -48,7 +48,7 @@ export function MobileBotRowView({
   more?: string | null
   /** Drawn before the preview, e.g. a server bot's computer. */
   previewLeading?: React.ReactNode
-  age: string | null
+  age: string | React.ReactElement | null
   active?: boolean
   dimmed?: boolean
   /** A hairline above it, from its text's edge: the Bots list's rows draw their own, since a
