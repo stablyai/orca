@@ -10,6 +10,7 @@ import {
   unbracketHost,
   type ConnectRequestOptions
 } from './env-proxy-websocket-agent'
+import { openSocks5Tunnel } from './socks5-tunnel'
 
 const MAX_CACHED_TLS_SESSIONS = 16
 // Inside the relay's control (15 s) and data (10 s) dial deadlines, with room left to go direct.
@@ -121,6 +122,9 @@ export class RoutedWebSocketAgent extends Agent {
         if (!route) {
           direct()
           return
+        }
+        if (route.proxy.protocol === 'socks5:' || route.proxy.protocol === 'socks5h:') {
+          return openSocks5Tunnel(route.proxy, target, options, this.lookup, callback)
         }
         const tunnel = new HttpConnectProxyAgent(route.proxy, target, this.lookup)
         if (!route.directFallback) {
