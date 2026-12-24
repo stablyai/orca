@@ -1,16 +1,16 @@
 import { join } from 'node:path'
-import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/cached-session-list'
-import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
+import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-scan-roots'
 import {
   directoryTranscriptImport,
   resumeInvocationAfterMarker,
   type StructuredAgentCliConversations,
   type StructuredAgentSessionHistory
-} from '../../../native-chat/structured-agent-cli-conversations'
+} from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
+import { findCodexThreadRollout } from '../rollouts/codex-store-rollout'
 
 const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
@@ -21,8 +21,8 @@ const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
     getOrcaManagedCodexHomePath(),
     getSystemCodexHomePath()
   ],
-  findTranscript: ({ providerSessionId, store, strictErrors }) =>
-    resolveSessionFilePath('codex', providerSessionId, { codexSessionsDirs: [store], strictErrors })
+  findTranscript: ({ providerSessionId, store, launchEnv, strictErrors }) =>
+    findCodexThreadRollout(store, providerSessionId, { launchEnv, strictErrors })
 })
 
 const CODEX_SESSION_HISTORY: StructuredAgentSessionHistory = {

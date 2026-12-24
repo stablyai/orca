@@ -8,13 +8,14 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
+import { isWorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ProviderRequestId,
   SshExecutionHostId
-} from '../../../../../../shared/detected-worktree-provider-contract'
+} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   DetectedWorktreeRefreshOptions,
   DetectedWorktreeRefreshOutcome
@@ -61,10 +62,11 @@ export function acquireDetectedWorktreeRefreshLeaseForRepo(
   }
   const publicKey = detectedWorktreeRefreshKey(repoId, options)
   if (parsedHost.kind === 'local') {
-    return detectedWorktreeRefreshLeaseRegistry.acquire(publicKey, {
-      repoId,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
+    return detectedWorktreeRefreshLeaseRegistry.acquire(
+      publicKey,
+      { repoId, executionHostId: LOCAL_EXECUTION_HOST_ID },
+      options.forceFresh
+    )
   }
   if (
     !options.directSshAuthority ||
@@ -72,11 +74,15 @@ export function acquireDetectedWorktreeRefreshLeaseForRepo(
   ) {
     throw new Error('Direct SSH provider leases require exact target authority')
   }
-  return detectedWorktreeRefreshLeaseRegistry.acquire(publicKey, {
-    repoId,
-    executionHostId: options.executionHostId as SshExecutionHostId,
-    expectedAuthority: { ...options.directSshAuthority }
-  })
+  return detectedWorktreeRefreshLeaseRegistry.acquire(
+    publicKey,
+    {
+      repoId,
+      executionHostId: options.executionHostId as SshExecutionHostId,
+      expectedAuthority: { ...options.directSshAuthority }
+    },
+    options.forceFresh
+  )
 }
 
 export function qualifiedProviderResultIsAdmitted(
@@ -148,7 +154,7 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
   const key = detectedWorktreeRefreshKey(repoId, options)
   const connectionGeneration = getEnvironmentSshStateGeneration(environmentId)
   const runtimeConnectionGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
-  let refresh = runtimeDetectedWorktreeRefreshesInFlight.get(key)
+  let refresh = options.forceFresh ? undefined : runtimeDetectedWorktreeRefreshesInFlight.get(key)
   if (!refresh) {
     refresh = listDetectedWorktreesForRepo({ kind: 'environment', environmentId }, repoId, {
       reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
@@ -176,6 +182,7 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
     return {
       status: 'admitted',
       result,
+      repoKind: result.repoKind ?? options.repoKind,
       executionHostId: options.executionHostId,
       runtimeAuthority: {
         environmentId,
@@ -238,6 +245,13 @@ export async function listDetectedWorktreesForRepoCoalesced(
       directSshAuthority: options.directSshAuthority
     }
   }
+  if (
+    options.waitForStartupBatch &&
+    options.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    isWorktreeCatalogVersion(providerResult.result.catalogVersion)
+  ) {
+    await options.waitForStartupBatch()
+  }
   if (!options.isStaleCatalogPublication?.(providerResult.result)) {
     await teardownMissingWorktreeTerminalsBestEffort(
       target,
@@ -250,6 +264,7 @@ export async function listDetectedWorktreesForRepoCoalesced(
   return {
     status: 'admitted',
     result: providerResult.result,
+    repoKind: providerResult.result.repoKind ?? options.repoKind,
     providerResult,
     executionHostId: options.executionHostId,
     directSshAuthority: options.directSshAuthority

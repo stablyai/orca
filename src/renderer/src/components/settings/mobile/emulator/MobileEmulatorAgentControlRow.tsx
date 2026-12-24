@@ -1,6 +1,6 @@
 import { Import } from 'lucide-react'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
-import { useMobileEmulatorAgentSetupState } from '../../../emulator-pane/use-mobile-emulator-agent-setup-state'
+import { useMobileEmulatorAgentSetupState } from '../../../emulator-pane/agent-setup/use-mobile-emulator-agent-setup-state'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { MobileEmulatorExamples } from './MobileEmulatorExamples'
 import { useTranslate } from '@/i18n/use-translate'
@@ -21,15 +21,15 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
   return (
     <SettingsGroup
       title={t(
-        'auto.components.settings.MobileEmulatorAgentControlRow.2a674aa810',
-        'Agent Mobile Emulator Control'
+        'auto.components.settings.MobileEmulatorAgentControlRow.10243e70ff',
+        'Agent mobile emulator control'
       )}
       description={t(
         'auto.components.settings.MobileEmulatorAgentControlRow.ff4b7e65d6',
         'Let coding agents control the active mobile emulator with Orca CLI commands.'
       )}
     >
-      <div className="divide-y divide-border">
+      <div className="@container divide-y divide-border">
         <div className="py-3">
           <AgentSkillSetupPanel
             variant="inline"
@@ -71,7 +71,7 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
               'Commands target the active emulator for the current worktree. Coordinates are normalized from 0..1.'
             )}
           </p>
-          <div className="mt-3 grid gap-1.5 [@media(min-width:520px)]:grid-cols-2">
+          <div className="mt-3 grid gap-1.5 @min-[520px]:grid-cols-2">
             {EMULATOR_CLI_COMMANDS.map((command) => (
               <code
                 key={command}

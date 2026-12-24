@@ -1,32 +1,33 @@
-import { useCallback } from 'react'
-import { openExternalLink } from '../../platform/external-link'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
-import { resolveMobileNativeChatSessionId } from '../../session/native-chat/mobile-native-chat-eligibility'
+import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useProvideSessionScreenHandlers } from '../../session/session-screen-handlers'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
-import type { MobileSessionTerminalSendActionsModel } from '../../terminal/session/use-mobile-session-terminal-send-actions'
+import type { MobileSessionTerminalInputModel } from '../../terminal/session/input-controls/use-mobile-session-terminal-input'
+import { isGestureMouseTrackingMode } from '../../terminal/session/input-controls/terminal-gesture-input-policy'
 
-export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActionsModel) {
+export function useMobileSessionFileActions(scope: MobileSessionTerminalInputModel) {
   const {
     hostId,
     worktreeId,
     routeWorktreeName,
-    isFloatingWorkspaceRoute,
     client,
     sessionTabsRef,
-    terminalLinkOpenMode,
     activeSessionTabIdRef,
     terminalCwdRef,
     activeHandleRef,
     activeSessionTab,
     activeSessionTabTypeRef,
+    ptyModesRef,
     switchSessionTabRef,
     switchTab,
-    handleCreateBrowserRef,
     scheduleDelayedAction,
     nativeChatSendError,
     fetchSessionTabs,
-    getSendCompletionGeneration
+    getSendCompletionGeneration,
+    getTerminalInteractionGeneration,
+    getLiveInteractionGeneration,
+    handleTerminalTap,
+    handleTerminalInput
   } = scope
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,
@@ -37,7 +38,6 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActi
     structuredAttachments: activeSessionTab?.type === 'agent-session',
     activeHandleRef,
     terminalCwdRef,
-    openBrowser: (url) => void handleCreateBrowserRef.current?.(url),
     fetchSessionTabs,
     getSessionTabs: () => sessionTabsRef.current,
     getActiveSessionTabId: () => activeSessionTabIdRef.current,
@@ -45,34 +45,28 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActi
     switchSessionTab: (tab) => switchSessionTabRef.current?.(tab),
     scheduleDelayedAction,
     reportChatTapFailure: nativeChatSendError.show,
-    getSendCompletionGeneration
+    getSendCompletionGeneration,
+    getTerminalInteractionGeneration,
+    getLiveInteractionGeneration,
+    onUnresolvedTerminalTap: handleTerminalTap,
+    onUnresolvedTerminalClick: (handle, bytes) => {
+      // Drop deferred click bytes if the TUI exited mouse tracking while the host probe ran.
+      if (!isGestureMouseTrackingMode(ptyModesRef.current.get(handle)?.mouseTrackingMode)) {
+        return
+      }
+      void handleTerminalInput(handle, bytes, { click: true })
+    }
   })
 
   useProvideSessionScreenHandlers(hostId, worktreeId, {
     onResumedTerminal: switchTab
   })
 
-  const handleTerminalOpenUrl = useCallback(
-    (handle: string, url: string) => {
-      if (handle !== activeHandleRef.current) {
-        return
-      }
-      // Why: browser.tabCreate resolves a real worktree, which the floating
-      // sentinel doesn't have — open taps in the phone browser instead.
-      if (terminalLinkOpenMode === 'phone-browser' || isFloatingWorkspaceRoute) {
-        openExternalLink(url)
-        return
-      }
-      void handleCreateBrowserRef.current?.(url)
-    },
-    [terminalLinkOpenMode, isFloatingWorkspaceRoute]
-  )
   return {
     handleFileTap,
-    handleNativeChatFileTap,
-    handleTerminalOpenUrl
+    handleNativeChatFileTap
   }
 }
 
-export type MobileSessionFileActionsModel = MobileSessionTerminalSendActionsModel &
+export type MobileSessionFileActionsModel = MobileSessionTerminalInputModel &
   ReturnType<typeof useMobileSessionFileActions>

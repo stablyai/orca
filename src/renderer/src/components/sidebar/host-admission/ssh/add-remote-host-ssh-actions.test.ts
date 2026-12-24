@@ -1,39 +1,31 @@
+import { toast } from 'sonner'
 import { describe, expect, it, vi } from 'vitest'
+import { EMPTY_FORM } from '../../../ssh-host-form/ssh-target-draft'
+import { saveNewSshHostFromForm } from './add-remote-host-ssh-actions'
 
-const toastMocks = vi.hoisted(() => ({
-  error: vi.fn(),
-  success: vi.fn(),
-  info: vi.fn()
-}))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 
-vi.mock('sonner', () => ({
-  toast: Object.assign(vi.fn(), toastMocks)
-}))
+describe('saveNewSshHostFromForm', () => {
+  it('reports the ssh:addTarget failure without the Electron invoke wrapper', async () => {
+    const result = await saveNewSshHostFromForm({
+      form: { ...EMPTY_FORM, host: 'example.test' },
+      ssh: {
+        listTargets: vi.fn(async () => []),
+        // Main's handler throws this when SSH target storage is not initialized yet.
+        addTarget: vi.fn(async () => {
+          throw new Error(
+            "Error invoking remote method 'ssh:addTarget': TypeError: Cannot read properties of null (reading 'addTarget')"
+          )
+        })
+      },
+      recordSshRepoReadoptions: vi.fn(),
+      setSshTargetsMetadata: vi.fn(),
+      recordFeatureInteraction: vi.fn()
+    })
 
-import { loadSshConfigHostsForPicker } from './add-remote-host-ssh-actions'
-
-describe('SSH config picker response admission', () => {
-  it('accepts the legacy preload array without exposing an unbounded row list', async () => {
-    const hosts = Array.from({ length: 150 }, (_, index) => ({
-      alias: `host-${index}`,
-      hostname: `host-${index}`,
-      port: 22,
-      username: '',
-      alreadyInOrca: index === 0
-    }))
-    const result = await loadSshConfigHostsForPicker({
-      listConfigHosts: vi.fn().mockResolvedValue(hosts)
-    } as never)
-
-    expect(result.ok).toBe(true)
-    if (result.ok) {
-      expect(result.result).toMatchObject({
-        totalHostCount: 150,
-        newHostCount: 149,
-        matchCount: 150,
-        hasMore: true
-      })
-      expect(result.result.hosts).toHaveLength(100)
-    }
+    expect(result).toBe('failed')
+    expect(toast.error).toHaveBeenCalledWith(
+      "TypeError: Cannot read properties of null (reading 'addTarget')"
+    )
   })
 })

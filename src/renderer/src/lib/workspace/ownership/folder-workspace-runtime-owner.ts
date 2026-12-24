@@ -5,18 +5,21 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId,
   type ParsedExecutionHost
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project-group-types'
-import { folderWorkspaceKey, parseWorkspaceKey } from '../../../../../shared/workspace-scope'
+import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   findIndexedFolderWorkspaceOwner,
   findIndexedProjectGroupOwner
 } from './worktree-runtime-owner-index'
 import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
 import type { SingleRuntimeLegacyOwnerState } from './single-runtime-legacy-owner'
-import { getPairedWebClientEnvironmentId } from '../../paired-web-client-host'
+import { getPairedWebClientEnvironmentId } from '../../../app-shell/platform/paired-web-client-host'
 
 type RuntimeExecutionHost = Extract<ParsedExecutionHost, { kind: 'runtime' }>
 
@@ -66,10 +69,13 @@ export function findFolderWorkspaceOwner(
   state: FolderWorkspaceRuntimeOwnerState,
   folderWorkspaceId: string,
   executionHostId?: ExecutionHostId
-): Pick<
-  FolderWorkspace,
-  'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
-> | null {
+):
+  | (Pick<
+      FolderWorkspace,
+      'id' | 'projectGroupId' | 'connectionId' | 'executionHostId' | 'diffComments'
+    > &
+      Partial<Pick<FolderWorkspace, 'folderPath'>>)
+  | null {
   const preferred = getPreferredFolderExecutionHostId(state, folderWorkspaceId, executionHostId)
   const result = resolveQualifiedIndexedFolderWorkspace(state, folderWorkspaceId, preferred)
   if (result.kind === 'selected') {

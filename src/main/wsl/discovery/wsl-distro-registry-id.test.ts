@@ -1,123 +1,68 @@
-import { describe, expect, it, vi } from 'vitest'
-import {
-  parseDefaultWslDistroId,
-  parseWslDistroRegistrations,
-  readWslDistroRegistryId,
-  readWslDistroRegistryIdShared,
-  resolveWslDistroName,
-  resetWslDistroRegistryIdSharedReadsForTests
-} from './wsl-distro-registry-id'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { resetRegExeOutputDecodingForTests } from '../../windows/reg-exe-output-decoding'
+import { readWslDistroRegistrations } from './wsl-distro-registry-id'
 
-const LXSS = 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss'
-const REG_OUTPUT = [
-  '',
-  `${LXSS}\\{0283592D-BE56-40D4-B935-3DC18C3AA007}`,
-  '    DistributionName    REG_SZ    Ubuntu-24.04',
-  '',
-  `${LXSS}\\{1b2c3d4e-0000-4000-8000-000000000001}`,
-  '    DistributionName    REG_SZ    docker-desktop',
-  '',
-  // Localized footer: matched by shape, never by text.
-  'Fin de la recherche : 2 correspondance(s) trouvée(s).',
-  ''
-].join('\r\n')
+const { loadWindowsNativeRegistry, runProcess } = vi.hoisted(() => ({
+  loadWindowsNativeRegistry: vi.fn(),
+  runProcess: vi.fn()
+}))
 
-describe('the distro registration GUID', () => {
-  it('pairs each braced Lxss subkey with its DistributionName, as a lowercase unbraced GUID', () => {
-    expect(parseWslDistroRegistrations(REG_OUTPUT)).toEqual([
-      { id: '0283592d-be56-40d4-b935-3dc18c3aa007', distro: 'Ubuntu-24.04', version: null },
-      { id: '1b2c3d4e-0000-4000-8000-000000000001', distro: 'docker-desktop', version: null }
-    ])
-  })
+vi.mock('@orca/process-host', () => ({ runProcess }))
+vi.mock('../../windows/windows-native-registry', () => ({ loadWindowsNativeRegistry }))
 
-  it('reads each registration’s WSL version from a full /s listing', () => {
-    const output = [
-      `${LXSS}\\{0283592D-BE56-40D4-B935-3DC18C3AA007}`,
-      '    State    REG_DWORD    0x1',
-      '    DistributionName    REG_SZ    Ubuntu',
-      '    Version    REG_DWORD    0x2',
-      `${LXSS}\\{1B2C3D4E-0000-4000-8000-000000000001}`,
-      '    DistributionName    REG_SZ    Legacy',
-      '    Version    REG_DWORD    0x1'
-    ].join('\r\n')
-    expect(parseWslDistroRegistrations(output)).toEqual([
-      { id: '0283592d-be56-40d4-b935-3dc18c3aa007', distro: 'Ubuntu', version: 2 },
-      { id: '1b2c3d4e-0000-4000-8000-000000000001', distro: 'Legacy', version: 1 }
-    ])
-  })
+const originalPlatform = process.platform
+const GUID = '11111111-2222-3333-4444-555555555555'
 
-  it('reads it through one reg.exe query, matching the name case-insensitively', async () => {
-    const query = vi.fn(async () => ({ code: 0, stdout: REG_OUTPUT }))
-    await expect(readWslDistroRegistryId('ubuntu-24.04', query)).resolves.toBe(
-      '0283592d-be56-40d4-b935-3dc18c3aa007'
-    )
-    expect(query).toHaveBeenCalledWith([
-      'query',
-      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss',
-      '/s'
-    ])
-  })
+// `reg query <Lxss> /s`, with the name's bytes as reg.exe printed them.
+function lxssDump(nameBytes: Buffer): Buffer {
+  return Buffer.concat([
+    Buffer.from(
+      '\r\nHKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\r\n' +
+        `    DefaultDistribution    REG_SZ    {${GUID}}\r\n\r\n` +
+        `HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{${GUID}}\r\n` +
+        '    DistributionName    REG_SZ    '
+    ),
+    nameBytes,
+    Buffer.from('\r\n    Version    REG_DWORD    0x2\r\n\r\n')
+  ])
+}
 
-  it('answers null for an unknown distro, a failed query or a thrown spawn', async () => {
-    await expect(
-      readWslDistroRegistryId('Debian', async () => ({ code: 0, stdout: REG_OUTPUT }))
-    ).resolves.toBeNull()
-    await expect(
-      readWslDistroRegistryId('Ubuntu-24.04', async () => ({ code: 1, stdout: '' }))
-    ).resolves.toBeNull()
-    await expect(
-      readWslDistroRegistryId('Ubuntu-24.04', async () => {
-        throw new Error('ENOENT')
-      })
-    ).resolves.toBeNull()
-  })
+function regExePrints(dump: Buffer): void {
+  runProcess.mockImplementation(async ({ args }: { args: string[] }) =>
+    args.includes('OEMCP')
+      ? { code: 0, stdout: '    OEMCP    REG_SZ    936\r\n' }
+      : { code: 0, stdout: '', stdoutBytes: dump, stderr: '', timedOut: false }
+  )
+}
+
+beforeEach(() => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  resetRegExeOutputDecodingForTests()
 })
 
-describe('readWslDistroRegistryIdShared', () => {
-  it('reads the registry once per deploy window, case-insensitively, then again after it', async () => {
-    resetWslDistroRegistryIdSharedReadsForTests()
-    let reads = 0
-    const read = async () => `guid-${++reads}`
-    let clock = 0
-    const now = () => clock
-    expect(await readWslDistroRegistryIdShared('Ubuntu', now, read)).toBe('guid-1')
-    expect(await readWslDistroRegistryIdShared('ubuntu', now, read)).toBe('guid-1')
-    clock = 31_000
-    expect(await readWslDistroRegistryIdShared('Ubuntu', now, read)).toBe('guid-2')
-    expect(reads).toBe(2)
-  })
+afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
 })
 
-describe('resolveWslDistroName', () => {
-  const query = async () => ({ code: 0, stdout: REG_OUTPUT })
-
-  it('names a renamed distro by its recorded GUID, braced or not', async () => {
-    await expect(
-      resolveWslDistroName('Ubuntu', '{0283592D-BE56-40D4-B935-3DC18C3AA007}', query)
-    ).resolves.toBe('Ubuntu-24.04')
+it('takes distro names from the registry addon, which keeps any character', async () => {
+  // A console page cannot carry the emoji, so reg.exe prints it as '?'.
+  regExePrints(lxssDump(Buffer.from('??Dev')))
+  loadWindowsNativeRegistry.mockReturnValue({
+    HK: { CU: 1, LM: 2 },
+    getRegistryKey: (_root: number, path: string) =>
+      path.endsWith(`\\{${GUID}}`)
+        ? { DistributionName: { value: '🐧Dev' } }
+        : { OEMCP: { value: '936' } }
   })
 
-  it('reports a distro gone only when neither its name nor its GUID is registered', async () => {
-    await expect(
-      resolveWslDistroName('Ubuntu', '99999999-0000-4000-8000-000000000000', query)
-    ).resolves.toBe(false)
-  })
-
-  it('never reports gone when the registrations cannot be read', async () => {
-    await expect(
-      resolveWslDistroName('Ubuntu', undefined, async () => ({ code: 1, stdout: '' }))
-    ).resolves.toBeNull()
-  })
+  expect(await readWslDistroRegistrations()).toEqual([{ id: GUID, distro: '🐧Dev', version: 2 }])
 })
 
-describe('the default distro registration', () => {
-  it('reads DefaultDistribution from the Lxss root as a lowercase unbraced GUID', () => {
-    const output = [
-      LXSS,
-      '    DefaultDistribution    REG_SZ    {0283592D-BE56-40D4-B935-3DC18C3AA007}',
-      '    DefaultVersion    REG_DWORD    0x2',
-      REG_OUTPUT
-    ].join('\r\n')
-    expect(parseDefaultWslDistroId(output)).toBe('0283592d-be56-40d4-b935-3dc18c3aa007')
+it('decodes a cp936 distro name from reg.exe where the addon is missing', async () => {
+  regExePrints(lxssDump(Buffer.from([0xd6, 0xd0, 0xce, 0xc4])))
+  loadWindowsNativeRegistry.mockImplementation(() => {
+    throw new Error("Cannot find module '@orca/windows-registry'")
   })
+
+  expect(await readWslDistroRegistrations()).toEqual([{ id: GUID, distro: '中文', version: 2 }])
 })

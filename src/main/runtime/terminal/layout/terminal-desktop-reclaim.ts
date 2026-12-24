@@ -6,62 +6,109 @@ const MOBILE_AUTO_RESTORE_FIT_MIN_MS = 5_000
 const MOBILE_AUTO_RESTORE_FIT_MAX_MS = 60 * 60 * 1000
 
 export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRuntimeWithMobileTookFloor {
-  abstract isMobileSubscriberActive(ptyId: string): boolean
-  abstract setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void
+  private readonly desktopRestores = new Map<
+    string,
+    { choice: symbol | undefined; isCurrent: () => boolean; promise: Promise<boolean> }
+  >()
 
-  // Explicit take-back always releases locks/banners, even if resize fails; desktop refits later.
-  // Keep desktop mode across automatic phone resubscribe; only a deliberate phone gesture reclaims it (#28487, docs/mobile-fit-hold.md).
-  async reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
+  abstract isMobileSubscriberActive(ptyId: string): boolean
+  protected abstract holdMobileDisplayModeForDesktopRestore(ptyId: string): void
+  protected abstract notifyMobileModeChange(
+    ptyId: string,
+    displayMode: 'desktop' | 'auto' | 'phone'
+  ): void
+  protected abstract notePaneGrid(ptyId: string, cols: number, rows: number): void
+
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithMobileTookFloor>) {
+    super(...args)
+    this.store?.onSettingsChanged?.((updates) => {
+      if (updates.mobileAutoRestoreFitMs !== undefined) {
+        this.syncPhoneFitPreference()
+      }
+    })
+  }
+
+  // Success reflects live layout, not durability. An abrupt stop before the pane save can lose the release.
+  // Hold desktop mode across passive phone resubscribes; explicit mobile open or input reclaims it (#28487, #58757).
+  reclaimTerminalForDesktop(ptyId: string): Promise<boolean> {
+    const pending = this.desktopRestores.get(ptyId)
+    if (pending?.isCurrent() && pending.choice === this.mobileDisplayModeChoices.get(ptyId)) {
+      return pending.promise
+    }
+    const reclaim = this.terminalDrivers.beginDesktopReclaim(ptyId)
+    const isCurrent = () => reclaim.isCurrent() && this.getMobileDisplayMode(ptyId) === 'desktop'
+    const restore = this.reclaimDesktopWhileCurrent(ptyId, isCurrent)
+    const entry = {
+      choice: this.mobileDisplayModeChoices.get(ptyId),
+      isCurrent,
+      promise: restore
+        .then((restored) => restored && isCurrent())
+        .finally(() => {
+          reclaim.finish()
+          if (this.desktopRestores.get(ptyId) === entry) {
+            this.desktopRestores.delete(ptyId)
+          }
+        })
+    }
+    this.desktopRestores.set(ptyId, entry)
+    return entry.promise
+  }
+
+  private async reclaimDesktopWhileCurrent(
+    ptyId: string,
+    isCurrent: () => boolean
+  ): Promise<boolean> {
     this.cancelPendingDriverMutations(ptyId)
-    if (this.isMobileSubscriberActive(ptyId)) {
-      this.setMobileDisplayMode(ptyId, 'desktop')
-      await this.applyMobileDisplayMode(ptyId)
-      this.releaseDesktopTakeBack(ptyId)
-      if (this.remoteDesktopFloor.hasLayoutState(ptyId)) {
-        await this.applyRemoteDesktopLayout(ptyId)
-      }
-      return true
-    }
+    const savedBaseline = this.savedPhoneFitBaseline(ptyId)
     const heldOverride = this.terminalFitOverrides.get(ptyId)
-    if (heldOverride && this.remoteDesktopFloor.hasLayoutState(ptyId)) {
-      const pending = this.pendingRestoreTimers.get(ptyId)
-      if (pending) {
-        clearTimeout(pending.timer)
-        this.pendingRestoreTimers.delete(ptyId)
+    if (savedBaseline || heldOverride || this.isMobileSubscriberActive(ptyId)) {
+      this.holdMobileDisplayModeForDesktopRestore(ptyId)
+      const previousLayout = this.layouts.get(ptyId)
+      const fitted = [...(this.mobileSubscribers.get(ptyId)?.values() ?? [])].filter(
+        (sub) => sub.wasResizedToPhone
+      )
+      for (const sub of fitted) {
+        sub.wasResizedToPhone = false
       }
-      const softLeaver = this.pendingSoftLeavers.get(ptyId)
-      if (softLeaver) {
-        clearTimeout(softLeaver.timer)
-        this.pendingSoftLeavers.delete(ptyId)
+      let restored: boolean
+      if (savedBaseline || this.remoteDesktopFloor.hasLayoutState(ptyId)) {
+        this.setDriver(ptyId, { kind: 'idle' })
+        restored = await this.applyRemoteDesktopLayout(ptyId)
+      } else {
+        const target = this.resolveDesktopRestoreTarget(ptyId)
+        const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
+        try {
+          restored = (await this.enqueueLayout(ptyId, { kind: 'desktop', ...target })).ok
+        } finally {
+          releaseFreshLayout()
+        }
       }
-      this.setDriver(ptyId, { kind: 'idle' })
-      this.setMobileDisplayMode(ptyId, 'desktop')
-      const converged = await this.applyRemoteDesktopLayout(ptyId)
-      if (!converged) {
-        // Explicit take-back always clears the lock; resize convergence is
-        // best-effort and the desktop renderer will retry on its next frame.
-        this.releaseDesktopTakeBack(ptyId)
-        return true
+      const layout = this.layouts.get(ptyId)
+      if (!restored && layout?.kind === 'phone' && layout === previousLayout) {
+        for (const sub of fitted) {
+          sub.wasResizedToPhone = true
+        }
       }
-      this.setDriver(ptyId, { kind: 'desktop' })
-      return true
-    }
-    if (heldOverride) {
-      // Without subscribers, current PTY size may be phone-fit; prefer renderer measurement, then the held pre-fit baseline.
-      const fallback = this.resolveDesktopRestoreTarget(ptyId)
-      const renderer = this.lastRendererSizes.get(ptyId)
-      const cols = renderer?.cols ?? heldOverride.previousCols ?? fallback.cols
-      const rows = renderer?.rows ?? heldOverride.previousRows ?? fallback.rows
-      // Why: set before the await so a resubscribe landing mid-resize reads 'desktop' and stays passive.
-      this.setMobileDisplayMode(ptyId, 'desktop')
-      await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
+      if (!isCurrent()) {
+        return false
+      }
+      if (layout?.kind === 'phone' && layout !== previousLayout) {
+        return false
+      }
+      if (!restored) {
+        this.setDriver(ptyId, { kind: 'desktop' })
+        if (savedBaseline && this.savedPhoneFitBaseline(ptyId)) {
+          this.notifyMobileModeChange(ptyId, 'phone')
+        }
+        return false
+      }
       this.releaseDesktopTakeBack(ptyId)
       return true
     }
     // A mobile driver without subscribers or override is a stale lock; release without resizing.
     if (this.getDriver(ptyId).kind === 'mobile') {
       this.releaseDesktopTakeBack(ptyId)
-      this.setMobileDisplayMode(ptyId, 'desktop')
+      this.holdMobileDisplayModeForDesktopRestore(ptyId)
       return true
     }
     return false
@@ -78,15 +125,18 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     if (pendingSoft) {
       clearTimeout(pendingSoft.timer)
       this.pendingSoftLeavers.delete(ptyId)
+      pendingSoft.reportFocusLost?.()
     }
   }
 
-  // Explicit take-back clears both lock and held-fit banners now; a failed resize clears optimistically with desktop-fit 0x0 and refits next frame.
+  // Successful take-back clears the input lock and any remaining held-fit banner.
   protected releaseDesktopTakeBack(ptyId: string): void {
     this.setDriver(ptyId, { kind: 'desktop' })
     if (this.terminalFitOverrides.has(ptyId)) {
       this.terminalFitOverrides.delete(ptyId)
-      this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
+      if (this.isOwnerPtyId(ptyId)) {
+        this.notifier?.terminalFitOverrideChanged(ptyId, 'desktop-fit', 0, 0)
+      }
       this.notifyFitOverrideListeners(ptyId, 'desktop-fit', 0, 0)
     }
   }
@@ -116,6 +166,16 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
     return this.getAutoRestoreFitMs()
   }
 
+  private syncPhoneFitPreference(): void {
+    if (this.getAutoRestoreFitMs() == null) {
+      this.cancelAllPendingFitRestoreTimers()
+    }
+    // Changing the hold policy can add or remove the saved baseline without a resize.
+    for (const [ptyId, held] of this.terminalFitOverrides) {
+      this.notePaneGrid(ptyId, held.cols, held.rows)
+    }
+  }
+
   // Indefinite mode cancels pending timers; finite changes apply only to the next unsubscribe, avoiding surprise restores of already-held terminals.
   setMobileAutoRestoreFitMs(ms: number | null): number | null {
     if (!this.store?.updateSettings) {
@@ -133,8 +193,8 @@ export abstract class OrcaRuntimeWithReclaimTerminalForDesktop extends OrcaRunti
       )
     }
     this.store.updateSettings({ mobileAutoRestoreFitMs: normalized }, { notifyListeners: true })
-    if (normalized == null) {
-      this.cancelAllPendingFitRestoreTimers()
+    if (!this.store.onSettingsChanged) {
+      this.syncPhoneFitPreference()
     }
     return normalized
   }

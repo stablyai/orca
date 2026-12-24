@@ -1,12 +1,12 @@
 import { Platform } from 'react-native'
-import { z } from 'zod'
-import { hashMobileRelayCredential } from './mobile-relay-credential-hash'
+import * as z from 'zod'
+import { hashRelayCredential } from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
 import {
   deletePairingKeychainItem,
   readPairingKeychainItem,
   writePairingKeychainItem
-} from '../hosts/pairing-keychain'
-import { markHostCredentialWrite } from '../hosts/host-credential-write-revision'
+} from '../../host-credentials/pairing-keychain'
+import { markHostCredentialWrite } from '../../host-credentials/host-credential-write-revision'
 
 const Base64Url32ByteSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/)
 
@@ -36,7 +36,7 @@ export function createMobileRelayDirectUpgradeJournal(
     hostId,
     reqId: `upgrade-${encodeBase64Url(randomBytes(16))}`,
     pendingResumeToken,
-    pendingResumeTokenHash: hashMobileRelayCredential(pendingResumeToken)
+    pendingResumeTokenHash: hashRelayCredential(pendingResumeToken)
   })
 }
 

@@ -1,6 +1,6 @@
 import { editorOpenTabBarOrder } from '../tabs/workspace-editor-files'
 import { toast } from 'sonner'
-import { extractIpcErrorMessage } from '@/lib/ipc-error'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
@@ -11,12 +11,9 @@ import {
   type OpenFile
 } from '../types/open-file'
 import {
-  canReuseLocalWslAlias,
+  findReusableEditorFile,
   getReusableOpenFileModes,
-  isSameEditorOwner,
-  matchesEditorMode,
-  resolveEditorFileIdForOwner,
-  shouldRequestExistingFileContentReload
+  resolveEditorFileIdForOwner
 } from '../file-ids/editor-file-ids'
 import {
   buildEditorActiveResult,
@@ -30,11 +27,15 @@ import {
   getReplaceablePreviewFileId,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
+import { translate } from '@/i18n/i18n'
+import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
+import { isLocalEditorFile } from './local-editor-file-alias'
 
 export type OpenFileApplyScratch = {
   editorItemFileId: string
+  editorItemRelativePath?: string
   editorItemTargetGroupId: string | undefined
   /** Resolved against the setting inside the reducer so the tab can't disagree with its OpenFile. */
   editorItemIsPreview: boolean
@@ -47,7 +48,8 @@ export function applyOpenFileToState(
   file: Omit<OpenFile, 'id' | 'isDirty'>,
   options: OpenFileOptions | undefined,
   scratch: OpenFileApplyScratch,
-  linkIntent: EditorOpenLinkIntent | null = null
+  linkIntent: EditorOpenLinkIntent | null = null,
+  alias?: OpenFile
 ): Partial<AppState> | AppState {
   const worktreeId = file.worktreeId
   const placementId = options?.placementWorkspaceId ?? worktreeId
@@ -62,7 +64,15 @@ export function applyOpenFileToState(
         options?.executionHostId
       )
     } catch (error) {
-      toast.error(extractIpcErrorMessage(error, 'Failed to resolve file owner.'))
+      toast.error(
+        extractIpcErrorMessage(
+          error,
+          translate(
+            'components.toastFallbacks.fileOwnerResolveFailed',
+            'Failed to resolve file owner.'
+          )
+        )
+      )
       // Why: mirrored tabs can arrive before their graph row; allow convergence while mutation paths still fail closed without provenance.
     }
   }
@@ -75,12 +85,31 @@ export function applyOpenFileToState(
           ? null
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
-  const existing = s.openFiles.find(
-    (f) =>
-      matchesEditorMode(f, reusableOpenFileModes) &&
-      isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
-      (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
+  const fileWithProvenance = operationProvenance ? { ...file, operationProvenance } : file
+  let aliasInState: OpenFile | undefined
+  const matched = findReusableEditorFile(
+    s,
+    fileWithProvenance,
+    runtimeEnvironmentId,
+    reusableOpenFileModes,
+    {
+      executionHostId: options?.executionHostId,
+      alias,
+      onAliasInState: (open) => {
+        aliasInState = open
+      }
+    }
   )
+  // Why: same-path diffs (staged vs unstaged, two commits) are separate tabs, so a reopened diff reuses only its own saved id.
+  const reopenDiffId = file.mode === 'diff' ? options?.reopenId : undefined
+  const existing = reopenDiffId
+    ? s.openFiles.find((candidate) => candidate.id === reopenDiffId)
+    : (matched ??
+      (aliasInState &&
+      isLocalEditorFile(s, aliasInState) &&
+      isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
+        ? aliasInState
+        : undefined))
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
   const id = existing
     ? existing.id
@@ -100,6 +129,8 @@ export function applyOpenFileToState(
     return s
   }
   scratch.editorItemFileId = id
+  scratch.editorItemRelativePath =
+    existing && existing.filePath !== file.filePath ? existing.relativePath : undefined
   const isPreview = resolveEditorPreviewIntent(s, options?.preview)
   scratch.editorItemIsPreview = isPreview
   const recordReplacedPreview = options?.recordReplacedPreview ?? false
@@ -110,88 +141,35 @@ export function applyOpenFileToState(
       ? insertSplitGroup(s, worktreeId, linkPlacement.split, splitGroup)
       : undefined
   // Why: resolve the target group up-front so preview replacement is scoped to it (group B open must not evict group A's preview).
-  const requestedGroupId =
-    splitGroup?.id ??
-    (linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId)
+  // The split group lives only in splitState until this update lands, so it bypasses the live-group check.
   const targetGroupId =
-    resolveEditorOpenTargetGroupId(s, placementId, requestedGroupId) ?? undefined
+    splitGroup?.id ??
+    resolveEditorOpenTargetGroupId(
+      s,
+      placementId,
+      linkPlacement?.kind === 'group' ? linkPlacement.groupId : options?.targetGroupId
+    )
   scratch.editorItemTargetGroupId = targetGroupId
   const activeResult =
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
   if (existing) {
-    const updatedPreview = isPreview ? existing.isPreview : false
-    const nextExternalSshTargetId = file.externalSshTargetId ?? existing.externalSshTargetId
-    const refreshExternalSshProvenance = file.externalSshTargetId !== undefined
-    const nextOperationProvenance = refreshExternalSshProvenance
-      ? operationProvenance
-      : (existing.operationProvenance ?? operationProvenance)
-    // Why: a re-click mints a fresh grant; the old one may have expired.
-    const nextGrantId = file.terminalArtifactGrantId ?? existing.terminalArtifactGrantId
-    const fileContentReloadNonce = shouldRequestExistingFileContentReload(
+    const refreshed = refreshExistingOpenFile({
       existing,
-      file.mode,
-      options
-    )
-      ? (existing.fileContentReloadNonce ?? 0) + 1
-      : existing.fileContentReloadNonce
-    // Normal open explicitly enables editing of a View Log; View Log must never downgrade an already writable tab.
-    const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined
-    const nextLiveTail = file.liveTail === true && nextReadOnly === true ? true : undefined
-    const needsExistingUpdate =
-      existing.mode !== file.mode ||
-      existing.diffSource !== file.diffSource ||
-      existing.branchCompare?.compareVersion !== file.branchCompare?.compareVersion ||
-      existing.commitCompare?.compareVersion !== file.commitCompare?.compareVersion ||
-      existing.conflict?.kind !== file.conflict?.kind ||
-      existing.conflict?.conflictKind !== file.conflict?.conflictKind ||
-      existing.conflict?.conflictStatus !== file.conflict?.conflictStatus ||
-      existing.conflictReview?.snapshotTimestamp !== file.conflictReview?.snapshotTimestamp ||
-      existing.isPreview !== updatedPreview ||
-      existing.language !== file.language ||
-      existing.relativePath !== file.relativePath ||
-      existing.worktreeId !== file.worktreeId ||
-      existing.runtimeEnvironmentId !== runtimeEnvironmentId ||
-      existing.externalSshTargetId !== nextExternalSshTargetId ||
-      existing.terminalArtifactGrantId !== nextGrantId ||
-      refreshExternalSshProvenance ||
-      existing.operationProvenance !== nextOperationProvenance ||
-      existing.fileContentReloadNonce !== fileContentReloadNonce ||
-      existing.readOnly !== nextReadOnly ||
-      existing.liveTail !== nextLiveTail
-    if (!needsExistingUpdate) {
+      file:
+        scratch.editorItemRelativePath === undefined
+          ? file
+          : { ...file, relativePath: scratch.editorItemRelativePath },
+      options,
+      isPreview,
+      runtimeEnvironmentId,
+      operationProvenance
+    })
+    if (!refreshed) {
       return { ...splitState, ...activeResult }
     }
     return {
       ...splitState,
-      openFiles: s.openFiles.map((f) =>
-        f.id === id
-          ? {
-              ...f,
-              relativePath: file.relativePath,
-              worktreeId: file.worktreeId,
-              language: file.language,
-              runtimeEnvironmentId,
-              externalSshTargetId: nextExternalSshTargetId,
-              terminalArtifactGrantId: nextGrantId,
-              operationProvenance: nextOperationProvenance,
-              mode: file.mode,
-              diffSource: file.diffSource,
-              branchCompare: file.branchCompare,
-              commitCompare: file.commitCompare,
-              branchOldPath: file.branchOldPath,
-              combinedAlternate: file.combinedAlternate,
-              combinedAreaFilter: file.combinedAreaFilter,
-              commitEntriesSnapshot: file.commitEntriesSnapshot,
-              conflict: file.conflict,
-              skippedConflicts: file.skippedConflicts,
-              conflictReview: file.conflictReview,
-              isPreview: updatedPreview,
-              fileContentReloadNonce,
-              readOnly: nextReadOnly,
-              liveTail: nextLiveTail
-            }
-          : f
-      ),
+      openFiles: s.openFiles.map((f) => (f.id === id ? refreshed : f)),
       ...activeResult
     }
   }

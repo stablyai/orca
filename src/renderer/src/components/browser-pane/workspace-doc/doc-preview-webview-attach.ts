@@ -7,6 +7,8 @@ import {
   unregisterPersistentWebview,
   webviewRegistry
 } from '@/components/browser-pane/host-guest/webview-registry'
+import { enableBrowserPinchZoom } from '@/components/browser-pane/host-guest/viewport/browser-pinch-zoom'
+import { isPageDocumentNavigationStart } from '@/components/browser-pane/host-guest/lifecycle/browser-page-webview-navigation-handlers'
 
 export function attachDocPreviewWebview({
   previewId,
@@ -41,7 +43,13 @@ export function attachDocPreviewWebview({
   webview.style.width = '100%'
   webview.style.height = '100%'
   webview.style.border = 'none'
-  webview.addEventListener('did-start-loading', onLoadStarted)
+  // Why not did-start-loading: it also fires for iframe loads, so lazy frames would re-cover the page.
+  const onNavigationStarted = (event: Electron.DidStartNavigationEvent): void => {
+    if (isPageDocumentNavigationStart(event)) {
+      onLoadStarted()
+    }
+  }
+  webview.addEventListener('did-start-navigation', onNavigationStarted)
   webview.addEventListener('did-stop-loading', onLoadStopped)
   webview.addEventListener('did-fail-load', onLoadFailed)
   // Track both sibling-document navigation and fragment history for Back/Forward.
@@ -50,6 +58,7 @@ export function attachDocPreviewWebview({
   // Let document titles name the tab while keeping the internal grant origin hidden.
   webview.addEventListener('page-title-updated', onTitleUpdated)
   webview.addEventListener('console-message', onViewportMessage)
+  enableBrowserPinchZoom(webview)
   // Register before append so a guest attached mid-drag cannot swallow the pointer stream.
   registerPersistentWebview(previewId, webview)
   publishNativeChatVisualGuestTheme()
@@ -59,7 +68,7 @@ export function attachDocPreviewWebview({
   return {
     webview,
     detach: () => {
-      webview.removeEventListener('did-start-loading', onLoadStarted)
+      webview.removeEventListener('did-start-navigation', onNavigationStarted)
       webview.removeEventListener('did-stop-loading', onLoadStopped)
       webview.removeEventListener('did-fail-load', onLoadFailed)
       webview.removeEventListener('did-navigate', onNavigated)

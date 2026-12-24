@@ -28,7 +28,10 @@ import { RUNTIME_STORE_LOCK_NAME } from './remote-node-runtime-store-lock'
 import { RUNTIME_REF_NODE_PREFIX } from './remote-node-runtime-store-inventory'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { unusedSshConnection } from '../testing/managed-host-transport.test-fixture'
+import {
+  unusedOrcadHostTransport,
+  unusedSshConnection
+} from '../testing/managed-host-transport.test-fixture'
 
 const conn = unusedSshConnection()
 const host = getRemoteHostPlatform('linux-x64')
@@ -155,24 +158,15 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     expect(existsSync(join(root, 'runtimes', `node-${sha('e')}`, 'bin', 'node'))).toBe(true)
   })
 
-  it('skips the pass while an installer holds the store lock', async () => {
+  it('keeps the store locked across passes after an unconfirmed termination', async () => {
     runtime('a')
     runtime('b')
-    runtime('e')
-    mkdirSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))
-
-    const result = await gcRemoteNodeRuntimeStore(conn, host, home, { currentPins: [sha('a')] })
-
-    expect(result.state).toBe('skipped')
-    expect(existsSync(join(root, 'runtimes', `node-${sha('e')}`))).toBe(true)
-    expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(true)
-  })
-
-  it('keeps the store lock when the pass ends in an unconfirmed termination', async () => {
-    runtime('a')
+    const candidate = runtime('e')
+    const lockPath = join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME)
     const lost = Object.assign(new Error('lost'), { sshChannelCloseConfirmed: false })
+    let unconfirmed = true
     mockExec.mockImplementation(async (_conn, command) => {
-      if (command.includes('__ORCA_RUNTIME_STORE__OK')) {
+      if (unconfirmed && command.includes('__ORCA_RUNTIME_STORE__OK')) {
         throw lost
       }
       return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
@@ -181,7 +175,121 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     await expect(
       gcRemoteNodeRuntimeStore(conn, host, home, { currentPins: [sha('a')] })
     ).rejects.toBe(lost)
-    expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(true)
+    expect(existsSync(lockPath)).toBe(true)
+
+    unconfirmed = false
+    const next = await gcRemoteNodeRuntimeStore(conn, host, home, { currentPins: [sha('a')] })
+    expect(next.state).toBe('skipped')
+    expect(existsSync(candidate)).toBe(true)
+    expect(existsSync(lockPath)).toBe(true)
+  })
+
+  // Only the local transport carries a cleanup transport; work on it is cancellable, bookkeeping is not.
+  const cancellable = {
+    ...unusedOrcadHostTransport(),
+    cleanupTransport: unusedOrcadHostTransport()
+  }
+  const cancelledError = (): Error => Object.assign(new Error('cancelled'), { name: 'AbortError' })
+
+  it('puts a renamed runtime back and unlocks when cancelled before the reference recheck', async () => {
+    runtime('a')
+    runtime('b')
+    const candidate = runtime('e')
+    const controller = new AbortController()
+    mockExec.mockImplementation(async (_conn, command, options) => {
+      if (options?.signal?.aborted) {
+        throw cancelledError()
+      }
+      const output = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+      if (command.startsWith('mv ') && command.includes('.gc-tombstone-')) {
+        controller.abort()
+      }
+      return output
+    })
+
+    await gcRemoteNodeRuntimeStore(cancellable, host, home, {
+      currentPins: [sha('a')],
+      signal: controller.signal
+    })
+
+    expect(controller.signal.aborted).toBe(true)
+    expect(existsSync(join(candidate, 'bin', 'node'))).toBe(true)
+    expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(false)
+  })
+
+  it('releases a store lock whose create was cancelled after it ran', async () => {
+    runtime('a')
+    let cancelled = false
+    let tookLock = false
+    const lockPath = join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME)
+    mockExec.mockImplementation(async (_conn, command) => {
+      const output = execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+      if (!cancelled && command.includes(`mkdir`) && command.includes(RUNTIME_STORE_LOCK_NAME)) {
+        cancelled = true
+        tookLock = output.trim().endsWith('OK') && existsSync(lockPath)
+        throw cancelledError()
+      }
+      return output
+    })
+
+    const result = await gcRemoteNodeRuntimeStore(cancellable, host, home, { currentPins: [] })
+
+    expect(tookLock).toBe(true)
+    expect(result.state).toBe('skipped')
+    expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(false)
+  })
+
+  it.each(['free', 'stale'] as const)(
+    'cannot be cancelled into a lock nobody owns (%s lock)',
+    async (state) => {
+      runtime('a')
+      const lockPath = join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME)
+      if (state === 'stale') {
+        mkdirSync(lockPath)
+        utimesSync(lockPath, 1_000_000, 1_000_000)
+      }
+      let killed = false
+      // A command a cancel can reach is killed after its mkdir and before its owner write.
+      mockExec.mockImplementation(async (via, command, options) => {
+        if (
+          (via === cancellable || options?.signal) &&
+          command.includes('mkdir') &&
+          command.includes(lockPath)
+        ) {
+          killed = true
+          rmSync(lockPath, { recursive: true, force: true })
+          mkdirSync(lockPath)
+          throw cancelledError()
+        }
+        return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+      })
+
+      await gcRemoteNodeRuntimeStore(cancellable, host, home, {
+        currentPins: [],
+        signal: new AbortController().signal
+      })
+
+      expect(killed).toBe(false)
+      expect(existsSync(lockPath)).toBe(false)
+    }
+  )
+
+  it('takes no lock for a pass that was already cancelled', async () => {
+    runtime('a')
+    const lockCommands: string[] = []
+    mockExec.mockImplementation(async (_via, command) => {
+      if (command.includes(RUNTIME_STORE_LOCK_NAME)) {
+        lockCommands.push(command)
+      }
+      return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+    })
+
+    await gcRemoteNodeRuntimeStore(cancellable, host, home, {
+      currentPins: [],
+      signal: AbortSignal.abort()
+    }).catch(() => {})
+
+    expect(lockCommands).toEqual([])
   })
 
   it('sweeps only upload stages nothing has written to within the stale rule', async () => {

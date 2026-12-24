@@ -1,13 +1,16 @@
-import type { PtySpawnResult } from '../../providers/pty-spawn-result'
-import { wslHookRelayManager } from './wsl-hook-relay-manager'
+import type { PtySpawnResult } from '../../providers/pty/spawn-result'
+import { loadWslHookRelayManager } from './lazy-wsl-hook-relay'
 
 type ReattachResult = Pick<PtySpawnResult, 'isReattach' | 'wslDistro'>
 
 export function ensureWslHookRelayForReattach(
   result: ReattachResult,
   connectionId?: string | null,
-  ensureForDistro: (distro: string) => void = (distro) =>
-    wslHookRelayManager.ensureForDistro(distro)
+  ensureForDistro: (distro: string) => void = (distro) => {
+    void loadWslHookRelayManager()
+      .then((manager) => manager.ensureForDistro(distro))
+      .catch(() => undefined)
+  }
 ): void {
   // Surviving PTY distro ownership overrides the current renderer preference.
   if (connectionId || result.isReattach !== true || typeof result.wslDistro !== 'string') {

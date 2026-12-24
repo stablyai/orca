@@ -10,8 +10,8 @@ import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtim
 import {
   createStructuredSessionSelectionController,
   type StructuredSessionSelectionController
-} from '../../../../../shared/agent-session/options/structured-agent-session-selection-operations'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+} from '../../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { enqueueSessionOptionSettingsWrite } from '@/components/native-chat/session/options/native-chat-session-option-settings-write'
 
@@ -54,6 +54,36 @@ const controllers = new Map<
     release: () => void
   }
 >()
+const keysBySession = new Map<string, Set<string>>()
+const keysByHost = new Map<string, Set<string>>()
+
+function addIndexKey(index: Map<string, Set<string>>, bucket: string, key: string): void {
+  let keys = index.get(bucket)
+  if (!keys) {
+    keys = new Set()
+    index.set(bucket, keys)
+  }
+  keys.add(key)
+}
+
+function deleteIndexKey(index: Map<string, Set<string>>, bucket: string, key: string): void {
+  const keys = index.get(bucket)
+  if (!keys) {
+    return
+  }
+  keys.delete(key)
+  if (keys.size === 0) {
+    index.delete(bucket)
+  }
+}
+
+function selectionKey(target: RuntimeClientTarget, sessionId: string, agent: AgentType): string {
+  return JSON.stringify([
+    target.kind === 'local' ? 'local' : target.environmentId,
+    sessionId,
+    agent
+  ])
+}
 
 /** Launch and attached views share the same sender on the execution host's logical chat. */
 export function structuredSessionSelectionController(
@@ -62,7 +92,7 @@ export function structuredSessionSelectionController(
   agent: AgentType
 ) {
   const host = target.kind === 'local' ? 'local' : target.environmentId
-  const key = JSON.stringify([host, sessionId, agent])
+  const key = selectionKey(target, sessionId, agent)
   const existing = controllers.get(key)
   if (existing) {
     return existing.controller
@@ -78,7 +108,7 @@ export function structuredSessionSelectionController(
     ...createStructuredSessionSelectionController((picks) => {
       void controller
         .request((options) => {
-          const mutation = { type: 'apply-picks', agent, picks } as const
+          const mutation = { type: 'apply-picks', agent, picks, sessionId } as const
           return options.expectedEnvironmentPairingRevision === undefined
             ? enqueueSessionOptionSettingsWrite(target, mutation)
             : enqueueSessionOptionSettingsWrite(target, mutation, options)
@@ -118,6 +148,8 @@ export function structuredSessionSelectionController(
     originalRevision: () => originalRevision,
     release: () => release()
   })
+  addIndexKey(keysBySession, sessionId, key)
+  addIndexKey(keysByHost, host, key)
   if (store && !store.read().runtimeEnvironmentCatalogHydrated) {
     release = store.subscribe((state) => {
       if (state.runtimeEnvironmentCatalogHydrated) {
@@ -133,9 +165,20 @@ function endSelection(key: string): void {
   const entry = controllers.get(key)
   if (entry) {
     controllers.delete(key)
+    deleteIndexKey(keysBySession, entry.sessionId, key)
+    deleteIndexKey(keysByHost, entry.host, key)
     entry.release()
     entry.controller.abandon()
   }
+}
+
+/** Disposes a removed chat's controller and deletes it from the registry. */
+export function disposeStructuredSessionSelection(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  agent: AgentType
+): void {
+  endSelection(selectionKey(target, sessionId, agent))
 }
 
 /** Closing/purging a chat explicitly ends its transient operations, including ambiguous writes. */
@@ -143,17 +186,26 @@ export function forgetStructuredSessionSelection(
   sessionId: string,
   target?: RuntimeClientTarget
 ): void {
+  const keys = keysBySession.get(sessionId)
+  if (!keys) {
+    return
+  }
   const host = target?.kind === 'local' ? 'local' : target?.environmentId
-  for (const [key, entry] of controllers) {
-    if (entry.sessionId === sessionId && (host === undefined || entry.host === host)) {
+  for (const key of Array.from(keys)) {
+    const entry = controllers.get(key)
+    if (entry && (host === undefined || entry.host === host)) {
       endSelection(key)
     }
   }
 }
 
 const retireHosts = (ids: readonly string[]) => {
-  for (const [key, entry] of controllers) {
-    if (ids.includes(entry.host)) {
+  for (const id of ids) {
+    const keys = keysByHost.get(id)
+    if (!keys) {
+      continue
+    }
+    for (const key of Array.from(keys)) {
       endSelection(key)
     }
   }
@@ -161,20 +213,27 @@ const retireHosts = (ids: readonly string[]) => {
 onRuntimeEnvironmentsRetired(retireHosts)
 
 onRuntimeEnvironmentRevisionsChanged((ids) => {
-  for (const [key, entry] of controllers) {
-    if (!ids.includes(entry.host)) {
+  for (const id of ids) {
+    const keys = keysByHost.get(id)
+    if (!keys) {
       continue
     }
-    const original = entry.originalRevision()
-    const continued =
-      original === undefined
-        ? undefined
-        : resolveContinuedRuntimeEnvironmentRevision(entry.host, original)
-    if (
-      continued !== getRuntimeEnvironmentRevision(entry.host) &&
-      !isRuntimeEnvironmentContinuationPending(entry.host, continued)
-    ) {
-      endSelection(key)
+    for (const key of Array.from(keys)) {
+      const entry = controllers.get(key)
+      if (!entry) {
+        continue
+      }
+      const original = entry.originalRevision()
+      const continued =
+        original === undefined
+          ? undefined
+          : resolveContinuedRuntimeEnvironmentRevision(entry.host, original)
+      if (
+        continued !== getRuntimeEnvironmentRevision(entry.host) &&
+        !isRuntimeEnvironmentContinuationPending(entry.host, continued)
+      ) {
+        endSelection(key)
+      }
     }
   }
 })

@@ -1,5 +1,5 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { isMacUserAgent } from '../../../lib/user-agent-platform'
+import { isMacUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { searchKeywordTranslator } from '../search/settings-search-keywords'
@@ -9,6 +9,7 @@ import { getBrowserSitePermissionsSearchEntry } from './browser-site-permissions
 import {
   getBrowserLinkRoutingDescription,
   getLinkRoutingBackgroundSearchEntry,
+  getLinkPlacementSearchEntry,
   getLinkRoutingModifierDescription,
   getLinkRoutingModifierTitle
 } from './routing/browser-link-routing-copy'
@@ -32,10 +33,10 @@ export function getBrowserPaneSearchEntries(
   const translateSearchKeyword = searchKeywordTranslator(t)
   return [
     {
-      title: t('auto.components.settings.browser.search.c3903322d2', 'Default Home Page'),
+      title: t('auto.components.settings.browser.search.1c2aff8f82', 'Default home page'),
       description: t(
         'auto.components.settings.browser.search.a942905148',
-        'URL opened when creating a new browser tab. Leave empty to open a blank tab.'
+        'Leave blank to open an empty tab.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
@@ -49,10 +50,10 @@ export function getBrowserPaneSearchEntries(
       ]
     },
     {
-      title: t('auto.components.settings.browser.search.5e755920c9', 'Default Search Engine'),
+      title: t('auto.components.settings.browser.search.5a70844e54', 'Default search engine'),
       description: t(
         'auto.components.settings.browser.search.0628d5943b',
-        'Search engine used when typing non-URL text in the address bar.'
+        'Search from the address bar when you enter text instead of a URL.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
@@ -73,7 +74,7 @@ export function getBrowserPaneSearchEntries(
       ]
     },
     {
-      title: t('auto.components.settings.browser.search.072b7f5c1f', 'Default Zoom'),
+      title: t('auto.components.settings.browser.search.f6de9e25a0', 'Default zoom'),
       description: t(
         'auto.components.settings.browser.search.c3d89ed4d0',
         'Zoom level applied to newly opened browser tabs.'
@@ -88,6 +89,7 @@ export function getBrowserPaneSearchEntries(
           'page zoom'
         ),
         ...translateSearchKeyword('auto.components.settings.browser.search.483a0eb5e0', 'new tab'),
+        ...translateSearchKeyword('settings.browser.passwords.form.site', 'Site'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.95944898e0',
           'percentage'
@@ -95,12 +97,14 @@ export function getBrowserPaneSearchEntries(
       ]
     },
     {
-      title: t('auto.components.settings.browser.search.5cb082b3e3', 'Link Routing'),
+      title: t('auto.components.settings.browser.search.f0eb09ce09', 'Link routing'),
       description: getBrowserLinkRoutingDescription(platform, undefined, t),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.44d14df30d', 'preview'),
-        ...translateSearchKeyword('auto.components.settings.browser.search.bea27bac4b', 'links'),
+        ...translateSearchKeyword('auto.components.settings.browser.search.bea27bac4b', 'links', {
+          aliases: ['http', 'https']
+        }),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.82ba1c80ea',
           'localhost'
@@ -149,20 +153,20 @@ export function getBrowserPaneSearchEntries(
     },
     {
       title: t(
-        'auto.components.settings.BrowserTerminalLinkActionsSetting.title',
-        'Terminal URL clicks'
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.titleV2',
+        'File and URL link clicks'
       ),
       description: t(
-        'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV2',
-        'Control clicks on detected URLs printed in terminal panes and chat transcripts.'
+        'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3',
+        'Choose how links and file paths open in terminals and chats.'
       ),
       keywords: getTerminalLinkActionSearchKeywords(platform, t)
     },
     {
-      title: t('auto.components.settings.browser.search.19ea5607cf', 'Localhost Worktree Labels'),
+      title: t('auto.components.settings.browser.search.e2e32ba6da', 'Localhost worktree labels'),
       description: t(
         'auto.components.settings.browser.search.4e0fdf0a3f',
-        'Open workspace ports as worktree-specific Orca localhost URLs so browser tabs are easier to tell apart.'
+        'Give each worktree its own localhost URLs to distinguish tabs.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
@@ -178,14 +182,18 @@ export function getBrowserPaneSearchEntries(
       ]
     },
     {
-      title: t('auto.components.settings.browser.search.96afedcb5c', 'Session & Cookies'),
+      title: t('auto.components.settings.browser.search.f1da035bcb', 'Session & cookies'),
       description: t(
         'auto.components.settings.browser.search.060ac1fcba',
-        'Import cookies from Chrome, Edge, or other browsers to use existing logins inside Orca.'
+        'Import cookies to reuse logins from Chrome, Edge or other browsers.'
       ),
       keywords: [
         ...translateSearchKeyword('auto.components.settings.browser.search.8a489aab8d', 'google'),
         ...translateSearchKeyword('browser.googleCookieClear.signInKeyword', 'sign-in'),
+        ...translateSearchKeyword(
+          'browser.signInImport.settingLabel',
+          'Suggest importing logins on sign-in pages'
+        ),
         ...translateSearchKeyword('auto.components.settings.browser.search.2d2d995c58', 'browser'),
         ...translateSearchKeyword('auto.components.settings.browser.search.29193a51d5', 'cookies'),
         ...translateSearchKeyword('auto.components.settings.browser.search.66dd641a47', 'session'),
@@ -216,6 +224,7 @@ export function getBrowserPaneSearchEntries(
           'auto.components.settings.browser.search.clientHostedRemote.host',
           'host'
         ),
+        ...translateSearchKeyword('settings.browser.search.hosted', 'hosted'),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.clientHostedRemote.desktop',
           'desktop'
@@ -224,7 +233,10 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.clientHostedRemote.placement',
           'placement'
-        )
+        ),
+        ...translateSearchKeyword('settings.browser.search.render', 'render'),
+        ...translateSearchKeyword('settings.browser.search.stream', 'stream'),
+        ...translateSearchKeyword('settings.browser.search.streaming', 'streaming')
       ]
     },
     {
@@ -235,6 +247,10 @@ export function getBrowserPaneSearchEntries(
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.ssh',
           'ssh'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.browser.search.clientHostedRemote.remote',
+          'remote'
         ),
         ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.proxy',
@@ -249,14 +265,21 @@ export function getBrowserPaneSearchEntries(
           'routing'
         ),
         ...translateSearchKeyword(
+          'auto.components.settings.browser.search.clientHostedRemote.host',
+          'host'
+        ),
+        ...translateSearchKeyword(
           'auto.components.settings.browser.search.sshWorkspaceRouting.network',
           'network'
-        )
+        ),
+        ...translateSearchKeyword('settings.browser.search.egress', 'egress'),
+        ...translateSearchKeyword('settings.browser.search.traffic', 'traffic')
       ]
     },
     getBrowserUserAgentSearchEntry(),
     getBrowserSitePermissionsSearchEntry(),
     getBrowserProfileScopeSearchEntry(),
-    getLinkRoutingBackgroundSearchEntry(t)
+    getLinkRoutingBackgroundSearchEntry(t),
+    getLinkPlacementSearchEntry(t)
   ]
 }

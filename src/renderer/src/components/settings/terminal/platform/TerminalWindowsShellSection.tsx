@@ -1,20 +1,22 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/windows-terminal-shell'
+import { getTerminalWindowsShellSearchEntry } from './terminal-windows-search'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/shell/launch/windows-terminal-shell'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate } from '@/i18n/use-translate'
-import { ShellIcon } from '../../../tab-bar/shell-icons'
+import { ShellIcon } from '../../../terminal/shells/ShellIcon'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type TerminalWindowsShellSectionProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   windowsShell: string
+  usesPwsh: boolean
   gitBashAvailable: boolean
 }
 
 function windowsShellLabel(shell: string, label: string): React.JSX.Element {
   return (
-    <span className="inline-flex items-center justify-center gap-1.5">
+    <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
       <ShellIcon shell={shell} size={12} />
       <span>{label}</span>
     </span>
@@ -24,9 +26,12 @@ function windowsShellLabel(shell: string, label: string): React.JSX.Element {
 export function TerminalWindowsShellSection({
   updateSettings,
   windowsShell,
+  usesPwsh,
   gitBashAvailable
 }: TerminalWindowsShellSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const powerShell = t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
+  const powerShellLabel = usesPwsh ? `${powerShell} (pwsh)` : powerShell
   const showGitBashOption = gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
   // New WSL choices need a distro; retain only existing WSL defaults here.
   const showWslOption = windowsShell === 'wsl.exe'
@@ -34,7 +39,7 @@ export function TerminalWindowsShellSection({
   return (
     <SettingsGroup
       key="windows-shell"
-      title={t('auto.components.settings.TerminalPane.87e678a8af', 'Windows Shell')}
+      title={t('auto.components.settings.TerminalPane.5aab473c7e', 'Windows shell')}
       description={t(
         'auto.components.settings.TerminalPane.a55eee649f',
         'Default shell for new terminal panes on Windows.'
@@ -42,46 +47,33 @@ export function TerminalWindowsShellSection({
     >
       <SearchableSetting
         className="@container"
-        title={t('auto.components.settings.TerminalPane.27e301f22c', 'Default Shell')}
+        title={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
         description={t(
           'auto.components.settings.TerminalPane.bd68f3170d',
           'Choose the default shell for new terminal panes on Windows.'
         )}
-        keywords={[
-          'terminal',
-          'windows',
-          'shell',
-          'powershell',
-          'cmd',
-          'command prompt',
-          'git bash',
-          'bash.exe',
-          'default'
-        ]}
+        keywords={getTerminalWindowsShellSearchEntry()[0].keywords}
       >
         <SettingsRow
           className="flex-col items-stretch @lg:flex-row @lg:items-center"
-          label={t('auto.components.settings.TerminalPane.27e301f22c', 'Default Shell')}
+          label={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
           description={t(
             'auto.components.settings.TerminalPane.09bf02de9a',
-            'Shell used when opening a new terminal pane. Takes effect for new terminals.'
+            'Applies to new terminal panes.'
           )}
           control={
             <SettingsSegmentedControl
               size="sm"
               equalWidth
               wrap
-              ariaLabel={t('auto.components.settings.TerminalPane.27e301f22c', 'Default Shell')}
+              ariaLabel={t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell')}
               value={windowsShell}
               onChange={(value) => updateSettings({ terminalWindowsShell: value })}
               options={[
                 {
                   value: 'powershell.exe',
-                  label: windowsShellLabel(
-                    'powershell.exe',
-                    t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
-                  ),
-                  ariaLabel: t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
+                  label: windowsShellLabel('powershell.exe', powerShellLabel),
+                  ariaLabel: powerShellLabel
                 },
                 {
                   value: 'cmd.exe',

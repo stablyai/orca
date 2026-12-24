@@ -1,7 +1,8 @@
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { Label } from '../../../ui/label'
 import { Switch } from '../../../ui/switch'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { getBrowserPaneSettingKeywords } from '../browser-pane-search'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BrowserLinkRoutingSettingProps = {
@@ -20,27 +21,17 @@ export function BrowserLinkRoutingSetting({
   const t = useTranslate()
   return (
     <SearchableSetting
-      title={t('auto.components.settings.BrowserPane.d3eb69c0aa', 'Link Routing')}
+      title={t('auto.components.settings.BrowserPane.7a366a05e1', 'Link routing')}
       description={linkRoutingDescription}
-      keywords={[
-        'browser',
-        'preview',
-        'links',
-        'localhost',
-        'webview',
-        'markdown',
-        isMac ? 'cmd' : 'ctrl',
-        'file',
-        'editor'
-      ]}
+      keywords={getBrowserPaneSettingKeywords('linkRouting', { isMac })}
       className="flex items-center justify-between gap-4 py-3"
     >
       <div className="space-y-0.5">
-        <Label>{t('auto.components.settings.BrowserPane.d3eb69c0aa', 'Link Routing')}</Label>
+        <Label>{t('auto.components.settings.BrowserPane.7a366a05e1', 'Link routing')}</Label>
         <p className="text-xs text-muted-foreground">{linkRoutingDescription}</p>
       </div>
       <Switch
-        aria-label={t('auto.components.settings.BrowserPane.d3eb69c0aa', 'Link Routing')}
+        aria-label={t('auto.components.settings.BrowserPane.7a366a05e1', 'Link routing')}
         checked={settings.openLinksInApp}
         onCheckedChange={(checked) =>
           updateSettings({

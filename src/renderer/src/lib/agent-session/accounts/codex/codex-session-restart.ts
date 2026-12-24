@@ -1,33 +1,32 @@
-import type { AppState } from '@/store/types'
+import { getManagedAccountInlineLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { useAppStore } from '@/store/index'
 import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess
 } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-
 import { translate } from '@/i18n/i18n'
 import {
   getCodexAccountDisplayLabel,
   normalizeCodexAccountEmail
-} from '../../../provider-accounts/codex-account-display-label'
+} from '../../../../../../shared/agent-accounts/codex-account-display-label'
 import { isShellProcess } from '../../../../../../shared/agent-status/process/shell-process-detection'
 import {
   isCodexForegroundProcess,
   isCodexRestartEligiblePane
 } from './codex-pane-restart-eligibility'
-import {
-  type TerminalProcessInspection as RuntimeTerminalProcessInspection,
-  isClientOnlyUnverifiableInspection
-} from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { isClientOnlyUnverifiableInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   getCodexAccountSwitchLaneMatcher,
   isForeignMachineCodexPtyId,
   isLocalCodexSelectionLaneKey,
   resolveCodexPaneSelectionLane
-} from '../../../codex-pane-selection-lane'
-import type { CodexAccountSelectionTarget } from '../../../../../../shared/codex-selection-lane'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+} from '../codex-pane-selection-lane'
+import type { AppState } from '@/store/types'
+import type { CodexAccountSelectionTarget } from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 export type CodexPaneScanResult = {
   ptyId: string
@@ -85,7 +84,7 @@ async function scanCodexPanes(
     isLaneInScope: (laneKey: string) => boolean
   }
 ): Promise<CodexPaneScanResult[]> {
-  const panes = Object.values(state.tabsByWorktree)
+  const panes = ownWorkspaceValues(state.tabsByWorktree)
     .flat()
     .flatMap((tab) =>
       (state.ptyIdsByTabId[tab.id] ?? [])
@@ -137,6 +136,17 @@ async function scanCodexPanes(
   )
 }
 
+type ActiveAccountSwitchPass = { seq: number; isLaneInScope: (laneKey: string) => boolean }
+let nextAccountSwitchPassSeq = 0
+let inFlightAccountSwitchPasses = 0
+const registeredAccountSwitchPasses: ActiveAccountSwitchPass[] = []
+
+function isAccountSwitchPassSupersededForLane(passSeq: number, laneKey: string): boolean {
+  return registeredAccountSwitchPasses.some(
+    (entry) => entry.seq > passSeq && entry.isLaneInScope(laneKey)
+  )
+}
+
 /** Prompt only panes affected by the written machine/runtime selection; unrelated panes would lose input to a needless notice. */
 export async function markLiveCodexSessionsForRestart(args: {
   previousAccountLabel: string
@@ -150,14 +160,39 @@ export async function markLiveCodexSessionsForRestart(args: {
   /** Set when the change cleared the selection rather than pointing it somewhere. */
   clearsEveryWslDistro?: boolean
 }): Promise<void> {
+  const isLaneInScope = getCodexAccountSwitchLaneMatcher({
+    owner: args.owner,
+    target: args.target,
+    clearsEveryWslDistro: args.clearsEveryWslDistro
+  })
+  const passSeq = ++nextAccountSwitchPassSeq
+  inFlightAccountSwitchPasses += 1
+  registeredAccountSwitchPasses.push({ seq: passSeq, isLaneInScope })
+  // Synchronously drop stale bulk consent and retarget unanswered notices before async inspection begins.
+  useAppStore.getState().invalidateCodexNoticesForAccountChange({
+    isLaneInScope,
+    nextAccountId: args.nextAccountId,
+    nextAccountLabel: args.nextAccountLabel
+  })
+  try {
+    await publishLiveCodexSessionRestartNotices(args, isLaneInScope, passSeq)
+  } finally {
+    inFlightAccountSwitchPasses -= 1
+    if (inFlightAccountSwitchPasses === 0) {
+      registeredAccountSwitchPasses.length = 0
+    }
+  }
+}
+
+async function publishLiveCodexSessionRestartNotices(
+  args: Parameters<typeof markLiveCodexSessionsForRestart>[0],
+  isLaneInScope: (laneKey: string) => boolean,
+  passSeq: number
+): Promise<void> {
   const state = useAppStore.getState()
   const scans = await scanCodexPanes(state, {
     ptyIdFilter: null,
-    isLaneInScope: getCodexAccountSwitchLaneMatcher({
-      owner: args.owner,
-      target: args.target,
-      clearsEveryWslDistro: args.clearsEveryWslDistro
-    })
+    isLaneInScope
   })
   const liveCodexSessionPtyIds = scans.filter((scan) => scan.eligible).map((scan) => scan.ptyId)
   if (liveCodexSessionPtyIds.length === 0) {
@@ -177,7 +212,10 @@ export async function markLiveCodexSessionsForRestart(args: {
     : null
   if (authoritativeStaleByPtyId) {
     for (const scan of recordedLiveScans) {
-      if (!authoritativeStaleByPtyId.has(scan.ptyId)) {
+      if (
+        !authoritativeStaleByPtyId.has(scan.ptyId) &&
+        !isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)
+      ) {
         useAppStore.getState().clearCodexRestartNotice(scan.ptyId)
       }
     }
@@ -185,7 +223,7 @@ export async function markLiveCodexSessionsForRestart(args: {
 
   useAppStore.getState().markCodexRestartNotices(
     scans.flatMap((scan) => {
-      if (!scan.eligible) {
+      if (!scan.eligible || isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)) {
         return []
       }
       if (authoritativeStaleByPtyId && scan.laneSource === 'recorded') {
@@ -199,7 +237,8 @@ export async function markLiveCodexSessionsForRestart(args: {
             previousAccountLabel: args.previousAccountLabel,
             nextAccountLabel: args.nextAccountLabel,
             previousAccountId: stalePane.launchAccountId,
-            nextAccountId: stalePane.activeAccountId
+            nextAccountId: stalePane.activeAccountId,
+            laneKey: scan.laneKey
           }
         ]
       }
@@ -211,7 +250,8 @@ export async function markLiveCodexSessionsForRestart(args: {
           ...(args.previousAccountId === undefined
             ? {}
             : { previousAccountId: args.previousAccountId }),
-          ...(args.nextAccountId === undefined ? {} : { nextAccountId: args.nextAccountId })
+          ...(args.nextAccountId === undefined ? {} : { nextAccountId: args.nextAccountId }),
+          laneKey: scan.laneKey
         }
       ]
     })
@@ -238,16 +278,21 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
     return scans
   }
 
+  const laneByPtyId = new Map(scans.map((scan) => [scan.ptyId, scan.laneKey]))
   const resolveAccountLabel = await createCodexAccountLabelResolver()
   const noticedPtyIds = useAppStore.getState().markCodexRestartNotices(
-    stalePanes.map((pane) => ({
-      ptyId: pane.ptyId,
-      previousAccountLabel: resolveAccountLabel(pane.launchAccountId),
-      nextAccountLabel: resolveAccountLabel(pane.activeAccountId),
-      // Main decides staleness by ID; colliding labels cannot answer the store’s identity checks.
-      previousAccountId: pane.launchAccountId,
-      nextAccountId: pane.activeAccountId
-    }))
+    stalePanes.map((pane) => {
+      const laneKey = laneByPtyId.get(pane.ptyId)
+      return {
+        ptyId: pane.ptyId,
+        previousAccountLabel: resolveAccountLabel(pane.launchAccountId),
+        nextAccountLabel: resolveAccountLabel(pane.activeAccountId),
+        // Main decides staleness by ID; colliding labels cannot answer the store’s identity checks.
+        previousAccountId: pane.launchAccountId,
+        nextAccountId: pane.activeAccountId,
+        ...(laneKey ? { laneKey } : {})
+      }
+    })
   )
   // Claim notified only if the store retained the notice; bind sweeps suppress claimed panes for the rest of the session.
   const notifiedPtyIds = new Set(noticedPtyIds)
@@ -256,7 +301,12 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
 
 // Same-email accounts need the same workspace or ID distinction as the switcher.
 export function resolveCodexRestartPromptAccountLabel(
-  accounts: readonly { id: string; email: string; workspaceLabel?: string | null }[],
+  accounts: readonly {
+    id: string
+    email: string
+    displayName?: string
+    workspaceLabel?: string | null
+  }[],
   accountId: string | null | undefined
 ): string {
   if (accountId == null) {
@@ -270,7 +320,9 @@ export function resolveCodexRestartPromptAccountLabel(
   const sharesEmail = accounts.some(
     (entry) => entry.id !== account.id && normalizeCodexAccountEmail(entry.email) === email
   )
-  return sharesEmail ? getCodexAccountDisplayLabel(account, accounts) : account.email
+  return sharesEmail
+    ? getCodexAccountDisplayLabel(account, accounts)
+    : getManagedAccountInlineLabel(account)
 }
 
 async function createCodexAccountLabelResolver(): Promise<(accountId: string | null) => string> {

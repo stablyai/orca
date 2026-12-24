@@ -6,7 +6,7 @@ import {
 import { SourceControlRecoveryNotice } from './recovery-notice'
 import type { CommitNoticesProps } from './commit-area-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 
 export function CommitNotices({
   worktreeId,
@@ -100,7 +100,7 @@ export function CommitNotices({
           id="commit-area-remote-error"
           role="alert"
           aria-live="polite"
-          className="mt-1 text-[11px] text-destructive"
+          className="mt-1 text-[11px] text-destructive [overflow-wrap:anywhere]"
         >
           {remoteActionError}
         </p>
@@ -140,7 +140,7 @@ export function CommitNotices({
           id="commit-area-generate-error"
           role="alert"
           aria-live="polite"
-          className="mt-1 text-[11px] text-destructive"
+          className="mt-1 text-[11px] text-destructive wrap-anywhere"
         >
           {generateError}
         </p>

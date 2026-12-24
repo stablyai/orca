@@ -1,4 +1,12 @@
-import type { DiscoveredSkill, SkillDiscoverySource } from '../../../../shared/skills'
+import type { BundledSkillOp } from '../../../../shared/skills/bundled/bundled-skill-plan'
+import {
+  normalizeRuntimePathForComparison,
+  resolveRuntimePath
+} from '../../../../shared/file-access/cross-platform-path'
+import type {
+  DiscoveredSkill,
+  SkillDiscoverySource
+} from '../../../../shared/skills/discovery/skills'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { agentReadsSkill } from './agent-skill-coverage'
 import { ORCHESTRATION_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
@@ -62,4 +70,21 @@ export function getOrchestrationSkillAgentStatuses(
     label: getAgentLabel(agent),
     installed: agentHasOrchestrationSkill(agent, skills, sources)
   }))
+}
+
+/** A kept link to the shared copy is planned before that copy is written, so it may not read yet. */
+export function keptSkillReadableNow(op: BundledSkillOp, shared?: BundledSkillOp): boolean {
+  if (op.kind !== 'keep') {
+    return false
+  }
+  if (op.observed.kind !== 'link' || !shared || shared.kind === 'keep') {
+    return true
+  }
+  if (shared.observed.kind === 'folder' && shared.observed.skillDigest !== null) {
+    return true
+  }
+  const target = resolveRuntimePath(`${op.path}/..`, op.observed.target)
+  return (
+    normalizeRuntimePathForComparison(target) !== normalizeRuntimePathForComparison(shared.path)
+  )
 }

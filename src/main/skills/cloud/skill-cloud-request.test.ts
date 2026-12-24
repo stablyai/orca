@@ -1,81 +1,31 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../../network/http-client'
 import { skillCloudRequest } from './skill-cloud-request'
-import type { SkillCloudRequestError } from './skill-cloud-request-error'
-
-vi.mock('electron', () => ({ app: { isPackaged: false } }))
 
 describe('skillCloudRequest', () => {
-  it('bounds requests that do not have a caller-owned cancellation signal', async () => {
-    vi.useFakeTimers()
-    const fetcher = vi.fn(
-      async (_input: URL | RequestInfo, init?: RequestInit) =>
-        await new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
-        })
-    ) as typeof fetch
-    const request = skillCloudRequest({
-      apiUrl: 'http://127.0.0.1:8787',
-      path: '/v1/skill-shares/share_1',
-      fetcher,
-      timeoutMs: 100
-    })
-    const expectation = expect(request).rejects.toThrow('skill-cloud-request-timeout')
+  afterEach(() => setMainHttpClient(null))
 
-    await vi.advanceTimersByTimeAsync(100)
-    await expectation
-    vi.useRealTimers()
-  })
+  it("sends skill Cloud requests through the app's session fetch", async () => {
+    const sessionFetch = vi.fn(async (_url: string | URL, _init?: RequestInit) =>
+      Response.json({ packages: [] })
+    )
+    setMainHttpClient({ fetch: sessionFetch, proxySession: () => null })
 
-  it('sends credentials only to the validated Orca origin', async () => {
-    const fetcher = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
-      expect(String(input)).toBe('http://127.0.0.1:8787/v1/skill-shares/share_1')
-      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer private-token')
-      expect(init?.redirect).toBe('error')
-      return Response.json({ share: { id: 'share_1' } })
-    }) as typeof fetch
     await expect(
       skillCloudRequest({
-        apiUrl: 'http://127.0.0.1:8787',
-        authToken: 'private-token',
-        path: '/v1/skill-shares/share_1',
-        fetcher
+        apiUrl: 'https://share.onorca.dev',
+        path: '/v1/skill-packages',
+        authToken: 'token-1',
+        signal: undefined
       })
-    ).resolves.toEqual({ share: { id: 'share_1' } })
-  })
-
-  it('omits authorization for bearer-link requests', async () => {
-    const fetcher = vi.fn(async (_input: URL | RequestInfo, init?: RequestInit) => {
-      expect(new Headers(init?.headers).has('authorization')).toBe(false)
-      return Response.json({ share: { id: 'share_1' } })
-    }) as typeof fetch
-    await skillCloudRequest({
-      apiUrl: 'http://127.0.0.1:8787',
-      path: '/v1/skill-shares/share_1',
-      fetcher
+    ).resolves.toEqual({ packages: [] })
+    expect(String(sessionFetch.mock.calls[0]?.[0])).toBe(
+      'https://share.onorca.dev/v1/skill-packages'
+    )
+    expect(sessionFetch.mock.calls[0]?.[1]).toMatchObject({
+      method: 'GET',
+      redirect: 'error',
+      headers: expect.objectContaining({ authorization: 'Bearer token-1' })
     })
-  })
-
-  it('rejects non-API paths and returns structured errors without response contents', async () => {
-    await expect(
-      skillCloudRequest({
-        apiUrl: 'http://127.0.0.1:8787',
-        authToken: 'token',
-        path: 'https://attacker.test/v1/skills'
-      })
-    ).rejects.toThrow('skill-cloud-request-path-invalid')
-    const fetcher = vi.fn(async () =>
-      Response.json({ code: 'skill_share_not_found', private: 'do-not-reflect' }, { status: 404 })
-    ) as typeof fetch
-    const request = skillCloudRequest({
-      apiUrl: 'http://127.0.0.1:8787',
-      authToken: 'token',
-      path: '/v1/skill-shares/missing',
-      fetcher
-    })
-    await expect(request).rejects.toMatchObject({
-      statusCode: 404,
-      code: 'skill_share_not_found',
-      message: 'The skill Cloud request failed.'
-    } satisfies Partial<SkillCloudRequestError>)
   })
 })

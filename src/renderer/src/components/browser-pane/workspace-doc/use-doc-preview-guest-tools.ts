@@ -1,121 +1,71 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/non-secure-context-uuid'
-import { useShortcutLabel } from '@/hooks/useShortcutLabel'
-import { syncGuestAnnotationViewportBridge } from '@/components/browser-pane/annotate/guest-annotation-viewport-bridge'
-import { consumeBrowserAnnotationViewportMessage } from '@/components/browser-pane/annotate/browser-annotation-viewport-message'
-import { useBrowserPageAnnotationSend } from '@/components/browser-pane/annotate/use-browser-page-annotation-send'
-import { useBrowserPageGrabAnnotations } from '@/components/browser-pane/annotate/use-browser-page-grab-annotations'
-import { useBrowserPageMarkupCapture } from '@/components/browser-pane/annotate/use-browser-page-markup-capture'
-import { useGrabMode } from '@/components/browser-pane/annotate/useGrabMode'
-import type { BrowserOverlayViewport } from '@/components/browser-pane/describe-page/browser-annotation-geometry'
-import type { BrowserChromeElementTools } from '@/components/browser-pane/assemble-chrome/browser-chrome-toolbar'
+import type { MutableRefObject } from 'react'
+import { useBrowserPageMarkupCapture } from '@/components/browser-pane/annotate/capture/use-browser-page-markup-capture'
+import { useBrowserPageAnnotateTools } from '@/components/browser-pane/annotate/palette/use-browser-page-annotate-tools'
+import { useBrowserGuestAnnotateTools } from '@/components/browser-pane/annotate/use-browser-guest-annotate-tools'
+import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 
 /** Use the stable browser page ID for annotations and tools so replacing the guest grant preserves both. */
 export function useDocPreviewGuestTools({
   previewId,
+  browserWorkspaceId,
   worktreeId,
   grantId,
   webviewRef,
   containerRef,
-  toolsReady
+  toolsReady,
+  isActive,
+  chromeShortcutScope,
+  documentGeneration
 }: {
   previewId: string
+  browserWorkspaceId: string
   worktreeId: string
   grantId: string | null
   webviewRef: MutableRefObject<Electron.WebviewTag | null>
   containerRef: MutableRefObject<HTMLDivElement | null>
   toolsReady: boolean
-}): {
-  grab: ReturnType<typeof useGrabMode>
-  markup: ReturnType<typeof useBrowserPageMarkupCapture>
-  annotationSend: ReturnType<typeof useBrowserPageAnnotationSend>
-  grabAnnotations: ReturnType<typeof useBrowserPageGrabAnnotations>
-  browserOverlayViewport: BrowserOverlayViewport
-  handleAnnotationViewportMessage: (event: { message?: string }) => void
-  resetBrowserOverlayViewport: () => void
-  elementTools: BrowserChromeElementTools
-} {
-  // No tool target exists before the first grant commits; do not queue requests for a page without a document.
-  const toolTargetId = grantId === null ? '' : previewId
-  const annotationViewportBridgeTokenRef = useRef<string>(undefined!)
-  annotationViewportBridgeTokenRef.current ??= createBrowserUuid().replaceAll('-', '')
-  const [browserOverlayViewport, setBrowserOverlayViewport] = useState<BrowserOverlayViewport>({
-    scrollX: 0,
-    scrollY: 0,
-    version: 0
-  })
-  const handleAnnotationViewportMessage = useCallback(
-    (event: { message?: string }): void =>
-      consumeBrowserAnnotationViewportMessage(
-        event,
-        annotationViewportBridgeTokenRef.current,
-        setBrowserOverlayViewport
-      ),
-    []
-  )
-  const resetBrowserOverlayViewport = useCallback(
-    (): void => setBrowserOverlayViewport({ scrollX: 0, scrollY: 0, version: 0 }),
-    []
-  )
-
-  const grabElementShortcut = useShortcutLabel('browser.grabElement')
-  const grab = useGrabMode(toolTargetId)
+  isActive: boolean
+  chromeShortcutScope: BrowserChromeShortcutScope
+  documentGeneration: number
+}) {
   const markup = useBrowserPageMarkupCapture(webviewRef)
-  const annotationSend = useBrowserPageAnnotationSend({ browserTabId: previewId, worktreeId })
-  const grabAnnotations = useBrowserPageGrabAnnotations({
-    browserTabId: previewId,
+  const toolTargetId = grantId === null ? '' : previewId
+  const tools = useBrowserGuestAnnotateTools({
+    browserPageId: previewId,
+    // No tool target exists before the first grant commits; do not queue requests for a page without a document.
     toolTargetId,
+    worktreeId,
     isActive: toolsReady,
-    grab,
+    // Nothing has painted on a loading or failed preview, so there is no element to pick.
+    toolsDisabled: !toolsReady,
+    markupIsActive: markup.isActive,
+    paletteKeys: true,
     containerRef,
-    webviewRef,
-    setBrowserOverlayViewport,
-    browserAnnotationsLength: annotationSend.browserAnnotations.length
+    guestSurfaceRef: webviewRef,
+    shortcuts: { workspaceId: browserWorkspaceId, chromeShortcutScope, bind: false }
   })
-
-  const { browserAnnotations } = annotationSend
-  const { pendingAnnotationPayload } = grabAnnotations
-  useEffect(() => {
-    if (!toolTargetId) {
-      return
-    }
-    syncGuestAnnotationViewportBridge({
-      toolTargetId,
-      annotations: browserAnnotations,
-      pendingPayload: pendingAnnotationPayload,
-      surfaceActive: toolsReady,
-      token: annotationViewportBridgeTokenRef.current
-    })
-  }, [browserAnnotations, pendingAnnotationPayload, toolTargetId, toolsReady])
-
-  const elementTools = useMemo<BrowserChromeElementTools>(
-    () => ({
-      activeIntent: grab.state !== 'idle' ? grabAnnotations.grabIntent : null,
-      onStartIntent: grabAnnotations.startGrabIntent,
-      // Nothing has painted on a loading or failed preview, so there is no element to pick.
-      disabled: !toolsReady || markup.isActive,
-      grabShortcutLabel: grabElementShortcut,
-      annotationCount: browserAnnotations.length
-    }),
-    [
-      browserAnnotations.length,
-      grab.state,
-      grabAnnotations.grabIntent,
-      grabAnnotations.startGrabIntent,
-      grabElementShortcut,
-      markup.isActive,
-      toolsReady
-    ]
-  )
-
-  return {
-    grab,
+  const toolSwitch = useBrowserPageAnnotateTools({
+    grab: tools.grab,
+    grabAnnotations: tools.grabAnnotations,
     markup,
-    annotationSend,
-    grabAnnotations,
-    browserOverlayViewport,
-    handleAnnotationViewportMessage,
-    resetBrowserOverlayViewport,
-    elementTools
+    browserTab: { id: previewId, loading: !toolsReady },
+    documentGeneration,
+    isBlankTab: false,
+    isActive: isActive && toolsReady,
+    workspaceId: browserWorkspaceId,
+    chromeShortcutScope,
+    canPickElements: toolsReady,
+    toolTargetId,
+    documentKey: `${grantId ?? ''}\n${documentGeneration}`,
+    documentReady: toolsReady,
+    shortcutsEnabled: isActive && toolsReady
+  })
+  return {
+    ...tools,
+    toolSwitch,
+    elementTools: { ...tools.elementTools, onStartIntent: toolSwitch.toggleTool },
+    markup,
+    handleAnnotationViewportMessage: tools.viewportBridge.handleViewportMessage,
+    resetBrowserOverlayViewport: tools.viewportBridge.resetOverlayViewport
   }
 }

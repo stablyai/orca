@@ -1,4 +1,5 @@
 import {
+  isHiddenPtyTailReplayEnabled,
   recordHiddenRendererPtyDataDrop,
   shouldDropHiddenRendererPtyData
 } from './pty-hidden-delivery-gate'
@@ -7,16 +8,23 @@ import {
   visibleRendererPtys,
   activeRendererPtys
 } from './visibility-state'
-import { PTY_BATCH_INTERVAL_MS } from './constants'
+import { INTERACTIVE_REDRAW_MAX_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
-import { sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
+import { pendingPtyDataLength, pendingPtyDataText } from './pending-pty-chunks'
+import {
+  sendModelRestoreNeededMarker,
+  sendPtyDataToRenderer,
+  sendPtyHiddenOutputActivity
+} from './payload'
 import { shouldSendInteractiveOutputNow } from './interactive'
 import { requestDeliveryResyncForGatedPty } from './accounting'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'
+import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
+import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
 export function rendererPtyIsKnownHidden(id: string): boolean {
   return rendererVisibilityKnownPtys.has(id) && !visibleRendererPtys.has(id)
@@ -51,7 +59,7 @@ function asDropSentinel(session: PtyIpcSession, pending: PendingPtyData): Pendin
   if (pending.droppedOutput === true) {
     return pending
   }
-  session.pendingDroppedChars += pending.data.length
+  session.pendingDroppedChars += pendingPtyDataLength(pending)
   return toDroppedOutputSentinel(pending)
 }
 
@@ -71,36 +79,67 @@ export function acceptPtyDataForRenderer(
   // Advance before any early return: bytes accepted without a renderer still move the stream's parser.
   // Zero-sequence payloads are query copies salvaged from a provider gap, not stream bytes.
   const isQueryCopy = payload.sequenceChars === 0
-  const startEscapeBoundary = isQueryCopy ? '' : advancePtyEscapeBoundary(payload.id, payload.data)
-  if (!session.mainWindow || session.mainWindow.isDestroyed()) {
-    if (session.flushTimer) {
-      clearTimeout(session.flushTimer)
-      session.flushTimer = null
+  const startEscapeBoundary = isQueryCopy
+    ? ''
+    : advancePtyEscapeBoundary(
+        payload.id,
+        payload.data,
+        session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
+      )
+  const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
+  if (!slot) {
+    if (!session.ptyWindowHolders.hasAnyLiveWindow()) {
+      if (session.flushTimer) {
+        clearTimeout(session.flushTimer)
+        session.flushTimer = null
+      }
+      session.producerFlowControl.releaseAll()
+      session.clearDeliveryResyncProbe()
+      session.clearPendingPtyData()
+      session.pendingOverflowMarkedPtys.clear()
+      session.ptyWindowHolders.forEachSlot((windowSlot) => {
+        windowSlot.deliveryAccountingByPty.clear()
+        windowSlot.inFlightTotalChars = 0
+      })
+      session.rendererInFlightTotalChars = 0
+      session.clearDispatcherReadyWatchdog()
+    } else {
+      session.producerFlowControl.release(payload.id)
+      session.deletePendingPtyData(payload.id)
+      session.pendingOverflowMarkedPtys.delete(payload.id)
     }
-    session.producerFlowControl.releaseAll()
-    session.clearDeliveryResyncProbe()
-    session.clearPendingPtyData()
-    session.pendingOverflowMarkedPtys.clear()
-    session.rendererDeliveryAccountingByPty.clear()
-    session.rendererInFlightTotalChars = 0
-    session.clearDispatcherReadyWatchdog()
     return
   }
-  if (session.rendererExitingPtyIds.has(payload.id)) {
+  if (session.rendererExitingPtyIds.has(payload.id) || !windowHearsPty(payload.id)) {
     return
   }
-  if (shouldDropHiddenRendererPtyData(payload.id, session.getSettings?.())) {
+  const settings = session.getSettings?.()
+  if (shouldDropHiddenRendererPtyData(payload.id, settings)) {
+    // Bytes still queued are dropped with this chunk, so a tail starting here would skip them.
+    const tailChunk =
+      isHiddenPtyTailReplayEnabled(settings) &&
+      preservesSeq &&
+      startSeq !== undefined &&
+      !isQueryCopy &&
+      !session.pendingData.get(payload.id)
+        ? { data: payload.data, startSeq, startsAtGround: startEscapeBoundary === '' }
+        : undefined
     discardPendingPtyDataAcrossGap(session, payload.id)
     const droppedChars = payload.data.length
-    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars)
+    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars, undefined, tailChunk)
     warnIfDroppingHiddenBytesForVisiblePty(session, payload.id, droppedChars)
+    if (drop.shouldEmitActivityNotice) {
+      sendPtyHiddenOutputActivity(session, payload.id, slot)
+    }
     if (drop.shouldEmitRestoreMarker) {
       sendModelRestoreNeededMarker(
         session,
         payload.id,
         'hidden-drop',
         outputSeq,
-        drop.hiddenDropEpisode
+        drop.hiddenDropEpisode,
+        undefined,
+        slot
       )
     }
     return
@@ -108,6 +147,8 @@ export function acceptPtyDataForRenderer(
   if (payload.data.length === 0 && !payload.transformed) {
     return
   }
+  // Delivering past a retained tail leaves its bytes as a gap in the renderer's stream.
+  invalidateHiddenRendererPtyTail(session, payload.id, startSeq ?? outputSeq)
   const containsBackgroundOutput = rendererPtyIsKnownHidden(payload.id)
   const overflowMarkedBeforeAppend = session.pendingOverflowMarkedPtys.has(payload.id)
   const queued = session.pendingData.get(payload.id)
@@ -135,26 +176,44 @@ export function acceptPtyDataForRenderer(
   const nextData =
     pending.droppedOutput === true
       ? makeDroppedOutputPayload(payload.id, pending).data
-      : pending.data
+      : pendingPtyDataLength(pending) > INTERACTIVE_REDRAW_MAX_CHARS
+        ? null
+        : pendingPtyDataText(pending)
   const isInteractiveOutput = shouldSendInteractiveOutputNow(
     payload.id,
     nextData,
     performance.now()
   )
-  if (isInteractiveOutput && session.rendererPtyDispatcherReady) {
-    if (!session.canSendPtyDataToRenderer(payload.id, { interactive: true })) {
+  if (isInteractiveOutput && nextData !== null && slot.dispatcherReady) {
+    if (!session.canSendPtyDataToRenderer(payload.id, { interactive: true }, slot)) {
       session.setPendingPtyData(payload.id, pending)
       if (shouldEmitPendingCapRestoreMarker) {
-        sendModelRestoreNeededMarker(session, payload.id, 'pending-cap', outputSeq)
+        sendModelRestoreNeededMarker(
+          session,
+          payload.id,
+          'pending-cap',
+          outputSeq,
+          undefined,
+          undefined,
+          slot
+        )
       }
       session.updateProducerFlowControl(payload.id)
-      requestDeliveryResyncForGatedPty(session)
+      requestDeliveryResyncForGatedPty(session, slot)
       return
     }
     session.deletePendingPtyData(payload.id)
     clearFlushTimerIfIdle(session)
     if (shouldEmitPendingCapRestoreMarker) {
-      sendModelRestoreNeededMarker(session, payload.id, 'pending-cap', outputSeq)
+      sendModelRestoreNeededMarker(
+        session,
+        payload.id,
+        'pending-cap',
+        outputSeq,
+        undefined,
+        undefined,
+        slot
+      )
     }
     session.pendingOverflowMarkedPtys.delete(payload.id)
     try {
@@ -175,7 +234,8 @@ export function acceptPtyDataForRenderer(
               ...(pending.transformed ? { transformed: true } : {}),
               ...(pending.containsBackgroundOutput === true ? { background: true } : {}),
               ...escapeBoundaryFields(pending.startEscapeBoundary)
-            }
+            },
+        slot
       )
     } finally {
       session.updateProducerFlowControl(payload.id)
@@ -184,15 +244,27 @@ export function acceptPtyDataForRenderer(
   }
   session.setPendingPtyData(payload.id, pending)
   if (shouldEmitPendingCapRestoreMarker) {
-    sendModelRestoreNeededMarker(session, payload.id, 'pending-cap', outputSeq)
+    sendModelRestoreNeededMarker(
+      session,
+      payload.id,
+      'pending-cap',
+      outputSeq,
+      undefined,
+      undefined,
+      slot
+    )
   }
   session.updateProducerFlowControl(payload.id)
   if (
-    !session.canSendPtyDataToRenderer(payload.id, {
-      interactive: activeRendererPtys.has(payload.id)
-    })
+    !session.canSendPtyDataToRenderer(
+      payload.id,
+      {
+        interactive: activeRendererPtys.has(payload.id)
+      },
+      slot
+    )
   ) {
-    requestDeliveryResyncForGatedPty(session)
+    requestDeliveryResyncForGatedPty(session, slot)
   }
   if (!session.flushTimer) {
     session.schedulePendingDataFlush(PTY_BATCH_INTERVAL_MS)

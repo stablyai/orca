@@ -1,7 +1,7 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/layout-owner-switch'
-import { hasClosedTerminalTabRecord } from '../../../../../shared/workspace-layout/closed-terminal-tab-tombstones'
+import { hasClosedTerminalTabRecord } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
+import { isLocalCounterPtyId } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { useAppStore } from '@/store/index'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import {
@@ -9,7 +9,7 @@ import {
   layoutFrameTerminalTab
 } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import { resolveTerminalTabPtyOwnership } from '../../terminal-tab-for-pty-id'
+import { resolveTerminalTabPtyOwnership } from '../tabs/terminal-tab-for-pty-id'
 import type {
   LiveTerminalSurfaceOwner,
   LiveTerminalSurfaceOwnerIndex
@@ -120,9 +120,9 @@ function adoptHostOwnedSurface(
 ): boolean {
   const store = getState()
   const known = tabExists(store, owner.tabId)
-  // Switch point, a paired server's workspace (the gate blocks those before any sweep today; a
+  // A paired server's workspace (the gate blocks those before any sweep today; a
   // local one returns before this): frames draw the server's pane; the window makes none.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && !known) {
+  if (!known) {
     return framesShowRecordedPane(worktreeId, owner)
   }
   if (bindLivePtyToExactSurface(store, worktreeId, owner)) {
@@ -216,8 +216,7 @@ export async function adoptLiveWorkspacePtySurfaces(
       declinedPtyIds.push(ptyId)
       continue
     }
-    const mainPlaces =
-      ORCA_LAYOUT_OWNER_IS_MAIN && runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) === null
+    const mainPlaces = runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) === null
     // Main places unshown terminals before answering, so its named pane/frame owns presentation. Window writes nothing; paired servers retain their existing path.
     if (mainPlaces && !('unowned' in owner)) {
       surfaced = true
@@ -231,7 +230,7 @@ export async function adoptLiveWorkspacePtySurfaces(
       }
       continue
     }
-    // Switch point: one main could not place stays unshown, unless main's frames already show it
+    // One main could not place stays unshown, unless main's frames already show it
     // in the pane main recorded (main's graph not yet reinstalled when it answered).
     if (mainPlaces) {
       if (owner.recorded && mainHoldsRecordedPane(worktreeId, owner.recorded)) {
@@ -241,15 +240,18 @@ export async function adoptLiveWorkspacePtySurfaces(
       }
       continue
     }
-    surfaced = true
-    if (
-      owner.recorded &&
-      bindToRecordedSurface(getState, worktreeId, owner.recorded, materializedTabIds)
-    ) {
+    const bound =
+      (owner.recorded &&
+        bindToRecordedSurface(getState, worktreeId, owner.recorded, materializedTabIds)) ||
+      // A recorded tab createTab had to mint under another id already holds this PTY.
+      resolveTerminalTabPtyOwnership(getState(), worktreeId, ptyId).kind !== 'none'
+    // Why: only its recorded pane reattaches a local counter id; a fresh pane starts a new shell, and every visit mints another.
+    if (!bound && isLocalCounterPtyId(ptyId)) {
+      declinedPtyIds.push(ptyId)
       continue
     }
-    // A recorded tab createTab had to mint under another id already holds this PTY.
-    if (resolveTerminalTabPtyOwnership(getState(), worktreeId, ptyId).kind !== 'none') {
+    surfaced = true
+    if (bound) {
       continue
     }
     getState().createTab(worktreeId, undefined, undefined, {

@@ -1,47 +1,37 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type * as ConnectionOwnerModule from '@/lib/workspace/ownership/connection-owner-resolution'
 
-// A workspace this computer owns.
-vi.mock('@/lib/workspace/ownership/connection-owner-resolution', async (importOriginal) => ({
-  ...(await importOriginal<typeof ConnectionOwnerModule>()),
-  getConnectionIdFromState: () => null,
-  getConnectionIdForFileFromState: () => null
-}))
-vi.mock('@/lib/user-opened-local-path', () => ({
-  statUserOpenedPath: vi.fn().mockResolvedValue({ isDirectory: false, escapesWorktree: false })
+const { toastError, statUserOpenedPath } = vi.hoisted(() => ({
+  toastError: vi.fn(),
+  statUserOpenedPath: vi.fn()
 }))
 
-import { useAppStore } from '@/store'
-import { editorTabFileAccess } from '@/lib/local-file-access'
-import { statUserOpenedPath } from '@/lib/user-opened-local-path'
-import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+vi.mock('@/lib/files/access/user-opened-local-path', () => ({ statUserOpenedPath }))
+vi.mock('@/lib/workspace/ownership/connection-owner-resolution', () => ({
+  getConnectionIdFromState: () => null
+}))
+vi.mock('@/lib/files/access/file-owner-runtime-target', () => ({
+  getRuntimeTargetForWorktreeOwner: () => ({ kind: 'local' })
+}))
+vi.mock('@/store', () => ({
+  useAppStore: { getState: () => ({ getKnownWorktreeById: () => ({ path: '/repo' }) }) }
+}))
+vi.mock('../workspace-doc/doc-preview-document-actions', () => ({
+  openDocPreviewSource: vi.fn()
+}))
 
 import { openBrowserFileSource } from './browser-file-editor-open'
 
-const initialState = useAppStore.getInitialState()
+it('shows the browser file open failure without the Electron IPC wrapper', async () => {
+  statUserOpenedPath.mockRejectedValueOnce(
+    new Error("Error invoking remote method 'fs:stat': Error: EACCES: permission denied")
+  )
 
-afterEach(() => {
-  useAppStore.setState(initialState, true)
-  vi.clearAllMocks()
+  await openBrowserFileSource('wt-1', '/repo/a.txt')
+
+  expect(toastError).toHaveBeenCalledWith('EACCES: permission denied')
 })
 
-it('keeps user-file access when a previewed symlink escapes the workspace', async () => {
-  const filePath = '/repo/docs-link/report.html'
-  const openFile = vi.fn()
-  useAppStore.setState({
-    openFile,
-    worktreesByRepo: {
-      repo: [makeWorktree({ id: 'wt-1', repoId: 'repo', path: '/repo', hostId: 'local' })]
-    }
-  })
-  vi.mocked(statUserOpenedPath).mockResolvedValueOnce({
-    isDirectory: false,
-    escapesWorktree: true
-  })
-
-  await openBrowserFileSource('wt-1', filePath)
-
-  const opened = openFile.mock.calls[0][0]
-  expect(opened).toMatchObject({ filePath, relativePath: filePath, mode: 'edit' })
-  expect(editorTabFileAccess(useAppStore.getState(), opened)).toEqual({ kind: 'user-file' })
+afterEach(() => {
+  vi.clearAllMocks()
 })

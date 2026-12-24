@@ -1,11 +1,12 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/cross-platform-path'
-import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
-import { gitGraphScope } from '@/lib/git-graph-tab'
+import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { getRuntimeGitRefs } from '@/runtime/source-control/git/runtime-git-status-client'
 
 export const gitGraphOwnerKey = (scope: ReturnType<typeof gitGraphScope>) =>
@@ -29,6 +30,16 @@ export function gitGraphWorkspaceCatalog(
     (row) =>
       row.id !== scope.worktree.id &&
       getWorktreeExecutionHostId(row, repo ?? undefined) === scope.route.executionHostId
+  )
+}
+
+/** Changes when a commit, checkout or worktree change moves a head this repo's graph can show. */
+export const gitGraphHeadsKey = (...args: Parameters<typeof gitGraphWorkspaceCatalog>): string => {
+  const own = args[0]?.worktree
+  return JSON.stringify(
+    [...(own ? [own] : []), ...gitGraphWorkspaceCatalog(...args)]
+      .map((row) => JSON.stringify([row.id, row.head, row.branch]))
+      .sort()
   )
 }
 
@@ -67,7 +78,11 @@ export async function switchGitGraphWorkspace(
           normalizeRuntimePathForComparison(row.path) === normalizeRuntimePathForComparison(path)
       )
     if (workspace) {
-      useAppStore.getState().setActiveWorktree(workspace.id, hostId)
+      activateAndRevealWorktree(workspace.id, {
+        navigationIntent: 'user-open',
+        executionHostId: hostId,
+        clearSidebarFilters: false
+      })
     } else {
       toast.message(
         translate(

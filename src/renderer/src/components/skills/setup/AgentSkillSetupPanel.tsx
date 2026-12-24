@@ -1,25 +1,31 @@
+import { skillPlanHasDetails } from '@/lib/skills/presentation/skill-freshness-display-status'
+import { SkillSetupRow } from './SkillSetupRow'
 import { bundledSkillSetupActionLabel } from './bundled-skill-setup-copy'
-import { useActiveProjectSkillRuntime } from '@/hooks/useActiveProjectSkillRuntime'
+import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { buildAgentFeatureSkillInstallCommand } from '@/lib/skills/installation/agent-feature-install-commands'
-import { buildSkillCommandForRuntime } from '../../../lib/skill-runtime-command'
+import { buildSkillCommandForRuntime } from '../../../lib/skills/runtime/skill-runtime-command'
 import { WslAgentSkillSetupPanel } from './WslAgentSkillSetupPanel'
 import { useCallback } from 'react'
 import { Download, Loader2, RefreshCw } from 'lucide-react'
-import { IntegrationStatusPill } from '../../integration-status-pill'
-import { SkillPlanStatusPill, SkillUnsupportedStatusPill } from '../SkillFreshnessStatusPill'
+import { IntegrationStatusPill } from '../../integrations/presentation/integration-status-pill'
+import {
+  SkillPlanStatusPill,
+  SkillUnsupportedStatusPill
+} from '../freshness/SkillFreshnessStatusPill'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
+import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
 import type { AgentSkillSetupPanelProps } from './agent-skill-setup-panel-props'
 import { Button } from '../../ui/button'
 import {
   bundledSkillInstallNeedsAttention,
   useBundledSkillInstall
-} from '@/hooks/use-bundled-skill-install'
+} from '@/hooks/skills/installation/use-bundled-skill-install'
 import {
   recheckSurfacesAfterAgentSkillInstall,
   syncSurfacesAfterAgentSkillRecheck
-} from '../../../hooks/agent-skill-recheck-surface-sync'
-import { useBundledSkillInstallAction } from '@/hooks/use-bundled-skill-install-action'
-import { cn } from '@/lib/utils'
+} from './agent-skill-recheck-surface-sync'
+import { useBundledSkillInstallAction } from '@/hooks/skills/installation/use-bundled-skill-install-action'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
 function BundledAgentSkillSetupPanel({
@@ -48,6 +54,8 @@ function BundledAgentSkillSetupPanel({
   onRecheck,
   freshnessSkillName
 }: AgentSkillSetupPanelProps): React.JSX.Element {
+  const checklist = variant === 'checklist'
+  const isRow = variant === 'row' || checklist
   const t = useTranslate()
   const resolvedInstallLabel =
     installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
@@ -58,7 +66,10 @@ function BundledAgentSkillSetupPanel({
     () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
     [freshnessSkillName, onRecheck]
   )
-  const skillInstall = useBundledSkillInstall({ onFinished: recheckAfterInstall, target })
+  const skillInstall = useBundledSkillInstall({
+    onFinished: recheckAfterInstall,
+    target
+  })
   const { state, ready, install } = skillInstall
   const installing = state.kind === 'installing'
   const activeSkillNames = installed ? (installedSkillNames ?? skillNames) : skillNames
@@ -88,6 +99,7 @@ function BundledAgentSkillSetupPanel({
       skillName={freshnessSkillName ?? activeSkillNames[0]}
       plan={plan ?? null}
       target={target}
+      installed={effectivelyInstalled}
     />
   )
 
@@ -106,42 +118,47 @@ function BundledAgentSkillSetupPanel({
   }
 
   const actionRow = (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className={cn('flex flex-wrap items-center gap-2', isRow ? 'shrink-0' : 'mt-3')}>
       {action.kind !== 'none' &&
       action.kind !== 'unknown' &&
       !unsupported &&
       (!installed || (showInstallWhenInstalled && installedButton)) &&
       !failed ? (
-        <Button
-          type="button"
-          variant={installVariant}
-          size="sm"
-          onClick={startInstall}
-          disabled={installDisabled || installing || !ready || action.kind === 'loading'}
+        <BundledSkillReplaceHint
+          action={action}
+          replacing={!installing && installedButton === 'replace'}
         >
-          {installing ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Download className="size-3.5" />
-          )}
-          {installing
-            ? t('auto.components.settings.AgentSkillSetupPanel.installing', 'Installing...')
-            : installedButton === 'replace'
-              ? t(
-                  'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
-                  "Replace with Orca's copy"
-                )
-              : action.kind === 'run' && action.changes
-                ? bundledSkillSetupActionLabel(action.changes, t)
-                : installed
-                  ? resolvedInstalledInstallLabel
-                  : resolvedInstallLabel}
-        </Button>
+          <Button
+            type="button"
+            variant={installVariant}
+            size="sm"
+            onClick={startInstall}
+            disabled={installDisabled || installing || !ready || action.kind === 'loading'}
+          >
+            {installing ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Download className="size-3.5" />
+            )}
+            {installing
+              ? t('auto.components.settings.AgentSkillSetupPanel.installing', 'Installing...')
+              : installedButton === 'replace'
+                ? t(
+                    'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
+                    'Replace with Orca’s'
+                  )
+                : action.kind === 'run' && action.changes
+                  ? bundledSkillSetupActionLabel(action.changes, t)
+                  : installed
+                    ? resolvedInstalledInstallLabel
+                    : resolvedInstallLabel}
+          </Button>
+        </BundledSkillReplaceHint>
       ) : null}
       {!installed || showRecheckWhenInstalled ? (
         <Button
           type="button"
-          variant="ghost"
+          variant={checklist ? 'outline' : 'ghost'}
           size="sm"
           className="gap-1.5"
           onClick={() => {
@@ -170,6 +187,38 @@ function BundledAgentSkillSetupPanel({
   const footerContent =
     typeof footer === 'function' ? footer('plan' in action ? action.plan : undefined) : footer
 
+  if (isRow) {
+    return (
+      <SkillSetupRow
+        checklist={checklist}
+        title={title}
+        description={description}
+        actions={actionRow}
+        error={error}
+        className={className}
+      >
+        {unsupported ||
+        action.kind === 'unknown' ||
+        action.kind === 'loading' ||
+        skillPlanHasDetails(plan ?? null, freshnessSkillName ?? activeSkillNames[0]) ? (
+          <div className="mt-1">{freshnessPill}</div>
+        ) : null}
+        <BundledSkillInstallStatus
+          install={skillInstall}
+          unsupported={unsupported}
+          attention={
+            action.kind === 'attention'
+              ? { retry: startInstall, message: action.attentionMessage }
+              : undefined
+          }
+          className="mt-2"
+        />
+        {actionHint}
+        {footerContent}
+      </SkillSetupRow>
+    )
+  }
+
   return (
     <div
       className={cn(
@@ -181,7 +230,7 @@ function BundledAgentSkillSetupPanel({
       <div className={variant === 'card' ? 'p-5' : 'pt-1.5'}>
         {hideHeader ? (
           <>
-            {error ? <p className="text-[12px] text-destructive">{error}</p> : null}
+            {error ? <p className="text-[12px] text-destructive wrap-anywhere">{error}</p> : null}
             {/* hideHeader drops the title row; keep freshness so guided hubs still surface updates. */}
             {(effectivelyInstalled ||
               unsupported ||
@@ -222,7 +271,9 @@ function BundledAgentSkillSetupPanel({
                   </IntegrationStatusPill>
                 )}
               </div>
-              {error ? <p className="mt-1 text-[12px] text-destructive">{error}</p> : null}
+              {error ? (
+                <p className="mt-1 text-[12px] text-destructive wrap-anywhere">{error}</p>
+              ) : null}
             </div>
           </div>
         )}

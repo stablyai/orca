@@ -1,4 +1,4 @@
-import type { TextGenerationFailureFields } from '../text-generation-failure-copy'
+import type { TextGenerationFailureFields } from '../text-generation/text-generation-failure-copy'
 
 /** Jira rejects summaries longer than 255 characters. */
 export const JIRA_ISSUE_SUMMARY_MAX_LENGTH = 255
@@ -54,6 +54,40 @@ export function buildJiraIssueSummaryPrompt(context: JiraIssueSummaryGenerationC
   return sections.join('\n')
 }
 
+const WRAPPING_QUOTE_PAIRS = [
+  ['"', '"'],
+  ["'", "'"],
+  ['`', '`'],
+  ['\u201C', '\u201D'],
+  ['\u201D', '\u201D'],
+  ['\u201E', '\u201C'],
+  ['\u201E', '\u201D'],
+  ['\u300C', '\u300D'],
+  ['\u00AB', '\u00BB'],
+  ['\u00BB', '\u00AB']
+] as const
+
+// Only a pair that wraps the whole line is decoration. If the inner text uses
+// the same quotes, the outer marks belong to separate quoted terms. The ASCII
+// apostrophe is exempt because it also appears inside words.
+function unwrapWrappingQuotePairs(text: string): string {
+  let current = text
+  while (current.length >= 2) {
+    const inner = current.slice(1, -1)
+    const wrapsWholeLine = WRAPPING_QUOTE_PAIRS.some(
+      ([opener, closer]) =>
+        current.startsWith(opener) &&
+        current.endsWith(closer) &&
+        (opener === "'" || (!inner.includes(opener) && !inner.includes(closer)))
+    )
+    if (!wrapsWholeLine) {
+      break
+    }
+    current = inner.trim()
+  }
+  return current
+}
+
 export function sanitizeGeneratedJiraIssueSummary(raw: string): string {
   const line = raw
     .split('\n')
@@ -62,11 +96,12 @@ export function sanitizeGeneratedJiraIssueSummary(raw: string): string {
   if (!line) {
     return ''
   }
-  const cleaned = line
-    .replace(/^#+\s*/, '')
-    .replace(/^["'`\u201C\u201D\u300C\u00BB]+|["'`\u201C\u201D\u300D\u00AB]+$/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const cleaned = unwrapWrappingQuotePairs(
+    line
+      .replace(/^#+\s*/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+  )
   let truncated = cleaned.slice(0, JIRA_ISSUE_SUMMARY_MAX_LENGTH)
   const lastCodeUnit = truncated.charCodeAt(truncated.length - 1)
   // Truncation must not leave half of a surrogate pair.

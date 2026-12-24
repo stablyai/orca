@@ -1,10 +1,10 @@
-import { waitForPromiseWithSignal } from '../../../../shared/abort-signal-reason'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   linearError,
   sanitizeLinearErrorMessage,
   type LinearAgentAccessError
-} from '../../../linear/issue-context/errors'
-import { LinearWriteFailure } from '../../../linear/linear-issue-write-support'
+} from '../../../linear/issues/context/linear-access-errors'
+import { LinearWriteFailure } from '../../../linear/issues/linear-issue-write-support'
 
 export async function runLinearWriteAction<Owner, Result>(
   resolveOwner: (signal: AbortSignal) => Promise<Owner>,
@@ -80,6 +80,12 @@ export async function runLinearWriteAction<Owner, Result>(
       throw timeout()
     }
     if (error instanceof LinearWriteFailure) {
+      if (error.kind === 'rate_limited') {
+        const limit = mapFailure(error.cause)
+        throw mapWriteFailure
+          ? linearError('linear_rate_limited', 'Linear rate limit exceeded.', limit.data)
+          : limit
+      }
       if (mapWriteFailure) {
         throw mapWriteFailure(error)
       }

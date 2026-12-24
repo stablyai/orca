@@ -1,13 +1,16 @@
 /// <reference types="chrome" />
 import { BrowserWindow } from 'electron'
-import { normalizeBrowserNavigationUrl } from '../../../../shared/browser-url'
+import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { isSameExtensionNavigation } from '../../../../shared/browser/extensions/browser-extension-url'
 import {
   isBackgroundLaunch,
+  showWhenAppActive,
   showWindowWithoutStealingFocus
-} from '../../../window/foreground-activation-policy'
+} from '../../../window/activation/foreground-activation-policy'
+import { markNativeBrowserPopupWindow } from '../../guest-lifecycle/popups/presentation/native-browser-popup-windows'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
-import { watchBrowserMainWindowReadiness } from '../../guest-lifecycle/browser-main-window-readiness'
+import { syncBrowserExtensionActiveTabs } from '../api-runtime/browser-extension-contexts'
+import { recordBrowserSessionInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
 
 /** chrome.windows constants. */
 export const WINDOW_ID_NONE = -1
@@ -27,6 +30,7 @@ let focusCount = 0
 /** When each window last took focus, as a running count; picks each profile's last-focused window. */
 const focusOrderByWindowId = new Map<number, number>()
 const popoutsByWindowId = new Map<number, PopoutState>()
+const popoutsBySession = new WeakMap<Electron.Session, Set<BrowserWindow>>()
 const watchedWindows = new WeakSet<BrowserWindow>()
 const BOUNDS_EVENT_DELAY_MS = 150
 
@@ -83,14 +87,15 @@ function watchWindowEvents(
 
 /**
  * Called when Orca creates its main window; tabs.* and windows.* answer relative to it. Tracked
- * even with extensions off, since turning them on later does not recreate the window.
+ * on late enable too, since switching extensions on does not recreate the window.
  */
 export function trackBrowserExtensionMainWindow(window: BrowserWindow): void {
   mainWindow = window
-  watchBrowserMainWindowReadiness(window)
+  syncBrowserExtensionActiveTabs()
   watchWindowEvents(window, undefined, () => {
     if (mainWindow === window) {
       mainWindow = null
+      syncBrowserExtensionActiveTabs()
     }
   })
 }
@@ -140,9 +145,17 @@ export function getPopoutWindowForWebContents(
 }
 
 export function listPopoutWindowsInSession(sess: Electron.Session): BrowserWindow[] {
-  return [...popoutsByWindowId.values()]
-    .filter((popout) => popout.session === sess && !popout.window.isDestroyed())
-    .map((popout) => popout.window)
+  const sessionPopouts = popoutsBySession.get(sess)
+  if (!sessionPopouts) {
+    return []
+  }
+  const windows: BrowserWindow[] = []
+  for (const window of sessionPopouts) {
+    if (!window.isDestroyed()) {
+      windows.push(window)
+    }
+  }
+  return windows
 }
 
 /** The most recently focused window `sess` may see; another profile's popouts never count. */
@@ -187,9 +200,19 @@ export function describeBrowserExtensionWindow(
   }
 }
 
+/** `whenAppActive`: an agent's window, shown without focus once the user is in Orca. */
+export type BrowserExtensionWindowPresentation = 'focused' | 'unfocused' | 'whenAppActive'
+
 /** Focus or reveal per Orca's launch policy; automated (background) runs never take the foreground. */
-export function presentBrowserExtensionWindow(window: BrowserWindow, focused: boolean): void {
-  if (focused && !isBackgroundLaunch()) {
+export function presentBrowserExtensionWindow(
+  window: BrowserWindow,
+  presentation: BrowserExtensionWindowPresentation
+): void {
+  if (presentation === 'whenAppActive') {
+    showWhenAppActive(window)
+    return
+  }
+  if (presentation === 'focused' && !isBackgroundLaunch()) {
     window.show()
     window.focus()
     return
@@ -204,7 +227,7 @@ export type BrowserExtensionPopoutOptions = {
   top?: number
   width?: number
   height?: number
-  focused: boolean
+  presentation: BrowserExtensionWindowPresentation
   state?: 'normal' | 'minimized' | 'maximized' | 'fullscreen'
 }
 
@@ -231,11 +254,28 @@ export function createBrowserExtensionPopout(
     }
   })
   popoutsByWindowId.set(window.id, { window, session: sess, type: options.type })
+  let sessionPopouts = popoutsBySession.get(sess)
+  if (!sessionPopouts) {
+    sessionPopouts = new Set()
+    popoutsBySession.set(sess, sessionPopouts)
+  }
+  sessionPopouts.add(window)
   const windowId = window.id
   watchWindowEvents(window, sess, () => {
     popoutsByWindowId.delete(windowId)
+    const popouts = popoutsBySession.get(sess)
+    if (popouts) {
+      popouts.delete(window)
+      if (popouts.size === 0) {
+        popoutsBySession.delete(sess)
+      }
+    }
+    syncBrowserExtensionActiveTabs(sess)
     emitBrowserExtensionEvent({ session: sess }, 'windows', 'onRemoved', [windowId])
   })
+  syncBrowserExtensionActiveTabs(sess)
+  markNativeBrowserPopupWindow(window)
+  recordBrowserSessionInput(window.webContents)
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // Why: the popout gets no Orca guest policies, so it may only move within its extension or to web URLs.
   window.webContents.on('will-navigate', (event, url) => {
@@ -245,16 +285,19 @@ export function createBrowserExtensionPopout(
     }
   })
   window.once('ready-to-show', () => {
-    if (options.state === 'maximized') {
-      window.maximize()
-    } else if (options.state === 'fullscreen') {
-      window.setFullScreen(true)
-    }
     if (options.state === 'minimized') {
       window.minimize()
       return
     }
-    presentBrowserExtensionWindow(window, options.focused)
+    // Why not for an agent: maximize can show the window and fullscreen moves the user to a new Space.
+    if (options.presentation !== 'whenAppActive') {
+      if (options.state === 'maximized') {
+        window.maximize()
+      } else if (options.state === 'fullscreen') {
+        window.setFullScreen(true)
+      }
+    }
+    presentBrowserExtensionWindow(window, options.presentation)
   })
   window.loadURL(options.url).catch((error: unknown) => {
     console.warn('[browser-extensions] Popout failed to load:', error)

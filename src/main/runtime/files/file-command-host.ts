@@ -1,15 +1,17 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { ResolvedRuntimeFileTarget, ResolvedRuntimeFileWorktree } from './file-target'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { RuntimeNavigationTarget } from '../../../shared/runtime-navigation'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
 import type {
   NativeChatMediaPathRequest,
   NativeChatMediaPathResolution
-} from '../../native-chat/native-chat-media-path'
+} from '../../native-chat/conversation-files/native-chat-media-path'
 
 export type RuntimeFileCommandHost = {
   getRuntimeId(): string
+  /** Before a local file save: what records it once it lands (a bot's MEMORY.md); null for others. */
+  beforeEditorSave?(path: string): Promise<((saved: string) => void) | null>
   requireStore(): RuntimeStore
   resolveRuntimeFileTarget(selector: string): Promise<ResolvedRuntimeFileTarget>
   resolveKnownWorkspaceFileTarget?(
@@ -41,5 +43,5 @@ export type RuntimeFileCommandHost = {
     runtimeEnvironmentId?: string | null,
     navigation?: RuntimeNavigationTarget,
     oldPath?: string
-  ): void
+  ): void | Promise<void>
 }

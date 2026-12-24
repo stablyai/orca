@@ -4,7 +4,7 @@ import type {
   ListDetectedWorktreesArgs,
   LocalDetectedWorktreeRequest,
   ProviderRequestId
-} from '../../../../../../shared/detected-worktree-provider-contract'
+} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 
 export type WaiterLeaseId = string & {
   readonly __waiterLeaseId: unique symbol
@@ -51,12 +51,14 @@ type ProviderInvocation = {
   waiters: Map<WaiterLeaseId, LeaseWaiter>
   settled: boolean
   cancelAttempted: boolean
+  joinable: boolean
 }
 
 export type DetectedWorktreeRefreshLeaseRegistry = {
   acquire(
     publicKey: string,
-    input: DetectedWorktreeRefreshProviderInput
+    input: DetectedWorktreeRefreshProviderInput,
+    fresh?: boolean
   ): DetectedWorktreeRefreshLease
   getActiveCounts(): { providerInvocations: number; waiterLeases: number }
 }
@@ -173,7 +175,8 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
       request,
       waiters: new Map(),
       settled: false,
-      cancelAttempted: false
+      cancelAttempted: false,
+      joinable: true
     }
     const bucket = invocationsByPublicKey.get(publicKey) ?? new Set()
     bucket.add(invocation)
@@ -198,15 +201,29 @@ export function createDetectedWorktreeRefreshLeaseRegistry(
 
   const acquire = (
     publicKey: string,
-    input: DetectedWorktreeRefreshProviderInput
+    input: DetectedWorktreeRefreshProviderInput,
+    // A fresh listing must not join one that may have read metadata before a newer write.
+    fresh = false
   ): DetectedWorktreeRefreshLease => {
-    const invocation =
-      [...(invocationsByPublicKey.get(publicKey) ?? [])].find(
-        (candidate) =>
-          !candidate.settled &&
-          !candidate.cancelAttempted &&
-          requestsAreCompatible(candidate.request, input)
-      ) ?? startInvocation(publicKey, input)
+    const bucket = invocationsByPublicKey.get(publicKey)
+    if (fresh && bucket) {
+      // Drop pre-change flights from future joins so later callers never share a listing started before a change.
+      for (const candidate of bucket) {
+        if (requestsAreCompatible(candidate.request, input)) {
+          candidate.joinable = false
+        }
+      }
+    }
+    const joinable = fresh
+      ? undefined
+      : [...(bucket ?? [])].find(
+          (candidate) =>
+            candidate.joinable &&
+            !candidate.settled &&
+            !candidate.cancelAttempted &&
+            requestsAreCompatible(candidate.request, input)
+        )
+    const invocation = joinable ?? startInvocation(publicKey, input)
     const waiterLeaseId = mintWaiterLeaseId()
     let resolveResult!: (result: HostQualifiedDetectedWorktreeResult) => void
     let rejectResult!: (error: unknown) => void

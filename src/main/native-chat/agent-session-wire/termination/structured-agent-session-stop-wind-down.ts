@@ -1,20 +1,19 @@
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentSessionFailureWords,
+  type AgentSessionFailureWordsContext
+} from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { isMainAgentWorking } from '../operations/structured-agent-session-turns-cancel'
-import { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
+import { readContextStructuredAgentSessionTurn } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import type { JournalStopFailedOn } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
-import { structuredAgentSessionFailedStopMark } from './structured-agent-session-stopping'
 import { structuredAgentSessionStopNoteIdentity } from '../operations/structured-agent-session-command-turn'
-import { structuredAgentSessionNamedTurnScope } from './structured-agent-session-turn-stop-notes'
 
 /** Queued immediately behind Stop, so no later turn can intervene; wait only for an accepted interrupt. */
 export type StructuredAgentSessionStopWindDown = {
@@ -33,7 +32,10 @@ export type StructuredAgentSessionStopWindDown = {
 /** Queue in the Stop’s tick to exclude intervening input; failures revise its note.
  * Unproven closes retain the child, and later agent operations join that close. */
 export async function endStoppedStructuredAgentSession(
-  ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'adapter' | 'journal' | 'fence' | 'currentWork'>,
+  ctx: Pick<
+    AgentSessionTurnContext,
+    'sessionId' | 'adapter' | 'journal' | 'fence' | 'currentWork' | 'readWork'
+  >,
   windDown: StructuredAgentSessionStopWindDown,
   stopChild: () => Promise<void>,
   onError: (error: unknown) => void
@@ -57,10 +59,11 @@ export async function endStoppedStructuredAgentSession(
     if (windDown.outcome?.errors.length === 0) {
       windDown.outcome.errors.push(error)
     }
-    failedOn = structuredAgentSessionFailedStopMark(
-      contextStructuredAgentSessionCurrentWork(ctx),
-      ctx.journal
-    )
+    const { activeTurnId } = await readContextStructuredAgentSessionTurn(ctx)
+    failedOn =
+      activeTurnId !== null
+        ? { turnId: activeTurnId }
+        : { openedAfter: ctx.journal.cursor().sequence }
     await windDown.stopNoteWrite?.catch(onError)
     if (!windDown.outcome) {
       await reviseStopNoteUnconfirmed(ctx, windDown.stopNote).catch(onError)
@@ -99,13 +102,7 @@ export async function endStoppedStructuredAgentSession(
             tone: 'warning',
             ...agentSessionFailureWords(agentSessionFailureFact('cancelUnconfirmed'), {
               surface: 'row',
-              stopNotice:
-                outcome.pause === 'unconfirmed' &&
-                outcome.interrupt !== 'unconfirmed' &&
-                writerStopped &&
-                outcome.workload === 'exited'
-                  ? 'pauseUnconfirmed'
-                  : 'stopUnconfirmed'
+              stopNotice: stopNotice(outcome, writerStopped)
             })
           }
         }
@@ -114,22 +111,41 @@ export async function endStoppedStructuredAgentSession(
   }
 }
 
+function stopNotice(
+  outcome: AgentSessionStopOutcome,
+  writerStopped: boolean
+): AgentSessionFailureWordsContext['stopNotice'] {
+  if (
+    outcome.pause === 'unconfirmed' &&
+    outcome.interrupt !== 'unconfirmed' &&
+    writerStopped &&
+    outcome.workload === 'exited'
+  ) {
+    return 'pauseUnconfirmed'
+  }
+  if (
+    outcome.interrupt === 'accepted' &&
+    outcome.pause !== 'unconfirmed' &&
+    outcome.root === 'exited' &&
+    outcome.workload === 'unproven'
+  ) {
+    return 'workloadUnconfirmed'
+  }
+  return 'stopUnconfirmed'
+}
+
 /** Revise only while work runs; ended work took the Stop regardless of child exit. */
 async function reviseStopNoteUnconfirmed(
-  ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'currentWork'>,
+  ctx: Pick<AgentSessionTurnContext, 'journal' | 'fence' | 'currentWork' | 'readWork'>,
   identity: AgentJournalItemIdentity
 ): Promise<void> {
-  if (!isMainAgentWorking(ctx)) {
+  const live = await readContextStructuredAgentSessionTurn(ctx)
+  if (!live.working) {
     return
   }
   const itemId = agentJournalItemKey(identity)
-  let written: { turnScope?: AgentJournalTurnScope } | undefined
-  ctx.journal.visitItemsWithLinkage((id, _sequence, _body, linkage) => {
-    if (id === itemId) {
-      written = linkage
-    }
-  })
-  if (written === undefined) {
+  const written = await ctx.journal.reads.item(itemId)
+  if (written === null) {
     return
   }
   const body: AgentJournalItemBody = {
@@ -138,9 +154,8 @@ async function reviseStopNoteUnconfirmed(
   }
   // Row scopes are immutable: atomically rekey a turnless note onto running work so its proven end finds it.
   // With no open turn, key/scope stay unchanged and no turn end revises it.
-  const running = contextStructuredAgentSessionCurrentWork(ctx).activeTurnId()
-  const turnScope =
-    running !== null ? structuredAgentSessionNamedTurnScope(ctx.journal, running) : null
+  const running = live.activeTurnId
+  const turnScope = live.turnScope.kind === 'turn' ? live.turnScope : null
   const onTurn = running !== null ? structuredAgentSessionStopNoteIdentity(running) : identity
   if (turnScope && agentJournalItemKey(onTurn) !== itemId) {
     await ctx.journal.appendLifecycleBatch({

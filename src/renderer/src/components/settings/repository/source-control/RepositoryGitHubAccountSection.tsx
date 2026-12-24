@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import type { GhAccountBinding } from '../../../../../../shared/github/account-binding'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { GhAccountBindingInventory } from '../../../../../../shared/github/auth-types'
+import type { GhAccountBinding } from '../../../../../../shared/github/accounts/account-binding'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GhAccountBindingInventory } from '../../../../../../shared/github/accounts/auth-types'
 import { Button } from '../../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -11,7 +11,7 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import {
@@ -171,7 +171,10 @@ export function RepositoryGitHubAccountSection({
 
   return (
     <SearchableSetting
-      title={t('auto.components.settings.RepositoryGitHubAccountSection.title', 'GitHub Account')}
+      title={t(
+        'auto.components.settings.RepositoryGitHubAccountSection.b3249d1abc',
+        'GitHub account'
+      )}
       description={t(
         'auto.components.settings.RepositoryGitHubAccountSection.description',
         'Use a specific gh login for this project’s GitHub issue and pull request calls.'
@@ -179,14 +182,25 @@ export function RepositoryGitHubAccountSection({
       keywords={searchKeywords(
         [
           repo.displayName,
-          'github',
-          'gh account',
-          'github account',
-          'login',
-          'token',
+          {
+            key: 'auto.components.settings.repository.search.9dc60d7f6d',
+            fallback: 'github'
+          },
+          {
+            key: 'auto.components.settings.repository.search.ghAccount',
+            fallback: 'gh account'
+          },
           {
             key: 'auto.components.settings.repository.search.githubAccountKeyword',
             fallback: 'github account'
+          },
+          {
+            key: 'auto.components.settings.repository.search.login',
+            fallback: 'login'
+          },
+          {
+            key: 'auto.components.settings.repository.search.token',
+            fallback: 'token'
           }
         ],
         t
@@ -197,12 +211,15 @@ export function RepositoryGitHubAccountSection({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <div className="text-sm font-semibold">
-            {t('auto.components.settings.RepositoryGitHubAccountSection.title', 'GitHub Account')}
+            {t(
+              'auto.components.settings.RepositoryGitHubAccountSection.b3249d1abc',
+              'GitHub account'
+            )}
           </div>
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.RepositoryGitHubAccountSection.longDescription',
-              'Orca injects a short-lived token from the selected keyring login into each gh call for this project. Project View stays on the ambient login.'
+              'Each gh call uses a temporary token from the selected keyring login. Project View keeps its usual login.'
             )}
           </p>
         </div>
@@ -254,7 +271,11 @@ export function RepositoryGitHubAccountSection({
             void applyBinding({ host: account.host, user: account.user })
           }}
         >
-          <SelectTrigger size="sm" className="w-full" aria-labelledby={selectLabelId}>
+          <SelectTrigger
+            size="sm"
+            className="h-auto! min-h-8 w-full text-left whitespace-normal wrap-anywhere"
+            aria-labelledby={selectLabelId}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -4,6 +4,7 @@ export type ComposerRuntimeTargetSelectionInput = Pick<
   ComposerModel,
   | 'actionableHostIds'
   | 'activeRepoId'
+  | 'defaultWorktreeHostId'
   | 'eligibleRepos'
   | 'hostOptions'
   | 'initialEphemeralVmRecipeId'
@@ -24,6 +25,8 @@ export type ComposerRuntimeTargetSelectionInput = Pick<
 
 export type DerivedComposerStateInput = Pick<
   ComposerModel,
+  | 'selectedProjectGroup'
+  | 'isProjectGroupTarget'
   | 'agentPrompt'
   | 'checkedHooksContextKey'
   | 'enableIssueAutomation'

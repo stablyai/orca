@@ -6,10 +6,17 @@ import type { TaskRuntimeLineageRow } from '../run-list-page'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
+import {
+  countTasksByStatus,
+  countTasksWithStatus,
+  listTaskIdsByStatus
+} from './task-status-queries'
 
 export function createTask(
   this: OrchestrationDb,
   task: {
+    /** Set only for a Task placed on a paired server: one ID for it here and there, from the start's retry key. */
+    id?: string
     spec: string
     taskTitle?: string
     displayName?: string
@@ -39,7 +46,7 @@ export function createTask(
       throw new Error(`Dependency task ${depId} must belong to run ${runId}`)
     }
   }
-  const id = generateId('task')
+  const id = task.id ?? generateId('task')
   const depsJson = JSON.stringify(task.deps ?? [])
   const display = buildOrchestrationTaskDisplayMetadata({
     spec: task.spec,
@@ -236,6 +243,9 @@ export type TaskStoreMethods = {
   createTask: typeof createTask
   getTask: typeof getTask
   listTasks: typeof listTasks
+  countTasksByStatus: typeof countTasksByStatus
+  countTasksWithStatus: typeof countTasksWithStatus
+  listTaskIdsByStatus: typeof listTaskIdsByStatus
   listTasksWithDispatch: typeof listTasksWithDispatch
   promoteReadyTasks: typeof promoteReadyTasks
 }
@@ -245,6 +255,9 @@ export function attachTaskStore(ctor: { prototype: object }): void {
     createTask,
     getTask,
     listTasks,
+    countTasksByStatus,
+    countTasksWithStatus,
+    listTaskIdsByStatus,
     listTasksWithDispatch,
     promoteReadyTasks
   })
