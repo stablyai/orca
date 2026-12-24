@@ -2,7 +2,7 @@ export type SidebarActivityCounts = { attention: number; working: number }
 
 export type SidebarActivityMark = 'attention' | 'working'
 
-/** Needs You keeps the unread-blue dot; Working uses the yellow working glyph colour. */
+/** Needs You wins over Working when both are present. */
 export function sidebarActivityMark(counts: SidebarActivityCounts): SidebarActivityMark | null {
   if (counts.attention > 0) {
     return 'attention'
