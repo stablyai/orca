@@ -5,7 +5,10 @@ import {
   type ProcessResult
 } from '@orca/process-host/process-spec'
 import { setSyncSpawnBoundary } from '@orca/process-host/spawn-observer'
-import { setDefaultWindowsTaskkillLauncher } from '@orca/process-host/windows-tree-kill'
+import {
+  launchSystemTaskkill,
+  setDefaultWindowsTaskkillLauncher
+} from '@orca/process-host/windows-tree-kill'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 import {
@@ -117,6 +120,10 @@ export function installMainProcessLaunchers(): void {
     const owned = handle instanceof WorkerThreadChildProcess ? handle : undefined
     if (childHasExited(root)) {
       throw new Error('Tree root already exited')
+    }
+    // Without a worker, start taskkill here while the native handle still pins the PID.
+    if (!owned && !canSpawnOnWorkerThread()) {
+      return launchSystemTaskkill(pid, root)
     }
     // A native child still holds its PID at admission. Reject any process born since then.
     const creationTimeMs = owned?.creationTimeMs
