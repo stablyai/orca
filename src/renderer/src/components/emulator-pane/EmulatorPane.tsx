@@ -11,6 +11,7 @@ import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useSimulatorInputRepair } from './input/use-simulator-input-repair'
 import { EmulatorPaneNotice } from './emulator-pane-notice'
+import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
@@ -67,6 +68,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
   const platform = isAndroid ? 'android' : 'ios'
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
+  const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
   const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
     worktreeId,
     deviceId,
@@ -140,6 +142,12 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           onOpenUrl: openUrl,
           onRepairInput: isAndroid ? undefined : () => void repairInput(true)
         }}
+        keyboard={{
+          worktreeId,
+          deviceId,
+          captureRef: keyboardCaptureRef,
+          onSendEscape: () => pressButton('escape')
+        }}
       />
 
       {selectionRequired && (
@@ -177,6 +185,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             reportedOrientationRef={reportedOrientationRef}
+            keyboardCaptureRef={keyboardCaptureRef}
             frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}

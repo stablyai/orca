@@ -270,3 +270,11 @@ export const EmulatorRepairInputParams = lazyZodSchema(() =>
     force: z.boolean().optional()
   })
 )
+
+export const EmulatorKeyboardParams = lazyZodSchema(() =>
+  z.object({
+    action: z.enum(['status', 'toggle-software', 'connect-hardware', 'disconnect-hardware']),
+    device: z.string(),
+    worktree: z.string()
+  })
+)

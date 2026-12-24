@@ -30861,6 +30861,7 @@
       "scrcpyDownloadFailed": "scrcpy 서버를 다운로드하지 못했습니다: {{detail}}",
       "scrcpyServerInvalid": "다운로드한 scrcpy 서버가 유효하지 않거나 불완전했습니다.",
       "simulatorNotResponding": "시뮬레이터가 응답하지 않습니다(simctl {{command}} 시간 초과). 시뮬레이터를 다시 시작한 후 다시 시도하세요.",
+      "simulatorChanged": "이 워크스페이스는 더 이상 해당 시뮬레이터를 사용하지 않아 아무것도 변경하지 않았습니다. 현재 시뮬레이터에서 다시 시도하세요.",
       "noAppForUrl": "이 기기에 이 링크를 열 수 있는 앱이 없습니다.",
       "foldersUnsupported": "폴더는 기기에 추가할 수 없습니다.",
       "uninstallableFile": "{{extension}} 파일은 여기에 설치할 수 없습니다.",
@@ -30947,6 +30948,14 @@
       "recent": "최근 링크",
       "clearRecent": "지우기",
       "invalid": "https://example.com 또는 myapp://path처럼 공백 없는 전체 링크를 입력하세요."
+    },
+    "keyboard": {
+      "menu": "키보드",
+      "failed": "시뮬레이터 키보드를 변경하지 못했습니다.",
+      "sendEscape": "Escape 보내기",
+      "toggleSoftware": "소프트웨어 키보드 전환",
+      "simulateHardware": "하드웨어 키보드 시뮬레이션",
+      "capture": "키보드 캡처"
     },
     "frame": {
       "label": "기기 프레임",

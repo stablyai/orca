@@ -30827,6 +30827,7 @@
       "scrcpyDownloadFailed": "scrcpy-Server konnte nicht heruntergeladen werden: {{detail}}",
       "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig.",
       "simulatorNotResponding": "Der Simulator reagiert nicht mehr (Zeitüberschreitung bei simctl {{command}}). Starten Sie den Simulator neu und versuchen Sie es dann erneut.",
+      "simulatorChanged": "Dieser Arbeitsbereich verwendet diesen Simulator nicht mehr, daher wurde nichts geändert. Versuche es mit dem aktuellen erneut.",
       "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen.",
       "foldersUnsupported": "Ordner können nicht zu einem Gerät hinzugefügt werden.",
       "uninstallableFile": "{{extension}}-Dateien können hier nicht installiert werden.",
@@ -30913,6 +30914,14 @@
       "recent": "Letzte Links",
       "clearRecent": "Löschen",
       "invalid": "Gib einen vollständigen Link ohne Leerzeichen ein, z. B. https://example.com oder myapp://path."
+    },
+    "keyboard": {
+      "menu": "Tastatur",
+      "failed": "Die Tastatur des Simulators konnte nicht geändert werden.",
+      "sendEscape": "Escape senden",
+      "toggleSoftware": "Bildschirmtastatur umschalten",
+      "simulateHardware": "Hardwaretastatur simulieren",
+      "capture": "Tastaturerfassung"
     },
     "frame": {
       "label": "Geräterahmen",

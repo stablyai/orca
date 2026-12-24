@@ -9,6 +9,7 @@ import {
   ButtonParams,
   CloseEmulatorTabParams,
   EmulatorAvailabilityParams,
+  EmulatorKeyboardParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
   EmulatorRepairInputParams,
@@ -115,6 +116,13 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     params: EmulatorRepairInputParams,
     handler: async (params, { runtime }) => runtime.emulatorRepairInput(params)
+  }),
+  defineMethod({
+    name: 'emulator.keyboard',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: EmulatorKeyboardParams,
+    handler: async (params, { runtime }) => runtime.emulatorKeyboard(params)
   }),
   defineMethod({
     name: 'emulator.rotate',

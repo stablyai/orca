@@ -40,6 +40,7 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorSyncKeyboardLayout',
   'emulatorCheckInput',
   'emulatorRepairInput',
+  'emulatorKeyboard',
   'emulatorExec',
   'emulatorAttach',
   'emulatorList',

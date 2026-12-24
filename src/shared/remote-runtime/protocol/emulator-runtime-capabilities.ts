@@ -13,6 +13,8 @@ export const EMULATOR_KEY_CAPABILITY = 'emulator.key.v1' as const
 export const EMULATOR_AX_FRAME_TAP_CAPABILITY = 'emulator.ax-frame-tap.v1' as const
 /** emulator.openUrl, emulator.screenshot, and the `shake` button. */
 export const EMULATOR_DEVICE_ACTIONS_CAPABILITY = 'emulator.device-actions.v1' as const
+/** emulator.keyboard: software keyboard toggle and simulated hardware keyboard. */
+export const EMULATOR_KEYBOARD_CONTROLS_CAPABILITY = 'emulator.keyboard-controls.v1' as const
 /** emulator.addFile exists, so a dropped file is worth uploading. */
 export const EMULATOR_ADD_FILE_CAPABILITY = 'emulator.add-file.v1' as const
 /** emulator.repairInput: confirmed restart of a simulator's input services. */
@@ -25,6 +27,7 @@ export const EMULATOR_RUNTIME_CAPABILITIES = [
   EMULATOR_KEY_CAPABILITY,
   EMULATOR_AX_FRAME_TAP_CAPABILITY,
   EMULATOR_DEVICE_ACTIONS_CAPABILITY,
+  EMULATOR_KEYBOARD_CONTROLS_CAPABILITY,
   EMULATOR_ADD_FILE_CAPABILITY,
   EMULATOR_REPAIR_INPUT_CAPABILITY
 ] as const

@@ -36,6 +36,6 @@ export const readOnly = fixture({
 })
 
 export const unusedKeys = fixture(
-  { invalidKeys: ['terminalFontSize'], ignoredKeys: ['workspaceDir', 'agentDefaultEnv'] },
+  { invalidKeys: ['terminal.fontSize'], ignoredKeys: ['workspaceDir', 'agentDefaultEnv'] },
   420
 )
