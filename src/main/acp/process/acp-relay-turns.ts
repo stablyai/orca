@@ -7,6 +7,7 @@ import { jsonRpcAnswerId } from '../../provider-relay/relayed-json-rpc-lines'
 import { AcpRelayAckFloor, type AcpInheritedCut } from './acp-relay-ack-floor'
 import { AcpRelayItemContinuation } from './acp-relay-item-continuation'
 import { acpSessionUpdateFields } from './acp-session-update-fields'
+import type { AcpUpdateNormalization } from '../acp-dialects/acp-update-normalization-dialect'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /**
@@ -23,6 +24,8 @@ export class AcpRelayTurns {
   /** Optional hook notified when a prompt request id starts or ends tracking. */
   onPromptId: ((id: number, active: boolean) => void) | null = null
 
+  constructor(private readonly readUpdate = acpSessionUpdateFields) {}
+
   get active(): boolean {
     return this.activeCount > 0
   }
@@ -30,6 +33,7 @@ export class AcpRelayTurns {
   /** A fresh floor for each attach, holding a prompt that runs across it. */
   readonly ackFloor = (): AcpRelayAckFloor => {
     this.current = new AcpRelayAckFloor(this.activeCount > 0)
+    this.current.readUpdate = this.readUpdate
     if (this.activeCount > 0 && this.promptIds.size > 0) {
       this.current.promptIds = this.promptIds
     }
@@ -115,10 +119,14 @@ export class AcpRelayTurns {
 }
 
 /** One relayed agent's ack floors and its replay continuation, wired so each attach's floor
- *  carries on the cuts the last one named. */
-export function acpRelayFloors(childSessions: boolean) {
-  const turns = new AcpRelayTurns()
-  const continuation = new AcpRelayItemContinuation(childSessions, turns.inheritCuts)
+ *  carries on the cuts the last one named. `rowId`: the dialect's `messageRowId`. */
+export function acpRelayFloors(
+  childSessions: boolean,
+  rowId?: AcpUpdateNormalization['messageRowId']
+) {
+  const readUpdate = (line: string) => acpSessionUpdateFields(line, rowId)
+  const turns = new AcpRelayTurns(readUpdate)
+  const continuation = new AcpRelayItemContinuation(childSessions, turns.inheritCuts, readUpdate)
   turns.onAgentTurnOver = () => continuation.agentTurnEnded()
   const ackFloor = () => {
     continuation.reset()
