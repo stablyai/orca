@@ -92,3 +92,23 @@ it.skipIf(process.platform === 'win32')(
     expect(savedStartFolder()).toBe(inside)
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'resumes an agent in the requested folder when its shell was last seen at the root',
+  async () => {
+    const crashed = new HistoryManager(join(dir, 'history'))
+    await crashed.openSession(SESSION, { cwd: '/', cols: 80, rows: 24 })
+    await crashed.appendIncrements(SESSION, 1, [{ kind: 'output', data: '$ claude\r\n' }])
+
+    const restored = await adapter.spawn({
+      sessionId: SESSION,
+      cwd: dir,
+      cols: 80,
+      rows: 24,
+      command: 'claude --resume 2b7a50c6'
+    })
+
+    expect(startedIn).toEqual([dir])
+    expect(restored.startupCwdSource).toBe('request')
+  }
+)

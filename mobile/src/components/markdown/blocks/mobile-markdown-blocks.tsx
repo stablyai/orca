@@ -305,6 +305,7 @@ function renderBlock(
         <MobileMarkdownCallout
           key={key}
           kind={node.data.callout}
+          title={node.data.calloutTitle}
           styles={styles}
           textScale={ctx.textScale}
         >
