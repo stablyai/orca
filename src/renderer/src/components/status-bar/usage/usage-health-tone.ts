@@ -17,6 +17,9 @@ const BAR_CLASS: Record<UsageHealthTone, string> = {
   spent: 'bg-red-500'
 }
 
+/** Empty track for surfaces whose own background matches or nears `bg-muted`. */
+export const STRONG_USAGE_TRACK_CLASS = 'bg-foreground/10'
+
 /**
  * 'health' colors by consumption (account popover, Settings, chat's usage card);
  * 'plain' keeps the grey meter (status bar and the first popover).

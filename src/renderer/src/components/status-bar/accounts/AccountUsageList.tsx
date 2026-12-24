@@ -5,11 +5,17 @@ import {
   getUsageWindowSections,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { ProviderPanel } from '../usage/provider-usage-panel'
-import { UsageListContext, UsageListTimeContext } from '../usage/UsageLimitLines'
+import {
+  UsageListContext,
+  UsageListExpiryContext,
+  UsageListTimeContext
+} from '../usage/UsageLimitLines'
 import { UsageProviderRefreshContext } from '../usage/UsageRefreshButton'
-import { useResetCountdownClock } from '../usage/useResetCountdownClock'
+import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCountdownClock'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 
 // A blocked limit counts down to its blocker's reset instead of its own.
@@ -20,7 +26,7 @@ function shownResets(p: ProviderRateLimits): (number | null | undefined)[] {
   )
 }
 
-/** One column set and one countdown clock for every account's limits. */
+/** One column set and one pair of clocks for every account's limits. */
 export function AccountUsageList({
   readings,
   display,
@@ -31,22 +37,26 @@ export function AccountUsageList({
   display: UsagePercentageDisplay
   children: React.ReactNode
 }): React.JSX.Element {
-  const now = useResetCountdownClock(
+  // Exact, apart from the countdowns: a limit drops to 0% the moment it resets.
+  const resetNow = useResetExpiryClock(readings.flatMap((p) => (p ? usageResetTimes(p) : [])))
+  const countdownNow = useResetCountdownClock(
     readings
-      .flatMap((p) => (p ? shownResets(p) : []))
+      .flatMap((p) => (p ? shownResets(usageAfterReset(p, resetNow)) : []))
       // Why: dozens of countdowns share ticks on a 10 s grid instead of redrawing the list for each one.
       .map((resetsAt) => resetsAt && Math.ceil(resetsAt / 10_000) * 10_000)
   )
   return (
     <UsageListContext value={display}>
-      <UsageListTimeContext value={now}>
-        <div className="@container max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek">
-          {/* Too narrow for name and limits side by side: the limits move under the name. */}
-          <div className="grid grid-cols-[26px_minmax(80px,1fr)_minmax(0,max-content)_max-content] gap-x-2 *:col-span-full @max-[320px]:grid-cols-[26px_minmax(0,1fr)_max-content] @max-[240px]:grid-cols-[10px_minmax(0,1fr)_max-content] @max-[240px]:gap-x-1">
-            {children}
+      <UsageListExpiryContext value={resetNow}>
+        <UsageListTimeContext value={Math.max(countdownNow, resetNow)}>
+          <div className="@container max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek">
+            {/* Too narrow for name and limits side by side: the limits move under the name. */}
+            <div className="grid grid-cols-[26px_minmax(80px,1fr)_minmax(0,max-content)_max-content] gap-x-2 *:col-span-full @max-[320px]:grid-cols-[26px_minmax(0,1fr)_max-content] @max-[240px]:grid-cols-[10px_minmax(0,1fr)_max-content] @max-[240px]:gap-x-1">
+              {children}
+            </div>
           </div>
-        </div>
-      </UsageListTimeContext>
+        </UsageListTimeContext>
+      </UsageListExpiryContext>
     </UsageListContext>
   )
 }

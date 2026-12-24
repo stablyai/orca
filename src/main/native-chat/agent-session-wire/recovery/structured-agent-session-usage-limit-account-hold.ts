@@ -38,8 +38,8 @@ import {
   type UsageLimitAccountMove
 } from './structured-agent-session-usage-limit-account-cache'
 import {
+  accountHoldReadiness,
   accountHoldVerdict,
-  isAccountHoldReady,
   recordQuotaDemand,
   type UsageLimitAccountHold
 } from './structured-agent-session-usage-limit-account-verdict'
@@ -293,15 +293,15 @@ export class UsageLimitAccountHolds {
     return Boolean(hold && !hold.unknownReset && !hold.awaitingRoom && hold.resetsAt <= now)
   }
 
-  ready(
+  readiness(
     id: string,
     cut: Pick<HostUsageLimitCut, 'turnItemId' | 'turnEndedAt' | 'signedOut' | 'window'> & {
       resetsAt: number
     } & SwitchReset,
     now: number,
     notBefore = 0
-  ): boolean {
-    return isAccountHoldReady({
+  ) {
+    return accountHoldReadiness({
       hold: this.verdict(id, cut, now),
       record: this.holds.get(id),
       scope: this.scopes.get(id),
@@ -312,4 +312,6 @@ export class UsageLimitAccountHolds {
         isFreeMove(this.movedSince.get(id), cut)
     })
   }
+  ready = (...args: Parameters<UsageLimitAccountHolds['readiness']>) =>
+    this.readiness(...args) === 'ready'
 }

@@ -182,4 +182,7 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   forgetFileWatchersAfterRemoval = this.fileWatcherRemoval.forget
 
   acquireFileWatcherRemoval = this.fileWatcherRemoval.acquire
+
+  // Workspaces whose Setup tab opened before the agent tab that belongs ahead of it.
+  protected readonly workspacesAwaitingAgentTab = new Set<string>()
 }

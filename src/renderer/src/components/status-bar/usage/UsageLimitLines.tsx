@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react'
+import React, { createContext, useContext, useMemo } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type {
@@ -16,7 +16,7 @@ import {
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
-import { isUsageDimmed } from './usage-health-tone'
+import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import type { UsageSection } from './usage-headline-sections'
 import { UsageBar } from './usage-meter'
 import { formatBareUsagePercentage, formatUsageReading } from './usage-percentage-label'
@@ -27,8 +27,22 @@ import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-res
 /** The account list's Used/Left setting; null where usage keeps its own layout. */
 export const UsageListContext = createContext<UsagePercentageDisplay | null>(null)
 
-/** The account list's one clock, apart from the setting so a tick reaches only the limits. */
+/** When the account list last saw a limit reset; readings are drawn as of then. */
+export const UsageListExpiryContext = createContext(0)
+
+/** The account list's countdown clock, apart from the others so a tick reaches only the limits. */
 export const UsageListTimeContext = createContext(0)
+
+/** The label drawn widest; the longest where text cannot be measured. */
+function widestLabel(labels: readonly string[]): string {
+  const canvas = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1)
+  const context = canvas?.getContext('2d')
+  if (context) {
+    context.font = `12px ${getComputedStyle(document.body).fontFamily}`
+  }
+  const widths = labels.map((label) => context?.measureText(label).width ?? label.length)
+  return labels[widths.indexOf(Math.max(...widths))]
+}
 
 /** Every limit of one account as "5h ▬▬ 1h 12m", aligned with the other accounts in the list. */
 export function UsageLimitLines({
@@ -45,10 +59,6 @@ export function UsageLimitLines({
   const display = useContext(UsageListContext)
   const now = useContext(UsageListTimeContext)
   const shown = sections.filter((section): section is UsageSection => Boolean(section.window))
-  if (!display || shown.length === 0) {
-    return null
-  }
-  const blocked = getBlockedUsageWindows(limits)
   const poolLabels = createPoolGroupLabelIndex(limits.buckets ?? [])
   const week = t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk')
   const shortLabel = ({ label, window }: UsageSection): string => {
@@ -60,8 +70,13 @@ export function UsageLimitLines({
     }
     return window === limits.weekly ? week : formatCursorUsageBucketLabel(label, t)
   }
-
   const labels = shown.map(shortLabel)
+  const labelText = labels.join('\n')
+  const widest = useMemo(() => widestLabel(labelText.split('\n')), [labelText])
+  if (!display || shown.length === 0) {
+    return null
+  }
+  const blocked = getBlockedUsageWindows(limits)
 
   return (
     <div
@@ -82,13 +97,10 @@ export function UsageLimitLines({
           <UsageLimitLine
             key={section.label}
             label={labels[index]}
-            siblingLabels={labels.join('\n')}
+            widest={widest}
             reading={formatUsageReading(limits, section, display, t, reason)}
             caption={caption}
-            resetsIn={
-              formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
-              (caption && t('auto.components.status.bar.InlineUsageBars.now', 'now'))
-            }
+            resetsIn={formatLocalizedResetDuration(resetsAt, now, intlLocale)}
             usedPercent={usedPercent}
             display={display}
             dimmed={isUsageDimmed(usedPercent, blocker !== undefined, true)}
@@ -102,7 +114,7 @@ export function UsageLimitLines({
 // Why memo with text props: a clock tick redraws only the lines that now read differently.
 const UsageLimitLine = React.memo(function UsageLimitLine({
   label,
-  siblingLabels,
+  widest,
   reading,
   caption,
   resetsIn,
@@ -111,7 +123,8 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
   dimmed
 }: {
   label: string
-  siblingLabels: string
+  /** The account's widest label, worked out once for all its lines. */
+  widest: string
   reading: string
   caption: string | null
   resetsIn: string | null
@@ -120,11 +133,13 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
   dimmed: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const spoken = [reading, caption].filter(Boolean).join(', ')
   return (
-    <UsageReadingTooltip read={() => reading}>
+    // Without a countdown beside the bar, the hover says when the limit reset.
+    <UsageReadingTooltip read={() => (resetsIn ? reading : spoken)}>
       <div
         role="img"
-        aria-label={[reading, caption].filter(Boolean).join(', ')}
+        aria-label={spoken}
         className={cn(
           'col-span-full grid min-h-5 grid-cols-subgrid items-center py-0.5',
           dimmed && 'opacity-50'
@@ -134,8 +149,8 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
         <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 @max-[240px]:contents">
           <span
             data-usage-label
-            data-siblings={siblingLabels}
-            className="min-w-0 text-right wrap-anywhere after:invisible after:block after:h-0 after:overflow-hidden after:whitespace-pre after:content-[attr(data-siblings)] @max-[240px]:text-left"
+            data-widest={widest}
+            className="min-w-0 text-right wrap-anywhere after:invisible after:block after:h-0 after:overflow-hidden after:whitespace-pre after:content-[attr(data-widest)] @max-[240px]:text-left"
           >
             {label}
           </span>
@@ -144,7 +159,7 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
               usedPercent={usedPercent}
               display={display}
               tone={dimmed ? 'plain' : 'health'}
-              trackClassName="bg-foreground/10"
+              trackClassName={STRONG_USAGE_TRACK_CLASS}
               className={cn(
                 'h-1 w-[72px] shrink-0 @max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[240px]:w-full!',
                 getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
