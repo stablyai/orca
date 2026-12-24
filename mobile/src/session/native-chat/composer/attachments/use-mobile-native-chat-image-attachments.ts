@@ -7,7 +7,7 @@ import {
   mobileNativeChatDraftDestination,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
-import { useCallback, useMemo, useRef } from 'react'
+import { useCallback, useMemo } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
@@ -102,6 +102,9 @@ export type MobileNativeChatImageAttachments = {
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
+// Images riding a send, by terminal: removing one leaves the text as sent, or the draft won't clear.
+// Module scope, as the send outlives its screen.
+const sendingImageIds = new Map<string | null, readonly string[]>()
 const notSent = () => translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
 const notSentDisconnected = () =>
   translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
@@ -142,13 +145,10 @@ export function useMobileNativeChatImageAttachments({
     onImagesUploaded: addMobileNativeChatDraftImages
   })
 
-  // Images riding a send that hasn't settled: the text stays as sent, or the draft won't clear.
-  // Per terminal, as sends are: another chat's send must not end this one's hold.
-  const sending = useRef(new Map<string | null, readonly string[]>())
   const removeAttachment = useCallback(
     (id: string): void => {
       if (scopeKey) {
-        const riding = [...sending.current.values()].some((ids) => ids.includes(id))
+        const riding = [...sendingImageIds.values()].some((ids) => ids.includes(id))
         takeMobileNativeChatDraftImage(scopeKey, id, !riding)
       }
     },
@@ -177,7 +177,7 @@ export function useMobileNativeChatImageAttachments({
         }
         const pendingImages = queued ? queued.images : attachments
         const sentImageIds = pendingImages.map((attachment) => attachment.id)
-        sending.current.set(operationTerminal, sentImageIds)
+        sendingImageIds.set(operationTerminal, sentImageIds)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(
@@ -312,7 +312,7 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
       } finally {
-        sending.current.delete(operationTerminal)
+        sendingImageIds.delete(operationTerminal)
         if (operationTerminal) {
           releaseMobileNativeChatTerminalWrite(operationTerminal)
         }
