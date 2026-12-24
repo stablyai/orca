@@ -1,4 +1,5 @@
 import React from 'react'
+import { Folder } from 'lucide-react'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -249,6 +250,18 @@ function CardTitlePrSlot({
   )
 }
 
+const repoChip = part(['hasHoverDetails'], (props, _children, card) =>
+  card.repo ? (
+    <WorktreeCardRepoChip
+      repo={card.repo}
+      card={card}
+      hasHoverDetails={props.hasHoverDetails === true}
+    />
+  ) : card.isFolder ? (
+    <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+  ) : null
+)
+
 export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
@@ -284,15 +297,7 @@ export const CARD_IDENTITY_PARTS = {
       <WindowMarkerBadge windowKey={card.windowMarkerOwnerKey} variant="icon" />
     ) : null
   ),
-  RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
-    card.repo ? (
-      <WorktreeCardRepoChip
-        repo={card.repo}
-        card={card}
-        hasHoverDetails={props.hasHoverDetails === true}
-      />
-    ) : null
-  ),
+  RepoChip: repoChip,
   ProjectNameBadge: part(['hasHoverDetails'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardProjectNameBadge
@@ -349,15 +354,7 @@ export const CARD_IDENTITY_PARTS = {
       onClick={card.handleWorkspaceQuickAction}
     />
   )),
-  MetaRepoBadge: part(['hasHoverDetails'], (props, _children, card) =>
-    card.repo ? (
-      <WorktreeCardRepoChip
-        repo={card.repo}
-        card={card}
-        hasHoverDetails={props.hasHoverDetails === true}
-      />
-    ) : null
-  ),
+  MetaRepoBadge: repoChip,
   HostBadge: part(['label', 'dropAtNarrow'], (props, _children, card) => (
     <CardHostBadge
       card={card}
@@ -372,8 +369,15 @@ export const CARD_IDENTITY_PARTS = {
         data-worktree-card-branch-slot=""
         className="group/branch @container/branch min-w-0 flex-1 not-first:-ml-1.5"
       >
-        <span className="block min-w-0 group-not-first/branch:pl-1.5 group-first/branch:@max-[32px]/branch:hidden group-not-first/branch:@max-[38px]/branch:hidden">
-          {sidebarLabel(card.identityDisplay, props.tooltip)}
+        <span className="flex min-w-0 items-center gap-1 group-not-first/branch:pl-1.5 group-first/branch:@max-[32px]/branch:hidden group-not-first/branch:@max-[38px]/branch:hidden">
+          {card.newCardStyleV2 && card.isFolder ? (
+            <Folder className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+          ) : null}
+          <TruncatedSidebarLabel
+            text={card.identityDisplay}
+            variant="identity"
+            tooltipEnabled={props.tooltip !== false}
+          />
         </span>
       </span>
     ) : null

@@ -10,7 +10,7 @@
     "folder": "ws.kind == 'folder'",
     "hasWindowMarker": "place.windowMarkerLabel != null",
     "pinnedRepo": "place.inPinnedSection && repo != null && !place.showProjectName",
-    "inlineRepo": "repo != null && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
+    "inlineRepo": "(repo != null || vars.folder) && !place.hideRepoBadge && !vars.pinnedRepo && !place.compactLine",
     "hostLabel": "!vars.hasWindowMarker && options.show.host && (!vars.v2 || host.kind != 'local') ? host.contextLabel : null",
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",
     "detailsRow": "!vars.v1 || options.detailsRow",
@@ -20,6 +20,9 @@
     "title": "trim(ws.title)",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && ws.branch != vars.title",
     "identityInMeta": "vars.newStyle && vars.metaRow && options.show.branch && ws.identity != null && (vars.folder || ws.identity != vars.title)",
+    "standaloneFolderIdentity": "repo == null && vars.folder && !vars.hasWindowMarker && ((vars.v1 && options.show.status) || (vars.v2 && vars.identityInMeta))",
+    "repoChip": "!vars.standaloneFolderIdentity && (!vars.newStyle || options.projectBadge != false) && (vars.pinnedRepo || vars.inlineRepo)",
+    "repoChipInMeta": "vars.repoChip && vars.newStyle && vars.metaRow && !vars.hasWindowMarker",
     "folderInMeta": "vars.v1 ? vars.metaRow && options.show.branch && vars.folder && ws.identity != null : !vars.v2 && vars.folder",
     "conflict": "git.conflictOperation == 'cherry-pick'",
     "hasComment": "len(trim(ws.comment)) > 0",
@@ -29,9 +32,9 @@
     "indicators": "vars.details || vars.ports",
     "line2Agents": "vars.v2 && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
     "line2Children": "vars.v2 && lineage.toggleable",
-    "line2Lead": "vars.projectNameInMeta || vars.line2Children || vars.line2Agents || vars.identityInMeta || vars.conflict || git.cacheTimerActive",
+    "line2Lead": "vars.repoChipInMeta || vars.projectNameInMeta || vars.line2Children || vars.line2Agents || vars.identityInMeta || vars.conflict || git.cacheTimerActive",
     "line2Present": "vars.line2Lead || vars.hostBadge",
-    "metaLead": "vars.projectNameInMeta || vars.hostBadge || vars.folderInMeta || vars.branch || (vars.v1 && vars.identityInMeta) || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
+    "metaLead": "vars.repoChipInMeta || vars.projectNameInMeta || vars.hostBadge || vars.folderInMeta || vars.branch || (vars.v1 && vars.identityInMeta) || vars.detachedInMeta || vars.conflict || git.cacheTimerActive",
     "metaIndicators": "vars.metaRow && vars.indicators && (vars.v2 ? vars.line2Present : vars.classic || vars.metaLead)",
     "titleIndicators": "vars.indicators && !vars.metaIndicators",
     "hasMetaRow": "!vars.hasWindowMarker && (vars.metaRow ? (vars.v2 ? vars.line2Present : vars.metaLead || vars.metaIndicators) : vars.conflict || git.cacheTimerActive)",
@@ -69,7 +72,7 @@
                 { "el": "LineAgent", "when": "place.compactLine" },
                 {
                   "el": "RepoChip",
-                  "when": "(!vars.newStyle || options.projectBadge != false) && (vars.pinnedRepo || vars.inlineRepo)",
+                  "when": "vars.repoChip && !vars.repoChipInMeta",
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 {
@@ -199,6 +202,11 @@
               "el": "Row",
               "props": { "grow": true, "align": "center", "gap": "md", "overflow": "clip" },
               "children": [
+                {
+                  "el": "RepoChip",
+                  "when": "vars.repoChipInMeta",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                },
                 {
                   "el": "ProjectNameBadge",
                   "when": "vars.projectNameInMeta",
