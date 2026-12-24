@@ -4,7 +4,12 @@ import { adbConnectionKey, type AndroidAdbDevice } from './adb-devices'
 import { ensureAdbOk } from './android-adb-result'
 import { emuKillArgs } from './avd-manager'
 import type { EmulatorShutdownOptions } from '../backends/emulator-backend'
-import { listRunningAdbDevices, resolveRunningAvdNames } from './android-device-inventory'
+import { listConfirmedAdbDevices, resolveRunningAvdNames } from './android-device-inventory'
+
+// A frozen emulator, possibly the user's, must not keep Orca's own from powering off.
+const NAME_QUERY_TIMEOUT_MS = 1_000
+// Quit waits on these, so a hung adb must not hold it until the quit deadline.
+const ADB_TIMEOUT_MS = 5_000
 
 /** What became of an emulator process Orca started. */
 export type AvdProcessState = 'running' | 'exited' | 'failed'
@@ -21,6 +26,12 @@ export type RecordedAvdLaunch = { connectedAs: (device: AndroidAdbDevice) => voi
 /** Which running emulators Orca started, by process: adb hands an exited emulator's serial to the next one. */
 export class AndroidBootOwnership {
   private launches: AvdLaunchRecord[] = []
+  private quitting = false
+
+  /** Nothing would power off an emulator started after the quit sweep. */
+  get isQuitting(): boolean {
+    return this.quitting
+  }
 
   record(avdName: string, state: () => AvdProcessState): RecordedAvdLaunch {
     const launch: AvdLaunchRecord = { avdName, state, device: null }
@@ -47,9 +58,22 @@ export class AndroidBootOwnership {
   }
 
   /** At quit: Orca boots without a window, so one it no longer streams would run on unseen. */
-  async powerOffOwned(runner: AndroidCommandRunner, sdk: AndroidSdkPaths): Promise<void> {
+  async powerOffOwned(
+    runner: AndroidCommandRunner,
+    resolveSdk: () => AndroidSdkPaths | null
+  ): Promise<void> {
+    this.quitting = true
+    if (!this.launches.some((launch) => launch.state() !== 'failed')) {
+      return
+    }
+    const sdk = resolveSdk()
+    if (!sdk) {
+      return
+    }
     const serials = await this.ownedSerials(runner, sdk)
-    await Promise.all(serials.map((serial) => runner(sdk.adb, emuKillArgs(serial))))
+    await Promise.all(
+      serials.map((serial) => runner(sdk.adb, emuKillArgs(serial), { timeoutMs: ADB_TIMEOUT_MS }))
+    )
   }
 
   private async ownedSerials(
@@ -59,20 +83,33 @@ export class AndroidBootOwnership {
     if (this.launches.length === 0) {
       return []
     }
-    const devices = await listRunningAdbDevices(runner, sdk)
-    const avdNames = await resolveRunningAvdNames(runner, sdk, devices)
+    const devices = (await listConfirmedAdbDevices(runner, sdk, ADB_TIMEOUT_MS))?.filter(
+      (device) => device.state === 'device'
+    )
+    if (!devices) {
+      return []
+    }
+    const avdNames = await resolveRunningAvdNames(runner, sdk, devices, NAME_QUERY_TIMEOUT_MS)
+    const isOnlyInstance = (avdName: string): boolean =>
+      [...avdNames.values()].filter((name) => name === avdName).length === 1
     return devices
       .filter((device) =>
         this.launches.some((launch) => {
           const state = launch.state()
-          // A live process holds its AVD's lock, so the running instance is its own. One that exited
-          // cleanly may have handed off to qemu, which only its adb connection can prove.
+          if (launch.avdName !== avdNames.get(device.serial) || state === 'failed') {
+            return false
+          }
+          // A live process keeps its port, hence its serial, even when an adb restart renumbers it.
+          if (state === 'running') {
+            return launch.device
+              ? launch.device.serial === device.serial
+              : isOnlyInstance(launch.avdName)
+          }
+          // One that exited cleanly may have handed off to qemu, which only its connection proves.
           return (
-            launch.avdName === avdNames.get(device.serial) &&
-            (state === 'running' ||
-              (state === 'exited' &&
-                launch.device !== null &&
-                adbConnectionKey(launch.device) === adbConnectionKey(device)))
+            launch.device !== null &&
+            !!device.transportId &&
+            adbConnectionKey(launch.device) === adbConnectionKey(device)
           )
         })
       )

@@ -14,6 +14,7 @@ import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
+import { installBackendWslReask } from './backend-wsl-reask'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -61,6 +62,7 @@ export function registerBackendIpcRows(
     callHost
   }
 
+  registerCleanup(installBackendWslReask(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
     hostTrash: (path) => callHost({ op: 'trash', path }).then(() => {}),

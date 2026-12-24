@@ -195,7 +195,7 @@ describe('applySidebarWindowMarkers', () => {
     }
   })
 
-  it('W22: moves popped-out project workspaces out of lanes into "In other windows" in non-repo modes while keeping popped-out workspaces in place', () => {
+  it('moves popped-out project workspaces out of lanes into "In other windows" in non-repo modes while keeping popped-out workspaces in place', () => {
     const worktrees = [wtA1, wtA2, wtB1, wtB2]
     const claims: WindowClaims[] = [
       {
@@ -248,7 +248,7 @@ describe('applySidebarWindowMarkers', () => {
     }
   })
 
-  it('W23: hides a collapsed project marker row when filters hide all of its workspaces', () => {
+  it('hides a collapsed project marker row when filters hide all of its workspaces', () => {
     const allWorktrees = [wtA1, wtB1]
     const filteredWorktrees = [wtA1] // filter hid repo-b::wt1
     const claims: WindowClaims[] = [
@@ -283,7 +283,7 @@ describe('applySidebarWindowMarkers', () => {
     }
   })
 
-  it('W21: keeps both occurrences of a pinned popped-out workspace as rows in place', () => {
+  it('keeps both occurrences of a pinned popped-out workspace as rows in place', () => {
     const pinnedA1 = makeWorktree('repo-a::wt1', 'repo-a', { isPinned: true })
     const worktrees = [pinnedA1, wtA2]
     const claims: WindowClaims[] = [
@@ -320,7 +320,7 @@ describe('applySidebarWindowMarkers', () => {
     ).toBe('win-a1')
   })
 
-  it('W1/W2: cross-project child follows lineage root ownership, not its own repoId', () => {
+  it('cross-project child follows lineage root ownership, not its own repoId', () => {
     const parentInA = { ...wtA1, instanceId: 'inst-a1' }
     const childInB = { ...makeWorktree('repo-b::child', 'repo-b'), instanceId: 'inst-b-child' }
     const worktrees = [parentInA, childInB, wtB1]
@@ -336,7 +336,7 @@ describe('applySidebarWindowMarkers', () => {
       }
     }
 
-    // W2: Project B popped out -> childInB stays in main under A!
+    // Project B popped out -> childInB stays in main under A!
     const ownershipB = buildSnapshot(
       [
         {
@@ -371,7 +371,7 @@ describe('applySidebarWindowMarkers', () => {
     ).toEqual(['repo-b::wt1'])
   })
 
-  it('LOW 9: folds a nested child workspace window into its popped project marker in repo mode without stray rows (and keeps pinned + flat markers)', () => {
+  it('folds a nested child workspace window into its popped project marker in repo mode without stray rows (and keeps pinned + flat markers)', () => {
     const pinnedB2 = makeWorktree('repo-b::wt2', 'repo-b', { isPinned: true })
     const worktrees = [wtA1, wtB1, pinnedB2]
     const claims: WindowClaims[] = [
@@ -388,7 +388,7 @@ describe('applySidebarWindowMarkers', () => {
     ]
     const ownership = buildSnapshot(claims, worktrees)
 
-    // Repo mode: no stray headerless repo-b::wt2 row after the project marker; pinned occurrence stays visible (W21).
+    // Repo mode: no stray headerless repo-b::wt2 row after the project marker; pinned occurrence stays visible.
     const { repoMap, rows: repoRows } = planRows({
       groupBy: 'repo',
       worktrees,
@@ -411,7 +411,7 @@ describe('applySidebarWindowMarkers', () => {
       marker?.type === 'project-window-marker' && marker.worktreeRefs.map((x) => x.worktreeId)
     ).toEqual(['repo-b::wt1', 'repo-b::wt2'])
 
-    // Flat mode: child workspace window remains in place in its lane as a workspace marker row (W22).
+    // Flat mode: child workspace window remains in place in its lane as a workspace marker row.
     const { rows: flatRows } = planRows({
       groupBy: 'none',
       worktrees: [wtA1, wtB1, wtB2],
@@ -431,7 +431,7 @@ describe('applySidebarWindowMarkers', () => {
     ])
   })
 
-  it('LOW 10: decrements collapsed flat lane counts for popped-out SSH workspaces using hostWorktreeIds', () => {
+  it('decrements collapsed flat lane counts for popped-out SSH workspaces using hostWorktreeIds', () => {
     const sshHost: ExecutionHostId = 'ssh:build-box'
     const sshRepo = makeRepo('repo-ssh', 'remote-app', sshHost)
     const localWt = makeWorktree('repo-a::wt1', 'repo-a', { status: 'in-progress' })
