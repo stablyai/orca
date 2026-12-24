@@ -76,9 +76,20 @@ function sharedBotsByHost(
   return byHost
 }
 
-function hasHome(folders: readonly FolderWorkspace[], candidate: BotHomeOwner): boolean {
-  for (const workspace of folders) {
-    if (isBotHome(workspace, candidate)) {
+type HomeCandidate = BotHomeOwner & { home: KeptBotHome }
+
+// A folder can move or change owners. Check its last position before searching again.
+const lastPosition = new WeakMap<KeptBotHome, number>()
+
+function hasHome(folders: readonly FolderWorkspace[], candidate: HomeCandidate): boolean {
+  const index = lastPosition.get(candidate.home)
+  const previous = index === undefined ? undefined : folders[index]
+  if (previous && isBotHome(previous, candidate)) {
+    return true
+  }
+  for (let i = 0; i < folders.length; i += 1) {
+    if (isBotHome(folders[i]!, candidate)) {
+      lastPosition.set(candidate.home, i)
       return true
     }
   }
@@ -93,7 +104,7 @@ export function withKeptBotHomes(
   hostIds: readonly ExecutionHostId[],
   bots: readonly HomeBot[]
 ): readonly FolderWorkspace[] {
-  const candidates: (BotHomeOwner & { home: KeptBotHome })[] = []
+  const candidates: HomeCandidate[] = []
   const byHost = sharedBotsByHost(hostIds, bots)
   for (const hostId of hostIds) {
     const kept = readKeptBotHostList(hostId)?.homes ?? []
