@@ -10,32 +10,18 @@ import {
   type SourceControlActionError
 } from './action-error'
 import type { SourceControlOperationTarget } from '../listing/operation-target'
-import type { SourceControlFileListing } from '../listing/use-file-listing'
-import type { SourceControlStoreActions } from '../listing/use-store-actions'
-import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
-import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
+import type {
+  RunRemoteActionResult,
+  SourceControlRemoteActionKind,
+  UseSourceControlRemoteActionRunnerParams
+} from './remote-action-types'
 import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from './remote-refresh'
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
-import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { recordGitRemote, recordGitRemoteError } from '@/diagnostics/telemetry/workflow-outcomes'
 
-export type SourceControlRemoteActionKind =
-  | 'push'
-  | 'force_push'
-  | 'pull'
-  | 'fast_forward'
-  | 'sync'
-  | 'fetch'
-  | 'publish'
-  | 'rebase'
-
-// Distinguish failures from supersession/no-ops so Create PR cannot treat supersession as destructive failure.
-export type RunRemoteActionResult =
-  | { status: 'ok'; autostashConflict?: boolean }
-  | { status: 'failed'; error: SourceControlActionError }
-  | { status: 'superseded' }
-  | { status: 'skipped' }
+export type { RunRemoteActionResult, SourceControlRemoteActionKind } from './remote-action-types'
 
 /** Store slices own failure toasts; swallow remote-action errors here. */
 export function useSourceControlRemoteActionRunner({
@@ -58,27 +44,7 @@ export function useSourceControlRemoteActionRunner({
   refreshGitHistoryRef,
   syncBranch,
   worktreePath
-}: {
-  activeRepoTarget: SourceControlWorktreeContext['activeRepoTarget']
-  activeWorktree: SourceControlWorktreeContext['activeWorktree']
-  activeWorktreeId: string | null
-  head: string | null
-  displayedUpstream: SourceControlWorktreeContext['remoteStatus']
-  branchName: string
-  effectiveBaseRef: string | null
-  fastForwardBranch: SourceControlStoreActions['fastForwardBranch']
-  fetchBranch: SourceControlStoreActions['fetchBranch']
-  grouped: SourceControlFileListing['grouped']
-  operationStore: SourceControlWorktreeOperationState['operationStore']
-  pullBranch: SourceControlStoreActions['pullBranch']
-  pushBranch: SourceControlStoreActions['pushBranch']
-  rebaseFromBase: SourceControlStoreActions['rebaseFromBase']
-  refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
-  refreshBranchCompareRef: React.RefObject<() => Promise<void>>
-  refreshGitHistoryRef: React.RefObject<() => Promise<void>>
-  syncBranch: SourceControlStoreActions['syncBranch']
-  worktreePath: string | null
-}) {
+}: UseSourceControlRemoteActionRunnerParams) {
   const scope = useSourceControlScope()
   const memberReview = useTaskFolderMemberReview()
   const runRemoteAction = useCallback(
@@ -133,6 +99,8 @@ export function useSourceControlRemoteActionRunner({
           try {
             if (kind === 'publish' || kind === 'push' || kind === 'force_push') {
               if (memberPush && memberReview) {
+                const op = kind === 'force_push' ? 'force_push' : 'push'
+                let stage: 'verify' | 'push' = 'verify'
                 const end = appStoreActions.beginRemoteOperation(kind, target.worktreeId)
                 await runWithFinally(async () => {
                   const proof = options?.memberProof ?? memberReview.capture?.()
@@ -142,16 +110,35 @@ export function useSourceControlRemoteActionRunner({
                       upstream: displayedUpstream
                     })
                   }
+                  const forceWithLease =
+                    kind === 'force_push' ? reviewedPushLease(displayedUpstream) : false
+                  stage = 'push'
                   await memberReview.push(
                     {
                       pushTarget: target.pushTarget,
-                      forceWithLease:
-                        kind === 'force_push' ? reviewedPushLease(displayedUpstream) : false,
+                      forceWithLease,
                       setUpstream: kind === 'publish'
                     },
                     proof
                   )
-                }, end)
+                }, end).then(
+                  () =>
+                    recordGitRemote(
+                      useAppStore.getState().settings?.telemetry,
+                      op,
+                      'push',
+                      'success'
+                    ),
+                  (error: unknown) => {
+                    recordGitRemoteError(
+                      useAppStore.getState().settings?.telemetry,
+                      op,
+                      stage,
+                      error
+                    )
+                    throw error
+                  }
+                )
               } else {
                 await pushBranch(
                   target.worktreeId,

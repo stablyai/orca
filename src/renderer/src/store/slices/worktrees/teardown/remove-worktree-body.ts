@@ -8,7 +8,6 @@ import {
   resolveWorktreeOperationRouteResultForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { HostQualifiedRemovalStart } from './host-qualified-worktree-removal'
 import {
   capturePairedRemoval,
   completeSameIdHostScopedRemoval,
@@ -35,36 +34,14 @@ import {
   captureWorktreeStateBeforeRemoval,
   retireWorktreeDraftOwners
 } from './worktree-state-before-removal'
-import type { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
-import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeDeleteState } from './worktree-delete-state-types'
+import { resolveArchiveDisposition, type CompleteWorktreeRemoval } from './remove-worktree'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
-/** Removal state removeWorktree settles synchronously (delete mark, route, generation guard) before this runs. */
-export type AdmittedWorktreeRemoval = Pick<
-  Extract<HostQualifiedRemovalStart, { ok: true }>,
-  'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'sameIdSurvivingHostId'
-> & {
-  worktreeId: string
-  requiredExecutionHostId: Parameters<WorktreeSlice['removeWorktree']>[0]['executionHostId']
-  options: Parameters<WorktreeSlice['removeWorktree']>[2]
-  policy: ReturnType<typeof resolveWorktreeRemovalPreference>
-  deleteStateKey: string
-  deleteMark: WorktreeDeleteState
-  branchCleanup: {
-    scope: string
-    current: () => boolean
-    claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
-  }
-}
-
-export type CompleteWorktreeRemoval = (
-  removal: AdmittedWorktreeRemoval
-) => ReturnType<WorktreeSlice['removeWorktree']>
+export type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree'
 
 export function createCompleteWorktreeRemoval(
   set: AppStoreSet,
@@ -81,7 +58,8 @@ export function createCompleteWorktreeRemoval(
     sameIdSurvivingHostId,
     deleteMark,
     branchCleanup,
-    deleteStateKey
+    deleteStateKey,
+    outcome
   }) => {
     const repoId = getRepoIdFromWorktreeId(worktreeId)
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
@@ -92,6 +70,9 @@ export function createCompleteWorktreeRemoval(
       policy.forgetLocalOnly,
       removalRoute?.runtimeEnvironmentId
     )
+    if (outcome) {
+      outcome.phase = 'removal_dispatch'
+    }
 
     const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
       get,
@@ -166,6 +147,9 @@ export function createCompleteWorktreeRemoval(
               : {})
           })
           snapshotPruneHandledByLocalMain = true
+          if (outcome) {
+            outcome.mirrorOnly = true
+          }
         } catch (fallbackError) {
           // Preserve the remote verdict as fallback failure context.
           throw new Error(errorMessage(fallbackError), { cause: error })
@@ -179,6 +163,9 @@ export function createCompleteWorktreeRemoval(
 
     if (removalResult?.replacementCheckoutAtPath) {
       return keepReplaced(set, deleteStateKey, removalResult)
+    }
+    if (outcome) {
+      outcome.phase = 'local_cleanup'
     }
 
     if (samePairing()) {
@@ -235,7 +222,10 @@ export function createCompleteWorktreeRemoval(
           samePairing,
           ownsBranchCleanup
         })
-        archiveHook.warn(removalResult)
+        const warned = archiveHook.warn(removalResult)
+        if (outcome) {
+          outcome.archive = resolveArchiveDisposition(removalResult, warned)
+        }
         return canPruneScan ? { ...scopedResult, canPruneScan } : scopedResult
       }
     }
@@ -308,7 +298,10 @@ export function createCompleteWorktreeRemoval(
     if (samePairing()) {
       pruneHostedReviewLinkMutationGenerations([worktreeId])
     }
-    archiveHook.warn(removalResult)
+    const warned = archiveHook.warn(removalResult)
+    if (outcome) {
+      outcome.archive = resolveArchiveDisposition(removalResult, warned)
+    }
     const success = { ok: true as const, ...(canPruneScan ? { canPruneScan } : {}) }
     return preservedBranch && cleanup && !autoDeletedBranch
       ? { ...success, preservedBranch: { ...preservedBranch, cleanup } }

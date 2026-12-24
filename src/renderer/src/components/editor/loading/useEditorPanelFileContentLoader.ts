@@ -1,6 +1,11 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
-import { readEditorPanelFileContent } from './editor-panel-file-reads'
+import {
+  observeExternalReadError,
+  observeExternalReadSuccess,
+  readEditorPanelFileContent,
+  renewServedTerminalArtifactGrant
+} from './editor-panel-file-reads'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -250,18 +255,7 @@ export function useEditorPanelFileContentLoader({
         delete fileLoadRetryAttemptsRef.current[id]
         const servedGrantId = result.terminalArtifactGrantId
         const state = useAppStore.getState()
-        const tabGrantId = state.openFiles.find((file) => file.id === id)?.terminalArtifactGrantId
-        // Why: the read renews a lapsed grant; keep the tab on it, as a save that renews one does. A
-        // read-only copy stays off the tab, as a read-only grant does, so the next read still says so.
-        if (
-          servedGrantId &&
-          !result.readOnly &&
-          tabGrantId === readGrantId &&
-          tabGrantId &&
-          servedGrantId !== tabGrantId
-        ) {
-          state.setTerminalArtifactGrant(id, servedGrantId)
-        }
+        renewServedTerminalArtifactGrant(state, id, readGrantId, servedGrantId, result.readOnly)
         // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
         const byteSource = result.isBinary
           ? servedGrantId
@@ -273,16 +267,19 @@ export function useEditorPanelFileContentLoader({
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
         stampCleanTabDiskBaseline(id, result)
+        observeExternalReadSuccess('content', options, state, id, result)
       } catch (err) {
         if (!requestCurrent()) {
           return
         }
+        const liveState = useAppStore.getState()
         const failure = getEditorFileLoadFailureContent(
-          useAppStore.getState(),
+          liveState,
           worktreeId,
           readConnectionId,
           err
         )
+        observeExternalReadError('content', options, liveState, id, err, failure.loadErrorCode)
         applyEditorFileLoadFailure({
           error: err,
           fileId: id,

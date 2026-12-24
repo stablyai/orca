@@ -1,5 +1,10 @@
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
+import {
+  isWorkflowOutcomeEventName,
+  isWorkflowOutcomeSampledInstallId,
+  workflowOutcomeSlotFromProps
+} from '../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
 import type { Store } from '../persistence/loading-store/store'
 
 // Low-volume protected milestones: never sampled and exempt from the shared session ceiling.
@@ -39,6 +44,7 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
 
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
+const workflowOutcomeSlotsSeen = new Set<number>()
 
 function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string | undefined {
   if (props === null || typeof props !== 'object') {
@@ -83,6 +89,13 @@ export function telemetryEventSampleRate(
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
   }
+  if (isWorkflowOutcomeEventName(name)) {
+    if (!isWorkflowOutcomeSampledInstallId(savedTelemetry()?.installId)) {
+      return 0
+    }
+    const slot = workflowOutcomeSlotFromProps(name, props)
+    return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
+  }
   return 1
 }
 
@@ -95,6 +108,13 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (isWorkflowOutcomeEventName(name)) {
+    const slot = workflowOutcomeSlotFromProps(name, props)
+    if (slot !== null) {
+      workflowOutcomeSlotsSeen.add(slot)
+    }
     return
   }
   if (name !== 'native_chat_message_sent') {
@@ -125,4 +145,5 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   unattributedHookReasonsSeen.clear()
+  workflowOutcomeSlotsSeen.clear()
 }

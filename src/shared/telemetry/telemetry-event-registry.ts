@@ -69,14 +69,13 @@ import {
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
-  editorExternalChangeConflictActionSchema,
-  editorExternalChangeConflictShownSchema,
   setupGuideClosedSchema,
   setupGuideOpenedSchema,
   setupGuideStepCompletedSchema,
   terminalPaneSplitSchema,
   toastActionOverModalSchema
 } from './schemas/telemetry-feature-education-event-schemas'
+import { workflowOutcomeEventSchemas } from './schemas/telemetry-workflow-outcome-schemas'
 import {
   chatUiFeatureTipActionSchema,
   chatUiFeatureTipExposureSchema,
@@ -287,8 +286,7 @@ export const eventSchemas = {
   terminal_pane_split: terminalPaneSplitSchema,
   toast_action_over_modal: toastActionOverModalSchema,
 
-  editor_external_change_conflict_shown: editorExternalChangeConflictShownSchema,
-  editor_external_change_conflict_action: editorExternalChangeConflictActionSchema,
+  ...workflowOutcomeEventSchemas,
 
   ssh_remote_runtime_resolved: sshRemoteRuntimeResolvedSchema,
   ssh_host_server_decided: sshHostServerDecidedSchema,
