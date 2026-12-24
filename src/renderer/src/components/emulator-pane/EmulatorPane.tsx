@@ -4,6 +4,7 @@ import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
+import { useEmulatorControlStream } from './streaming/use-emulator-control-stream'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,6 +37,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     sendButton,
     sendGesture,
     sendRotate,
+    sendFold,
+    changingPose,
     displayName,
     deviceId,
     previewUrl,
@@ -48,6 +51,14 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     tabId: tab?.id,
     autoAttachOnMount: isActive
   })
+  const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
+  const controlStream = useEmulatorControlStream(
+    scrcpyDeviceId ? undefined : wsUrl,
+    isLive && !loading,
+    scrcpyDeviceId
+  )
+  const duo =
+    isLive && controlStream.config?.hingeDegrees !== undefined ? controlStream.config : null
   const { inputError, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
     isLive ? (previewUrl ?? null) : null,
@@ -85,7 +96,10 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
         onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate()}
+        onRotate={() => void sendRotate(duo?.duoViewOrientation)}
+        onFold={(hinge) => void sendFold(hinge)}
+        hingeDegrees={duo?.hingeDegrees}
+        poseDisabled={changingPose || (duo !== null && !controlStream.connected)}
       />
 
       {selectionRequired && (
@@ -120,6 +134,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             deviceId={deviceId}
             previewUrl={previewUrl}
             wsUrl={wsUrl}
+            controlStream={controlStream}
             streamKey={streamKey}
             deviceName={displayName}
             loading={loading}
@@ -128,7 +143,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
-            onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
+            onStreamLost={scrcpyDeviceId ? markStreamLost : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>

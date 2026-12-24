@@ -9,6 +9,7 @@ import {
 } from 'react'
 import {
   fitDeviceFrameToPane,
+  orientationDegrees,
   resolveVisualStreamGeometry,
   resolveDeviceFrameKind,
   type EmulatorDeviceVisualOrientation,
@@ -26,7 +27,7 @@ import {
 } from '../input/emulator-screen-gesture'
 import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
-import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
+import type { EmulatorControlStream } from '../streaming/use-emulator-control-stream'
 import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
 import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
@@ -38,6 +39,7 @@ type EmulatorDeviceFrameProps = {
   deviceId?: string
   previewUrl?: string
   wsUrl?: string
+  controlStream: EmulatorControlStream
   streamKey?: string
   deviceName?: string
   loading: boolean
@@ -62,6 +64,7 @@ export function EmulatorDeviceFrame({
   deviceId,
   previewUrl,
   wsUrl,
+  controlStream,
   streamKey,
   deviceName,
   loading,
@@ -87,15 +90,18 @@ export function EmulatorDeviceFrame({
     setStreamSize(null)
   }
   const canInteract = isLive && !loading && !streamError
-  const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
-  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
-  const { connected, reportedOrientation, sendTouch } = controlStream
+  const { connected, config, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(
-    () => resolveVisualStreamGeometry(streamSize, visualOrientation, reportedOrientation),
-    [reportedOrientation, streamSize, visualOrientation]
+    () => resolveVisualStreamGeometry(streamSize, visualOrientation, config),
+    [config, streamSize, visualOrientation]
   )
   // serve-sim takes touches in raw panel coordinates, so input undoes the picture's turn.
-  const inputRotation = scrcpyDeviceId ? 0 : visualStreamGeometry.streamRotation
+  const inputRotation = scrcpyDeviceIdFromStreamUrl(previewUrl)
+    ? 0
+    : visualStreamGeometry.streamRotation
+  // A locked app keeps its home indicator on the UI bottom even when the device turns.
+  const homeRotation =
+    config?.hingeDegrees !== undefined ? orientationDegrees[config.orientation] : inputRotation
   const {
     enableKeyboardCapture,
     handleBlur,
@@ -127,20 +133,27 @@ export function EmulatorDeviceFrame({
 
   const { cancel: cancelWheelGesture, queue: queueWheelGesture } =
     useEmulatorWheelGesture(sendTouch)
-  useEffect(cancelWheelGesture, [cancelWheelGesture, canInteract, connected, inputRotation, wsUrl])
+  useEffect(cancelWheelGesture, [
+    cancelWheelGesture,
+    canInteract,
+    connected,
+    inputRotation,
+    streamSize,
+    wsUrl
+  ])
 
-  useEffect(
-    () => () => {
-      const point = lastTouchPointRef.current
-      if (liveTouchRef.current && point) {
-        void sendTouch(buildEmulatorGesturePoint(point, 'end', liveTouchEdgeRef.current))
-      }
-      liveTouchRef.current = false
-      liveTouchEdgeRef.current = undefined
-      lastTouchPointRef.current = null
-    },
-    [sendTouch]
-  )
+  const cancelPointer = useCallback(() => {
+    const point = lastTouchPointRef.current
+    if (liveTouchRef.current && point) {
+      void sendTouch(buildEmulatorGesturePoint(point, 'end', liveTouchEdgeRef.current))
+    }
+    pointerSamplesRef.current = null
+    activePointerIdRef.current = null
+    liveTouchRef.current = false
+    liveTouchEdgeRef.current = undefined
+    lastTouchPointRef.current = null
+  }, [sendTouch])
+  useEffect(() => cancelPointer, [cancelPointer, inputRotation, streamSize, wsUrl, connected])
 
   const handlePointerDown = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
@@ -158,7 +171,7 @@ export function EmulatorDeviceFrame({
       activePointerIdRef.current = event.pointerId
       pointerSamplesRef.current = [{ clientX: event.clientX, clientY: event.clientY }]
       lastTouchPointRef.current = point
-      liveTouchEdgeRef.current = resolveEmulatorHomeIndicatorEdge(point, inputRotation)
+      liveTouchEdgeRef.current = resolveEmulatorHomeIndicatorEdge(point, homeRotation)
       // Send touch phases live; iOS gesture recognizers can ignore whole drags replayed only on pointer-up.
       liveTouchRef.current = sendTouch(
         buildEmulatorGesturePoint(point, 'begin', liveTouchEdgeRef.current)
@@ -171,7 +184,7 @@ export function EmulatorDeviceFrame({
       cancelWheelGesture,
       canInteract,
       enableKeyboardCapture,
-      inputRotation,
+      homeRotation,
       mapEventToScreenPoint,
       sendTouch
     ]
@@ -211,17 +224,9 @@ export function EmulatorDeviceFrame({
       if (activePointerIdRef.current !== event.pointerId) {
         return
       }
-      const point = lastTouchPointRef.current
-      if (liveTouchRef.current && point) {
-        void sendTouch(buildEmulatorGesturePoint(point, 'end', liveTouchEdgeRef.current))
-      }
-      pointerSamplesRef.current = null
-      activePointerIdRef.current = null
-      liveTouchRef.current = false
-      liveTouchEdgeRef.current = undefined
-      lastTouchPointRef.current = null
+      cancelPointer()
     },
-    [sendTouch]
+    [cancelPointer]
   )
 
   const handlePointerUp = useCallback(
@@ -254,7 +259,8 @@ export function EmulatorDeviceFrame({
         event.currentTarget.getBoundingClientRect(),
         visualStreamGeometry.size,
         undefined,
-        inputRotation
+        inputRotation,
+        homeRotation
       )
       if (!action) {
         return
@@ -267,6 +273,7 @@ export function EmulatorDeviceFrame({
     },
     [
       canInteract,
+      homeRotation,
       inputRotation,
       mapEventToScreenPoint,
       onTap,
