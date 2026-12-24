@@ -52,14 +52,16 @@ const TODO_SECTIONS: Readonly<Record<string, TaskSection>> = {
   review_changes_requested: 'mine'
 }
 
-// A to-do's URL points at its comment (#note_…) or, for a failed build, the Pipelines tab.
+// A to-do's URL names its comment (#note_…) or the Pipelines tab, so its target is told by number.
 function targetKey(item: TaskItem): string {
   if (item.provider !== 'gitlabTodo') {
     return item.key
   }
   const { projectPath, targetType, targetIid, targetUrl } = item.source
-  return projectPath && targetIid !== null
-    ? `${projectPath} ${targetType} ${targetIid}`
+  // GitLab names one issue by either type.
+  const type = targetType === 'WorkItem' ? 'Issue' : targetType
+  return projectPath && targetIid != null
+    ? `${projectPath} ${type} ${targetIid}`
     : targetUrl.split('#')[0]
 }
 
