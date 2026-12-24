@@ -12,8 +12,9 @@ export type SeenAgentModelRows = {
   relistAfter?: number
 }
 
-/** A probe at least as long as what was seen replaces it. A shorter one, or a chat's listing, adds
- *  to it; after a shorter probe the next read lists again in 5 minutes. */
+/** A probe at least as long as what was seen replaces it; a shorter one past its 5-minute re-list
+ *  does too, the re-list having confirmed the drop (#80796). A shorter probe before it, or a
+ *  chat's listing, adds to it; the next read lists again in 5 minutes. */
 export function seenAgentModelRows(
   agent: string,
   previous: SeenAgentModelRows | undefined,
@@ -25,7 +26,11 @@ export function seenAgentModelRows(
     return undefined
   }
   const seen = previous?.models ?? []
-  if (source === 'discovery' && listed.length >= seen.length) {
+  const confirmed =
+    source === 'discovery' &&
+    (listed.length >= seen.length ||
+      (previous?.relistAfter !== undefined && at >= previous.relistAfter))
+  if (confirmed) {
     return { models: [...listed] }
   }
   const relistAfter =

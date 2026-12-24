@@ -63,6 +63,20 @@ it('a short probe never replaces a longer one from this process, and lists again
   expect(store.shouldRefresh('fp')).toBe(true)
 })
 
+it('a short probe past its re-list replaces the dropped rows instead of merging forever', () => {
+  const { clock, write, ids, store } = catalog()
+  write(FULL, 'discovery')
+  clock.now += MINUTE
+  write(DEGRADED, 'discovery')
+  expect(ids()).toEqual(expect.arrayContaining([...ONLY_FULL, 'claude-sonnet-4-6']))
+  // The provider dropped or migrated IDs (#80796): the confirmed re-list is the list's new
+  // shape, so the dropped rows go instead of surviving until a restart.
+  clock.now += 5 * MINUTE
+  write(DEGRADED, 'discovery')
+  expect(ids()).toEqual(DEGRADED.map((model) => model.id))
+  expect(store.shouldRefresh('fp')).toBe(false)
+})
+
 it('a short probe lists again 5 minutes later by the clock, also after the clock stepped back', () => {
   const { clock, write, store } = catalog()
   write(FULL, 'discovery')
