@@ -41,24 +41,11 @@ import {
   structuredAgentSessionStopNoteIdentity,
   structuredAgentSessionCommandWasStopped
 } from './structured-agent-session-command-turn'
-import { agentChildWorkStopTargets } from '../../../../shared/agent-status/child-work/agent-child-work-stop-targets'
+import { stopSparesBackgroundTasks } from './structured-agent-session-stop-spares-background-tasks'
 
 type ChatStopOutcome = TurnOutcome<AgentSessionCancelResult>
 
 export type StructuredAgentSessionChatStopRun = { outcome: ChatStopOutcome; endsSession: boolean }
-
-/** Ending the agent would kill background tasks its turn interrupt spares and a person can stop one by one. */
-function stopSparesBackgroundTasks(
-  context: StructuredAgentSessionMutationContext,
-  sessionId: string
-): boolean {
-  return (
-    context.deps.adapter.backgroundTaskStops?.(sessionId)?.turnStopSparesTasks === true &&
-    agentChildWorkStopTargets(context.readChildWork(sessionId)).length > 0 &&
-    // Why: work missing from the task strip has no Stop of its own, so only ending the agent stops it.
-    !context.childWorkIncomplete(sessionId)
-  )
-}
 
 export function mutateWithChatStop<TValue>(
   context: StructuredAgentSessionMutationContext,
@@ -203,7 +190,7 @@ export function mutateWithChatStop<TValue>(
     }
     const operations = context.acquireAborts.captureOperations(sessionId)
     const flight = context.startFlights.get(sessionId)
-    const endsSession = !stopSparesBackgroundTasks(context, sessionId)
+    const endsSession = !(await stopSparesBackgroundTasks(context, ctx))
     const target = await captureChatStopTarget(ctx, {
       child: context.sessions.get(ctx.sessionId)?.child ?? null,
       ...named,
