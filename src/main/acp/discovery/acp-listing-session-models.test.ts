@@ -146,8 +146,17 @@ describe('readSessionModels on-demand effort probing', () => {
     expect(kimi?.effortsKnown).toBeUndefined()
   })
 
-  // Both report a thought_level option only for the session's running model.
+  // These agents report a thought_level option only for the session's running model.
   it.each([
+    {
+      spec: HERMES_LAUNCH_SPEC,
+      models: ['claude-sonnet-5.5', 'claude-haiku-5.5'],
+      effortOption: {
+        id: 'reasoning_effort',
+        values: ['default', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']
+      },
+      initialized: { protocolVersion: 1, agentCapabilities: {} }
+    },
     {
       spec: KIMI_LAUNCH_SPEC,
       models: ['kimi-code/k3.1-pro-highspeed', 'kimi-code/k3.1-pro'],
