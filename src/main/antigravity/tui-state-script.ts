@@ -4,7 +4,6 @@ import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from '../agent-hooks/installation
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../agent-hooks/installation/scripts/hook-process-capture'
 import {
-  buildPosixPaneEarlyExitCommand,
   buildWindowsCmdPaneEarlyExitLine,
   buildWindowsHookCoordinateGuardLines,
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND
@@ -44,7 +43,7 @@ export function getAntigravityTuiStateScript(
 
   return [
     '#!/bin/sh',
-    buildPosixPaneEarlyExitCommand(),
+    '[ -n "${ORCA_PANE_KEY:-}" ] || exit 0',
     'payload=',
     'while IFS= read -r orca_line || [ -n "$orca_line" ]; do payload="${payload}${orca_line}"; [ "${#payload}" -le 65536 ] || exit 0; done',
     'case "$payload" in *\'"agent_state":"idle"\'*|*\'"agent_state": "idle"\'*) ;; *) exit 0 ;; esac',

@@ -1,4 +1,3 @@
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 
 export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
@@ -13,15 +12,9 @@ export type PaneGuardOptions = {
   fallbackStdout?: string
 }
 
-/** One-line POSIX early exit outside Orca: builtin neutral reply (if any) + `exit 0`, no stdin read. */
-export function buildPosixPaneEarlyExitCommand(options: PaneGuardOptions = {}): string {
-  const test = options.acceptScrubSafeAlias
-    ? `[ -n "\${${ORCA_PANE_ENV}-}\${${ORCA_SCRUB_SAFE_PANE_ENV}-}" ]`
-    : `[ -n "\${${ORCA_PANE_ENV}-}" ]`
-  if (options.fallbackStdout === undefined) {
-    return `${test} || exit 0`
-  }
-  return `${test} || { printf '%s\\n' ${quotePosixShell(options.fallbackStdout)}; exit 0; }`
+/** One-line POSIX early exit outside Orca: exits 0 before stdin reads when both canonical and alias pane vars are absent. */
+export function buildPosixPaneEarlyExitCommand(): string {
+  return `[ -n "\${${ORCA_PANE_ENV}-}\${${ORCA_SCRUB_SAFE_PANE_ENV}-}" ] || exit 0`
 }
 
 /** Windows `cmd.exe` condition checking pane identity without expanding values. */

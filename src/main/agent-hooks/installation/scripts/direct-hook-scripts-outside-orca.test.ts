@@ -196,6 +196,61 @@ function runScriptWithHeldOpenStdin(
   })
 }
 
+function runScriptWithStdinPayload(
+  scriptPath: string,
+  env: NodeJS.ProcessEnv,
+  payload: string,
+  timeoutMs = 5000
+): Promise<{
+  code: number | null
+  stdout: string
+  stderr: string
+  stdinErrorCode: string | null
+}> {
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn('/bin/sh', [scriptPath], {
+      env,
+      stdio: ['pipe', 'pipe', 'pipe']
+    })
+    let stdout = ''
+    let stderr = ''
+    let stdinErrorCode: string | null = null
+    let settled = false
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true
+        child.kill('SIGKILL')
+        reject(new Error(`Timed out waiting for ${scriptPath} to consume stdin payload`))
+      }
+    }, timeoutMs)
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8')
+    })
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8')
+    })
+    child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+      stdinErrorCode ??= error.code ?? error.message
+    })
+    child.on('error', (error) => {
+      clearTimeout(timer)
+      if (!settled) {
+        settled = true
+        reject(error)
+      }
+    })
+    child.on('close', (code) => {
+      clearTimeout(timer)
+      if (!settled) {
+        settled = true
+        resolvePromise({ code, stdout, stderr, stdinErrorCode })
+      }
+    })
+    child.stdin.end(payload)
+  })
+}
+
 describe('direct hook scripts outside Orca', () => {
   afterEach(() => {
     vi.restoreAllMocks()
@@ -271,14 +326,14 @@ describe('direct hook scripts outside Orca', () => {
           expectedStdout: '{}\n',
           extraEnv: { ORCA_PANE_KEY: '' }
         },
-        // default cat reader + dynamic neutral reply + non-scrub-safe alias rejection
+        // default cat reader + dynamic neutral reply + empty alias outside Orca
         {
           name: 'cursor-before-submit',
           path: cursorPath,
           expectedStdout: '{"continue":true}\n',
           extraEnv: {
             ORCA_CURSOR_HOOK_RESPONSE: '{"continue":true}',
-            ORCA_AGENT_PANE: 'foreign-pane'
+            ORCA_AGENT_PANE: ''
           }
         },
         // bounded cat+watchdog reader + event-switched replies
@@ -323,6 +378,84 @@ describe('direct hook scripts outside Orca', () => {
 
       expect(existsSync(endpointTrapMarker)).toBe(false)
       expect(existsSync(toolRanMarker)).toBe(false)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'drains >64 KB stdin without posting when only ORCA_AGENT_PANE is set',
+    async () => {
+      const sandboxRoot = createIsolatedSandbox()
+      const fakeBin = join(sandboxRoot, 'fake-bin')
+      const curlRanMarker = join(sandboxRoot, 'curl-ran.marker')
+      mkdirSync(fakeBin, { recursive: true })
+      const fakeCurlPath = join(fakeBin, 'curl')
+      writeFileSync(
+        fakeCurlPath,
+        `#!/bin/sh\nprintf curl > ${JSON.stringify(curlRanMarker)}\nexit 99\n`
+      )
+      chmodSync(fakeCurlPath, 0o755)
+
+      const cursorPath = join(sandboxRoot, 'cursor-hook.sh')
+      const statuslinePath = join(sandboxRoot, 'claude-statusline.sh')
+      writeFileSync(cursorPath, getCursorScript('posix'), { mode: 0o755 })
+      writeFileSync(statuslinePath, getManagedStatusLineScript('posix'), { mode: 0o755 })
+
+      const jcodePath = await withIsolatedHome(sandboxRoot, async () => {
+        const scriptPath = getJcodeManagedScriptPath()
+        assertPathInsideSandbox(scriptPath, sandboxRoot, 'jcodeScriptPath')
+        mkdirSync(dirname(scriptPath), { recursive: true })
+        writeFileSync(scriptPath, '#!/bin/sh\n# stale pre-guard script\nexit 0\n', {
+          mode: 0o755
+        })
+        await jcodeHookService.refreshManagedScripts()
+        return scriptPath
+      })
+
+      const largePayload = `{"rate_limits":{},"pad":"${'x'.repeat(256 * 1024)}"}\n`
+      const baseAliasOnlyEnv: NodeJS.ProcessEnv = {
+        PATH: `${fakeBin}:/usr/bin:/bin`,
+        ORCA_AGENT_PANE: 'alias-only-pane',
+        ORCA_AGENT_HOOK_PORT: '4321',
+        ORCA_AGENT_HOOK_TOKEN: 'alias-token',
+        ORCA_AGENT_HOOK_ENV: 'production',
+        ORCA_AGENT_HOOK_VERSION: '1'
+      }
+
+      const cases: {
+        name: string
+        path: string
+        expectedStdout: string
+        extraEnv?: NodeJS.ProcessEnv
+      }[] = [
+        {
+          name: 'cursor-payload-capture',
+          path: cursorPath,
+          expectedStdout: '{"continue":true}\n',
+          extraEnv: { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":true}' }
+        },
+        {
+          name: 'jcode-pre-tool-drain',
+          path: jcodePath,
+          expectedStdout: '',
+          extraEnv: { JCODE_HOOK_EVENT: 'pre_tool', JCODE_HOOK_PAYLOAD: '{"tool":"bash"}' }
+        },
+        {
+          name: 'claude-statusline-read-loop',
+          path: statuslinePath,
+          expectedStdout: ''
+        }
+      ]
+
+      for (const entry of cases) {
+        const env = buildIsolatedEnv(sandboxRoot, { ...baseAliasOnlyEnv, ...entry.extraEnv })
+        const result = await runScriptWithStdinPayload(entry.path, env, largePayload)
+        expect(result.stdinErrorCode, `${entry.name} unexpectedly hit broken pipe`).toBeNull()
+        expect(result.code, `${entry.name} stderr: ${result.stderr}`).toBe(0)
+        expect(result.stdout, entry.name).toBe(entry.expectedStdout)
+        expect(result.stderr, entry.name).toBe('')
+      }
+
+      expect(existsSync(curlRanMarker)).toBe(false)
     }
   )
 
@@ -416,12 +549,12 @@ describe('direct hook scripts outside Orca', () => {
     const expectedExecCatLine =
       'payload=$(if [ -x /bin/cat ]; then exec /bin/cat 2>/dev/null; fi; { command -p cat 2>/dev/null || cat; })'
     const defaultCapture = buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC)
-    expect(defaultCapture[0]).toBe('[ -n "${ORCA_PANE_KEY-}" ] || exit 0')
+    expect(defaultCapture[0]).toBe('[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] || exit 0')
     expect(defaultCapture[1]).toBe(expectedExecCatLine)
 
     const codexPosix = getCodexScript('posix')
     expect(codexPosix.startsWith(`#!/bin/sh\n${expectedExecCatLine}\n`)).toBe(true)
-    expect(codexPosix).not.toContain('[ -n "${ORCA_PANE_KEY-}" ] || exit 0')
+    expect(codexPosix).not.toContain('[ -n "${ORCA_PANE_KEY-}${ORCA_AGENT_PANE-}" ] || exit 0')
 
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     const codexWin = getCodexScript('local')
