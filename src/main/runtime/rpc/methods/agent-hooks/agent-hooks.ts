@@ -1,3 +1,4 @@
+import { agentHookHostSettings } from '../../../../agent-hooks/installation/agent-hook-host-settings'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
@@ -27,7 +28,7 @@ export const AGENT_HOOK_METHODS = [
           WSL_DISTRO_NAME: params.wslDistro
         },
         hooksEnabled: isAgentStatusHooksEnabledForAgent(
-          runtime.requireStore().getSettings(),
+          agentHookHostSettings(runtime.requireStore().getSettings(), true),
           'codex'
         )
       })

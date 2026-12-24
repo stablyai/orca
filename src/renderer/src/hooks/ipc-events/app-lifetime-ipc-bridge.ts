@@ -6,9 +6,9 @@ import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-ca
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { registerWorktreeActivationIpcBridge } from './workspace-catalog/worktree-activation-ipc-bridge'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
+import { applyOwnershipSnapshot } from '@/runtime/window-ownership/arriving-folds'
 import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
 import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
 import { installMainWindowViewRoutingListener } from '@/runtime/window-ownership/open-app-view-in-main-window'
@@ -18,7 +18,6 @@ import {
   installBotOpenRoutingListener,
   installWindowOwnershipAgentLaunchListener
 } from '@/runtime/window-ownership/window-ownership-routed-listeners'
-import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -209,7 +208,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
-  startWindowOwnershipClientSync(unsubs)
+  startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
   installWindowOwnershipSelectionSync(unsubs)
   registerWindowOwnershipMovedToast(unsubs)
   installMainWindowViewRoutingListener(unsubs)
@@ -217,53 +216,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   installSetWindowSelectionSync(unsubs)
   installWindowOwnershipCreatedElsewhereToast(unsubs)
   installWindowOwnershipAgentLaunchListener(unsubs)
-  unsubs.push(
-    window.api.ui.onActivateWorktree((request) => {
-      const { repoId, worktreeId, executionHostId, tabId, setup, startup, defaultTabs } = request
-      const { providesInitialSurface } = request
-      if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
-        useAppStore.getState().setActiveView('terminal')
-        if (selectRevealedTabInWorktree(worktreeId, tabId)) {
-          return
-        }
-      }
-      if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
-        activateAndRevealWorkspace(worktreeId, {
-          ...(executionHostId ? { executionHostId } : {}),
-          ...(providesInitialSurface ? { providesInitialSurface } : {}),
-          fromOwnerRouting: true
-        })
-        if (tabId) {
-          selectRevealedTabInWorktree(worktreeId, tabId)
-        }
-        return
-      }
-      const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
-      void worktreeRuntime
-        .activateNotifiedWorktree(
-          {
-            type: 'activateWorktree',
-            repoId,
-            worktreeId,
-            ...(setup ? { setup } : {}),
-            ...(startup ? { startup } : {}),
-            ...(defaultTabs ? { defaultTabs } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {})
-          },
-          {
-            allowRuntimeEnvironment,
-            ...(executionHostId ? { executionHostId } : {}),
-            fromOwnerRouting: true
-          }
-        )
-        .then(() => {
-          if (tabId) {
-            selectRevealedTabInWorktree(worktreeId, tabId)
-          }
-        })
-        .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
-    })
-  )
+  registerWorktreeActivationIpcBridge(unsubs, worktreeRuntime)
 
   registerTerminalPresentationIpcBridge(unsubs)
   registerTerminalTabMountIpcBridge(unsubs)

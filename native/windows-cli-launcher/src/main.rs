@@ -177,10 +177,21 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
             .join("out")
             .join("package.json"),
     )?;
+    let bundled_runtime = resources_directory
+        .join("runtime")
+        .join("bun-aot")
+        .join("orca-runtime.exe");
+    let has_bundled = bundled_runtime.is_file();
     for root in roots {
         let aot_dir = root.join(&version);
+        if !aot_dir.join(".cli-enabled").is_file() {
+            continue;
+        }
+        if has_bundled {
+            return Some(bundled_runtime);
+        }
         let runtime = aot_dir.join("orca-runtime.exe");
-        if aot_dir.join(".cli-enabled").is_file() && runtime.is_file() {
+        if runtime.is_file() {
             return Some(runtime);
         }
     }

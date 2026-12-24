@@ -11,7 +11,7 @@ const machineWord = (platform: string | undefined) =>
   platform === 'darwin' ? 'Mac' : platform === 'win32' ? 'PC' : 'computer'
 
 /** A reset time in the machine's zone ("6:39 PM EDT", with its day when far); UTC when unreadable. */
-function zonedResetTime(resetsAt: number, at: number, timeZone: string | undefined): string {
+export function zonedResetTime(resetsAt: number, at: number, timeZone: string | undefined): string {
   const options: Intl.DateTimeFormatOptions = {
     hour: 'numeric',
     minute: '2-digit',
@@ -51,8 +51,15 @@ export function connectorFailureSentence(
         return `${account} is out of usage for now. Try again later.`
       }
       const until = zonedResetTime(resetsAt, at, failure.timeZone)
-      return WEEKLY_WINDOWS.has(failure.usageLimit?.window ?? '')
-        ? `${account} hit its weekly limit until ${until}. Send again then.`
+      const model = failure.usageLimit?.model
+      const hit =
+        model && failure.usageLimit?.window === 'weeklyModel'
+          ? `hit its ${model} limit`
+          : WEEKLY_WINDOWS.has(failure.usageLimit?.window ?? '')
+            ? 'hit its weekly limit'
+            : undefined
+      return hit
+        ? `${account} ${hit} until ${until}. Send again then.`
         : `${account} is out of usage until ${until}. Send again then.`
     }
     case 'not_set_up':

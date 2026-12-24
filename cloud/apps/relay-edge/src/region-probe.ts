@@ -1,13 +1,14 @@
-// GET /health on the director's region probe hosts (<prefix>.<DIRECTOR_HOSTNAME>, the origins in
-// the /v1/regions catalog). Every probe host reaches the same Worker at the caller's nearest colo,
-// so answering from the Worker alone would measure that colo for every region: a tie, and a coin
-// flip for desktops without a cached region. Instead each region's probe makes one round trip to a
-// fixed HostRelay object created in that region (its location hint), so the desktop measures its
-// distance to where that region's hosts' objects live. The object holds no host data (the name
-// has ':', which no relay host id can) and the call reads only its SQLite (SELECT 1), as the
-// object health canary does. 200 {ok:true}, or 503 on failure or after REGION_PROBE_TIMEOUT_MS
-// (the desktop then treats the region as unreachable: no hint, never a wrong one). Bounded per
-// source per colo by PREAUTH_LIMITER (429, its own 'probe:' key). Metric region_probe per answer.
+// GET /health on the director's region probe hosts (<prefix>.<DIRECTOR_HOSTNAME>, and the same
+// under each of DIRECTOR_HOSTNAME_ALIASES: the origins in the /v1/regions catalogs). Every probe
+// host reaches the same Worker at the caller's nearest colo, so answering from the Worker alone
+// would measure that colo for every region: a tie, and a coin flip for desktops without a cached
+// region. Instead each region's probe makes one round trip to a fixed HostRelay object created in
+// that region (its location hint), so the desktop measures its distance to where that region's
+// hosts' objects live. The object holds no host data (the name has ':', which no relay host id can)
+// and the call reads only its SQLite (SELECT 1), as the object health canary does. 200 {ok:true},
+// or 503 on failure or after REGION_PROBE_TIMEOUT_MS (the desktop then treats the region as
+// unreachable: no hint, never a wrong one). Bounded per source per colo by PREAUTH_LIMITER (429,
+// its own 'probe:' key). Metric region_probe per answer.
 import type { RelayRegion } from '../../../packages/relay-contract/src/relay-regions'
 import { DIRECTOR_PROBE_PREFIXES, REGION_LOCATION_HINT, directorConfig } from './director-config'
 import type { Env } from './env'
@@ -26,8 +27,10 @@ export function probeRegion(env: Env, hostname: string): RelayRegion | null {
   const config = directorConfig(env)
   if (!config) { return null }
   const host = hostname.toLowerCase()
-  for (const [region, prefix] of Object.entries(DIRECTOR_PROBE_PREFIXES) as [RelayRegion, string][]) {
-    if (host === `${prefix}.${config.hostname}`) { return region }
+  for (const directorHost of [config.hostname, ...config.aliases]) {
+    for (const [region, prefix] of Object.entries(DIRECTOR_PROBE_PREFIXES) as [RelayRegion, string][]) {
+      if (host === `${prefix}.${directorHost}`) { return region }
+    }
   }
   return null
 }

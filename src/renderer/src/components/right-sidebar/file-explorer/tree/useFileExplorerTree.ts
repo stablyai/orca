@@ -9,11 +9,7 @@ import {
   createFileExplorerDirLoadTracker,
   trackFileExplorerExpandedRefresh
 } from './file-explorer-dir-load-tracker'
-import {
-  getFileExplorerOperationOwner,
-  getFileExplorerOwnerUnresolvedMessage,
-  getFileExplorerOperationRoute
-} from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerOperationOwner } from '../navigation/file-explorer-operation-owner'
 import {
   markOpenedPathAsDirectory,
   canFollowFolderLink,
@@ -34,7 +30,11 @@ import {
   EMPTY_FILE_EXPLORER_LOADING_DIRS
 } from './file-explorer-dir-load-state'
 import { resetFileExplorerTree } from './file-explorer-tree-reset'
-import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
+import {
+  useFileExplorerShownListings,
+  type FileExplorerListedWorkspace
+} from './use-file-explorer-shown-listings'
+import { useFileExplorerStatPath } from './use-file-explorer-stat-path'
 import {
   foldersToRecheck,
   keepFileExplorerTree,
@@ -55,6 +55,13 @@ export function useFileExplorerTree(
   )
   const [rootError, setRootError] = useState<string | null>(null)
   const [sourceWorkspaceId, setSourceWorkspaceId] = useState<string | null>(null)
+  const [listedFor, setListedFor] = useState<FileExplorerListedWorkspace | null>(null)
+  const shown = useFileExplorerShownListings(
+    { dirCache, sourceWorkspaceId },
+    listedFor,
+    activeWorktreeId,
+    worktreePath
+  )
   const dirCacheRef = useRef(dirCache)
   useLayoutEffect(() => {
     dirCacheRef.current = dirCache
@@ -119,25 +126,7 @@ export function useFileExplorerTree(
     []
   )
 
-  const statPath = useCallback(
-    async (path: string) => {
-      const operationOwner = getFileExplorerOperationOwner(activeWorktreeId)
-      const route = getFileExplorerOperationRoute(operationOwner)
-      if (!route) {
-        throw new Error(getFileExplorerOwnerUnresolvedMessage())
-      }
-      return statUserOpenedPath(
-        {
-          target: route.target,
-          worktreeId: activeWorktreeId,
-          worktreePath,
-          connectionId: route.connectionId
-        },
-        path
-      )
-    },
-    [activeWorktreeId, worktreePath]
-  )
+  const statPath = useFileExplorerStatPath(activeWorktreeId, worktreePath)
 
   const refreshTree = useCallback(
     async (options?: FileExplorerTreeRefreshOptions): Promise<FileExplorerTreeRefreshOutcome> => {
@@ -263,6 +252,7 @@ export function useFileExplorerTree(
         restoreSettledListenersRef,
         setDirCache,
         setSourceWorkspaceId,
+        setListedFor,
         setRootError,
         loadDir,
         refreshTree,
@@ -301,8 +291,8 @@ export function useFileExplorerTree(
 
   return {
     dirCache,
+    ...shown,
     setDirCache,
-    sourceWorkspaceId,
     loadingDirPaths,
     rootCache,
     rootError,
