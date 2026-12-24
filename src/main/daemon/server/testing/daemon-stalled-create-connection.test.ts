@@ -42,11 +42,27 @@ function outputSubprocess(outputs: ((data: string) => void)[]): SubprocessHandle
 }
 
 it.each([
-  { daemon: 'answers the cancel late', answersCancel: true, expectedRespawns: 0 },
-  { daemon: 'only sends terminal output', answersCancel: false, expectedRespawns: 1 }
+  {
+    daemon: 'answers only the cancel, late',
+    answersCancel: true,
+    answersCreate: false,
+    expectedRespawns: 0
+  },
+  {
+    daemon: 'answers the cancel late and then the create',
+    answersCancel: true,
+    answersCreate: true,
+    expectedRespawns: 0
+  },
+  {
+    daemon: 'only sends terminal output',
+    answersCancel: false,
+    answersCreate: false,
+    expectedRespawns: 1
+  }
 ])(
   'respawns $expectedRespawns times for an unanswered create when the daemon $daemon',
-  async ({ answersCancel, expectedRespawns }) => {
+  async ({ answersCancel, answersCreate, expectedRespawns }) => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-stalled-create-'))
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
     const socketPath = getDaemonSocketPath(dir)
@@ -64,6 +80,7 @@ it.each([
     let respawns = 0
     let stalls = true
     let answerCancel = (): void => {}
+    let answerCreate = (): void => {}
     const adapter = new DaemonPtyAdapter({
       socketPath,
       tokenPath,
@@ -91,22 +108,31 @@ it.each([
         ? new Promise((resolve) => {
             if (request.type === 'cancelCreateOrAttach') {
               answerCancel = () => resolve({ canceled: true })
+            } else {
+              answerCreate = () => resolve(route(clientId, request))
             }
           })
         : route(clientId, request)
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     let failure: unknown = null
-    const stalled = adapter
-      .spawn({ sessionId: STALLED_ID, cols: 80, rows: 24 })
-      .catch((error: unknown) => {
-        failure = error
-      })
+    let succeeded = false
+    const stalled = adapter.spawn({ sessionId: STALLED_ID, cols: 80, rows: 24 }).then(
+      () => void (succeeded = true),
+      (error: unknown) => void (failure = error)
+    )
     // Create timeout (30 s), then cancel timeout (10 s).
-    for (let elapsedMs = 0; !failure && !respawns && elapsedMs < 60_000; elapsedMs += 250) {
+    for (
+      let elapsedMs = 0;
+      !failure && !succeeded && !respawns && elapsedMs < 60_000;
+      elapsedMs += 250
+    ) {
       outputs[0]('still-streaming')
       if (answersCancel && elapsedMs > 37_000) {
         answerCancel()
+      }
+      if (answersCreate && elapsedMs > 38_000) {
+        answerCreate()
       }
       await vi.advanceTimersByTimeAsync(250)
       await new Promise((resolve) => setImmediate(resolve))
@@ -116,7 +142,8 @@ it.each([
     await stalled
 
     expect(respawns).toBe(expectedRespawns)
-    if (answersCancel) {
+    expect(succeeded).toBe(answersCreate || !answersCancel)
+    if (answersCancel && !answersCreate) {
       expect(failure).toMatchObject({ message: 'Request createOrAttach timed out after 30000ms' })
       const receivedBefore = received
       outputs[0]('after-the-failure')
