@@ -15,17 +15,17 @@ import {
   type HomeBotLookup
 } from '@/components/tab-bar/model/pinned-home-tab'
 
-export const TAB_NUMBER_SHORTCUT_FIELDS = [
-  'activeGroupIdByWorktree',
-  'activeView',
-  'activeWorktreeId',
-  'groupsByWorktree',
-  'repos',
-  'settings',
-  'unifiedTabsByWorktree',
-  'worktreesByRepo'
-] as const
-type TabNumberShortcutState = Pick<AppState, (typeof TAB_NUMBER_SHORTCUT_FIELDS)[number]>
+type TabNumberShortcutState = Pick<
+  AppState,
+  | 'activeGroupIdByWorktree'
+  | 'activeView'
+  | 'activeWorktreeId'
+  | 'groupsByWorktree'
+  | 'repos'
+  | 'settings'
+  | 'unifiedTabsByWorktree'
+  | 'worktreesByRepo'
+>
 
 export function resolveTabNumberShortcutTarget(
   state: TabNumberShortcutState,
