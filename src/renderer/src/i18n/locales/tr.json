@@ -26243,6 +26243,23 @@
         },
         "chatTab": {
           "newChat": "Yeni sohbet"
+        },
+        "copyChatToHost": {
+          "menu": "Ana makineye kopyala",
+          "offline": "Bağlı değil",
+          "outdated": "Bu ana makinede Orca'yı güncelleyin",
+          "title": "Sohbeti {{host}} makinesine kopyala",
+          "notice": "Yalnızca konuşma kopyalanır; dosyalar ve commit edilmemiş değişiklikler kopyalanmaz. Asıl sohbet olduğu gibi kalır.",
+          "workspace": "Çalışma alanı",
+          "selectWorkspace": "Bir çalışma alanı seçin",
+          "searchWorkspaces": "Çalışma alanı ara…",
+          "noWorkspaces": "Bu ana makinede çalışma alanı yok. Önce oraya bir proje ekleyin.",
+          "cancel": "İptal",
+          "copy": "Kopyala",
+          "copying": "Kopyalanıyor… %{{percent}}",
+          "copied": "{{host}} makinesine kopyalandı. O makinenin oturum geçmişinde de görünür.",
+          "failed": "Sohbet kopyalanamadı: {{reason}}",
+          "busy": "Turun bitmesini bekleyin"
         }
       }
     },

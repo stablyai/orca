@@ -26240,6 +26240,23 @@
         },
         "chatTab": {
           "newChat": "新聊天"
+        },
+        "copyChatToHost": {
+          "menu": "複製到主機",
+          "offline": "未連線",
+          "outdated": "請更新此主機上的 Orca",
+          "title": "將聊天複製到 {{host}}",
+          "notice": "僅複製對話，不包括檔案或未提交的變更。原聊天保持不變。",
+          "workspace": "工作區",
+          "selectWorkspace": "選擇工作區",
+          "searchWorkspaces": "搜尋工作區…",
+          "noWorkspaces": "此主機上沒有工作區。請先在該主機上新增專案。",
+          "cancel": "取消",
+          "copy": "複製",
+          "copying": "正在複製… {{percent}}%",
+          "copied": "已複製到 {{host}}。也可在該主機的工作階段記錄中找到。",
+          "failed": "無法複製此聊天：{{reason}}",
+          "busy": "請等待本輪結束"
         }
       }
     },

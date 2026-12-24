@@ -26261,6 +26261,23 @@
         },
         "chatTab": {
           "newChat": "New Chat"
+        },
+        "copyChatToHost": {
+          "menu": "Copy to host",
+          "offline": "Not connected",
+          "outdated": "Update Orca on this host",
+          "title": "Copy chat to {{host}}",
+          "notice": "Only the conversation is copied, not files or uncommitted changes. The original chat stays as it is.",
+          "workspace": "Workspace",
+          "selectWorkspace": "Select a workspace",
+          "searchWorkspaces": "Search workspaces…",
+          "noWorkspaces": "No workspaces on this host. Add a project there first.",
+          "cancel": "Cancel",
+          "copy": "Copy",
+          "copying": "Copying… {{percent}}%",
+          "copied": "Copied to {{host}}. It is also listed in that host's Session History.",
+          "failed": "Could not copy this chat: {{reason}}",
+          "busy": "Wait for the turn to finish"
         }
       }
     },

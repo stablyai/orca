@@ -14,6 +14,7 @@ import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useTranslate } from '@/i18n/use-translate'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { TabSessionSurfaceSwitchMenuItems } from '../session-actions/TabSessionSurfaceSwitchMenuItems'
+import { CopyChatToHostMenuItem } from '../session-actions/CopyChatToHostMenuItem'
 import type { NativeChatTabSession } from '../session-actions/tab-session-history-switch'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
@@ -137,6 +138,9 @@ export function SortableTabContextMenu({
           leadingSeparator={!showTerminalViewSwitch}
           onComplete={onSessionSwitchComplete}
         />
+      ) : null}
+      {nativeChat ? (
+        <CopyChatToHostMenuItem worktreeId={tab.worktreeId} nativeChat={nativeChat} />
       ) : null}
       <ContextMenuSeparator />
       {closable && (canPin || isPinned) ? (
