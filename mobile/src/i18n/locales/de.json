@@ -4339,7 +4339,7 @@
       "workspaceFile": "Datei im Arbeitsbereich"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Im Terminal fortsetzen"
+      "continueInTerminal": "Kopie im Terminal öffnen"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Zur neuesten Nachricht scrollen"
@@ -4946,7 +4946,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Ein anderer Chat oder ein anderes Terminal wird geöffnet. Warte kurz und versuche es dann erneut.",
-      "continueInChat": "Im Chat fortsetzen",
+      "continueInChat": "In neuem Chat fortsetzen",
       "failed": "Fortsetzen im Chat nicht möglich. {{detail}}",
       "failedAfterClose": "Fortsetzen im Chat nicht möglich. {{detail}} Die Unterhaltung findest du im Agentenverlauf.",
       "otherJob": "In diesem Terminal läuft {{process}}. Beende es und setze dann im Chat fort.",

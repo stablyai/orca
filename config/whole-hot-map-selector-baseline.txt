@@ -356,7 +356,6 @@
 1 src/renderer/src/components/sidebar/worktree-list/listing/manual-sort-switch-toast.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-agent-send-target.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-empty-project-placeholders.ts:wildcard
-2 src/renderer/src/components/sidebar/worktree-list/listing/use-folder-path-statuses.ts:wildcard
 2 src/renderer/src/components/sidebar/worktree-list/listing/use-section-rows.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-sort-order.ts:wildcard
 4 src/renderer/src/components/sidebar/worktree-list/listing/use-visible-worktrees.ts:wildcard

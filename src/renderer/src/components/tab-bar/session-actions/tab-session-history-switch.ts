@@ -24,7 +24,7 @@ import {
 import { agentForksConversations } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { tabHasUnsettledWorkerDispatch } from './cli-chat-resume-worker-guard'
+import { workerDispatchHidesChatResume } from './cli-chat-resume-worker-guard'
 import { resolveAiVaultTargetWorkspacePath } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-target'
 import type { AiVaultSessionListRequest } from '../../right-sidebar/ai-vault/scanning/ai-vault-session-list-request'
 import { resolveAiVaultPanelSessionListRequest } from '../../right-sidebar/ai-vault/scanning/ai-vault-panel-session-list-request'
@@ -67,15 +67,7 @@ export function resolvePaneResumeInNewChatOffer(
   pane: { worktreeId: string; paneKey: string }
 ): PaneResumeInNewChatOffer {
   const conversation = resolvePaneLastAgentConversation(state, pane, adoptsCliConversations)
-  if (
-    !conversation ||
-    tabHasUnsettledWorkerDispatch(
-      state,
-      conversation.tabId,
-      conversation.paneKey,
-      conversation.executionHostId
-    )
-  ) {
+  if (!conversation || workerDispatchHidesChatResume(state, conversation)) {
     return null
   }
   const hostScope = resolveAiVaultHostScopeDefaults(

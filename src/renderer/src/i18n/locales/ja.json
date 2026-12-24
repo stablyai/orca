@@ -17201,7 +17201,7 @@
             "resumeInNewNativeChat": "新しいチャットで再開",
             "resumeInNewCli": "新しいターミナルで再開",
             "resumeInNewCliTooltipFork": "この会話のコピーを使って、新しいターミナル Agent のセッションを開始します。",
-            "resumeInNewCliTooltipChat": "このチャットは変更されません。"
+            "resumeInNewCliTooltipChat": "このチャットのセッションと実行中の作業はそのまま残ります。"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "「{{value0}}」を削除します。削除すると、{{value1}} 自体のコマンドラインからも再開できなくなります。",
@@ -24441,6 +24441,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "ターミナルでコピーを開く",
           "switchToTerminalView": "ターミナルで続行",
           "switchToChatView": "チャットで続行",
           "allowAutoClose": "自動で閉じるのを許可",
@@ -24889,7 +24890,7 @@
         "claudeArtifactToolSearchPublish": "公開",
         "claudeArtifactToolSearchTokens": "トークン",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "「ターミナルで続行」ボタンを表示",
+        "continueInTerminalButtonTitle": "「ターミナルでコピーを開く」ボタンを表示",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "バックグラウンド圧縮のオンとオフを切り替える",
         "backgroundCompactionTitle": "バックグラウンド圧縮",
@@ -27399,11 +27400,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} が認証されていません。次の手順: この環境で {{command}} を実行してください。",
       "authRequiredVariable": "{{providerName}} が認証されていません。次の手順: この環境で {{variable}} を設定してください。",
-      "authRequiredGitea": "Gitea が認証されていません。次の手順：「設定 > 連携」で ORCA_GITEA_TOKEN と Gitea サーバー URL を設定するか、この環境で ORCA_GITEA_API_BASE_URL を設定してください。",
+      "authRequiredGitea": "Gitea が認証されていません。次の手順：この環境（macOS と Linux ではシェルのプロファイル）で ORCA_GITEA_TOKEN を設定し、Orca を再起動してください。「設定 > 連携」には Gitea サーバー URL のみを入力してください（または ORCA_GITEA_API_BASE_URL を設定してください）。",
       "authRequiredBitbucket": "Bitbucket が認証されていません。次の手順: 設定 > 連携 で Bitbucket を接続するか、この環境で ORCA_BITBUCKET_* を設定してください。",
       "signInHintCommand": "この環境で {{command}} を実行してください",
       "signInHintVariable": "この環境で {{variable}} を設定してください",
-      "signInHintGitea": "「設定 > 連携」で ORCA_GITEA_TOKEN と Gitea サーバー URL を設定",
+      "signInHintGitea": "この環境で ORCA_GITEA_TOKEN を、「設定 > 連携」で Gitea サーバー URL を設定",
       "signInHintBitbucket": "設定 > 連携 で Bitbucket を接続してください",
       "dirty": "{{reviewLabel}} を作成する前に、ローカルの変更をコミットするか破棄してください。",
       "detachedHead": "{{reviewLabel}} を作成する前に、ブランチに切り替えてください。",
