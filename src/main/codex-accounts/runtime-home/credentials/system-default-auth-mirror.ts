@@ -6,25 +6,54 @@ import {
   writeFileAtomically,
   writeFileAtomicallyIfUnchanged
 } from '../../../filesystem/atomic-file-publication'
-import { CodexRuntimeHomeLaunch } from '../routing/runtime-home-service-launch'
+import { codexAuthMatchesSystemDefaultIdentity } from '../../credentials/codex-auth-identity'
 import type { CodexSystemDefaultSnapshot } from '../runtime-home-service-types'
+import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
+import type { SharedRuntimeAuthFile } from './shared-runtime-auth-file'
+import type { SharedRuntimeAuthProvenance } from './shared-runtime-auth-provenance'
+import { resolveSystemDefaultMirrorClaim } from './system-default-mirror-claim'
+import { parseSystemDefaultSnapshot } from './system-default-snapshot'
 
-export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
-  protected captureSystemDefaultSnapshot(options: { force: boolean }): void {
-    const snapshotPath = this.getSystemDefaultSnapshotPath()
+/** Keeps the shared mirror's login and its snapshot in step with ~/.codex, both ways. */
+export class SystemDefaultAuthMirror {
+  constructor(
+    private readonly layout: Pick<
+      SharedCodexHomeLayout,
+      'getRuntimeAuthPath' | 'getSystemDefaultSnapshotPath'
+    >,
+    private readonly provenance: Pick<
+      SharedRuntimeAuthProvenance,
+      'persist' | 'resolveStatus' | 'restoreUntouchedSystemDefault'
+    >,
+    private readonly runtimeAuth: SharedRuntimeAuthFile
+  ) {}
+
+  captureSystemDefaultSnapshot(options: { force: boolean }): void {
+    const snapshotPath = this.layout.getSystemDefaultSnapshotPath()
     if (!options.force && existsSync(snapshotPath)) {
       return
     }
 
-    const runtimeAuthPath = join(getSystemCodexHomePath(), 'auth.json')
     const snapshot: CodexSystemDefaultSnapshot = {
-      authJson: existsSync(runtimeAuthPath) ? readFileSync(runtimeAuthPath, 'utf-8') : null
+      authJson: this.runtimeAuth.readSystemDefaultAuth()
     }
     writeFileAtomically(snapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`, { mode: 0o600 })
   }
 
-  protected syncRuntimeAuthWithSystemDefault(): void {
-    const runtimeAuthPath = this.getRuntimeAuthPath()
+  private readSystemDefaultSnapshot(snapshotPath: string): CodexSystemDefaultSnapshot | null {
+    try {
+      return parseSystemDefaultSnapshot(readFileSync(snapshotPath, 'utf-8'))
+    } catch {
+      return null
+    }
+  }
+
+  clearSystemDefaultSnapshot(): void {
+    rmSync(this.layout.getSystemDefaultSnapshotPath(), { force: true })
+  }
+
+  syncWithSystemDefault(): void {
+    const runtimeAuthPath = this.layout.getRuntimeAuthPath()
     const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
     if (!existsSync(runtimeAuthPath)) {
       return
@@ -32,39 +61,42 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
 
     try {
       const runtimeAuth = readFileSync(runtimeAuthPath, 'utf-8')
-      const provenanceStatus = this.resolveSharedRuntimeAuthProvenanceStatus()
+      const provenanceStatus = this.provenance.resolveStatus()
       const provenance = provenanceStatus.kind === 'committed' ? provenanceStatus.provenance : null
       if (provenance?.owner === 'managed') {
         if (existsSync(systemDefaultAuthPath)) {
           this.captureSystemDefaultSnapshot({ force: true })
           const systemDefaultAuth = readFileSync(systemDefaultAuthPath, 'utf-8')
-          this.writeRuntimeAuth(systemDefaultAuth, { owner: 'system-default' })
+          this.runtimeAuth.write(systemDefaultAuth, { owner: 'system-default' })
           return
         }
-        const snapshot = this.systemDefaultAuthIsGone()
-        if (snapshot) {
+        const loggedOut = this.runtimeAuth.systemDefaultAuthIsGone()
+        if (loggedOut) {
           this.captureSystemDefaultSnapshot({ force: true })
         }
-        this.clearRuntimeAuthAfterSystemDefaultLogout(runtimeAuthPath, snapshot)
+        this.clearRuntimeAuthAfterSystemDefaultLogout(runtimeAuthPath, loggedOut)
         return
       }
-      const {
-        ownershipProven: systemDefaultOwnershipProven,
-        mirroredAuthJson: mirroredSystemDefaultAuth
-      } = this.resolveSystemDefaultMirrorClaim(runtimeAuth, provenanceStatus)
+      const snapshot = this.readSystemDefaultSnapshot(this.layout.getSystemDefaultSnapshotPath())
+      const { ownershipProven, mirroredAuthJson } = resolveSystemDefaultMirrorClaim(
+        runtimeAuth,
+        provenanceStatus,
+        this.runtimeAuth.lastWrittenAuthJson,
+        snapshot?.authJson ?? null
+      )
       if (!existsSync(systemDefaultAuthPath)) {
         // An unreadable auth.json is no logout: the runtime copy may hold the only refreshed token.
-        if (!this.systemDefaultAuthIsGone()) {
+        if (!this.runtimeAuth.systemDefaultAuthIsGone()) {
           return
         }
-        if (mirroredSystemDefaultAuth !== null && runtimeAuth === mirroredSystemDefaultAuth) {
+        if (mirroredAuthJson !== null && runtimeAuth === mirroredAuthJson) {
           this.clearRuntimeAuthAfterSystemDefaultLogout(runtimeAuthPath)
           return
         }
         if (
-          systemDefaultOwnershipProven &&
-          mirroredSystemDefaultAuth !== null &&
-          this.runtimeAuthMatchesSystemDefaultIdentity(runtimeAuth, mirroredSystemDefaultAuth)
+          ownershipProven &&
+          mirroredAuthJson !== null &&
+          codexAuthMatchesSystemDefaultIdentity(runtimeAuth, mirroredAuthJson)
         ) {
           this.clearRuntimeAuthAfterSystemDefaultLogout(runtimeAuthPath)
         }
@@ -72,41 +104,37 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
       }
       const systemDefaultAuth = readFileSync(systemDefaultAuthPath, 'utf-8')
       if (runtimeAuth === systemDefaultAuth) {
-        this.writeRuntimeAuth(systemDefaultAuth, { owner: 'system-default' })
+        this.runtimeAuth.write(systemDefaultAuth, { owner: 'system-default' })
         return
       }
       if (
-        systemDefaultOwnershipProven &&
-        mirroredSystemDefaultAuth !== null &&
-        systemDefaultAuth === mirroredSystemDefaultAuth &&
-        this.runtimeAuthMatchesSystemDefaultIdentity(runtimeAuth, mirroredSystemDefaultAuth)
+        ownershipProven &&
+        mirroredAuthJson !== null &&
+        systemDefaultAuth === mirroredAuthJson &&
+        codexAuthMatchesSystemDefaultIdentity(runtimeAuth, mirroredAuthJson)
       ) {
         // Read back runtime refreshes so the next sync cannot overwrite them with stale system tokens.
         this.writeSystemDefaultAuth(runtimeAuth)
         this.captureSystemDefaultSnapshot({ force: true })
-        this.writeRuntimeAuth(runtimeAuth, { owner: 'system-default' })
+        this.runtimeAuth.write(runtimeAuth, { owner: 'system-default' })
         return
       }
       this.captureSystemDefaultSnapshot({ force: true })
-      this.writeRuntimeAuth(systemDefaultAuth, { owner: 'system-default' })
+      this.runtimeAuth.write(systemDefaultAuth, { owner: 'system-default' })
     } catch (error) {
       console.warn('[codex-runtime-home] Failed to sync system-default auth:', error)
     }
   }
 
-  protected syncLegacySharedSystemDefaultAuthForRetainedPanes(): void {
-    if (this.sharedAuthRefreshBlockedByManagedTransition || this.lastSyncedAccountId !== null) {
-      this.sharedAuthRefreshBlockedByManagedTransition = false
-      return
-    }
-    const runtimeAuthPath = this.getRuntimeAuthPath()
+  refreshForRetainedPanes(): void {
+    const runtimeAuthPath = this.layout.getRuntimeAuthPath()
     try {
-      let provenanceStatus = this.resolveSharedRuntimeAuthProvenanceStatus()
+      let provenanceStatus = this.provenance.resolveStatus()
       if (
         provenanceStatus.kind === 'committed' &&
         provenanceStatus.provenance.owner === 'managed'
       ) {
-        const restoredProvenance = this.restoreUntouchedSystemDefaultProvenance(
+        const restoredProvenance = this.provenance.restoreUntouchedSystemDefault(
           provenanceStatus.provenance
         )
         if (restoredProvenance) {
@@ -119,19 +147,19 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
       ) {
         return
       }
-      const systemAuth = this.readSystemDefaultAuth()
+      const systemAuth = this.runtimeAuth.readSystemDefaultAuth()
       if (!existsSync(runtimeAuthPath)) {
-        const logoutMarkerStatus = this.getRuntimeLogoutMarkerStatus()
-        const snapshot = this.readSystemDefaultSnapshot(this.getSystemDefaultSnapshotPath())
+        const logoutMarkerStatus = this.runtimeAuth.getLogoutMarkerStatus()
+        const snapshot = this.readSystemDefaultSnapshot(this.layout.getSystemDefaultSnapshotPath())
         const knownSystemAuthBaseline =
           provenanceStatus.kind === 'committed' &&
           provenanceStatus.provenance.owner === 'system-default'
             ? provenanceStatus.provenance.authJson
             : provenanceStatus.kind === 'missing'
-              ? (this.lastWrittenAuthJson ?? snapshot?.authJson)
+              ? (this.runtimeAuth.lastWrittenAuthJson ?? snapshot?.authJson)
               : undefined
         if (systemAuth === null) {
-          if (!this.systemDefaultAuthIsGone()) {
+          if (!this.runtimeAuth.systemDefaultAuthIsGone()) {
             return
           }
           if (
@@ -141,21 +169,19 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
             logoutMarkerStatus.kind === 'applies' &&
             snapshot?.authJson === null
           ) {
-            this.lastWrittenAuthJson = null
+            this.runtimeAuth.lastWrittenAuthJson = null
             return
           }
           // Commit a crashed logout before a managed transition discards its recovery baseline.
           this.captureSystemDefaultSnapshot({ force: true })
-          this.persistRuntimeLogoutMarker(null)
-          this.lastWrittenAuthJson = null
-          this.persistSharedRuntimeAuthProvenance({ owner: 'system-default', authJson: null })
+          this.recordRuntimeLogout(null)
           return
         }
         if (
           logoutMarkerStatus.kind === 'system-default-changed' ||
           (knownSystemAuthBaseline !== undefined && knownSystemAuthBaseline !== systemAuth)
         ) {
-          const replaced = this.writeRuntimeAuth(
+          const replaced = this.runtimeAuth.write(
             systemAuth,
             { owner: 'system-default' },
             { expectedContents: null }
@@ -167,13 +193,13 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
         return
       }
       const runtimeAuthBeforeSync = readFileSync(runtimeAuthPath, 'utf-8')
-      const snapshot = this.readSystemDefaultSnapshot(this.getSystemDefaultSnapshotPath())
+      const snapshot = this.readSystemDefaultSnapshot(this.layout.getSystemDefaultSnapshotPath())
       const provenance = provenanceStatus.kind === 'committed' ? provenanceStatus.provenance : null
       const knownSharedAuth =
         provenance?.owner === 'system-default'
           ? provenance.authJson
           : provenanceStatus.kind === 'missing'
-            ? (this.lastWrittenAuthJson ?? snapshot?.authJson ?? null)
+            ? (this.runtimeAuth.lastWrittenAuthJson ?? snapshot?.authJson ?? null)
             : null
       // Only proven mirror bytes are safe to replace; other values may belong to retained panes.
       if (knownSharedAuth === null) {
@@ -183,8 +209,11 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
         runtimeAuthBeforeSync === knownSharedAuth ||
         (provenance?.owner === 'system-default' &&
           systemAuth === null &&
-          this.runtimeAuthMatchesSystemDefaultIdentity(runtimeAuthBeforeSync, knownSharedAuth))
-      if (!sharedAuthOwnedBySystemDefault || this.systemAuthUnreadable(systemAuth !== null)) {
+          codexAuthMatchesSystemDefaultIdentity(runtimeAuthBeforeSync, knownSharedAuth))
+      if (
+        !sharedAuthOwnedBySystemDefault ||
+        (systemAuth === null && !this.runtimeAuth.systemDefaultAuthIsGone())
+      ) {
         return
       }
       if (systemAuth === null) {
@@ -192,22 +221,17 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
           credential: true
         })
         if (existsSync(runtimeAuthPath)) {
-          this.persistSharedRuntimeAuthProvenance({ owner: 'fenced' })
+          this.provenance.persist({ owner: 'fenced' })
           return
         }
         this.captureSystemDefaultSnapshot({ force: true })
-        this.persistRuntimeLogoutMarker(null)
-        this.lastWrittenAuthJson = null
-        this.persistSharedRuntimeAuthProvenance({
-          owner: 'system-default',
-          authJson: null
-        })
+        this.recordRuntimeLogout(null)
         return
       }
       if (runtimeAuthBeforeSync !== knownSharedAuth) {
         return
       }
-      const replaced = this.writeRuntimeAuth(
+      const replaced = this.runtimeAuth.write(
         systemAuth,
         { owner: 'system-default' },
         { expectedContents: runtimeAuthBeforeSync }
@@ -220,22 +244,20 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
     }
   }
 
-  protected restoreSystemDefaultSnapshot(options: { detectExternalLogin: boolean }): void {
-    const snapshotPath = this.getSystemDefaultSnapshotPath()
-    const runtimeAuthPath = this.getRuntimeAuthPath()
+  restoreSystemDefaultSnapshot(options: { detectExternalLogin: boolean }): void {
+    const snapshotPath = this.layout.getSystemDefaultSnapshotPath()
+    const runtimeAuthPath = this.layout.getRuntimeAuthPath()
     const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
     if (existsSync(systemDefaultAuthPath)) {
       const systemDefaultAuth = readFileSync(systemDefaultAuthPath, 'utf-8')
       this.captureSystemDefaultSnapshot({ force: true })
-      this.writeRuntimeAuth(systemDefaultAuth, { owner: 'system-default' })
+      this.runtimeAuth.write(systemDefaultAuth, { owner: 'system-default' })
       return
     }
 
     if (options.detectExternalLogin && !existsSync(runtimeAuthPath)) {
       // A missing runtime credential records a local logout and must not revive snapshot auth.
-      this.persistRuntimeLogoutMarker()
-      this.lastWrittenAuthJson = null
-      this.persistSharedRuntimeAuthProvenance({ owner: 'system-default', authJson: null })
+      this.recordRuntimeLogout()
       return
     }
 
@@ -243,9 +265,7 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
       // Preserve system logout when switching back from a managed account.
       rmSync(runtimeAuthPath, { force: true })
       this.captureSystemDefaultSnapshot({ force: true })
-      this.persistRuntimeLogoutMarker()
-      this.lastWrittenAuthJson = null
-      this.persistSharedRuntimeAuthProvenance({ owner: 'system-default', authJson: null })
+      this.recordRuntimeLogout()
       return
     }
 
@@ -253,40 +273,23 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
       this.captureSystemDefaultSnapshot({ force: true })
     }
 
-    const snapshot = this.readSystemDefaultSnapshot(snapshotPath)
+    let snapshot = this.readSystemDefaultSnapshot(snapshotPath)
     if (!snapshot) {
       console.warn('[codex-runtime-home] Ignoring invalid system-default auth snapshot')
       rmSync(snapshotPath, { force: true })
       this.captureSystemDefaultSnapshot({ force: true })
-      const refreshedSnapshot = this.readSystemDefaultSnapshot(snapshotPath)
-      if (!refreshedSnapshot) {
-        rmSync(runtimeAuthPath, { force: true })
-        this.lastWrittenAuthJson = null
-        this.persistSharedRuntimeAuthProvenance({ owner: 'system-default', authJson: null })
-        return
-      }
-      if (refreshedSnapshot.authJson === null) {
-        rmSync(runtimeAuthPath, { force: true })
-        this.lastWrittenAuthJson = null
-        this.persistSharedRuntimeAuthProvenance({ owner: 'system-default', authJson: null })
-        return
-      }
-      this.writeRuntimeAuth(refreshedSnapshot.authJson, { owner: 'system-default' })
-      return
+      snapshot = this.readSystemDefaultSnapshot(snapshotPath)
     }
-    if (snapshot.authJson === null) {
+    if (!snapshot || snapshot.authJson === null) {
       rmSync(runtimeAuthPath, { force: true })
-      this.lastWrittenAuthJson = null
-      this.persistSharedRuntimeAuthProvenance({ owner: 'system-default', authJson: null })
+      this.runtimeAuth.lastWrittenAuthJson = null
+      this.provenance.persist({ owner: 'system-default', authJson: null })
       return
     }
-    this.writeRuntimeAuth(snapshot.authJson, { owner: 'system-default' })
+    this.runtimeAuth.write(snapshot.authJson, { owner: 'system-default' })
   }
 
-  protected writeSystemDefaultAuth(
-    contents: string,
-    options?: { expectedContents: string | null }
-  ): boolean {
+  writeSystemDefaultAuth(contents: string, options?: { expectedContents: string | null }): boolean {
     const systemDefaultAuthPath = join(getSystemCodexHomePath(), 'auth.json')
     mkdirSync(dirname(systemDefaultAuthPath), { recursive: true })
     if (!options) {
@@ -299,20 +302,21 @@ export abstract class CodexRuntimeHomeAuthSync extends CodexRuntimeHomeLaunch {
     ) {
       return false
     }
-    this.ensureOwnerOnlyMode(systemDefaultAuthPath)
+    this.runtimeAuth.ensureOwnerOnlyMode(systemDefaultAuthPath)
     return true
   }
 
-  protected clearRuntimeAuthAfterSystemDefaultLogout(path: string, snapshot = true): void {
+  private clearRuntimeAuthAfterSystemDefaultLogout(path: string, snapshot = true): void {
     rmSync(path, { force: true })
     if (snapshot) {
       this.captureSystemDefaultSnapshot({ force: true })
     }
-    this.persistRuntimeLogoutMarker()
-    this.lastWrittenAuthJson = null
-    this.persistSharedRuntimeAuthProvenance({
-      owner: 'system-default',
-      authJson: null
-    })
+    this.recordRuntimeLogout()
+  }
+
+  private recordRuntimeLogout(systemDefaultAuthJson?: null): void {
+    this.runtimeAuth.persistLogoutMarker(systemDefaultAuthJson)
+    this.runtimeAuth.lastWrittenAuthJson = null
+    this.provenance.persist({ owner: 'system-default', authJson: null })
   }
 }
