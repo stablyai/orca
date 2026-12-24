@@ -1,6 +1,10 @@
+import {
+  PRIMARY_EDITOR_DRAFT_FIELDS,
+  editorDraftSnapshot,
+  type EditorDraft
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
 import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
@@ -81,17 +85,19 @@ export function mergeProtectedTabGroups(
   return mergeProtectedByIdArray(stored, mergedIncoming)
 }
 
-const UNSAVED_TEXT_FIELDS = ['dirtyDraftContent', 'strandedDrafts'] as const
-
-/** An unhydrated window never saw the stored texts, so omitting one is not a discard. */
-export function keepStoredUnsavedText<
-  T extends Pick<PersistedOpenFile, (typeof UNSAVED_TEXT_FIELDS)[number]>
->(stored: T, sent: T): T {
-  const kept = pickStoredFields(
-    stored,
-    UNSAVED_TEXT_FIELDS.filter((field) => sent[field] === undefined)
-  )
-  return Object.keys(kept).length > 0 ? { ...sent, ...kept } : sent
+/* An unhydrated window can omit the primary draft, the other unsaved texts or both. */
+export function keepStoredUnsavedText<T extends EditorDraft>(stored: T, sent: T): T {
+  let kept = sent
+  if (sent.dirtyDraftContent === undefined && stored.dirtyDraftContent !== undefined) {
+    kept = { ...sent }
+    for (const field of PRIMARY_EDITOR_DRAFT_FIELDS) {
+      delete kept[field]
+    }
+    Object.assign(kept, editorDraftSnapshot(stored, stored.dirtyDraftContent))
+  }
+  return stored.strandedDrafts && !sent.strandedDrafts
+    ? { ...kept, strandedDrafts: stored.strandedDrafts }
+    : kept
 }
 
 export function mergeProtectedOpenFiles(

@@ -1,6 +1,7 @@
 // Proves layout-frame draft hydration invariants across window ownership moves (REVIEW-55988).
 
 import { describe, expect, it } from 'vitest'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -18,6 +19,7 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { updateEditorBuffer } from '@/store/slices/editor/buffers/editor-buffer-record'
 import { assertEditorBufferInvariant } from '../../slices/editor/buffers/editor-buffer-record-lifecycle'
 import { NO_HELD_TABS } from './workspace-layout-frame-held-tabs'
 import {
@@ -39,25 +41,13 @@ const NO_HOLDS: LayoutFrameBuildHolds = {
   hidesHosted: 'desktopOnly'
 }
 
-type PersistedDraftSpec = {
-  readonly filePath: string
-  readonly relativePath: string
-  readonly dirtyDraftContent?: string
-  readonly lastKnownDiskSignature?: string
-  readonly readOnly?: boolean
-}
+type PersistedDraftSpec = Pick<PersistedOpenFile, 'filePath' | 'relativePath'> & EditorDraft
 
 function buildMainSession(files: readonly PersistedDraftSpec[]): WorkspaceSessionState {
   const openFiles: PersistedOpenFile[] = files.map((file) => ({
-    filePath: file.filePath,
-    relativePath: file.relativePath,
+    ...file,
     worktreeId: WS_KEY,
-    language: 'typescript',
-    ...(file.readOnly ? { readOnly: true } : {}),
-    ...(file.dirtyDraftContent !== undefined ? { dirtyDraftContent: file.dirtyDraftContent } : {}),
-    ...(file.lastKnownDiskSignature !== undefined
-      ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-      : {})
+    language: 'typescript'
   }))
   const tabEntries = files.map((file, index) => ({
     id: `tab-file-${index}`,
@@ -222,17 +212,20 @@ describe('layout-frame editor draft hydration across window moves', () => {
       {
         filePath: FILE_A,
         relativePath: 'server.ts',
+        loadedFileIdentity: '8:41',
         dirtyDraftContent: 'before-frame-flush v1',
         lastKnownDiskSignature: 'sig-1'
       }
     ])
     deliverOwnerTransfer(winB, winA, commitSession)
     expect(winA.store.getState().editorDrafts[FILE_A]).toBe('before-frame-flush v1')
+    winA.store.setState((state) => updateEditorBuffer(state, FILE_A, { guardAliasWrites: true }))
 
     const lateSession = buildMainSession([
       {
         filePath: FILE_A,
         relativePath: 'server.ts',
+        loadedFileIdentity: '8:41',
         dirtyDraftContent: 'late-frame-flush v2',
         lastKnownDiskSignature: 'sig-2'
       }
@@ -243,6 +236,8 @@ describe('layout-frame editor draft hydration across window moves', () => {
     expect(winA.store.getState().editorDrafts[FILE_A]).toBe('late-frame-flush v2')
     expect(adoptedFile?.isDirty).toBe(true)
     expect(adoptedFile?.lastKnownDiskSignature).toBe('sig-2')
+    expect(adoptedFile?.guardAliasWrites).toBe(true)
+    expect(adoptedFile?.loadedFileIdentity).toBe('8:41')
 
     // Once winA edits locally, a stale echo of an older save must not overwrite local typing.
     winA.store.getState().setEditorDraft(FILE_A, 'local-typing v3')

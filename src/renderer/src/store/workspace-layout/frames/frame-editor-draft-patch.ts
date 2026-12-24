@@ -1,6 +1,10 @@
 // Hydrate editor drafts and disk signatures carried on layout frames, clearing dropped workspaces and adopting late main updates without clobbering local typing (REVIEW-55988).
 
-import type { EditorDraft } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import {
+  editorDraftSnapshot,
+  sameEditorDraft,
+  type EditorDraft
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { writeEditorBuffer } from '../../slices/editor/buffers/editor-buffer-record'
 import { editorBufferSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
 import type { OpenFile } from '../../slices/editor/types/open-file'
@@ -36,44 +40,15 @@ function frameDraftBaselineOf(
     return null
   }
   const content = editorDrafts[file.id]
-  if (content === undefined) {
-    return null
-  }
-  return {
-    dirtyDraftContent: content,
-    ...(file.lastKnownDiskSignature !== undefined
-      ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-      : {})
-  }
+  return content === undefined ? null : editorDraftSnapshot(file, content)
 }
 
-function localDraftBaselineOf(
-  file: OpenFile,
-  editorDrafts: Readonly<Record<string, string>>
-): EditorDraft | null {
-  if (file.readOnly === true || file.mode !== 'edit' || !file.isDirty) {
-    return null
+function followsFrameDraft(local: EditorDraft | null, previous: EditorDraft | null): boolean {
+  // Focusing an alias can tighten the guard without changing the transferred draft.
+  if (local?.guardAliasWrites && previous && !previous.guardAliasWrites) {
+    return sameEditorDraft(local, { ...previous, guardAliasWrites: true })
   }
-  const content = editorDrafts[file.id]
-  if (content === undefined) {
-    return null
-  }
-  return {
-    dirtyDraftContent: content,
-    ...(file.lastKnownDiskSignature !== undefined
-      ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-      : {})
-  }
-}
-
-function sameDraftBaseline(a: EditorDraft | null, b: EditorDraft | null): boolean {
-  if (a === null || b === null) {
-    return a === b
-  }
-  return (
-    a.dirtyDraftContent === b.dirtyDraftContent &&
-    a.lastKnownDiskSignature === b.lastKnownDiskSignature
-  )
+  return sameEditorDraft(local, previous)
 }
 
 export function buildLayoutFrameEditorDraftPatch(params: {
@@ -125,7 +100,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     if (
       current !== undefined &&
       current.locallyEdited === locallyEdited &&
-      sameDraftBaseline(current.draft, next)
+      sameEditorDraft(current.draft, next)
     ) {
       return
     }
@@ -169,16 +144,18 @@ export function buildLayoutFrameEditorDraftPatch(params: {
       }
       const nextBaseline = frameDraftBaselineOf(builtFile, built.editorDrafts)
       const prevBaseline = baselines?.[file.id]
-      const localBaseline = localDraftBaselineOf(file, editorDrafts)
+      const localBaseline = file.isDirty ? frameDraftBaselineOf(file, editorDrafts) : null
       if (
         prevBaseline !== undefined &&
         !prevBaseline.locallyEdited &&
-        sameDraftBaseline(localBaseline, prevBaseline.draft) &&
-        !sameDraftBaseline(nextBaseline, prevBaseline.draft)
+        followsFrameDraft(localBaseline, prevBaseline.draft) &&
+        !sameEditorDraft(nextBaseline, prevBaseline.draft)
       ) {
         const bufferPatch = {
           isDirty: nextBaseline !== null,
-          lastKnownDiskSignature: nextBaseline?.lastKnownDiskSignature
+          lastKnownDiskSignature: nextBaseline?.lastKnownDiskSignature,
+          loadedFileIdentity: nextBaseline?.loadedFileIdentity,
+          guardAliasWrites: file.guardAliasWrites || nextBaseline?.guardAliasWrites
         }
         if (editorBuffers !== undefined && state.editorBufferIdOf && state.editorBufferViews) {
           const updated = writeEditorBuffer(

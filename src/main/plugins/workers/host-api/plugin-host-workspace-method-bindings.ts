@@ -187,6 +187,14 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     await renderer(services).openFile(workspaceId, path)
     return { opened: true as const }
   }),
+  'editor.openVerified': bind(
+    api['editor.openVerified'],
+    async ({ workspaceId, path, fileIdentity }, { services, scope }) => {
+      scope.assertActive()
+      await renderer(services).openFile(workspaceId, path, fileIdentity)
+      return { opened: true as const }
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

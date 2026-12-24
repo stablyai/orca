@@ -35,6 +35,7 @@ import type {
 
 type Prefixed<Prefix extends string, Key> = Key extends string ? `${Prefix}.${Key}` : never
 type Inner<Map> = Map extends Record<string, Record<string, infer Value>> ? Value : never
+type TabField = Exclude<keyof LayoutTerminalTab | keyof LayoutContentTab, 'terminal' | 'panes'>
 
 type PartSources = {
   layout:
@@ -55,10 +56,7 @@ type PartSources = {
           | 'closedTerminalTabs'
         >
       >
-    | Prefixed<
-        'tab',
-        Exclude<keyof LayoutTerminalTab | keyof LayoutContentTab, 'terminal' | 'panes'>
-      >
+    | Prefixed<'tab', TabField>
     | Prefixed<'tab.terminal', keyof LayoutTerminalCreation>
     | Prefixed<'tab.panes', keyof LayoutTerminalPanes>
     | Prefixed<'group', keyof LayoutGroup>
@@ -198,6 +196,8 @@ const FILE = {
   externalSshTargetId: own('file', 'externalSshTargetId'),
   dirtyDraftContent: own('editorDraft', 'dirtyDraftContent'),
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
+  loadedFileIdentity: own('editorDraft', 'loadedFileIdentity'),
+  guardAliasWrites: own('editorDraft', 'guardAliasWrites'),
   strandedDrafts: own('editorDraft', 'strandedDrafts'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),

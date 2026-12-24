@@ -2,12 +2,16 @@
 // Static gate: a checked-in test file that no runner collects passes vacuously, so every one must be collected.
 
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { lstatSync, readFileSync, readlinkSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { defaultExclude } from 'vitest/config'
+import {
+  isPluginTestDirectory,
+  PLUGIN_TEST_FILE
+} from '../../../../src/cli/plugins/authoring/plugin-test-files.ts'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
 
@@ -17,6 +21,27 @@ const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
 const NON_UNIT_TEST_RUNNERS = [
+  {
+    name: 'Orca example plugin tests (orca plugin test <dir>)',
+    manual: true,
+    selects(file, symlinks) {
+      if (!file.startsWith('examples/plugins/') || symlinks.has(file)) {
+        return false
+      }
+      const parts = file.split('/')
+      return (
+        parts.length > 3 &&
+        parts.slice(3, -1).every(isPluginTestDirectory) &&
+        PLUGIN_TEST_FILE.test(parts.at(-1))
+      )
+    },
+    sources: ['src/cli/plugins/authoring/plugin-test-runner.ts'],
+    mirrors: [
+      'PLUGIN_TEST_FILE.test(entry.name)',
+      'entry.isFile()',
+      'isPluginTestDirectory(entry.name)'
+    ]
+  },
   {
     name: 'Playwright e2e',
     include: ['tests/e2e/**/*.spec.ts'],
@@ -145,7 +170,10 @@ export function findRunnerDrift(runners, readSource) {
   return problems
 }
 
-function collects({ include, within = include, exclude = [] }, file) {
+function collects({ include, within = include, exclude = [], selects }, file, symlinks) {
+  if (selects) {
+    return selects(file, symlinks)
+  }
   const matches = (glob) => path.matchesGlob(file, glob)
   return include.some(matches) && within.some(matches) && !exclude.some(matches)
 }
@@ -204,18 +232,26 @@ function runtimeImportsOf(file, source, files) {
 }
 
 // A suite module (e.g. `Foo.case.spec.tsx`) is collected when a selected entry file imports it.
-export function findUncollectedTestFiles(sources, runners) {
+export function findUncollectedTestFiles(sources, runners, symlinks = new Map()) {
   const files = new Set(sources.keys())
   const selected = new Set(
-    [...files].filter((file) => runners.some((runner) => collects(runner, file)))
+    [...files].filter((file) => runners.some((runner) => collects(runner, file, symlinks)))
   )
   const candidates = [...files].filter(
     (file) => !selected.has(file) && isTestLike(file, sources.get(file))
   )
   // Only source edges reaching candidate tests need slower transpilation; other edges cannot collect them.
+  // Imported symlinks lead to the tracked target and its own relative imports.
+  function dependencies(file, analyze) {
+    if (!symlinks.has(file)) {
+      return analyze(file, sources.get(file), files)
+    }
+    const target = symlinks.get(file)
+    return files.has(target) ? [target] : []
+  }
   const importers = new Map()
   for (const file of files) {
-    for (const imported of importsOf(file, sources.get(file), files)) {
+    for (const imported of dependencies(file, importsOf)) {
       importers.set(imported, (importers.get(imported) ?? new Set()).add(file))
     }
   }
@@ -227,7 +263,7 @@ export function findUncollectedTestFiles(sources, runners) {
   }
   const collected = new Set([...selected].filter((file) => reachesCandidate.has(file)))
   for (const file of collected) {
-    for (const imported of runtimeImportsOf(file, sources.get(file), files)) {
+    for (const imported of dependencies(file, runtimeImportsOf)) {
       if (reachesCandidate.has(imported)) {
         collected.add(imported)
       }
@@ -238,17 +274,32 @@ export function findUncollectedTestFiles(sources, runners) {
 
 function trackedCodeSources(root) {
   // Why git: worktrees and build output nest under the checkout, and only committed files matter.
-  const stdout = execFileSync('git', ['ls-files', '-z'], {
+  const stdout = execFileSync('git', ['ls-files', '--stage', '-z'], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024
   })
-  return new Map(
-    stdout
-      .split('\0')
-      .filter((file) => CODE_FILE.test(file) && !file.split('/').includes('node_modules'))
-      .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
-  )
+  const sources = new Map()
+  const symlinks = new Map()
+  for (const record of stdout.split('\0')) {
+    const file = record.slice(record.indexOf('\t') + 1)
+    if (!CODE_FILE.test(file) || file.split('/').includes('node_modules')) {
+      continue
+    }
+    // The Git mode survives checkouts that materialize symlinks as plain text.
+    if (record.startsWith('120000 ')) {
+      const alias = path.join(root, file)
+      const link = lstatSync(alias).isSymbolicLink()
+        ? readlinkSync(alias)
+        : readFileSync(alias, 'utf8')
+      const target = path.resolve(path.dirname(alias), link)
+      symlinks.set(file, path.relative(root, target).split(path.sep).join('/'))
+      sources.set(file, '')
+    } else {
+      sources.set(file, readFileSync(path.join(root, file), 'utf8'))
+    }
+  }
+  return { sources, symlinks }
 }
 
 function main(root) {
@@ -259,8 +310,8 @@ function main(root) {
       return null
     }
   })
-  const sources = trackedCodeSources(root)
-  const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS)
+  const { sources, symlinks } = trackedCodeSources(root)
+  const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS, symlinks)
   for (const problem of drift) {
     console.error(`Runner list is out of date: ${problem}`)
   }
@@ -274,7 +325,7 @@ function main(root) {
     return 1
   }
   for (const runner of TEST_RUNNERS.filter(({ manual }) => manual)) {
-    const files = [...sources.keys()].filter((file) => collects(runner, file))
+    const files = [...sources.keys()].filter((file) => collects(runner, file, symlinks))
     console.log(`Manual only, no CI job: ${runner.name}: ${files.join(', ')}`)
   }
   console.log('Every checked-in test file is collected by a test runner.')

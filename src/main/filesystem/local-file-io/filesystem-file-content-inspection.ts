@@ -7,6 +7,7 @@ import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview
 import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebook-size-limits'
 import {
   fileTooLargeError,
+  localFileIdentity,
   openLocalRegularFile,
   readImageFileSignature,
   readLocalFileBounded,
@@ -31,7 +32,11 @@ export type LocalFileContent = {
 /** One open, one handle: the size check, binary probe and read all see the same regular file. */
 export async function readLocalFileContent(
   filePath: string,
-  options: { imageBySignature?: boolean; notebookLimit?: boolean } = {}
+  options: {
+    imageBySignature?: boolean
+    notebookLimit?: boolean
+    includeFileIdentity?: boolean
+  } = {}
 ): Promise<LocalFileContent> {
   const { handle, stats } = await openLocalRegularFile(filePath)
   try {
@@ -57,21 +62,28 @@ export async function readLocalFileContent(
     if (stats.size > sizeLimit) {
       throw fileTooLargeError(stats.size, sizeLimit)
     }
-    if (mimeType) {
-      const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
-      return {
-        content: buffer.toString('base64'),
-        isBinary: true,
-        // Existing renderer preview selection uses isImage for PDFs as well.
-        isImage: true,
-        mimeType
-      }
-    }
     const buffer = await readLocalFileBounded(handle, sizeLimit, stats.size)
-    if (isBinaryBuffer(buffer)) {
+    if (!mimeType && isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }
     }
-    return { content: buffer.toString('utf-8'), isBinary: false }
+    const result: LocalFileContent = mimeType
+      ? {
+          content: buffer.toString('base64'),
+          isBinary: true,
+          // Legacy shape includes PDFs.
+          isImage: true,
+          mimeType
+        }
+      : { content: buffer.toString('utf-8'), isBinary: false }
+    if (!options.includeFileIdentity || (mimeType && extension !== '.svg')) {
+      return result
+    }
+    // The handle identifies the bytes delivered even if the link has since moved.
+    const identity =
+      Number.isSafeInteger(stats.dev) && Number.isSafeInteger(stats.ino)
+        ? stats
+        : await handle.stat({ bigint: true })
+    return { ...result, fileIdentity: localFileIdentity(identity) }
   } finally {
     await handle.close()
   }

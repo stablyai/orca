@@ -28,7 +28,9 @@ export function hostEnforcesPrecondition(
 /** Refuse the write unless disk still holds the content this signature was taken over. */
 export type FileWriteDiskPrecondition = {
   expectedSignature: string
-  /** A missing file is written (recreated) instead of refused. */
+  /** A local editor reused a differently named tab. The link must still reach that file at write time. */
+  expectedFileIdentity?: string
+  /** Allow recreating a missing file when the save requires no specific file identity. */
   allowMissing?: boolean
   /** Refuse a file that isn't valid UTF-8 rather than convert it unasked. */
   requireLosslessUtf8?: boolean
@@ -41,12 +43,11 @@ export type FileWriteDiskConflict = 'changed' | 'missing' | 'not-utf8'
 
 export type FileWriteDiskComparison = FileWriteDiskConflict | 'identical' | null
 
-export type FileWriteResult =
-  | { ok: true; unchanged?: boolean }
-  | { ok: false; diskConflict: FileWriteDiskConflict }
+export type FileWriteSuccess = { ok: true; unchanged?: boolean; fileIdentity?: string | null }
+export type FileWriteResult = FileWriteSuccess | { ok: false; diskConflict: FileWriteDiskConflict }
 
-export const FILE_WRITE_OK: FileWriteResult = { ok: true }
-export const FILE_WRITE_UNCHANGED: FileWriteResult = { ok: true, unchanged: true }
+export const FILE_WRITE_OK: FileWriteSuccess = { ok: true }
+export const FILE_WRITE_UNCHANGED: FileWriteSuccess = { ok: true, unchanged: true }
 
 /** `current` is the decoded disk text, `null` when missing, `undefined` when not comparable text; `content` is the text being saved. */
 export function compareDiskWritePrecondition(
@@ -77,9 +78,15 @@ export function parseFileWriteResult(value: unknown): FileWriteResult {
     return FILE_WRITE_OK
   }
   if (value.ok !== false) {
-    return value.ok === true && 'unchanged' in value && value.unchanged === true
-      ? FILE_WRITE_UNCHANGED
-      : FILE_WRITE_OK
+    const result =
+      value.ok === true && 'unchanged' in value && value.unchanged === true
+        ? FILE_WRITE_UNCHANGED
+        : FILE_WRITE_OK
+    return value.ok === true &&
+      'fileIdentity' in value &&
+      (typeof value.fileIdentity === 'string' || value.fileIdentity === null)
+      ? { ...result, fileIdentity: value.fileIdentity }
+      : result
   }
   const diskConflict = 'diskConflict' in value ? value.diskConflict : undefined
   return {

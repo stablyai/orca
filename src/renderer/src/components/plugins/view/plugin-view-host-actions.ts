@@ -7,6 +7,7 @@ import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { verifyLocalEditorFile } from '@/store/slices/editor/opening/local-editor-file-alias'
 import { useAppStore } from '@/store'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -65,22 +66,46 @@ export async function pluginEditorOpened(worktreeId: string, fileId: string): Pr
 export async function openWorkspaceFile(
   request: Extract<PluginViewRequest, { kind: 'open-file' }>
 ): Promise<PluginViewReply> {
-  const { requestId, worktreeId, relativePath } = request
+  const { requestId, worktreeId, relativePath, expectedFileIdentity } = request
   const workspace = resolveWorkspace(worktreeId)
   if (!workspace) {
     return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
   }
   const filePath = workspaceFilePath(workspace.root, relativePath)
-  const fileId = await useAppStore.getState().openFile(
-    {
-      filePath,
-      relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
-      worktreeId: workspace.id,
-      language: detectLanguage(filePath),
-      mode: 'edit'
-    },
-    { preview: false }
-  )
+  const file = {
+    filePath,
+    relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
+    worktreeId: workspace.id,
+    language: detectLanguage(filePath),
+    mode: 'edit' as const,
+    ...(expectedFileIdentity !== undefined ? { guardAliasWrites: true } : {})
+  }
+  const fileId = await useAppStore.getState().openFile(file, {
+    preview: false,
+    resolveFileAliases: true,
+    verifyBeforeOpen:
+      expectedFileIdentity === undefined
+        ? undefined
+        : async (alias) => {
+            if (alias && alias.loadedFileIdentity !== expectedFileIdentity) {
+              return false
+            }
+            const verified = await verifyLocalEditorFile(
+              useAppStore.getState,
+              file,
+              expectedFileIdentity
+            )
+            const current = resolveWorkspace(worktreeId)
+            return verified && current?.id === workspace.id && current.root === workspace.root
+          }
+  })
+  if (expectedFileIdentity !== undefined && !fileId) {
+    return fail(
+      requestId,
+      'file_changed',
+      'The selected file changed or could not be verified. Refresh and try again.'
+    )
+  }
   return fileId && (await pluginEditorOpened(workspace.id, fileId))
     ? { requestId, ok: true }
     : fail(requestId, 'editor_unavailable', 'The editor did not open.')

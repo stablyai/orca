@@ -73,7 +73,12 @@ export function reloadTabContentFromDisk(
           )
           if (discardedDiskSignature !== undefined) {
             // Restore the old disk signature so restart scans preserve the conflict alongside the recovered draft.
-            setEditorDiskBaseline(current, file.id, discardedDiskSignature)
+            setEditorDiskBaseline(
+              current,
+              file.id,
+              discardedDiskSignature,
+              liveTab?.loadedFileIdentity ?? null
+            )
           }
           for (const tab of liveSiblings) {
             current.setEditorDraft(tab.id, discardedDraft)
@@ -107,6 +112,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     expectedExternalSshTargetId: file.externalSshTargetId,
     access: editorTabFileAccess(state, file),
     terminalArtifactGrantId: file.terminalArtifactGrantId,
+    includeFileIdentity: target.kind === 'local',
     notebookLimit: true
   }).then((result) => {
     if (result.isBinary) {
@@ -122,8 +128,17 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     ) {
       return
     }
+    if (liveFile.guardAliasWrites && !result.fileIdentity) {
+      setModelExternalMutation(current, file.id, 'changed')
+      return
+    }
     // Move the shared model baseline once for all sibling views.
-    const moved = setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(result.content))
+    const moved = setEditorDiskBaseline(
+      current,
+      file.id,
+      getDiskBaselineSignature(result.content),
+      result.fileIdentity ?? null
+    )
     // Dirty siblings share the kept text; revealing them must not reload disk.
     const modelDirty = isEditorModelDirty(current, liveFile)
     for (const tab of moved) {
