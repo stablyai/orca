@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostHas } from '@/lib/bot-host-status'
+import { botHostHas, useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -108,7 +108,8 @@ export function useBotConnectorAvailable(
   const cloudOn = {
     linear: cloudHasIt(linear.status),
     github: cloudHasIt(github.status),
-    discord: discord.status === 'ready' && discord.discord.allowed,
+    // A teammate on a shared bot, or a blocked account, can't set Discord up.
+    discord: cloudHasIt(discord.status) && (discord.status !== 'ready' || discord.discord.allowed),
     telegram: localConnectorAvailable(telegram),
     lark: localConnectorAvailable(lark)
   }
@@ -230,3 +231,8 @@ export function useIMessageSupported(hostId: ExecutionHostId) {
     hostId === LOCAL_EXECUTION_HOST_ID ? local?.includes(IMESSAGE_HOST_CAPABILITY) : server
   return Boolean(supported)
 }
+
+export const readIMessageSupported = (hostId: ExecutionHostId) =>
+  hostId === LOCAL_EXECUTION_HOST_ID
+    ? readLocalRuntimeCapabilitiesOrUnknown()?.includes(IMESSAGE_HOST_CAPABILITY)
+    : botHostHas(hostId, IMESSAGE_HOST_CAPABILITY)

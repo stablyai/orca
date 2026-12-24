@@ -174,6 +174,10 @@ export async function runWindowsBridgeOneHop<
       )
     }
 
+    const proxyReady = await raceWithSignal(deps.prepareUpdaterProxy(), controller.signal)
+    if (abortReason || !proxyReady) {
+      return failOpen(abortReason ?? 'offline-or-unavailable')
+    }
     const updater = deps.loadAutoUpdater()
     const installDirectory = deps.resolveInstallDirectory()
     Object.assign(updater, {

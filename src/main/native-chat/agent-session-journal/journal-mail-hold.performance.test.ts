@@ -57,7 +57,9 @@ it.each([128, 1_280])('reads one usage-limit candidate among %i status rows', (c
     })
     const statements = vi.spyOn(db, 'prepare')
     const statusReads = () =>
-      statements.mock.calls.filter(([sql]) => sql.includes("kind='status' AND turn_item_id=?"))
+      statements.mock.calls.filter(([sql]) =>
+        sql.includes('INDEXED BY journal_items_usage_limit_status')
+      )
     expect(mailHold()).toEqual({ kind: 'failure-holds', held: true })
     expect(statusReads()).toHaveLength(1)
     applyJournalDomainControlCommand(db, target, { kind: 'queue-resume', fence: 1 }, {}, now)

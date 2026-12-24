@@ -1,17 +1,13 @@
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { indexBotGroupTurnStretches } from '../../shared/bots/bot-group-journal'
 
 // Frozen group turns are validated by older clients' BotGroupMessageSchema; strip display-only context usage.
-export function indexFrozenBotGroupJournal(
-  snapshot: Parameters<typeof indexBotGroupTurnStretches>[0],
-  takesOver?: Parameters<typeof indexBotGroupTurnStretches>[1]
-): ReturnType<typeof indexBotGroupTurnStretches> {
+export function frozenBotGroupTurnItems(items: AgentJournalRenderItem[]): AgentJournalRenderItem[] {
   let sanitized: AgentJournalRenderItem[] | null = null
-  for (let i = 0; i < snapshot.items.length; i++) {
-    const item = snapshot.items[i]
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]
     if (item.body.kind === 'turn' && item.body.contextUsage !== undefined) {
       if (!sanitized) {
-        sanitized = snapshot.items.slice(0, i)
+        sanitized = items.slice(0, i)
       }
       const { contextUsage: _contextUsage, ...body } = item.body
       sanitized.push({ ...item, body })
@@ -19,8 +15,5 @@ export function indexFrozenBotGroupJournal(
       sanitized.push(item)
     }
   }
-  return indexBotGroupTurnStretches(
-    sanitized ? { ...snapshot, items: sanitized } : snapshot,
-    takesOver
-  )
+  return sanitized ?? items
 }

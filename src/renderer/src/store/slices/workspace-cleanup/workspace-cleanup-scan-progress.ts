@@ -7,10 +7,10 @@ import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/work
 import { supersedeInFlightWorkspaceCleanupScans } from './workspace-cleanup-broad-scan-registry'
 import { cancelWorkspaceCleanupHostScan } from './workspace-cleanup-host-scan'
 import {
-  applyWorkspaceCleanupDismissal,
   enrichWorkspaceCleanupCandidatesWithCache,
   type WorkspaceCleanupEnrichmentCacheEntry
 } from './workspace-cleanup-candidate-enrichment'
+import { applyWorkspaceCleanupDismissal } from './workspace-cleanup-dismissal'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -213,6 +213,7 @@ function buildWorkspaceCleanupLocalStateToken(state: AppState): readonly unknown
     selectWorktreesByRepo(state),
     selectDetectedWorktreesByRepo(state),
     state.runtimeAgentOrchestrationByPaneKey,
+    state.remoteAgentOrchestrationByHost,
     state.paneForegroundAgentByPaneKey,
     state.lastVisitedAtByWorktreeId,
     state.workspaceCleanupViewedCandidates,

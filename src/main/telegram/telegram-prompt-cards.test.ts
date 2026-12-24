@@ -64,7 +64,6 @@ async function createHarness() {
     slack: null,
     linear: null,
     github: null,
-    telegramMirror: true,
     createdAt: 1_700_000_000_000,
     updatedAt: 1_700_000_000_000
   })
@@ -77,6 +76,8 @@ async function createHarness() {
   let listener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
   let nextAnswer: Delivery = { outcome: 'accepted' }
   const answer = vi.fn(async () => nextAnswer)
+  let openAsync: { itemId: string; text: string; header?: string } | null = null
+  const openAsyncQuestion = vi.fn(async () => openAsync)
   const seam = {
     watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
       listener = cb
@@ -84,7 +85,8 @@ async function createHarness() {
         listener = null
       }
     },
-    answer
+    answer,
+    openAsyncQuestion
   }
   const bridge = new TelegramBridge({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the prompt-card path calls only watch and answer
@@ -116,13 +118,32 @@ async function createHarness() {
       .filter((c) => c.method === 'editMessageText' && String(c.body.text ?? '').includes(text))
       .map((c) => String(c.body.text))
   let updateId = 900
-  const tap = async (text: string) => {
+  const tap = async (
+    text: string,
+    opts?: {
+      from?: { id: number; first_name: string }
+      data?: string
+      messageText?: string
+      messageId?: number
+    }
+  ) => {
+    const sentCall = opts?.data ? undefined : sent(text)[0]
+    const data =
+      opts?.data ??
+      /"callback_data":"([^"]+)"/.exec(JSON.stringify(sentCall!.body.reply_markup))![1]
+    const messageId = opts?.messageId ?? (sentCall ? 100 : 200)
     const routed = await router.routeUpdate(CRED, {
       update_id: updateId++,
       callback_query: {
         id: `cb-${updateId}`,
-        from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        data: /"callback_data":"([^"]+)"/.exec(JSON.stringify(sent(text)[0]!.body.reply_markup))![1]
+        from: { ...(opts?.from ?? { id: 500001, first_name: 'Maya' }), is_bot: false },
+        message: {
+          message_id: messageId,
+          date: NOW,
+          chat: { id: 500001, type: 'private' },
+          text: opts?.messageText ?? String(sentCall?.body.text ?? text)
+        },
+        data
       }
     })
     if (routed.kind === 'callback') {
@@ -132,12 +153,15 @@ async function createHarness() {
   return {
     fake,
     client,
+    bot,
     answer,
+    openAsyncQuestion,
     emit,
     sent,
     edits,
     tap,
-    setNextAnswer: (d: Delivery) => (nextAnswer = d)
+    setNextAnswer: (d: Delivery) => (nextAnswer = d),
+    setOpenAsync: (q: { itemId: string; text: string; header?: string } | null) => (openAsync = q)
   }
 }
 
@@ -219,8 +243,7 @@ it('refuses a stale Telegram tap without reopening the card', async () => {
   expect(
     h.fake.recordedCalls.filter(
       (c) =>
-        c.method === 'answerCallbackQuery' &&
-        c.body.text === 'This prompt has already been answered.'
+        c.method === 'answerCallbackQuery' && c.body.text === 'This prompt is no longer pending.'
     )
   ).toHaveLength(1)
 })
@@ -289,4 +312,117 @@ it('keeps a closed Telegram card within one message when its question fills one'
   const [closed] = h.edits('This prompt is no longer pending.')
   expect(closed).toHaveLength(4096)
   expect(closed!.endsWith('q\n\nThis prompt is no longer pending.')).toBe(true)
+})
+
+it('never rewrites a settled Telegram card on double tap, two people, or after Orca answers', async () => {
+  const h = await createHarness()
+  h.bot.members.push({
+    id: '500002',
+    name: 'Leo',
+    source: 'telegram',
+    workspaceId: '100001001'
+  })
+
+  // 1) Double tap on a blocking approval keeps the first tap's label and only toasts on tap 2.
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-dbl', 'Bash') })
+  await vi.waitFor(() => expect(h.sent('Bash summary')).toHaveLength(1))
+  await h.tap('Bash summary')
+  await h.tap('Bash summary')
+  expect(h.edits('Bash summary')).toEqual(['Bash\n\nBash summary\n\n✓ Allow by Maya'])
+  expect(h.answer).toHaveBeenCalledTimes(1)
+
+  // 2) Two people tapping one question: second person gets toast only, never overwrites card.
+  h.emit(DM, {
+    kind: 'prompt',
+    prompt: {
+      promptId: 'p-two',
+      kind: 'question',
+      question: 'Pick a color?',
+      options: [{ id: '1', label: 'Red' }],
+      byReply: true,
+      outlivesTurn: true,
+      raisedBy: 'conversation'
+    }
+  })
+  await vi.waitFor(() => expect(h.sent('Pick a color?')).toHaveLength(1))
+  await h.tap('Pick a color?')
+  await h.tap('Pick a color?', { from: { id: 500002, first_name: 'Leo' } })
+  expect(h.edits('Pick a color?')).toEqual(['Pick a color?\n\n✓ Selected: Red by Maya'])
+  expect(h.answer).toHaveBeenCalledTimes(2)
+
+  // 3) Card answered in Orca keeps its Orca label when tapped afterwards in Telegram.
+  h.emit(DM, { kind: 'prompt', prompt: approval('p-orca', 'Edit') })
+  await vi.waitFor(() => expect(h.sent('Edit summary')).toHaveLength(1))
+  h.emit(DM, {
+    kind: 'prompt',
+    prompt: approval('p-orca', 'Edit'),
+    answered: true,
+    answeredWith: 'Allow'
+  })
+  await vi.waitFor(() => expect(h.edits('Edit summary')).toHaveLength(1))
+  await h.tap('Edit summary')
+  expect(h.edits('Edit summary')).toEqual(['Edit\n\nEdit summary\n\n✓ Allow in Orca'])
+})
+
+it('handles pre-restart Telegram taps and closes typed answers as Answered here', async () => {
+  const h = await createHarness()
+
+  // Pre-restart tap when the question is still open keeps its text and tells them to reply in chat.
+  h.setOpenAsync({ itemId: 'ask-pre-1', header: 'Color', text: 'Pick a color?' })
+  await h.tap('Color\n\nPick a color?', {
+    data: 'p:deadbeef:0',
+    messageText: 'Color\n\nPick a color?',
+    messageId: 701
+  })
+  expect(h.edits('Pick a color?')).toEqual([
+    'Color\n\nPick a color?\n\nReply in this chat to answer.'
+  ])
+  // Second tap on that settled pre-restart card does not edit it again.
+  await h.tap('Color\n\nPick a color?', {
+    data: 'p:deadbeef:0',
+    messageText: 'Color\n\nPick a color?',
+    messageId: 701
+  })
+  expect(h.edits('Pick a color?')).toHaveLength(1)
+
+  // Pre-restart tap when the question is no longer open uses the standard closed line.
+  h.setOpenAsync(null)
+  await h.tap('Old question?', {
+    data: 'p:cafebabe:0',
+    messageText: 'Old question?',
+    messageId: 702
+  })
+  expect(h.edits('Old question?')).toEqual(['Old question?\n\nThis prompt is no longer pending.'])
+
+  // Typed answer in Telegram closes the live card as "✓ Answered here".
+  h.emit(DM, {
+    kind: 'prompt',
+    prompt: {
+      promptId: 'p-typed',
+      kind: 'question',
+      question: 'Which fruit?',
+      options: [{ id: '1', label: 'Apple' }],
+      byReply: true,
+      outlivesTurn: true,
+      raisedBy: 'conversation'
+    }
+  })
+  await vi.waitFor(() => expect(h.sent('Which fruit?')).toHaveLength(1))
+  h.emit(DM, {
+    kind: 'prompt',
+    prompt: {
+      promptId: 'p-typed',
+      kind: 'question',
+      question: 'Which fruit?',
+      options: [{ id: '1', label: 'Apple' }],
+      byReply: true,
+      outlivesTurn: true,
+      raisedBy: 'conversation'
+    },
+    closed: true,
+    answeredHere: true
+  })
+  await vi.waitFor(() =>
+    expect(h.edits('Which fruit?')).toEqual(['Which fruit?\n\n✓ Answered here'])
+  )
 })

@@ -26,6 +26,7 @@ import {
 } from './window-view-record-fence'
 import { projectScopedWorkspacesForRead } from './window-view-session-scoped-read'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
+import { projectSplitsInFront } from './window-view-shared-split'
 
 function filterRecordByEntries<T>(
   record: Readonly<Record<string, T>> | undefined,
@@ -259,11 +260,13 @@ export function projectWindowSessionForRead(
     ...(stored.tabGroupLayouts !== undefined
       ? { tabGroupLayouts: filterRecordByKeys(stored.tabGroupLayouts, ownsWorkspace) }
       : {}),
-    ...(stored.activeGroupIdByWorktree !== undefined
-      ? {
-          activeGroupIdByWorktree: filterRecordByKeys(stored.activeGroupIdByWorktree, ownsWorkspace)
-        }
-      : {}),
+    activeGroupIdByWorktree: projectSplitsInFront(
+      stored.activeGroupIdByWorktree,
+      windowView,
+      partition,
+      ownsWorkspace,
+      splitShare
+    ),
     ...(stored.remoteSessionIdsByTabId !== undefined
       ? { remoteSessionIdsByTabId: filterRecordByKeys(stored.remoteSessionIdsByTabId, ownsTab) }
       : {}),

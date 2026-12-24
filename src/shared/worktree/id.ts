@@ -62,6 +62,9 @@ export function worktreeIdentityKey(worktreeId: string): string {
 
 /** Preserve folder-workspace instance suffixes: several sessions share one directory and must not steal sibling PTYs. Normalize path spelling only. */
 export function worktreeIdsEqual(left: string, right: string): boolean {
+  if (left === right && typeof left === 'string') {
+    return true
+  }
   return worktreeIdentityKey(left) === worktreeIdentityKey(right)
 }
 
