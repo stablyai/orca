@@ -9,6 +9,7 @@ import {
   resolveWorktreeOperationRouteResult,
   resolveWorktreeOperationRouteResultForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
+import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { HostQualifiedRemovalStart } from './host-qualified-worktree-removal'
 import {
@@ -22,10 +23,10 @@ import {
   resolveSameIdSurvivingHostId,
   prepareHostScopedRemovalCompletion
 } from './host-qualified-worktree-row-removal'
-import * as branches from './preserved-branch-cleanup-target'
 import { keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
+import * as branches from './preserved-branch-cleanup-target'
 import {
   isRuntimeRepoNotFoundError,
   isRuntimeSelectorNotFoundError
@@ -39,8 +40,8 @@ import type { resolveWorktreeRemovalPreference } from './worktree-removal-prefer
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeDeleteState } from './worktree-delete-state-types'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** Removal state removeWorktree settles synchronously (delete mark, route, generation guard) before this runs. */
 export type AdmittedWorktreeRemoval = Pick<
@@ -65,8 +66,8 @@ export type CompleteWorktreeRemoval = (
 ) => ReturnType<WorktreeSlice['removeWorktree']>
 
 export function createCompleteWorktreeRemoval(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): CompleteWorktreeRemoval {
   return async ({
     worktreeId,
@@ -92,10 +93,11 @@ export function createCompleteWorktreeRemoval(
     )
 
     const completionHostId = requiredExecutionHostId ?? hostId ?? null
-    const checkout = captureRemovalCheckout(get, worktreeId, completionHostId)
+    const runtimeEnvironmentId = removalRoute?.runtimeEnvironmentId
+    const checkout = captureRemovalCheckout(get, worktreeId, completionHostId, runtimeEnvironmentId)
     let beforeRemoval = drafts.captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
-    const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
+    const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId ?? null)
     const paired = target.kind === 'environment' && !policy.forgetLocalOnly
     const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
     const hasTwin = (skipScan = false) =>
@@ -182,6 +184,9 @@ export function createCompleteWorktreeRemoval(
       branchCleanup.claim?.release()
     }
 
+    if (original?.awaitingIdentity()) {
+      await refreshRuntimeEnvironmentCatalog()
+    }
     const finish = async () => {
       const kept = removalResult?.replacementCheckoutAtPath || checkoutReplaced()
       const preservedBranch = await completeRemovalBranch({
@@ -242,7 +247,7 @@ export function createCompleteWorktreeRemoval(
         completionHostId,
         sameIdSurvivingHostId,
         ignoreScan,
-        { key: deleteStateKey, mark: deleteMark }
+        { key: deleteStateKey, mark: deleteMark, via: runtimeEnvironmentId }
       )
       return keptTwin
     }

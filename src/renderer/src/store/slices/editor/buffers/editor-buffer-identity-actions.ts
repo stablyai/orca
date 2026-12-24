@@ -1,4 +1,3 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { editorBufferIdentityOf, isEditorBufferIdentityRetired } from './editor-buffer-identity'
 import { editorBufferIdForFile } from './editor-buffer-identity-cache'
@@ -8,10 +7,11 @@ import {
   editorBufferViewIds,
   type EditorBufferDetachments
 } from './editor-buffer-views'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createEditorBufferIdentityActions(
-  set: EditorSet,
-  _get: EditorGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'reconcileEditorBufferIdentities'

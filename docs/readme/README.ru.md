@@ -15,7 +15,7 @@
   <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.tr.md">Türkçe</a></sub>
 </p>
 
-<h2 align="center">Боты внутри вашей IDE для агентов.</h2>
+<h2 align="center">Боты в вашей ADE</h2>
 
 <p align="center">
   Открытый исходный код. Всё своё: ваш Claude Code или Codex, ваши локальные или удалённые машины, ваши инструменты. Ставьте задачи из Slack или с телефона. Когда боту понадобитесь вы, он всего в одной вкладке.

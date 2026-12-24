@@ -2,12 +2,13 @@ import {
   captureRuntimeEnvironmentMachine,
   getRuntimeEnvironmentRegistration,
   getRuntimeEnvironmentRevision,
+  isRuntimeEnvironmentContinuationPending,
   resolveContinuedRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { RendererRemoveWorktreeResult } from './renderer-remove-worktree-result'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -36,7 +37,7 @@ import {
 } from './preserved-branch-cleanup-target'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
-import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
+import { removalMatch } from './host-qualified-worktree-row-removal'
 import { PairedServerUpdateRequiredRemovalError } from '../../../../../../shared/worktree/removal/removal'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
@@ -69,7 +70,7 @@ export function pairedServerUpdateRequiredForHostCollisionError(serverName?: str
 async function proveRemovalHost(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   pairingRevision: number,
-  get: WorktreeSliceGet
+  get: AppStoreGet
 ): Promise<string> {
   const proof = await runtimeEnvironmentCapabilityProof(
     target.environmentId,
@@ -94,7 +95,7 @@ async function proveRemovalHost(
 }
 
 export async function capturePairedRemoval(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
   hostId: ExecutionHostId | null,
   worktreeId: string,
@@ -135,6 +136,7 @@ export async function capturePairedRemoval(
     revision,
     proof: runtimeId ? { runtimeId, revision, samePairing } : undefined,
     samePairing,
+    awaitingIdentity: () => isRuntimeEnvironmentContinuationPending(id, revision()),
     canPruneScan: () => getRuntimeEnvironmentRevision(id) === undefined || samePairing(),
     vmCleanup: {
       owners,
@@ -146,9 +148,10 @@ export async function capturePairedRemoval(
 
 /** The row on the confirmed host only — a same-id row elsewhere must not stand in for it. */
 export function captureRemovalCheckout(
-  get: WorktreeSliceGet,
+  get: AppStoreGet,
   worktreeId: string,
-  requiredExecutionHostId: ExecutionHostId | null
+  requiredExecutionHostId: ExecutionHostId | null,
+  runtimeEnvironmentId?: string | null
 ) {
   const repoId = getRepoIdFromWorktreeId(worktreeId)
   const currentRow = () => {
@@ -157,23 +160,17 @@ export function captureRemovalCheckout(
     if (!requiredExecutionHostId) {
       return rows.length === 1 ? rows[0] : undefined
     }
-    const options = worktreeHostMatchOptions(state, repoId, requiredExecutionHostId)
-    return rows.find((entry) => worktreeMatchesHost(entry, requiredExecutionHostId, options))
+    return rows.find(removalMatch(state, repoId, requiredExecutionHostId, runtimeEnvironmentId))
   }
-  const worktreeBeforeRemoval = currentRow()
-  const instanceId =
-    worktreeBeforeRemoval?.instanceId ?? worktreeBeforeRemoval?.identity?.instanceId
-  // A new checkout can take this host and path during any teardown wait.
+  const original = currentRow()
+  const instanceId = original?.instanceId ?? original?.identity?.instanceId
   let replaced = false
   const replacement = () => {
     const row = instanceId ? currentRow() : undefined
     const current = row?.instanceId ?? row?.identity?.instanceId
     return current && current !== instanceId ? row : undefined
   }
-  const instanceChanged = () => {
-    replaced ||= Boolean(replacement())
-    return replaced
-  }
+  const instanceChanged = () => (replaced ||= Boolean(replacement()))
   const allowsBranchDelete = (result: RemoveWorktreeResult) => {
     // The paired host verifies the saved head and every checkout before deleting a ref.
     const branch = replacement()?.branch
@@ -185,13 +182,13 @@ export function captureRemovalCheckout(
       branch !== `refs/heads/${saved.branchName}`
     )
   }
-  return { worktreeBeforeRemoval, instanceChanged, allowsBranchDelete }
+  return { worktreeBeforeRemoval: original, instanceChanged, allowsBranchDelete }
 }
 
 // The old VM still needs cleanup when a new pairing owns the same workspace ID.
 export async function completeSameIdHostScopedRemoval(args: {
-  set: WorktreeSliceSet
-  get: WorktreeSliceGet
+  set: AppStoreSet
+  get: AppStoreGet
   worktreeId: string
   requiredExecutionHostId: ExecutionHostId
   removalResult: RemoveWorktreeResult | undefined
@@ -218,10 +215,9 @@ export async function completeSameIdHostScopedRemoval(args: {
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
 }
 
-// Report the previous checkout's branch, but never offer a deletion against a successor.
 export async function completeRemovalBranch(args: {
   ownsBranchCleanup: () => boolean
-  get: WorktreeSliceGet
+  get: AppStoreGet
   worktreeId: string
   hostId: ExecutionHostId | undefined
   removalResult: RemoveWorktreeResult
