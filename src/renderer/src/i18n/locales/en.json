@@ -2125,6 +2125,7 @@
       },
       "settingsFile": {
         "edit": "Edit file",
+        "footer": "Portable preferences are saved in <path />.",
         "unreadable": "Orca can’t read this file, so your last settings stay in use.",
         "unwritable": "Orca can’t save to this file.",
         "pending": "Changes you make here are kept on this computer.",
