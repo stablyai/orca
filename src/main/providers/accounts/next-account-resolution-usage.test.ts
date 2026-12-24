@@ -186,9 +186,11 @@ it('picks an early-reset Codex account in saved order when two accounts are spen
     })
   try {
     await expect(pick(['alpha', 'bravo', 'charlie', 'delta'])).resolves.toEqual({
+      renewed: ['v1:m:charlie:x.w.10080'],
       candidate: { id: 'charlie', label: 'charlie@example.test' }
     })
     await expect(pick(['alpha', 'bravo', 'delta', 'charlie'])).resolves.toEqual({
+      renewed: ['v1:m:delta:x.w.10080'],
       candidate: { id: 'delta', label: 'delta@example.test' }
     })
     const alphaRenewed = indexAccountUsageObservations<ProviderRateLimits>(null, [
@@ -205,6 +207,7 @@ it('picks an early-reset Codex account in saved order when two accounts are spen
     await expect(
       pick(['alpha', 'bravo', 'charlie', 'delta'], 'charlie', alphaRenewed)
     ).resolves.toEqual({
+      renewed: ['v1:m:alpha:x.w.10080', 'v1:m:alpha:all'],
       candidate: { id: 'alpha', label: 'alpha@example.test' }
     })
     expect(cooldowns).toEqual(savedCopy)
@@ -301,6 +304,7 @@ it('agrees across picker, target hold, and next-reset lookup 1ms before and at u
       earliestOtherCoolingDownAccountResetAt('codex', settings, before, service)
     ).toBeUndefined()
     await expect(pick(before)).resolves.toEqual({
+      renewed: ['v1:m:a:all'],
       candidate: { id: 'a', label: 'a@example.test' }
     })
     expect(hold('a', undefined, at)).toBe(until)

@@ -266,6 +266,7 @@ export function createManagedRollbackRecorder(
     resetAt: number
   },
   handledIds: readonly string[],
+  renewed: readonly string[] | undefined,
   onward: boolean,
   deps: ManagedRollbackDeps,
   current: () => boolean,
@@ -280,7 +281,7 @@ export function createManagedRollbackRecorder(
         throw superseded
       }
       const before = deps.settings()
-      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at)
+      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at, renewed)
       deps.saveState(rec)
       undo = () => {
         const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)

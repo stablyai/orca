@@ -114,7 +114,7 @@ export const classifyAccountUsage = (r: AR, a: AA, w: MW, n: number) =>
   evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
 
 export type NextHostAccountResolution =
-  | { candidate: AccountCandidate }
+  | { candidate: AccountCandidate; renewed?: string[] }
   | {
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
@@ -208,7 +208,18 @@ export async function resolveNextHostAccount(input: {
         return undefined
       }
     }
+    const guesses = settings.accountFallbackCooldowns?.[provider]
+    const raw = cooldowns === effCd ? {} : (cooldowns ?? {})
+    const renewed = Object.keys(raw).filter((key) => {
+      const until = raw[key]
+      if (until <= now || effCd?.[key] !== undefined || guesses?.[key] === until) {
+        return false
+      }
+      const payer = codec.decodeAccountCooldownKey(provider, key)?.payer
+      return payer?.kind === 'system' ? login.covered : payer?.id === account.id
+    })
     return {
+      ...(renewed.length > 0 && { renewed }),
       candidate: {
         id: account.id,
         label: getManagedAccountDisplayName(names, provider, account.id) ?? account.email

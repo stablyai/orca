@@ -112,8 +112,10 @@ export async function switchAccountAfterLimit(
     provider === 'claude'
       ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
       : undefined
+  const replayed = new Set<string>()
   settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
     ...deps,
+    replayed,
     skipHome
   })
   after = automaticAccountSwitchAfter(settings, provider)
@@ -124,6 +126,7 @@ export async function switchAccountAfterLimit(
   accounts = deps.lane.accounts(settings) ?? []
   let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
+  replayed.forEach((id) => handled.add(id))
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
   const { onward, pending } = filterManagedSwitchCuts(
     cuts,
@@ -242,18 +245,12 @@ export async function switchAccountAfterLimit(
       if (!current() || deps.now() >= deadlineAt) {
         return
       }
+      const payer = () => cdCodec.hostCooldownPayer(provider, id, covered)
       const rec = createManagedRollbackRecorder(
         provider,
-        () =>
-          provenManagedSwitchCooldown(
-            provider,
-            affected,
-            onward,
-            now,
-            () => cdCodec.hostCooldownPayer(provider, id, covered),
-            deps
-          ),
+        () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
         handledIds,
+        next.renewed,
         onward,
         deps,
         () => current() && deps.now() < deadlineAt,

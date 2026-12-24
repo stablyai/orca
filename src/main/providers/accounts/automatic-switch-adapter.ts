@@ -64,9 +64,31 @@ export function switchCutMatchesSelection(cut: AutomaticAccountSwitchCut, id: st
         (sourceProof?.kind !== 'system' && launchedAccountId === id)
 }
 
+// The same reset can be replayed by another stopped chat, even after a restart.
+export function cutMarks(
+  p: OrderedAccountProvider,
+  payer: codec.CooldownPayer,
+  cut: AutomaticAccountSwitchCut['cut'],
+  now: number,
+  handled: ReadonlySet<string>
+) {
+  const updates = codec.cooldownUpdatesFromCut(p, payer, cut, now)
+  for (const id of handled) {
+    if (!id.startsWith('renewed:')) {
+      continue
+    }
+    const [, at, key, until] = /^renewed:(\d+):(v1:.+):(\d+)$/.exec(id) ?? []
+    if (cut.turnEndedAt < Number(at) && updates.explicit[key] === Number(until)) {
+      delete updates.explicit[key]
+    }
+  }
+  return updates
+}
+
 export function provenManagedSwitchCooldown(
   provider: OrderedAccountProvider,
   affected: readonly AutomaticAccountSwitchCut[],
+  handled: ReadonlySet<string>,
   onward: boolean,
   now: number,
   sourcePayer: () => codec.CooldownPayer | undefined,
@@ -89,7 +111,7 @@ export function provenManagedSwitchCooldown(
   for (const entry of proven) {
     const payer = entry.sourceProof?.kind === 'system' ? ({ kind: 'system' } as const) : fallback
     if (payer) {
-      codec.mergeCooldownUpdates(acc, codec.cooldownUpdatesFromCut(provider, payer, entry.cut, now))
+      codec.mergeCooldownUpdates(acc, cutMarks(provider, payer, entry.cut, now, handled))
     }
   }
   const ge = recovery ? Object.entries(acc.guessed) : []

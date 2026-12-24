@@ -287,28 +287,30 @@ it('skips a candidate sharing System default quota and applies Fable veto only t
       // System-default shared cooldown key skips any covered destination candidate.
       const systemKey = hostCooldownAccountKey('claude', null, false)
       expect(hostCooldownAccountKey('claude', 'covered', true)).toBe(systemKey)
-      const pickCoveredFromNext = (cooldowns?: Record<string, number>) =>
-        selectNextHostAccount({
+      const pickCoveredFromNext = (
+        cooldowns?: Record<string, number>,
+        reading?: ProviderRateLimits
+      ) =>
+        resolveNextHostAccount({
           provider: 'claude',
           settings,
-          observations: undefined,
+          observations: indexAccountUsageObservations(reading, []),
           cooldowns,
           launchEnv: {},
           activeAccount: { id: 'next', home: join(systemHome, '..', 'next') },
-          affectedChats: [
-            {
-              record: agentSessionRecordFixture({
-                sessionId: 'cut-next',
-                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: systemHome },
-                options: { model: 'claude-sonnet' }
-              }),
-              transcriptPath
-            }
-          ],
+          affectedChats: [],
+          skipHistoryCheck: true,
           now: NOW
         })
-      await expect(pickCoveredFromNext()).resolves.toMatchObject({ id: 'covered' })
-      await expect(pickCoveredFromNext({ [systemKey]: NOW + HOUR })).resolves.toBeUndefined()
+      await expect(pickCoveredFromNext()).resolves.toMatchObject({ candidate: { id: 'covered' } })
+      await expect(pickCoveredFromNext({ [systemKey]: NOW + HOUR })).resolves.toMatchObject({
+        reason: 'all-cooling-down'
+      })
+      const marks = { 'v1:s:c.5h': NOW + HOUR, 'v1:m:next:c.5h': NOW + HOUR }
+      await expect(pickCoveredFromNext(marks, sessionReading(null, 12, 4))).resolves.toMatchObject({
+        candidate: { id: 'covered' },
+        renewed: ['v1:s:c.5h']
+      })
     }
   )
 })
