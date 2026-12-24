@@ -10,11 +10,10 @@ import {
 } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { isGitLabIssueFilter, isGitLabMRFilter } from '../task-page-source-context'
-import { gitLabRepoKey, gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
+import { gitLabTaskRepoSelector } from './gitlab-task-repo-selector'
 import { useTaskPageGitLabTodosLoading } from './use-task-page-gitlab-todos-loading'
 
 // Leave headroom below the runtime RPC foreground concurrency of eight for sidebar and other callers.
@@ -153,11 +152,8 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
       !fullLoadPending.current &&
       gitlabListQueryKey === currentListQueryKey
     const eligibleRepos = scoped
-      ? selectedRepos.filter(
-          (repo) =>
-            (changedRepos?.get(gitLabRepoKey(repo.id, getRepoExecutionHostId(repo))) ?? 0) >
-            settledChange.current
-        )
+      ? // By id alone: a twin on another host lists the same GitLab project.
+        selectedRepos.filter((repo) => (changedRepos?.get(repo.id) ?? 0) > settledChange.current)
       : selectedRepos
     if (scoped && !eligibleRepos.length) {
       return

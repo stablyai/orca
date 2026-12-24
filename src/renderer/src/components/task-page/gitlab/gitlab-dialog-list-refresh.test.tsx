@@ -27,7 +27,12 @@ const mergeRequest: GitLabWorkItem = {
 }
 const otherRequest: GitLabWorkItem = { ...mergeRequest, id: 'gitlab-mr-2', title: 'Add docs' }
 const repo = { id: 'repo', path: '/repo', displayName: 'repo' }
-const selectedRepos = [repo, { ...repo, executionHostId: 'runtime:twin' }]
+const twin = { ...repo, executionHostId: 'runtime:twin' }
+const other = { id: 'other', path: '/other', displayName: 'other' }
+let selectedRepos: { id: string; path: string; displayName: string; executionHostId?: string }[] = [
+  repo,
+  other
+]
 const noHosts = new Set<string>()
 const noop = (): void => {}
 
@@ -72,17 +77,18 @@ function GitLabTasks({ changes }: { changes?: Map<string, number> }): React.JSX.
   )
 }
 
-it('passively refreshes only the merged request’s host after dismissal', async () => {
+it('passively drops a merged request from both twin hosts, not rereading another project', async () => {
+  selectedRepos = [repo, twin, other]
   const merge = Promise.withResolvers<{ ok: true }>()
   api.listMRs
     .mockResolvedValueOnce({ items: [mergeRequest] })
+    .mockResolvedValueOnce({ items: [mergeRequest] })
     .mockResolvedValueOnce({ items: [otherRequest] })
-    .mockResolvedValueOnce({ items: [] })
-
+    .mockResolvedValue({ items: [] })
   api.mergeMR.mockReturnValue(merge.promise)
   api.workItemDetails.mockResolvedValue({ item: mergeRequest, body: '', comments: [] })
   render(<GitLabTasks />)
-  expect(await screen.findByText('Open: Fix login,Add docs')).toBeTruthy()
+  expect(await screen.findByText('Open: Fix login,Fix login,Add docs')).toBeTruthy()
 
   fireEvent.click(await screen.findByRole('button', { name: 'Merge' }))
   fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
@@ -93,11 +99,14 @@ it('passively refreshes only the merged request’s host after dismissal', async
   expect(api.listMRs.mock.calls.map(([args]) => args.wakeWslDistro)).toEqual([
     undefined,
     undefined,
+    undefined,
+    undefined,
     undefined
   ])
 })
 
-it('keeps each host’s previous rows once when batched changes both fail', async () => {
+it('keeps each repo’s previous rows once when batched changes both fail', async () => {
+  selectedRepos = [repo, other]
   api.listMRs
     .mockReset()
     .mockResolvedValueOnce({ items: [mergeRequest] })
@@ -107,22 +116,23 @@ it('keeps each host’s previous rows once when batched changes both fail', asyn
   const view = render(<GitLabTasks />)
   await screen.findByText('Open: Fix login,Add docs')
   const changes = new Map<string, number>([
-    ['["local","repo"]', 1],
-    ['["runtime:twin","repo"]', 2]
+    ['repo', 1],
+    ['other', 2]
   ])
   await act(async () => view.rerender(<GitLabTasks changes={changes} />))
   expect(api.listMRs).toHaveBeenCalledTimes(4)
   expect(screen.getByText('Open: Fix login,Add docs')).toBeTruthy()
 })
 
-it('retains the skipped twin’s failure when the last visible row disappears', async () => {
+it('retains the skipped repo’s failure when the last visible row disappears', async () => {
+  selectedRepos = [repo, other]
   api.listMRs
     .mockReset()
     .mockResolvedValueOnce({ items: [mergeRequest] })
-    .mockResolvedValueOnce({ items: [], error: { message: 'Twin offline' } })
+    .mockResolvedValueOnce({ items: [], error: { message: 'Other offline' } })
     .mockResolvedValueOnce({ items: [] })
   const view = render(<GitLabTasks />)
   await screen.findByText('Open: Fix login')
-  view.rerender(<GitLabTasks changes={new Map([['["local","repo"]', 2]])} />)
-  expect(await screen.findByText('Twin offline')).toBeTruthy()
+  view.rerender(<GitLabTasks changes={new Map([['repo', 2]])} />)
+  expect(await screen.findByText('Other offline')).toBeTruthy()
 })

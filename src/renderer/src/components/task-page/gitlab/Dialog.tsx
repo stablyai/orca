@@ -1,5 +1,3 @@
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { gitLabRepoKey } from './gitlab-task-repo-selector'
 import { useCallback } from 'react'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import GitLabItemDialog from '@/components/gitlab-item-dialog/GitLabItemDialog'
@@ -18,21 +16,17 @@ export function TaskPageGitLabDialog({
   } = model
   const repoId =
     gitlabDialogItem?.repoId ?? gitlabDialogSourceContext?.repoId ?? gitlabDialogRepo?.id
-  const host =
-    gitlabDialogItem?.repoHostId ??
-    gitlabDialogSourceContext?.hostId ??
-    (gitlabDialogRepo && getRepoExecutionHostId(gitlabDialogRepo))
   const refreshList = useCallback(
     () =>
       setGitlabReloads((n) => {
         const itemsChanged = n.itemsChanged + 1
         const changedRepos = new Map(n.changedRepos)
-        if (repoId && host) {
-          changedRepos.set(gitLabRepoKey(repoId, host), itemsChanged)
+        if (repoId) {
+          changedRepos.set(repoId, itemsChanged)
         }
         return { ...n, itemsChanged, changedRepos }
       }),
-    [setGitlabReloads, repoId, host]
+    [setGitlabReloads, repoId]
   )
   return (
     <GitLabItemDialog
