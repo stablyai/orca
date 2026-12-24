@@ -256,4 +256,54 @@ describe('Step Code executable identity verification', () => {
       await expect(readRunCount(bypassLog)).resolves.toBe(2)
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'tracks Node env-file dependencies for runtime and env wrappers',
+    async () => {
+      const dir = await createTempDir()
+      const scriptPath = path.join(dir, 'step-wrapper.mjs')
+      await writeFile(
+        scriptPath,
+        `console.log(${JSON.stringify(STEP_CODE_LINES.join('\n'))})\n`,
+        'utf8'
+      )
+      setTestPath([dir, path.dirname(process.execPath), '/usr/bin', '/bin'])
+
+      const directEnvFile = path.join(dir, 'direct.env')
+      const directOverride = {
+        step: `"${process.execPath}" --env-file "${directEnvFile}" "${scriptPath}"`
+      }
+      await expect(
+        detectInstalledAgents(undefined, {
+          onlyTuiAgent: 'step',
+          agentCmdOverrides: directOverride
+        })
+      ).resolves.toEqual([])
+      await writeFile(directEnvFile, '\n', 'utf8')
+      await expect(
+        detectInstalledAgents(undefined, {
+          onlyTuiAgent: 'step',
+          agentCmdOverrides: directOverride
+        })
+      ).resolves.toEqual(['step'])
+
+      const wrappedEnvFile = path.join(dir, 'wrapped.env')
+      const wrappedOverride = {
+        step: `env FOO=bar "${process.execPath}" --env-file "${wrappedEnvFile}" "${scriptPath}"`
+      }
+      await expect(
+        detectInstalledAgents(undefined, {
+          onlyTuiAgent: 'step',
+          agentCmdOverrides: wrappedOverride
+        })
+      ).resolves.toEqual([])
+      await writeFile(wrappedEnvFile, '\n', 'utf8')
+      await expect(
+        detectInstalledAgents(undefined, {
+          onlyTuiAgent: 'step',
+          agentCmdOverrides: wrappedOverride
+        })
+      ).resolves.toEqual(['step'])
+    }
+  )
 })

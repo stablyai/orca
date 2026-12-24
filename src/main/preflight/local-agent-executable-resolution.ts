@@ -129,7 +129,78 @@ export async function readExecutableFileStamp(filePath: string): Promise<string 
   }
 }
 
-/** Stamp outer executable, resolved inner `env` executable under effective env, and any wrapper script; null bypasses cache. */
+const RUNTIME_ENV_FILE_FLAGS = new Set(['--env-file', '--env-file-if-exists'])
+
+function readErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return undefined
+  }
+  return typeof error.code === 'string' ? error.code : undefined
+}
+
+async function readTransientPathStamp(filePath: string): Promise<string | null> {
+  if (!path.isAbsolute(filePath)) {
+    return null
+  }
+  try {
+    const canonical = await realpath(filePath)
+    const stats = await stat(canonical)
+    return stats.isFile()
+      ? `${filePath}|${canonical}:${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}:${stats.mode}`
+      : `${filePath}|${canonical}:${stats.dev}:${stats.ino}:${stats.mtimeMs}:${stats.ctimeMs}:non-file`
+  } catch (error) {
+    return readErrorCode(error) === 'ENOENT' ? `missing:${filePath}` : null
+  }
+}
+
+function collectRuntimeEnvFilePaths(args: readonly string[]): string[] | null {
+  const paths: string[] = []
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index]
+    if (arg === '--') {
+      break
+    }
+    if (RUNTIME_ENV_FILE_FLAGS.has(arg)) {
+      const value = args[index + 1]
+      if (!value || value === '--') {
+        return null
+      }
+      paths.push(value)
+      index += 1
+      continue
+    }
+    const equals = arg.indexOf('=')
+    if (equals > 0 && RUNTIME_ENV_FILE_FLAGS.has(arg.slice(0, equals))) {
+      const value = arg.slice(equals + 1)
+      if (!value) {
+        return null
+      }
+      paths.push(value)
+    }
+  }
+  return paths
+}
+
+async function readRuntimeDependencyStamps(
+  runtimeArgs: readonly string[],
+  scriptStamp: string
+): Promise<string[] | null> {
+  const envFiles = collectRuntimeEnvFilePaths(runtimeArgs)
+  if (!envFiles) {
+    return null
+  }
+  const stamps: string[] = [scriptStamp]
+  for (const envFile of envFiles) {
+    const stamp = await readTransientPathStamp(envFile)
+    if (!stamp) {
+      return null
+    }
+    stamps.push(stamp)
+  }
+  return stamps
+}
+
+/** Stamp outer executable, resolved inner `env` executable under effective env, wrapper script, and runtime env-file deps; null bypasses cache. */
 export async function readLocalInvocationStamp(
   executablePath: string,
   args: readonly string[],
@@ -159,10 +230,7 @@ export async function readLocalInvocationStamp(
       return null
     }
     const effectiveEnv = mergeEnvAssignments(runEnv, wrapperAssignments)
-    const innerExecutable = await resolveCommandOnLocalPath(
-      expandHomeCommand(innerCommand, process.platform),
-      { env: effectiveEnv }
-    )
+    const innerExecutable = await resolveCommandOnLocalPath(innerCommand, { env: effectiveEnv })
     if (!innerExecutable) {
       return null
     }
@@ -173,26 +241,35 @@ export async function readLocalInvocationStamp(
     const innerBase = normalizeCommandBasename(innerCommand)
     const innerRest = prefixArgs.slice(index + 1)
     if (SCRIPT_WRAPPER_RUNTIMES.has(innerBase)) {
-      const scriptToken = resolveWrapperProbePrefixArgs(innerCommand, innerRest)?.at(-1)
-      if (!scriptToken) {
+      const runtimePrefix = resolveWrapperProbePrefixArgs(innerCommand, innerRest)
+      const scriptToken = runtimePrefix?.at(-1)
+      if (!runtimePrefix || !scriptToken) {
         return null
       }
-      const scriptStamp = await readExecutableFileStamp(
-        expandHomeCommand(scriptToken, process.platform)
+      const scriptStamp = await readExecutableFileStamp(scriptToken)
+      if (!scriptStamp) {
+        return null
+      }
+      const dependencies = await readRuntimeDependencyStamps(
+        runtimePrefix.slice(0, -1),
+        scriptStamp
       )
-      return scriptStamp ? `${outerStamp}|${innerStamp}|${scriptStamp}` : null
+      return dependencies ? `${outerStamp}|${innerStamp}|${dependencies.join('|')}` : null
     }
     return innerRest.length === 0 ? `${outerStamp}|${innerStamp}` : null
   }
   if (SCRIPT_WRAPPER_RUNTIMES.has(outerBase)) {
-    const scriptToken = resolveWrapperProbePrefixArgs(executablePath, prefixArgs)?.at(-1)
-    if (!scriptToken) {
+    const runtimePrefix = resolveWrapperProbePrefixArgs(executablePath, prefixArgs)
+    const scriptToken = runtimePrefix?.at(-1)
+    if (!runtimePrefix || !scriptToken) {
       return null
     }
-    const scriptStamp = await readExecutableFileStamp(
-      expandHomeCommand(scriptToken, process.platform)
-    )
-    return scriptStamp ? `${outerStamp}|${scriptStamp}` : null
+    const scriptStamp = await readExecutableFileStamp(scriptToken)
+    if (!scriptStamp) {
+      return null
+    }
+    const dependencies = await readRuntimeDependencyStamps(runtimePrefix.slice(0, -1), scriptStamp)
+    return dependencies ? `${outerStamp}|${dependencies.join('|')}` : null
   }
   return null
 }

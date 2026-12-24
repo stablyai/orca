@@ -16,16 +16,25 @@ const wslIdentityCache = new Map<string, WslIdentityCacheEntry>()
 const wslProbesInFlight = new Map<string, Promise<boolean>>()
 let wslInvalidationGeneration = 0
 
-function quoteWslArg(arg: string): string {
-  return arg.startsWith('~/') ? `"$HOME/"${quotePosixShell(arg.slice(2))}` : quotePosixShell(arg)
+export type WslIdentityProbeHomeExpansion = {
+  command?: boolean
+  args?: readonly boolean[]
+}
+
+function quoteWslArg(arg: string, expandHome: boolean): string {
+  return expandHome && arg.startsWith('~/')
+    ? `"$HOME/"${quotePosixShell(arg.slice(2))}`
+    : quotePosixShell(arg)
 }
 
 export function buildWslIdentityProbeScript(
   command: string,
   args: readonly string[],
-  extraEnv?: Record<string, string>
+  extraEnv?: Record<string, string>,
+  homeExpansion?: WslIdentityProbeHomeExpansion
 ): string {
-  const expandHome = command.startsWith('~/')
+  const expandHome =
+    command.startsWith('~/') && (homeExpansion?.command === undefined || homeExpansion.command)
   const lookup = buildPosixCommandPathLookupScript(
     expandHome
       ? { kind: 'shell-variable', name: '_orca_probe_cmd' }
@@ -38,7 +47,16 @@ export function buildWslIdentityProbeScript(
         .filter(([key]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
         .map(([key, value]) => `export ${key}=${quotePosixShell(value)}`)
     : []
-  const quotedArgs = args.map(quoteWslArg).join(' ')
+  const quotedArgs = args
+    .map((arg, index) =>
+      quoteWslArg(
+        arg,
+        homeExpansion?.args === undefined
+          ? arg.startsWith('~/')
+          : homeExpansion.args[index] === true
+      )
+    )
+    .join(' ')
   const execLine = `exec "$resolved"${quotedArgs ? ` ${quotedArgs}` : ''}`
   return [
     buildPosixFallbackPathPrelude(),
@@ -69,10 +87,12 @@ export async function probeWslAgentExecutableIdentity(
   command: string,
   args: readonly string[],
   envKey: string,
-  extraEnv?: Record<string, string>
+  extraEnv?: Record<string, string>,
+  homeExpansion?: WslIdentityProbeHomeExpansion
 ): Promise<boolean> {
   const generation = wslInvalidationGeneration
-  const cacheKey = `wsl:${wslTarget.distro ?? ''}:${agent}:${command}:${JSON.stringify(args)}:${envKey}`
+  const expansionKey = homeExpansion ? JSON.stringify(homeExpansion) : ''
+  const cacheKey = `wsl:${wslTarget.distro ?? ''}:${agent}:${command}:${JSON.stringify(args)}:${envKey}:${expansionKey}`
   const cached = wslIdentityCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) {
     return cached.verified
@@ -86,7 +106,7 @@ export async function probeWslAgentExecutableIdentity(
     try {
       const result = await runPreflightScriptInWsl(
         wslTarget,
-        buildWslIdentityProbeScript(command, args, extraEnv),
+        buildWslIdentityProbeScript(command, args, extraEnv, homeExpansion),
         WSL_IDENTITY_PROBE_TIMEOUT_MS
       )
       if (result.timedOut) {

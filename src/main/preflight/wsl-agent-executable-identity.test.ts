@@ -46,6 +46,22 @@ describe('WSL Step Code executable identity probe', () => {
     expect(lookupIndex).toBeGreaterThan(exportIndex)
   })
 
+  it('only expands tilde paths that the launch shell would expand', () => {
+    const expanded = buildWslIdentityProbeScript('~/bin/step', ['--', '~/step.mjs'], undefined, {
+      command: true,
+      args: [false, true]
+    })
+    expect(expanded).toContain('_orca_probe_cmd="$HOME/"\'bin/step\'')
+    expect(expanded).toContain('exec "$resolved" \'--\' "$HOME/"\'step.mjs\'')
+
+    const literal = buildWslIdentityProbeScript('~/bin/step', ['--', '~/step.mjs'], undefined, {
+      command: false,
+      args: [false, false]
+    })
+    expect(literal).not.toContain('_orca_probe_cmd')
+    expect(literal).not.toContain('"$HOME/"')
+  })
+
   it('does not join or cache stale in-flight verdicts after refresh invalidation', async () => {
     const probe = getAgentExecutableIdentityProbe('step')
     if (!probe) {

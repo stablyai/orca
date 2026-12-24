@@ -1,5 +1,6 @@
 import type { TuiAgent } from './tui-agent'
 import { parseAgentCommand } from '../startup/agent-command-plan'
+import { tokenizeCustomCommandTemplate } from '../../source-control/ai/generation/commit-message-prompt'
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 
 export type AgentExecutableIdentityProbe = {
@@ -9,10 +10,17 @@ export type AgentExecutableIdentityProbe = {
   readonly matchesOutput: (output: string) => boolean
 }
 
+export type AgentIdentityHomeExpansion = {
+  command: boolean
+  prefixArgs: readonly boolean[]
+}
+
 export type ParsedAgentIdentityOverride = {
   command: string
   prefixArgs: string[]
   env?: Record<string, string>
+  /** Marks tilde paths whose leading ~ is shell-expanded at launch. Present only when a probed token starts with ~. */
+  homeExpansion?: AgentIdentityHomeExpansion
 }
 
 const SMALLSTEP_HELP_MARKER = /\bplumbing for distributed systems\b/i
@@ -88,11 +96,8 @@ export function parseAgentIdentityOverrideCommand(
   // PowerShell needs `& "C:\path with spaces\step.exe"` to run a quoted path; the call operator is not the executable.
   const input = platform === 'win32' ? trimmed.replace(/^&\s+/, '') : trimmed
   const windowsPath = /^(?:["']?)(?:[A-Za-z]:[\\/]|\\\\)/.test(input)
-  const parsed = parseAgentCommand(
-    '',
-    input,
-    platform === 'win32' || windowsPath ? 'literal' : 'escape'
-  )
+  const backslash = platform === 'win32' || windowsPath ? 'literal' : 'escape'
+  const parsed = parseAgentCommand('', input, backslash)
   if (
     !parsed.ok ||
     parsed.divergesFromShell ||
@@ -109,10 +114,56 @@ export function parseAgentIdentityOverrideCommand(
   if (prefixArgs.some((arg) => CONTROL_CHAR_PATTERN.test(arg))) {
     return null
   }
+  const homeExpansion = resolveHomeExpansion(
+    input,
+    backslash,
+    parsed.binary,
+    parsed.prefixArgs,
+    prefixArgs
+  )
   return {
     command: parsed.binary,
     prefixArgs,
-    ...(parsed.env ? { env: parsed.env } : {})
+    ...(parsed.env ? { env: parsed.env } : {}),
+    ...(homeExpansion ? { homeExpansion } : {})
+  }
+}
+
+function isTildePathArg(arg: string): boolean {
+  return arg.startsWith('~/') || arg.startsWith('~\\')
+}
+
+function resolveHomeExpansion(
+  input: string,
+  backslash: 'escape' | 'literal',
+  command: string,
+  originalPrefixArgs: readonly string[],
+  retainedPrefixArgs: readonly string[]
+): AgentIdentityHomeExpansion | null {
+  const commandHasTilde = isTildePathArg(command)
+  const retainedHasTilde = originalPrefixArgs
+    .slice(0, retainedPrefixArgs.length)
+    .some(isTildePathArg)
+  if (!commandHasTilde && !retainedHasTilde) {
+    return null
+  }
+  const tokenized = tokenizeCustomCommandTemplate(input, backslash)
+  if (!tokenized.ok) {
+    return null
+  }
+  const binaryIndex = tokenized.tokens.length - originalPrefixArgs.length - 1
+  if (binaryIndex < 0 || tokenized.tokens[binaryIndex] !== command) {
+    return null
+  }
+  const expandsHome = (index: number): boolean => {
+    const span = tokenized.spans[index]
+    return span !== undefined && input.slice(span.start, span.end).startsWith('~')
+  }
+  return {
+    command: commandHasTilde && expandsHome(binaryIndex),
+    prefixArgs: originalPrefixArgs
+      .slice(0, retainedPrefixArgs.length)
+      .map((arg, offset) => isTildePathArg(arg) && expandsHome(binaryIndex + 1 + offset))
   }
 }
 

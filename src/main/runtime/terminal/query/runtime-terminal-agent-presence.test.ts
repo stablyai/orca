@@ -119,4 +119,27 @@ describe('RuntimeTerminalAgentPresence verified foreground identity', () => {
     await expect(pending).resolves.toBe(false)
     expect(onObservedAgent).not.toHaveBeenCalled()
   })
+
+  it('reinspects verified wrapper identity when the foreground name stays a runtime', async () => {
+    vi.useFakeTimers()
+    let inspections = 0
+    const onObservedAgent = vi.fn()
+    const presence = createPresence({
+      foregroundProcess: async () => 'node',
+      inspectProcess: async () => {
+        inspections += 1
+        return {
+          foregroundProcess: 'node',
+          verifiedForegroundAgent: inspections === 1 ? null : 'step'
+        }
+      }
+    })
+
+    const pending = presence.isRunning('term-1', { onObservedAgent })
+    await vi.advanceTimersByTimeAsync(200)
+
+    await expect(pending).resolves.toBe(true)
+    expect(inspections).toBeGreaterThanOrEqual(2)
+    expect(onObservedAgent).toHaveBeenCalledWith('step')
+  })
 })

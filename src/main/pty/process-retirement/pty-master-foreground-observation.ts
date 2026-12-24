@@ -176,20 +176,18 @@ export async function observePtyForeground(
     }
     const root = rows.find((row) => row.pid === proc.pid)
     const before = group ?? root?.tpgid
-    const fallbackAfter =
-      group === undefined
-        ? await readTerminalPs(
-            ['-p', String(proc.pid), '-o', 'tpgid=,tty='],
-            Math.max(1, deadlineMs - Date.now())
-          )
-        : null
-    const match = fallbackAfter?.trim().match(/^(\d+)\s+(\S+)$/)
-    const after =
-      group === undefined
-        ? match && normalizePtyTty(match[2]) === normalizePtyTty(tty)
-          ? Number(match[1])
-          : null
-        : await readPtyForegroundGroupLive(proc)
+    const readGroupAfter = async (): Promise<number | null | undefined> => {
+      if (group !== undefined) {
+        return await readPtyForegroundGroupLive(proc)
+      }
+      const fallbackAfter = await readTerminalPs(
+        ['-p', String(proc.pid), '-o', 'tpgid=,tty='],
+        Math.max(1, deadlineMs - Date.now())
+      )
+      const match = fallbackAfter?.trim().match(/^(\d+)\s+(\S+)$/)
+      return match && normalizePtyTty(match[2]) === normalizePtyTty(tty) ? Number(match[1]) : null
+    }
+    const after = await readGroupAfter()
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
     }
@@ -209,10 +207,22 @@ export async function observePtyForeground(
     const sample = resolvePtyForegroundMembers(rows, before)
     const verifiedForegroundAgent =
       sample.verdict === 'observed'
-        ? await resolveVerifiedTtyGroupForegroundAgent(rows, before)
+        ? await resolveVerifiedTtyGroupForegroundAgent(rows, before, { deadlineMs })
         : null
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
+    }
+    if (sample.verdict === 'observed') {
+      const confirmedGroup = await readGroupAfter()
+      if (!alive() || Date.now() > deadlineMs) {
+        return unknown('session_changed')
+      }
+      if (!confirmedGroup) {
+        return unknown('foreground_group_unavailable')
+      }
+      if (confirmedGroup !== before) {
+        continue
+      }
     }
     return {
       ...sample,

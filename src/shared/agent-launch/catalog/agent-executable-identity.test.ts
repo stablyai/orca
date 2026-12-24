@@ -81,6 +81,34 @@ describe('parseAgentIdentityOverrideCommand', () => {
     expect(parseAgentIdentityOverrideCommand('   ', 'darwin')).toBeNull()
   })
 
+  it('preserves shell tilde-expansion provenance for quoted and unquoted paths', () => {
+    expect(parseAgentIdentityOverrideCommand('~/bin/step', 'linux')).toEqual({
+      command: '~/bin/step',
+      prefixArgs: [],
+      homeExpansion: { command: true, prefixArgs: [] }
+    })
+    expect(parseAgentIdentityOverrideCommand("'~/bin/step'", 'linux')).toEqual({
+      command: '~/bin/step',
+      prefixArgs: [],
+      homeExpansion: { command: false, prefixArgs: [] }
+    })
+    expect(parseAgentIdentityOverrideCommand("node -- '~/step.mjs'", 'linux')).toEqual({
+      command: 'node',
+      prefixArgs: ['--', '~/step.mjs'],
+      homeExpansion: { command: false, prefixArgs: [false, false] }
+    })
+    expect(parseAgentIdentityOverrideCommand('node -- ~/step.mjs', 'linux')).toEqual({
+      command: 'node',
+      prefixArgs: ['--', '~/step.mjs'],
+      homeExpansion: { command: false, prefixArgs: [false, true] }
+    })
+    expect(parseAgentIdentityOverrideCommand('node -- \\~/step.mjs', 'linux')).toEqual({
+      command: 'node',
+      prefixArgs: ['--', '~/step.mjs'],
+      homeExpansion: { command: false, prefixArgs: [false, false] }
+    })
+  })
+
   it('allows safe script wrapper options while rejecting shells, eval flags, and plain agent flags', () => {
     expect(resolveWrapperProbePrefixArgs('node', ['/opt/step-code/dist/step.js'])).toEqual([
       '/opt/step-code/dist/step.js'

@@ -6,8 +6,10 @@ import type { ProcessTableRow } from '../../../shared/process-observation/tables
 import {
   _resetForegroundAgentIdentityCache,
   resolveVerifiedPosixForegroundAgent,
+  resolveVerifiedWindowsForegroundAgent,
   verifyForegroundProcessAgentIdentity
 } from './foreground-agent-identity'
+import { runForegroundIdentityProbe } from './foreground-process-executable-reader'
 
 const STEP_CODE_LINES = [
   'step - AI coding assistant with read, bash, edit, write tools',
@@ -93,7 +95,8 @@ describe('foreground Step Code process identity verification', () => {
     await expect(
       resolveVerifiedPosixForegroundAgent(verifiedRows, 100, {
         platform: 'darwin',
-        readExecutablePath: async () => stepCodePath
+        readExecutablePath: async () => stepCodePath,
+        readStartToken: async () => 'Fri Dec 11 10:01:00 2026'
       })
     ).resolves.toBe('step')
 
@@ -105,7 +108,8 @@ describe('foreground Step Code process identity verification', () => {
     await expect(
       resolveVerifiedPosixForegroundAgent(smallstepRows, 100, {
         platform: 'darwin',
-        readExecutablePath: async () => smallstepPath
+        readExecutablePath: async () => smallstepPath,
+        readStartToken: async () => 'Fri Dec 11 10:02:00 2026'
       })
     ).resolves.toBeNull()
 
@@ -121,7 +125,8 @@ describe('foreground Step Code process identity verification', () => {
     await expect(
       resolveVerifiedPosixForegroundAgent(verifiedRows, 100, {
         platform: 'darwin',
-        readExecutablePath: async () => null
+        readExecutablePath: async () => null,
+        readStartToken: async () => 'Fri Dec 11 10:01:00 2026'
       })
     ).resolves.toBeNull()
   })
@@ -226,7 +231,8 @@ describe('foreground Step Code process identity verification', () => {
     await expect(
       resolveVerifiedPosixForegroundAgent(stepRows, 100, {
         platform: process.platform === 'win32' ? 'win32' : 'darwin',
-        readExecutablePath: async () => process.execPath
+        readExecutablePath: async () => process.execPath,
+        readStartToken: async () => 'Fri Dec 11 10:05:00 2026'
       })
     ).resolves.toBe('step')
 
@@ -238,7 +244,100 @@ describe('foreground Step Code process identity verification', () => {
     await expect(
       resolveVerifiedPosixForegroundAgent(smallstepRows, 100, {
         platform: process.platform === 'win32' ? 'win32' : 'darwin',
-        readExecutablePath: async () => process.execPath
+        readExecutablePath: async () => process.execPath,
+        readStartToken: async () => 'Fri Dec 11 10:06:00 2026'
+      })
+    ).resolves.toBeNull()
+  })
+
+  it('includes the PTY root when exec replaces the shell with Step Code', async () => {
+    const dir = await createTempDir()
+    const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+    const rows: ProcessTableRow[] = [
+      {
+        pid: 500,
+        ppid: 1,
+        pgid: 500,
+        tpgid: 500,
+        tty: 'ttys001',
+        startTime: '1000',
+        stat: 'S+',
+        command: 'step'
+      }
+    ]
+    await expect(
+      resolveVerifiedPosixForegroundAgent(rows, 500, {
+        platform: 'linux',
+        readExecutablePath: async () => stepPath,
+        readStartToken: async () => '1000'
+      })
+    ).resolves.toBe('step')
+  })
+
+  it('only verifies Windows foreground agents attached to the pane console', async () => {
+    const dir = await createTempDir()
+    const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+    const rows = [
+      {
+        pid: 100,
+        ppid: 1,
+        name: 'powershell.exe',
+        command: 'C:/Windows/powershell.exe',
+        creationTimeMs: 1_000
+      },
+      { pid: 200, ppid: 100, name: 'node.exe', command: 'C:/node/node.exe', creationTimeMs: 2_000 },
+      { pid: 201, ppid: 100, name: 'step.exe', command: 'C:/step/step.exe', creationTimeMs: 3_000 }
+    ]
+    const deps = {
+      platform: 'win32' as const,
+      readExecutablePath: async () => stepPath,
+      readStartToken: async (pid: number) => (pid === 201 ? '3000' : null),
+      probeExecutable: async () => true
+    }
+
+    await expect(
+      resolveVerifiedWindowsForegroundAgent(rows, 100, {
+        ...deps,
+        readConsoleAttachedProcessIds: async () => new Set([100, 200])
+      })
+    ).resolves.toBeNull()
+    await expect(
+      resolveVerifiedWindowsForegroundAgent(rows, 100, {
+        ...deps,
+        readConsoleAttachedProcessIds: async () => null
+      })
+    ).resolves.toBeNull()
+    await expect(
+      resolveVerifiedWindowsForegroundAgent(rows, 100, {
+        ...deps,
+        readConsoleAttachedProcessIds: async () => new Set([100, 200, 201])
+      })
+    ).resolves.toBe('step')
+  })
+
+  it('keeps transient foreground probe failures retryable', async () => {
+    const dir = await createTempDir()
+    const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+    let calls = 0
+    const candidate = { agent: 'step' as const, pid: 601, startToken: '1000', command: 'step' }
+    const deps = {
+      platform: 'linux' as const,
+      readExecutablePath: async () => stepPath,
+      readStartToken: async () => '1000',
+      probeExecutable: async () => {
+        calls += 1
+        return calls === 1 ? null : true
+      }
+    }
+
+    await expect(verifyForegroundProcessAgentIdentity(candidate, deps)).resolves.toBe(false)
+    await expect(verifyForegroundProcessAgentIdentity(candidate, deps)).resolves.toBe(true)
+    expect(calls).toBe(2)
+    await expect(
+      runForegroundIdentityProbe({
+        agent: 'step',
+        executablePath: path.join(dir, 'missing-step'),
+        probeArgs: ['--help']
       })
     ).resolves.toBeNull()
   })

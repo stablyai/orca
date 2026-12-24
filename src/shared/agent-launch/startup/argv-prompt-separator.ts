@@ -47,6 +47,12 @@ function agentOptionTokens(
       if (wrapped !== null) {
         return wrapped
       }
+      const index = findAgentExecutableIndex(launch.tokens, shell, (token) =>
+        isAgentExecutableToken(token, [agent])
+      )
+      if (index !== -1) {
+        return launch.tokens.slice(index + 1)
+      }
     }
     const index = findAgentExecutableIndex(launch.tokens, shell, (token) =>
       isAgentExecutableToken(token, executables)

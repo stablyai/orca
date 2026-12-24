@@ -15,6 +15,7 @@ import { parseLinuxProcStatStartTime } from '../../../shared/process-observation
 import { runCliFsReadsAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
 import { cliRuntimePathPairing } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { parseDarwinExecutablePath } from '../../../shared/terminal/pty/native-process/shell-process-readiness'
+import { readWindowsProcessCreationTime } from '../../windows/windows-process-table'
 
 const FOREGROUND_PROBE_TIMEOUT_MS = 8_000
 const FOREGROUND_PROBE_MAX_OUTPUT_BYTES = 32_768
@@ -113,6 +114,10 @@ export async function readProcessStartToken(
       return null
     }
   }
+  if (platform === 'win32') {
+    const creationTimeMs = readWindowsProcessCreationTime(pid)
+    return creationTimeMs === null ? null : String(creationTimeMs)
+  }
   return null
 }
 
@@ -160,10 +165,18 @@ export async function runForegroundIdentityProbe(args: {
   agent: TuiAgent
   executablePath: string
   probeArgs: readonly string[]
+  timeoutMs?: number
 }): Promise<boolean | null> {
   const probe = getAgentExecutableIdentityProbe(args.agent)
   if (!probe) {
     return true
+  }
+  const timeoutMs =
+    args.timeoutMs === undefined
+      ? FOREGROUND_PROBE_TIMEOUT_MS
+      : Math.min(FOREGROUND_PROBE_TIMEOUT_MS, args.timeoutMs)
+  if (timeoutMs <= 0) {
+    return null
   }
   try {
     const env = await runCliFsReadsAsync(
@@ -175,7 +188,7 @@ export async function runForegroundIdentityProbe(args: {
         args: args.probeArgs,
         env,
         terminationBarrier: true,
-        timeoutMs: FOREGROUND_PROBE_TIMEOUT_MS,
+        timeoutMs,
         maxOutputBytes: FOREGROUND_PROBE_MAX_OUTPUT_BYTES
       },
       'head'
@@ -185,6 +198,6 @@ export async function runForegroundIdentityProbe(args: {
     }
     return result.code === 0 && probe.matchesOutput(`${result.stdout}\n${result.stderr}`)
   } catch {
-    return false
+    return null
   }
 }

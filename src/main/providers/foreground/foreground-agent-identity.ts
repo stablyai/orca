@@ -21,18 +21,24 @@ import {
 import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
 import type { WindowsProcessRow } from './windows/process-rows'
 import {
+  readPaneConsoleProcessIds,
+  readWindowsConsoleAttachedProcessIds
+} from './windows/console-attached-processes'
+import {
   normalizeExecutableBasename,
   normalizeProcessStartToken,
   readFileIdentityStamp,
   readProcessExecutablePath,
   readProcessStartToken,
   resolveForegroundScriptProbeTarget,
-  runForegroundIdentityProbe,
   SCRIPT_WRAPPER_RUNTIMES,
   splitForegroundCommandTokens
 } from './foreground-process-executable-reader'
+import {
+  resetForegroundExecutableProbeCache,
+  verifyCachedForegroundExecutableProbe
+} from './foreground-executable-verification-cache'
 
-const MAX_CACHE_ENTRIES = 64
 const SCRIPT_EXTENSION_RE = /\.(?:js|mjs|cjs|ts|mts|cts)$/i
 
 export type ForegroundIdentityCandidate = {
@@ -48,26 +54,14 @@ export type ForegroundIdentityVerificationDeps = {
   readExecutablePath?: (pid: number, command: string) => Promise<string | null>
   readProcessCwd?: (pid: number) => Promise<string | null>
   readStartToken?: (pid: number) => Promise<string | null>
+  readConsoleAttachedProcessIds?: (memberPid: number) => Promise<ReadonlySet<number> | null>
+  deadlineMs?: number
   probeExecutable?: (args: {
     agent: TuiAgent
     executablePath: string
     probeArgs: readonly string[]
+    timeoutMs?: number
   }) => Promise<boolean | null>
-}
-
-const verifiedCache = new Map<string, boolean>()
-const verifiedInFlight = new Map<string, Promise<boolean>>()
-
-function setBoundedCache(key: string, verified: boolean): void {
-  if (verifiedCache.has(key)) {
-    verifiedCache.delete(key)
-  } else if (verifiedCache.size >= MAX_CACHE_ENTRIES) {
-    const oldest = verifiedCache.keys().next().value
-    if (oldest !== undefined) {
-      verifiedCache.delete(oldest)
-    }
-  }
-  verifiedCache.set(key, verified)
 }
 
 /** Verify that the live foreground process (bound to PID + start marker + binary/script) actually is `candidate.agent`. */
@@ -90,14 +84,10 @@ export async function verifyForegroundProcessAgentIdentity(
   if (!executablePath || executablePath.endsWith(' (deleted)')) {
     return false
   }
-  const verifyStart =
-    deps.readStartToken ??
-    (platform === 'linux' ? (pid: number) => readProcessStartToken(pid, platform) : null)
-  if (verifyStart) {
-    const liveStart = normalizeProcessStartToken(await verifyStart(candidate.pid))
-    if (!liveStart || liveStart !== startToken) {
-      return false
-    }
+  const verifyStart = deps.readStartToken ?? ((pid: number) => readProcessStartToken(pid, platform))
+  const liveStart = normalizeProcessStartToken(await verifyStart(candidate.pid))
+  if (!liveStart || liveStart !== startToken) {
+    return false
   }
   const execBase = normalizeExecutableBasename(executablePath)
   if (isShellProcess(execBase)) {
@@ -123,32 +113,14 @@ export async function verifyForegroundProcessAgentIdentity(
     probeArgs = [...target.prefixArgs, ...probe.args]
     stamp = `${binaryStamp}|${target.scriptStamp}`
   }
-  const cacheKey = `${candidate.agent}:${candidate.pid}:${startToken}:${executablePath}:${JSON.stringify(probeArgs)}:${stamp}`
-  const cached = verifiedCache.get(cacheKey)
-  if (cached !== undefined) {
-    return cached
-  }
-  const existing = verifiedInFlight.get(cacheKey)
-  if (existing) {
-    return existing
-  }
-  const probeFn = deps.probeExecutable ?? runForegroundIdentityProbe
-  const run = (async () => {
-    const verdict = await probeFn({ agent: candidate.agent, executablePath, probeArgs })
-    if (verdict === null) {
-      return false
-    }
-    setBoundedCache(cacheKey, verdict)
-    return verdict
-  })()
-  verifiedInFlight.set(cacheKey, run)
-  try {
-    return await run
-  } finally {
-    if (verifiedInFlight.get(cacheKey) === run) {
-      verifiedInFlight.delete(cacheKey)
-    }
-  }
+  return verifyCachedForegroundExecutableProbe({
+    cacheKey: `${candidate.agent}:${candidate.pid}:${startToken}:${executablePath}:${JSON.stringify(probeArgs)}:${stamp}`,
+    agent: candidate.agent,
+    executablePath,
+    probeArgs,
+    deadlineMs: deps.deadlineMs,
+    probeExecutable: deps.probeExecutable
+  })
 }
 
 function matchVerificationAgentInCommand(
@@ -206,7 +178,7 @@ export async function resolveVerifiedPosixForegroundAgent(
   if (!root || !root.tpgid || root.tpgid <= 0 || !hasControllingTty(root.tty)) {
     return null
   }
-  const foreground = collectDescendantsFromIndex(index, rootPid).filter(
+  const foreground = [{ ...root, depth: 0 }, ...collectDescendantsFromIndex(index, rootPid)].filter(
     (row) => row.pgid === root.tpgid && row.tty === root.tty && !/[TZ]/.test(row.stat)
   )
   if (
@@ -270,10 +242,29 @@ export async function resolveVerifiedWindowsForegroundAgent(
   deps: ForegroundIdentityVerificationDeps = {}
 ): Promise<TuiAgent | null> {
   const index = getProcessTableIndex(rows)
-  if (!index.byPid.has(rootPid)) {
+  const root = index.byPid.get(rootPid)
+  if (!root) {
     return null
   }
-  const matched = selectVerificationRow(collectDescendantsFromIndex(index, rootPid), 'win32')
+  const candidates = collectDescendantsFromIndex(index, rootPid)
+  const readConsole =
+    deps.readConsoleAttachedProcessIds ??
+    ((memberPid: number) => readWindowsConsoleAttachedProcessIds(memberPid))
+  const consoleProcessIds = await readPaneConsoleProcessIds(
+    rootPid,
+    {
+      candidates,
+      anchorRow: null,
+      ...(root.creationTimeMs !== undefined ? { rootCreationTimeMs: root.creationTimeMs } : {})
+    },
+    (candidate) => matchVerificationAgentInCommand(candidate.command, 'win32') !== null,
+    readConsole
+  ).catch(() => null)
+  if (!consoleProcessIds) {
+    return null
+  }
+  const attached = candidates.filter((row) => consoleProcessIds.has(row.pid))
+  const matched = selectVerificationRow(attached, 'win32')
   if (
     !matched ||
     matched.row.creationTimeMs === undefined ||
@@ -296,6 +287,5 @@ export async function resolveVerifiedWindowsForegroundAgent(
 
 /** @internal - tests need an isolated foreground verification cache between cases. */
 export function _resetForegroundAgentIdentityCache(): void {
-  verifiedCache.clear()
-  verifiedInFlight.clear()
+  resetForegroundExecutableProbeCache()
 }

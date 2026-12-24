@@ -4,7 +4,8 @@ import {
   getAgentExecutableIdentityProbe,
   parseAgentIdentityOverrideCommand,
   resolveWrapperProbePrefixArgs,
-  type AgentExecutableIdentityProbe
+  type AgentExecutableIdentityProbe,
+  type AgentIdentityHomeExpansion
 } from '../../shared/agent-launch/catalog/agent-executable-identity'
 import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
 import { cliRuntimePathPairing } from '../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -143,11 +144,15 @@ async function verifyInvocation(
   command: string,
   prefixArgs: readonly string[],
   extraEnv: Record<string, string> | undefined,
-  wslTarget: WslPreflightTarget | null
+  wslTarget: WslPreflightTarget | null,
+  homeExpansion?: AgentIdentityHomeExpansion
 ): Promise<boolean> {
   const wrapperPrefix = resolveWrapperProbePrefixArgs(command, prefixArgs)
   if (wslTarget) {
     const envKey = envCacheKey(extraEnv)
+    const directExpansion = homeExpansion
+      ? { command: homeExpansion.command, args: probe.args.map(() => false) }
+      : undefined
     if (
       await probeWslAgentExecutableIdentity(
         agent,
@@ -156,32 +161,46 @@ async function verifyInvocation(
         command,
         probe.args,
         envKey,
-        extraEnv
+        extraEnv,
+        directExpansion
       )
     ) {
       return true
     }
-    return wrapperPrefix
-      ? probeWslAgentExecutableIdentity(
-          agent,
-          probe,
-          wslTarget,
-          command,
-          [...wrapperPrefix, ...probe.args],
-          envKey,
-          extraEnv
-        )
-      : false
+    if (!wrapperPrefix) {
+      return false
+    }
+    const wrapperExpansion = homeExpansion
+      ? {
+          command: homeExpansion.command,
+          args: [
+            ...homeExpansion.prefixArgs.slice(0, wrapperPrefix.length),
+            ...probe.args.map(() => false)
+          ]
+        }
+      : undefined
+    return probeWslAgentExecutableIdentity(
+      agent,
+      probe,
+      wslTarget,
+      command,
+      [...wrapperPrefix, ...probe.args],
+      envKey,
+      extraEnv,
+      wrapperExpansion
+    )
   }
   const executablePath = await resolveLocalExecutablePath(
-    expandHomeCommand(command, process.platform),
+    homeExpansion?.command ? expandHomeCommand(command, process.platform) : command,
     extraEnv
   )
   if (!executablePath) {
     return false
   }
   if (wrapperPrefix) {
-    const expanded = wrapperPrefix.map((arg) => expandHomeCommand(arg, process.platform))
+    const expanded = wrapperPrefix.map((arg, index) =>
+      homeExpansion?.prefixArgs[index] ? expandHomeCommand(arg, process.platform) : arg
+    )
     return probeLocalExecutable(
       agent,
       probe,
@@ -213,7 +232,8 @@ export async function verifyDetectedAgentExecutable(
           parsed.command,
           parsed.prefixArgs,
           parsed.env,
-          wslTarget
+          wslTarget,
+          parsed.homeExpansion
         )
       : false
   }

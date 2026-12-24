@@ -208,6 +208,7 @@ describe('argv prompt separator (#48072)', () => {
         expect(stepLaunch('hello', 'env FOO=bar step --')).toBe(
           `env FOO=bar step -- ${quote('hello')}`
         )
+        expect(stepLaunch('hello', 'env step -- step')).toBe(`env step -- step ${quote('hello')}`)
       }
     })
   })
