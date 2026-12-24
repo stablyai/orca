@@ -31,8 +31,8 @@ import {
   seedOldDistroHost
 } from '../../wsl/host-lifecycle/wsl-host-replaced-distro.test-support'
 import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
-import type { HostRepoCatalogSnapshot } from '../../../shared/execution-host/host-repo-catalog-snapshot'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store-operations'
+import type { HostRepoCatalogSnapshot } from '#shared/execution-host/host-repo-catalog-snapshot'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store-operations'
 import { recordHostRepoCatalogAnswer } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import type { WslMovedProject } from '../../../shared/wsl-move/wsl-moved-project'
 import { wslMoveOrchestratorStorePath } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
@@ -229,6 +229,13 @@ describe('Move to host on a replaced distro that runs but is not connected', () 
 
     expect(catalogs[ENVIRONMENT_ID]?.repos.map(({ id }) => id)).toEqual(['host-only-project'])
     expect(catalogs[ENVIRONMENT_ID]?.folderWorkspaces).toBeUndefined()
+
+    hostAnswers('folderWorkspace.list', 'host-only-folder')
+    await moveToHost('restored', holding).result
+    expect(catalogs[ENVIRONMENT_ID]?.repos.map(({ id }) => id)).toEqual(['host-only-project'])
+    expect(catalogs[ENVIRONMENT_ID]?.folderWorkspaces?.map(({ id }) => id)).toEqual([
+      'host-only-folder'
+    ])
 
     const stale = { runtimeId: 'host', distroId: OLD_GUID, at: '2026-12-01T00:00:00.000Z' }
     catalogs = { [ENVIRONMENT_ID]: { repos: [], reposAnswered: stale } }
