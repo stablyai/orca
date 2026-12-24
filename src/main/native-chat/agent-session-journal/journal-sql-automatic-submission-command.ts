@@ -134,7 +134,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
           ...(selection.cardPicksApply && targetSelection
             ? {
                 targetSelection,
-                ...(queuedCardPickedByPerson(card, selection.provider ?? selection.picks?.owner)
+                ...(queuedCardPickedByPerson(card, selection.picks?.owner)
                   ? { personPick: true as const }
                   : {})
               }
