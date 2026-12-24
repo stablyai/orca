@@ -67,11 +67,11 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       const feed = await startLocalBuildFeed(candidate)
       this.activeLocalBuildFeed = feed
       this.activeUpdateSource = 'local'
-      this.clearPrereleaseFallbackContext()
+      this.prereleaseFallback.clear()
       this.clearPublishingWindowLastGoodCheck()
       this.clearAvailableUpdateContext()
       this.delayedUpdate = null
-      this.activeUpdateNudgeId = null
+      this.nudgeCampaign.setActive(null)
       this.userInitiatedCheck = true
       this.sendStatus({ state: 'checking', userInitiated: true })
 
@@ -79,7 +79,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       updater.allowDowngrade = true
       updater.disableDifferentialDownload = true
       updater.setFeedURL(getGenericUpdateFeedOptions(feed.url))
-      const attemptId = this.beginUpdateCheckAttempt()
+      const attemptId = this.checkAttempts.begin()
       await this.launchUpdateCheck(attemptId)
       this.handleSettledUpdateCheckPromise(attemptId)
     } catch (error) {
@@ -149,17 +149,17 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       this.closeLocalBuildFeed()
       this.activeUpdateSource = hasDedicatedReleaseRepo(channel) ? channel : 'release'
       this.isPinnedBuildActive = true
-      this.clearPrereleaseFallbackContext()
+      this.prereleaseFallback.clear()
       this.clearPublishingWindowLastGoodCheck()
       this.clearAvailableUpdateContext()
       this.delayedUpdate = null
-      this.activeUpdateNudgeId = null
+      this.nudgeCampaign.setActive(null)
       this.userInitiatedCheck = true
       this.sendStatus({ state: 'checking', userInitiated: true })
 
       // Begin the pinned attempt before any async probe so a failing background preflight
       // cannot clear isPinnedBuildActive / allowDowngrade while we await HEAD.
-      const attemptId = this.beginUpdateCheckAttempt()
+      const attemptId = this.checkAttempts.begin()
       let useLegacyWindowsChannel = false
       if (process.platform === 'win32' && !hasDedicatedReleaseRepo(channel)) {
         // Pre-bridge historical tags only published latest*.yml; only fall back on a confirmed 404
@@ -168,7 +168,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
           `${target.feedUrl}/${getPlatformManifestName()}`,
           'manual'
         )
-        if (!this.isActiveUpdateCheckAttempt(attemptId)) {
+        if (!this.checkAttempts.isActive(attemptId)) {
           return
         }
         useLegacyWindowsChannel = bridgeHead?.statusCode === 404
