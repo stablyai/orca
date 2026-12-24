@@ -5,9 +5,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { botHomeWorktreeId } from '../bots/host-bots-read'
 import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
+import { useRouteHandoff } from '../navigation/route-handoff'
+import type { MobileGroupRoomTarget } from '../session/native-chat/agent-session/mobile-group-member-room'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { botCardChatOpener } from '../session/native-chat/transcript/bot-cards/mobile-bot-card-chat-open'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
@@ -23,8 +26,13 @@ export function useRailBotItemOpeners({
 }) {
   const openMobileSession = useOpenMobileSession()
   const openBotHome = useOpenBotHome()
+  const router = useRouteHandoff()
   const cancelRef = useRef<(() => void) | null>(null)
   useEffect(() => () => cancelRef.current?.(), [])
+
+  const openRoom = (target: RailBotTarget, { groupId, threadId }: MobileGroupRoomTarget): void => {
+    router.push(botGroupRouteHref(target.pairedHostId, groupId, target.executionHost, threadId))
+  }
 
   const openChat = (target: RailBotTarget | undefined, chatId: string, home: boolean): void => {
     cancelRef.current?.()
@@ -63,6 +71,7 @@ export function useRailBotItemOpeners({
             ? {}
             : { executionHost: target.executionHost })
         }),
+      room: (room) => openRoom(target, room),
       home: (bot, current) => openBotHome(place, bot, { current })
     })
     cancelRef.current = opener.cancel
@@ -97,6 +106,10 @@ export function useRailBotItemOpeners({
           ...(found.paneKey ? { paneKey: found.paneKey } : {}),
           ...(executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})
         })
+      },
+      room: (room) => {
+        onClose()
+        openRoom(target, room)
       },
       current,
       showToast
