@@ -20,6 +20,11 @@ import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
 
 import { bindFreshSpawnFollowReset } from './output/fresh-spawn-follow-reset'
 import { bindReplacedProcessInputModes } from './output/replaced-process-input-modes'
+import {
+  cancelPaneStartIfNeeded,
+  holdsDeletedWorkspaceRestore,
+  runRequestedPaneWake
+} from './spawn/deferred-spawn-release'
 import { deferHiddenAgentResume } from './spawn/hidden-agent-resume-deferral'
 import { attachToMainResumedSleepPane, mainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { startPaneThroughMainThenAttach } from './spawn/main-pane-start-request'
@@ -83,14 +88,17 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     options: FreshSpawnOptions = {},
     automatic?: boolean
   ): Promise<string | null> => {
-    if (startup?.resumeSource?.cancelled) {
+    if (cancelPaneStartIfNeeded(session, startup, 'attach')) {
       return Promise.resolve(null)
     }
     const mainPane = mainResumedSleepPane(session, startup)
-    if (mainPane && startup?.sleepingRecordEntry) {
+    if (mainPane && startup?.sleepingRecordEntry && !holdsDeletedWorkspaceRestore(session)) {
       return attachToMainResumedSleepPane(session, mainPane, startup, options, automatic)
     }
     return startPaneThroughMainThenAttach(session, () => {
+      if (cancelPaneStartIfNeeded(session, startup)) {
+        return Promise.resolve(null)
+      }
       session.applyColdRestoreAgentResumeStartup(startup)
       return session.startFreshSpawn(startup, options)
     })
@@ -98,10 +106,14 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
   session.startFreshColdRestoreAgentResume = (
     startup: ColdRestoreAgentResumeStartup | null = session.buildColdRestoreAgentResumeStartup(),
     options: FreshSpawnOptions = {}
-  ): Promise<string | null> =>
-    deferHiddenAgentResume(session, startup)
-      ? Promise.resolve(null)
-      : session.spawnColdRestoreAgentResume(startup, options)
+  ): Promise<string | null> => {
+    const deferred = deferHiddenAgentResume(session, startup)
+    const resume = () => session.spawnColdRestoreAgentResume(startup, options)
+    if (deferred === 'requested') {
+      return runRequestedPaneWake(session, resume)
+    }
+    return deferred ? Promise.resolve(null) : resume()
+  }
   // Visibility wake runs from the outer binding after this deferred-connect closure returns.
   session.wakeHibernatedAgentPane = () => session.spawnColdRestoreAgentResume()
   const isStartupPasteTargetCurrent = (ptyId: string | null): boolean =>

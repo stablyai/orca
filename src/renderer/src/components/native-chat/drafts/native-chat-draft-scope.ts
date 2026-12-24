@@ -1,6 +1,18 @@
-export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
-export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
-export const BOT_GROUP_DRAFT_SCOPE_PREFIX = 'bot-group:'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import {
+  BOT_GROUP_DRAFT_SCOPE_PREFIX,
+  BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
+  STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
+  EDIT_DRAFT_SCOPE_PREFIX,
+  SETUP_DRAFT_SCOPE_PREFIX,
+  isReservedDraftTabId
+} from '#shared/native-chat/input/drafts/draft-namespace'
+
+export {
+  BOT_GROUP_DRAFT_SCOPE_PREFIX,
+  BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
+  STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX
+}
 
 /** A structured chat's draft belongs to its conversation, so it outlives the tab showing it. */
 export function structuredAgentSessionDraftScopeKey(sessionId: string): string {
@@ -26,4 +38,22 @@ export function nativeChatDraftScopeSupportsStagedRemoteUploads(scopeKey: string
 /** A pane key is `<tabId>:<leaf>`; the leaf is a UUID, while a tab id may hold ':' itself. */
 export function nativeChatDraftScopeTabId(scopeKey: string): string {
   return scopeKey.slice(0, scopeKey.lastIndexOf(':'))
+}
+
+export function isNativeChatEditDraft(scopeKey: string): boolean {
+  return scopeKey.startsWith(EDIT_DRAFT_SCOPE_PREFIX)
+}
+
+/** Setup survives view close; only queued edits require an open editor lease. */
+export function isNativeChatSetupDraft(scopeKey: string): boolean {
+  return scopeKey.startsWith(SETUP_DRAFT_SCOPE_PREFIX)
+}
+
+export function isNativeChatMemoryOnlyDraft(scopeKey: string): boolean {
+  return isNativeChatEditDraft(scopeKey) || isNativeChatSetupDraft(scopeKey)
+}
+
+export function parseDraftPane(scope: string) {
+  const pane = parsePaneKey(scope)
+  return pane && !isReservedDraftTabId(pane.tabId) ? pane : null
 }
