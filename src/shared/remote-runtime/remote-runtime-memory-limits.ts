@@ -106,8 +106,7 @@ export function serializeRemoteRuntimeRpcRequest(args: {
       orchestrationCompatibilityEvidence: args.envelope?.orchestrationCompatibilityEvidence,
       ...(args.envelope?.executionHost ? { executionHost: args.envelope.executionHost } : {})
     },
-    // Why: a host closes the socket on a sealed frame larger than 1 MiB, failing every call on it.
-    args.maxBytes ?? REMOTE_RUNTIME_MAX_INBOUND_REQUEST_JSON_BYTES
+    args.maxBytes
   )
 }
 
