@@ -21,6 +21,7 @@ import {
 } from './native-account-usage-reading'
 import { sanitizeDriftingAccountIds } from './native-account-drift'
 import { sanitizeRemovedLoginGrants } from './native-account-removed-logins'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 export type { StoredAntigravityUsage }
 
@@ -71,13 +72,9 @@ export type AntigravityAccountStore = {
 const MAX_VAULT_BYTES = 4 * 1024 * 1024
 const ASYNC_VAULT_CRYPTO_TIMEOUT_MS = 10_000
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isAccount(value: unknown): value is StoredAntigravityAccount {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.id === 'string' &&
     value.id.length > 0 &&
     (value.email === null || typeof value.email === 'string') &&
@@ -103,7 +100,7 @@ function sanitizeStoredDisplayName(value: unknown): string | undefined {
 
 function isVerifiedLogin(value: unknown): value is VerifiedAntigravityLogin {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.fingerprint === 'string' &&
     (value.createdAt === undefined || typeof value.createdAt === 'string') &&
     nullableString(value.email) &&
@@ -203,7 +200,7 @@ export function createEncryptedAntigravityAccountStore(
           const value: unknown = JSON.parse(decrypted)
           stage = 'account validation'
           if (
-            !isRecord(value) ||
+            !isPlainRecord(value) ||
             !Array.isArray(value.accounts) ||
             !value.accounts.every(isAccount) ||
             (value.selectedAccountId !== null && typeof value.selectedAccountId !== 'string')
