@@ -41,6 +41,9 @@ type HostRefresh = {
   queued: Promise<void> | null
   // Reads the list again as the next counted Needs you item goes stale, so its count drops.
   staleTimer: ReturnType<typeof setTimeout> | null
+  // Retries a failed list read while the host stays connected, so the list recovers on its own.
+  retryTimer: ReturnType<typeof setTimeout> | null
+  retryAttempt: number
 }
 // Per host, so a burst of changes on one host never re-reads another.
 const hostRefreshes = new Map<ExecutionHostId, HostRefresh>()
@@ -48,7 +51,15 @@ const hostRefreshes = new Map<ExecutionHostId, HostRefresh>()
 function hostRefresh(hostId: ExecutionHostId): HostRefresh {
   let entry = hostRefreshes.get(hostId)
   if (!entry) {
-    entry = { updatesInFlight: 0, edits: 0, reading: null, queued: null, staleTimer: null }
+    entry = {
+      updatesInFlight: 0,
+      edits: 0,
+      reading: null,
+      queued: null,
+      staleTimer: null,
+      retryTimer: null,
+      retryAttempt: 0
+    }
     hostRefreshes.set(hostId, entry)
   }
   return entry
@@ -78,6 +89,7 @@ type BotsListAnswer = {
 async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise<void> {
   // A disconnected server keeps its last read; it reads again once it is back.
   if (readBotHostState(hostId) !== 'live') {
+    clearBotListRetry(state)
     return
   }
   const edits = state.edits
@@ -96,6 +108,10 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
       readBotHostState(hostId) === null ||
       !botHostLinkReadCurrent(hostId, ticket)
     ) {
+      // An edit in flight or a host that went away re-reads through its own path; the retry stops.
+      if (state.updatesInFlight > 0 || state.edits !== edits || readBotHostState(hostId) === null) {
+        clearBotListRetry(state)
+      }
       return
     }
     publish(
@@ -117,6 +133,7 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
       hostId
     )
     noteBotHostLinkRead(hostId, true, ticket)
+    clearBotListRetry(state)
     readWhenNeedsYouGoesStale(hostId, state)
   } catch (error) {
     // A failure from before the host came back says nothing of its list now; its re-read follows.
@@ -126,7 +143,42 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
     noteBotHostLinkRead(hostId, false, ticket)
     markBotsListFailed(hostId)
     console.error('Failed to list bots:', error)
+    scheduleBotListRetry(hostId, state)
   }
+}
+
+// A host that stays connected but stops answering reads again, so the sidebar list recovers on its
+// own instead of waiting for the next notice or reconnect. Delays double from 2s up to 30s.
+const BOT_LIST_RETRY_BASE_MS = 2_000
+const BOT_LIST_RETRY_MAX_MS = 30_000
+
+function scheduleBotListRetry(hostId: ExecutionHostId, state: HostRefresh): void {
+  if (readBotHostState(hostId) !== 'live') {
+    state.retryAttempt = 0
+    return
+  }
+  const wait = Math.min(BOT_LIST_RETRY_BASE_MS * 2 ** state.retryAttempt, BOT_LIST_RETRY_MAX_MS)
+  state.retryAttempt += 1
+  if (state.retryTimer) {
+    clearTimeout(state.retryTimer)
+  }
+  state.retryTimer = setTimeout(() => {
+    state.retryTimer = null
+    // The host went away while waiting, or a notice already read again: the chain stops here.
+    if (readBotHostState(hostId) !== 'live' || state.reading || state.queued) {
+      clearBotListRetry(state)
+      return
+    }
+    void refreshBotHost(hostId, true)
+  }, wait)
+}
+
+function clearBotListRetry(state: HostRefresh): void {
+  if (state.retryTimer) {
+    clearTimeout(state.retryTimer)
+    state.retryTimer = null
+  }
+  state.retryAttempt = 0
 }
 
 // setTimeout's longest wait; a later stale time waits again from there.
@@ -175,8 +227,15 @@ function applyBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYouCounts):
  * Re-reads one host's bots. One read per host is out at a time; every ask while it is out
  * shares one more read after it, so a burst of changes costs at most two.
  */
-export function refreshBotHost(hostId: ExecutionHostId): Promise<void> {
+export function refreshBotHost(hostId: ExecutionHostId, fromRetry = false): Promise<void> {
   const state = hostRefresh(hostId)
+  // A notice-driven re-read supersedes the retry chain; the retry's own read keeps the backoff.
+  if (!fromRetry) {
+    clearBotListRetry(state)
+  } else if (state.retryTimer) {
+    clearTimeout(state.retryTimer)
+    state.retryTimer = null
+  }
   if (!state.reading) {
     state.reading = readBotHost(hostId, state).finally(() => {
       state.reading = null
