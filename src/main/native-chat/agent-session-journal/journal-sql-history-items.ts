@@ -52,12 +52,8 @@ export function withCodexToolTurn(
   prefix: Prefix,
   item: AgentJournalRenderItem | null
 ) {
-  if (
-    item?.agentId &&
-    item.body.kind === 'tool-call' &&
-    !item.body.codexHelperTurnId &&
-    item.body.output?.truncated
-  ) {
+  const helper = item?.agentId && item.itemId.includes('codex-item')
+  if (helper && item.body.kind === 'tool-call' && !item.body.codexHelperTurnId) {
     const owner = readJournalSettlementValue(db, prefix, codexToolTurnKey(item))
     if (owner) {
       item.body.codexHelperTurnId = owner

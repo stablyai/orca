@@ -1,8 +1,9 @@
 /**
- * WSL Git worktree links in a project already on Git for Windows (D1c, or Use Git for Windows):
- * listed and repaired with D1c's pair rewrite, never `git worktree repair`, which (Git 2.48+) also
- * makes every converted worktree's relative `.git` absolute, so WSL Git loses them. A record whose
- * folder is gone from a present drive is inert and not listed. Drive files only, never a share (E9).
+ * WSL Git worktree links in a project already on Git for Windows (converted from a UNC drive path,
+ * or Use Git for Windows): listed and repaired with the conversion's pair rewrite, never `git
+ * worktree repair`, which (Git 2.48+) also makes every converted worktree's relative `.git`
+ * absolute, so WSL Git loses them. A record whose folder is gone from a present drive is inert and
+ * not listed. Drive files only, never a share.
  */
 import { projectRunsWindowsGit } from '../../../shared/execution-host/project-runtime-preference'
 import type { Project } from '../../../shared/project/project-types'

@@ -63,6 +63,7 @@ export function createCodexHistoryImportPlan(input: {
   const helperIds = new Map<string, string | null>()
   const turnIds: string[] = []
   const expected = new Set<string>()
+  const adopt = new Map<string, string>()
   let helperBytes = 0,
     outsideNoted = false
   const observations = createCodexHistoryObservations({
@@ -105,7 +106,7 @@ export function createCodexHistoryImportPlan(input: {
       saved: AgentJournalRenderItem | null
     ): boolean => {
       const key = agentJournalItemKey(identity)
-      const body = codexHistoryBody(given, saved, helper && turn.id, helper?.order)
+      const body = codexHistoryBody(given, saved, helper && turn.id, helper?.order, adopt)
       if (
         journal.presentationRemoved(key) ||
         (saved &&
@@ -281,13 +282,14 @@ export function createCodexHistoryImportPlan(input: {
     },
     finish: () => {
       completeTurn()
-      if (!batch.size && !helperIds.size) {
+      if (!batch.size && !helperIds.size && !adopt.size) {
         return null
       }
       // A helper has no turn row to revise: its content names the commit, so later adds aren't skipped.
       const digestOf = [input.epoch, input.threadId, turnIds]
       const named = helper ? [...digestOf, batch.contentDigest()] : digestOf
-      return { ...batch.finish('codex-history-import', named), turnIds }
+      const toolTurns = adopt.size ? [...adopt] : undefined
+      return { ...batch.finish('codex-history-import', named, toolTurns), turnIds }
     },
     discardHelpers: () => helperIds.clear(),
     restoreHelpers: () => {

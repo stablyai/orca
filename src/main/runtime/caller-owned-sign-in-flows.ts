@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { HOST_ACCOUNT_SIGN_IN_FAILURE_COPY } from '../../shared/agent-accounts/host-account-sign-in-types'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   settled,
   view,
@@ -185,7 +186,7 @@ export class CallerOwnedSignInFlows<
       }
       this.update(flow, { phase: 'signedIn', prompt: undefined })
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       this.update(
         flow,
         flow.stop === 'cancelled'

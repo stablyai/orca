@@ -16,10 +16,11 @@ export function writeMcpAppRow(
   options: StructuredAgentSessionItemAppendOptions,
   kind: 'literal-if-present' | 'codex-kept-tool' = 'literal-if-present',
   retainedOutput?: JournalRetainedOutput
-): void {
+): void | (() => void) {
   if (sink.tryReviseResolvedItemAndPublish) {
+    const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
     sink.tryReviseResolvedItemAndPublish(
-      estimateStructuredAgentSessionItemBytes(identity, body) + (retainedOutput?.bytes ?? 0),
+      bytes + (retainedOutput?.bytes ?? 0),
       {
         kind,
         identity,
@@ -28,7 +29,18 @@ export function writeMcpAppRow(
       },
       options
     )
-    return
+    const app = body.kind === 'tool-call' && body.mcpApp
+    if (!app) {
+      return
+    }
+    // A pending check needs only the reference, not the tool's arguments or result.
+    return () => {
+      sink.tryReviseResolvedItemAndPublish?.(
+        bytes,
+        { kind: 'missing-mcp-app', identity, app },
+        options
+      )
+    }
   }
   sink.appendItem(identity, body, options)
   sink.publish()

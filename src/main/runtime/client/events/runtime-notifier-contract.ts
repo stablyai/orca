@@ -1,3 +1,4 @@
+import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
@@ -81,6 +82,7 @@ export type RuntimeNotifier = {
   peerMailReturned?(): void
   mcpServersChanged?(): void
   workspaceCleanupRunFinished?(run: WorkspaceCleanupRunFinishedEvent['run']): void
+  codexHistorySizeChanged?(): void
   activateWorktree(
     repoId: string,
     worktreeId: string,
@@ -186,7 +188,7 @@ export type RuntimeNotifier = {
     navigation?: RuntimeNavigationTarget,
     position?: RuntimeFileOpenPosition
   ): void
-  /** Layout-owner builds: shows a tab main already wrote for a file it opened. */
+  /** Shows a tab main already wrote for a file it opened. */
   revealEditorTab?(reveal: RuntimeEditorTabReveal): void
   openDiff?(
     worktreeId: string,
@@ -238,7 +240,8 @@ export type RuntimeNotifier = {
   emulatorAutoAttach?(
     worktreeId: string,
     info: EmulatorSessionInfo,
-    openTab?: boolean
+    openTab?: boolean,
+    split?: EmulatorTabSplit
   ): boolean | void
   emulatorPaneFocus?(worktreeId: string): boolean | void
   emulatorSessionEnded?(

@@ -132,11 +132,11 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   runtimeSessionOwned: boolean
   readonly isWsl: boolean | null
   readonly wslDistro: string | null
-  /** Window-owned builds only (L80): read through paneOfPty; layout-owner records never carry it. */
+  /** Stripped when recorded; read the pane through paneOfPty. */
   readonly tabId?: string | null
-  /** Window-owned builds only (L80): read through paneOfPty; layout-owner records never carry it. */
+  /** Stripped when recorded; read the pane through paneOfPty. */
   readonly paneKey?: string | null
-  /** Window-owned L80 graphSequence when paneKey was recorded; newer surfaces have no graph statement that could contradict them (pty-recorded-surface-topology.ts). */
+  /** Stripped when recorded; paneOfPty answers recordedAtGraphSequence instead. */
   readonly surfaceRecordedAtGraphSequence?: number
   savedTerminalLaunchResult?: {
     incarnationId: PtyIncarnationId | null

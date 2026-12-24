@@ -3,7 +3,6 @@ import { unlink } from 'node:fs/promises'
 import { writeEncryptedCredential } from '../../credentials/integration-credential-file'
 import {
   LEGACY_WORKSPACE_ID,
-  ensureOrcaDir,
   ensureWorkspaceTokenDir,
   getWorkspaceTokenPath
 } from './linear-credential-paths'
@@ -28,10 +27,11 @@ import { readCredentialFileProtection } from '../../credentials/credential-file-
 import { clearWorkspaceLogin, readWorkspaceLogin } from './linear-login-store'
 import { refreshLinearLogin, refreshLinearLoginIfDue } from './linear-login-refresh'
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
+import { ensureOrcaUserDir } from '../../credentials/orca-user-directory'
 
 export async function saveWorkspaceToken(workspaceId: string, apiKey: string): Promise<void> {
   return inCredentialFileOrder(`${getWorkspaceTokenPath(workspaceId)}.mutation`, async () => {
-    await ensureOrcaDir()
+    await ensureOrcaUserDir()
     if (workspaceId !== LEGACY_WORKSPACE_ID) {
       await ensureWorkspaceTokenDir()
     }

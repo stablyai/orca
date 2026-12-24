@@ -138,3 +138,14 @@ export function withSavedCutOutput(
     ? { ...body, output: kept.output }
     : body
 }
+
+type Output = AgentJournalBoundedPayload | undefined
+export function lessOutput(a: Output, b: Output) {
+  if (!a || !b || a.byteLength <= b.byteLength) {
+    return !b
+  }
+  if (!a.truncated || !a.head || isCapCut(a)) {
+    return true
+  }
+  return Buffer.byteLength(b.head) <= Buffer.byteLength(a.head)
+}

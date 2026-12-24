@@ -16,6 +16,7 @@ import { installedFormOfOrcad } from './orcad-bun-deploy'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
@@ -106,7 +107,7 @@ export async function autoUpdateManagedOrcadEnvironment(
       if (error instanceof OrcadCrashLoopError) {
         return { outcome: 'skipped', reason: 'current' }
       }
-      return { outcome: 'failed', reason: error instanceof Error ? error.message : String(error) }
+      return { outcome: 'failed', reason: errorMessage(error) }
     }
   })
 }

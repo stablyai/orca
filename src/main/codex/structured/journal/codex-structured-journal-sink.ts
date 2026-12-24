@@ -1,5 +1,5 @@
 import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
-import { mcpAppReferenceBytes } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
+import { hasAppData, mcpAppReferenceBytes } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { JournalRetainedOutput } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
@@ -17,7 +17,6 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission
 } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import {
   journalLifecycleItemMutation,
@@ -216,7 +215,7 @@ export function appendCodexTranslatedItem(
   const { threadId, method, helperSnapshot } = event
   const attach = (mcpApp: AgentJournalMcpApp, retainedOutput?: JournalRetainedOutput) => {
     if (live && identity.provider === 'orca' && body.kind === 'tool-call') {
-      writeMcpAppRow(
+      return writeMcpAppRow(
         sink,
         identity,
         { ...body, mcpApp },
@@ -235,32 +234,36 @@ export function appendCodexTranslatedItem(
       ['commandExecution', 'mcpToolCall', 'dynamicToolCall'].includes(item.type)
     ) {
       const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
-      const onOutcome = live?.mcpApps?.afterSnapshot(threadId, turnId, item, bytes, attach)
+      const options = { ...attribution, lifecycle: true as const }
+      const revise = sink.tryReviseResolvedItemAndPublish
+      const withdraw = (app: AgentJournalMcpApp, extra: number) =>
+        revise(bytes + extra, { kind: 'missing-mcp-app', identity, app }, options)
+      const apps = live?.mcpApps
+      const onOutcome = apps?.afterSnapshot(threadId, turnId, item, bytes, attach, withdraw)
       const fillText = item.type === 'mcpToolCall' && !!body.output
       const request = {
         kind: 'codex-kept-tool' as const,
         identity,
         body,
         hasArguments: item.arguments !== undefined,
+        appData: !!onOutcome && hasAppData(item.result),
         capture: !!onOutcome && (appResourceUri(item) || true)
       }
-      const options = { ...attribution, lifecycle: true as const }
-      return sink.tryReviseResolvedItemAndPublish(
+      return revise(
         bytes + (fillText ? mcpAppReferenceBytes(body.mcpIdentity) : 4 * 1024),
         request,
         options,
         // Reserve retained text on demand. A worst-case reservation can reject the whole replay.
-        item.type !== 'mcpToolCall'
-          ? ({ retainedOutput: held }) => {
-              if (held) {
-                sink.tryReviseResolvedItemAndPublish?.(
-                  held.bytes,
-                  { ...request, retainedRevision: held.revision },
-                  options
-                )
-              }
+        (result) => {
+          const held = result.retainedOutput
+          if (held && result.kind === 'dropped' && !result.reason) {
+            const retry = { ...request, retainedRevision: held.revision }
+            if (revise(held.bytes, retry, options, onOutcome).accepted) {
+              return
             }
-          : onOutcome
+          }
+          onOutcome?.(result)
+        }
       )
     }
   }

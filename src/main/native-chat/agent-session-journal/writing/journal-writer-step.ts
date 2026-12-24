@@ -18,6 +18,7 @@ import type { ProviderTimelineSettlementResolution } from '../../agent-session-t
 export type JournalHistoryResolution = {
   kind: 'history-catch-up'
   expectedCursor: AgentJournalCursor
+  toolTurns?: readonly [string, string][]
   expectedItems: readonly { key: string; canonicalItemId: string; revision: number }[]
   /** Each mutation's JSON: main posts strings, not their object graph. */
   serializedMutations: readonly string[]
@@ -30,12 +31,16 @@ export type JournalHistoryResolution = {
 /** UTF-8 bytes of `{ settlementId, mutations, expectedItems? }` as JSON, from the mutations' text. */
 export function journalHistoryResolutionBytes(
   settlementId: string,
-  serializedMutations: readonly string[],
-  expectedItems: JournalHistoryResolution['expectedItems']
+  {
+    serializedMutations,
+    expectedItems,
+    toolTurns
+  }: Pick<JournalHistoryResolution, 'serializedMutations' | 'expectedItems' | 'toolTurns'>
 ): number {
   const envelope = JSON.stringify({
     settlementId,
     mutations: [],
+    toolTurns,
     ...(expectedItems.length ? { expectedItems } : {})
   })
   let bytes = Buffer.byteLength(envelope, 'utf8') + Math.max(0, serializedMutations.length - 1)

@@ -3,7 +3,7 @@
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
-  MCP_APP_MAX_RESOURCE_URI_LENGTH,
+  MAX_RESOURCE_URI_LENGTH,
   MCP_APP_MAX_SNAPSHOT_BYTES,
   MCP_APP_MIME_TYPE,
   readMcpAppCsp,
@@ -16,6 +16,7 @@ import { parseAgentSessionAttachmentStorePath } from '../agent-session-attachmen
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 import { attachmentContentUploadId } from '../agent-session-attachments/agent-session-attachment-content-id'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type McpAppCaptureTarget = {
@@ -29,16 +30,18 @@ export type McpAppCaptureTarget = {
 
 const SNAPSHOT_FILE = 'mcp-app'
 
+const isNonText = (block: unknown) => isPlainRecord(block) && block.type !== 'text'
+export function hasAppData(result: unknown) {
+  const { content, structuredContent, _meta, isError } = isPlainRecord(result) ? result : {}
+  const data = isPlainRecord(structuredContent) || isPlainRecord(_meta) || isError === true
+  return data || (Array.isArray(content) && content.some(isNonText))
+}
+
 // Two content paths, names, and a URI that can take six JSON bytes per code unit.
-export function mcpAppReferenceBytes(
-  identity?: Pick<AgentJournalMcpApp, 'server' | 'tool'>
-): number {
+export function mcpAppReferenceBytes(identity?: Pick<AgentJournalMcpApp, 'server' | 'tool'>) {
   const root = getAgentSessionAttachmentStore()?.rootDir ?? ''
-  return (
-    512 +
-    Buffer.byteLength(JSON.stringify([root, root, identity])) +
-    MCP_APP_MAX_RESOURCE_URI_LENGTH * 6
-  )
+  const paths = Buffer.byteLength(JSON.stringify([root, root, identity]))
+  return 512 + paths + MAX_RESOURCE_URI_LENGTH * 6
 }
 
 /** The first app document among a `resources/read` reply's contents, bounded before decoding. */
@@ -147,6 +150,7 @@ export async function captureMcpAppSnapshot(
     resourceUri: target.resourceUri,
     snapshotPath,
     documentPath,
+    ...(hasAppData(target.result) ? { hasAppData: true } : {}),
     ...(typeof document.meta.prefersBorder === 'boolean'
       ? { prefersBorder: document.meta.prefersBorder }
       : {})
@@ -169,27 +173,22 @@ async function storedAppFiles(app: AppFiles): Promise<boolean> {
 }
 
 /** Check for a missing attachment without reading a multi-megabyte app on each replay. */
-async function hasMcpAppFiles(app: AppFiles): Promise<boolean> {
-  return (
-    (await storedAppFiles(app)) &&
-    (await exists(app.snapshotPath)) &&
-    (await exists(app.documentPath))
-  )
-}
-
-// A recapture can have finished just after its writer closed.
-export async function availableMcpApp(app: AgentJournalMcpApp, cached?: AgentJournalMcpApp) {
-  if (await hasMcpAppFiles(app)) {
-    return app
+export async function hasMcpAppFiles(app: AppFiles): Promise<boolean> {
+  if (!getAgentSessionAttachmentStore()) {
+    throw new Error('Attachment store is unavailable')
   }
-  return cached &&
-    cached.server === app.server &&
-    cached.tool === app.tool &&
-    cached.resourceUri === app.resourceUri &&
-    (cached.snapshotPath !== app.snapshotPath || cached.documentPath !== app.documentPath) &&
-    (await hasMcpAppFiles(cached))
-    ? cached
-    : null
+  if (!(await storedAppFiles(app))) {
+    return false
+  }
+  try {
+    await Promise.all([access(app.snapshotPath), access(app.documentPath)])
+    return true
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
 }
 
 /** Only this app's files inside this host's store; null for any other path or a gone file. */

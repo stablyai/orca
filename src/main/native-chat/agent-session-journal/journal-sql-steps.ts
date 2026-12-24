@@ -19,7 +19,7 @@ import {
   applyJournalDomainLifecycle,
   hasJournalDomainSettlement,
   claimJournalSettlementFence,
-  recordJournalDomainSettlement,
+  recordSettlement,
   journalDomainLifecycleCommit,
   type JournalDomainLifecycleCommit
 } from './journal-domain-lifecycle'
@@ -87,6 +87,10 @@ export function runJournalSqlSteps(
       }
       result.value.outcomes.push(outcome)
     } catch (error) {
+      // SQLITE_FULL can roll back the whole transaction; without its savepoint the next line would hide why.
+      if (!db.isTransaction) {
+        throw error
+      }
       db.exec('ROLLBACK TO journal_step; RELEASE journal_step')
       restoreRequestEvents()
       result.value.failure = journalSqlFailure(error)
@@ -144,12 +148,7 @@ function writeStep(
       ) {
         return { outcome: { kind: 'dropped' } }
       }
-      const bytes =
-        journalHistoryResolutionBytes(
-          step.settlementId,
-          resolution.serializedMutations,
-          resolution.expectedItems
-        ) + 512
+      const bytes = journalHistoryResolutionBytes(step.settlementId, resolution) + 512
       if (bytes > step.reservedBytes) {
         throw new Error('structured agent-session transition step exceeded its reserved size')
       }
@@ -175,6 +174,14 @@ function writeStep(
           return { outcome: { kind: 'dropped' } }
         }
         seen.add(canonical)
+      }
+      if (resolution.toolTurns) {
+        claimJournalSettlementFence(db, target, step.fence)
+        for (const [key, turn] of resolution.toolTurns) {
+          if (!view.settlementValue?.(key)) {
+            recordSettlement(db, target, `${key}:${turn}`)
+          }
+        }
       }
       mutations = historyMutations
     } else {
@@ -233,7 +240,7 @@ function writeStep(
       if ('settlementId' in resolved && resolved.settlementId) {
         const { settlementId, ...outcome } = resolved
         claimJournalSettlementFence(db, target, step.options.fence)
-        recordJournalDomainSettlement(db, target, settlementId)
+        recordSettlement(db, target, settlementId)
         return { outcome }
       }
       return { outcome: resolved }
