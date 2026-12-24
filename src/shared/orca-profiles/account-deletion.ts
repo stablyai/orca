@@ -32,11 +32,19 @@ export type AccountDeletionStartResult =
   | { status: 'failed'; error: string; errorCode?: string }
 
 // Copied text can carry invisible direction marks around the address.
-const EDGE_SPACES_AND_DIRECTION_MARKS =
-  /^[\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+|[\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+$/g
+const SPACE_OR_DIRECTION_MARK = /[\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/
 
+/** Walks in from each end: a `+$` pattern takes quadratic time on a long run of spaces in a large paste. */
 export function trimTypedEmail(typed: string): string {
-  return typed.replace(EDGE_SPACES_AND_DIRECTION_MARKS, '')
+  let start = 0
+  let end = typed.length
+  while (start < end && SPACE_OR_DIRECTION_MARK.test(typed[start])) {
+    start++
+  }
+  while (end > start && SPACE_OR_DIRECTION_MARK.test(typed[end - 1])) {
+    end--
+  }
+  return typed.slice(start, end)
 }
 
 /** Trims the ends only: a mark inside the address still makes it a different one. */
