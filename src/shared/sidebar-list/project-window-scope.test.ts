@@ -166,6 +166,7 @@ function buildProjectWindowRows(args: {
     groupBy: args.groupBy ?? 'repo',
     sortBy: 'name',
     worktrees: visibleWorktrees,
+    allWorktrees: args.worktrees,
     repoMap,
     repos: args.repos,
     prGroupOf: () => 'in-progress',
@@ -525,9 +526,9 @@ describe('project-window sidebar scoping from O1 snapshot (§3b)', () => {
         row.type === 'header' ? row.label : row.type === 'item' ? row.worktree.id : row.type
       )
 
-    expect(rows().join(' ')).toBe('Outer outer ws-outer Inner inner ws-inner loose ws-loose')
+    expect(rows().join(' ')).toBe('Outer ws-outer Inner ws-inner loose ws-loose')
     expect(rows(new Set(['project-group:g-inner'])).join(' ')).toBe(
-      'Outer outer ws-outer Inner loose ws-loose'
+      'Outer ws-outer Inner loose ws-loose'
     )
   })
 

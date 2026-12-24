@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
@@ -20,6 +21,9 @@ import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-d
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WorktreeRowDragState } from '../drag/row-state'
+import { ProjectHeaderActions } from './ProjectHeaderActions'
+import { RepoHeaderRepoButtons, type RepoHeaderProjectActions } from './repo-header-project-actions'
+import { stopNestedWorktreeCardBubble } from './header-event-guards'
 
 export type WorktreeItemRowContext = {
   settings: AppState['settings']
@@ -27,6 +31,8 @@ export type WorktreeItemRowContext = {
   ownershipIndex: WindowOwnershipLookup
   groupBy: WorktreeGroupBy
   multipleProjects: boolean
+  projectActions: RepoHeaderProjectActions
+  projectGroups: readonly ProjectGroup[]
   groupKeyByRowKey: ReadonlyMap<string, string>
   agentSendTargetWorktreeId: string | null
   worktreeDragState: WorktreeRowDragState
@@ -79,6 +85,9 @@ export function renderWorktreeItemRow(
     ctx.ownershipIndex
   )
   const isWindowMarker = windowMarkerOwnerKey !== null
+  const { repo, inlineProjectName } = itemRow
+  const showProjectActions =
+    !isWindowMarker && repo !== undefined && inlineProjectName !== undefined
   const windowMarkerLabel = windowMarkerOwnerKey
     ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
     : null
@@ -107,6 +116,7 @@ export function renderWorktreeItemRow(
       className={cn(
         // Why: don't transition 'transform' — it lags/flashes when TanStack Virtual repositions adjacent rows.
         'relative transition-[opacity,filter] duration-150 ease-out',
+        showProjectActions && 'group/sidebar-workspace',
         ctx.worktreeDragState.draggingWorktreeId === worktreeIdentity &&
           // Why: the fixed drag preview is the affordance; a translucent source row would bleed through sticky headers/footers.
           'pointer-events-none opacity-0'
@@ -126,7 +136,7 @@ export function renderWorktreeItemRow(
     >
       <WorktreeCard
         worktree={itemRow.worktree}
-        repo={itemRow.repo}
+        repo={repo}
         isActive={isActiveWorktree}
         isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
         // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
@@ -151,6 +161,26 @@ export function renderWorktreeItemRow(
         onWorktreeCardClick={ctx.onWorktreeCardClick}
         onContextMenuSelect={ctx.onContextMenuSelect}
         hideRepoBadge={groupedByProject && !itemRow.showProjectName}
+        inlineProjectName={inlineProjectName}
+        projectActions={
+          showProjectActions ? (
+            <ProjectHeaderActions
+              inline
+              onPointerDown={stopNestedWorktreeCardBubble}
+              onClick={stopNestedWorktreeCardBubble}
+              onDoubleClick={stopNestedWorktreeCardBubble}
+            >
+              <RepoHeaderRepoButtons
+                repo={repo}
+                label={inlineProjectName}
+                projectGroups={ctx.projectGroups}
+                actions={ctx.projectActions}
+                pinHost
+                hostLocalized={itemRow.inlineProjectHostLocalized === true}
+              />
+            </ProjectHeaderActions>
+          ) : undefined
+        }
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
         showProjectName={itemRow.showProjectName}

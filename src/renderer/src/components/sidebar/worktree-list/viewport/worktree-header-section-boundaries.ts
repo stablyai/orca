@@ -23,7 +23,11 @@ function getEstimatedRenderRowStarts(
 function findNextHeaderRenderRowIndex(rows: readonly RenderRow[], startIndex: number): number {
   for (let index = startIndex; index < rows.length; index++) {
     const row = rows[index]
-    if (row?.type === 'header' || row?.type === 'host-header') {
+    if (
+      row.type === 'header' ||
+      row.type === 'host-header' ||
+      (row.type === 'item' && row.inlineProjectName !== undefined)
+    ) {
       return index
     }
   }
@@ -60,13 +64,19 @@ export function getProjectGroupHeaderSectionEndByGroupId(args: {
   const pendingGroups: { groupId: string; depth: number }[] = []
   for (let index = 0; index < args.rows.length; index++) {
     const row = args.rows[index]
-    if (row.type !== 'header' && row.type !== 'host-header') {
+    if (
+      row.type !== 'header' &&
+      row.type !== 'host-header' &&
+      !(row.type === 'item' && row.inlineProjectName !== undefined)
+    ) {
       continue
     }
     const depth =
-      row.type === 'host-header' || (!row.repo && !row.projectGroup)
-        ? Number.NEGATIVE_INFINITY
-        : (row.projectGroupDepth ?? 0)
+      row.type === 'item'
+        ? row.groupDepth
+        : row.type === 'host-header' || (!row.repo && !row.projectGroup)
+          ? Number.NEGATIVE_INFINITY
+          : (row.projectGroupDepth ?? 0)
     while (pendingGroups.length > 0) {
       const pending = pendingGroups.at(-1)
       if (!pending || pending.depth < depth) {

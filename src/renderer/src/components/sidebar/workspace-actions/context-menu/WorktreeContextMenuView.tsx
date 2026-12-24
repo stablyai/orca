@@ -168,7 +168,9 @@ export default function WorktreeContextMenuView({
         }
       }}
       onClickCapture={(event) => {
-        suppressOpeningPointerEvent(event)
+        if (isEventTargetInsideCurrentTarget(event.currentTarget, event.target)) {
+          suppressOpeningPointerEvent(event)
+        }
       }}
     >
       <WorktreeContextMenuPortalScope.Provider value={portalScope}>

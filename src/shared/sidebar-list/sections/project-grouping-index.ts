@@ -66,6 +66,8 @@ export type ProjectSectionEntry<Item, R extends ProjectSectionRepo = Repo> = {
   items: Item[]
   /** Owning-project activity, when display placement files rows under another project. */
   activityItems?: readonly Item[]
+  /** Membership before filters, pinning and placement under another project. */
+  workspaceCount?: number
   repo?: R
   repoIds: Set<string>
 }

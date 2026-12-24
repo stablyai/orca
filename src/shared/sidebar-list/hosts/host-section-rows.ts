@@ -220,6 +220,9 @@ export function addHostSectionRows(args: {
     if (row.type === 'header' && row.repo) {
       retainPendingAncestors(row.projectGroupDepth ?? 0)
     }
+    if (row.type === 'item' && row.inlineProjectName !== undefined) {
+      retainPendingAncestors(row.groupDepth)
+    }
     if (row.type === 'header' && row.hostRepos) {
       // A project on several hosts heads each host's own rows, including when collapsed.
       for (const hostId of row.hostRepos.keys()) {
@@ -318,6 +321,9 @@ export function addHostSectionRows(args: {
               return row
             }
             return { ...row, hostId: row.hostId ?? hostId, ...(repeated ? { repeated: true } : {}) }
+          }
+          if (row.type === 'item' && row.inlineProjectName !== undefined) {
+            return { ...row, hostContextLabel: undefined, inlineProjectHostLocalized: true }
           }
           // The enclosing host header already names the owner, unless a nested child runs elsewhere.
           return 'hostContextLabel' in row &&

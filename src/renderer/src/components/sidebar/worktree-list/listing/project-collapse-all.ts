@@ -8,10 +8,15 @@ import { computeUnmountedSidebarRows } from './visible-worktrees'
 
 export function getRenderedProjectCollapseKeys(
   rows: readonly HostSectionRow[],
-  visibleKeys?: readonly string[]
+  expandingKeys?: readonly string[]
 ): string[] {
-  const keys = new Set(visibleKeys)
+  const keys = new Set(expandingKeys)
   for (const row of rows) {
+    // Clear a saved fold during Expand All without treating an inline project as collapsible.
+    if (expandingKeys && row.type === 'item' && row.inlineProjectName !== undefined) {
+      keys.add(row.sectionKey)
+      continue
+    }
     if (row.type !== 'header') {
       continue
     }
