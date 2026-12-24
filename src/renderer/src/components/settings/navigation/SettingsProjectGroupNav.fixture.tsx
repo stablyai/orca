@@ -158,13 +158,22 @@ function SeededSettingsSidebar({
       <SettingsSidebar
         settings={null}
         activeSectionId={activeSectionId}
-        generalGroups={[
+        pageGroups={[
           {
-            id: 'interface',
-            title: 'Interface',
-            sections: [{ id: 'terminal', title: 'Terminal', icon: Terminal }]
+            id: 'workspace',
+            title: 'Workspace',
+            pages: [
+              {
+                id: 'terminal',
+                title: 'Terminal',
+                icon: Terminal,
+                members: [{ id: 'terminal', title: 'Terminal', icon: Terminal }],
+                children: []
+              }
+            ]
           }
         ]}
+        pageRows={[]}
         repoSections={repoSections}
         projectTree={projectTree}
         searchCandidates={buildSettingsSearchResults(navSections, () => undefined)}

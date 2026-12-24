@@ -2,8 +2,11 @@ import { OrcaRuntimeWithVisibleSnapshotPreview } from './terminal-visible-state'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { isClaudeDialogHoldingPane, showsAgentDialog } from '../wait/claude-open-dialog-hold'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
@@ -26,6 +29,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
   private readonly deliveryProviderCaptureInFlight = new Set<string>()
   protected abstract collectPaneKeysForPty(ptyId: string): Set<string>
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
+  protected abstract getMailRecipientAgent(ptyId: string): TerminalAgent | null
 
   /** Hook rows for every pane key and handle the PTY answers to. A given handle (the prompt guard's) also reads its
    *  public rows, including the pane the hook server indexed it under, which a moved pane no longer names. */
@@ -41,11 +45,7 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     if (!pty && !handle) {
       return null
     }
-    const paneKeys = this.collectPaneKeysForPty(ptyId)
-    const ptyPaneKey = this.paneOfPty(pty).paneKey
-    if (ptyPaneKey) {
-      paneKeys.add(ptyPaneKey)
-    }
+    const paneKeys = this.collectPaneKeysForPtyWithRaw(ptyId)
     const handles = this.getExistingTerminalHandlesForPtyId(ptyId)
     const handlePaneKey = handle ? this.getPaneKeyForTerminalHandle(handle) : null
     if (handlePaneKey) {
@@ -79,17 +79,33 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       : this.readCaughtUpRuledScreen(ptyId)
   }
 
-  protected isClaudeDialogHoldingPty(ptyId: string): boolean {
+  protected isClaudeDialogHoldingPty(ptyId: string, agent: TerminalAgent | null): boolean {
     const join = this.readHookRowJoinForPty(ptyId)
     return isClaudeDialogHoldingPane({
       row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
       respawnedAt: this.agentPromptExplicitStatusFloorByPtyId.get(ptyId),
       readScreenLines: () => this.readLiveTerminalScreenLines(ptyId),
       readTrustedScreenLines: () =>
-        this.getPaneAgentForTuiIdle(ptyId) === 'claude'
-          ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null)
-          : null
+        agent === 'claude' ? (this.readCurrentTrustedScreen(ptyId)?.lines ?? null) : null
     })
+  }
+
+  /** Typed wake lines would land in the Claude subagent transcript its agent-view plugin shows. */
+  protected isClaudeOpenSubagentHoldingPty(ptyId: string, agent: TerminalAgent | null): boolean {
+    return (
+      agent === 'claude' &&
+      agentHookServer.claudeSubagentInView(this.collectPaneKeysForPtyWithRaw(ptyId))
+    )
+  }
+
+  /** collectPaneKeysForPty plus the PTY's raw pane key, which it drops when unparseable. */
+  protected collectPaneKeysForPtyWithRaw(ptyId: string): Set<string> {
+    const paneKeys = this.collectPaneKeysForPty(ptyId)
+    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+    if (ptyPaneKey) {
+      paneKeys.add(ptyPaneKey)
+    }
+    return paneKeys
   }
 
   /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.
@@ -146,21 +162,24 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
       })
   }
 
-  protected isAntigravityMailGuardTarget(ptyId: string): boolean {
+  protected isAntigravityMailGuardTarget(
+    ptyId: string,
+    agent = this.getMailRecipientAgent(ptyId)
+  ): boolean {
     const pty = this.ptysById.get(ptyId)
     return (
       !!pty &&
       isAntigravityMailGuardTarget({
-        paneAgent: this.getPaneAgentForTuiIdle(ptyId),
+        paneAgent: isTuiAgent(agent) ? agent : null,
         foregroundAgent: pty.foregroundAgent,
         title: pty.lastOscTitle ?? this.getTrackedDisplayTitleForPty(ptyId)
       })
     )
   }
 
-  protected isAntigravityAwaitingUserInput(ptyId: string): boolean {
+  protected isAntigravityAwaitingUserInput(ptyId: string, agent: TerminalAgent | null): boolean {
     return (
-      this.isAntigravityMailGuardTarget(ptyId) &&
+      this.isAntigravityMailGuardTarget(ptyId, agent) &&
       (this.hasAntigravitySignalHold(ptyId) ||
         isAntigravityConfirmedPermissionScreen(this.readCurrentTrustedScreen(ptyId)))
     )
@@ -174,8 +193,11 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     })
   }
 
-  protected readAntigravityDeliveryScreenHold(ptyId: string): AntigravityDeliveryScreenHold {
-    if (!this.isAntigravityMailGuardTarget(ptyId)) {
+  protected readAntigravityDeliveryScreenHold(
+    ptyId: string,
+    agent: TerminalAgent | null
+  ): AntigravityDeliveryScreenHold {
+    if (!this.isAntigravityMailGuardTarget(ptyId, agent)) {
       return null
     }
     if (this.hasAntigravitySignalHold(ptyId)) {
@@ -188,11 +210,11 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     })
   }
 
-  protected providerScreenHasComposerDraft(ptyId: string): boolean {
+  protected providerScreenHasComposerDraft(ptyId: string, agent: TerminalAgent | null): boolean {
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       return false
     }
-    const isAntigravity = this.isAntigravityMailGuardTarget(ptyId)
+    const isAntigravity = this.isAntigravityMailGuardTarget(ptyId, agent)
     return providerVisibleScreenHasComposerDraft(
       this.readCurrentProviderVisibleState(ptyId),
       isAntigravity,

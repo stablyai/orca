@@ -1,4 +1,5 @@
 // Per-bot encrypted credential store for local Telegram bots.
+import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import * as z from 'zod'
@@ -32,6 +33,7 @@ const TelegramBotCredentialSchema = lazyZodSchema(() =>
       canReadAllGroupMessages: z.boolean().optional(),
       canJoinGroups: z.boolean().optional(),
       hasTopicsEnabled: z.boolean().optional(),
+      installationId: z.string().min(1).optional(),
       updatedAt: z.string().min(1)
     })
     .refine((entry) => extractTelegramBotIdFromToken(entry.botToken) === entry.telegramBotId, {
@@ -58,14 +60,21 @@ export type TelegramBotCredential = {
   canReadAllGroupMessages?: boolean
   canJoinGroups?: boolean
   hasTopicsEnabled?: boolean
+  installationId?: string
   updatedAt: string
 }
 
-export type TelegramBotCredentialInput = Omit<TelegramBotCredential, 'updatedAt'> & {
+export type TelegramBotCredentialInput = Omit<
+  TelegramBotCredential,
+  'updatedAt' | 'installationId'
+> & {
+  installationId?: string
   updatedAt?: string
 }
 
-export type TelegramBotCredentialPatch = Partial<Omit<TelegramBotCredential, 'telegramBotId'>>
+export type TelegramBotCredentialPatch = Partial<
+  Omit<TelegramBotCredential, 'telegramBotId' | 'installationId'>
+>
 
 export function defaultTelegramCredentialStorePath(userDataPath?: string): string {
   return join(connectorStateFolder('telegram', userDataPath), 'bots.enc')
@@ -103,8 +112,14 @@ export class TelegramCredentialStore {
   saveBot(input: TelegramBotCredentialInput): Promise<TelegramBotCredential> {
     return this.serialized(async () => {
       const map = await this.readMap()
+      const current = map[input.telegramBotId]
+      const installationId =
+        input.installationId ??
+        (current?.botId === input.botId ? current.installationId : undefined) ??
+        randomUUID()
       const saved: TelegramBotCredential = TelegramBotCredentialSchema.parse({
         ...input,
+        installationId,
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
       map[saved.telegramBotId] = saved
@@ -118,6 +133,7 @@ export class TelegramCredentialStore {
     return this.serialized(async () => {
       const saved: TelegramBotCredential = TelegramBotCredentialSchema.parse({
         ...input,
+        installationId: input.installationId ?? randomUUID(),
         updatedAt: input.updatedAt ?? new Date().toISOString()
       })
       await writeSealedConnectorCredentials(
@@ -143,6 +159,7 @@ export class TelegramCredentialStore {
         ...existing,
         ...patch,
         telegramBotId,
+        installationId: existing.installationId,
         updatedAt: patch.updatedAt ?? new Date().toISOString()
       })
       map[telegramBotId] = next

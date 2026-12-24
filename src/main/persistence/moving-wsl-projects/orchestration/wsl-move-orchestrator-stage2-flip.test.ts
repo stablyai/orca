@@ -19,7 +19,14 @@ import {
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
 } from './wsl-move-orchestrator-transitions'
 
-const DAY = 24 * 60 * 60_000
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
+
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
 
 const wakeAllOf = async (h: Stage2Harness): Promise<void> => {
   for (const wake of WAKES) {
@@ -45,7 +52,7 @@ describe('the Stage 2 flip', () => {
   it.each(WAKES)('moves a never-answered distro on a %s wake', async (wake) => {
     await h.orchestrator().trigger('Ubuntu', wake)
     // Connected without booting, and the move counts as Orca's own, not the user's.
-    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
+    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true, background: true })
     expect(vi.mocked(h.ports.start).mock.calls.map((call) => call[3])).toEqual(['auto'])
     expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
@@ -203,22 +210,28 @@ describe('the Stage 2 flip', () => {
     // The user started the distro themselves: the next wake may connect and move.
     h.running = ['Ubuntu']
     await h.orchestrator().trigger('Ubuntu', 'connect')
-    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
+    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true, background: true })
     expect(h.ports.start).toHaveBeenCalledTimes(1)
   })
 
-  it('never connects from a timer re-check, even to a running distro whose host dropped', async () => {
-    vi.mocked(h.ports.preview).mockResolvedValueOnce(
-      ready('Ubuntu', [{ kind: 'agent-working', ids: ['x'], actions: ['wait'] }])
-    )
+  it('moves on a timer once a long turn ends, though the host went idle meanwhile', async () => {
+    const busy = ready('Ubuntu', [{ kind: 'agent-working', ids: ['x'], actions: ['wait'] }])
+    vi.mocked(h.ports.preview).mockResolvedValue(busy)
     await h.orchestrator().trigger('Ubuntu', 'connect')
-    expect(stateOf(h.orchestrator(), 'Ubuntu')).toMatchObject({ kind: 'deferred' })
-    h.connect.mockClear()
+    await h.ports.advance(MINUTE)
+    await h.ports.advance(5 * MINUTE)
+    // Past the last step of the series, and with the distro stopped at one check.
+    await h.ports.advance(30 * MINUTE)
     h.hostReady = false
-    for (let i = 0; i < 10; i++) {
-      await h.ports.advance(DAY)
-    }
+    h.running = []
+    h.connect.mockClear()
+    await h.ports.advance(30 * MINUTE)
     expect(h.connect).not.toHaveBeenCalled()
-    expect(h.ports.start).not.toHaveBeenCalled()
+    h.running = ['Ubuntu']
+    vi.mocked(h.ports.preview).mockResolvedValue(ready('Ubuntu'))
+    await h.ports.advance(30 * MINUTE)
+    expect(h.connect.mock.calls).toEqual([['Ubuntu', { noBoot: true, background: true }]])
+    expect(vi.mocked(h.ports.start)).toHaveBeenCalledTimes(1)
+    expect(h.orchestrator().list()[0]).toMatchObject({ state: { kind: 'done' }, attempts: 0 })
   })
 })

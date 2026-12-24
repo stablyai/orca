@@ -9,6 +9,7 @@ import { isDotfileRelativePath } from './file-explorer-entries'
 import type { DirCache, TreeNode } from './file-explorer-types'
 import {
   createFileExplorerRowProjectionFromParts,
+  type VisibleExplorerRow,
   type FileExplorerRowProjection
 } from './file-explorer-row-projection'
 import {
@@ -19,8 +20,12 @@ import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
+const MAX_COMPACT_FOLDERS = 3
+const MAX_COMPACT_NAME_LENGTH = 18
 
 type VisibleFileExplorerRowProjectionOptions = {
+  compactFolders: boolean
+  editingPath?: string
   ignoredSet: Set<string>
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
@@ -32,6 +37,16 @@ type VisibleFileExplorerRowProjectionInput = {
   expanded: Set<string>
   worktreePath: string | null
   displayRootPath?: string | null
+}
+
+/** Git cannot answer for folder workspaces or submodules, so node_modules is hidden by name. */
+function withoutNodeModules(dirCache: Record<string, DirCache>): Record<string, DirCache> {
+  return Object.fromEntries(
+    Object.entries(dirCache).map(([dirPath, dir]) => [
+      dirPath,
+      { ...dir, children: dir.children.filter((row) => row.name !== 'node_modules') }
+    ])
+  )
 }
 
 /** Collects worktree-relative paths beneath the displayed root, respecting expanded folders and dotfile visibility. */
@@ -55,7 +70,8 @@ export function getFileExplorerIgnoredQueryRelativePaths(
         continue
       }
       relativePaths.push(row.relativePath)
-      if (row.isDirectory && expanded.has(row.path)) {
+      // Git rejects the whole batch for one path beyond a link.
+      if (row.isDirectory && !row.isSymlink && expanded.has(row.path)) {
         visitChildren(row.path)
       }
     }
@@ -72,7 +88,8 @@ export function createVisibleFileExplorerRowProjection(
   options: VisibleFileExplorerRowProjectionOptions
 ): FileExplorerRowProjection {
   const { dirCache, expanded, worktreePath, displayRootPath = worktreePath } = input
-  const visibleFlatRows: TreeNode[] = []
+  const visibleFlatRows: VisibleExplorerRow[] = []
+  const compactedLevels = new Map<string, number>()
   const rowsByPath = new Map<string, TreeNode>()
   if (!worktreePath) {
     return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
@@ -85,7 +102,7 @@ export function createVisibleFileExplorerRowProjection(
   }
 
   const sortOrder = options.sortOrder ?? DEFAULT_FILE_EXPLORER_SORT_ORDER
-  const visitChildren = (parentPath: string): void => {
+  const visitChildren = (parentPath: string, levels: number): void => {
     const cached = dirCache[parentPath]
     if (!cached?.children) {
       return
@@ -95,18 +112,59 @@ export function createVisibleFileExplorerRowProjection(
       if (shouldHideRow(row)) {
         continue
       }
-      visibleFlatRows.push(row)
       rowsByPath.set(row.path, row)
-      if (row.isDirectory && expanded.has(row.path)) {
-        visitChildren(row.path)
+      if (!row.isDirectory) {
+        visibleFlatRows.push(row)
+        continue
+      }
+
+      let tail = row
+      let segments: TreeNode[] | undefined
+      let nameLength = row.name.length
+      // Bound both the number of targets in a narrow row and work per virtual item.
+      while (
+        options.compactFolders &&
+        expanded.has(tail.path) &&
+        !tail.isSymlink &&
+        tail.path !== options.editingPath &&
+        (segments?.length ?? 1) < MAX_COMPACT_FOLDERS
+      ) {
+        const listing = dirCache[tail.path]
+        if (!listing || listing.more || listing.error || listing.children.length !== 1) {
+          break
+        }
+        const child = listing.children[0]
+        if (
+          !child.isDirectory ||
+          child.isSymlink ||
+          nameLength + child.name.length > MAX_COMPACT_NAME_LENGTH ||
+          child.path === options.editingPath ||
+          shouldHideRow(child)
+        ) {
+          break
+        }
+        nameLength += child.name.length
+        segments ??= [row]
+        segments.push(child)
+        rowsByPath.set(child.path, child)
+        tail = child
+      }
+
+      const hidden = levels + (segments ? segments.length - 1 : 0)
+      if (hidden) {
+        compactedLevels.set(tail.path, hidden)
+      }
+      visibleFlatRows.push(segments ? { ...tail, segments } : tail)
+      if (expanded.has(tail.path)) {
+        visitChildren(tail.path, hidden)
       }
     }
   }
   if (displayRootPath) {
-    visitChildren(displayRootPath)
+    visitChildren(displayRootPath, 0)
   }
 
-  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
+  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, compactedLevels)
 }
 
 function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {
@@ -138,11 +196,13 @@ function useContentStableRelativePaths(relativePaths: string[]): string[] {
 export function useFileExplorerVisibleRowProjection(
   activeWorktreeId: string | null,
   worktreePath: string | null,
-  dirCache: Record<string, DirCache>,
+  listedDirCache: Record<string, DirCache>,
   expanded: Set<string>,
   activeRepoSupportsGit: boolean,
   showDotfiles: boolean,
   displayRootPath: string | null = worktreePath,
+  compactFolders = true,
+  editingPath?: string,
   sortOrder: FileExplorerSortOrder = DEFAULT_FILE_EXPLORER_SORT_ORDER
 ): {
   rowProjection: FileExplorerRowProjection
@@ -155,6 +215,10 @@ export function useFileExplorerVisibleRowProjection(
     (settings) => settings?.showGitIgnoredFiles ?? true
   )
   const updateSettings = appStoreActions.updateSettings
+  const dirCache = useMemo(
+    () => (showGitIgnoredFiles ? listedDirCache : withoutNodeModules(listedDirCache)),
+    [listedDirCache, showGitIgnoredFiles]
+  )
   const rebuiltRelativePaths = useMemo(
     () =>
       activeRepoSupportsGit
@@ -187,6 +251,8 @@ export function useFileExplorerVisibleRowProjection(
       createVisibleFileExplorerRowProjection(
         { dirCache, expanded, worktreePath, displayRootPath },
         {
+          compactFolders,
+          editingPath,
           ignoredSet,
           showDotfiles,
           showGitIgnoredFiles,
@@ -197,6 +263,8 @@ export function useFileExplorerVisibleRowProjection(
       dirCache,
       expanded,
       ignoredSet,
+      compactFolders,
+      editingPath,
       showDotfiles,
       showGitIgnoredFiles,
       worktreePath,

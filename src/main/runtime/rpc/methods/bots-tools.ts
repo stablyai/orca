@@ -19,10 +19,8 @@ import { revokeBotToolSignIns } from '../../../bots/tool-oauth/bot-tool-oauth-re
 import { botOwnTool, readBotToolServers } from '../../../bots/bot-tools-file'
 import {
   addSortedBotTool,
-  BOT_TOOL_SIGN_IN_NEEDS_UPDATE,
   connectOwnedBotTool,
-  ownedBotToolSignInStatus,
-  ownedSignInKey
+  ownedBotToolSignInStatus
 } from '../../../bots/tool-oauth/bot-tool-owned-sign-in'
 import { ClaudeMirrorScrubs } from '../../../bots/bot-tool-secret-scrub'
 import { existsSync } from 'node:fs'
@@ -50,12 +48,13 @@ import {
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
 import { readBotToolDetails, resolveBotToolInput } from '../../../bots/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
+import { lazyAgentAccountLaunchContext } from '../../agent-session/launch/structured-agent-account-launch-env'
 import { structuredAgentHostLaunchSources } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { appendOrcaChatCard } from '../../orca-chat-card'
 import { defineMethod, sharedByBot, InvalidArgumentError } from '../core'
-import { refuseFromLook, targetBot } from './bots-tools-target'
+import { notifyAfterToolWrite, refuseFromLook, targetBot } from './bots-tools-target'
 import { problemsClient } from './problems-client'
 
 const botToolSignInFolder = (botId: string): string =>
@@ -78,14 +77,14 @@ export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot
   })
 }
 
-/** A tools folder with the agent CLI and account a new chat runs for Claude Code and Codex. */
+/** A tools folder with the CLI and account a new Claude Code or Codex chat runs; else its env. */
 export async function toolsHomeFor(
   runtime: OrcaRuntimeService,
   agent: BotAgent,
   folder: BotToolsFolder
 ): Promise<BotToolsHome> {
   if (agent !== 'claude' && agent !== 'codex') {
-    return { ...folder, agent }
+    return { ...folder, agent, resolveLaunch: lazyAgentAccountLaunchContext(agent, runtime) }
   }
   const release = new AbortController()
   try {
@@ -186,9 +185,8 @@ export const BOT_TOOLS_METHODS = [
           return botToolProblems(await botToolsHome(context.runtime, bot), { remote, signal })
         }
       )
-      return {
-        problems: botShareScopedView(context)?.['bots.tools.problems'](problems) ?? problems
-      }
+      const shared = botShareScopedView(context)
+      return { problems: shared?.['bots.tools.problems'](problems) ?? problems }
     }
   }),
   defineMethod({
@@ -213,17 +211,18 @@ export const BOT_TOOLS_METHODS = [
           ? resolveBotToolInput(params.config)
           : botToolServerOf(params.source, params.name)
       const cli = await botToolsHome(context.runtime, bot)
-      const tool = await addSortedBotTool(cli, given, context.signal)
+      const tool = await notifyAfterToolWrite(context, bot, () =>
+        addSortedBotTool(cli, given, context.signal)
+      )
       // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
       const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
       if (caller) {
-        const { name, detail, remote } = tool
         appendOrcaChatCard(
           caller,
           {
             kind: 'tool-added',
             botId: bot.id,
-            tool: { name, detail, remote },
+            tool: { name: tool.name, detail: tool.detail, remote: tool.remote },
             addedAt: Date.now()
           },
           'showing an added tool in its chat'
@@ -259,7 +258,9 @@ export const BOT_TOOLS_METHODS = [
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
       const cli = await botToolsHome(context.runtime, bot)
-      const server = await updateBotTool(cli, params.name, params.version, params.config)
+      const server = await notifyAfterToolWrite(context, bot, () =>
+        updateBotTool(cli, params.name, params.version, params.config)
+      )
       forgetBotToolSignIns(bot.id, params.name)
       return { tool: botOwnTool(server, cli.folder) }
     }
@@ -271,7 +272,8 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
-      await removeBotTool(await botToolsHome(context.runtime, bot), params.name)
+      const cli = await botToolsHome(context.runtime, bot)
+      await notifyAfterToolWrite(context, bot, () => removeBotTool(cli, params.name))
       forgetBotToolSignIns(bot.id, params.name)
       return { removed: params.name }
     }
@@ -295,15 +297,11 @@ export const BOT_TOOLS_METHODS = [
     handler: async (params, context) => {
       refuseFromLook(params, context)
       const bot = targetBot(params, context)
-      if (await ownedSignInKey(botHomeFolder(bot), params.name)) {
-        throw new Error(BOT_TOOL_SIGN_IN_NEEDS_UPDATE)
+      const { name, address } = params
+      if (!(await connectOwnedBotTool(botHomeFolder(bot), name, context, address))) {
+        await finishBotToolSignIn(await botToolsHome(context.runtime, bot), name, address)
       }
-      await finishBotToolSignIn(
-        await botToolsHome(context.runtime, bot),
-        params.name,
-        params.address
-      )
-      return { finished: params.name }
+      return { finished: name }
     }
   }),
   defineMethod({
@@ -313,11 +311,8 @@ export const BOT_TOOLS_METHODS = [
     params: BotToolTarget,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
-      return (
-        (await ownedBotToolSignInStatus(botHomeFolder(bot), params.name)) ?? {
-          status: botToolSignInStatus(bot.id, params.name)
-        }
-      )
+      const owned = await ownedBotToolSignInStatus(botHomeFolder(bot), params.name)
+      return owned ?? { status: botToolSignInStatus(bot.id, params.name) }
     }
   })
 ]

@@ -1,4 +1,4 @@
-import { Editor, type EditorOptions } from '@tiptap/core'
+import { createDocument, Editor, type EditorOptions } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, Selection, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
@@ -12,6 +12,10 @@ import {
   isNativeChatEditDraft
 } from '../../drafts/native-chat-composer-draft-memory'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import {
+  buildDelegatedComposerEditorProps,
+  syncComposerEditorPropsInLayout
+} from './native-chat-composer-editor-props'
 import { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
 import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
@@ -31,6 +35,7 @@ type OwnedEditor = {
   historyPaths: HistoryPaths
   selection: EditorSelection
   options: Options
+  appliedEditorProps: EditorOptions['editorProps'] | undefined
   swapping: boolean
   release: () => void
 }
@@ -130,23 +135,19 @@ class ComposerEditors {
         existing.historyPaths = createNativeChatPastedTextHistory(scope)
         // A scope keeps its claim, so an applied draft position does not move a restored caret again.
         existing.selection = saved?.selection ?? new EditorSelection()
-        const view = mountedEditorView(existing.editor)
+        const { editor } = existing
+        const doc = createDocument(options.content ?? '', editor.schema)
         existing.swapping = true
         try {
-          if (view && options.content && typeof options.content === 'object') {
-            const nextDoc = existing.editor.schema.nodeFromJSON(options.content)
-            view.updateState(
-              EditorState.create({
-                schema: existing.editor.schema,
-                doc: nextDoc,
-                plugins: existing.editor.state.plugins,
-                selection: restoredSelection(nextDoc, saved)
-              })
-            )
-          } else {
-            existing.editor.commands.setContent(options.content ?? '', { emitUpdate: false })
-            selectRestored(existing.editor, saved)
-          }
+          // A fresh state, never a transaction: undo must not bring back the last chat's draft.
+          // Unmounted, Tiptap's stand-in view keeps this state for the next mount.
+          editor.view.updateState(
+            EditorState.create({
+              doc,
+              plugins: editor.state.plugins,
+              selection: restoredSelection(doc, saved)
+            })
+          )
         } finally {
           existing.swapping = false
         }
@@ -159,12 +160,17 @@ class ComposerEditors {
     const entry: OwnedEditor = {
       scope,
       options,
+      appliedEditorProps: options.editorProps ?? {},
       swapping: false,
       release: () => {},
       historyPaths: createNativeChatPastedTextHistory(scope),
       selection: saved?.selection ?? new EditorSelection(),
       editor: new Editor({
         ...options,
+        editorProps: buildDelegatedComposerEditorProps(
+          () => entry.options,
+          options.editorProps?.attributes
+        ),
         // A view exists only while its composer is shown; see NativeChatComposerEditorView.
         element: null,
         onTransaction: (event) => {
@@ -425,25 +431,12 @@ export function useNativeChatComposerEditor(
   const local = useMemo(() => ({ scope, editors: new ComposerEditors() }), [scope])
   const entry = (owner ?? local.editors).get(scope, options)
   useEffect(() => (owner ? undefined : local.editors.retain()), [local, owner])
-  useLayoutEffect(() => {
-    if (isNativeChatComposerEditorDisposed(entry.editor)) {
-      return undefined
-    }
-    const view = mountedEditorView(entry.editor)
-    if (view?.composing) {
-      // Defer TipTap's setOptions/updateState until composition ends so Linux IBus/Fcitx5 preedit is not cut (#63011).
-      const flush = (): void => {
-        if (!isNativeChatComposerEditorDisposed(entry.editor) && !entry.editor.isDestroyed) {
-          syncCommittedSelectionBeforeOptions(entry.editor)
-          entry.editor.setOptions({ editorProps: entry.options.editorProps })
-        }
-      }
-      view.dom.addEventListener('compositionend', flush, { once: true })
-      return () => view.dom.removeEventListener('compositionend', flush)
-    }
-    syncCommittedSelectionBeforeOptions(entry.editor)
-    entry.editor.setOptions({ editorProps: entry.options.editorProps })
-    return undefined
-  })
+  useLayoutEffect(() =>
+    syncComposerEditorPropsInLayout(
+      entry,
+      isNativeChatComposerEditorDisposed,
+      syncCommittedSelectionBeforeOptions
+    )
+  )
   return entry
 }

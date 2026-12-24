@@ -167,6 +167,13 @@ function structuredLaunchCreateOptions(
       return [id, shown ?? encoded]
     })
   )
+  // A Codex seed can lag the host. Leave the opening turn on the created pair unless chosen.
+  const explicit = state.selection.explicit
+  const sendSelection =
+    intent.agent !== 'codex' ||
+    ['model', 'effort', 'fastMode', 'serviceTier'].some(
+      (key) => Object.hasOwn(overlay, key) || (explicit && Object.hasOwn(explicit, key))
+    )
   holdStructuredLaunchCreatePicks(state)
   const shown =
     requested?.model !== undefined
@@ -190,7 +197,7 @@ function structuredLaunchCreateOptions(
     (intent.seedOptions !== undefined || state.selection.explicit?.model !== undefined)
   return {
     ...(Object.keys(options).length ? { options } : {}),
-    ...(intent.sendSelectionSupport && hasLaunchBase
+    ...(intent.sendSelectionSupport && hasLaunchBase && sendSelection
       ? { selection: structuredAgentSessionMessageSelection(view) }
       : {})
   }

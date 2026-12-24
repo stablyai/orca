@@ -9,6 +9,30 @@ afterEach(() => {
 })
 
 describe('TerminalUpdateAdmission unified paths', () => {
+  it('never authorizes a stop under a different or expired fence', async () => {
+    let now = 1_000
+    const admission = new TerminalUpdateAdmission(undefined, () => now)
+    const deadline = admission.close(60_000, 'owner')
+    const conflicted = await admission.closeAndCount({ durationMs: 60_000 }, async () => {
+      throw new Error('must not recount under another stop’s fence')
+    })
+    expect(conflicted.settled).toBe(false)
+    expect(admission.ownsFence('owner', deadline)).toBe(true)
+    expect(admission.pausesAttachedChatSends()).toBe(true)
+    now = deadline
+    expect(admission.pausesAttachedChatSends()).toBe(false)
+    const expired = await admission.closeAndCount(
+      { durationMs: 60_000, pauseChatSends: true },
+      async () => {
+        expect(admission.pausesAttachedChatSends()).toBe(true)
+        now += 60_000
+        return 0
+      }
+    )
+    expect(expired.settled).toBe(false)
+    expect(admission.pausesAttachedChatSends()).toBe(false)
+  })
+
   it.each(['timed', 'lease', 'exit'] as const)(
     'queries only the one named session while closed via %s',
     async (closeKind) => {
@@ -32,6 +56,7 @@ describe('TerminalUpdateAdmission unified paths', () => {
         admission.holdUntilExit()
       }
 
+      expect(admission.pausesAttachedChatSends()).toBe(true)
       const admitted = await admission.admit('live-session')
       expect(admitted.attachOnly).toBe(true)
       admitted.release()
