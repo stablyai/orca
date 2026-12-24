@@ -10,6 +10,7 @@ import {
   scopeWorktreesForProjectWindow,
   shouldSkipBotHiddenFilter
 } from '../../../../../../shared/sidebar-list/project-window-scope'
+import { showsProjectChats } from '../../../../../../shared/sidebar-list/project-tree-settings'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -148,7 +149,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     filterRepoIds: effectiveFilterState.filterRepoIds,
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
-    ignoreHiddenProjects: isTabScope
+    ignoreHiddenProjects: isTabScope,
+    nestAcrossProjects: !showsProjectChats(args.settings, args.groupBy)
   })
   // Held stamps only rank projects; cards show the live records.
   const liveSectionRows = useMemo(

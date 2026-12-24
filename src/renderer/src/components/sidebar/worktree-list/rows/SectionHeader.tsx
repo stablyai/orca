@@ -32,6 +32,8 @@ import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './hea
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
 import type { SectionHeaderRowContext } from './section-header-row-context'
+import { HeaderChevron, ProjectSummary } from './project-header-parts'
+import { getTreeCardInset, ProjectFrameEdge, type ProjectFramePiece } from './project-frame'
 import type { Translate } from '@/i18n/use-translate'
 
 export function renderWorktreeSectionHeaderRow(
@@ -45,6 +47,7 @@ export function renderWorktreeSectionHeaderRow(
     hasHeaderTopSpacing: boolean
     collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
+    projectFrame?: ProjectFramePiece
   },
   t?: Translate
 ): React.JSX.Element {
@@ -98,13 +101,23 @@ export function renderWorktreeSectionHeaderRow(
     toggleSectionHeaderCollapse(event, { collapseKey, canToggle }, ctx)
   // Why: repo/project/status/pinned/other-windows share compact section chrome; flat "All" stays a simple label.
   const showHeaderCollapseAffordance = canCollapseSectionHeader(row, headerWorkspaceStatus !== null)
-  const collapseAffordance = showHeaderCollapseAffordance ? (
-    <SectionHeaderCollapseAffordance
-      collapsed={isHeaderCollapsed}
-      highlightOnRowHover={isPinnedHeader}
-      onToggle={toggleHeader}
-    />
-  ) : null
+  const projectTree = ctx.projectTree === true && (isRepoHeader || isProjectGroupHeader)
+  const treeGroup = projectTree && !row.repo
+  const headerPaddingLeft =
+    isRepoHeader || isProjectGroupHeader
+      ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
+      : sectionPaddingLeft
+  // Tree: a project header keeps to its card, so hover, reveal and drag highlights match the card.
+  const cardInset = projectTree && row.repo ? getTreeCardInset(row.projectGroupDepth ?? 0) : null
+  const separated = args.projectFrame?.separated === true && !isActiveStickyHeader
+  const collapseAffordance =
+    showHeaderCollapseAffordance && !projectTree ? (
+      <SectionHeaderCollapseAffordance
+        collapsed={isHeaderCollapsed}
+        highlightOnRowHover={isPinnedHeader}
+        onToggle={toggleHeader}
+      />
+    ) : null
   return (
     <div
       key={vItem.key}
@@ -118,7 +131,7 @@ export function renderWorktreeSectionHeaderRow(
       className={cn(
         'left-0 right-0',
         // Why: drop the inter-group spacer once the header pins so it sits flush at top (see getActiveStickyHeaderIndexForScroll).
-        args.hasHeaderTopSpacing && !isActiveStickyHeader && 'pt-1',
+        separated ? 'pt-3' : args.hasHeaderTopSpacing && !isActiveStickyHeader && 'pt-1',
         isActiveStickyHeader
           ? cn(
               'sticky z-20 bg-worktree-sidebar',
@@ -129,6 +142,7 @@ export function renderWorktreeSectionHeaderRow(
       )}
       {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
     >
+      <ProjectFrameEdge piece={args.projectFrame && { ...args.projectFrame, separated }} />
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
           repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
@@ -161,15 +175,19 @@ export function renderWorktreeSectionHeaderRow(
               isPinnedHeader &&
                 ctx.pinDragOver &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
-              row.repo && 'overflow-hidden'
+              row.repo && 'overflow-hidden',
+              cardInset && 'rounded-lg'
             )}
-            style={{
-              // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
-              paddingLeft:
-                isRepoHeader || isProjectGroupHeader
-                  ? getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0)
-                  : sectionPaddingLeft
-            }}
+            style={
+              cardInset
+                ? {
+                    marginInlineStart: cardInset.left,
+                    width: `calc(100% - ${cardInset.left + cardInset.right}px)`,
+                    paddingLeft: headerPaddingLeft - cardInset.left
+                  }
+                : // Why: non-project headers like "All" are flat-list labels; don't reserve project hierarchy indent.
+                  { paddingLeft: headerPaddingLeft }
+            }
             onDragOver={
               isPinnedHeader
                 ? ctx.onWorkspacePinDragOver
@@ -217,7 +235,8 @@ export function renderWorktreeSectionHeaderRow(
                 drag.isDraggable && 'cursor-grab active:cursor-grabbing'
               )}
             >
-              {isPinnedHeader ? null : (
+              {projectTree ? <HeaderChevron collapsed={isHeaderCollapsed} /> : null}
+              {isPinnedHeader || treeGroup ? null : (
                 <SectionHeaderIcon
                   repo={row.repo}
                   showsRepoColor={Boolean(repoHeaderColor)}
@@ -227,7 +246,14 @@ export function renderWorktreeSectionHeaderRow(
 
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
+                  <div
+                    className={cn(
+                      'min-w-0 truncate text-[13px] leading-4',
+                      headerTitleTone,
+                      treeGroup &&
+                        'text-[11px] font-bold tracking-wider text-muted-foreground uppercase'
+                    )}
+                  >
                     {label}
                   </div>
                   {isPinnedHeader ? collapseAffordance : null}
@@ -246,6 +272,14 @@ export function renderWorktreeSectionHeaderRow(
                 </div>
               </div>
             </div>
+
+            {projectTree && isHeaderCollapsed ? (
+              row.repo ? (
+                <ProjectSummary repo={row.repo} hostRepos={row.hostRepos} hostId={row.hostId} />
+              ) : (
+                <span className="ml-auto pl-2 text-[11px] text-muted-foreground">{row.count}</span>
+              )
+            ) : null}
 
             {isPinnedHeader ? null : (
               <SectionHeaderActions

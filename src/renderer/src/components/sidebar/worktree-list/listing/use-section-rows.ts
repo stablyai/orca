@@ -166,6 +166,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         lineageParentIdentities,
         worktreeMap: args.worktreeMap,
         nestLineage: true,
+        nestAcrossProjects: args.nestAcrossProjects,
         projectGroups: args.visibleProjectGroupsForRows,
         placeholderRepoIds,
         importedWorktreesByRepo: args.importedWorktreesByRepo,
@@ -206,7 +207,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       hostLabelById,
       args.pinnedDisplayPolicy,
       args.filterRepoIds,
-      args.ignoreHiddenProjects
+      args.ignoreHiddenProjects,
+      args.nestAcrossProjects
     ]
   )
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({

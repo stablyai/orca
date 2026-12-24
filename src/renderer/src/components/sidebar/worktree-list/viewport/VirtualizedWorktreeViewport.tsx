@@ -36,6 +36,7 @@ import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './v
 import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
 import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
+import { useProjectFrames } from '../rows/project-frame'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -109,6 +110,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     newCardStyle,
     newCardStyleV2
   })
+
+  const projectFrames = useProjectFrames(rows, activeWorktreeId)
 
   const headerDrag = useWorktreeSidebarHeaderDrag({
     rows,
@@ -306,6 +309,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
         ? rowGeometry.getRanges(draggingWorktreeId).byRow
         : EMPTY_DRAG_UNITS_BY_ROW,
     hiddenDragRanges,
+    projectFrames,
     props: rowProps,
     projection,
     activeFamilyRoots,

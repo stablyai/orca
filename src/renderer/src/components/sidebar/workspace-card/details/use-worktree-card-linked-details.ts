@@ -19,6 +19,7 @@ type ReviewDetails = ReturnType<typeof useWorktreeCardReviewDetails>
 
 export function useWorktreeCardLinkedDetails({
   worktree,
+  titleOverride,
   lineTask,
   newCardStyle,
   deleteState,
@@ -27,7 +28,7 @@ export function useWorktreeCardLinkedDetails({
   linearIssueEntry,
   linearIssueFallbackEntry,
   prDisplay
-}: Pick<WorktreeCardProps, 'worktree' | 'lineTask'> &
+}: Pick<WorktreeCardProps, 'worktree' | 'titleOverride' | 'lineTask'> &
   Pick<Foundation, 'newCardStyle' | 'deleteState'> &
   Pick<
     ReviewDetails,
@@ -120,7 +121,7 @@ export function useWorktreeCardLinkedDetails({
       })
     : coerceWorktreeCardVisibleTitle(worktree.displayName)
   const visibleCardTitle =
-    lineTask && !isPersonNamedWorkspace(worktree) ? lineTask.title : storedTitle
+    titleOverride ?? (lineTask && !isPersonNamedWorkspace(worktree) ? lineTask.title : storedTitle)
   const isDeleting = deleteState?.isDeleting ?? false
   const isQueuedForDeletion = deleteState?.phase === 'queued'
   const deleteLabel = isDeleting

@@ -47,6 +47,8 @@ import {
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { visibleSidebarFolders } from './use-host-visible-scope'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
+import { asEmptyWhereMainCheckoutHidden } from './use-empty-project-placeholders'
+import { showsProjectChats } from '../../../../../../shared/sidebar-list/project-tree-settings'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import {
@@ -157,12 +159,16 @@ export function computeRenderedSidebarRows(
     settings: state.settings,
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
+  const projectTree = showsProjectChats(state.settings, state.groupBy)
   const placeholderRepoIds = projectWindowScope
     ? new Set<string>()
     : getEmptyProjectPlaceholderRepoIds({
         groupBy: state.groupBy,
         repos: visibleRepos,
-        worktreesByRepo,
+        worktreesByRepo:
+          projectTree && state.hideDefaultBranchWorkspace
+            ? asEmptyWhereMainCheckoutHidden(worktreesByRepo, visibleRepos)
+            : worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: effectiveFilterRepoIds,
         hiddenProjects,
@@ -214,6 +220,7 @@ export function computeRenderedSidebarRows(
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
     worktreeMap: getIndexedWorktreeMap(worktreesByRepo),
     nestLineage: true,
+    nestAcrossProjects: !projectTree,
     projectGroups: projectWindowScope
       ? scopedProjectGroups
       : withoutPoppedOutProjectGroups(

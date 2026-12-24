@@ -36,6 +36,7 @@ import {
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
 import { getWorktreeOptionId } from './option-dom'
+import { ProjectFrameEdge, type ProjectFramePiece } from './project-frame'
 
 type ProjectAggregateCounts = {
   readonly needsYou: number
@@ -329,6 +330,7 @@ export function renderProjectWindowMarkerVirtualRow(args: {
   readonly row: ProjectWindowMarkerRow
   readonly vItem: VirtualItem
   readonly measureVirtualRowElement: (element: HTMLDivElement | null) => void
+  readonly projectFrame?: ProjectFramePiece
 }): React.JSX.Element {
   const { row, vItem, measureVirtualRowElement } = args
   return (
@@ -343,6 +345,7 @@ export function renderProjectWindowMarkerVirtualRow(args: {
       className="absolute left-0 right-0 top-0 py-0.5"
       style={{ transform: getVirtualRowTransform(vItem.start) }}
     >
+      <ProjectFrameEdge piece={args.projectFrame} />
       <ProjectWindowMarkerRowView row={row} />
     </div>
   )
