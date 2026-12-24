@@ -1,4 +1,4 @@
-import { realpath, stat } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -12,11 +12,18 @@ import {
   readGitAdminFile,
   resolveGitCommonDirectory
 } from '../../../../shared/git/metadata/git-common-directory'
-import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
+import {
+  resolveGitMetadataPath,
+  type GitMetadataPathOptions
+} from '../../../../shared/git/metadata/git-metadata-path'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../../../filesystem/local-file-io/local-regular-file-read'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { BACKGROUND_WORKTREE_FS_CONCURRENCY } from '../../../lib/worktree-background-fs-semaphore'
 import {
@@ -130,6 +137,46 @@ function oneReadPerDirectory<T, Args extends unknown[]>(
     return bounded
   }
 }
+
+async function readCheckoutPointer(file: string): Promise<string | null> {
+  return guardWslUncPathAccess(file, async () => {
+    if (!(await lstat(file)).isFile()) {
+      return null
+    }
+    const { handle, stats } = await openLocalRegularFile(file)
+    try {
+      return (await readLocalFileBounded(handle, 128 * 1024, stats.size)).toString('utf8')
+    } finally {
+      await handle.close()
+    }
+  })
+}
+
+// A linked checkout can name a project only if the project's own Git registration points back.
+export const readLinkedCheckoutProject = oneReadPerDirectory(
+  async (checkout, options: GitMetadataPathOptions) => {
+    const dotGit = path.join(checkout, '.git')
+    const marker = await readCheckoutPointer(dotGit)
+    const value = marker && parseGitdirMarkerPayload(marker)
+    const admin = value && resolveGitMetadataPath(checkout, value, options)
+    if (!admin || (uncShareOf(admin) !== null && uncShareOf(admin) !== uncShareOf(checkout))) {
+      return null
+    }
+    const worktrees = path.dirname(admin)
+    const common = path.dirname(worktrees)
+    if (path.basename(worktrees) !== 'worktrees' || path.basename(common) !== '.git') {
+      return null
+    }
+    const pointsTo = async (name: string, expected: string) => {
+      const pointer = await readCheckoutPointer(path.join(admin, name))
+      const resolved = pointer && resolveGitMetadataPath(admin, pointer, options)
+      return resolved && areWorktreePathsEqual(resolved, expected)
+    }
+    return (await pointsTo('commondir', common)) && (await pointsTo('gitdir', dotGit))
+      ? path.dirname(common)
+      : null
+  }
+)
 
 const readLinkedWorktreePaths = oneReadPerDirectory((repoPath) =>
   guardWslUncPathAccess(repoPath, () =>

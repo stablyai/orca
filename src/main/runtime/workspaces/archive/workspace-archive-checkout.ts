@@ -140,11 +140,18 @@ export async function unmarkArchiveIfCheckoutRemains(
       return
     }
   }
-  store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
-    isArchived: mark.wasArchived === true,
-    archivedCheckout: undefined
-  })
-  await flushArchiveChange(store)
+  try {
+    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
+      isArchived: mark.wasArchived === true,
+      archivedCheckout: undefined
+    })
+    await flushArchiveChange(store).catch((error) => {
+      console.warn('[archive] Failed to save rollback, retrying', error)
+      return flushArchiveChange(store)
+    })
+  } catch (error) {
+    console.error('[archive] Failed to roll back archive mark', error)
+  }
 }
 
 /** Recreate the checkout, or finish one a crash left registered on its branch; content paths are idempotent. */

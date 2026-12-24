@@ -1,5 +1,4 @@
-import { basename, dirname } from 'node:path'
-import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
+import { readLinkedCheckoutProject } from '../../workspaces/catalog/local-checkout-owner'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { FolderDiffCatalog } from '../../../source-control/original-folder-diff'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -116,10 +115,9 @@ export function requireRuntimeGitProvider(
       if (checkout && target.worktree.git?.isMainWorktree) {
         return getWorktreeSharedLinkPathsAsync({ path: checkout, symlinkPaths }, purpose)
       }
-      const common =
-        checkout && (await resolveGitCommonDirectory(checkout, local).catch(() => null))
-      return common && basename(common) === '.git'
-        ? getWorktreeSharedLinkPathsAsync({ path: dirname(common), symlinkPaths }, purpose)
+      const project = checkout && (await readLinkedCheckoutProject(checkout, local))
+      return project
+        ? getWorktreeSharedLinkPathsAsync({ path: project, symlinkPaths }, purpose)
         : (symlinkPaths ?? [])
     }
   })
