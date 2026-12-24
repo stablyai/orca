@@ -31,13 +31,24 @@ async function begin(tag, w, connect = true) {
 const again = async (t, tag, w, P) => { await step(t, () => q.startApp(tag, off)); await q.sleep(12000); await dump(t, tag, w); for (const [, a, l] of P) { const there = await js(`return Object.values(g().worktreesByRepo).flat().map(w=>w.path).find(p=>p===A.a||p===A.l)`, { a, l }); await openTabs(there ?? l, tag) } await dump(t + ', tabs opened', tag, w) }
 const kill = (ms = 6000) => step('kill', async () => { await q.sleep(ms); return (await q.killApp()).slice(0, 40) })
 export async function known(tag, w) {
-  const P = await begin(tag, w); await dump('before the move', tag, w); await step('move', () => q.moveAll('qarun'), 2500); await dump('after the reload', tag, w); await q.leaveSettings(); await q.sleep(8000)
+  const P = await begin(tag, w); await dump('before the move', tag, w); await step('move', () => q.moveAll('qarun'), 2500); await dump('after the reload', tag, w); await reopen(tag, w); await q.leaveSettings(); await q.sleep(8000)
   for (const [, , l] of P) await openTabs(l, tag); await dump('after opening the tabs', tag, w); await kill(); await dump('killed', tag, w, false); await again('restart', tag, w, P)
   // the user closes the tab and picks Don't Save
   await step('open main checkout', () => openIt(P[0][2])); log('close its tab: ' + await q.click(`const t=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));if(!t)return null;const b=t.querySelector('button[aria-label^="Close"]')||t.parentElement.querySelector('button[aria-label^="Close"]');if(!b)return 'no button';const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`)); await q.sleep(2000)
   log('dialog: ' + JSON.stringify(await js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`))); await q.shot(tag + '-discard'); log(await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Don.t Save$/.test(b.innerText.trim()))`))); await q.sleep(8000); await dump('after Don-t Save', tag, w)
   await step('quit', async () => (await q.quitApp()).slice(0, 60)); await again('restart after the discard', tag, w, P); await kill()
 }
+// text typed in the moved tab, then a restart while the distro is still stopped; the newer text must win over the moved one
+export async function late(tag, w) {
+  const P = await begin(tag, w); await step('move', () => q.moveAll('qarun'), 2500); await q.leaveSettings(); await q.sleep(6000); const L = P[0][2]
+  await openTabs(L, tag); await step('type in the moved tab', async () => { const c = await q.click(q.rect(VIEW)); await q.type('NEWER '); return [c, await text()] }); await dump('typed after the move', tag, w); await kill(8000)
+  for (let i = 0; i < 4; i++) { await step('stop the distro, wait 20 s', () => q.stopDistro('qarun')); if (!q.running().includes('qarun')) break }
+  log(`running before the start: ${JSON.stringify(q.running())}`); await step('start with the distro stopped', () => q.startApp(tag, off)); await q.sleep(12000); await dump('distro stopped', tag, w); await openTabs(L, tag); await dump('distro stopped, tab opened', tag, w); log(`running: ${JSON.stringify(q.running())}`)
+  q.hold('qarun'); await step('connect the host with its own button', async () => { await js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3000);return 1`); const c = await q.click(q.rect(`[...document.querySelectorAll('[data-settings-section="wsl-hosts"] button')].find(b=>/^Connect$/.test(b.innerText.trim()))`)); await q.shot(tag + '-connect'); const st = await js(`for(let i=0;i<60;i++){const s=await window.api.runtimeEnvironments.wslHosts.getStatuses();if(s.some(x=>x.distro==='qarun'&&x.state==='ready'))return s;await zz(1000)}return await window.api.runtimeEnvironments.wslHosts.getStatuses()`); await q.leaveSettings(); return [c, st] }, 500); await q.sleep(10000); await dump('host connected again', tag, w)
+  for (const [, , l] of P) await openTabs(l, tag); await dump('host connected, tabs opened', tag, w); await kill(); await again('restart', tag, w, P); await kill()
+}
+// the message about a closed file: does Reopen bring the edit back?
+const reopen = async (tag, w) => { const m = await js(`return [...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`); log('MESSAGES ' + JSON.stringify(m)); if (!/Reopen/.test(JSON.stringify(m))) return; log('Reopen: ' + await q.click(q.rect(`[...document.querySelectorAll('[data-sonner-toast] button')].find(b=>/^Reopen$/.test(b.innerText.trim()))`))); await q.sleep(5000); await dump('after Reopen', tag, w) }
 const watchSteps = () => js(`window.__ed=[];window.api.wslMove.onProgress(e=>window.__ed.push(e.step+(e.phase?':'+e.phase:'')));return 1`)
 export async function crash(tag, w, at, delay) {
   const P = await begin(tag, w); await dump('before the move', tag, w); await watchSteps(); const done = q.moveAll('qarun').catch((e) => 'cut off: ' + String(e.message).slice(0, 80)), t0 = Date.now(); let seen = null
@@ -46,4 +57,4 @@ export async function crash(tag, w, at, delay) {
   await again('restart after the kill', tag, w, P); await kill(); await again('second restart', tag, w, P); await kill(); done.then?.(() => {})
 }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
-export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => n === 'known' ? known('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
+export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => n === 'known' ? known('ed' + id, 'e' + id) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
