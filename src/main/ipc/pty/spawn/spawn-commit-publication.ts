@@ -14,12 +14,12 @@ import {
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
 } from '../host-env/codex-home'
-import { closeStartupQueryAuthorityForPty } from '../provider/registry'
+import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
 import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
-import { rememberPaneKeyForPty } from '../pane/key-state'
+import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,
   pendingPtyIdBySerializerGeneration,
