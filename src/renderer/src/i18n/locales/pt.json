@@ -35534,6 +35534,7 @@
         "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app.",
         "manualGeneric": "Não foi possível conectar ao {{service}}. Tente novamente.",
         "apiRefused": "O {{service}} recusou a conexão: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Corrija ou remova esta variável de ambiente em {{host}} e reinicie o Orca.",
         "platformPolicy": "O {{service}} bloqueou este app (política da plataforma).",
         "botFeatureDisabled": "Ative o recurso de bot para este app no Console de Desenvolvedor do {{service}}.",
         "network": "Não foi possível acessar o {{service}} (rede ou proxy)."
