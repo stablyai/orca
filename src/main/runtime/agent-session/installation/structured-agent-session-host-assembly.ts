@@ -184,12 +184,12 @@ export async function installOnJournal(
     endPooledRunPart: (sessionId, workload) =>
       store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
   })
-  const stopTabs = watchEmptyChatRows(host, deps)
+  const installedHost = host
+  const stopTabs = watchEmptyChatRows(installedHost, deps)
   const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)
   if (deps.attentionDelivery) {
-    const installed = host
     const delivery = deps.attentionDelivery
-    installed.subscribeTurnCompletions({
+    installedHost.subscribeTurnCompletions({
       id: 'host-attention-delivery',
       includePrompts: true,
       emit: (event) => {
@@ -198,18 +198,17 @@ export async function installOnJournal(
         }
         const sessionId =
           event.type === 'prompt' ? event.prompt.sessionId : event.completion.sessionId
-        delivery.deliver(event, installed.readStatusSummary(sessionId))
+        delivery.deliver(event, installedHost.readStatusSummary(sessionId))
       },
       onState: delivery.reconcile,
       onClosed: delivery.forget
     })
   }
-  const turnContextHost = host
   subscribeTurnContextFeeds(
-    turnContextHost,
+    installedHost,
     deps.turnContext,
     (sessionId, clientMessageId, body) =>
-      writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body),
+      writeStructuredAgentSessionOrcaNote(installedHost, sessionId, clientMessageId, body),
     (sessionId, keys) =>
       void store.updateRecord(sessionId, { kind: 'bot-context-keys', keys }).catch(() => {})
   )
@@ -245,12 +244,11 @@ export async function installOnJournal(
     )
     turnAttention = deps.createTurnAttention?.()
     if (turnAttention) {
-      const installed = host
       const onTurnAttention = turnAttention.onTurnAttention
-      stopTurnAttention = installed.subscribeTurnCompletions({
+      stopTurnAttention = installedHost.subscribeTurnCompletions({
         id: 'host-turn-attention',
         includePrompts: true,
-        emit: (event) => onTurnAttention(event, installed.readStatusSummary)
+        emit: (event) => onTurnAttention(event, installedHost.readStatusSummary)
       })
     }
     installAgentSessionAttachments({
@@ -262,7 +260,6 @@ export async function installOnJournal(
         : undefined,
       logger: deps.logger
     })
-    const installedHost = host
     chatFileCleanup = createChatFileCleanup({
       stateDirectory: deps.stateDirectory,
       listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
