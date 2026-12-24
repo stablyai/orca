@@ -82,4 +82,6 @@ export type MediaPicker = {
   pickFiles: () => AsyncIterable<PickedMobileFile>
   /** Absent where the shell can't keep picked files for chunked reads (native screens, older shells). */
   pickStagedFiles?: () => Promise<readonly StagedMobileFile[]>
+  /** True where `pickImage('camera')` can open the camera; older shells don't serve it to the page. */
+  canTakePhoto?: boolean
 }
