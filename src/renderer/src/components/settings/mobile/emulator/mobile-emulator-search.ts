@@ -2,6 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export const MOBILE_EMULATOR_SETTING_ANCHORS = {
   availability: 'mobile-emulator-availability',
@@ -107,8 +108,8 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
       ['emulator.clipboard.keywordAndroid', 'android']
     ])
   },
-  // Only macOS renders the row, so other platforms must not offer it in search.
-  ...(getShortcutPlatform() === 'darwin'
+  // Only the Mac app renders the row, so nothing else may offer it in search.
+  ...(getShortcutPlatform() === 'darwin' && !isWebClientLocation()
     ? [
         {
           targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.iosClipboard,

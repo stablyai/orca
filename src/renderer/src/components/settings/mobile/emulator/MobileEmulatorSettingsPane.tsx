@@ -22,6 +22,7 @@ import { emulatorErrorText, emulatorMessageText } from '@/lib/simulator/launch/e
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type SimulatorDeviceRow = {
   name: string
@@ -256,7 +257,7 @@ export function MobileEmulatorSettingsPane({
             />
           </div>
 
-          {getShortcutPlatform() === 'darwin' ? (
+          {getShortcutPlatform() === 'darwin' && !isWebClientLocation() ? (
             <div id={MOBILE_EMULATOR_SETTING_ANCHORS.iosClipboard}>
               <SettingsSwitchRow
                 label={t('emulator.iosClipboard.label', 'Copy from iOS Simulator to this computer')}
