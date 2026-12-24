@@ -121,10 +121,10 @@ export async function scanInstalledAgents(
       ...[...overrides.values()].map((probe) => probe.command)
     ])
   ]
-  const silentFolders = options?.skipSilentFolders ? createSilentFolderGuard() : undefined
+  const undecided = new Set<string>()
   const found = await detectAgentCommandsOnHost(probeCommands, {
     context,
-    silentFolders,
+    ...(options?.skipSilentFolders ? { silentFolders: createSilentFolderGuard(), undecided } : {}),
     ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
   })
   const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
@@ -137,18 +137,19 @@ export async function scanInstalledAgents(
       }
     }
   }
-  for (const [id, probe] of overrides) {
-    if (
-      !detected.includes(id) &&
-      found.has(probe.command) &&
-      probe.requiredCommands.every((required) => found.has(required))
-    ) {
-      detected.push(id)
-    }
-  }
-  return silentFolders?.sawSilence && commands.some(({ id }) => !detected.includes(id))
-    ? { agents: detected, incomplete: true }
-    : { agents: detected }
+  const overriddenIn = (present: ReadonlySet<string>): TuiAgent[] =>
+    [...overrides]
+      .filter(([, probe]) =>
+        [probe.command, ...probe.requiredCommands].every((command) => present.has(command))
+      )
+      .map(([id]) => id)
+  detected.push(...overriddenIn(found).filter((id) => !detected.includes(id)))
+  const possible = new Set([...found, ...undecided])
+  const incomplete = [
+    ...resolveDetectedTuiAgentIds(commands, possible, runtime),
+    ...overriddenIn(possible)
+  ].some((id) => !detected.includes(id))
+  return incomplete ? { agents: detected, incomplete } : { agents: detected }
 }
 
 /** Throws for an empty incomplete scan: its list would claim nothing is installed. */
