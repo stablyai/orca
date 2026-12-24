@@ -72,6 +72,12 @@ export function consumeEarlierCompactionChunk(
   if (!mapped?.provisionalFailure && (mapped?.failure || mapped?.failureDetail)) {
     return false
   }
+  const id = update.messageId
+  const messages = (compaction.messageOrder ??= new Map())
+  const order = id ? (messages.get(id) ?? messages.size) : messages.size
+  if (id && order === messages.size) {
+    messages.set(id, order)
+  }
   if (
     compaction.reports &&
     !mapped?.provisionalFailure &&
@@ -79,13 +85,12 @@ export function consumeEarlierCompactionChunk(
     update.content.type === 'text' &&
     update.content.text.trim()
   ) {
+    // Later prose can quote an unkeyed notice, but an older message cannot quote a newer one.
     compaction.textThrough = compaction.reports.length
-  }
-  const id = update.messageId
-  const messages = (compaction.messageOrder ??= new Map())
-  const order = id ? (messages.get(id) ?? messages.size) : messages.size
-  if (id && order === messages.size) {
-    messages.set(id, order)
+    compaction.textMessageThrough = Math.max(
+      compaction.textMessageThrough ?? 0,
+      id ? order + 1 : messages.size
+    )
   }
   if (order < Math.max(compaction.completedThrough ?? 0, compaction.noticeOrder ?? 0)) {
     if (mapped?.provisionalFailure) {

@@ -9,7 +9,12 @@ import {
 } from './acp-turn-failure-evidence'
 
 type Completion = { messages: number; reports: number }
-type Condition = 'confirmed' | 'provisional' | 'onRejection' | 'statusOnly429' | 'inline'
+type Condition =
+  | 'confirmed'
+  | 'provisional'
+  | 'onRejection'
+  | 'statusOnly429'
+  | { inlineOrder: number | undefined }
 type Report = { failure: AcpTurnFailureReport; condition: Condition }
 
 export type AcpCompactionFailures = {
@@ -24,6 +29,7 @@ export type AcpCompactionFailures = {
   noticeThrough?: number
   confirmedThrough?: number
   textThrough?: number
+  textMessageThrough?: number
   statusOnly429?: true
 }
 
@@ -149,8 +155,11 @@ export function settleCompactionFailures(
       !report ||
       (report.condition !== 'confirmed' && index < recovered) ||
       (report.condition === 'statusOnly429' && !compaction.statusOnly429) ||
-      (report.condition === 'inline' &&
-        (!compaction.statusOnly429 || index < (compaction.textThrough ?? 0))) ||
+      (typeof report.condition === 'object' &&
+        (!compaction.statusOnly429 ||
+          (report.condition.inlineOrder === undefined
+            ? index < (compaction.textThrough ?? 0)
+            : report.condition.inlineOrder < (compaction.textMessageThrough ?? 0)))) ||
       (report.condition === 'onRejection' && !failed && index >= (compaction.confirmedThrough ?? 0))
     ) {
       continue

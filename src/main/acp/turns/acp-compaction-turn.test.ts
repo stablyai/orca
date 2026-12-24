@@ -98,13 +98,13 @@ it('uses the provider diagnostic confirmed by an OMP status-only 429', () => {
   const quota = '429 ChatGPT: usage limit reached retry-after-ms=30000'
   const billing =
     '429 OpenAI: insufficient_quota, please add or update your payment method to continue'
-  function reject(parts: string[]) {
+  function reject(parts: string[], ids?: string[]) {
     const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OMP_ACP_DIALECT })
     lane.openPrompt('c', 1, 'compact:1')
     for (const [index, text] of parts.entries()) {
       const update = {
         sessionUpdate: 'agent_message_chunk',
-        messageId: `m${index}`,
+        messageId: ids ? ids[index] : `m${index}`,
         content: { type: 'text', text }
       }
       lane.notification('session/update', { sessionId: 's', update }, 2)
@@ -112,9 +112,12 @@ it('uses the provider diagnostic confirmed by an OMP status-only 429', () => {
     const error = new AcpAgentError(-32603, 'Provider request failed', { httpStatus: 429 })
     return lane.promptFailed('c', error, 3)[0]
   }
-  expect(reject(['Summarizing', quota])).toMatchObject({
+  const limit = {
     body: { failure: { kind: 'usageLimitReached', usageLimit: { resetsAt: 30_002 } } }
-  })
+  }
+  expect(reject(['Summarizing', quota])).toMatchObject(limit)
+  expect(reject(['Summarizing', quota], [])).toMatchObject(limit)
+  expect(reject(['Summarizing', quota, '…'], ['m0', 'm1', 'm0'])).toMatchObject(limit)
   expect(reject(['For example, “', quota, '” is one error.'])).toMatchObject({
     body: { failure: { kind: 'compactionFailed' } }
   })

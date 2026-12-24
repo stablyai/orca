@@ -154,11 +154,12 @@ export class AcpPromptTurns {
     const { compaction } = prompt
     const { notices } = compaction
     const result = compactionResult(compaction)
-    const distinct =
+    const inline =
       mapped?.commitOnlyOnFailure &&
       update?.sessionUpdate === 'agent_message_chunk' &&
-      update.messageId &&
-      !compaction.messageOrder?.has(update.messageId)
+      (!update.messageId || !compaction.messageOrder?.has(update.messageId))
+        ? { inlineOrder: update.messageId ? (compaction.messageOrder?.size ?? 0) : undefined }
+        : 'quoted'
     if (
       consumeEarlierCompactionChunk(compaction, update, mapped, this.dialect) ||
       (mapped?.provisionalFailure && notices.repeats(prompt.turn, update))
@@ -187,8 +188,6 @@ export class AcpPromptTurns {
     )
     if (handled && mapped?.failure) {
       const pending = mapped.commitOnlyOnFailure ? 'onRejection' : 'provisional'
-      // Only OMP's status-only 429 can confirm a new diagnostic inside an open line.
-      const inline = distinct ? 'inline' : 'quoted'
       recordCompactionFailure(compaction, mapped.failure, held ? pending : inline)
       return []
     }
