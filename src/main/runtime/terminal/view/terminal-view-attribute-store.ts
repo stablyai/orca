@@ -173,14 +173,14 @@ export function admitPairedCreateColors(create: {
   if (!currentAttributes && !pairedViewerColors) {
     setPairedViewerColors(colors)
   }
-  // No host palette yet means the creator's first push has not landed, not that another theme holds the host.
+  // A host without a palette cannot vouch for the creator's, so its PTY stays bound to the creator: another viewer's
+  // later push must not take over its replies.
   const hostMatchesCreate =
     !currentAttributes &&
     pairedViewerColors !== null &&
     sameThemeColors(pairedViewerColors, colors) &&
     (!attributes ||
-      pairedAttributes === null ||
-      terminalViewAttributesEqual(pairedAttributes, attributes))
+      (pairedAttributes !== null && terminalViewAttributesEqual(pairedAttributes, attributes)))
   // A creator that cannot be followed would freeze its PTY on this theme; the host-wide one keeps moving.
   if (hostMatchesCreate || !clientKey) {
     return {}

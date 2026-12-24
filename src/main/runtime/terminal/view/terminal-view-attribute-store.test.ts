@@ -85,7 +85,7 @@ describe('admitPairedCreateColors', () => {
     expect(getTerminalViewerColors()).toEqual(darkColors)
     expect(getTerminalViewAttributes()).toEqual(dark)
   })
-  it('seeds a cold headless host once without pinning the creator whose first push has not landed', () => {
+  it('seeds a cold headless host once and binds the creator whose palette the host cannot vouch for', () => {
     const dark = makeAttributes([230, 230, 230], [20, 20, 20], 'dark')
     const light = makeAttributes([20, 20, 20], [245, 245, 245], 'light')
     const darkColors = terminalViewColorQueryReplyColors(dark)
@@ -96,17 +96,24 @@ describe('admitPairedCreateColors', () => {
       globalApplyCount += 1
     })
 
-    // The first create races its client's first push: colours match the seed, the palette is not there yet.
+    // The first create races its client's first push: colours match the seed, but the host has no palette yet, so
+    // the PTY follows its creator rather than whichever viewer next pushes a host-wide theme.
     expect(
       admitPairedCreateColors({
         terminalColorQueryReplies: darkColors,
         terminalViewAttributes: dark,
         colorClient: { key: 'client-a' }
       })
-    ).toEqual({})
+    ).toEqual({
+      launcherColorQueryReplies: darkColors,
+      launcherViewAttributes: dark,
+      launcherColorKey: 'client-a'
+    })
     expect(getTerminalViewerColors()).toEqual(darkColors)
     expect(getTerminalViewAttributes()).toBeNull()
-    expect(getPairedClientThemes()).toEqual({})
+    expect(getPairedClientThemes()).toEqual({
+      'client-a': { colors: darkColors, attributes: dark }
+    })
 
     // A differing creator is pinned to itself and does not replace the seed.
     expect(
