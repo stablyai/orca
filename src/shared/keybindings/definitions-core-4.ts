@@ -21,6 +21,38 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings([])
   },
   {
+    id: 'terminal.resizePaneLeft',
+    title: 'Resize pane left',
+    group: 'Terminal Panes',
+    scope: 'terminal',
+    searchKeywords: ['shortcut', 'pane', 'split', 'resize', 'size', 'divider', 'left'],
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'terminal.resizePaneRight',
+    title: 'Resize pane right',
+    group: 'Terminal Panes',
+    scope: 'terminal',
+    searchKeywords: ['shortcut', 'pane', 'split', 'resize', 'size', 'divider', 'right'],
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'terminal.resizePaneUp',
+    title: 'Resize pane up',
+    group: 'Terminal Panes',
+    scope: 'terminal',
+    searchKeywords: ['shortcut', 'pane', 'split', 'resize', 'size', 'divider', 'up'],
+    defaultBindings: platformBindings([])
+  },
+  {
+    id: 'terminal.resizePaneDown',
+    title: 'Resize pane down',
+    group: 'Terminal Panes',
+    scope: 'terminal',
+    searchKeywords: ['shortcut', 'pane', 'split', 'resize', 'size', 'divider', 'down'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'terminal.expandPane',
     title: 'Expand / collapse pane',
     group: 'Terminal Panes',
