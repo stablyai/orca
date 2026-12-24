@@ -253,7 +253,7 @@ export function MobileNativeChatForkProvider({
       ),
     []
   )
-  useMobileWorktreeForkRequest(fork.forkLatestToWorktree, showNothingToFork)
+  useMobileWorktreeForkRequest(tab?.id, fork.forkLatestToWorktree, showNothingToFork)
   // A fork and its source share a workspace and host.
   const openSource = useMemo(
     () =>

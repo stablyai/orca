@@ -16,7 +16,7 @@ export function mobileWorktreeForkAction(
     MobileSessionController,
     'hostCapabilities' | 'isFloatingWorkspaceRoute' | 'connState'
   >,
-  tab: { type: string } | null | undefined,
+  tab: { id: string; type: string } | null | undefined,
   t: Translate,
   onDismiss?: () => void,
   mode: MobileWorktreeForkMode = 'worktree'
@@ -47,7 +47,7 @@ export function mobileWorktreeForkAction(
     closeBeforePress: true,
     onPress: () => {
       onDismiss?.()
-      requestMobileWorktreeFork(mode)
+      requestMobileWorktreeFork(tab.id, mode)
     }
   }
 }
