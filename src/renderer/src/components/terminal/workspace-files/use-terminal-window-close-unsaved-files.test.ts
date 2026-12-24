@@ -118,6 +118,52 @@ it("voids Don't Save when another window cancels the quit, and asks again at the
   expect(result.current.saveDialogFileId).toBe('/repo/a.txt')
 })
 
+it("keeps an edit made after Don't Save, and the window with it", async () => {
+  const result = renderTerminal()
+
+  await quit()
+  await settled(() => result.current.handleSaveDialogDiscard())
+  await settled(() => {
+    result.current.handleSaveDialogDiscard()
+    useAppStore.getState().setEditorDraft('/repo/a.txt', 'edit a, continued')
+    useAppStore.getState().markFileDirty('/repo/a.txt', true)
+  })
+  expect(nativeAnswers).toEqual(['cancel'])
+  expect(storedFiles()).toEqual([
+    ['a.txt', 'edit a, continued'],
+    ['b.txt', 'edit b']
+  ])
+})
+
+it.each(['the final session write fails', 'another window cancels'])(
+  'stores the text of a dropped untitled file again when %s',
+  async (veto) => {
+    const checkpoint = Promise.withResolvers<void>()
+    vi.stubGlobal('api', {
+      ...window.api,
+      fs: { stat: () => Promise.resolve({ size: 0 }), deletePath: () => Promise.resolve() },
+      app: { awaitBeforeUnloadCheckpoint: () => checkpoint.promise }
+    })
+    useAppStore.setState({
+      openFiles: [{ ...unsavedFile('untitled.md'), isUntitled: true }],
+      editorDrafts: { '/repo/untitled.md': 'edit' }
+    })
+    const result = renderTerminal()
+
+    await quit()
+    await settled(() => result.current.handleSaveDialogDiscard())
+    expect(useAppStore.getState().openFiles).toEqual([])
+    await settled(() =>
+      veto === 'another window cancels'
+        ? window.dispatchEvent(new Event(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT))
+        : checkpoint.reject(new Error('disk full'))
+    )
+
+    expect(storedFiles()).toEqual([['untitled.md', 'edit']])
+    checkpoint.resolve()
+  }
+)
+
 it('asks once to save a file only its host has edits for, and keeps its tab', async () => {
   useAppStore.setState({
     openFiles: [{ ...unsavedFile('a.txt'), isUntitled: true, mirroredFromRuntimeSession: true }],

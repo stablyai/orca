@@ -19,9 +19,11 @@ export function markEditsDropped(viewIds: readonly string[]): void {
   }
 }
 
-/** Whether any edit was marked. */
-export function unmarkDroppedEdits(): boolean {
-  const marked = droppedViewIds.size > 0
-  droppedViewIds.clear()
+/** Whether any edit was marked; without ids, every mark goes. */
+export function unmarkDroppedEdits(viewIds: readonly string[] = [...droppedViewIds]): boolean {
+  let marked = false
+  for (const viewId of viewIds) {
+    marked = droppedViewIds.delete(viewId) || marked
+  }
   return marked
 }
