@@ -1,3 +1,4 @@
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { applyFirefoxProfileNames, firefoxPathSpelling } from './firefox-profile-labels'
 import { basename, join, resolve } from 'node:path'
 import {
@@ -47,28 +48,6 @@ type ProbedIniEntry = {
 function inodeKey(stat: FirefoxFolderStat | null): string | null {
   // Some virtual/network Windows filesystems report ino === 0n.
   return stat && stat.ino !== 0n ? `${stat.dev}:${stat.ino}` : null
-}
-
-async function mapWithConcurrency<T, R>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T) => Promise<R>
-): Promise<R[]> {
-  if (items.length === 0) {
-    return []
-  }
-  const results: R[] = []
-  let nextIndex = 0
-  const runnerCount = Math.min(limit, items.length)
-  const runners = Array.from({ length: runnerCount }, async () => {
-    while (nextIndex < items.length) {
-      const index = nextIndex
-      nextIndex += 1
-      results[index] = await worker(items[index])
-    }
-  })
-  await Promise.all(runners)
-  return results
 }
 
 async function readProfilesIniFromDir(
@@ -201,17 +180,42 @@ export async function discoverFirefoxProfilesWithFs(
     }
   }
 
-  if (pending.length === 0) {
-    for (const profile of folders) {
-      profile.name = names.get(firefoxPathSpelling(profile.folder)) ?? profile.name
+  const resolved = new Map<string, string>()
+  const inodeByFolder = new Map<string, string | null>()
+  async function labelProfiles(): Promise<DiscoveredFirefoxProfile[]> {
+    if (isWin32 && names.size > 0) {
+      // Only trust a case variant when both spellings belong to the same directory.
+      const scanned = new Map(
+        folders.map(({ folder }) => [firefoxProfileFolderKey(folder), firefoxPathSpelling(folder)])
+      )
+      const aliases = [...names].flatMap(([path, name]) => {
+        const folder = scanned.get(firefoxProfileFolderKey(path))
+        return folder && path !== folder && !names.has(folder) ? [{ path, name, folder }] : []
+      })
+      const matches = await mapWithConcurrency(
+        aliases,
+        PROBE_CONCURRENCY,
+        async ({ path, name, folder }) => {
+          const inode = inodeKey(await fsApi.statPath(path))
+          return inode && inode === inodeKey(await fsApi.statPath(folder)) ? { folder, name } : null
+        }
+      )
+      for (const match of matches) {
+        if (match && !names.has(match.folder)) {
+          names.set(match.folder, match.name)
+        }
+      }
     }
+    applyFirefoxProfileNames(folders, names, resolved, inodeByFolder)
     return folders
+  }
+
+  if (pending.length === 0) {
+    return labelProfiles()
   }
 
   // Lazily index scanned root realpaths (once per root, never per child dir) and lowercase basenames for alias checks.
   const rootFoldersByBasenameLower = new Map<string, string[]>()
-  const resolved = new Map<string, string>()
-  const inodeByFolder = new Map<string, string | null>()
   for (const batch of scannedRootBatches) {
     const realRoot = await fsApi.realpath(batch.profilesRoot)
     const rootForChildren = realRoot && realRoot !== batch.profilesRoot ? realRoot : null
@@ -250,9 +254,6 @@ export async function discoverFirefoxProfilesWithFs(
     if (!inodeByFolder.has(spelling)) {
       const inode = inodeKey(await fsApi.statPath(folder))
       inodeByFolder.set(spelling, inode)
-      if (inode) {
-        seenInodes.add(inode)
-      }
     }
     return inodeByFolder.get(spelling) ?? null
   }
@@ -271,19 +272,11 @@ export async function discoverFirefoxProfilesWithFs(
     const realKey = firefoxProfileFolderKey(realFolder)
     const previous = seenRealPaths.get(realKey)
     if (previous) {
-      // A Windows directory can be case-sensitive. Keep a second spelling only when both IDs prove it.
-      if (
-        !isWin32 ||
-        !entryInode ||
-        firefoxPathSpelling(resolved.get(firefoxPathSpelling(previous)) ?? previous) ===
-          firefoxPathSpelling(realFolder)
-      ) {
-        continue
+      // A Windows junction can have a case-sensitive target. Verify its label without adding an ID.
+      if (isWin32 && entryInode && realFolder !== resolved.get(firefoxPathSpelling(previous))) {
+        await indexScannedFolder(previous)
       }
-      const other = await indexScannedFolder(previous)
-      if (!other || other === entryInode) {
-        continue
-      }
+      continue
     }
     if (realKey !== entry.lexicalKey && seenLexical.has(realKey)) {
       continue
@@ -299,7 +292,10 @@ export async function discoverFirefoxProfilesWithFs(
       if (candidates) {
         rootFoldersByBasenameLower.delete(base)
         for (const candidate of candidates) {
-          await indexScannedFolder(candidate)
+          const inode = await indexScannedFolder(candidate)
+          if (inode) {
+            seenInodes.add(inode)
+          }
         }
         if (seenInodes.has(entryInode)) {
           continue
@@ -323,6 +319,5 @@ export async function discoverFirefoxProfilesWithFs(
     })
   }
 
-  applyFirefoxProfileNames(folders, names, resolved, inodeByFolder)
-  return folders
+  return labelProfiles()
 }

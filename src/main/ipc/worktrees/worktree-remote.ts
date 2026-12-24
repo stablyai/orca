@@ -1268,16 +1268,14 @@ async function performLocalWorktreeCreate(
         }
       }
     }
-  } else {
-    if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
-      legacyFetchPromise = gitExecFileAsync(['fetch', 'origin'], {
-        ...localGitExecOptions,
-        timeout: CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS
-      })
-        .then(() => undefined)
-        .catch(() => undefined)
-      emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
-    }
+  } else if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
+    legacyFetchPromise = gitExecFileAsync(['fetch', 'origin'], {
+      ...localGitExecOptions,
+      timeout: CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS
+    })
+      .then(() => undefined)
+      .catch(() => undefined)
+    emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
   }
   const workspaceRoot =
     taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, worktreePathSettings))
@@ -1539,43 +1537,41 @@ async function performLocalWorktreeCreate(
           !exactName &&
           lastBranchConflictKind &&
           isAllowedPushTargetRemoteConflict(lastBranchConflictKind, branchName, args)
-        if (lastBranchConflictKind) {
-          if (allowedPushTargetRemoteConflict) {
-            lastExistingPR = null
-            let lookupFailed = false
-            const selectedReview = getSelectedReviewBranch(args)
-            if (selectedReview?.provider === 'github') {
-              try {
-                lastExistingPR = await getLocalGitHubPrForBranch(
-                  repo.path,
-                  branchName,
-                  localWorktreeGitOptions,
-                  {
-                    number: selectedReview.number,
-                    request: args,
-                    preference: repo.issueSourcePreference
-                  }
-                )
-              } catch {
-                lookupFailed = true
-              }
-              if (!lookupFailed && isMatchingSelectedGitHubPr(lastExistingPR, args, branchName)) {
-                lastBranchConflictKind = null
-              } else if (lastExistingPR) {
-                lastExistingReviewNumber = lastExistingPR.number
-              }
-            } else if (selectedReview) {
-              let hostedReview: Awaited<ReturnType<typeof getSelectedHostedReviewForBranch>> = null
-              try {
-                hostedReview = await getSelectedHostedReviewForBranch(repo, branchName, args)
-              } catch {
-                lookupFailed = true
-              }
-              if (!lookupFailed && hostedReview?.matchesSelected) {
-                lastBranchConflictKind = null
-              } else if (hostedReview) {
-                lastExistingReviewNumber = hostedReview.number
-              }
+        if (lastBranchConflictKind && allowedPushTargetRemoteConflict) {
+          lastExistingPR = null
+          let lookupFailed = false
+          const selectedReview = getSelectedReviewBranch(args)
+          if (selectedReview?.provider === 'github') {
+            try {
+              lastExistingPR = await getLocalGitHubPrForBranch(
+                repo.path,
+                branchName,
+                localWorktreeGitOptions,
+                {
+                  number: selectedReview.number,
+                  request: args,
+                  preference: repo.issueSourcePreference
+                }
+              )
+            } catch {
+              lookupFailed = true
+            }
+            if (!lookupFailed && isMatchingSelectedGitHubPr(lastExistingPR, args, branchName)) {
+              lastBranchConflictKind = null
+            } else if (lastExistingPR) {
+              lastExistingReviewNumber = lastExistingPR.number
+            }
+          } else if (selectedReview) {
+            let hostedReview: Awaited<ReturnType<typeof getSelectedHostedReviewForBranch>> = null
+            try {
+              hostedReview = await getSelectedHostedReviewForBranch(repo, branchName, args)
+            } catch {
+              lookupFailed = true
+            }
+            if (!lookupFailed && hostedReview?.matchesSelected) {
+              lastBranchConflictKind = null
+            } else if (hostedReview) {
+              lastExistingReviewNumber = hostedReview.number
             }
           }
         }

@@ -1,4 +1,4 @@
-import type { DetectedBrowser } from '../browser-cookie-source-profiles'
+import type { FirefoxScan } from '../browser-cookie-detection'
 import type { StagedCookieReplay } from '../../staging/browser-session-cookie-replay'
 import type { Worker } from 'node:worker_threads'
 import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
@@ -42,17 +42,21 @@ const queue = createQueue()
 // Profile discovery must not queue behind a stalled site listing or delay a staged replay.
 const discovery = createQueue()
 
-export async function detectFirefoxInWorker(
-  requireCookies: boolean
-): Promise<DetectedBrowser | null> {
-  const response = await discovery.dispatch(
-    (id) => ({ id, kind: 'firefox', requireCookies }),
-    WORKER_TIMEOUT_MS
-  )
-  if (response.kind !== 'firefox') {
-    throw new Error('Unexpected Firefox discovery response')
-  }
-  return response.browser
+let detecting: Promise<FirefoxScan> | undefined
+
+export function detectFirefoxInWorker(): Promise<FirefoxScan> {
+  detecting ??= discovery
+    .dispatch((id) => ({ id, kind: 'firefox' }), WORKER_TIMEOUT_MS)
+    .then((response) => {
+      if (response.kind !== 'firefox') {
+        throw new Error('Unexpected Firefox discovery response')
+      }
+      return response.result
+    })
+    .finally(() => {
+      detecting = undefined
+    })
+  return detecting
 }
 
 export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): Promise<string[]> {

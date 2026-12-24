@@ -24,11 +24,23 @@ async function hasRegularFile(filePath: string): Promise<boolean> {
 export async function detectFirefox(options?: {
   requireCookies?: boolean
 }): Promise<DetectedBrowser | null> {
+  return selectFirefox(await scanFirefox(), options)
+}
+
+export type FirefoxScan = { browser: DetectedBrowser; hasCookies: boolean } | null
+
+function selectFirefox(
+  scan: FirefoxScan,
+  options?: { requireCookies?: boolean }
+): DetectedBrowser | null {
+  return scan && (scan.hasCookies || options?.requireCookies === false) ? scan.browser : null
+}
+
+export async function scanFirefox(): Promise<FirefoxScan> {
   const folders = await discoverFirefoxProfiles()
   if (folders.length === 0) {
     return null
   }
-  const requireCookies = options?.requireCookies !== false
   const eligible: { profile: FirefoxProfileFolder; cookiesPath: string | null }[] = []
 
   // Keep only folders with Firefox cookies or history, probing in bounded batches.
@@ -54,20 +66,23 @@ export async function detectFirefox(options?: {
   }
 
   const withCookies = eligible.find((entry) => entry.cookiesPath !== null)
-  const selected = withCookies ?? (requireCookies ? undefined : eligible[0])
+  const selected = withCookies ?? eligible[0]
   if (!selected) {
     return null
   }
 
   return {
-    family: 'firefox',
-    label: 'Firefox',
-    cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
-    profiles: eligible.map(({ profile: { name, directory } }) => ({ name, directory })),
-    selectedProfile: selected.profile.directory,
-    profileFolders: new Map(
-      eligible.map(({ profile: { directory, folder } }) => [directory, folder])
-    )
+    hasCookies: withCookies !== undefined,
+    browser: {
+      family: 'firefox',
+      label: 'Firefox',
+      cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
+      profiles: eligible.map(({ profile: { name, directory } }) => ({ name, directory })),
+      selectedProfile: selected.profile.directory,
+      profileFolders: new Map(
+        eligible.map(({ profile: { directory, folder } }) => [directory, folder])
+      )
+    }
   }
 }
 
@@ -208,9 +223,14 @@ export async function detectInstalledBrowserByFamily(
     if (!isMainThread) {
       return detectFirefox(options)
     }
-    const { detectFirefoxInWorker } =
-      await import('./source-sites/browser-cookie-source-sites-client')
-    return detectFirefoxInWorker(options?.requireCookies !== false)
+    try {
+      const { detectFirefoxInWorker } =
+        await import('./source-sites/browser-cookie-source-sites-client')
+      return selectFirefox(await detectFirefoxInWorker(), options)
+    } catch (error) {
+      console.warn('[browser] Firefox discovery failed', error)
+      return null
+    }
   }
   if (family === 'safari') {
     return detectSafari()
@@ -228,10 +248,7 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
     }
   }
 
-  const firefox = await detectInstalledBrowserByFamily('firefox').catch((error: unknown) => {
-    console.warn('[browser] Firefox discovery failed', error)
-    return null
-  })
+  const firefox = await detectInstalledBrowserByFamily('firefox')
   if (firefox) {
     detected.push(firefox)
   }
