@@ -220,8 +220,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(
-          resolvePendingSmartGitHubSubmit(),
-          isSubmissionCancelled
+          resolvePendingSmartGitHubSubmit(handoff.isCancelled),
+          handoff.isCancelled
         )
         if (smartGitHubSettlement.status === 'cancelled') {
           return
@@ -237,7 +237,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           memberDraft
         )
       } catch (error) {
-        if (isSubmissionCancelled()) {
+        if (handoff.isCancelled()) {
           return
         }
         const formattedError = formatWorkspaceCreateError(error)

@@ -44,6 +44,7 @@ export type SmartGitHubSubmitLookup = {
   intent: SmartGitHubSubmitIntent
   /** A submit or pasted link may start a stopped WSL distro; typing never does (E9). */
   wakeWslDistro?: boolean
+  isCancelled?: () => boolean
   workItem: (args: {
     repoPath: string
     repoId: string
@@ -149,23 +150,29 @@ function getSmartGitHubSubmitLookupCacheKey({
   return `${repoScope}:link:${githubRepoIdentityKey(intent)}:${intent.type}:${intent.number}`
 }
 
-export function lookupSmartGitHubSubmitItem({
-  repoId,
-  repoPath,
-  sourceContext,
-  intent,
-  wakeWslDistro,
-  workItem,
-  workItemByOwnerRepo
-}: SmartGitHubSubmitLookup): Promise<GitHubWorkItem | null> {
+export function lookupSmartGitHubSubmitItem(
+  lookup: SmartGitHubSubmitLookup
+): Promise<GitHubWorkItem | null> {
+  const { repoId, repoPath, sourceContext, intent, wakeWslDistro, workItem, workItemByOwnerRepo } =
+    lookup
   const key = getSmartGitHubSubmitLookupCacheKey({ repoId, repoPath, sourceContext, intent })
   const wake = wakeWslDistro ? { wakeWslDistro: true } : {}
   const now = Date.now()
   pruneSmartGitHubSubmitLookupCache(now)
   const cached = smartGitHubSubmitLookupCache.get(key)
-  // A waking read reuses any answer but never joins a passive read still in flight.
-  if (cached && cached.expiresAt > now && !(wakeWslDistro && cached.passivePending)) {
-    return cached.promise
+  if (cached && cached.expiresAt > now) {
+    if (!wakeWslDistro || !cached.passivePending) {
+      return cached.promise
+    }
+    // A failed passive read is evicted first. Active submits share one fresh attempt.
+    if (intent.kind === 'hash-number') {
+      return cached.promise.catch((error) => {
+        if (lookup.isCancelled?.()) {
+          throw error
+        }
+        return lookupSmartGitHubSubmitItem(lookup)
+      })
+    }
   }
 
   const promise =

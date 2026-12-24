@@ -103,7 +103,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
         })
         const smartGitHubSettlement = await settleComposerSubmit(
           shouldResolveSmartGitHubSubmit
-            ? resolvePendingSmartGitHubSubmit()
+            ? resolvePendingSmartGitHubSubmit(isSubmissionCancelled)
             : Promise.resolve({ kind: 'none' } as const),
           isSubmissionCancelled
         )

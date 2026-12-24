@@ -46,8 +46,11 @@ export function setComposerGitMembers(projectId: string, selectedGitMemberIds: s
   emitChange()
 }
 
-export function clearComposerMemberBaseBranches(projectId: string | null | undefined): void {
-  if (projectId && drafts.delete(projectId)) {
+export function clearComposerMemberBaseBranches(
+  projectId: string | null | undefined,
+  consumed?: MemberDraft
+): void {
+  if (projectId && (!consumed || drafts.get(projectId) === consumed) && drafts.delete(projectId)) {
     emitChange()
   }
 }

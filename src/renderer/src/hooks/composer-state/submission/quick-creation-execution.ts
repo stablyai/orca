@@ -77,15 +77,15 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         (selectedWorkspaceTarget.status === 'ready'
           ? selectedWorkspaceTarget.target.projectId
           : null)
-      const { memberBaseBranches, selectedGitMemberIds } =
-        memberDraft ?? getComposerMemberDraft(activeProjectId)
+      const isCancelled = handoff?.isCancelled ?? isSubmissionCancelled
+      const consumedDraft = memberDraft ?? getComposerMemberDraft(activeProjectId)
       const prepared = await prepareQuickSubmit(
         smartGitHubResolution,
         requestedAgent,
         workspaceNameSeed
       )
 
-      if (!prepared) {
+      if (!prepared || isCancelled()) {
         return
       }
 
@@ -119,7 +119,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
 
       const startupPolicySettlement = await settleComposerSubmit(
         persistSetupAgentStartupPolicy(),
-        isSubmissionCancelled
+        isCancelled
       )
 
       if (startupPolicySettlement.status === 'cancelled') {
@@ -184,7 +184,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         ephemeralVm: Boolean(ephemeralVmRecipe)
       })
 
-      if (isSubmissionCancelled()) {
+      if (isCancelled()) {
         return
       }
       if (quickStartup.creationStartup) {
@@ -205,8 +205,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         displayNameKind: createDisplayName ? (nameIsAutoManaged ? 'generated' : 'user') : undefined,
         selectedRepoIsGit,
         baseBranch: submitBaseBranch,
-        memberBaseBranches,
-        selectedGitMemberIds,
+        memberBaseBranches: consumedDraft.memberBaseBranches,
+        selectedGitMemberIds: consumedDraft.selectedGitMemberIds,
         compareBaseRef: submitCompareBaseRef,
         setupDecision: effectiveSetupDecision,
         sparseDirectories: selectedRepoIsGit && sparseEnabled ? normalizedSparseDirectories : null,
@@ -262,14 +262,14 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         setupOnly: options?.setupOnly === true
       })
 
-      if (isSubmissionCancelled()) {
+      if (isCancelled()) {
         return
       }
 
       if (persistDraft) {
         clearNewWorkspaceDraft()
       }
-      clearComposerMemberBaseBranches(activeProjectId)
+      clearComposerMemberBaseBranches(activeProjectId, consumedDraft)
 
       if (handoff) {
         handoff.start(request)
