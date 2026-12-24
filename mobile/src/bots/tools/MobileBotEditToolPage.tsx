@@ -19,7 +19,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import {
   botToolContextRead,
   botToolDetailsRead,

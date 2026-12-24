@@ -22,10 +22,14 @@ import {
   type BotCreateOfferRecord
 } from '../../../../../../src/shared/bots/bot-proposal'
 import { BOTS_TEMPLATES_RUNTIME_CAPABILITY } from '../../../../../../src/shared/bot-runtime-capabilities'
-import { botCreate } from '../../../../bots/bot-sheet-operations'
-import { publishHostBot, useHostBotById, useHostBotsEntry } from '../../../../bots/host-bot-store'
-import { workspaceLineageRead, type PhoneBot } from '../../../../bots/host-bots-operations'
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { botCreate } from '../../../../bots/core/bot-sheet-operations'
+import {
+  publishHostBot,
+  useHostBotById,
+  useHostBotsEntry
+} from '../../../../bots/core/host-bot-store'
+import { workspaceLineageRead, type PhoneBot } from '../../../../bots/core/host-bots-operations'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -47,15 +51,15 @@ import {
 } from '../kit/MobileNativeChatDetailsSheet'
 import { NOTIFICATION_MARK } from '../kit/MobileNativeChatNotificationRow'
 import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
-import { useNewBotAgentChoices } from '../../../../bots/MobileNewBotPickers'
+import { useNewBotAgentChoices } from '../../../../bots/create/MobileNewBotPickers'
 import {
   forgetOfferAgentChoices,
   readOfferAgentChoices,
   type NewBotAgentChoices
-} from '../../../../bots/new-bot-host-reads'
+} from '../../../../bots/create/new-bot-host-reads'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
-import { botAgentLabel } from '../../../../bots/mobile-bot-sheet-copy'
+import { botAgentLabel } from '../../../../bots/core/mobile-bot-sheet-copy'
 import { MobileBotOfferRunMetadata, MobileRemoteBotOfferCard } from './MobileBotOfferRunMetadata'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
 

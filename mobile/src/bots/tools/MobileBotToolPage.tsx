@@ -19,7 +19,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolRemove, type PhoneOwnTool } from './bot-tool-operations'
 import { MobileBotToolSignInPage } from './MobileBotToolSignInPage'
 import {
