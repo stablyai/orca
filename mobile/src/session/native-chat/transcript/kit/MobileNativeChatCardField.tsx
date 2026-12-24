@@ -91,6 +91,10 @@ export function MobileNativeChatCardField({
   const edits = useRef(0)
   useLayoutEffect(() => {
     edits.current += 1
+    // A field that closed takes no late words either.
+    return () => {
+      edits.current += 1
+    }
   }, [value])
   // A refused read leaves the line to be typed in, and words typed meanwhile stay.
   const paste = (): void => {

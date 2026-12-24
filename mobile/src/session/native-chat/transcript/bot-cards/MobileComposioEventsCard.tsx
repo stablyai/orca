@@ -11,7 +11,11 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
-import { MobileNativeChatCard, mobileNativeChatSavedForLater } from '../kit/MobileNativeChatCard'
+import {
+  MobileNativeChatCard,
+  MobileNativeChatCardNote,
+  mobileNativeChatSavedForLater
+} from '../kit/MobileNativeChatCard'
 import { useMobileNativeChatDetailsSheet } from '../kit/MobileNativeChatDetailsSheet'
 import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
@@ -161,13 +165,11 @@ export function MobileComposioEventsCard({
         icon={<Webhook size={CHAT_CARD_ICON} color={colors.textPrimary} strokeWidth={2} />}
         title={title}
         text={
-          shownError && other
-            ? takesOver
-            : byHandHookId
-              ? null
-              : t('chat.botCards.composio.eventsWhy', 'Composio tells {{bot}} each time.', {
-                  bot: botName
-                })
+          byHandHookId
+            ? null
+            : t('chat.botCards.composio.eventsWhy', 'Composio tells {{bot}} each time.', {
+                bot: botName
+              })
         }
         problem={
           shownError
@@ -225,6 +227,10 @@ export function MobileComposioEventsCard({
         }
         fontScale={fontScale}
       >
+        {shownError && other ? (
+          // An error takes the line above; this still holds.
+          <MobileNativeChatCardNote fontScale={fontScale}>{takesOver}</MobileNativeChatCardNote>
+        ) : null}
         {byHandHookId ? (
           <MobileGoogleSetupNotes
             notes={[
