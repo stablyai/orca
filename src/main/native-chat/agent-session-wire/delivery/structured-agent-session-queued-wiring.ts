@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -45,6 +46,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       (await providerRelayRunLiveness(record)) !== 'gone'
     )
   }
+  let restartContinued = false
   const drain = new StructuredAgentSessionQueuedMessageDrain({
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
@@ -55,6 +57,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
+    restartContinued: () => restartContinued,
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
     owedWork: async (sessionId) => {
       const session = sessions.get(sessionId)
@@ -121,6 +124,15 @@ export function wireStructuredAgentSessionQueuedMessages(
       }
     }
   )
+  // Deferred past the host's own field setup. A chat opened later looks for itself.
+  void Promise.resolve().then(async () => {
+    const settled = context().deps.restartContinued?.()
+    if (settled) {
+      await settled
+      restartContinued = true
+      ;[...sessions.keys()].filter(isBotGroupMemberSession).forEach(refresh)
+    }
+  })
   return {
     drain,
     refresh,

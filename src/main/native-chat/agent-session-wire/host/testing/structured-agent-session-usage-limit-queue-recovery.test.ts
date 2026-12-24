@@ -39,11 +39,11 @@ const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
 
-function reading(usedPercent: number, updatedAt: number): ProviderRateLimits {
+function reading(usedPercent: number, updatedAt: number, resetsAt = RESET): ProviderRateLimits {
   return {
     provider: 'codex',
     session: null,
-    weekly: { usedPercent, windowMinutes: 10_080, resetsAt: RESET, resetDescription: null },
+    weekly: { usedPercent, windowMinutes: 10_080, resetsAt, resetDescription: null },
     updatedAt,
     error: null,
     status: 'ok'
@@ -440,7 +440,7 @@ it('waits for normal fresh room without switch-only refresh before a resetless r
   expect(await pass(35_000, reading(0, NOW - 1))).toEqual([])
   expect(await pass(50_000, { ...reading(0, NOW + 50_000), weekly: null })).toEqual([])
   expect(requested).toEqual([])
-  const sent = await pass(65_000, reading(0, NOW + 65_000))
+  const sent = await pass(65_000, reading(0, NOW + 65_000, NOW + 125_000))
   expect(sent).toHaveLength(1)
   await eventually(async () =>
     expect((await current.submission(sent[0]!.clientMessageId))?.handedOverAt).toBeDefined()
@@ -457,7 +457,10 @@ it('publishes no continue time for a resetless relaunched cut while auto-continu
 it('continues a resetless relaunched cut when fresh room arrives after a day held', async () => {
   const { current, pass } = await relaunchedChat(null)
   const roomAt = NOW + NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS + 5_000
-  const sent = await pass(NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS + 5_000, reading(0, roomAt))
+  const sent = await pass(
+    NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS + 5_000,
+    reading(0, roomAt, roomAt + 60_000)
+  )
   expect(sent).toHaveLength(1)
   await eventually(async () =>
     expect((await current.submission(sent[0]!.clientMessageId))?.handedOverAt).toBeDefined()
@@ -479,7 +482,10 @@ it('continues a resetless relaunched cut when room follows a day-old unknown spe
     })
   ).toEqual([])
   const roomAt = NOW + NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS + 10_000
-  const sent = await pass(NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS + 10_000, reading(0, roomAt))
+  const sent = await pass(
+    NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS + 10_000,
+    reading(0, roomAt, roomAt + 60_000)
+  )
   expect(sent).toHaveLength(1)
   await eventually(async () =>
     expect((await current.submission(sent[0]!.clientMessageId))?.handedOverAt).toBeDefined()

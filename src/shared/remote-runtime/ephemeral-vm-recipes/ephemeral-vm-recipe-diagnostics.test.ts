@@ -30,13 +30,20 @@ describe('getEphemeralVmRecipeResultWarnings public ws:// endpoint', () => {
       'ws://[::1]:8080',
       'ws://fd-box.localhost.:8080',
       'ws://fd-box.local.:8080',
-      'ws://192.168.1.5:8080'
+      'ws://192.168.1.5:8080',
+      'ws://100.101.102.103:6768',
+      'ws://100.64.0.1:6768',
+      'ws://100.127.255.254:6768',
+      'ws://100.63.255.255:6768',
+      'ws://100.128.0.1:6768'
     ]
 
     expect(endpoints.filter(isWarned)).toEqual([
       'ws://fd-vm.example.com:8080',
       'ws://fd.acme.io:8080',
-      'ws://[2001:db8::1]:8080'
+      'ws://[2001:db8::1]:8080',
+      'ws://100.63.255.255:6768',
+      'ws://100.128.0.1:6768'
     ])
   })
 })

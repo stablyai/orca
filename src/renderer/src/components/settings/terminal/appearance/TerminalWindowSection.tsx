@@ -262,6 +262,8 @@ export function TerminalWindowSection({
             />
           </button>
           <div
+            aria-hidden={!colorOverridesExpanded}
+            inert={!colorOverridesExpanded}
             className={`grid overflow-hidden transition-all duration-300 ease-out ${
               colorOverridesExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
             }`}

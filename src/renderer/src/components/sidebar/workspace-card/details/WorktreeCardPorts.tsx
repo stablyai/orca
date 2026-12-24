@@ -103,13 +103,8 @@ function PortAction({
   )
 }
 
-function WorktreePortRow({
-  port,
-  runtimeTarget
-}: {
-  port: WorkspacePort
-  runtimeTarget: RuntimeClientTarget
-}): React.JSX.Element {
+/** What a port row says and does, shared by the workspace card's line and the Activity card's row. */
+export function useWorktreePortRow(port: WorkspacePort, runtimeTarget: RuntimeClientTarget) {
   const t = useTranslate()
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
 
@@ -125,10 +120,6 @@ function WorktreePortRow({
       : t('auto.components.sidebar.WorktreeCardPorts.unknownProcess', 'Unknown process'))
   const address = addressForPort(port)
   const canStop = canStopWorkspacePort(port)
-  const openBrowserLabel = t(
-    'auto.components.sidebar.WorktreeCardPorts.33bc7d7495',
-    'Open in Browser'
-  )
 
   const handleOpen = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -229,6 +220,24 @@ function WorktreePortRow({
       replaceWorkspacePortScans,
       setWorkspacePortScanRefreshing
     ]
+  )
+
+  return { processLabel, address, canStop, handleOpen, copyStatus, handleCopy, handleStop }
+}
+
+function WorktreePortRow({
+  port,
+  runtimeTarget
+}: {
+  port: WorkspacePort
+  runtimeTarget: RuntimeClientTarget
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { processLabel, address, canStop, handleOpen, copyStatus, handleCopy, handleStop } =
+    useWorktreePortRow(port, runtimeTarget)
+  const openBrowserLabel = t(
+    'auto.components.sidebar.WorktreeCardPorts.33bc7d7495',
+    'Open in Browser'
   )
 
   return (

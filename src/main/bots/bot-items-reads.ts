@@ -121,22 +121,26 @@ export class BotItemsReads extends BotItemsTables {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
   } {
+    const dispatch = query.dispatchRefs
+      ? " AND uid IN (SELECT item_uid FROM item_links WHERE kind = 'dispatch' AND ref IN (SELECT value FROM json_each(?)))"
+      : ''
     const chat = !query.chatIds
       ? ''
       : query.viaHandoff
         ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
         : ' AND chat_id IN (SELECT value FROM json_each(?))'
     const link = query.link
-      ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref IN (SELECT value FROM json_each(?)))'
+      ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const scope = `owner_bot_id = ?${dispatch}${chat}${person.sql}${link}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
+      ...(query.dispatchRefs ? [JSON.stringify(query.dispatchRefs)] : []),
       ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
       ...person.args,
-      ...(query.link ? [query.link.kind, JSON.stringify(query.link.refs)] : [])
+      ...(query.link ? [query.link.kind, query.link.ref] : [])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {

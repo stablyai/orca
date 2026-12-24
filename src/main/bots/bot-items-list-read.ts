@@ -4,6 +4,8 @@ import type { BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items
 export type BotItemListQuery = {
   botId: string
   statuses: readonly BotItemStatus[]
+  /** Dispatch IDs resolved from a follow-up or a transferred worker. */
+  dispatchRefs?: readonly string[]
   /** Only these chats' items, counts included. */
   chatIds?: readonly string[]
   /** Also include Home Chat handoffs originated from `chatIds` (`made_by.chatId`): group panel only. */
@@ -12,7 +14,7 @@ export type BotItemListQuery = {
    *  accounts, or null for the owner's; absent: everyone's. */
   actsForAccounts?: readonly string[] | null
   /** Only items linking this: `item list --link`. */
-  link?: { kind: BotItemLinkKind; refs: readonly string[] }
+  link?: { kind: BotItemLinkKind; ref: string }
   /** Only these items; the counts stay the whole scope's. */
   uids?: readonly string[]
   /** Default: newest change first (`desc`); `asc` reads oldest first. */

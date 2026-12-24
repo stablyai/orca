@@ -27,6 +27,7 @@ import {
 } from '@/components/bots/items/bot-item-comment-typing'
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
 import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
+import { BotItemOfflineContext } from '@/components/bots/items/bot-item-offline-context'
 import { BotItemLinkOpenedContext } from '@/components/bots/items/bot-item-link-opened'
 import { ActivityItemLinkBotContext } from '@/components/native-chat/markdown/native-chat-markdown-item-links'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -354,16 +355,18 @@ function ActivityInboxBotItemPopoverPane({
           <X className="size-3.5" aria-hidden />
         </Button>
       </div>
-      <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* Sending an answer or opening a link closes the popover and returns focus to its row when idle. */}
-        <BotItemAnswerSentContext value={onClose}>
-          <BotItemLinkOpenedContext value={onClose}>
-            <ActivityItemLinkBotContext value={bot}>
-              {children(commentRef)}
-            </ActivityItemLinkBotContext>
-          </BotItemLinkOpenedContext>
-        </BotItemAnswerSentContext>
-      </fieldset>
+        <BotItemOfflineContext value={offline}>
+          <BotItemAnswerSentContext value={onClose}>
+            <BotItemLinkOpenedContext value={onClose}>
+              <ActivityItemLinkBotContext value={bot}>
+                {children(commentRef)}
+              </ActivityItemLinkBotContext>
+            </BotItemLinkOpenedContext>
+          </BotItemAnswerSentContext>
+        </BotItemOfflineContext>
+      </div>
     </div>
   )
 }
