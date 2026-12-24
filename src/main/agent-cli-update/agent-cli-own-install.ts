@@ -7,6 +7,10 @@ import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
 import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import {
+  getTuiAgentDetectCommands,
+  TUI_AGENT_CONFIG
+} from '../../shared/agent-launch/catalog/tui-agent-config'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
@@ -110,7 +114,9 @@ export async function findOwnAgentCli(
   const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
   const homePath = env.HOME ?? env.USERPROFILE
   // ACP chats also search their installers' folders after PATH.
-  const command = spec?.command ?? agent
+  const commands = spec?.command
+    ? [spec.command]
+    : getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
   const pathEnv = [
     readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
     ...(spec?.installDirectories({ env, homePath: homePath ?? homedir() }) ?? [])
@@ -118,10 +124,19 @@ export async function findOwnAgentCli(
     .filter(Boolean)
     .join(delimiter)
   const effectivePathEnv = pathEnv || null
-  const program = await resolveCliCommandAsync(command, {
-    pathEnv: effectivePathEnv,
-    ...(homePath ? { homePath } : {})
-  })
+  let command = commands[0]!
+  let program = ''
+  for (const candidate of commands) {
+    const resolved = await resolveCliCommandAsync(candidate, {
+      pathEnv: effectivePathEnv,
+      ...(homePath ? { homePath } : {})
+    })
+    if (isAbsolute(resolved)) {
+      command = candidate
+      program = resolved
+      break
+    }
+  }
   if (
     !isAbsolute(program) ||
     WINDOWS_DRIVE_MOUNT.test(program) ||

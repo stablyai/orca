@@ -42,7 +42,11 @@ import {
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
-import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
+import {
+  agentCliUpdateCommand,
+  agentCliUpdaterLaunch,
+  resolveUpdaterProgram
+} from './agent-cli-updater-environment'
 import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
@@ -240,13 +244,17 @@ async function updateAgentCli(
         return { ok: false, output: 'Update deferred' }
       }
       const launch = await agentCliUpdaterLaunch(agent, cli)
+      // A plan can name the package manager that owns the CLI rather than the CLI itself.
+      const program = plan.program
+        ? await resolveUpdaterProgram(plan.program, launch.env)
+        : launch.program
       result = await runAgentCliUpdater({
         valid,
         onStart: () => {
           run.started = true
           run.auto?.onStart()
         },
-        program: launch.program,
+        program,
         args: plan.args,
         cwd: homedir(),
         env: await watchNpmRuns(auto ? null : npm, agent, launch.env)

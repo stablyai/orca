@@ -1,10 +1,26 @@
 import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { agentCliUpdateCommand, agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const { resolveCliCommandAsync } = vi.hoisted(() => ({ resolveCliCommandAsync: vi.fn() }))
+
+vi.mock('../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
+  resolveCliCommandAsync
+}))
+
+import {
+  agentCliUpdateCommand,
+  agentCliUpdaterEnvironment,
+  resolveUpdaterProgram
+} from './agent-cli-updater-environment'
 
 const NPM_CODEX = '/home/dev/.npm-global/lib/node_modules/@openai/codex/bin/codex.js'
+
+afterEach(() => {
+  vi.useRealTimers()
+  resolveCliCommandAsync.mockReset()
+})
 
 describe('agentCliUpdaterEnvironment', () => {
   it('puts System32 ahead of Git for Windows tools on Windows, once', async () => {
@@ -134,5 +150,16 @@ describe('the command shown for an npm or bun install', () => {
     expect(shown(elsewhere, { runnable: false, command: 'https://example.com' })).toBe(
       'https://example.com'
     )
+  })
+})
+
+describe('resolveUpdaterProgram', () => {
+  it('rejects if PATH resolution hangs past its deadline', async () => {
+    vi.useFakeTimers()
+    resolveCliCommandAsync.mockReturnValue(new Promise(() => {}))
+    const pending = resolveUpdaterProgram('uv', { PATH: '/usr/bin' }, 500)
+    const caught = expect(pending).rejects.toThrow('Timed out locating uv on PATH')
+    await vi.advanceTimersByTimeAsync(500)
+    await caught
   })
 })

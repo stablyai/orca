@@ -1,7 +1,8 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, delimiter, dirname, posix, resolve, win32 } from 'node:path'
+import { basename, delimiter, dirname, isAbsolute, posix, resolve, win32 } from 'node:path'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
+import { resolveCliCommandAsync } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import {
   overlayEnvironmentVariables,
@@ -101,7 +102,7 @@ export function agentCliUpdateCommand(
 ): string {
   const manager = cli.packageManager
   if (!manager) {
-    return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
+    return plan.runnable ? [plan.program ?? cli.command, ...plan.args].join(' ') : plan.command
   }
   const command = plan.runnable
     ? [quotePosixShellUnlessPlain(basename(manager.link)), ...plan.args].join(' ')
@@ -114,4 +115,40 @@ export function agentCliUpdateCommand(
   return found
     ? command
     : `PATH=${quotePosixShellUnlessPlain(dirname(manager.link))}:"$PATH" ${command}`
+}
+
+const RESOLVE_UPDATER_PROGRAM_TIMEOUT_MS = 10_000
+
+/** Where the package manager that owns a CLI is installed, found as the CLI itself was. */
+export async function resolveUpdaterProgram(
+  command: string,
+  env: Record<string, string>,
+  timeoutMs: number = RESOLVE_UPDATER_PROGRAM_TIMEOUT_MS
+): Promise<string> {
+  // An absolute program names its own location; only a bare name is looked up on PATH.
+  if (isAbsolute(command)) {
+    return command
+  }
+  const homePath = env.HOME ?? env.USERPROFILE
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // Reject even if a mounted PATH directory hangs so the caller's finally releases the installer permit.
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`Timed out locating ${command} on PATH`))
+    }, timeoutMs)
+    timer.unref?.()
+  })
+  try {
+    return await Promise.race([
+      resolveCliCommandAsync(command, {
+        pathEnv: env.PATH ?? env.Path ?? null,
+        ...(homePath ? { homePath } : {})
+      }),
+      deadline
+    ])
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+    }
+  }
 }

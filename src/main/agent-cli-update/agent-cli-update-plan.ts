@@ -64,7 +64,7 @@ function managedPackageOf(
   if (managedPackage.ownsCommand) {
     return managedPackage
   }
-  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath, cli.env)
   return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
 }
 
@@ -73,7 +73,7 @@ export function updatePlan(
   cli: OwnAgentCli,
   version: string
 ): AgentCliUpdatePlan {
-  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
+  const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath, cli.env)
   // A managed package updates through its manager, even for an account that could write the file.
   const managedPackage = managedPackageOf(agent, cli, version)
   if (managedPackage) {
