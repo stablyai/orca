@@ -6,6 +6,7 @@ import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
+import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
 
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
@@ -41,7 +42,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  clearClaudeUsageAdmissionForTests()
   setPlatform(realPlatform)
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   setMainHttpClient(null)
   rmSync(configDir, { recursive: true, force: true })
@@ -49,12 +52,18 @@ afterEach(() => {
 
 async function routedProxies(
   options: Omit<ClaudeRateLimitFetchOptions, 'authPreparation'> = {},
-  { runtime, proxyDown }: { runtime?: 'wsl'; proxyDown?: boolean } = {}
+  {
+    runtime,
+    proxyDown,
+    appliesConfiguredProxy
+  }: { runtime?: 'wsl'; proxyDown?: boolean; appliesConfiguredProxy?: boolean } = {}
 ): Promise<unknown[]> {
+  clearClaudeUsageAdmissionForTests()
   const routed: unknown[] = []
   const response = (): Response => Response.json({ five_hour: { utilization: 12 } })
   setMainHttpClient({
     fetch: async () => response(),
+    appliesConfiguredProxy,
     fetchThroughProxy: async (proxy) => {
       routed.push(proxy)
       if (proxyDown) {
@@ -180,4 +189,97 @@ it('fails closed without calling the app-wide route when the settings proxy is d
 
 it('keeps WSL accounts on the app-wide path', async () => {
   expect(await routedProxies({}, { runtime: 'wsl' })).toEqual([])
+})
+
+it('gives slow proxied usage GETs the regular API timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'http://127.0.0.1:7892' })
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), ms)
+      return controller.signal
+    })
+    const { promise: requestEntered, resolve: enterRequest } = Promise.withResolvers<void>()
+    const proxied = Promise.withResolvers<Response>()
+    setMainHttpClient({
+      fetch: async () => Response.json({ five_hour: { utilization: 12 } }),
+      fetchThroughProxy: (_proxy, _url, init) => {
+        init?.signal?.addEventListener('abort', () => proxied.reject(init.signal?.reason))
+        enterRequest()
+        return proxied.promise
+      },
+      proxySession: () => null
+    })
+    const usage = fetchActiveClaudeRateLimits({
+      includeResetGrants: false,
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+    await requestEntered
+    await vi.advanceTimersByTimeAsync(5_000)
+    proxied.resolve(Response.json({ five_hour: { utilization: 12 } }))
+    expect((await usage).status).toBe('ok')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('routes usage through agentDefaultEnv.claude over global and inherited proxies, lets settings.json win, and keeps other schemes independent', async () => {
+  setPlatform('linux')
+  vi.stubEnv('https_proxy', 'http://127.0.0.1:9999')
+  writeSettings(join(configDir, 'settings.json'), {})
+  const withClaudeEnv = (claude: Record<string, string>) => ({
+    networkProxySettings: { ...orcaProxy.networkProxySettings, agentDefaultEnv: { claude } }
+  })
+
+  expect(
+    await routedProxies(
+      withClaudeEnv({ HTTPS_PROXY: 'http://127.0.0.1:8787', NO_PROXY: 'localhost,.local' })
+    )
+  ).toEqual([{ httpProxyUrl: 'http://127.0.0.1:8787', httpProxyBypassRules: 'localhost;.local' }])
+
+  // Scheme-less proxy values default to http://, matching getProxyUrlFromEnvironment.
+  expect(await routedProxies(withClaudeEnv({ HTTPS_PROXY: 'proxy.example:3128' }))).toEqual([
+    { httpProxyUrl: 'http://proxy.example:3128', httpProxyBypassRules: '' }
+  ])
+
+  // HTTP_PROXY-only leaves global HTTPS_PROXY intact for https://api.anthropic.com (#77164).
+  expect(await routedProxies(withClaudeEnv({ HTTP_PROXY: 'http://127.0.0.1:8787' }))).toEqual([])
+  // Headless client.fetch ignores app proxy, while Claude's launch env still retains global HTTPS_PROXY.
+  vi.stubEnv('https_proxy', '')
+  expect(
+    await routedProxies(withClaudeEnv({ HTTP_PROXY: 'http://127.0.0.1:8787' }), {
+      appliesConfiguredProxy: false
+    })
+  ).toEqual([{ httpProxyUrl: 'http://127.0.0.1:8080', httpProxyBypassRules: '' }])
+  vi.stubEnv('https_proxy', 'http://127.0.0.1:9999')
+
+  // settings.json still wins over agentDefaultEnv.claude, matching Claude Code.
+  writeSettings(join(configDir, 'settings.json'), { https_proxy: 'http://127.0.0.1:7890' })
+  expect(await routedProxies(withClaudeEnv({ HTTPS_PROXY: 'http://127.0.0.1:8787' }))).toEqual([
+    { httpProxyUrl: 'http://127.0.0.1:7890', httpProxyBypassRules: '' }
+  ])
+
+  // Fails closed without fetchThroughProxy instead of leaking tokens onto the app-wide route.
+  writeSettings(join(configDir, 'settings.json'), {})
+  clearClaudeUsageAdmissionForTests()
+  const directFetch = vi.fn(async () => Response.json({ five_hour: { utilization: 12 } }))
+  setMainHttpClient({ fetch: directFetch, proxySession: () => null })
+  const blocked = await fetchActiveClaudeRateLimits({
+    includeResetGrants: false,
+    ...withClaudeEnv({ HTTPS_PROXY: 'http://127.0.0.1:8787' }),
+    authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+  })
+  expect(blocked.status).toBe('error')
+  expect(directFetch).not.toHaveBeenCalled()
+})
+
+it('keeps headless usage on the environment route when only settings.json has an unrelated NO_PROXY', async () => {
+  writeSettings(join(configDir, 'settings.json'), { NO_PROXY: 'corp.example' })
+  expect(
+    await routedProxies(
+      { networkProxySettings: { httpProxyUrl: 'socks5://127.0.0.1:1' } },
+      { appliesConfiguredProxy: false }
+    )
+  ).toEqual([])
 })

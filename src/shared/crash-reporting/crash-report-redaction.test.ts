@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  containsSecretLike,
   redactSecretLike,
   sanitizeCrashReportBreadcrumbs,
   sanitizeCrashReportString
@@ -23,6 +24,90 @@ it('leaves prose and non-secret assignments alone', () => {
 
 it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
+})
+
+it('redacts a whole private key that follows a secret key name', () => {
+  const key =
+    '-----BEGIN RSA PRIVATE KEY-----\nmade-up-body\nmade-up-end\n-----END RSA PRIVATE KEY-----'
+  const text = `private_key: ${key}\nDEPLOY_SECRET="${key}"\nnext line`
+  const redacted = 'private_key=[redacted]\nDEPLOY_SECRET=[redacted]\nnext line'
+  expect(redactSecretLike(text)).toBe(redacted)
+  expect(sanitizeCrashReportString(text)).toBe(redacted)
+})
+
+it('redacts a whole PGP private key block, alone or after a secret key name', () => {
+  const key =
+    '-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nmade-up-body\n-----END PGP PRIVATE KEY BLOCK-----'
+  const text = `${key}\nprivate_key: ${key}\nnext line`
+  const redacted = '[redacted-secret]\nprivate_key=[redacted]\nnext line'
+  expect(containsSecretLike(key)).toBe(true)
+  expect(redactSecretLike(text)).toBe(redacted)
+  expect(sanitizeCrashReportString(text)).toBe(redacted)
+})
+
+it('redacts to the end after a private key left open inside a PGP block', () => {
+  const text =
+    '-----BEGIN PGP PRIVATE KEY BLOCK-----\n-----BEGIN RSA PRIVATE KEY-----\n-----END PGP PRIVATE KEY BLOCK-----\nmade-up-body'
+  expect(redactSecretLike(text)).toBe('[redacted-secret]')
+  expect(sanitizeCrashReportString(text)).toBe('[redacted-secret]')
+})
+
+it('redacts Bearer tokens across header, quoted, unquoted, assignment-overlap, and multiline forms', () => {
+  const token = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'
+  expect(containsSecretLike(`Authorization: Bearer ${token}`)).toBe(true)
+  expect(redactSecretLike(`Authorization: Bearer ${token}`)).toBe(
+    'Authorization: [redacted-secret]'
+  )
+  expect(sanitizeCrashReportString(`Authorization: Bearer ${token}`)).toBe(
+    'Authorization: [redacted-secret]'
+  )
+  for (const input of [
+    `access_token: Bearer ${token}`,
+    `access_token: "Bearer ${token}"`,
+    `access_token='Bearer ${token}'`
+  ]) {
+    expect(redactSecretLike(input)).toBe('access_token=[redacted]')
+    expect(sanitizeCrashReportString(input)).toBe('access_token=[redacted]')
+  }
+  const overlapping = 'Authorization: Bearer ANTHROPIC_AUTH_TOKEN=opaqueCredentialValue42'
+  expect(redactSecretLike(overlapping)).not.toContain('opaqueCredentialValue42')
+  expect(sanitizeCrashReportString(overlapping)).not.toContain('opaqueCredentialValue42')
+
+  const multiline = 'access_token: Bearer\nsafe text'
+  expect(redactSecretLike(multiline)).toBe('access_token=[redacted]\nsafe text')
+  expect(sanitizeCrashReportString(multiline)).toBe('access_token=[redacted]\nsafe text')
+})
+
+it('redacts unclosed quoted secret assignments through EOL/EOF while preserving closed-quote boundaries', () => {
+  expect(redactSecretLike('PASSWORD="first second secr')).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike("PASSWORD='first second secr")).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr')).toBe('\\"PASSWORD=[redacted]')
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr\\')).toBe('\\"PASSWORD=[redacted]')
+  expect(redactSecretLike('PASSWORD="first second secr\nsafe next line')).toBe(
+    'PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike("PASSWORD='first second secr\r\nsafe next line")).toBe(
+    'PASSWORD=[redacted]\r\nsafe next line'
+  )
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr\nsafe next line')).toBe(
+    '\\"PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike('password="secret" safe text')).toBe('password=[redacted] safe text')
+  expect(redactSecretLike("password='secret' safe text")).toBe('password=[redacted] safe text')
+  expect(redactSecretLike('\\"password\\":\\"secret\\",\\"other\\":\\"visible\\"')).toBe(
+    '\\"password=[redacted],\\"other\\":\\"visible\\"'
+  )
+  expect(redactSecretLike('password="first" token="second"')).toBe(
+    'password=[redacted] token=[redacted]'
+  )
+  expect(redactSecretLike('PASSWORD="first \\" second secr\\')).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike('PASSWORD="first \\" second secr\\\nsafe next line')).toBe(
+    'PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike('PASSWORD="first \\" secret, token="second"')).toBe(
+    'PASSWORD=[redacted], token=[redacted]'
+  )
+  expect(redactSecretLike('password="a, token=b" safe text')).toBe('password=[redacted] safe text')
 })
 
 it.each([

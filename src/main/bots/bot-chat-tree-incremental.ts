@@ -10,6 +10,7 @@ import {
   type SessionTabPlace
 } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { BotHomeRecords, RecordWorkspaceChange } from './bot-home-records'
+import { changedChatOrigins, setBotBaseChat } from './bot-chat-automation-origin'
 import { botChatBaseChat, type BotChatBaseContext } from './bot-chat-tree-base'
 import {
   botChatRecordShown,
@@ -28,6 +29,7 @@ export function addBotChatTreeSessions(
   home: Pick<BotHomeRecords, 'stampOf'>,
   onPlaced?: (dispatchId: string) => void
 ): boolean {
+  const origins = changedChatOrigins(ctx, entry.build, entry.addedSessions)
   let place: ((sessionId: string) => SessionTabPlace) | undefined
   for (const sessionId of entry.addedSessions) {
     const record = reader.getRecord(sessionId)
@@ -40,14 +42,20 @@ export function addBotChatTreeSessions(
     ) {
       return false
     }
-    const chat = botChatBaseChat(ctx, reader, bot, record, entry.build)
+    const chat = botChatBaseChat(ctx, reader, bot, record, entry.build, origins)
+    entry.stamps.set(sessionId, home.stampOf(reader, sessionId))
+    entry.shown.set(sessionId, botChatRecordShown(record))
+    entry.tabPlace.set(sessionId, (place ??= sessionTabPlaceCheck(reader))(sessionId))
     if (chat) {
       if (entry.build.chats.has(chat.chatId)) {
         return false
       }
-      entry.build.chats.set(chat.chatId, chat)
+      setBotBaseChat(entry.build, chat)
       entry.build.sessionOfChat.set(chat.chatId, sessionId)
       entry.chatOfRecord.set(sessionId, chat.chatId)
+      if (chat.worker) {
+        continue
+      }
     }
     const paneKey = chatPaneKey(sessionId)
     entry.build.sessionByPaneKey.set(paneKey, sessionId)
@@ -60,9 +68,6 @@ export function addBotChatTreeSessions(
     ) {
       return false
     }
-    entry.stamps.set(sessionId, home.stampOf(reader, sessionId))
-    entry.shown.set(sessionId, botChatRecordShown(record))
-    entry.tabPlace.set(sessionId, (place ??= sessionTabPlaceCheck(reader))(sessionId))
   }
   entry.addedSessions.clear()
   indexBotChatTreeCreators(entry)

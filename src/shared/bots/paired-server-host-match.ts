@@ -1,52 +1,68 @@
-// Which of this app's agent hosts a paired server's agents can reach: each host keeps its own pairings,
-// so a server is matched across hosts by its host key, never by one host's environment id.
+// Matches paired servers across hosts by host key, never by one host's environment id.
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PairedServerListItem } from '../rpc-contract/paired-server-asks-params'
 
-/** What one agent host says about itself: its installation id and the servers it is paired to. */
 export type PairedServerHostRead = {
   installationId: string | null
   servers: readonly PairedServerListItem[]
 }
 
-/** The host key of the server at `environmentId` in `host`'s pairings, once known to send asks; a
- *  server not probed yet counts as one that can't. */
-export function pairedServerKeyOf(
-  host: PairedServerHostRead | undefined,
-  environmentId: string
-): string | null {
-  const server = host?.servers.find((entry) => entry.environmentId === environmentId)
-  return server?.supported === true ? server.serverKey : null
+const EMPTY_CLIENTS: ReadonlyMap<string, string> = new Map()
+
+function emptyClients<HostKey extends string>(): ReadonlyMap<HostKey, string> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: EMPTY_CLIENTS is an unmutated empty ReadonlyMap, so its key type is vacuous for any HostKey.
+  return EMPTY_CLIENTS as ReadonlyMap<HostKey, string>
 }
 
-/** The agent hosts, other than the server's own, that are paired to the server with `serverKey`,
- *  each with the installation id its agents are addressed by from that server. */
+export const pairedServerKeyOf = (
+  host: PairedServerHostRead | undefined,
+  environmentId: string
+): string | null => {
+  const s = host?.servers.find((e) => e.environmentId === environmentId)
+  return s?.supported === true ? s.serverKey : null
+}
+
 export function hostsPairedToServer<HostKey extends string = ExecutionHostId>(
   reads: ReadonlyMap<HostKey, PairedServerHostRead>,
   serverKey: string,
   serverHostId: HostKey
 ): ReadonlyMap<HostKey, string> {
-  const hosts = new Map<HostKey, string>()
-  for (const [hostId, read] of reads) {
-    if (hostId === serverHostId || !read.installationId) {
-      continue
-    }
-    if (read.servers.some((entry) => entry.serverKey === serverKey && entry.supported === true)) {
-      hosts.set(hostId, read.installationId)
+  let matched: Map<HostKey, string> | undefined
+  for (const [id, r] of reads) {
+    if (
+      id !== serverHostId &&
+      r.installationId &&
+      r.servers.some((e) => e.serverKey === serverKey && e.supported === true)
+    ) {
+      matched ??= new Map<HostKey, string>()
+      matched.set(id, r.installationId)
     }
   }
-  return hosts
+  return matched ?? emptyClients<HostKey>()
 }
 
-/** The agent host whose installation id is `installationId`; null when no listed host is. */
 export function hostWithInstallation<HostKey extends string = ExecutionHostId>(
   reads: ReadonlyMap<HostKey, PairedServerHostRead>,
   installationId: string
 ): HostKey | null {
-  for (const [hostId, read] of reads) {
-    if (read.installationId === installationId) {
-      return hostId
+  for (const [id, r] of reads) {
+    if (r.installationId === installationId) {
+      return id
     }
   }
   return null
+}
+
+/** Resolves hosts paired to a server via the local host's environment pairing or a direct server key. */
+export function resolvePairedServerClients<HostKey extends string = ExecutionHostId>(p: {
+  reads: ReadonlyMap<HostKey, PairedServerHostRead>
+  serverHostId: HostKey
+  localHostId: HostKey
+  environmentId: string | null
+  directServerKey?: string | null
+}): ReadonlyMap<HostKey, string> {
+  const serverKey = p.environmentId
+    ? pairedServerKeyOf(p.reads.get(p.localHostId), p.environmentId)
+    : (p.directServerKey ?? null)
+  return serverKey ? hostsPairedToServer(p.reads, serverKey, p.serverHostId) : emptyClients()
 }

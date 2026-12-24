@@ -2,7 +2,8 @@ import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
 import {
   changedSplitRatios,
   splitRatioIntentAt,
-  withGroupSplitRatios
+  withGroupSplitRatios,
+  type SplitRatioIntent
 } from '../tab-groups/split-ratio-intents'
 import { collectTabGroupLayoutGroupIds } from '../tab-groups/tab-group-moves'
 import type {
@@ -120,6 +121,45 @@ function sameGroupTree(left: TabGroupLayoutNode, right: TabGroupLayoutNode): boo
         sameGroupTree(left.second, right.second)
 }
 
+function mapRatioIntents(
+  canonical: TabGroupLayoutNode,
+  visible: TabGroupLayoutNode,
+  paths: ReadonlyMap<string, string>,
+  intents: readonly SplitRatioIntent[]
+): SplitRatioIntent[] | null {
+  if (!withGroupSplitRatios(visible, intents)) {
+    return null
+  }
+  const translated = intents.flatMap(({ path, ratio, split, drawn }) => {
+    const full = paths.get(path)
+    const intent = full === undefined ? null : splitRatioIntentAt(canonical, full, ratio)
+    if (!intent) {
+      return []
+    }
+    const anchors =
+      drawn ??
+      (split && (split.first !== intent.split?.first || split.second !== intent.split?.second)
+        ? { first: split.first, second: split.second }
+        : undefined)
+    return [{ ...intent, ...(anchors ? { drawn: anchors } : {}) }]
+  })
+  return translated.length === intents.length ? translated : null
+}
+
+/** Translate split-ratio intents drawn against the `visibleGroupIds` projection back into `canonical`. */
+export function translateGroupRatioIntents(
+  canonical: TabGroupLayoutNode | undefined,
+  visibleGroupIds: ReadonlySet<string>,
+  intents: readonly SplitRatioIntent[]
+): SplitRatioIntent[] | null {
+  if (!canonical) {
+    return null
+  }
+  const paths = new Map<string, string>()
+  const visible = visibleGroupTree(canonical, visibleGroupIds, paths)
+  return visible ? mapRatioIntents(canonical, visible, paths, intents) : null
+}
+
 function ratios(
   workspace: WorkspaceLayout | undefined,
   command: CommandOf<'setGroupRatios'>,
@@ -142,15 +182,11 @@ function ratios(
     (tree && command.groupLayout && sameGroupTree(tree, command.groupLayout)
       ? changedSplitRatios(tree, command.groupLayout)
       : undefined)
-  if (!tree || !changes || !withGroupSplitRatios(tree, changes)) {
+  if (!current || !tree || !changes) {
     return { ...command, groupLayout: undefined, ratios: undefined }
   }
-  const translated = changes.flatMap(({ path, ratio }) => {
-    const canonical = paths.get(path)
-    const intent = canonical === undefined ? null : splitRatioIntentAt(current!, canonical, ratio)
-    return intent ? [intent] : []
-  })
-  return translated.length === changes.length
+  const translated = mapRatioIntents(current, tree, paths, changes)
+  return translated
     ? { ...command, groupLayout: undefined, ratios: translated }
     : { ...command, groupLayout: undefined, ratios: undefined }
 }
@@ -186,6 +222,13 @@ export function clientLayoutCommand(
     case 'openAgentSessionTab':
     case 'openRoomTab':
       return placement(model.workspaces[command.workspace], command, visible, mintId)
+    case 'movePaneToTab': {
+      const workspace = model.workspaces[command.workspace]
+      const hidden = workspace?.tabs.some(
+        (tab) => (tab.id === command.tabId || tab.id === command.targetTabId) && !visible.tab(tab)
+      )
+      return hidden ? HIDDEN_GROUP : command
+    }
     case 'movePaneToNewTab': {
       const workspace = model.workspaces[command.workspace]
       const groupId =

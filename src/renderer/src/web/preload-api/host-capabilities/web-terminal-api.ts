@@ -117,10 +117,11 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     reportRendererSerializerReady: () => Promise.resolve(),
     management: {
       asyncIoHealth: () => Promise.resolve({ state: 'unsupported' as const }),
-      listSessions: () => Promise.resolve({ sessions: [], degraded: false }),
+      listSessions: () => Promise.resolve({ sessions: [], degraded: false, olderHosts: [] }),
       killAll: () => Promise.resolve({ killedCount: 0, remainingCount: 0, killedSessionIds: [] }),
       killOne: () => Promise.resolve({ success: false }),
-      restart: () => Promise.resolve({ success: false }),
+      killOlderHostSessions: () => Promise.resolve({ killedCount: 0, remainingCount: 0 }),
+      restart: () => Promise.resolve({ success: false, reason: 'failed' }),
       // Why: web clients can't inspect the host daemon's pid record; 'unknown' keeps the banner hidden.
       macTccAttribution: () =>
         Promise.resolve({ health: 'unknown' as const, folderAccessMismatch: null }),
@@ -161,6 +162,8 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       Promise.reject(new Error('SSH target management is unavailable in the web client.')),
     removeTarget: () => Promise.resolve(),
     // Refuses, so the web client never forgets workspaces for a removal it cannot make.
+    removeTargetWithProjects: () =>
+      Promise.reject(new Error('SSH target management is unavailable in the web client.')),
     checkRemoveTarget: () =>
       Promise.reject(new Error('SSH target management is unavailable in the web client.')),
     importConfig: () => Promise.resolve({ targets: [], repoReadoptions: [] }),

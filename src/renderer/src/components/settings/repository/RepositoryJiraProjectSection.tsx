@@ -66,12 +66,12 @@ export function RepositoryJiraProjectSection({
       title={label}
       description={t(
         'components.RepositoryJiraProjectSection.description',
-        'Default the Jira issue picker and Tasks list to this project. You can change it for each worktree.'
+        'Default Jira project for Tasks and issue selection. Override per worktree.'
       )}
       keywords={searchKeywords(
         [
-          { key: 'components.RepositoryJiraProjectSection.keywordJira', fallback: 'jira' },
-          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
+          ['components.RepositoryJiraProjectSection.keywordJira', 'jira'],
+          ['auto.components.settings.repository.search.6469de5368', 'project'],
           repo.displayName
         ],
         t

@@ -24,13 +24,6 @@ export type StablePaneOwner = {
   persistedIncarnationId?: string
   runtimeIncarnationId?: string
 }
-export type StablePaneAdoption = {
-  result: PtySpawnResult
-  owner: StablePaneOwner
-  materialized?: true
-} | null
-export const stablePaneAdoptionsByOwnerKey = new Map<string, Promise<StablePaneAdoption>>()
-
 export function resolvePersistedStablePaneOwner(
   store: Store | undefined,
   paneKey: string,

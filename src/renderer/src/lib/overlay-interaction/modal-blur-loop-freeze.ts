@@ -22,7 +22,8 @@ export function createModalBlurLoopFreeze(doc: Document): {
       return
     }
     // Read everything first: a rate write dirties style and the next read would flush it.
-    const loops = doc.getAnimations().filter((animation) => {
+    const animations = doc.getAnimations()
+    const loops = animations.filter((animation) => {
       const effect = animation.effect
       return (
         animation.playbackRate !== 0 &&
@@ -32,6 +33,19 @@ export function createModalBlurLoopFreeze(doc: Document): {
         region.contains(effect.target)
       )
     })
+    // Wait for a full batch of replacements so one new spinner rarely scans every held loop.
+    if (loops.length > 0 && heldRates.size + loops.length >= 2 * animations.length) {
+      const canceled: Animation[] = []
+      for (const animation of heldRates.keys()) {
+        if ('animationName' in animation && animation.playState === 'idle') {
+          canceled.push(animation)
+        }
+      }
+      for (const animation of canceled) {
+        animation.playbackRate = heldRates.get(animation)!
+        heldRates.delete(animation)
+      }
+    }
     for (const animation of loops) {
       heldRates.set(animation, animation.playbackRate)
       animation.playbackRate = 0

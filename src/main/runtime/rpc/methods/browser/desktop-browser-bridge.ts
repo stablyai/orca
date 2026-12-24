@@ -1,10 +1,13 @@
 import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
   DesktopBrowserBridgeAttachParams,
   DesktopBrowserBridgeResultChunkParams,
-  DesktopBrowserBridgeResultParams
+  DesktopBrowserBridgeResultParams,
+  DesktopBrowserBridgeSetUnroutedStatusParams
 } from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_DOWNLOAD_ABORT_METHOD,
@@ -14,28 +17,37 @@ import {
   DesktopBrowserBridgeDownloadWriteParams,
   DesktopBrowserBridgeFileReadParams
 } from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-file-transfer-protocol'
+import { desktopBrowserBridgePeerKey } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
 import {
   getDesktopBrowserBridgeRegistry,
   isDesktopBrowserBridgeHostEnabled
 } from '../../../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 
-function requireBridgeCaller(context: RpcContext): {
+function requireAuthenticatedBridgePeer(context: RpcContext): {
   connectionId: string
   pairedDeviceId: string
 } {
   if (!isDesktopBrowserBridgeHostEnabled()) {
     throw new Error('desktop_browser_bridge_not_served')
   }
-  const { clientKind, connectionId, pairedDeviceId, clientCapabilities } = context
-  // Host commands require an authenticated, E2EE paired-desktop socket.
+  const { clientKind, connectionId, pairedDeviceId } = context
+  // Host commands and unrouted status require an authenticated, E2EE paired-desktop socket.
   if (clientKind !== 'runtime' || !connectionId || !pairedDeviceId) {
     throw new Error('authenticated_desktop_browser_bridge_required')
   }
-  if (!clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)) {
+  return { connectionId, pairedDeviceId }
+}
+
+function requireBridgeCaller(context: RpcContext): {
+  connectionId: string
+  pairedDeviceId: string
+} {
+  const peer = requireAuthenticatedBridgePeer(context)
+  if (!context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)) {
     throw new Error('desktop_browser_bridge_capability_required')
   }
-  return { connectionId, pairedDeviceId }
+  return peer
 }
 
 export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
@@ -49,8 +61,22 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
       const { runtime, signal } = context
       const acceptsCancel =
         context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY) ?? false
+      const hasInstanceIdCapability =
+        context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY) === true
+      const peerKey = desktopBrowserBridgePeerKey(caller.pairedDeviceId, params.bridgeClientId)
       const handle = getDesktopBrowserBridgeRegistry(runtime).attach({
         ...caller,
+        peerKeyMatchesInstanceId: hasInstanceIdCapability,
+        resolvePeer: () => {
+          const declared = context.deviceSelf?.clientInstanceId()
+          return {
+            peerKey,
+            ...(declared
+              ? { declaredPeerKey: desktopBrowserBridgePeerKey(caller.pairedDeviceId, declared) }
+              : {}),
+            matchesInstanceId: hasInstanceIdCapability
+          }
+        },
         acceptsCancel,
         enforcesExpectUrl:
           context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY) ??
@@ -87,6 +113,32 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
         signal?.removeEventListener('abort', cleanup)
         cleanup()
       }
+    }
+  }),
+  defineMethod({
+    name: DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DesktopBrowserBridgeSetUnroutedStatusParams,
+    handler: (params, context) => {
+      const caller = requireAuthenticatedBridgePeer(context)
+      const registry = getDesktopBrowserBridgeRegistry(context.runtime)
+      const cleanupId = `desktop-browser-bridge-unrouted:${caller.connectionId}`
+      if (params.reason === null || context.signal?.aborted) {
+        context.runtime.cleanupSubscription(cleanupId)
+        registry.setUnroutedReason(caller.connectionId, null)
+        return { recorded: false }
+      }
+      // Register cleanup before setting so replacing an older registration cannot wipe the new reason.
+      context.runtime.registerSubscriptionCleanup(
+        cleanupId,
+        () => registry.setUnroutedReason(caller.connectionId, null),
+        caller.connectionId
+      )
+      registry.setUnroutedReason(caller.connectionId, params.reason, () =>
+        desktopBrowserBridgePeerKey(caller.pairedDeviceId, context.deviceSelf?.clientInstanceId())
+      )
+      return { recorded: true }
     }
   }),
   defineMethod({

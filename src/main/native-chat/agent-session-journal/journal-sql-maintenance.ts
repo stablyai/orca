@@ -11,6 +11,7 @@ import {
 } from './journal-legacy-retirement-state'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './database/journal-legacy-source-receipt'
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
+import { journalDatabaseHoldsAgentSessions } from './database/journal-database'
 import { JOURNAL_LEGACY_CONVERTED_BY } from './database/journal-host-database'
 import { rekeyWslDriveUncChats } from '../../wsl/filesystem/wsl-drive-unc-chat-rekey'
 import type { JournalForkStageOperation, JournalForkStageResult } from './journal-fork-stages'
@@ -57,7 +58,10 @@ import {
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
-import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
+import {
+  discardJournalConnectorReplies,
+  updateJournalConnectorAcknowledgement
+} from './connector-replies/journal-connector-replies-read'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorFilledReply,
@@ -113,6 +117,7 @@ export type JournalSqlMaintenance =
   | { kind: 'connector-replies-fill'; fills: readonly JournalConnectorReplyFill[]; now: number }
   | { kind: 'connector-replies-enqueue-filled'; row: JournalConnectorFilledReply }
   | { kind: 'connector-replies-sent'; keys: readonly JournalConnectorReplyKey[]; now: number }
+  | { kind: 'connector-replies-discard-account'; account: string }
   | { kind: 'connector-replies-cut'; rows: JournalConnectorReplyCutRows }
   | {
       kind: 'connector-replies-recut'
@@ -200,11 +205,13 @@ export function applyJournalSqlMaintenance(
     case 'wsl-workspace-rekey':
       return rekeyWslDriveUncChats(db, operation.worktreeIds)
     case 'records-install': {
+      const hasSavedChats = journalDatabaseHoldsAgentSessions(db)
       const records = installAgentSessionStoreRows(db)
       return {
         kind: 'records',
         records: {
           ...records,
+          hasSavedChats,
           deletedChats: readDeletedChats(db),
           sessionTabs: records.sessionTabs?.entries() ?? null,
           backgroundSessions: storedAgentSessionBackground(records.sessionTabs)
@@ -237,6 +244,8 @@ export function applyJournalSqlMaintenance(
     case 'connector-replies-sent':
       sentJournalConnectorReplies(db, operation.keys, operation.now)
       return true
+    case 'connector-replies-discard-account':
+      return discardJournalConnectorReplies(db, operation.account) > 0
     case 'connector-replies-cut':
       return cutJournalConnectorReplies(db, operation.rows) > 0
     case 'connector-replies-recut':

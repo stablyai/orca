@@ -1,5 +1,6 @@
 import { translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
+import { hasUnsettledOrchestrationDispatch } from '../../../src/shared/agent-status/contracts/agent-status-types'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../src/shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { cliChatResumeCloseFromProbe } from '../../../src/shared/agent-session/view/cli-chat-resume-close-verdict'
@@ -28,7 +29,7 @@ import { releaseTerminalCreateLock } from '../terminal/session/creation/terminal
 import type { MobileSessionController } from './use-mobile-session-controller'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
-type ContinuationScope = Pick<
+export type MobileTerminalChatContinuationScope = Pick<
   MobileSessionController,
   | 'client'
   | 'worktreeId'
@@ -46,10 +47,10 @@ const PROBE_TIMEOUT_MS = 5_000
 // The host's create judges writers again, so a slow exit only costs a refusal the user can retry.
 const EXIT_WAIT_MS = 10_000
 
-/** The phone's "Continue in chat" on a terminal: the same keep/close rule and host checks as the
+/** The phone's "Resume in new chat" on a terminal: the same keep/close rule and host checks as the
  *  desktop's, then one chat create that takes the conversation over. Resolves once settled. */
 export async function continueMobileTerminalInChat(
-  scope: ContinuationScope,
+  scope: MobileTerminalChatContinuationScope,
   source: MobileTerminalChatContinuation,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
@@ -122,7 +123,8 @@ export async function continueMobileTerminalInChat(
         recheck.close !== 'close' ||
         live?.type !== 'terminal' ||
         live.terminal !== source.terminal ||
-        live.agentStatus?.providerSession?.id !== source.providerSessionId
+        live.agentStatus?.providerSession?.id !== source.providerSessionId ||
+        hasUnsettledOrchestrationDispatch(live.agentStatus?.orchestration)
       ) {
         report(copy.terminalChanged())
         return
@@ -246,6 +248,12 @@ function refusalWords(
   fallback = copy.tryAgain(),
   hostUpdate?: string
 ): string {
+  if (
+    refusal?.code === 'agent_session_operation_invalid' &&
+    refusal.details?.reason === 'workerTaskOpen'
+  ) {
+    return copy.workerTaskOpen()
+  }
   return refusal ? mobileAgentSessionRefusalText(refusal, translate, hostUpdate) : fallback
 }
 
@@ -296,5 +304,10 @@ const copy = {
     translate(
       'session.terminalChatContinuation.unconfirmed',
       "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+    ),
+  workerTaskOpen: () =>
+    translate(
+      'session.terminalChatContinuation.workerTaskOpen',
+      'This terminal still has an open worker task. Try again after that task ends.'
     )
 }

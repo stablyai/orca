@@ -1,6 +1,1 @@
-export {
-  hostsPairedToServer,
-  hostWithInstallation,
-  pairedServerKeyOf,
-  type PairedServerHostRead
-} from '../../../../shared/bots/paired-server-host-match'
+export * from '../../../../shared/bots/paired-server-host-match'

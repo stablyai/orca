@@ -5,7 +5,7 @@ import type {
 } from '../agent-session/journal/agent-session-journal-types'
 import type { BotGroupMessage } from './bot-group-schema'
 
-type GroupJournal = {
+export type GroupJournal = {
   items: readonly AgentJournalRenderItem[]
   submissions: readonly AgentJournalSubmission[]
 }
@@ -41,7 +41,16 @@ export const botGroupTakesOverOf = (
   persons: ReadonlySet<string> | undefined
 ): BotGroupTakesOver | undefined => (persons ? (id) => persons.has(id) : undefined)
 
-export type BotGroupTurnStretch = { items: AgentJournalRenderItem[]; continuedBy?: string }
+export type BotGroupTurnStretch = {
+  items: AgentJournalRenderItem[]
+  continuedBy?: string
+  /** Steered into a turn its opener keeps: only that turn's row, for whether it still works. */
+  openerKeepsTurn?: true
+  /** Another post on this page already shows the running turn. */
+  workingElsewhere?: true
+  /** Orca is carrying on an answer that had ended, so its saved end no longer holds. */
+  carryingOn?: true
+}
 
 type TurnTakeover = { operationId: string; at: number }
 
@@ -105,6 +114,23 @@ export function takeoverStretch(
   }
 }
 
+/** A cut answer carried on in Orca's own later turn: that turn's end, without the failure it got past. */
+export function carriedOnStretch(
+  cut: BotGroupTurnStretch,
+  rows: readonly AgentJournalRenderItem[]
+): BotGroupTurnStretch {
+  const turn = rows.find((item) => item.body.kind === 'turn')
+  const before = cut.items.filter(
+    ({ body }) => body.kind !== 'turn' && !(body.kind === 'status' && body.failure)
+  )
+  return turn?.body.kind === 'turn'
+    ? {
+        items: [...before, ...rows],
+        ...(turn.body.state === 'running' ? { carryingOn: true as const } : {})
+      }
+    : cut
+}
+
 export function rowsOfTurn(snapshot: GroupJournal, turnItemId: string): AgentJournalRenderItem[] {
   return snapshot.items.filter(
     (item) =>
@@ -113,11 +139,12 @@ export function rowsOfTurn(snapshot: GroupJournal, turnItemId: string): AgentJou
   )
 }
 
-/** Index only turns that accepted steers. Match the first non-steer by turn or anchor in journal order. */
+/** Index only turns that accepted steers, or every turn. Match the first non-steer by turn or anchor in journal order. */
 export function indexTurnTakeovers(
   snapshot: GroupJournal,
   anchors: ReadonlyMap<string, string>,
-  takesOver?: BotGroupTakesOver
+  takesOver: BotGroupTakesOver | undefined,
+  everyTurn: boolean
 ) {
   const steers = new Map<string, AgentJournalSubmission[]>()
   if (takesOver) {
@@ -131,9 +158,9 @@ export function indexTurnTakeovers(
     }
   }
   const openers = new Map<string, AgentJournalSubmission>()
-  if (steers.size) {
+  if (steers.size || everyTurn) {
     const byAnchor = new Map<string, string[]>()
-    for (const id of steers.keys()) {
+    for (const id of (everyTurn ? anchors : steers).keys()) {
       const anchor = anchors.get(id)
       if (anchor) {
         const ids = byAnchor.get(anchor) ?? []
@@ -151,14 +178,14 @@ export function indexTurnTakeovers(
         ...(send.providerItemId ? (byAnchor.get(send.providerItemId) ?? []) : [])
       ]
       for (const id of ids) {
-        if (id && steers.has(id) && !openers.has(id)) {
+        if (id && (everyTurn || steers.has(id)) && !openers.has(id)) {
           openers.set(id, send)
         }
       }
     }
   }
   const partitions = new Map<string, TurnTakeover[]>()
-  return (turnId: string, rows: readonly AgentJournalRenderItem[]) => {
+  const takeoversOf = (turnId: string, rows: readonly AgentJournalRenderItem[]) => {
     const sends = steers.get(turnId)
     if (!sends) {
       return []
@@ -170,4 +197,5 @@ export function indexTurnTakeovers(
     }
     return result
   }
+  return { openers, steers, takeoversOf }
 }
