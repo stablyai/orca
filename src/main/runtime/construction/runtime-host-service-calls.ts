@@ -4,13 +4,12 @@ import type {
   WorkspaceSelectorOptions
 } from '../workspaces/catalog/workspace-selector-candidates'
 import type { ResolvedWorktree } from '../workspaces/catalog/runtime-worktree-path-identity'
-import type { LegacyWorkerTerminalSurface } from '../orchestration/terminal-authority/legacy-worker-terminal-surface'
 import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnverifiable } from '../terminal/layout/terminal-input-floor'
 import type { OrcaRuntimeWithStopTerminalsForWorktree as StopTerminalsForWorktree } from '../terminal/stop/worktree-terminal-stop'
 import type { OrcaRuntimeWithStopTerminalsForProject as StopTerminalsForProject } from '../terminal/stop/project-terminal-stop'
 import type { RuntimeFederationOperations } from '../orchestration/federation/runtime-federation-operations'
 import type { OrcaRuntimeWithHasExactPersistedTerminalSurfaceIdentity as HasExactPersistedTerminalSurfaceIdentity } from '../workspaces/persisted-surfaces/has-exact-persisted-terminal-surface-identity'
-import type { LegacyWorkerRuntimeRecovery } from '../orchestration/terminal-authority/legacy-worker-runtime-recovery'
+import type { RuntimeRestartRecovery } from '../orchestration/terminal-authority/runtime-restart-recovery'
 import type { OrcaRuntimeWithOnPtyExit as OnPtyExit } from '../terminal/lifecycle/pty-exit-lifecycle'
 import type { OrcaRuntimeWithResolveWorktreeRemovalTarget as ResolveWorktreeRemovalTarget } from '../workspaces/workspace-removal-target'
 import type { OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs as ReconcileHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
@@ -52,12 +51,6 @@ export type SyncOrchestrationFederatedDispatchArgs = Parameters<
 export type SyncOrchestrationFederatedDispatchResult = ReturnType<
   RuntimeFederationOperations['syncOrchestrationFederatedDispatch']
 >
-export type GetLegacyWorkerRecoveryActivationArgs = Parameters<
-  LegacyWorkerTerminalSurface['getLegacyWorkerRecoveryActivation']
->
-export type GetLegacyWorkerRecoveryActivationResult = ReturnType<
-  LegacyWorkerTerminalSurface['getLegacyWorkerRecoveryActivation']
->
 export type HasExactPersistedTerminalSurfaceIdentityArgs = Parameters<
   HasExactPersistedTerminalSurfaceIdentity['hasExactPersistedTerminalSurfaceIdentity']
 >
@@ -70,25 +63,19 @@ export type HasExactTerminalSurfaceIdentityArgs = Parameters<
 export type HasExactTerminalSurfaceIdentityResult = ReturnType<
   HasExactPersistedTerminalSurfaceIdentity['hasExactTerminalSurfaceIdentity']
 >
-export type AdoptLegacyWorkerTerminalArgs = Parameters<
-  LegacyWorkerTerminalSurface['adoptLegacyWorkerTerminal']
->
-export type AdoptLegacyWorkerTerminalResult = ReturnType<
-  LegacyWorkerTerminalSurface['adoptLegacyWorkerTerminal']
->
 export type OnPtyExitArgs = Parameters<OnPtyExit['onPtyExit']>
 export type OnPtyExitResult = ReturnType<OnPtyExit['onPtyExit']>
 export type ReconcileLegacyWorkerTerminalsArgs = Parameters<
-  LegacyWorkerRuntimeRecovery['reconcileLegacyWorkerTerminals']
+  RuntimeRestartRecovery['reconcileLegacyWorkerTerminals']
 >
 export type ReconcileLegacyWorkerTerminalsResult = ReturnType<
-  LegacyWorkerRuntimeRecovery['reconcileLegacyWorkerTerminals']
+  RuntimeRestartRecovery['reconcileLegacyWorkerTerminals']
 >
 export type UpdateLegacyWorkerTerminalRecoveryRetryArgs = Parameters<
-  LegacyWorkerRuntimeRecovery['updateLegacyWorkerTerminalRecoveryRetry']
+  RuntimeRestartRecovery['updateLegacyWorkerTerminalRecoveryRetry']
 >
 export type UpdateLegacyWorkerTerminalRecoveryRetryResult = ReturnType<
-  LegacyWorkerRuntimeRecovery['updateLegacyWorkerTerminalRecoveryRetry']
+  RuntimeRestartRecovery['updateLegacyWorkerTerminalRecoveryRetry']
 >
 export type RemoveWorktreeMetadataAndHistoryArgs = Parameters<
   ResolveWorktreeRemovalTarget['removeWorktreeMetadataAndHistory']
