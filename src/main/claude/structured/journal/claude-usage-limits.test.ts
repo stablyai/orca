@@ -51,6 +51,7 @@ const fiveHourLimit = {
 it.each([
   FIVE_HOUR_LINE,
   `API Error: Request rejected (429) · ${FIVE_HOUR_LINE}`,
+  `API Error: Request rejected (429) · HTTP 429: ${FIVE_HOUR_LINE}`,
   `API Error: Request rejected (429) · Example Gateway: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
   `API Error: Request rejected (429) · Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
   `API Error: Request rejected (429) · Edge: Example Gateway: Claude Code: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`
@@ -170,6 +171,8 @@ it.each([
   `API Error: Request rejected (429) · Proxy: ${FIVE_HOUR_LINE} (HTTP 503)`,
   "API Error: Request rejected (429) · Example Gateway: You've hit your rate limit. (HTTP 429, rate_limit_error)",
   "API Error: Request rejected (429) · You've hit your daily request limit.",
+  "API Error: Request rejected (429) · You've hit your session limit · /status for details",
+  "API Error: Request rejected (429) · HTTP 503: You've hit your weekly limit",
   "API Error: Request rejected (429) · Gateway (HTTP 503): You've hit your weekly limit",
   "API Error: Request rejected (429) · Overloaded, last error: You've hit your weekly limit",
   'API Error: Request rejected (429) · Example Gateway: Claude Code: overloaded',
@@ -177,7 +180,7 @@ it.each([
   `API Error: Request rejected (429) · A: B: C: D: ${FIVE_HOUR_LINE} (HTTP 429, rate_limit_error)`,
   "API Error: Request rejected (429) · A: B: C: You've hit your gateway: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)"
 ])(
-  'rejects throttles, bad labels, gateway-only text, non-429 trailers, prose, and >3 labels (%s)',
+  'rejects throttles, bad labels, unknown hints, gateway-only text, non-429 trailers, prose, and >3 labels (%s)',
   (text) => {
     expect(new ClaudeUsageLimits().assistant(limitAssistant(text), JAN)).toBeNull()
     expect(
