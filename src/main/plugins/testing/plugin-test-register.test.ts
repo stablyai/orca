@@ -59,6 +59,8 @@ beforeAll(() => {
   )
   writeFileSync(join(pluginRoot, 'ambiguous'), "export const picked = 'bare-file'\n")
   writeFileSync(join(pluginRoot, 'ambiguous.ts'), "export const picked: string = 'ts-file'\n")
+  mkdirSync(join(pluginRoot, 'sub'), { recursive: true })
+  writeFileSync(join(pluginRoot, 'sub', 'helper.ts'), "export const encoded: string = 'sub-ok'\n")
   const outsideFile = join(outsideRoot, 'root-file.ts')
   writeFileSync(outsideFile, "export const origin = 'outside-disk'\n")
   const rootRelative = outsideFile.replace(/^[A-Za-z]:/, '').replace(/\\/g, '/')
@@ -70,7 +72,8 @@ beforeAll(() => {
     [
       `import { origin } from ${JSON.stringify(rootRelative)}`,
       "import { picked } from './ambiguous'",
-      'process.stdout.write(`${origin}:${picked}`)'
+      "import { encoded } from './sub%2Fhelper.ts'",
+      'process.stdout.write(`${origin}:${picked}:${encoded}`)'
     ].join('\n')
   )
   writeFileSync(
@@ -177,7 +180,7 @@ it('allows require() when another hook prepends a condition and still refuses ES
 it('prefers plugin-root and extensioned resolution over Node defaultResolve matches', () => {
   const result = runWithRegister(['--import', register, 'prefer-orca-resolution.ts'])
 
-  expect(result.stdout).toBe('inside-plugin:ts-file')
+  expect(result.stdout).toBe('inside-plugin:ts-file:sub-ok')
   expect(result.stderr).not.toContain('DEP0205')
   expect(result.status).toBe(0)
 })

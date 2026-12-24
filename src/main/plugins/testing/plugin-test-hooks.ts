@@ -67,7 +67,8 @@ const isSyntheticUrl = (url: string): boolean =>
 const DEFAULT_RESOLVE_MISS = new Set([
   'ERR_MODULE_NOT_FOUND',
   'ERR_UNSUPPORTED_DIR_IMPORT',
-  'ERR_INVALID_FILE_URL_PATH'
+  'ERR_INVALID_FILE_URL_PATH',
+  'ERR_INVALID_MODULE_SPECIFIER'
 ])
 
 const errorCode = (error: unknown): string | undefined =>
