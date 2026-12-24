@@ -12,6 +12,7 @@ import {
   type AgentSessionProviderContextBoundary
 } from '../../conversation-context/agent-session-provider-context'
 import { formatAgentTypeLabel } from '../../../agent-status/presentation/agent-type-label'
+import { withChatModel } from '../../options/selection/with-chat-model'
 import { getAgentSessionOptionLaunchCatalog } from '../../options/agent-session-option-catalog'
 import { unlistedModelLabel } from '../../options/model-catalog/model-id-label'
 import { listedModelDescribing } from '../../options/model-catalog/structured-agent-session-listed-model'
@@ -140,16 +141,22 @@ export function isAgentSessionOptions(value: unknown): value is Record<string, s
 
 /** The options a queued card's turn runs with. While picks apply, a pick's own options decide (an
  *  empty set: none). Otherwise the card's own, unless its saved `optionsAgent` differs from the
- *  chat's current agent (legacy untagged cards drop stale options once the chat has switched). */
+ *  chat's current agent (legacy untagged cards drop stale options once the chat has switched).
+ *  Nobody chose a model for a connector's message, so it runs on the chat's as it is handed over. */
 export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>>(
   card: {
+    readonly body?: { readonly origin?: string }
     readonly options?: T | null
     readonly optionsAgent?: string
     readonly targetSelection?: { readonly agent: string; readonly options?: T }
   },
   picksApply: boolean | undefined = isAgentSessionProviderSwitchReleased(),
-  chat?: { readonly provider?: string; readonly providerSwitchedAtFence?: number }
-): T | undefined {
+  chat?: {
+    readonly provider?: string
+    readonly providerSwitchedAtFence?: number
+    readonly options?: Readonly<Record<string, string>>
+  }
+): T | Record<string, string> | undefined {
   const pick = card.targetSelection
   if (picksApply && pick) {
     if (pick.options) {
@@ -159,15 +166,12 @@ export function queuedCardTurnOptions<T extends Readonly<Record<string, string>>
       return undefined
     }
   }
-  if (!card.options) {
-    return undefined
-  }
-  if (card.optionsAgent !== undefined) {
-    return chat?.provider !== undefined && card.optionsAgent !== chat.provider
-      ? undefined
-      : card.options
-  }
-  return chat?.providerSwitchedAtFence !== undefined ? undefined : card.options
+  const stale =
+    card.optionsAgent !== undefined
+      ? chat?.provider !== undefined && card.optionsAgent !== chat.provider
+      : chat?.providerSwitchedAtFence !== undefined
+  const own = stale ? undefined : (card.options ?? undefined)
+  return card.body?.origin === 'connector' ? withChatModel(own, chat?.options) : own
 }
 
 export function isAgentSessionProviderHandoff(

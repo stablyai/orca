@@ -32,7 +32,8 @@ const CATEGORY_OF: Partial<Record<AgentSessionFailureKind, ConnectorFailureCateg
   agentCommandNotRunnable: 'not_set_up',
   claudeAccountFolderMissing: 'not_set_up',
   claudeAccountSetupFailed: 'not_set_up',
-  launchFolderMissing: 'folder_missing'
+  launchFolderMissing: 'folder_missing',
+  modelUnavailable: 'model_unavailable'
 }
 
 type StopReadingChat = {
