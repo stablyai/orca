@@ -17979,6 +17979,7 @@
           "description": "Orca からサインアウトされ、コンピュータを開けなくなります。",
           "remove": "削除",
           "removedHere": "このコンピューターから削除しました",
+          "signOutUnsaved": "スマートフォンをまだサインアウトできていないため、ほかのコンピュータを引き続き開けます。Orca は再試行を続けますが、Orca を終了するとそこで止まります。",
           "stillSignedIn": "スマートフォンをまだサインアウトできていないため、ほかのコンピュータを引き続き開けます。Orca は再試行を続けます。",
           "pairedDescription": "もう一度ペアリングするまで接続できません。",
           "removed": "スマートフォンを削除しました",
@@ -30859,6 +30860,7 @@
       "scrcpyDownloadFailed": "scrcpy サーバーをダウンロードできませんでした: {{detail}}",
       "scrcpyServerInvalid": "ダウンロードした scrcpy サーバーは無効または不完全でした。",
       "simulatorNotResponding": "シミュレーターが応答しなくなりました（simctl {{command}} がタイムアウトしました）。シミュレーターを再起動してから、もう一度お試しください。",
+      "simulatorChanged": "このワークスペースはそのシミュレータを使用していないため、何も変更しませんでした。現在のシミュレータでもう一度お試しください。",
       "noAppForUrl": "このデバイスには、このリンクを開けるアプリがありません。",
       "foldersUnsupported": "フォルダはデバイスに追加できません。",
       "uninstallableFile": "{{extension}} ファイルはここにインストールできません。",
@@ -30945,6 +30947,21 @@
       "recent": "最近のリンク",
       "clearRecent": "クリア",
       "invalid": "https://example.com や myapp://path のように、スペースを含まない完全なリンクを入力してください。"
+    },
+    "keyboard": {
+      "menu": "キーボード",
+      "failed": "シミュレータのキーボードを変更できませんでした。",
+      "sendEscape": "Escape を送信",
+      "toggleSoftware": "ソフトウェアキーボードを切り替え",
+      "simulateHardware": "ハードウェアキーボードをシミュレート",
+      "capture": "キーボードキャプチャ"
+    },
+    "frame": {
+      "label": "デバイスフレーム",
+      "match": "デバイスに合わせる",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "フレームなし"
     }
   },
   "ephemeralVm": {

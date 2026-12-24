@@ -227,17 +227,17 @@
 4 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 2 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 1 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
-3 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-core.ts
-1 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-provenance.ts
-4 src/main/codex-accounts/runtime-home/credentials/runtime-home-service-auth-sync.ts
+3 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-file.ts
+1 src/main/codex-accounts/runtime-home/credentials/shared-runtime-auth-provenance.ts
+4 src/main/codex-accounts/runtime-home/credentials/system-default-auth-mirror.ts
+2 src/main/codex-accounts/runtime-home/legacy-host/legacy-codex-home-migration.ts
 19 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-auth-migration.ts
 2 src/main/codex-accounts/runtime-home/legacy-host/legacy-shared-config-compatibility.ts
-2 src/main/codex-accounts/runtime-home/legacy-host/runtime-home-service-legacy-migration.ts
 9 src/main/codex-accounts/runtime-home/routing/runtime-home-service-home-routing.ts # Codex launch prep from #43365 already merged; unblocks main, async follow-up owed
 8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-launch.ts
 8 src/main/codex-accounts/runtime-home/routing/runtime-home-service-managed-home.ts
-1 src/main/codex-accounts/runtime-home/runtime-home-service-paths.ts
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
+1 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts
 1 src/main/codex-accounts/runtime-home/wsl/runtime-home-service-wsl.ts
 1 src/main/codex-accounts/runtime-home/wsl/wsl-codex-auth-batch-reader.ts
 1 src/main/codex-accounts/service.ts
@@ -366,8 +366,7 @@
 3 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
 4 src/main/daemon/executable-host/linux/daemon-appimage-generation-launch.ts
 1 src/main/daemon/executable-host/linux/daemon-appimage-launch.ts
-1 src/main/daemon/executable-host/macos/macos-daemon-bundle.ts
-2 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
+1 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
 1 src/main/daemon/executable-host/windows/daemon-host-pinned-versions.ts # moved unchanged from daemon-host-relocation.ts, whose row shrank by more; once per daemon provider init
 13 src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 4 src/main/daemon/health/daemon-health.ts
