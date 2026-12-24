@@ -1,5 +1,17 @@
 import { editorFileKey } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { EDITOR_DRAFT_FIELDS } from '../workspace-layout/persistence/workspace-layout-beside'
+import {
+  omitStoredFields,
+  pickStoredFields
+} from '../workspace-layout/persistence/stored-record-fields'
 import type { PersistedOpenFile } from './workspace-session-state-types'
+
+/** Whether dropping this record would lose text saved nowhere else. */
+export function holdsUnsavedText(
+  file: Pick<PersistedOpenFile, 'dirtyDraftContent' | 'strandedDrafts'>
+): boolean {
+  return file.dirtyDraftContent !== undefined || Boolean(file.strandedDrafts?.length)
+}
 
 /** Every unsaved text these records hold, one record each; read-only tabs never restore a draft. */
 export function unsavedDraftFiles(files: readonly PersistedOpenFile[]): PersistedOpenFile[] {
@@ -10,7 +22,11 @@ export function unsavedDraftFiles(files: readonly PersistedOpenFile[]): Persiste
   )
 }
 
-function foldRepeat(held: PersistedOpenFile, repeat: PersistedOpenFile): PersistedOpenFile {
+/** One record for both: a different unsaved text is stranded on the kept one, never dropped. */
+export function foldRepeatedEditorFile(
+  held: PersistedOpenFile,
+  repeat: PersistedOpenFile
+): PersistedOpenFile {
   // A clean tab must not displace the only unsaved copy, but another host's text is not its own.
   const repeatWins =
     held.readOnly !== true &&
@@ -37,7 +53,25 @@ export function foldRepeatedEditorFiles(files: PersistedOpenFile[]): PersistedOp
   for (const file of files) {
     const key = editorFileKey(file)
     const held = kept.get(key)
-    kept.set(key, held ? foldRepeat(held, file) : file)
+    kept.set(key, held ? foldRepeatedEditorFile(held, file) : file)
   }
   return kept.size === files.length ? files : [...kept.values()]
+}
+
+/** `tab` holding unsaved texts another copy of its file held; they save where `tab` does. */
+export function withUnsavedTexts(
+  tab: PersistedOpenFile,
+  texts: readonly PersistedOpenFile[]
+): PersistedOpenFile {
+  const writable = omitStoredFields(tab, [...EDITOR_DRAFT_FIELDS, 'readOnly'])
+  return texts
+    .map((text) => ({
+      ...writable,
+      ...pickStoredFields(text, [
+        'dirtyDraftContent',
+        'lastKnownDiskSignature',
+        'externalSshTargetId'
+      ])
+    }))
+    .reduce(foldRepeatedEditorFile, tab)
 }
