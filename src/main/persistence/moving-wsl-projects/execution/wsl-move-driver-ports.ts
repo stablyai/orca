@@ -72,7 +72,7 @@ export type WslMoveCatalogRows = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
-  workspaceSession: WslMoveSessionTabs
+  savedTabs: WslMoveSessionTabs
 }
 
 export type WslMoveTerminalScope = {

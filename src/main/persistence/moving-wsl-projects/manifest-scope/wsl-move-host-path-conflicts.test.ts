@@ -40,7 +40,7 @@ describe('a move planned against the host it goes to', () => {
         repos,
         folderWorkspaces: [],
         projectGroups: [],
-        workspaceSession: { tabsByWorktree: {} }
+        savedTabs: { tabsByWorktree: {} }
       },
       'Ubuntu',
       host,

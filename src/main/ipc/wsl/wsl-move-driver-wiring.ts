@@ -170,7 +170,7 @@ export function createWslMoveDriverDeps(
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces(),
       projectGroups: store.getProjectGroups(),
-      workspaceSession: store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
+      savedTabs: store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),

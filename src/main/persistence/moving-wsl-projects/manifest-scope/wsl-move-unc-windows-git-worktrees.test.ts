@@ -32,7 +32,7 @@ describe('a share-path repo with Git-for-Windows worktrees', () => {
       repos: [repo],
       folderWorkspaces: [],
       projectGroups: [],
-      workspaceSession: { tabsByWorktree: {} }
+      savedTabs: { tabsByWorktree: {} }
     }
     const drives = await readWslMoveSourceDrives(
       { windowsGitVerdict: verdict, isDistroRunning: async () => running },

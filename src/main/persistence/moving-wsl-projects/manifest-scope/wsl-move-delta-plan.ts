@@ -46,7 +46,7 @@ type WslMovePlanState = {
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
   /** This computer's saved session. */
-  workspaceSession: WslMoveSessionTabs
+  savedTabs: WslMoveSessionTabs
 }
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
@@ -186,7 +186,7 @@ export function planWslMove(
     }
   }
   const outsideWorkspaces = wslMoveOutsideWorkspaces(
-    state.workspaceSession,
+    state.savedTabs,
     distro,
     drives.mappedDrives ?? []
   )

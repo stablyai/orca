@@ -53,14 +53,14 @@ afterEach(() => {
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
-const plan = (workspaceSession: WslMoveSessionTabs) =>
+const plan = (savedTabs: WslMoveSessionTabs) =>
   planWslMove(
     userDataPath,
     {
       repos: [repo('app'), repo('site')],
       folderWorkspaces: [],
       projectGroups: [],
-      workspaceSession
+      savedTabs
     },
     'Ubuntu',
     { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] }

@@ -109,7 +109,7 @@ export function useNewHostRig() {
       repos: options.rows ?? [rowOf('repo-1')],
       folderWorkspaces: [],
       projectGroups: [],
-      workspaceSession: { tabsByWorktree: {} }
+      savedTabs: { tabsByWorktree: {} }
     }
     const automations = options.automations ?? []
     let lastPlan: unknown
