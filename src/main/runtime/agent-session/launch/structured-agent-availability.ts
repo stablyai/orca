@@ -26,7 +26,11 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  activePassSilentFolders,
+  withCliCommandLookupPass
+} from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { createSilentFolderGuard } from '../../../ipc/command-path/command-path-reads'
 
 export type StructuredAgentAvailabilityReader = (
   agents: readonly AgentSessionAgentAvailability[]
@@ -126,6 +130,10 @@ async function observeChatProgram(
   ) {
     return 'available'
   }
+  if (activePassSilentFolders()?.sawSilence) {
+    // It may be in a folder that never answered.
+    return 'unknown'
+  }
   return chatProgram.installable?.() ? 'installable' : 'missing'
 }
 
@@ -198,7 +206,7 @@ export async function installedStructuredChatAgents(
       )
     )
     return checked.filter((agent): agent is string => agent !== null)
-  })
+  }, createSilentFolderGuard())
 }
 
 /** Refresh shell facts on install, settings or agent Refresh; retain health without readers for immediate later subscription. */
@@ -215,18 +223,21 @@ export function installStructuredAgentAvailability(
     void (capture ? recaptureHostShellEnvironment() : Promise.resolve())
       .catch(() => undefined)
       .then(() =>
-        withCliCommandLookupPass(() =>
-          Promise.all(
-            STRUCTURED_AGENT_RUNTIME_METADATA.map(
-              async (agent): Promise<AgentSessionAgentAvailability> => {
-                const [host, chatProgram] = await Promise.all([
-                  observeHostAgent(agent, runtime),
-                  observeChatProgram(agent, runtime)
-                ])
-                return { ...host, chatProgram }
-              }
-            )
-          )
+        withCliCommandLookupPass(
+          () =>
+            Promise.all(
+              STRUCTURED_AGENT_RUNTIME_METADATA.map(
+                async (agent): Promise<AgentSessionAgentAvailability> => {
+                  const [host, chatProgram] = await Promise.all([
+                    observeHostAgent(agent, runtime),
+                    // One agent's failed check must not cost readers the whole roster.
+                    observeChatProgram(agent, runtime).catch(() => 'unknown' as const)
+                  ])
+                  return { ...host, chatProgram }
+                }
+              )
+            ),
+          createSilentFolderGuard()
         )
       )
       .then((agents) => {

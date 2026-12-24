@@ -1,4 +1,8 @@
 import type { ZCodeInteractiveCapability } from '../../../shared/agent-launch/installation/zcode-missing-tui'
+import type {
+  AgentListReply,
+  AgentScan
+} from '../../../shared/rpc-contract/preflight/preflight-params'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type {
   PathSource,
@@ -41,8 +45,7 @@ export type PreflightStatus = {
   }
 }
 
-export type RefreshAgentsResult = {
-  agents: string[]
+export type RefreshAgentsResult = AgentScan & {
   addedPathSegments: string[]
   shellHydrationOk: boolean
   /** shell_hydrate uses the full shell PATH; sync_seed_only uses the packaged PATH seed. */
@@ -64,14 +67,16 @@ export type PreflightCheckOptions = {
 
 export type PreflightApi = {
   check: (args?: PreflightRuntimeContext & PreflightCheckOptions) => Promise<PreflightStatus>
-  /** Complete by default; background callers opt into host-owned enabled preferences. */
+  /** Complete by default; background callers opt into host-owned enabled preferences, and into an
+   *  `incomplete` reply instead of waiting for a folder that never answers. */
   detectAgents: (
     args?: PreflightRuntimeContext & {
       enabledOnly?: boolean
       wakeWslDistro?: boolean
       userInitiated?: boolean
+      skipSilentFolders?: boolean
     }
-  ) => Promise<string[]>
+  ) => Promise<AgentListReply>
   /** A WSL distro a background check was refused for is running now; re-ask. Desktop only. */
   onWslDistroRunning?: (callback: (distro: string) => void) => () => void
   /** Cached in main for the process lifetime. */
@@ -82,6 +87,7 @@ export type PreflightApi = {
       enabledOnly?: boolean
       wakeWslDistro?: boolean
       userInitiated?: boolean
+      skipSilentFolders?: boolean
       backgroundPreviousAgents?: readonly string[]
     }
   ) => Promise<RefreshAgentsResult>

@@ -1,5 +1,4 @@
 import { haveSameDisabledTuiAgents } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
@@ -22,6 +21,8 @@ import {
   type LocalDetectedAgentState
 } from './local-detected-agent-store-state'
 import { readLocalAgentInventoryOutcome } from './local-agent-inventory-outcome'
+import { isIncompleteAgentList, readAgentListReply } from './incomplete-agent-lists'
+import { scanAllLocalAgentFolders } from './local-agent-complete-scan'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -94,7 +95,11 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
         }
         return inflightRefresh
       }
-      if (existing != null && !lifecycle.failedDetectContextKeys.has(contextKey)) {
+      // An empty list from a failed or incomplete scan is no answer; a kept list of agents still is.
+      const failedEmpty =
+        existing?.length === 0 &&
+        (lifecycle.keptThroughFailure.has(existing) || isIncompleteAgentList(existing))
+      if (existing != null && !failedEmpty && !lifecycle.failedDetectContextKeys.has(contextKey)) {
         if (!isolatedInventory) {
           lifecycle.detectedContextKey = contextKey
           const state = get()
@@ -145,12 +150,16 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
           [contextKey]: true
         }
       }))
-      const detectArgs = includeDisabled ? context : { ...context, enabledOnly: true }
+      const detectArgs = {
+        ...context,
+        ...(includeDisabled ? {} : { enabledOnly: true }),
+        skipSilentFolders: true
+      }
       // Background detection: main refuses a stopped WSL distro rather than start it (E9).
       const pending = window.api.preflight
         .detectAgents(detectArgs)
-        .then((ids) => {
-          const typed = ids.filter(isTuiAgent)
+        .then((reply) => {
+          const typed = readAgentListReply(reply)
           if (
             requestGeneration === lifecycle.localDetectionGeneration &&
             lifecycle.detectPromises.get(contextKey) === pending
@@ -220,6 +229,9 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
       refreshLocalAgentInventory(set, get, lifecycle, worktreeId, true, options),
     refreshDetectedAgents: (worktreeId?: string | null, options?: LocalAgentRefreshOptions) =>
       refreshLocalAgentInventory(set, get, lifecycle, worktreeId, false, options),
+
+    scanAllLocalAgentFolders: (worktreeId?: string | null) =>
+      scanAllLocalAgentFolders(set, get, lifecycle, worktreeId),
 
     refreshDetectedAgentsIfStale: (worktreeId?: string | null, includeDisabled = false) =>
       refreshStaleLocalAgentInventory(set, get, lifecycle, worktreeId, includeDisabled),

@@ -16,6 +16,10 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import {
+  agentListForLaunch,
+  isIncompleteAgentList
+} from '@/store/slices/agent-inventory/incomplete-agent-lists'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 
 type DetectionReadState = Pick<
@@ -28,8 +32,20 @@ type DetectionReadState = Pick<
 
 type DetectionActionState = Pick<
   AppState,
-  'ensureDetectedAgents' | 'ensureRemoteDetectedAgents' | 'ensureRuntimeDetectedAgents'
+  | 'ensureDetectedAgents'
+  | 'scanAllLocalAgentFolders'
+  | 'ensureRemoteDetectedAgents'
+  | 'ensureRuntimeDetectedAgents'
+  | 'scanAllRuntimeAgentFolders'
 >
+
+/** The agent a launch wants, when it names one; read after detection, beside which it may load. */
+type WantedAgent = () =>
+  | TuiAgent
+  | 'blank'
+  | null
+  | undefined
+  | Promise<TuiAgent | 'blank' | null | undefined>
 
 export type WorktreeAgentInventoryState = AppState
 
@@ -50,7 +66,7 @@ export function readDetectedAgentsForTarget(
     : state.detectedAgentIds
 }
 
-export function ensureDetectedAgentsForTarget(
+function ensureListedAgents(
   state: DetectionActionState,
   target: AgentDetectionTarget
 ): Promise<TuiAgent[]> {
@@ -61,6 +77,26 @@ export function ensureDetectedAgentsForTarget(
     return state.ensureRuntimeDetectedAgents(target.environmentId, target.worktreeId)
   }
   return state.ensureDetectedAgents(target.worktreeId)
+}
+
+/** A launch's list. When an incomplete one lacks the wanted agent, this waits for every folder, so
+ *  no other agent stands in for it; null when that scan fails too. */
+export async function ensureDetectedAgentsForTarget(
+  state: DetectionActionState,
+  target: AgentDetectionTarget,
+  wanted: WantedAgent,
+  listed: TuiAgent[] | null = null
+): Promise<TuiAgent[] | null> {
+  const list = listed?.length ? listed : await ensureListedAgents(state, target)
+  if (target.kind === 'ssh' || !isIncompleteAgentList(list)) {
+    return list
+  }
+  return (
+    agentListForLaunch(list, await wanted()) ??
+    (target.kind === 'runtime'
+      ? state.scanAllRuntimeAgentFolders(target.environmentId, target.worktreeId)
+      : state.scanAllLocalAgentFolders(target.worktreeId))
+  )
 }
 
 function detectionTargetForWorktree(
@@ -89,10 +125,11 @@ export function readDetectedAgentsForWorktree(
 /** Ask the workspace owner, including hub-owned SSH; unresolved owners list nothing rather than probing this client. */
 export function ensureDetectedAgentsForWorktree(
   state: WorktreeAgentInventoryState,
-  worktreeId: string | null
-): Promise<TuiAgent[]> {
+  worktreeId: string | null,
+  wanted: WantedAgent
+): Promise<TuiAgent[] | null> {
   const target = detectionTargetForWorktree(state, worktreeId)
-  return target ? ensureDetectedAgentsForTarget(state, target) : Promise.resolve([])
+  return target ? ensureDetectedAgentsForTarget(state, target, wanted) : Promise.resolve([])
 }
 
 export function getDetectionTargetIdentityForWorktree(
@@ -112,11 +149,19 @@ export function getDetectionTargetIdentityForWorktree(
 
 export async function loadDetectedAgentsForWorktree(
   state: WorktreeAgentInventoryState,
-  worktreeId: string | null
-): Promise<TuiAgent[]> {
-  const cached = readDetectedAgentsForWorktree(state, worktreeId)
+  worktreeId: string | null,
+  wanted: WantedAgent
+): Promise<TuiAgent[] | null> {
+  const target = detectionTargetForWorktree(state, worktreeId)
   // Why: a shortcut pressed before the tab bar's probe lands must wait for it, not report "none".
-  return cached?.length ? cached : ensureDetectedAgentsForWorktree(state, worktreeId)
+  return target
+    ? ensureDetectedAgentsForTarget(
+        state,
+        target,
+        wanted,
+        readDetectedAgentsForTarget(state, target)
+      )
+    : []
 }
 
 export type RepoHostFields = { connectionId?: string | null; executionHostId?: string | null }
@@ -124,31 +169,36 @@ export type RepoHostFields = { connectionId?: string | null; executionHostId?: s
 /** Resolve project agents before workspace creation; paired projects return null until the new workspace identifies its server-owned SSH/WSL target. */
 export function ensureDetectedAgentsForRepo(
   state: DetectionActionState,
-  repo: RepoHostFields
-): Promise<TuiAgent[]> | null {
+  repo: RepoHostFields,
+  wanted: WantedAgent
+): Promise<TuiAgent[] | null> | null {
   const host = parseExecutionHostId(getRepoExecutionHostId(repo))
   if (host?.kind === 'runtime') {
     return null
   }
-  return host?.kind === 'ssh'
-    ? state.ensureRemoteDetectedAgents(host.targetId)
-    : state.ensureDetectedAgents()
+  return ensureDetectedAgentsForTarget(
+    state,
+    host?.kind === 'ssh' ? { kind: 'ssh', connectionId: host.targetId } : { kind: 'local' },
+    wanted
+  )
 }
 
 /** A just-created workspace's agents; names it to its project's host while the new row hydrates. */
 export function ensureDetectedAgentsForNewWorktree(
   state: WorktreeAgentInventoryState,
   worktreeId: string,
-  repo: RepoHostFields
-): Promise<TuiAgent[]> {
-  const target = detectionTargetForWorktree(state, worktreeId)
-  if (target) {
-    return ensureDetectedAgentsForTarget(state, target)
-  }
+  repo: RepoHostFields,
+  wanted: WantedAgent
+): Promise<TuiAgent[] | null> {
   const host = parseExecutionHostId(getRepoExecutionHostId(repo))
-  return host?.kind === 'runtime'
-    ? state.ensureRuntimeDetectedAgents(host.environmentId, worktreeId)
-    : (ensureDetectedAgentsForRepo(state, repo) ?? Promise.resolve([]))
+  const target =
+    detectionTargetForWorktree(state, worktreeId) ??
+    (host?.kind === 'runtime'
+      ? { kind: 'runtime' as const, environmentId: host.environmentId, worktreeId }
+      : null)
+  return target
+    ? ensureDetectedAgentsForTarget(state, target, wanted)
+    : (ensureDetectedAgentsForRepo(state, repo, wanted) ?? Promise.resolve([]))
 }
 
 /** Per-attempt project facts; older hosts retain their existing pre-create validation. */
@@ -175,6 +225,13 @@ export async function loadProjectLaunchContext(
 
 /** IDs and the latest attempt outcome always describe the same target. */
 export function readAgentInventoryForTarget(state: AppState, target: AgentDetectionTarget) {
+  const inventory = readListedInventory(state, target)
+  return inventory.state === 'successful' && isIncompleteAgentList(inventory.ids)
+    ? { ids: inventory.ids, state: 'incomplete' as const }
+    : inventory
+}
+
+function readListedInventory(state: AppState, target: AgentDetectionTarget) {
   if (target.kind === 'local') {
     return state.readLocalAgentInventory(target.worktreeId)
   }

@@ -230,7 +230,7 @@ function useNativeChatInstall(
             ? { kind: 'runtime', environmentId, worktreeId }
             : { kind: 'local', worktreeId }
         )
-        if (inventory.state === 'successful') {
+        if (inventory.state === 'successful' || inventory.state === 'incomplete') {
           setOpened(false)
           onRechecked()
         } else {

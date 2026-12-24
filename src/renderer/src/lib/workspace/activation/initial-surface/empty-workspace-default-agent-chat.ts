@@ -12,6 +12,7 @@ import {
   ensureDetectedAgentsForTarget,
   readDetectedAgentsForTarget
 } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
+import { agentListForLaunch } from '@/store/slices/agent-inventory/incomplete-agent-lists'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import {
@@ -43,10 +44,15 @@ function defaultChatHost(state: AppState, worktreeId: string): DefaultChatHost |
   return target && { target, preferences }
 }
 
+/** Null while the host's list can't say whether the saved agent is installed. */
+function launchableAgents(state: AppState, { target, preferences }: DefaultChatHost) {
+  return agentListForLaunch(readDetectedAgentsForTarget(state, target), preferences.defaultTuiAgent)
+}
+
 export function emptyWorkspaceDefaultChatAwaitsDetection(worktreeId: string): boolean {
   const state = useAppStore.getState()
   const host = defaultChatHost(state, worktreeId)
-  const detected = host && readDetectedAgentsForTarget(state, host.target)
+  const detected = host && launchableAgents(state, host)
   const workspace = worktreeLaunchWorkspace(worktreeId)
   return (
     detected === null ||
@@ -63,7 +69,7 @@ export async function loadEmptyWorkspaceDefaultChatDetection(worktreeId: string)
   }
   await acquireAgentLaunchChoices(
     worktreeLaunchWorkspace(worktreeId),
-    () => ensureDetectedAgentsForTarget(state, host.target),
+    () => ensureDetectedAgentsForTarget(state, host.target, () => host.preferences.defaultTuiAgent),
     undefined,
     true
   ).catch(() => undefined)
@@ -80,7 +86,7 @@ export function openDefaultAgentChatInEmptyWorkspace(
   if (!host) {
     return null
   }
-  const detected = readDetectedAgentsForTarget(state, host.target)
+  const detected = launchableAgents(state, host)
   const agent = pickTuiAgent(
     host.preferences.defaultTuiAgent,
     detected ?? [],

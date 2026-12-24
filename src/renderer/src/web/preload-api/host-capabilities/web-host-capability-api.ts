@@ -2,6 +2,7 @@ import type {
   PreflightStatus,
   RefreshAgentsResult
 } from '../../../../../preload/api/preflight/preflight-api'
+import type { AgentListReply } from '../../../../../shared/rpc-contract/preflight/preflight-params'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type {
   ComputerUsePermissionSetupResult,
@@ -68,11 +69,14 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
     },
     // The zcode probe spawns a host CLI; web must not decide the host’s install state.
     zcodeInteractiveCapability: async () => 'unknown' as const,
-    detectAgents: async () => {
+    detectAgents: async (args) => {
       if (!requireActiveEnvironmentOrNull()) {
         return []
       }
-      return callRuntimeResult<string[]>('preflight.detectAgents').catch(() => [])
+      return callRuntimeResult<AgentListReply>(
+        'preflight.detectAgents',
+        args?.skipSilentFolders ? { skipSilentFolders: true } : undefined
+      ).catch(() => [])
     },
     refreshAgents: (args) =>
       requireActiveEnvironmentOrNull()

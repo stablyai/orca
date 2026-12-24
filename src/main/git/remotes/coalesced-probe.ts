@@ -1,3 +1,5 @@
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+
 /** Stop joining stale probes so an unsettled host lookup cannot block all future retries. */
 
 export type CoalescedProbe<T> = { startedAt: number; token: object; promise: Promise<T> }
@@ -37,4 +39,20 @@ export async function runCoalescedProbe<T>(
       probes.delete(key)
     }
   }
+}
+
+/** `fallback` past the deadline. A probe still stuck from an earlier call fails fast, so retries
+ *  never pile up behind a filesystem that stopped answering. */
+export async function runProbeWithinDeadline<T>(
+  probes: CoalescedProbes<T>,
+  key: string,
+  createProbe: () => Promise<T>,
+  deadlineMs: number,
+  fallback: T
+): Promise<T> {
+  const pending = probes.get(key)
+  if (pending && Date.now() - pending.startedAt >= deadlineMs) {
+    return fallback
+  }
+  return withTimeout(runCoalescedProbe(probes, key, createProbe), deadlineMs, fallback)
 }

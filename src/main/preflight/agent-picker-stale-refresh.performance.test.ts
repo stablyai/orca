@@ -198,7 +198,7 @@ describe('passive stale local agent inventory revalidation', () => {
         expect(mockState.captureShellCalls).toBe(0)
 
         // 2 concurrent windows opening the menu simultaneously share one local scan and 0 login shells.
-        const detectSpy = vi.spyOn(installedAgentDetection, 'detectInstalledAgents')
+        const detectSpy = vi.spyOn(installedAgentDetection, 'scanInstalledAgentsOrThrow')
         vi.advanceTimersByTime(60_000)
         await Promise.all([
           refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, false, {

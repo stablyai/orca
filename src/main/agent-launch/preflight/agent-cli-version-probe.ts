@@ -24,7 +24,10 @@ import {
   windowsPathLength
 } from '../../../shared/shell/launch/windows-path-budget'
 import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
-import { withCliRuntimeOnPathAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  activePassSilentFolders,
+  withCliRuntimeOnPathAsync
+} from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { stripWindowsPathQuotes } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
@@ -43,6 +46,7 @@ async function resolveBareWindowsDiscoveryProgram(
   if (!pathEnv) {
     return null
   }
+  const silentFolders = activePassSilentFolders()
   for (const rawEntry of pathEnv.split(';')) {
     const dir = stripWindowsPathQuotes(rawEntry.trim()).trim()
     if (!dir || !win32.isAbsolute(dir)) {
@@ -50,7 +54,7 @@ async function resolveBareWindowsDiscoveryProgram(
     }
     for (const name of names) {
       const candidate = join(dir, name)
-      if (await isRunnableCommandAsync('win32', candidate, { signal })) {
+      if (await isRunnableCommandAsync('win32', candidate, { signal, silentFolders })) {
         return candidate
       }
     }

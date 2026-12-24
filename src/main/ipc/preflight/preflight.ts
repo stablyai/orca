@@ -6,6 +6,7 @@ import { detectRemoteWindowsTerminalCapabilities } from './preflight-remote-wind
 import {
   assertAgentDetectionHostRunning,
   detectAgentsOnHost,
+  listAgentsOnHost,
   refreshAgentsOnHost,
   type AgentDetectionHost
 } from '../../preflight/workspace-agent-detection'
@@ -19,7 +20,10 @@ import { runAsWslExecUserAct } from '../../wsl/discovery/wsl-background-exec-gat
 import { deferRefusedPreflight } from './preflight-wsl-refusal-retry'
 import { agentCommandOverrideDetectionOptions } from '../../preflight/installed-agent-detection'
 
-type AgentDetectionRequest = PreflightRuntimeContext & { enabledOnly?: boolean }
+type AgentDetectionRequest = PreflightRuntimeContext & {
+  enabledOnly?: boolean
+  skipSilentFolders?: boolean
+}
 /** Set by a user act meant to start the distro (a click, a refresh); opening a menu is not one. */
 type PreflightWake = { wakeWslDistro?: boolean }
 
@@ -40,7 +44,10 @@ export function registerPreflightHandlers(
   const detectionOptions = (args?: AgentDetectionRequest) => {
     if (!args?.enabledOnly) {
       // Overrides still apply: a configured CLI outside PATH must be listed in every inventory.
-      return agentCommandOverrideDetectionOptions(store?.getSettings().agentCmdOverrides)
+      return {
+        ...agentCommandOverrideDetectionOptions(store?.getSettings().agentCmdOverrides),
+        skipSilentFolders: args?.skipSilentFolders
+      }
     }
     if (!store) {
       throw new Error('Agent detection settings unavailable')
@@ -48,7 +55,8 @@ export function registerPreflightHandlers(
     const settings = store.getSettings()
     return {
       disabledTuiAgents: settings.disabledTuiAgents,
-      agentCmdOverrides: settings.agentCmdOverrides
+      agentCmdOverrides: settings.agentCmdOverrides,
+      skipSilentFolders: args.skipSilentFolders
     }
   }
   ipc.handle(
@@ -69,7 +77,7 @@ export function registerPreflightHandlers(
       runPreflightAct(args, async () => {
         const host: AgentDetectionHost = { kind: 'local', context: args }
         await assertAgentDetectionHostRunning(host)
-        return detectAgentsOnHost(host, detectionOptions(args))
+        return listAgentsOnHost(host, detectionOptions(args))
       })
   )
 

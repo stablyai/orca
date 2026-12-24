@@ -1,18 +1,16 @@
-import {
-  callRuntimeAgentDetection,
-  RuntimeAgentDetectionNeedsServerUpdateError,
-  type NestedSshAgentDetection
-} from './runtime-agent-detection-request'
+import { RuntimeAgentDetectionNeedsServerUpdateError } from './runtime-agent-detection-request'
 export {
   callRuntimeAgentDetection,
   RuntimeAgentDetectionNeedsServerUpdateError
 } from './runtime-agent-detection-request'
+import type { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import {
+  captureRuntimeAgentListOwner,
+  requestRuntimeAgentList,
+  requestRuntimeAgentRefresh
+} from './runtime-agent-list-request'
+import { isIncompleteAgentList } from './incomplete-agent-lists'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   getRuntimeAgentInventoryEnvironmentId,
   getRuntimeAgentInventoryKey
@@ -36,6 +34,11 @@ export type RuntimeDetectedAgentsSlice = {
     worktreeId?: string | null,
     options?: { userInitiated?: boolean }
   ) => Promise<TuiAgent[]>
+  /** For a launch whose agent is missing from an incomplete list: waits for every folder. Null when it fails. */
+  scanAllRuntimeAgentFolders: (
+    environmentId: string,
+    worktreeId?: string | null
+  ) => Promise<TuiAgent[] | null>
   clearRuntimeDetectedAgents: (environmentId: string) => void
   /** Prune removed environments’ inventories via setRuntimeEnvironments. */
   retainRuntimeDetectedAgents: (environmentIds: Iterable<string>) => void
@@ -45,20 +48,8 @@ export type RuntimeDetectedAgentsSlice = {
 const runtimeDetectPromises = new Map<string, Promise<TuiAgent[]>>()
 const latestOutcome = new Map<string, 'pending' | 'successful' | 'failed'>()
 const runtimeRefreshPromises = new Map<string, Promise<TuiAgent[]>>()
+const runtimeCompleteScanPromises = new Map<string, Promise<TuiAgent[] | null>>()
 const explicitRefreshes = new WeakSet<Promise<TuiAgent[]>>()
-
-function isRuntimeMethodNotFoundError(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-}
-
-type PairingFence = { expectedEnvironmentPairingRevision: number | undefined }
-
-// Why: captured before the capability wait, so a re-pair during it cannot retarget the probe.
-function capturePairingFence(environmentId: string): PairingFence {
-  return {
-    expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(environmentId)
-  }
-}
 
 function withoutKeys<T>(record: Record<string, T>, drop: (key: string) => boolean) {
   let changed = false
@@ -90,7 +81,11 @@ export const createRuntimeDetectedAgentsSlice: (
   // Drops every workspace's inventory for the environments `drop` selects.
   const dropEnvironments = (drop: (environmentId: string) => boolean): void => {
     const dropKey = (key: string) => drop(getRuntimeAgentInventoryEnvironmentId(key))
-    for (const promises of [runtimeDetectPromises, runtimeRefreshPromises]) {
+    for (const promises of [
+      runtimeDetectPromises,
+      runtimeRefreshPromises,
+      runtimeCompleteScanPromises
+    ]) {
       for (const key of promises.keys()) {
         if (dropKey(key)) {
           promises.delete(key)
@@ -120,26 +115,15 @@ export const createRuntimeDetectedAgentsSlice: (
     })
   }
 
-  const nestedSshDetection = (
-    target: RuntimeClientTarget,
-    worktreeId: string | null | undefined,
-    fence: PairingFence
-  ): NestedSshAgentDetection<TuiAgent[]> | undefined => {
-    const connectionId = worktreeId ? getConnectionIdFromState(get(), worktreeId) : null
-    return typeof connectionId === 'string'
-      ? {
-          connectionId,
-          call: (params) =>
-            callRuntimeRpc<TuiAgent[]>(target, 'preflight.detectRemoteAgents', params, fence)
-        }
-      : undefined
-  }
-
   // Commits a settled detection; an old host commits an empty list, never its default.
   const commitDetection = (key: string, agents: TuiAgent[], needsServerUpdate: boolean): void => {
-    latestOutcome.set(key, 'successful')
+    // An empty incomplete list would claim that the host has no agents.
+    const unanswered = agents.length === 0 && isIncompleteAgentList(agents)
+    latestOutcome.set(key, unanswered ? 'failed' : 'successful')
     set((s) => ({
-      runtimeDetectedAgentIds: { ...s.runtimeDetectedAgentIds, [key]: agents },
+      ...(unanswered
+        ? {}
+        : { runtimeDetectedAgentIds: { ...s.runtimeDetectedAgentIds, [key]: agents } }),
       isDetectingRuntimeAgents: { ...s.isDetectingRuntimeAgents, [key]: false },
       isRefreshingRuntimeAgents: { ...s.isRefreshingRuntimeAgents, [key]: false },
       runtimeAgentDetectionNeedsServerUpdate: needsServerUpdate
@@ -176,13 +160,9 @@ export const createRuntimeDetectedAgentsSlice: (
         isDetectingRuntimeAgents: { ...s.isDetectingRuntimeAgents, [key]: true }
       }))
 
-      const target = { kind: 'environment', environmentId } as const
-      const fence = capturePairingFence(environmentId)
-      const pending = callRuntimeAgentDetection(
-        environmentId,
-        worktreeId,
-        (params) => callRuntimeRpc<TuiAgent[]>(target, 'preflight.detectAgents', params, fence),
-        nestedSshDetection(target, worktreeId, fence)
+      const pending = requestRuntimeAgentList(
+        captureRuntimeAgentListOwner(get, environmentId, worktreeId),
+        true
       )
         .then((typed) => {
           // Removed or re-paired environments must not regain stale entries from in-flight detection.
@@ -234,29 +214,8 @@ export const createRuntimeDetectedAgentsSlice: (
         isRefreshingRuntimeAgents: { ...s.isRefreshingRuntimeAgents, [key]: true }
       }))
 
-      const target = { kind: 'environment', environmentId } as const
-      const fence = capturePairingFence(environmentId)
-      const request = () =>
-        callRuntimeAgentDetection(
-          environmentId,
-          worktreeId,
-          (params) =>
-            callRuntimeRpc<{ agents: TuiAgent[] }>(
-              target,
-              'preflight.refreshAgents',
-              options.userInitiated ? { ...params, userInitiated: true } : params,
-              fence
-            )
-              .then((result) => result.agents)
-              .catch((error) => {
-                if (!isRuntimeMethodNotFoundError(error)) {
-                  throw error
-                }
-                // Fallback only for old servers; repeating disconnect/runtime failures just doubles remote work.
-                return callRuntimeRpc<TuiAgent[]>(target, 'preflight.detectAgents', params, fence)
-              }),
-          nestedSshDetection(target, worktreeId, fence)
-        )
+      const owner = captureRuntimeAgentListOwner(get, environmentId, worktreeId)
+      const request = () => requestRuntimeAgentRefresh(owner, options.userInitiated)
       const pending = (
         inflight
           ? inflight.then(() =>
@@ -301,6 +260,37 @@ export const createRuntimeDetectedAgentsSlice: (
         explicitRefreshes.add(pending)
       }
       runtimeRefreshPromises.set(key, pending)
+      return pending
+    },
+
+    scanAllRuntimeAgentFolders: (environmentId: string, worktreeId?: string | null) => {
+      const key = getRuntimeAgentInventoryKey(environmentId, worktreeId)
+      const running = runtimeCompleteScanPromises.get(key)
+      if (running) {
+        return running
+      }
+      const isCurrent = (): boolean => runtimeCompleteScanPromises.get(key) === pending
+      const pending: Promise<TuiAgent[] | null> = requestRuntimeAgentList(
+        captureRuntimeAgentListOwner(get, environmentId, worktreeId),
+        false
+      )
+        .then((agents) => {
+          const listed = get().runtimeDetectedAgentIds[key]
+          if (isCurrent() && (!listed || isIncompleteAgentList(listed))) {
+            latestOutcome.set(key, 'successful')
+            set((s) => ({
+              runtimeDetectedAgentIds: { ...s.runtimeDetectedAgentIds, [key]: agents }
+            }))
+          }
+          return agents
+        })
+        .catch(() => null)
+        .finally(() => {
+          if (isCurrent()) {
+            runtimeCompleteScanPromises.delete(key)
+          }
+        })
+      runtimeCompleteScanPromises.set(key, pending)
       return pending
     },
 

@@ -25,6 +25,7 @@ import { onRuntimeEnvironmentsRetired } from '@/runtime/rpc/environment-revision
 import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '@/store/types'
+import { isIncompleteAgentList } from '@/store/slices/agent-inventory/incomplete-agent-lists'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   getDetectionTargetIdentityForWorktree,
@@ -187,11 +188,13 @@ export async function acquireAgentLaunchChoices(
     const inventory = workspace.worktreeId
       ? readAgentInventoryForWorktree(getState(), workspace.worktreeId)
       : null
-    const trustworthy = inventory
-      ? inventory.state === 'successful' || inventory.ids?.length
-        ? inventory.ids
-        : null
-      : detected
+    // An incomplete list yields to `detected`, which was completed for the agent this launch wants.
+    const trustworthy =
+      inventory && !isIncompleteAgentList(inventory.ids)
+        ? inventory.state === 'successful' || inventory.ids?.length
+          ? inventory.ids
+          : null
+        : detected
     return {
       detected: trustworthy,
       offered: agentsOfferedForLaunch(getState(), workspace, trustworthy)

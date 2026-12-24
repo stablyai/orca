@@ -5,12 +5,11 @@ import {
   cachedPersistedWindowsPathSegments,
   hasCachedPersistedWindowsPath
 } from '../pty/environment/windows-environment-path'
+import { refreshShellPathAndDetectAgents, type RefreshAgentsResult } from './agent-detection'
 import {
-  detectInstalledAgents,
-  refreshShellPathAndDetectAgents,
-  type RefreshAgentsResult
-} from './agent-detection'
-import type { InstalledAgentDetectionOptions } from './installed-agent-detection'
+  scanInstalledAgentsOrThrow,
+  type InstalledAgentDetectionOptions
+} from './installed-agent-detection'
 import { notifyAgentsRefreshedOnHost } from './agents-refreshed-on-host'
 
 // Shorter than renderer's 30 s stale window so cross-window opens coalesce without stacking to 60 s.
@@ -41,6 +40,7 @@ function cacheKeyForOptions(options?: InstalledAgentDetectionOptions): string {
     disabledTuiAgents,
     agentCmdOverrides,
     onlyTuiAgent,
+    skipSilentFolders,
     useCachedPathOnly: _forcedByPassiveRevalidation,
     ...unexpectedOptions
   } = options ?? {}
@@ -61,6 +61,7 @@ function cacheKeyForOptions(options?: InstalledAgentDetectionOptions): string {
     disabled,
     overrides,
     onlyTuiAgent ?? null,
+    skipSilentFolders === true,
     pathEnv,
     persistedWindowsPath
   ])
@@ -174,10 +175,10 @@ export async function revalidateNativeAgentsInBackground(
     const result: RefreshAgentsResult =
       process.platform === 'win32'
         ? await (async (): Promise<RefreshAgentsResult> => {
-            const agents = await detectInstalledAgents(context, scanOptions)
+            const found = await scanInstalledAgentsOrThrow(context, scanOptions)
             const hydrated = hasCachedPersistedWindowsPath()
             return {
-              agents,
+              ...found,
               addedPathSegments: [],
               shellHydrationOk: hydrated,
               pathSource: 'sync_seed_only',

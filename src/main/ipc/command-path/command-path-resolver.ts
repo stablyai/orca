@@ -1,4 +1,4 @@
-import { access, constants as fsConstants, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -6,10 +6,10 @@ import {
   getExecutableNames,
   stripWindowsPathQuotes
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { isRunnableWindowsAppExecutionAlias } from '../../../shared/shell/command-resolution/windows-app-execution-alias'
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { directoryNameKey } from './command-path-directory'
 import { readDetectionDirectoryViaWorker } from './command-path-directory-worker-client'
+import { isExecutableFile, type PathFolderGuard } from './command-path-reads'
 import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 
 export type ResolveCommandOptions = {
@@ -175,25 +175,6 @@ export async function resolveSelectedLocalCommand(
   return command
 }
 
-async function isExecutableFile(candidate: string, isWin: boolean): Promise<boolean> {
-  try {
-    // Follow symlinked CLIs to their real targets.
-    const stats = await stat(candidate)
-    if (stats.isDirectory()) {
-      // PATH directories are not executable files despite their search bit.
-      return false
-    }
-    if (isWin) {
-      // Extension membership already enforced by the PATHEXT permutation.
-      return stats.isFile()
-    }
-    await access(candidate, fsConstants.X_OK)
-    return true
-  } catch (error) {
-    return isWin ? isRunnableWindowsAppExecutionAlias(candidate, error) : false
-  }
-}
-
 export async function isCommandOnLocalPath(
   command: string,
   options: ResolveCommandOptions = {}
@@ -203,6 +184,11 @@ export async function isCommandOnLocalPath(
 
 const DIRECT_DETECTION_COMMAND_LIMIT = 4
 
+type FindCommandsOptions = ResolveCommandOptions & {
+  /** Only for lists that may be short: a tool in a folder that never answers reads as missing. */
+  silentFolders?: PathFolderGuard
+}
+
 // Real Windows hosts get native separators (and keep UNC roots);
 // synthetic win32 lookups on POSIX hosts keep POSIX joins.
 const joinCandidatePath = (isWin: boolean, dir: string, name: string): string =>
@@ -211,14 +197,23 @@ const joinCandidatePath = (isWin: boolean, dir: string, name: string): string =>
 /** Bounded, lazy PATH detection; listings eliminate repeated probes for absence-heavy inventories. */
 export async function findCommandsOnLocalPath(
   commands: readonly string[],
-  options: ResolveCommandOptions = {}
+  options: FindCommandsOptions = {}
 ): Promise<Set<string>> {
   const found = new Set<string>()
   const bareCommands = new Set<string>()
   const isWin = (options.platform ?? process.platform) === 'win32'
+  const { silentFolders } = options
+  const readGuarded = async (
+    kind: 'command' | 'executable',
+    file: string,
+    read: () => Promise<boolean>
+  ): Promise<boolean> =>
+    silentFolders
+      ? (await silentFolders.read(path.dirname(file), `${kind}:${isWin}:${file}`, read)) === true
+      : read()
   for (const command of commands.filter(Boolean)) {
     if (command.includes('/') || (isWin && command.includes('\\'))) {
-      if (await isCommandOnLocalPath(command, options)) {
+      if (await readGuarded('command', command, () => isCommandOnLocalPath(command, options))) {
         found.add(command)
       }
     } else {
@@ -247,7 +242,7 @@ export async function findCommandsOnLocalPath(
 
   const allFound = Promise.withResolvers<void>()
   const scanDirectory = async (dir: string): Promise<void> => {
-    if (bareCommands.size === 0) {
+    if (bareCommands.size === 0 || (silentFolders && !(await silentFolders.answers(dir)))) {
       return
     }
     const names =
@@ -270,7 +265,9 @@ export async function findCommandsOnLocalPath(
             continue
           }
           seenCandidates.add(candidateKey)
-          if (await isExecutableFile(candidate, isWin)) {
+          if (
+            await readGuarded('executable', candidate, () => isExecutableFile(candidate, isWin))
+          ) {
             found.add(command)
             bareCommands.delete(command)
             if (bareCommands.size === 0) {

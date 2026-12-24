@@ -1,4 +1,5 @@
 import type { AppState } from '../../types'
+import type { LocalAgentInventoryOutcome } from './local-agent-inventory-outcome'
 import type {
   PathSource,
   ShellHydrationFailureReason
@@ -13,6 +14,8 @@ export type LocalAgentInventoryLifecycle = {
   refreshPromises: Map<string, Promise<TuiAgent[]>>
   /** Silent background revalidations keyed by physical host/distro scope, separate from joinable refreshes. */
   staleRefreshPromises: Map<string, Promise<void>>
+  /** Scans a launch waits for past a silent folder. No picker joins them: they may never end. */
+  completeScanPromises: Map<string, Promise<TuiAgent[] | null>>
   /** Timestamp (ms) when each inventory contextKey was last settled by detect or refresh. */
   lastFreshAtByContext: Map<string, number>
   /** Monotonic probe sequence last started for each contextKey, guarding against out-of-order stale settlements. */
@@ -36,10 +39,7 @@ export type LocalAgentInventoryLifecycle = {
 }
 
 export type LocalDetectedAgentState = {
-  readLocalAgentInventory: (worktreeId?: string | null) => {
-    ids: TuiAgent[] | null
-    state: 'pending' | 'successful' | 'failed'
-  }
+  readLocalAgentInventory: (worktreeId?: string | null) => LocalAgentInventoryOutcome
   detectedAgentIds: TuiAgent[] | null
   isDetectingAgents: boolean
   isRefreshingAgents: boolean
@@ -57,6 +57,8 @@ export type LocalDetectedAgentState = {
   /** Re-reads this computer's own agents; under WSL the workspace refresh does not reach them. */
   refreshNativeDetectedAgents: () => Promise<TuiAgent[]>
   ensureDetectedAgents: (worktreeId?: string | null) => Promise<TuiAgent[]>
+  /** For a launch whose agent is missing from an incomplete list: waits for every folder. Null when it fails. */
+  scanAllLocalAgentFolders: (worktreeId?: string | null) => Promise<TuiAgent[] | null>
   /** Why the focused (or given) workspace's last agent probe was refused by the WSL gate, if it was. */
   readLocalAgentInventoryRefusal: (worktreeId?: string | null) => 'stopped' | 'unverifiable' | null
   refreshDetectedAgents: (
@@ -77,6 +79,7 @@ export function createLocalAgentLifecycle(): LocalAgentInventoryLifecycle {
     detectPromises: new Map(),
     refreshPromises: new Map(),
     staleRefreshPromises: new Map(),
+    completeScanPromises: new Map(),
     lastFreshAtByContext: new Map(),
     contextProbeSeq: new Map(),
     hostScopeByContextKey: new Map(),

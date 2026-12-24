@@ -9,6 +9,7 @@ import {
   type TuiAgentDetectionCommand
 } from '../../shared/agent-launch/catalog/tui-agent-detection-commands'
 import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
+import { createSilentFolderGuard } from '../ipc/command-path/command-path-reads'
 import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
@@ -20,6 +21,7 @@ import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog
 import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
+import type { AgentScan } from '../../shared/rpc-contract/preflight/preflight-params'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -30,6 +32,9 @@ export type InstalledAgentDetectionOptions = {
   onlyTuiAgent?: TuiAgent
   /** Passive revalidation: reuse already-hydrated Windows registry PATH and Codex app dirs without new queries. */
   useCachedPathOnly?: boolean
+  /** For agent lists only: skip a folder that never answers and keep its agents as last found.
+   *  The doctor and launch checks need the complete answer, so they wait instead. */
+  skipSilentFolders?: boolean
 }
 
 function activeDetectionCommands(
@@ -102,10 +107,10 @@ function overrideProbeCommands(
   return probes
 }
 
-export async function detectInstalledAgents(
+export async function scanInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
-): Promise<string[]> {
+): Promise<AgentScan> {
   const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
@@ -116,8 +121,10 @@ export async function detectInstalledAgents(
       ...[...overrides.values()].map((probe) => probe.command)
     ])
   ]
+  const undecided = new Set<string>()
   const found = await detectAgentCommandsOnHost(probeCommands, {
     context,
+    ...(options?.skipSilentFolders ? { silentFolders: createSilentFolderGuard(), undecided } : {}),
     ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
   })
   const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
@@ -130,16 +137,38 @@ export async function detectInstalledAgents(
       }
     }
   }
-  for (const [id, probe] of overrides) {
-    if (
-      !detected.includes(id) &&
-      found.has(probe.command) &&
-      probe.requiredCommands.every((required) => found.has(required))
-    ) {
-      detected.push(id)
-    }
+  const overriddenIn = (present: ReadonlySet<string>): TuiAgent[] =>
+    [...overrides]
+      .filter(([, probe]) =>
+        [probe.command, ...probe.requiredCommands].every((command) => present.has(command))
+      )
+      .map(([id]) => id)
+  detected.push(...overriddenIn(found).filter((id) => !detected.includes(id)))
+  const possible = new Set([...found, ...undecided])
+  const incomplete = [
+    ...resolveDetectedTuiAgentIds(commands, possible, runtime),
+    ...overriddenIn(possible)
+  ].some((id) => !detected.includes(id))
+  return incomplete ? { agents: detected, incomplete } : { agents: detected }
+}
+
+/** Throws for an empty incomplete scan: its list would claim nothing is installed. */
+export async function scanInstalledAgentsOrThrow(
+  context?: PreflightRuntimeContext,
+  options?: InstalledAgentDetectionOptions
+): Promise<AgentScan> {
+  const scan = await scanInstalledAgents(context, options)
+  if (scan.incomplete && scan.agents.length === 0) {
+    throw new Error('No agents found, and some folders never answered')
   }
-  return detected
+  return scan
+}
+
+export async function detectInstalledAgents(
+  context?: PreflightRuntimeContext,
+  options?: InstalledAgentDetectionOptions
+): Promise<string[]> {
+  return (await scanInstalledAgentsOrThrow(context, options)).agents
 }
 
 export async function detectInstalledAgentsWithShellPathHydration(

@@ -16,7 +16,6 @@ import {
 import { toast } from 'sonner'
 import {
   ensureDetectedAgentsForRepo,
-  ensureDetectedAgentsForWorktree,
   type RepoHostFields
 } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
@@ -24,7 +23,7 @@ import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/ag
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { findGithubPrWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
+import { pickExistingWorktreeAgent } from './fix-checks-existing-workspace-agent'
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
@@ -60,7 +59,11 @@ async function resolveSavedAgentOverride(
   if (!savedAgentId()) {
     return { kind: 'launch-default' }
   }
-  const pendingAgents = ensureDetectedAgentsForRepo(useAppStore.getState(), repo ?? {})
+  const pendingAgents = ensureDetectedAgentsForRepo(
+    useAppStore.getState(),
+    repo ?? {},
+    savedAgentId
+  )
   // Paired installation can only be checked after its workspace exists.
   const [choices, preferences] = await Promise.all([
     pendingAgents ? acquireAgentLaunchChoices(workspace, () => pendingAgents) : null,
@@ -93,50 +96,6 @@ async function resolveSavedAgentOverride(
     return { kind: 'blocked' }
   }
   return { kind: 'agent', agent: savedAgent }
-}
-
-async function pickExistingWorktreeAgent(
-  { id: worktreeId, repoId }: { id: string; repoId: string },
-  recipe: SourceControlActionRecipe,
-  workspaceExecutionHostId?: ExecutionHostId
-): Promise<TuiAgent | null> {
-  const workspace = worktreeLaunchWorkspace(worktreeId)
-  const getState = () => {
-    const state = useAppStore.getState()
-    return state.activeWorktreeId === worktreeId &&
-      state.activeWorkspaceExecutionHostId === workspaceExecutionHostId
-      ? state
-      : agentTabLaunchStore(state, { worktreeId, workspaceExecutionHostId })
-  }
-  const detect = () => ensureDetectedAgentsForWorktree(getState(), worktreeId)
-  const [choices, preferences] = await Promise.all([
-    acquireAgentLaunchChoices(workspace, detect, undefined, false, getState),
-    ensureAgentLaunchPreferences(getState(), workspace)
-  ])
-  const agent = resolveChecksActionAgent(
-    getState(),
-    'fixChecks',
-    repoId,
-    workspace,
-    choices.detected,
-    preferences,
-    recipe
-  )
-  if (!agent) {
-    const savedAgent = readSourceControlLaunchRecipeAgentId(recipe)
-    toast.error(
-      savedAgent
-        ? translate(
-            'auto.lib.fix.checks.agent.launch.4c7f783a7a',
-            'Saved checks agent is not available on this workspace host.'
-          )
-        : translate(
-            'auto.lib.fix.checks.agent.launch.2ebf794906',
-            'No enabled AI agent was detected on this workspace host.'
-          )
-    )
-  }
-  return agent
 }
 
 type FixChecksLaunch = StartFixChecksAgentArgs & {
