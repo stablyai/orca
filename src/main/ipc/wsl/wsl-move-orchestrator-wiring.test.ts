@@ -112,8 +112,11 @@ const realGate = await vi.importActual<typeof GateModule>('../../wsl/host-lifecy
 async function load() {
   const instance = await import('../../wsl/host-lifecycle/wsl-host-service-instance')
   const wiring = await import('./wsl-move-orchestrator-wiring')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: construction reads only getSettings.
-  const store = { getSettings: () => ({ experimentalWslHosts: true }) } as never
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: construction reads only these two members.
+  const store = {
+    getSettings: () => ({ experimentalWslHosts: true }),
+    onSettingsChanged: () => () => {}
+  } as never
   const register = () =>
     wiring.registerWslMoveOrchestrator(store, () => {
       throw new Error('driver not used')

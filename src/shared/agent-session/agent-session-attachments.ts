@@ -42,7 +42,10 @@ export function* agentSessionAttachmentAppends(
   } while (charOffset < contentBase64.length)
 }
 
-export type AgentSessionAttachmentUploadStartResult = { uploadId: string }
+export type AgentSessionAttachmentUploadStartResult = {
+  uploadId: string
+  committed?: AgentSessionAttachmentUploadCommitResult
+}
 export type AgentSessionAttachmentUploadCommitResult = {
   path: string
   name: string

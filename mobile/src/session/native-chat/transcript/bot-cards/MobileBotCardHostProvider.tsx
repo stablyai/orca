@@ -6,6 +6,8 @@ import {
   type ExecutionHostId
 } from '../../../../../../src/shared/execution-host/execution-host'
 import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
+import { botGroupRouteHref } from '../../../../bots/bot-group-room-host'
+import { useRouteHandoff } from '../../../../navigation/route-handoff'
 import { botHomeWorktreeId, hostBotsKey } from '../../../../bots/host-bots-read'
 import { useOpenBotHome } from '../../../../bots/use-open-bot-home'
 import { openMobileStructuredSession } from '../../agent-session/open-mobile-structured-session'
@@ -47,6 +49,7 @@ export function MobileBotCardHostProvider({
   const openMobileSession = useOpenMobileSession()
   const openMobileAutomations = useOpenMobileAutomations()
   const openBotHome = useOpenBotHome()
+  const router = useRouteHandoff()
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -69,6 +72,8 @@ export function MobileBotCardHostProvider({
             paneKey: chatPaneKey(chatId),
             name: bot.name
           }),
+        room: ({ groupId, threadId }) =>
+          router.push(botGroupRouteHref(pairedHostId, groupId, executionHost, threadId)),
         // Every bot a card names runs on this chat's computer, so its Home opens here, not through link lookup.
         home: (bot, current) =>
           openBotHome(
@@ -77,7 +82,7 @@ export function MobileBotCardHostProvider({
             { current }
           )
       }),
-    [client, pairedHostId, executionHost, openMobileSession, openBotHome]
+    [client, pairedHostId, executionHost, openMobileSession, openBotHome, router]
   )
   // Leaving this chat drops an open still waiting on the host.
   useFocusEffect(useCallback(() => chatOpener.cancel, [chatOpener]))

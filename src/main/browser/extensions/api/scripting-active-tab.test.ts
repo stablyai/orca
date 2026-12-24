@@ -43,6 +43,17 @@ const mkFrame = (url: string, parent: unknown = null, id = 1, origin?: string) =
   return (framesInSubtree.push(f), f)
 }
 const mkTab = (id: number, url: string, session = S1) => {
+  const worlds = new Map<number, ReturnType<typeof createContext>>()
+  const getWorld = (worldId: number) => {
+    let ctx = worlds.get(worldId)
+    if (!ctx) {
+      const origin = URL.parse(tab.url)?.origin || 'null'
+      const w: Record<string, unknown> = { location: { origin, href: tab.url }, origin }
+      ctx = createContext(Object.assign(w, { window: w, top: w }))
+      worlds.set(worldId, ctx)
+    }
+    return ctx
+  }
   const tab = Object.assign(new EventEmitter(), {
     id,
     session,
@@ -50,7 +61,32 @@ const mkTab = (id: number, url: string, session = S1) => {
     destroyed: false,
     mainFrame: mkFrame(url),
     isDestroyed: () => tab.destroyed,
-    getURL: () => tab.url
+    getURL: () => tab.url,
+    executeJavaScriptInIsolatedWorld: vi.fn(
+      async (worldId: number, scripts: { code: string }[]) => {
+        let last: unknown
+        for (const s of scripts) {
+          let raw: unknown
+          try {
+            raw = runInContext(s.code, getWorld(worldId))
+          } catch {
+            throw new Error('Script failed to execute')
+          }
+          if (raw && (typeof raw === 'object' || typeof raw === 'function') && 'then' in raw) {
+            try {
+              last = await raw
+            } catch (err) {
+              throw new Error(err instanceof Error ? err.message : String(err))
+            }
+          } else {
+            last = raw
+          }
+        }
+        return last
+      }
+    ),
+    insertCSS: vi.fn(async () => 'css-key'),
+    removeInsertedCSS: vi.fn(async () => {})
   })
   return (tabs.set(id, tab), tab)
 }
@@ -180,5 +216,158 @@ describe('activeTab scripting security boundary', () => {
     em.emit('did-navigate')
     await expect(raced).rejects.toThrow('navigated or closed')
     expect(em.eventNames()).toEqual([])
+  })
+  it('rejects allFrames when an eligible same-origin child frame would be skipped', async () => {
+    const c = mkCaller(dir, ['activeTab', 'scripting'])
+    const withSameOriginChild = mkTab(601, 'https://app.example/index.html')
+    withSameOriginChild.mainFrame.framesInSubtree = [
+      withSameOriginChild.mainFrame,
+      mkFrame('https://app.example/child.html', withSameOriginChild.mainFrame, 2),
+      mkFrame('https://evil.example/frame.html', withSameOriginChild.mainFrame, 3)
+    ]
+    activeTab.grantBrowserExtensionActiveTab(c.extension, 601)
+    await expect(
+      scripting.executeActiveTabScript(c, {
+        target: { tabId: 601, allFrames: true },
+        funcSource: '() => 1'
+      })
+    ).rejects.toThrow('Isolated-world activeTab scripting into subframes is not supported.')
+    expect(withSameOriginChild.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled()
+    await expect(
+      scripting.applyActiveTabCss(
+        c,
+        { target: { tabId: 601, allFrames: true }, css: 'body { color: red; }' },
+        'insert'
+      )
+    ).rejects.toThrow('activeTab CSS injection into subframes is not supported.')
+    expect(withSameOriginChild.insertCSS).not.toHaveBeenCalled()
+    await expect(
+      scripting.applyActiveTabCss(
+        c,
+        { target: { tabId: 601, allFrames: true }, css: 'body { color: red; }' },
+        'remove'
+      )
+    ).rejects.toThrow('activeTab CSS injection into subframes is not supported.')
+
+    const withAboutBlankChild = mkTab(602, 'https://app.example/index.html')
+    withAboutBlankChild.mainFrame.framesInSubtree = [
+      withAboutBlankChild.mainFrame,
+      mkFrame('about:blank#nested', withAboutBlankChild.mainFrame, 4, 'https://app.example')
+    ]
+    activeTab.grantBrowserExtensionActiveTab(c.extension, 602)
+    await expect(
+      scripting.executeActiveTabScript(c, {
+        target: { tabId: 602, allFrames: true },
+        funcSource: '() => 1'
+      })
+    ).rejects.toThrow('Isolated-world activeTab scripting into subframes is not supported.')
+    await expect(
+      scripting.applyActiveTabCss(
+        c,
+        { target: { tabId: 602, allFrames: true }, css: 'body { color: red; }' },
+        'insert'
+      )
+    ).rejects.toThrow('activeTab CSS injection into subframes is not supported.')
+
+    const onlyCrossOriginChild = mkTab(603, 'https://app.example/index.html')
+    onlyCrossOriginChild.mainFrame.framesInSubtree = [
+      onlyCrossOriginChild.mainFrame,
+      mkFrame('https://evil.example/frame.html', onlyCrossOriginChild.mainFrame, 5),
+      mkFrame('about:srcdoc', onlyCrossOriginChild.mainFrame, 6, 'null')
+    ]
+    activeTab.grantBrowserExtensionActiveTab(c.extension, 603)
+    expect(
+      (
+        await scripting.executeActiveTabScript(c, {
+          target: { tabId: 603, allFrames: true },
+          funcSource: '() => 42'
+        })
+      ).map((r) => ({ frameId: r.frameId, result: r.result }))
+    ).toEqual([{ frameId: 0, result: 42 }])
+    await scripting.applyActiveTabCss(
+      c,
+      { target: { tabId: 603, allFrames: true }, css: 'body { color: red; }' },
+      'insert'
+    )
+    expect(onlyCrossOriginChild.insertCSS).toHaveBeenCalledTimes(1)
+
+    const sandboxedMain = mkTab(604, 'https://app.example/index.html')
+    sandboxedMain.mainFrame.origin = 'null'
+    activeTab.grantBrowserExtensionActiveTab(c.extension, 604)
+    await expect(
+      scripting.executeActiveTabScript(c, {
+        target: { tabId: 604, allFrames: true },
+        funcSource: '() => 1'
+      })
+    ).rejects.toThrow(HOST_ERR)
+    await expect(
+      scripting.applyActiveTabCss(
+        c,
+        { target: { tabId: 604, allFrames: true }, css: 'body {}' },
+        'insert'
+      )
+    ).rejects.toThrow(HOST_ERR)
+  })
+  it('surfaces late async unsupported-API rejections in isolated files while preserving strict var persistence', async () => {
+    const c = mkCaller(dir, ['activeTab', 'scripting'])
+    writeFileSync(
+      join(dir, 'async-send.js'),
+      '(async () => { await Promise.resolve(); return chrome.runtime.sendMessage({ ping: true }); })();'
+    )
+    writeFileSync(
+      join(dir, 'async-storage.js'),
+      'Promise.resolve().then(() => chrome.storage.local.get("k"));'
+    )
+    writeFileSync(
+      join(dir, 'async-caught.js'),
+      '(async () => { try { chrome.runtime.sendMessage("probe"); } catch {} return "ok"; })();'
+    )
+    writeFileSync(
+      join(dir, 'async-caught-then-user-err.js'),
+      '(async () => { try { chrome.runtime.sendMessage("probe"); } catch {} throw new Error("other"); })();'
+    )
+    writeFileSync(join(dir, 'strict-var.js'), "'use strict';\nvar sharedLib = 41;")
+    writeFileSync(join(dir, 'strict-use.js'), "'use strict';\nsharedLib + 1;")
+    writeFileSync(join(dir, 'dup-a.js'), 'let dup = 1;')
+    writeFileSync(join(dir, 'dup-b.js'), 'let dup = 2;')
+    mkTab(701, 'https://app.example/index.html')
+    activeTab.grantBrowserExtensionActiveTab(c.extension, 701)
+    await expect(
+      scripting.executeActiveTabScript(c, { target: { tabId: 701 }, files: ['async-send.js'] })
+    ).rejects.toThrow('chrome.runtime.sendMessage')
+    await expect(
+      scripting.executeActiveTabScript(c, { target: { tabId: 701 }, files: ['async-storage.js'] })
+    ).rejects.toThrow('chrome.storage')
+    expect(
+      (
+        await scripting.executeActiveTabScript(c, {
+          target: { tabId: 701 },
+          files: ['async-caught.js']
+        })
+      )[0].result
+    ).toBe('ok')
+    expect(
+      (
+        await scripting.executeActiveTabScript(c, {
+          target: { tabId: 701 },
+          files: ['async-caught-then-user-err.js']
+        })
+      )[0].result
+    ).toBeNull()
+    await scripting.executeActiveTabScript(c, { target: { tabId: 701 }, files: ['strict-var.js'] })
+    expect(
+      (
+        await scripting.executeActiveTabScript(c, {
+          target: { tabId: 701 },
+          files: ['strict-use.js']
+        })
+      )[0].result
+    ).toBe(42)
+    await expect(
+      scripting.executeActiveTabScript(c, {
+        target: { tabId: 701 },
+        files: ['dup-a.js', 'dup-b.js']
+      })
+    ).rejects.toThrow('Could not compile script')
   })
 })

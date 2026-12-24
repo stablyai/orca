@@ -10,7 +10,10 @@ import {
   isXtermMouseReport,
   isXtermWheelCursorKey
 } from '../../input/pointer/terminal-pointer-input-sequences'
-import { shouldDropQuarantinedTerminalInput } from '../../input/terminal-input-quarantine'
+import {
+  createInterruptedLineGuard,
+  shouldDropQuarantinedTerminalInput
+} from '../../input/terminal-input-quarantine'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   TERMINAL_FOCUS_OUT_SEQUENCE
@@ -22,6 +25,7 @@ import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemet
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 
 export function installPtyInputForward(session: ConnectPanePtySession): void {
+  session.interruptedLine = createInterruptedLineGuard()
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
@@ -68,6 +72,14 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     }
     // Reply to device queries before blocking stale-line tails; dropping replies hangs TUIs, but replaying a replaced shell’s partial command could execute its suffix (#10065).
     if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
+      session.clearPendingTerminalInputIntent()
+      return
+    }
+    if (
+      wasUserInput &&
+      !isXtermMouseReport(data) &&
+      session.interruptedLine.shouldDropTyped(data)
+    ) {
       session.clearPendingTerminalInputIntent()
       return
     }

@@ -9,6 +9,11 @@ import {
   ConnectorLinearMembersResponse,
   ConnectorLinearState
 } from '../../../../src/shared/connector-bot-linear-contract'
+import {
+  ConnectorDiscordPeopleResponse,
+  ConnectorDiscordState
+} from '../../../../src/shared/connector-bot-discord-contract'
+import type { IMessageCard } from '../../../../src/shared/connector-imessage-contract'
 import { ConnectorBotSlackMembersResponse } from '../../../../src/shared/connector-bot-slack-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -19,7 +24,12 @@ function connectorRead<
     | 'bots.github.state'
     | 'bots.slack.members'
     | 'bots.linear.members'
-    | 'bots.github.users',
+    | 'bots.github.users'
+    | 'bots.discord.people'
+    | 'bots.discord.state'
+    | 'bots.telegram.people'
+    | 'bots.lark.people'
+    | 'bots.imessage.setup',
   Value extends z.ZodType
 >(method: Method, value: Value) {
   return bindDeferredRpcOperation(
@@ -50,3 +60,38 @@ export const linearMembersRead = connectorRead(
   ConnectorLinearMembersResponse
 )
 export const gitHubUsersRead = connectorRead('bots.github.users', ConnectorGitHubUsersResponse)
+
+export const discordStateRead = connectorRead('bots.discord.state', ConnectorDiscordState)
+export const discordPeopleRead = connectorRead(
+  'bots.discord.people',
+  ConnectorDiscordPeopleResponse
+)
+export const telegramPeopleRead = connectorRead(
+  'bots.telegram.people',
+  z.looseObject({
+    people: z.array(
+      z.looseObject({ userId: z.string(), name: z.string(), username: z.string().optional() })
+    )
+  })
+)
+export const larkPeopleRead = connectorRead(
+  'bots.lark.people',
+  z.looseObject({
+    people: z.array(
+      z.looseObject({
+        openId: z.string(),
+        name: z.string(),
+        app: z.literal(true).optional().catch(undefined)
+      })
+    ),
+    groups: z.array(z.looseObject({ chatId: z.string(), name: z.string() })).optional(),
+    complete: z.boolean().optional()
+  })
+)
+// Only what the phone lists it by; the rest is the computer's to show.
+const iMessageCard = z.looseObject({ botId: z.string(), status: z.string() })
+/** Which of the host's bots iMessage answers for; the phone only ever asks for `state`. */
+export const iMessageRead = connectorRead(
+  'bots.imessage.setup',
+  z.custom<IMessageCard>((card) => iMessageCard.safeParse(card).success).nullable()
+)
