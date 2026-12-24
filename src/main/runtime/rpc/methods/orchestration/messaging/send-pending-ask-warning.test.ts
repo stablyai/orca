@@ -1,166 +1,66 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import type { RpcContext } from '../../../core'
-import type { OrchestrationDb } from '../../../../orchestration/db'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 
-type SendWarning = { code: string; recipient: string; message: string }
-type SendResult = {
-  message: { id: string; to_handle: string; type: string }
-  warnings?: SendWarning[]
-}
-
-function readSendReceipt(value: unknown): SendResult {
-  if (typeof value !== 'object' || value === null || !('message' in value)) {
-    throw new Error('expected orchestration.send to return a message receipt')
-  }
-  const messageValue = value.message
-  if (
-    typeof messageValue !== 'object' ||
-    messageValue === null ||
-    !('id' in messageValue) ||
-    typeof messageValue.id !== 'string' ||
-    !('to_handle' in messageValue) ||
-    typeof messageValue.to_handle !== 'string' ||
-    !('type' in messageValue) ||
-    typeof messageValue.type !== 'string'
-  ) {
-    throw new Error('expected orchestration.send receipt message fields')
-  }
-  const warnings = 'warnings' in value ? readSendWarnings(value.warnings) : undefined
-  return {
-    message: {
-      id: messageValue.id,
-      to_handle: messageValue.to_handle,
-      type: messageValue.type
-    },
-    warnings
-  }
-}
-
-function readSendWarnings(value: unknown): SendWarning[] | undefined {
-  if (value === undefined) {
-    return undefined
-  }
-  if (!Array.isArray(value)) {
-    throw new Error('expected orchestration.send warnings to be an array')
-  }
-  return value.map((entry) => {
-    if (
-      typeof entry !== 'object' ||
-      entry === null ||
-      !('code' in entry) ||
-      typeof entry.code !== 'string' ||
-      !('recipient' in entry) ||
-      typeof entry.recipient !== 'string' ||
-      !('message' in entry) ||
-      typeof entry.message !== 'string'
-    ) {
-      throw new Error('expected orchestration.send warning fields')
-    }
-    return { code: entry.code, recipient: entry.recipient, message: entry.message }
-  })
-}
-
-describe('orchestration.send to a Dispatch blocked on ask', () => {
+describe('orchestration.send to a Dispatch with a pending ask', () => {
   const h = createOrchestrationRpcHarness()
-  let db: OrchestrationDb
-  let ctx: RpcContext
-  let activeRunId: string | undefined
+  afterEach(() => h.cleanup())
 
-  afterEach(() => {
-    h.cleanup()
-  })
-
-  function setup(): void {
-    ;({ db, ctx, activeRunId } = h.setup())
+  function askQuestion(db: OrchestrationDb, runId: string, dispatchId: string): string {
+    return db.createQuestion({ runId, dispatchId, askerHandle: 'term_worker', question: 'Go?' })
+      .message.id
   }
 
-  function createDispatch(handle = 'term_worker') {
-    return createRootDispatch(db, db.createTask({ spec: 'ask work' }).id, handle)
-  }
+  it('delivers the mail and names every pending question it does not answer', async () => {
+    const { db, ctx, activeRunId } = h.setup()
+    const runId = activeRunId!
+    const dispatch = createRootDispatch(db, db.createTask({ spec: 'work' }).id, 'term_worker')
+    const answered = askQuestion(db, runId, dispatch.id)
+    db.answerQuestion({
+      messageId: answered,
+      runId,
+      consumerGeneration: db.getRun(runId)!.consumer_generation,
+      body: 'yes'
+    })
+    const first = askQuestion(db, runId, dispatch.id)
+    const second = askQuestion(db, runId, dispatch.id)
 
-  async function sendStatus(dispatchId: string): Promise<SendResult> {
-    return readSendReceipt(
-      await h.call(
-        'orchestration.send',
-        {
-          from: 'term_coord',
-          to: `dispatch:${dispatchId}`,
-          type: 'status',
-          subject: 'Resposta',
-          body: 'This looks like an answer'
-        },
-        ctx
-      )
+    const result = await h.call(
+      'orchestration.send',
+      { from: 'term_coord', to: `dispatch:${dispatch.id}`, subject: 'Answer', body: 'Yes' },
+      ctx
     )
-  }
 
-  it('warns that status mail does not answer the pending question', async () => {
-    setup()
-    const dispatch = createDispatch()
-    const created = db.createQuestion({
-      runId: activeRunId!,
-      dispatchId: dispatch.id,
-      askerHandle: 'term_worker',
-      question: 'Proceed?'
-    })
-
-    const result = await sendStatus(dispatch.id)
-
-    expect(result.message).toMatchObject({
-      to_handle: `dispatch:${dispatch.id}`,
-      type: 'status'
-    })
-    expect(result.warnings).toEqual([
-      {
+    expect(result).toMatchObject({
+      message: { to_handle: `dispatch:${dispatch.id}`, type: 'status' },
+      warnings: [first, second].map((id) => ({
         code: 'pending_ask',
         recipient: `dispatch:${dispatch.id}`,
-        message: `Dispatch ${dispatch.id} is blocked on question ${created.message.id}; this message does not answer it. Use orchestration reply --id ${created.message.id}.`
-      }
-    ])
-    expect(db.getQuestion(created.message.id)).toMatchObject({
-      status: 'pending',
-      answer_body: null,
-      answer_message_id: null
+        message: `Dispatch ${dispatch.id} still has question ${id} open; this message does not answer it. Its coordinator or creator Dispatch can answer it with orchestration reply --id ${id} --body <text>.`
+      }))
     })
-    expect(db.getMessageById(result.message.id)).toMatchObject({
-      to_handle: `dispatch:${dispatch.id}`,
-      type: 'status',
-      body: 'This looks like an answer'
-    })
+    expect(db.getQuestion(first)?.status).toBe('pending')
   })
 
-  it('does not warn when the Dispatch has no pending question', async () => {
-    setup()
-    const dispatch = createDispatch()
-
-    const result = await sendStatus(dispatch.id)
-
-    expect(result.message.to_handle).toBe(`dispatch:${dispatch.id}`)
-    expect(result.warnings?.map((warning) => warning.code) ?? []).not.toContain('pending_ask')
-    expect(db.getMessageById(result.message.id)?.type).toBe('status')
-  })
-
-  it('does not warn after reply has already answered the question', async () => {
-    setup()
-    const dispatch = createDispatch()
-    const created = db.createQuestion({
-      runId: activeRunId!,
-      dispatchId: dispatch.id,
-      askerHandle: 'term_worker',
-      question: 'Proceed?'
+  it('does not tell a helper reporting to its creator to answer the creator', async () => {
+    const { db, ctx, activeRunId } = h.setup()
+    const creator = createRootDispatch(db, db.createTask({ spec: 'work' }).id, 'term_worker')
+    db.createDispatchContext({
+      taskId: db.createTask({ spec: 'help' }).id,
+      assigneeHandle: 'term_helper',
+      creator: { kind: 'terminal', handle: 'term_worker' },
+      maxDepth: Number.MAX_SAFE_INTEGER
     })
-    db.answerQuestion({
-      messageId: created.message.id,
-      runId: activeRunId!,
-      consumerGeneration: db.getRun(activeRunId!)!.consumer_generation,
-      body: 'Yes'
-    })
+    askQuestion(db, activeRunId!, creator.id)
 
-    const result = await sendStatus(dispatch.id)
+    const result = await h.call(
+      'orchestration.send',
+      { from: 'term_helper', type: 'escalation', subject: 'Stuck', body: 'halfway' },
+      ctx
+    )
 
-    expect(result.warnings?.map((warning) => warning.code) ?? []).not.toContain('pending_ask')
-    expect(db.getQuestion(created.message.id)?.status).toBe('answered')
+    expect(result).toMatchObject({ message: { to_handle: `dispatch:${creator.id}` } })
+    expect(result).not.toHaveProperty('warnings')
   })
 })

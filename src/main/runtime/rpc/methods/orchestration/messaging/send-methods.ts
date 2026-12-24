@@ -220,25 +220,13 @@ export const ORCHESTRATION_SEND_METHODS = [
             runtime,
             db,
             resolved.dispatchId,
+            sender,
             params.run
           )
           addressedDispatchId = resolved.dispatchId
           to = deliverable.to
           messageRunId = deliverable.runId ?? messageRunId
-          if (deliverable.warning) {
-            sendWarnings.push(deliverable.warning)
-          }
-        }
-        // Why: send delivers mail but does not answer a pending ask, even when the receipt succeeds.
-        if (addressedDispatchId && !federatedTarget) {
-          const pendingQuestionId = db.getPendingQuestionIdForDispatch(addressedDispatchId)
-          if (pendingQuestionId) {
-            sendWarnings.push({
-              code: 'pending_ask',
-              recipient: `dispatch:${addressedDispatchId}`,
-              message: `Dispatch ${addressedDispatchId} is blocked on question ${pendingQuestionId}; this message does not answer it. Use orchestration reply --id ${pendingQuestionId}.`
-            })
-          }
+          sendWarnings.push(...deliverable.warnings)
         }
         if (federatedTarget) {
           sendWarnings.push(relayedDeliveryUnknownWarning(to))
