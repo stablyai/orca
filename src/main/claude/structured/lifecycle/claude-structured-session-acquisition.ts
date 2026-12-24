@@ -1,6 +1,8 @@
+import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
+import { allowedClaudeLaunchOptions } from '../launch/claude-structured-permission-options'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
 import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
@@ -179,8 +181,15 @@ export async function acquireClaudeSession(
       openChat(
         {
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
-          prefixArgs: launch.prefixArgs,
-          options: launch.options,
+          // Again after the waits: a team rule can arrive while the launch resolves.
+          prefixArgs:
+            launch.prefixArgs &&
+            withoutBlockedFullAccessWords(
+              'claude',
+              [...launch.prefixArgs],
+              launch.configuredProgram
+            ),
+          options: allowedClaudeLaunchOptions(launch.options),
           cwd: launch.cwd,
           env: withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir),
           ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {}),

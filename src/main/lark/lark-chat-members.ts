@@ -1,4 +1,5 @@
 // Everyone in one Feishu/Lark chat, people and bots, by the open_id this app sees: cached per chat.
+import { BoundedMap } from '../../shared/collections/bounded-map'
 import {
   asLarkRecord,
   asLarkString,
@@ -8,6 +9,7 @@ import {
 import type { LarkRestClient } from './lark-rest-client'
 
 const MAX_MEMBER_PAGES = 5
+const MAX_CACHED_CHATS = 100
 const RETRY_AFTER_MS = 60_000
 const NO_RETRY = { maxRateLimitRetries: 0 }
 
@@ -17,7 +19,7 @@ export type LarkChatClient = Pick<LarkRestClient, 'appId' | 'authedGet' | 'listC
 export type LarkChatNames = ReadonlyMap<string, string>
 
 type CachedNames = { at: number; failed?: boolean; names: Promise<LarkChatNames> }
-const chatMembers = new Map<string, CachedNames>()
+const chatMembers = new BoundedMap<string, CachedNames>({ maxEntries: MAX_CACHED_CHATS })
 
 type Page = {
   /** `appId`: a bot, by the app it belongs to. */
