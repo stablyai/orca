@@ -24,7 +24,7 @@ import {
 
 /** Match window save routing without repo lookup; mixed-host folders may route here but still refuse terminal starts. */
 function layoutOwnerFolderHostId(workspace: FolderWorkspace, store: RuntimeStore): ExecutionHostId {
-  return getFolderWorkspaceHostId(workspace, store.getProjectGroups?.() ?? [])
+  return getFolderWorkspaceHostId(workspace, store.getProjectGroups())
 }
 
 type RuntimeWorkspaceSessionDependencies = {
