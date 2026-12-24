@@ -1,8 +1,10 @@
-import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import { normalizePtySize } from '../../protocol/daemon-pty-size'
 import {
   PROCESS_BOUNDARY_GROUND,
   RESET_GRAPHIC_RENDITION
 } from '../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildDefaultTabStopSequence } from '../../../../shared/terminal/replay/terminal-tab-stop-restore'
 import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 
 export type HistorySeedSource = {
@@ -10,6 +12,8 @@ export type HistorySeedSource = {
   scrollbackAnsi?: string
   snapshotAnsi: string
   rehydrateSequences: string
+  /** Width of the session being seeded, not of the capture. */
+  cols: number
   rows: number
 }
 
@@ -19,10 +23,11 @@ export function getRecoveredHistorySeedSegments(
   restoreInfo: HistorySeedSource,
   shellPosition = freshShellViewport(restoreInfo)
 ): readonly string[] {
+  const processBoundary = `${PROCESS_BOUNDARY_GROUND}${buildDefaultTabStopSequence(restoreInfo.cols)}`
   if (restoreInfo.modes.alternateScreen) {
     const normalBuffer = restoreInfo.scrollbackAnsi || restoreInfo.snapshotAnsi
     return normalBuffer
-      ? [`${RESET_GRAPHIC_RENDITION}${normalBuffer}`, PROCESS_BOUNDARY_GROUND, shellPosition]
+      ? [`${RESET_GRAPHIC_RENDITION}${normalBuffer}`, processBoundary, shellPosition]
       : []
   }
   const recovered = [restoreInfo.rehydrateSequences, restoreInfo.snapshotAnsi].filter(
@@ -37,7 +42,7 @@ export function getRecoveredHistorySeedSegments(
   return [
     `${RESET_GRAPHIC_RENDITION}${firstRecovered}`,
     ...remainingRecovered,
-    PROCESS_BOUNDARY_GROUND,
+    processBoundary,
     shellPosition
   ]
 }
@@ -50,9 +55,8 @@ function freshShellViewport(restoreInfo: Pick<HistorySeedSource, 'rows'>): strin
 
 export function resolveHistorySeedSegments(
   restoreInfo: HistorySeedSource | null,
-  opts: { attachOnly?: boolean; historySeed?: PtyHistorySeed; isNewSession?: boolean },
-  mintedSession: boolean,
-  effectiveRows: number
+  opts: Pick<PtySpawnOptions, 'attachOnly' | 'historySeed' | 'isNewSession' | 'cols' | 'rows'>,
+  mintedSession: boolean
 ): readonly string[] | null {
   if (restoreInfo) {
     return getRecoveredHistorySeedSegments(restoreInfo)
@@ -68,9 +72,10 @@ export function resolveHistorySeedSegments(
       // In alternate screen, seed.data carries rehydrateSequences (\x1b[?1049h); seed only the normal buffer.
       snapshotAnsi: seed.alternateScreen ? '' : seed.data,
       rehydrateSequences: '',
+      cols: normalizePtySize(opts.cols, opts.rows).cols,
       rows: seed.rows
     },
-    buildFreshShellViewportSequence(effectiveRows, process.platform === 'win32')
+    buildFreshShellViewportSequence(opts.rows, process.platform === 'win32')
   )
 }
 

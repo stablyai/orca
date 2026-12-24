@@ -26,6 +26,10 @@ import {
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
 import {
+  OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
+  OWNERSHIP_DROP_HIGHLIGHT_CHANNEL
+} from '../../../shared/window-ownership/window-ownership-contracts'
+import {
   closeTestStores,
   createStore,
   makeRepo,
@@ -550,6 +554,55 @@ describe('backend window host restore, restart reseed, quit freeze, and crash gu
       peer3?.disconnect()
       peer2?.disconnect()
       peer1.disconnect()
+      rig.dispose()
+    }
+  })
+
+  it('refuses a tab of a workspace the backend is moving, until that move ends or the backend stops', async () => {
+    const [ws1, ws2] = ['folder::r1', 'folder::r2']
+    const rig = createBridgeRig(profileDir)
+    const peer = attachBackendPeer({
+      existingFolderWorkspaces: [ws1, ws2],
+      mainControl: rig.forwarder.handleRuntimeControl
+    })
+    const other = new FakeWindow()
+    other.bounds = { x: 5000, y: 0, width: 800, height: 600 }
+    rig.mainWin.bounds = { x: 8000, y: 0, width: 800, height: 600 }
+    regWin(other, 'workspace', 'win-other')
+    const outlineOn = (window: FakeWindow, workspaceKey: string): unknown => {
+      const items = { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey, canMoveToNewWindow: true }
+      const [onDrag] = [...(harness.ipcListeners.get(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL) ?? [])]
+      const { x, y } = window.bounds
+      const at = { x: x + 10, y: y + 10, detaches: true }
+      onDrag?.({ sender: other.webContents }, { ...at, items })
+      return window.webContents.sent.findLast(
+        ({ channel }) => channel === OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL
+      )?.payload
+    }
+    try {
+      rig.connect(peer, 'inc-1')
+      await rig.bridge.restoreStartupWindows(asWin(rig.mainWin), rig.windowListReady)
+      const during: unknown[] = []
+      harness.onOpenWindow = () => during.push(outlineOn(rig.mainWin, ws1))
+      const [, moved] = await rig.claimSecondary(peer, ws1)
+      expect(during).toEqual([{ state: 'refused' }])
+      await vi.waitFor(() => expect(outlineOn(moved, ws1)).toEqual({ state: 'allowed' }))
+
+      harness.onOpenWindow = () => {
+        during.push(outlineOn(rig.mainWin, ws2))
+        rig.disconnect(peer)
+      }
+      void peer.runtime.windowOwnership.claim(
+        { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: ws2 },
+        'new-window',
+        { cause: 'user' }
+      )
+      await vi.waitFor(() => expect(during).toHaveLength(2))
+      expect(during[1]).toEqual({ state: 'refused' })
+      expect(outlineOn(rig.mainWin, ws2)).toEqual({ state: 'allowed' })
+    } finally {
+      peer.disconnect()
+      other.destroy()
       rig.dispose()
     }
   })

@@ -62,7 +62,7 @@ export const ORCHESTRATION_ASK_METHODS = [
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
         authority: undefined,
-        hasSessionCaller: Boolean(orchestrationCaller),
+        sessionCaller: orchestrationCaller,
         evidence: orchestrationCompatibilityEvidence,
         candidateDispatchId: params.resume ? db.getQuestion(params.resume)?.dispatch_id : undefined
       })

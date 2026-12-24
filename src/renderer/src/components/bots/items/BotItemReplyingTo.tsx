@@ -6,6 +6,7 @@ import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import type { BotItemWaitingLine } from '../../../../../shared/bots/bot-item-question-answers'
 import type { BotItemReplyMarkState } from '../../../../../shared/bots/bot-item-reply-target'
 import type { NativeChatComposerInput } from '../../native-chat/composer/editor/native-chat-composer-input'
@@ -282,16 +283,14 @@ function usePlaceholderRoom(
         last.inline === inline && last.ownRow === ownRow ? last : { inline, ownRow }
       )
     }
-    const observer = new ResizeObserver(measure)
-    observer.observe(frame)
-    observer.observe(slot)
+    const stopObserving = observeElementsResize([frame, slot], measure)
     measure()
     // A web font that lands later changes the text's width, not the box's.
     let live = true
     void document.fonts?.ready.then(() => live && measure())
     return () => {
       live = false
-      observer.disconnect()
+      stopObserving()
     }
   }, [box, field, text])
   return room
