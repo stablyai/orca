@@ -6,7 +6,10 @@ import {
   rememberWslMappedDriveFailure,
   rememberWslMappedDriveRead
 } from './wsl-mapped-drive-last-known'
-import { readWindowsDriveConnections } from './windows-drive-connections'
+import {
+  isWindowsDriveLookupHanging,
+  readWindowsDriveConnections
+} from './windows-drive-connections'
 
 export type DriveLetterKind = { letter: string; share: string | null }
 
@@ -14,10 +17,12 @@ const LETTER = /^[A-Z]$/
 const FIRST_BACKOFF_MS = 60_000
 const MAX_BACKOFF_MS = 30 * 60_000
 const TIMEOUT_MS = 5_000
+// A recheck by age waits this long after Windows gave no answer in time; a direct ask does not.
+const UNANSWERED_RECHECK_MS = 60_000
 
 /**
- * HKCU\Network first; GetDriveType only for a letter with no saved mapping. A network letter mapped
- * for this session only has none, so Windows is asked for it after the run. None opens the drive.
+ * HKCU\Network's saved mapping, or the device type of a letter without one. Windows is then asked
+ * what this logon has at each saved or network letter, which wins. None opens the drive.
  */
 export function driveKindsScript(letters: readonly string[]): string {
   const list = letters.map((letter) => `'${letter}'`).join(',')
@@ -25,7 +30,7 @@ export function driveKindsScript(letters: readonly string[]): string {
   return `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; foreach ($l in @(${list})) { $r = (Get-ItemProperty -Path "HKCU:\\Network\\$l" -Name RemotePath -ErrorAction SilentlyContinue).RemotePath; if ($r) { "$l||$r" } else { $t = ([System.IO.DriveInfo]::new($l)).DriveType; "$l|$t|" } }`
 }
 
-/** A saved mapping names the share; a fixed or removable disk without one is local; anything else stays unknown. */
+/** A mapping names the share; a fixed or removable disk without one is local; anything else stays unknown. */
 export function parseDriveKinds(output: string, letters: readonly string[]): DriveLetterKind[] {
   const kinds: DriveLetterKind[] = []
   for (const line of output.split(/\r?\n/)) {
@@ -45,11 +50,11 @@ export function parseDriveKinds(output: string, letters: readonly string[]): Dri
 // No drive there now (an unplugged disk, a removed subst), an optical drive or a RAM disk: never a WSL share.
 const NEVER_WSL_TYPES = new Set(['NoRootDirectory', 'CDRom', 'Ram'])
 
-/** Network letters the script found no saved mapping for: mapped for this session only, or a subst. */
-function unnamedNetworkLetters(output: string, letters: readonly string[]): string[] {
+/** Letters this logon may map otherwise than the script says: a saved mapping can be out of date. */
+function lettersToAskWindows(output: string, letters: readonly string[]): string[] {
   return output.split(/\r?\n/).flatMap((line) => {
     const [letter = '', type = '', remote = ''] = line.trim().split('|')
-    return type === 'Network' && !remote.trim() && letters.includes(letter) ? [letter] : []
+    return (type === 'Network' || remote.trim()) && letters.includes(letter) ? [letter] : []
   })
 }
 
@@ -88,6 +93,8 @@ const defaultDeps: DriveKindDeps = {
  * that age); a failed run backs off before it is tried again.
  */
 const answers = new Map<string, { kind: DriveLetterKind | null; at: number }>()
+// When Windows last gave no answer in time for a letter; cleared by its next answer.
+const unansweredAt = new Map<string, number>()
 let failure: { at: number; backoffMs: number } | null = null
 let inFlight: Promise<void> | null = null
 const unnamedWarned = new Set<string>()
@@ -100,14 +107,26 @@ async function settle(letters: readonly string[], deps: DriveKindDeps): Promise<
     return
   }
   failure = null
-  const connections = await readWindowsDriveConnections(unnamedNetworkLetters(output, letters))
-  const found = [
-    ...parseDriveKinds(output, letters),
-    ...[...connections].map(([letter, share]) => ({ letter, share }))
-  ]
+  const asked = lettersToAskWindows(output, letters)
+  const connections = await readWindowsDriveConnections(asked)
+  // The saved mapping stands only when this logon has nothing at the letter.
+  const found = parseDriveKinds(output, letters).flatMap((kind) => {
+    const connection = asked.includes(kind.letter) ? connections.get(kind.letter) : 'absent'
+    return connection === 'absent' ? [kind] : []
+  })
+  for (const [letter, connection] of connections) {
+    if (typeof connection === 'object') {
+      found.push({ letter, share: connection.share })
+    }
+  }
   const neverWsl = neverWslLetters(output)
   const at = deps.now()
   for (const letter of letters) {
+    if (asked.includes(letter) && !connections.has(letter)) {
+      unansweredAt.set(letter, at)
+      continue
+    }
+    unansweredAt.delete(letter)
     const kind = found.find((candidate) => candidate.letter === letter) ?? null
     answers.set(letter, { kind, at })
     // One answer per letter for every gate: a remap away from WSL replaces the stale share.
@@ -142,6 +161,14 @@ export async function classifyDriveLetters(
   )
   const unsettled = (): string[] =>
     letters.filter((letter) => {
+      const missedAt = unansweredAt.get(letter)
+      const byAge = maxAgeMs > 0 && Number.isFinite(maxAgeMs)
+      if (
+        missedAt !== undefined &&
+        (isWindowsDriveLookupHanging() || (byAge && deps.now() - missedAt < UNANSWERED_RECHECK_MS))
+      ) {
+        return false
+      }
       const answer = answers.get(letter)
       return !answer || deps.now() - answer.at >= maxAgeMs || answer.at < settledSince
     })
@@ -167,6 +194,12 @@ export function driveLetterClassifiedAt(letter: string): number | undefined {
   return answers.get(letter.toUpperCase())?.at
 }
 
+/** When `letter` was last asked about, answered or not. */
+export function driveLetterAskedAt(letter: string): number | undefined {
+  const key = letter.toUpperCase()
+  return unansweredAt.get(key) ?? answers.get(key)?.at
+}
+
 /** This session's classified letters; a letter the classifier couldn't name is left out. */
 export function settledDriveLetterKinds(): DriveLetterKind[] {
   return [...answers.values()].flatMap(({ kind }) => (kind ? [kind] : []))
@@ -174,6 +207,7 @@ export function settledDriveLetterKinds(): DriveLetterKind[] {
 
 export function clearDriveLetterKindsForTest(): void {
   answers.clear()
+  unansweredAt.clear()
   unnamedWarned.clear()
   failure = null
   inFlight = null

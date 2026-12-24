@@ -1,4 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '../../../shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
 import {
   wslDriveRuntimeAskDriveLetters,
   wslDriveRuntimeAskProjects
@@ -28,7 +33,11 @@ function askFor(letter: string, shares: Record<string, string | null>): string[]
 }
 
 describe('classifyDriveLetters', () => {
-  beforeEach(() => clearDriveLetterKindsForTest())
+  beforeEach(() => {
+    clearDriveLetterKindsForTest()
+    setWindowsSecurityForTests(createFakeWindowsSecurity())
+  })
+  afterEach(() => resetWindowsSecurityLoadForTests())
 
   it('settles a local disk and a saved mapping without reading a drive, and leaves the rest unknown', async () => {
     const run = vi.fn(async (_script: string) => OUTPUT)
@@ -116,6 +125,29 @@ describe('classifyDriveLetters', () => {
     // The second failure doubles the wait.
     await classifyDriveLetters(['D'], { run, now: () => 61_000 + 119_000 })
     expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again after Windows gave no answer in time, but not while that lookup hangs', async () => {
+    let answer: (shares: (string | null)[]) => void = () => undefined
+    const lookup = vi.fn(
+      (_letters: string) => new Promise<(string | null)[]>((resolve) => (answer = resolve))
+    )
+    setWindowsSecurityForTests({ ...createFakeWindowsSecurity(), driveConnectionsAsync: lookup })
+    const run = vi.fn(async (_script: string) => 'D|Fixed|\r\nF|Network|')
+    const deps = { run, now: () => 0 }
+
+    // Unknown for this check only; the disk beside it is settled.
+    expect(await classifyDriveLetters(['D', 'F'], deps)).toEqual([{ letter: 'D', share: null }])
+    await classifyDriveLetters(['D', 'F'], deps)
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(lookup).toHaveBeenCalledTimes(1)
+
+    answer([null])
+    await new Promise((resolve) => setImmediate(resolve))
+    lookup.mockResolvedValue(['\\\\wsl.localhost\\Ubuntu'])
+    expect(await classifyDriveLetters(['F'], deps)).toEqual([
+      { letter: 'F', share: '\\\\wsl.localhost\\Ubuntu' }
+    ])
   })
 
   it('keeps queued calls one run at a time when several wait on the same run', async () => {

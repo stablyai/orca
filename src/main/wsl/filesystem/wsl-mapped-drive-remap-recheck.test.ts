@@ -3,6 +3,7 @@ import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import type * as RunningCache from '../discovery/wsl-running-distro-cache'
 import {
   installMappedDriveClassifierHarness,
+  logonMaps,
   type RunResult,
   type WslSetup
 } from './wsl-mapped-drive-classifier-test-harness'
@@ -363,6 +364,37 @@ describe('a drive saved as a running distro share', () => {
     await readStorm(30, ['L'])
     // A minute, then 2, 4, 8 and 16 apart: five runs in half an hour, not thirty.
     expect(runProcess.mock.calls.length).toBeLessThanOrEqual(5)
+  })
+})
+
+describe('a saved mapping this logon overrides with a session-only one', () => {
+  it('is known by the session one at launch, so a stopped distro is not read', async () => {
+    persistent.set('L', UBUNTU)
+    await logonMaps({ L: DEBIAN })
+    await classifiedAsUbuntu(['L'])
+    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
+  })
+
+  it('keeps that answer over the saved one, without a classifier run per read', async () => {
+    readState.mockResolvedValue('running')
+    persistent.set('L', UBUNTU)
+    await logonMaps({ L: DEBIAN })
+    await classifiedAsUbuntu(['L'])
+    classifierSays(`L||${UBUNTU}`)
+    seenRunning.add('Debian')
+    await readStorm(10, ['L'])
+    const lastKnown = await import('./wsl-mapped-drive-last-known')
+    expect(lastKnown.wslMappedDriveDistroForPath('L:\\src')).toBe('Debian')
+    expect(runProcess.mock.calls.length).toBeLessThanOrEqual(1)
+  })
+
+  it('is noticed mid-session with the saved one unchanged, and no process', async () => {
+    await classifiedAsUbuntu(['L'], { persistent: true })
+    // Outside Orca: `net use L: \\\\wsl.localhost\\Debian /persistent:no`.
+    await logonMaps({ L: DEBIAN })
+    vi.setSystemTime(START + MINUTE)
+    expect(await refusedRead('L:\\src\\app')).toEqual({ distro: 'Debian', read: false })
+    expect(runProcess).not.toHaveBeenCalled()
   })
 })
 

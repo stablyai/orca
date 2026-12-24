@@ -24,7 +24,8 @@ it('stops waiting for a hung lookup, and starts no second one beside it', async 
   lookup.mockResolvedValue(['\\\\wsl.localhost\\Ubuntu', null])
   await vi.waitFor(async () =>
     expect([...(await readWindowsDriveConnections(['Q', 'R']))]).toEqual([
-      ['Q', '\\\\wsl.localhost\\Ubuntu']
+      ['Q', { share: '\\\\wsl.localhost\\Ubuntu' }],
+      ['R', 'unnamed']
     ])
   )
 })

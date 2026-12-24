@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+import { logonMaps } from './wsl-mapped-drive-classifier-test-harness'
 
 type RunningState = 'running' | 'stopped' | 'unverifiable'
 type RunResult = { code: number; timedOut: boolean; stdout: string }
@@ -38,6 +39,7 @@ beforeEach(async () => {
   readState.mockReset().mockResolvedValue('stopped')
   runProcess.mockReset()
   classifierSays(`L||${SHARE}`)
+  await logonMaps({})
   Object.defineProperty(process, 'platform', { value: 'win32' })
   // As main's Windows startup does: the gate's mapped-drive checks.
   const checks = await import('./wsl-mapped-drive-check-install')
@@ -146,6 +148,7 @@ describe('a project on a drive letter mapped to a stopped distro', () => {
     )
     classifierSays('L||\\\\nas\\projects')
     vi.resetModules()
+    await logonMaps({})
     const relaunched = await import('../../daemon/providers/wsl/daemon-wsl-passive-restore-hold')
     const lastKnown = await import('./wsl-mapped-drive-last-known')
     lastKnown.seedWslMappedDriveAnswers([{ letter: 'L', share: SHARE, at: 1, lookup: 'read' }])
@@ -249,13 +252,7 @@ describe('user acts and live shells on the drive', () => {
 describe('classifying project drive letters at launch', () => {
   it('names a session-only network drive as this logon maps it, as WSL', async () => {
     classifierSays('D|Fixed|\r\nM|Network|')
-    const security = await import('../../../shared/secure-storage/windows-security-addon')
-    const { createFakeWindowsSecurity } =
-      await import('../../../shared/secure-storage/windows-security-addon.test-fixture')
-    security.setWindowsSecurityForTests({
-      ...createFakeWindowsSecurity(),
-      driveConnectionsAsync: async (letters) => (letters === 'M' ? [SHARE] : [])
-    })
+    await logonMaps({ M: SHARE })
     const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
     const lastKnown = await import('./wsl-mapped-drive-last-known')
     await classifyProjectDriveLetters(['D:\\src\\app', 'M:\\src\\app'])

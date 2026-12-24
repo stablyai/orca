@@ -20,8 +20,8 @@ describeInWindowsCi('network drive letters against the real addon', () => {
     }
   })
 
-  it('names a session-only mapping and a subst through it, and no local drive', async () => {
-    const [mapped, onShare, chained, local] = [...'QRSTUVWXYZ'].filter(
+  it('answers for this logon, whatever mapping is saved', async () => {
+    const [mapped, onShare, chained, local, savedOnly] = [...'QRSTUVWXYZ'].filter(
       (letter) => !existsSync(`${letter}:\\`)
     )
     run('net', ['use', `${mapped}:`, SHARE, '/persistent:no'])
@@ -35,12 +35,29 @@ describeInWindowsCi('network drive letters against the real addon', () => {
       cleanups.push(() => run('subst', [`${letter}:`, '/D']))
     }
 
-    const shares = await readWindowsDriveConnections([mapped, onShare, chained, local, 'C'])
+    // Out-of-date saved mappings: two this session overrides, and one it has nothing for.
+    for (const letter of [mapped, local, savedOnly]) {
+      const key = `HKCU\\Network\\${letter}`
+      run('reg', ['add', key, '/v', 'RemotePath', '/d', '\\\\localhost\\saved', '/f'])
+      cleanups.push(() => run('reg', ['delete', key, '/f']))
+    }
 
-    expect(Object.fromEntries(shares)).toEqual({
-      [mapped]: SHARE,
-      [onShare]: `${SHARE}\\Windows`,
-      [chained]: `${SHARE}\\Windows`
+    const connections = await readWindowsDriveConnections([
+      mapped,
+      onShare,
+      chained,
+      local,
+      savedOnly,
+      'C'
+    ])
+
+    expect(Object.fromEntries(connections)).toEqual({
+      [mapped]: { share: SHARE },
+      [onShare]: { share: `${SHARE}\\Windows` },
+      [chained]: { share: `${SHARE}\\Windows` },
+      [local]: 'unnamed',
+      [savedOnly]: 'absent',
+      C: 'unnamed'
     })
   })
 })
