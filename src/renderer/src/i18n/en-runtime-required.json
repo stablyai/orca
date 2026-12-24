@@ -858,7 +858,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent status hooks",
-          "a68a642835": "Show when agents are working, waiting or done. Turning this off removes Orca’s hooks."
+          "a68a642835": "CLI hooks add live status and notifications to CLI agents in Orca’s terminals."
         },
         "computerUseSummary": {
           "permissionsRequired_one": "{{value0}} permission required before agents can operate app windows.",

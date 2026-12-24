@@ -21,6 +21,15 @@ let decisionRetry: ReturnType<typeof setTimeout> | undefined
 
 export const pendingAgentHookBirthProof = (): Promise<void> | null => pendingProof
 
+let settingsEdit: Promise<unknown> = Promise.resolve()
+
+/** The newest Settings hook edit, including putting a failed switch-off back; quit saves its result. */
+export const settledAgentHookEdit = (): Promise<unknown> => settingsEdit
+
+export function trackAgentHookEdit(edit: Promise<unknown>): void {
+  settingsEdit = edit
+}
+
 export function isHookStartupQuitting(store?: Pick<BirthProofStore, 'isWritesFrozen'>): boolean {
   return Boolean(
     isHostShuttingDown() || quitTeardownStartGate.hasStarted() || store?.isWritesFrozen?.()

@@ -14504,7 +14504,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agentenstatus-Hooks",
-          "a68a642835": "Anzeigen, wenn Agenten arbeiten, warten oder fertig sind. Deaktivieren entfernt die Orca-Hooks."
+          "a68a642835": "CLI-Hooks ergänzen CLI-Agenten in den Orca-Terminals um Live-Status und Benachrichtigungen."
         },
         "agent-workspace-trust-copy": {
           "title": "Ordnern für Agenten automatisch vertrauen",

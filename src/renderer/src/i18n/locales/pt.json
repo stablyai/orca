@@ -12000,7 +12000,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Hooks de status do agente",
-          "a68a642835": "Mostre quando os agentes estão trabalhando, aguardando ou concluídos. Desativar remove os hooks do Orca."
+          "a68a642835": "Os hooks de CLI adicionam status ao vivo e notificações aos agentes de CLI nos terminais do Orca."
         },
         "agent-generated-tab-title-copy": {
           "19ad21615a": "Nomear abas automaticamente",

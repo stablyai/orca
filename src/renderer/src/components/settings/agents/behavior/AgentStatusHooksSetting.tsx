@@ -34,6 +34,14 @@ export function AgentStatusHooksSetting({
   const perAgent = readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
   const listed = enabled && perAgent
   const [open, setOpen] = useState(false)
+  const record = settings.agentHookAdmission
+  const switchedOff = !enabled && record?.version === 3 && !record.autoOff
+  const [wasSwitchedOff, setWasSwitchedOff] = useState(switchedOff)
+  if (wasSwitchedOff !== switchedOff) {
+    setWasSwitchedOff(switchedOff)
+    // Only a failed switch-off comes back on with chosen agents, so show which are left.
+    setOpen(enabled && record?.version === 3 && record.selectedHookIds !== undefined)
+  }
   const title = getAgentStatusHooksTitle(t)
   return (
     <>
