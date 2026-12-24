@@ -6,6 +6,7 @@ import {
   PTY_SESSION_ID_SEPARATOR
 } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../../shared/workspace-layout/editor-tabs/saved-markdown-preview-view'
 import { rewriteWorktreeIdPath } from '../../../../shared/worktree/id'
 import {
   ORCAD_MIGRATION_PATH_FIELDS,
@@ -166,6 +167,11 @@ function rewritePtySessionId(value: string, rewriter: OrcadMigrationPathRewriter
 }
 
 function rewriteEditorFileId(value: string, rewriter: OrcadMigrationPathRewriter): string {
+  // A preview's id is its source's id behind this prefix.
+  if (value.startsWith(MARKDOWN_PREVIEW_ID_PREFIX)) {
+    const sourceId = value.slice(MARKDOWN_PREVIEW_ID_PREFIX.length)
+    return `${MARKDOWN_PREVIEW_ID_PREFIX}${rewriteEditorFileId(sourceId, rewriter)}`
+  }
   const parts = value.split(':')
   if (parts[0] !== 'editor' || parts.length !== 4) {
     return rewriter.path(value, 'maybe-absolute')

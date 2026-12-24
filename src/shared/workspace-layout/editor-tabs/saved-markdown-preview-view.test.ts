@@ -56,6 +56,11 @@ it('reads with the open source tab’s host, never a same-path file on another s
   expect(
     restoredFile('/etc/notes.md', label, [{ ...file, runtimeEnvironmentId: 'server-1' }])
   ).toEqual(file)
+  // Null is this computer; dropped, the preview reads the paired workspace's server instead.
+  expect(restoredFile('/etc/notes.md', label, [{ ...file, runtimeEnvironmentId: null }])).toEqual({
+    ...file,
+    runtimeEnvironmentId: null
+  })
 })
 
 it('keeps a closed-source preview’s owner, host and relative path through a save and restart', () => {

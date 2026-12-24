@@ -12,7 +12,7 @@ import type { LayoutEditorFile } from '../workspace-layout-model'
 import type { LayoutEditorView } from './layout-editor-view'
 import { createEditorTabFileResolver } from './workspace-layout-editor-tab-file'
 
-const PREVIEW_ID_PREFIX = 'markdown-preview::'
+export const MARKDOWN_PREVIEW_ID_PREFIX = 'markdown-preview::'
 const PREVIEW_LABEL_SUFFIX = ' (preview)'
 
 type SavedTab = Pick<Tab, 'id' | 'contentType' | 'entityId' | 'label' | 'markdownPreviewSource'>
@@ -58,10 +58,10 @@ export function savedMarkdownPreviewViews(
   let views: Record<string, LayoutEditorView> | undefined
   let fileOf: ((fileId: string) => LayoutEditorFile | undefined) | undefined
   for (const entry of entries) {
-    if (entry.contentType !== 'editor' || !entry.entityId?.startsWith(PREVIEW_ID_PREFIX)) {
+    if (entry.contentType !== 'editor' || !entry.entityId?.startsWith(MARKDOWN_PREVIEW_ID_PREFIX)) {
       continue
     }
-    const sourceFileId = entry.entityId.slice(PREVIEW_ID_PREFIX.length)
+    const sourceFileId = entry.entityId.slice(MARKDOWN_PREVIEW_ID_PREFIX.length)
     const owned = parseOwnedEditorFileId(sourceFileId)
     fileOf ??= createEditorTabFileResolver({ worktreeId, tabs: entries, editorFiles })
     const shown = fileOf(sourceFileId)
@@ -71,9 +71,9 @@ export function savedMarkdownPreviewViews(
     if (!isRuntimePathAbsolute(filePath)) {
       continue
     }
-    const runtimeEnvironmentId =
-      source?.runtimeEnvironmentId ??
-      (owned && owned.runtimeKey !== 'local' ? owned.runtimeKey : undefined)
+    const ownedRuntime = owned && owned.runtimeKey !== 'local' ? owned.runtimeKey : undefined
+    // Null is this computer; undefined is the workspace's host.
+    const runtimeEnvironmentId = source ? source.runtimeEnvironmentId : ownedRuntime
     const ownerWorktreeId =
       entry.markdownPreviewSource?.worktreeId ?? owned?.worktreeId ?? worktreeId
     views ??= {}
@@ -85,7 +85,7 @@ export function savedMarkdownPreviewViews(
         relativePath:
           source?.relativePath ?? savedRelativePath(entry.label ?? '', filePath, ownerWorktreeId),
         language: 'markdown',
-        ...(runtimeEnvironmentId ? { runtimeEnvironmentId } : {}),
+        ...(runtimeEnvironmentId !== undefined ? { runtimeEnvironmentId } : {}),
         ...(source?.externalSshTargetId ? { externalSshTargetId: source.externalSshTargetId } : {}),
         ...(source?.readOnly ? { readOnly: true } : {}),
         ...entry.markdownPreviewSource

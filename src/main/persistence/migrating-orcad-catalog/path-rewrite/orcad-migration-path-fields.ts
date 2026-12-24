@@ -11,7 +11,8 @@ type CompositeKind =
   | 'owner-key'
   /** `<owner key>@@<id>` when minted by Orca; anything else is opaque. */
   | 'pty-session-id'
-  /** `editor:<enc worktreeId>:<enc runtime>:<enc filePath>`, a raw absolute path, or an opaque id. */
+  /** `editor:<enc worktreeId>:<enc runtime>:<enc filePath>`, a raw absolute path, or an opaque id;
+   *  a preview's has `markdown-preview::` before one of these. */
   | 'editor-file-id'
 
 export type OrcadMigrationPathFieldKind = OrcadMigrationPathForm | CompositeKind

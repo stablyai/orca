@@ -1,6 +1,6 @@
 import { savedMarkdownPreviewViews } from '../../../../../../shared/workspace-layout/editor-tabs/saved-markdown-preview-view'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
-import { migrateEditorFileId } from '../file-ids/hydrated-editor-file-ids'
+import { isSameEditorOwner } from '../file-ids/editor-file-ids'
 import {
   buildRestoredPullRequestOpenFile,
   legacyPullRequestOwnerHost,
@@ -13,11 +13,10 @@ import type { OpenFile } from '../types/open-file'
 export function restoreTabBackedOpenFiles(args: {
   session: WorkspaceSessionState
   restoresWorkspace: (worktreeId: string) => boolean
-  migrations: Record<string, Map<string, string>>
   openFiles: OpenFile[]
   usedOpenFileIds: Set<string>
 }): Map<string, Set<string>> {
-  const { session, migrations, openFiles, usedOpenFileIds } = args
+  const { session, openFiles, usedOpenFileIds } = args
   const placedIdsByWorkspace = new Map<string, Set<string>>()
   for (const [worktreeId, tabs] of Object.entries(session.unifiedTabs ?? {})) {
     if (!args.restoresWorkspace(worktreeId)) {
@@ -42,15 +41,14 @@ export function restoreTabBackedOpenFiles(args: {
       usedOpenFileIds.add(tab.entityId)
       if (previewView) {
         const file = openFileOfLayoutEditorView(previewView, { ...tab, worktreeId })
-        const sourceFileId = migrateEditorFileId(
-          migrations,
-          worktreeId,
-          file.markdownPreviewSourceFileId
+        // Why by owner: an id migration would match the same path open from another host.
+        const source = openFiles.find(
+          (open) =>
+            open.mode === 'edit' &&
+            open.filePath === file.filePath &&
+            isSameEditorOwner(open, file.worktreeId, file.runtimeEnvironmentId)
         )
-        openFiles.push({
-          ...file,
-          ...(sourceFileId ? { markdownPreviewSourceFileId: sourceFileId } : {})
-        })
+        openFiles.push({ ...file, ...(source ? { markdownPreviewSourceFileId: source.id } : {}) })
         continue
       }
       const ownerWorktreeId = pullRequestTabWorktreeId(tab.entityId, worktreeId)

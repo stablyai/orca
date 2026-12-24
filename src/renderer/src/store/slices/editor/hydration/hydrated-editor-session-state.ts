@@ -179,7 +179,6 @@ export function buildHydratedEditorSessionState(
     session,
     restoresWorkspace: (worktreeId) =>
       validWorktreeIds.has(worktreeId) && (!replaceKeys || replaceKeys.has(worktreeId)),
-    migrations: editorFileIdMigrationsByWorktree,
     openFiles,
     usedOpenFileIds
   })

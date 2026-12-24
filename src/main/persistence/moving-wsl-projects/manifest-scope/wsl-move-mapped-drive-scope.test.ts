@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import {
   wslMoveLocalRowIdentity,
@@ -9,7 +10,10 @@ import {
 import { createWslMoveStringNormalizer } from './wsl-move-canonical-form'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
 import { collectWslMoveScope } from './wsl-move-scope'
-import { rewriteOrcadMigrationWorktreeId } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
+import {
+  rewriteOrcadMigrationPathValue,
+  rewriteOrcadMigrationWorktreeId
+} from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 
 const W = { letter: 'W', share: '\\\\wsl.localhost\\Ubuntu' }
 
@@ -91,6 +95,17 @@ describe('the move path rewriter with mapped drives', () => {
     )
     expect(rewriter.path('W:\\home\\me\\App\\src', 'maybe-absolute')).toBe('/home/me/App/src')
     expect(rewriter.path('file:///W:/home/me/App/x.ts', 'url')).toBe('file:///home/me/App/x.ts')
+  })
+
+  it("rewrites the file a markdown preview's id names", () => {
+    const rewritten = (id: string) =>
+      rewriteOrcadMigrationPathValue(`markdown-preview::${id}`, 'editor-file-id', rewriter)
+    const share = '\\\\wsl.localhost\\Ubuntu\\home\\me\\App'
+    expect(rewritten(`${share}\\a.md`)).toBe('markdown-preview::/home/me/App/a.md')
+    expect(rewritten(ownedEditorFileId(`${share}\\a.md`, `repoId::${share}`, null))).toBe(
+      'markdown-preview::editor:repoId%3A%3A%2Fhome%2Fme%2FApp:local:%2Fhome%2Fme%2FApp%2Fa.md'
+    )
+    expect(rewritten('C:\\notes\\a.md')).toBe('markdown-preview::C:\\notes\\a.md')
   })
 
   it('gives a folded w:/ key back the case of the moved root holding it', () => {
