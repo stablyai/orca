@@ -1,6 +1,5 @@
 // Preserve severed AppImage daemon identity for the notice and guarded restart.
 import type { DaemonHostImageInspection } from '../../executable-host/linux/daemon-host-image'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 export type SeveredDaemonIncarnation = {
   pid: number
@@ -24,7 +23,6 @@ export type SeveredDaemonController = {
 
 let severedDaemon: SeveredDaemonIncarnation | null = null
 let controller: SeveredDaemonController | null = null
-const listeners = createListenerSet()
 
 export function installSeveredDaemonController(next: SeveredDaemonController): void {
   controller = next
@@ -96,18 +94,12 @@ export function noteSeveredDaemon(inspection: DaemonHostImageInspection): void {
     linuxStartTicks: inspection.linuxStartTicks,
     bootId: inspection.bootId
   }
-  listeners.notify()
 }
 
 export function clearSeveredDaemon(): void {
-  if (severedDaemon) {
-    severedDaemon = null
-    listeners.notify()
-  }
+  severedDaemon = null
 }
 
 export function getSeveredDaemon(): SeveredDaemonIncarnation | null {
   return severedDaemon
 }
-
-export const onSeveredDaemonChanged = listeners.subscribe

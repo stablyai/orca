@@ -38,7 +38,6 @@ import {
   setActiveAntigravityHostAcpInvocation,
   setLatestAntigravityHostAcpCheck
 } from './antigravity-host-acp-version'
-import { createListenerSet } from '../../shared/collections/listener-set'
 
 export { readyAntigravityHostAcpVersion, setActiveAntigravityHostAcpInvocation }
 
@@ -120,27 +119,11 @@ const compatibilityChecks = new Map<string, HostCheck>()
 
 class IncompatibleHostAcp extends Error {}
 
-let answersRevision = 0
-const answerListeners = createListenerSet()
-
-function answersChanged(): void {
-  answersRevision += 1
-  answerListeners.notify()
-}
-
 /** After agy's login changes, the next check asks again instead of trusting the last answer. */
 export function forgetAntigravityHostAcpChecks(): void {
   loginChecks.clear()
   clearAntigravityHostAcpVersions()
-  answersChanged()
 }
-
-/** Rises when checks are forgotten or a recheck answers differently, so remembered choices retire. */
-export function antigravityHostAcpChecksRevision(): number {
-  return answersRevision
-}
-
-export const onAntigravityHostAcpAnswersChanged = answerListeners.subscribe
 
 type ProbeInput = Pick<
   AcpHostBackendInput,
@@ -273,13 +256,6 @@ export async function checkAntigravityHostAcp(
   if (sessions) {
     setLatestAntigravityHostAcpCheck(invocationKey, check)
   }
-  // A first answer or a changed one retires choices made without it.
-  const previous = cached?.answer ?? Promise.resolve(null)
-  void Promise.all([previous, check.answer]).then(([before, after]) => {
-    if (before !== after) {
-      answersChanged()
-    }
-  })
   return check.answer
 }
 
