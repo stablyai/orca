@@ -25,10 +25,9 @@ import type { RuntimeWorkspaceCatalog } from '../../workspaces/catalog/workspace
 import type { OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController } from '../../terminal/lifecycle/pty-worktree-refresh'
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
-import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../../session-tabs/chat/structured-session-create-support'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentAccountHomes } from '../../session-tabs/chat/structured-session-account-home'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { OrcaRuntimeWithStartTuiIdleVisibleReadProbe } from '../../terminal/wait/terminal-wait-visible-probe'
+import { RuntimeAgentLaunchServices } from '../../orchestration/workers/launch/runtime-agent-launch-services'
 import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
@@ -56,9 +55,8 @@ import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapt
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
-type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 
-export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
+export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServices {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
   private cachedAutomaticSwitch?: ReturnType<
     RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
@@ -113,7 +111,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, getSettings()),
       bindClaudeRateLimits: (home, accountId) =>
         this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
-      resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
+      resolveAgentAccountHome: (agent) => this.structuredAccountHomes.resolve(agent, 'catalog'),
       ...(this.prepareCodexCatalogProbeHomeFn
         ? { prepareCodexCatalogProbeHome: this.prepareCodexCatalogProbeHomeFn }
         : {})
@@ -188,8 +186,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       usageRateLimits: () => this.accounts.usageRateLimits(),
       hasRecoveredAfter: recovery.hasRecoveredAfter,
       structuredAgentLaunchEnv: (provider, value) => this.structuredAgentLaunchEnv(provider, value),
-      launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
-      hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
+      launchHome: (record) => this.structuredAccountHomes.resolveForRecord(record, 'identity'),
+      hostLaunchHome: (provider) => this.structuredAccountHomes.resolve(provider, 'read'),
       resolveWorkspacePath: async (id) =>
         (await this.resolveRuntimeFileTarget(`id:${id}`)).worktree.path,
       requireStore: () => this.requireStore(),
@@ -301,20 +299,5 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   abstract refreshStructuredConversationTabTitle(
     ...args: Parameters<TabGroupLayout['refreshStructuredConversationTabTitle']>
   ): ReturnType<TabGroupLayout['refreshStructuredConversationTabTitle']>
-  abstract resolveStructuredAgentAccountHome(
-    ...args: Parameters<CreateSupport['resolveStructuredAgentAccountHome']>
-  ): ReturnType<CreateSupport['resolveStructuredAgentAccountHome']>
-  abstract resolveStructuredAgentLaunchAccountHome(
-    ...args: Parameters<CreateSupport['resolveStructuredAgentLaunchAccountHome']>
-  ): ReturnType<CreateSupport['resolveStructuredAgentLaunchAccountHome']>
-  abstract prepareStructuredAgentLaunchAccountHome(
-    ...args: Parameters<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
-  ): ReturnType<CreateSupport['prepareStructuredAgentLaunchAccountHome']>
-  abstract prepareSelectedCodexHomeForChat(
-    ...args: Parameters<CreateSupport['prepareSelectedCodexHomeForChat']>
-  ): ReturnType<CreateSupport['prepareSelectedCodexHomeForChat']>
-  abstract codexSystemDefaultHomeSelected(): boolean
-  protected abstract assertStructuredChatAcquireAdmissible(
-    record: AgentSessionRecord
-  ): Promise<void>
+  abstract readonly structuredAccountHomes: StructuredAgentAccountHomes
 }
