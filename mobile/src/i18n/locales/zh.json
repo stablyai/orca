@@ -3711,8 +3711,7 @@
       "stateClosed": "已关闭",
       "stateDraft": "草稿",
       "stateMerged": "已合并",
-      "stateOpen": "开放",
-      "unavailable": "检查不可用"
+      "stateOpen": "开放"
     },
     "tab": {
       "updated": "更新于 {{time}}",
@@ -4951,11 +4950,6 @@
       "uncheckable": "Orca 无法检查此终端中正在运行的内容。请重试。",
       "unconfirmed": "Orca 无法确认聊天已打开。重试前请检查你的标签页。",
       "workerTaskOpen": "此终端仍有未完成的工作任务。请在任务结束后重试。"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字设置"
     },
     "terminalToolbar": {
       "directionPad": "方向键",
