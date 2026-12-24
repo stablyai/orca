@@ -8,7 +8,7 @@ export type ImportRow = Pick<
 type InboxImport = {
   owner: string | undefined
   pending: Set<string>
-  wasForgotten: boolean
+  releasingForget: Set<string>
   wasAcknowledged: boolean
 }
 
@@ -24,12 +24,16 @@ export function confirmInboxImport(repo: ImportRow, id: string): void {
     if (!entry.pending.delete(id)) {
       continue
     }
-    if (!entry.owner || entry.owner === id) {
+    if (!entry.pending.size) {
       paths.delete(key)
-    } else {
-      // A successful predecessor made the visibility and discovery changes permanent.
-      entry.wasForgotten = false
-      entry.wasAcknowledged = true
+      continue
+    }
+    entry.wasAcknowledged = true
+    if (entry.owner === id) {
+      entry.owner = undefined
+    }
+    if (entry.releasingForget.has(id)) {
+      entry.releasingForget.clear()
     }
   }
 }
@@ -38,12 +42,26 @@ export function startInboxImport(
   repo: ImportRow,
   id: string,
   key: string,
-  before: Pick<InboxImport, 'wasForgotten' | 'wasAcknowledged'>
+  before: { wasImported: boolean; wasForgotten: boolean; wasAcknowledged: boolean }
 ): void {
   const paths = inboxImports.get(repo) ?? new Map<string, InboxImport>()
-  const entry = paths.get(key) ?? { ...before, pending: new Set<string>(), owner: id }
+  const entry = paths.get(key) ?? {
+    pending: new Set<string>(),
+    releasingForget: new Set<string>(),
+    wasAcknowledged: before.wasAcknowledged,
+    owner: undefined
+  }
   entry.pending.add(id)
-  entry.owner = id
+  if (!before.wasImported) {
+    entry.owner = id
+    // A newly observed forget supersedes any release by an older batch.
+    if (before.wasForgotten) {
+      entry.releasingForget.clear()
+    }
+    if (before.wasForgotten || entry.releasingForget.size) {
+      entry.releasingForget.add(id)
+    }
+  }
   paths.set(key, entry)
   inboxImports.set(repo, paths)
 }
@@ -64,7 +82,7 @@ export function rollbackInboxPath(repo: ImportRow, id: string, key: string) {
   }
   return {
     remove,
-    restoreForgotten: last && entry.wasForgotten,
+    restoreForgotten: entry.releasingForget.delete(id) && !entry.releasingForget.size,
     restoreUnacknowledged: last && !entry.wasAcknowledged
   }
 }

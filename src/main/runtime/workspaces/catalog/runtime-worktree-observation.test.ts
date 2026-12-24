@@ -113,3 +113,36 @@ it('marks registered removals on cached observations even without write verifica
     pendingWorktreeRemovals.delete(worktreeId)
   }
 })
+
+it.each([
+  ['/wt/cafe\u0301', '/wt/caf\u00e9'],
+  ['C:\\wt\\task', 'C:/wt/task']
+])('reads the metadata for %s without moving the saved identity', async (saved, listed) => {
+  const { repo, runtime, store, task } = fixture()
+  const id = `r1::${saved}`
+  store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), {
+    displayName: 'Pinned',
+    displayNameIsPinned: true,
+    instanceId: 'original'
+  })
+  vi.mocked(scanLocalRepoWorktreesForResolution).mockResolvedValue({
+    ok: true,
+    worktrees: [{ ...task, path: listed }]
+  })
+  const platform = process.platform
+  try {
+    Object.defineProperty(process, 'platform', {
+      value: saved.startsWith('C:') ? 'win32' : 'darwin'
+    })
+    const result = await runtime.listDetectedWorktreesForResolvedRepo(repo, {
+      observationOnly: true
+    })
+    expect(result.worktrees).toMatchObject([
+      { path: listed, displayName: 'Pinned', instanceId: 'original' }
+    ])
+    expect(store.peekWorktreeMetaForHost(id, 'local')?.displayName).toBe('Pinned')
+    expect(store.peekWorktreeMetaForHost(`r1::${listed}`, 'local')).toBeUndefined()
+  } finally {
+    Object.defineProperty(process, 'platform', { value: platform })
+  }
+})

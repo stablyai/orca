@@ -10111,6 +10111,7 @@
         },
         "newExternalWorktreesInboxActions": {
           "a11c2f6d89": "Harici worktree'ler gizli tutulamadı. Tekrar deneyin.",
+          "confirmationFailed": "İçe aktarma başarılı oldu ancak onaylama başarısız oldu. Onaylamayı yeniden denemek için bu iletişim kutusunu tekrar açın.",
           "b7e4d1a062": "Harici worktree'ler içe aktarılamadı. Tekrar deneyin.",
           "c94f0b3a15": "Harici worktree'ler kalıcı olarak gizlenemedi. Tekrar deneyin."
         },

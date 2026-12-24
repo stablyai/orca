@@ -14,7 +14,9 @@ import {
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo, WorktreeVisibilityDefaults } from '../../../../shared/repository/repo-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { worktreeMetaIdentityKey } from '../../../../shared/worktree/identity'
+import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visibility/ownership'
 import type {
   DetectedWorktree,
   DetectedWorktreeListResult
@@ -36,7 +38,10 @@ import {
 
 export type PluginExternalWorktrees = {
   repos(): readonly Repo[]
-  defaults(): WorktreeVisibilityDefaults | undefined
+  settings(): Pick<
+    GlobalSettings,
+    'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory' | 'worktreeVisibilityDefaults'
+  >
   detect(repo: Repo, options: { verifyNow: boolean }): Promise<DetectedWorktreeListResult>
   setImported(repo: Repo, path: string, imported: boolean): Repo
 }
@@ -93,13 +98,19 @@ async function withCatalog<T>(
   try {
     const original = localProject(source, project)
     const { path, worktreeBasePath } = original
-    const roots = resolveCustomWorktreeVisibilitySources(original, source.defaults())
+    const before = source.settings()
+    const layouts = buildKnownOrcaWorkspaceLayouts(before, original)
+    const roots = resolveCustomWorktreeVisibilitySources(
+      original,
+      before.worktreeVisibilityDefaults
+    )
     const result = await source.detect(original, { verifyNow: mode === 'write' })
     ctx.scope.signal?.throwIfAborted()
     ctx.scope.assertActive()
     // Re-read after the scan and keep the decision and write synchronous.
     const repo = localProject(source, project)
-    const defaults = source.defaults()
+    const current = source.settings()
+    const defaults = current.worktreeVisibilityDefaults
     if (
       !result.authoritative ||
       result.source !== 'git' ||
@@ -107,6 +118,7 @@ async function withCatalog<T>(
       result.repoKind !== 'git' ||
       repo.path !== path ||
       repo.worktreeBasePath !== worktreeBasePath ||
+      !isDeepStrictEqual(layouts, buildKnownOrcaWorkspaceLayouts(current, repo)) ||
       !isDeepStrictEqual(roots, resolveCustomWorktreeVisibilitySources(repo, defaults))
     ) {
       throw new PluginHostCallError(

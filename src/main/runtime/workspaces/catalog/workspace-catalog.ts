@@ -49,6 +49,7 @@ import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/wor
 import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { collapsePathEqualWorktreeRows } from '../../../workspaces/catalog/path-equal-worktree-rows'
 import { readRuntimeWorktreeMetadata } from './runtime-listing-metadata'
+import { peekWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import {
   peekWorktreeCatalog,
@@ -290,7 +291,9 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
       worktrees: collapsePathEqualWorktreeRows(
         repo,
         await preserveFolderUpgradeWorktreePathAsync(repo, cached.worktrees),
-        (worktreeId) => readRuntimeWorktreeMetadata(store, repo, worktreeId) !== undefined
+        options.observationOnly
+          ? (id) => !!peekWorktreeMetaForRepo(store, id, repo)
+          : (id) => !!readRuntimeWorktreeMetadata(store, repo, id)
       )
     }
     const local = getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID

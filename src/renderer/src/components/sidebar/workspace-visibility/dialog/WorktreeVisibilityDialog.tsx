@@ -5,6 +5,8 @@ import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
   importNewExternalWorktreeInboxPaths,
+  inboxConfirmationError,
+  retryInboxConfirmations,
   type NewExternalWorktreesInboxActionState
 } from '../../worktree-list/listing/new-external-worktrees-inbox-actions'
 import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
@@ -65,6 +67,7 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
   const [busyPath, setBusyPath] = useState<string | null>(null)
   const [isToggling, setIsToggling] = useState(false)
   const [listState, setListState] = useState<'checking' | 'ready' | 'failed'>('checking')
+  const [listAttempt, setListAttempt] = useState(0)
 
   const isOpen = activeModal === 'worktree-visibility'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
@@ -118,26 +121,19 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
     }
     let cancelled = false
     setListState('checking')
-    void refreshTargetRepo(repoId, { requireAuthoritative: true }).then((refreshed) => {
+    void Promise.all([
+      retryInboxConfirmations(mutationScope, repoId, updateTargetRepo),
+      refreshTargetRepo(repoId, { requireAuthoritative: true })
+    ]).then(([confirmed, refreshed]) => {
       if (!cancelled) {
+        setActionState(confirmed ? null : inboxConfirmationError())
         setListState(refreshed ? 'ready' : 'failed')
       }
     })
     return () => {
       cancelled = true
     }
-  }, [isOpen, mutationScope, refreshTargetRepo, repoId])
-
-  const handleRetryList = useCallback(async () => {
-    if (!repoId) {
-      return
-    }
-    setListState('checking')
-    const refreshed = await refreshTargetRepo(repoId, { requireAuthoritative: true })
-    if (currentMutationScopeRef.current === mutationScope) {
-      setListState(refreshed ? 'ready' : 'failed')
-    }
-  }, [mutationScope, refreshTargetRepo, repoId])
+  }, [isOpen, listAttempt, mutationScope, refreshTargetRepo, repoId, updateTargetRepo])
 
   const handleShowWorktree = useCallback(
     async (worktreePath: string) => {
@@ -358,7 +354,7 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
           onUseGlobal={(source) => void handleUseDefault(source)}
           onAdd={handleAddSource}
           onRemove={(source) => void handleRemoveSource(source)}
-          onRetry={() => void handleRetryList()}
+          onRetry={() => setListAttempt((attempt) => attempt + 1)}
         />
       </DialogContent>
     </Dialog>

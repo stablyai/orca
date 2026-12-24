@@ -18,7 +18,6 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { RuntimeWorktreeListResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { buildWorktreeListingPage, listingKnownHostIds } from './worktree-listing-host-scope'
-import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
@@ -176,10 +175,10 @@ export class RuntimeManagedWorktreeQueries {
       resolveConfiguredWorktreeBasePaths(repo)
     )
     const expectedHostId = getRepoExecutionHostId(repo)
-    const listed = readRuntimeListingMetadata(store, repo, observationOnly ? undefined : scan)
+    const listed = readRuntimeListingMetadata(store, repo, scan, observationOnly)
     const detected = scan.worktrees.map((gitWorktree) => {
       const id = `${repo.id}::${gitWorktree.path}`
-      const meta = readWorktreeMetaForHost(store, id, expectedHostId) ?? listed.ownedMeta(id)
+      const meta = listed.ownedMeta(id)
       const worktree = {
         ...mergeWorktree(repo.id, gitWorktree, meta, repo.displayName),
         hostId: listed.repoOwnerCount === 1 ? (meta?.hostId ?? expectedHostId) : expectedHostId

@@ -9861,6 +9861,7 @@
         },
         "newExternalWorktreesInboxActions": {
           "a11c2f6d89": "Impossible de garder les worktrees externes masqués. Réessayez.",
+          "confirmationFailed": "L’importation a réussi, mais la confirmation a échoué. Rouvrez cette boîte de dialogue pour réessayer de confirmer.",
           "b7e4d1a062": "Impossible d'importer les worktrees externes. Réessayez.",
           "c94f0b3a15": "Impossible de masquer définitivement les worktrees externes. Réessayez."
         },

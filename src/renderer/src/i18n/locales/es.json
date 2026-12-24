@@ -9228,6 +9228,7 @@
         },
         "newExternalWorktreesInboxActions": {
           "a11c2f6d89": "No se pudieron mantener ocultos los worktrees externos. Inténtalo de nuevo.",
+          "confirmationFailed": "La importación se completó, pero falló la confirmación. Vuelve a abrir este diálogo para reintentar la confirmación.",
           "b7e4d1a062": "No se pudieron importar los worktrees externos. Inténtalo de nuevo.",
           "c94f0b3a15": "No se pudieron ocultar permanentemente los worktrees externos. Inténtalo de nuevo."
         },

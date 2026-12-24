@@ -88,10 +88,11 @@ function beginInboxImport(repo: ImportRow, id: string, additions: string[]): voi
   const imported = getNormalizedImportedPathSet(repo.importedExternalWorktreePaths ?? [])
   for (const path of additions) {
     const key = normalizeExternalWorktreeInboxPath(path)
-    if (imported.has(key)) {
+    if (imported.has(key) && acknowledged.has(key)) {
       continue
     }
     startInboxImport(repo, id, key, {
+      wasImported: imported.has(key),
       wasForgotten: forgotten.has(key),
       wasAcknowledged: acknowledged.has(key)
     })

@@ -9,7 +9,7 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
-function inboxFixture() {
+function inboxFixture(forgottenWorktreePaths = ['/wt/task']) {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-inbox-rollback-'))
   const store = createStore()
   const group = store.createProjectGroup({ name: 'Group', createdFrom: 'manual' })
@@ -17,7 +17,7 @@ function inboxFixture() {
     projectGroupId: group.id,
     externalWorktreeVisibility: 'show',
     externalWorktreeInboxBaselinePaths: ['/wt/seen'],
-    forgottenWorktreePaths: ['/wt/task']
+    forgottenWorktreePaths
   })
   store.addRepo(repo)
   const add = { importedExternalWorktreePathsBase: [], importedExternalWorktreePaths: ['/wt/task'] }
@@ -26,6 +26,7 @@ function inboxFixture() {
     importedExternalWorktreePaths: []
   }
   return {
+    forget: () => store.updateLocalForgottenPaths(new Map([[repo.id, ['/wt/task']]]), 'forget'),
     start: (id: string) => store.updateRepo(repo, { ...add, externalWorktreeImportId: id }),
     confirm: (id: string) => store.updateRepo(repo, { externalWorktreeImportId: id }),
     fail: (id: string) =>
@@ -100,6 +101,43 @@ it('keeps a worker-confirmed import but rolls back the failed sidebar changes', 
   })
   inbox.plugin(false)
   expect(inbox.read()).toMatchObject(original)
+})
+
+it('undoes only the discovery acknowledgment when a worker imported the path first', () => {
+  const inbox = inboxFixture([])
+  inbox.plugin(true)
+  inbox.start('sidebar')
+  inbox.fail('sidebar')
+  expect(inbox.read()).toMatchObject({
+    importedExternalWorktreePaths: ['/wt/task'],
+    externalWorktreeInboxBaselinePaths: ['/wt/seen']
+  })
+})
+
+it.each(['first', 'second'])(
+  'preserves a later forget when the %s batch fails first',
+  (earlier) => {
+    const inbox = inboxFixture([])
+    inbox.start('first')
+    inbox.forget()
+    inbox.start('second')
+    inbox.fail(earlier)
+    inbox.fail(earlier === 'first' ? 'second' : 'first')
+    expect(inbox.read()).toMatchObject(original)
+  }
+)
+
+it('does not let a delayed success release a newer forget', () => {
+  const inbox = inboxFixture([])
+  inbox.start('first')
+  inbox.forget()
+  inbox.start('second')
+  inbox.confirm('first')
+  inbox.fail('second')
+  expect(inbox.read()).toMatchObject({
+    ...original,
+    externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
+  })
 })
 
 it.each(['first', 'second'])('keeps the successful %s batch when the other fails', (successful) => {

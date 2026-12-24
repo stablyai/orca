@@ -10150,6 +10150,7 @@
         },
         "newExternalWorktreesInboxActions": {
           "a11c2f6d89": "無法保持外部工作樹隱藏。請重試。",
+          "confirmationFailed": "匯入成功，但確認失敗。請重新開啟此對話框以重試確認。",
           "b7e4d1a062": "無法匯入外部工作樹。請重試。",
           "c94f0b3a15": "無法永久隱藏外部工作樹。請重試。"
         },

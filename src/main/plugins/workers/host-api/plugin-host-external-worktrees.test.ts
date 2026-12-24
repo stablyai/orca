@@ -59,7 +59,7 @@ function fixture(onScan?: () => void) {
       dispatchPluginNotification: async () => ({ delivered: false }),
       externalWorktrees: {
         repos: () => store.getRepos(),
-        defaults: () => undefined,
+        settings: () => store.getSettings(),
         detect: (target, options) =>
           runtime.listDetectedWorktreesForResolvedRepo(target, {
             ...options,
@@ -210,6 +210,16 @@ it('keeps an import a worker confirmed while a sidebar refresh was pending', asy
   })
   expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
 })
+
+it.each([{ nestWorkspaces: true }, { workspaceDir: '/moved' }])(
+  'rejects an import change if the workspace layout changes during discovery (%o)',
+  async (change) => {
+    const { call, store } = fixture(() => store.updateSettings(change))
+    store.updateSettings({ workspaceDir: '/wt', nestWorkspaces: false })
+    expect(await executePluginHostCall(call)).toMatchObject({ ok: false, code: 'conflict' })
+    expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
+  }
+)
 
 it('refuses a write that lost approval during detection', async () => {
   let active = true
