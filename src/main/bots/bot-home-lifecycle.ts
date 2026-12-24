@@ -96,14 +96,22 @@ export function botHomeLifecycle(
         throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
       }
     }
+    // Closing is asynchronous; the owner may have saved a new bot default, or a share may have ended.
+    const latest = deps.bots.list().find((entry) => entry.id === bot.id)
+    if (!latest) {
+      throw new Error('bot_not_found')
+    }
+    if (!botHomeOpenable(latest, of)) {
+      throw new Error('bot_not_shared')
+    }
     const sessionId = randomUUID()
     let saved: Bot
     try {
-      await deps.createChat(bot, sessionId, of)
+      await deps.createChat(latest, sessionId, of)
       // Saved before anything else can fail, so the agent never loses a Home it made.
-      saved = await deps.bots.setHome(bot.id, of, {
+      saved = await deps.bots.setHome(latest.id, of, {
         sessionId,
-        agent: bot.agent,
+        agent: latest.agent,
         followedMode: followedModeOf(host.deps.store.getConversation(sessionId)?.permissionMode)
       })
     } catch (error) {

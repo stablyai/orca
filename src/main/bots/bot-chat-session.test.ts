@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
 import { makeTestBot } from './bot.test-fixture'
+import { botLaunchSeedOptions } from '../../shared/bots/bot-launch'
 import {
   botHome,
   botHomeOfSession,
@@ -112,7 +113,11 @@ describe('a Home Chat for each person', () => {
         }
       })
     }
-    const attach = async (sessionId: string, provider: Bot['agent'] = 'codex') => {
+    const attach = async (
+      sessionId: string,
+      provider: Bot['agent'] = 'codex',
+      options?: Record<string, string>
+    ) => {
       const attached = await current.host.attach(
         QUEUED_RIG_CALLER,
         hostTestAttachParams(null, {
@@ -123,6 +128,7 @@ describe('a Home Chat for each person', () => {
             payloadFingerprint: ''
           },
           providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` },
+          ...(options ? { options } : {}),
           // In the agent's home, as its chats are.
           location: { ...HOST_TEST_LOCATION, workspaceId: 'folder:home', workspaceKind: 'folder' }
         })
@@ -157,6 +163,7 @@ describe('a Home Chat for each person', () => {
     })
     let createFails = false
     let homeSavesFail = false
+    let beforeCloseReturns: (() => Promise<void>) | undefined
     if (botsRoot) {
       rmSync(botsRoot, { recursive: true, force: true })
     }
@@ -193,18 +200,19 @@ describe('a Home Chat for each person', () => {
         }
       },
       host: async () => host,
-      createChat: async (_bot, sessionId, of) => {
+      createChat: async (selected, sessionId, of) => {
         if (createFails) {
           throw new Error('agent_unavailable')
         }
         created.push({ sessionId, of })
-        await attach(sessionId)
+        await attach(sessionId, selected.agent, botLaunchSeedOptions(selected.launch))
       },
       showTab,
       isTabActive: (_bot, sessionId) => activeTab === sessionId,
       activateTab,
       closeChat: async (sessionId) => {
         await current.host.close(sessionId, 'user-close')
+        await beforeCloseReturns?.()
         if (activeTab === sessionId) {
           activeTab = 'side-chat'
         }
@@ -231,6 +239,9 @@ describe('a Home Chat for each person', () => {
       failHomeSaves: () => {
         homeSavesFail = true
       },
+      beforeCloseReturns: (work: () => Promise<void>) => {
+        beforeCloseReturns = work
+      },
       retitled,
       bot: () => bot,
       // The bots becoming readable, through the save that signals their share rows' titles.
@@ -240,7 +251,7 @@ describe('a Home Chat for each person', () => {
         list: () => [bot],
         update: async (
           _id: string,
-          edit: (saved: Bot) => Partial<Pick<Bot, 'shares' | 'agent'>>
+          edit: (saved: Bot) => Partial<Pick<Bot, 'shares' | 'agent' | 'launch'>>
         ): Promise<void> => {
           save(applyBotUpdates(bot, edit(bot)))
         }
@@ -550,6 +561,46 @@ describe('a Home Chat for each person', () => {
     }
     isTheirHomeTab(await chats.withChat('bot-1', ALICE, (sessionId) => sessionId))
     isTheirHomeTab(await chats.reset('bot-1', ALICE))
+  })
+
+  it('starts a replacement with the most recent saved launch when defaults change during close', async () => {
+    const { chats, host, bot, bots, beforeCloseReturns } = await setup()
+    await bots.update('bot-1', () => ({
+      launch: { model: 'gpt-5.4', options: { effort: 'low' } }
+    }))
+    beforeCloseReturns(async () => {
+      await bots.update('bot-1', () => ({
+        launch: { model: 'gpt-5.6', options: { effort: 'high' } }
+      }))
+    })
+
+    const replacement = await chats.reset('bot-1', 'owner')
+
+    expect(botHome(bot(), 'owner')).toBe(replacement)
+    expect(host.deps.store.getRecord(replacement)?.options).toEqual({
+      model: 'gpt-5.6',
+      effort: 'high'
+    })
+  })
+
+  it('does not create a replacement after a teammate loses access during close', async () => {
+    const { chats, host, remove, beforeCloseReturns } = await setup()
+    const before = host.deps.store
+      .listRecords()
+      .map((record) => record.sessionId)
+      .sort()
+    beforeCloseReturns(async () => {
+      remove(ALICE.accountId)
+    })
+
+    await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_not_shared')
+
+    expect(
+      host.deps.store
+        .listRecords()
+        .map((record) => record.sessionId)
+        .sort()
+    ).toEqual(before)
   })
 
   it('makes the new Home active only where the old Home was the active tab', async () => {
