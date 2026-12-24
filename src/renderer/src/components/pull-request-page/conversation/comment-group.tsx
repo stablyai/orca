@@ -82,18 +82,11 @@ export function ConversationCommentGroup({
       : [<ConversationCommentCard key={group.comment.id} comment={group.comment} {...cardProps} />]
 
   const root = getPRCommentGroupRoot(group)
-  if (root.hiddenReason) {
+  if (root.hiddenReason || !isResolvedPRCommentGroup(group)) {
     return (
       <HiddenCommentFold hiddenReason={root.hiddenReason} author={root.author}>
-        {cards}
+        <div className="flex min-w-0 flex-col gap-3">{cards}</div>
       </HiddenCommentFold>
-    )
-  }
-  if (!isResolvedPRCommentGroup(group)) {
-    return (
-      <div key={getPRCommentGroupId(group)} className="flex min-w-0 flex-col gap-3">
-        {cards}
-      </div>
     )
   }
 
