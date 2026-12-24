@@ -9,6 +9,7 @@ import {
   compareCodePoints,
   compareSidebarText
 } from '../../../../src/shared/sidebar-list/sorting/text-order'
+import { folderWorkspaceActivityAt } from '../../../../src/shared/sidebar-list/folders/folder-workspace-order'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 import {
   compareSmartStamps,
@@ -61,8 +62,19 @@ export function sortWorktrees(
     )
   }
   // Match desktop's effectiveRecentActivity: terminal output never counts as activity.
-  const recentActivity = (w: Worktree): number =>
-    recentActivityWithCreateGrace(finiteOr(w.lastActivityAt, 0), w.createdAt, now)
+  const recentActivity = (w: Worktree): number => {
+    const lastActivityAt = finiteOr(w.lastActivityAt, 0)
+    return recentActivityWithCreateGrace(
+      w.workspaceKind === 'folder-workspace'
+        ? folderWorkspaceActivityAt(lastActivityAt, w.createdAt)
+        : lastActivityAt,
+      w.createdAt,
+      now
+    )
+  }
+  // A folder workspace's sortOrder is its creation time; the desktop saves smart ranks for worktrees only.
+  const savedSmartRank = (w: Worktree): number =>
+    w.workspaceKind === 'folder-workspace' ? 0 : finiteOr(w.sortOrder, 0)
   const compareRecent = (a: Worktree, b: Worktree): number =>
     recentActivity(b) - recentActivity(a) ||
     compareSidebarText(a.displayName, b.displayName) ||
@@ -75,8 +87,8 @@ export function sortWorktrees(
       recentActivity,
       manualRank: getManualSortRank,
       compareSmart: (a, b) => {
-        const aRank = finiteOr(a.sortOrder, 0)
-        const bRank = finiteOr(b.sortOrder, 0)
+        const aRank = savedSmartRank(a)
+        const bRank = savedSmartRank(b)
         if (aRank !== bRank) {
           return bRank - aRank
         }
