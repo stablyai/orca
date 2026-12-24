@@ -13,9 +13,9 @@ import type { GitBranchChangeEntry } from '../../../../../shared/git/diff/git-di
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
   PR_DIFF_OVERSCAN,
-  getPRFileSectionKey,
   gitHubPRFileToBranchEntry,
   indexPRFiles,
+  unloadedPRFileSection,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { buildInlineReviewComments } from '@/components/pull-request-page/files/inline-comments'
@@ -74,6 +74,7 @@ export function PRFilesCombinedDiffViewer(
 
 function PRFilesCombinedDiffSections({
   files,
+  fileTotal,
   comments,
   repoPath,
   repoId,
@@ -98,22 +99,7 @@ function PRFilesCombinedDiffSections({
     getCombinedDiffBranchEntriesInTreeOrder('commit', files.map(gitHubPRFileToBranchEntry))
   )
   const [sections, setSections] = useState<DiffSection[]>(() =>
-    entries.map((entry) => ({
-      key: getPRFileSectionKey(entry.path),
-      path: entry.path,
-      oldPath: entry.oldPath,
-      status: entry.status,
-      added: entry.added,
-      removed: entry.removed,
-      originalContent: '',
-      modifiedContent: '',
-      collapsed: false,
-      loading: true,
-      error: undefined,
-      dirty: false,
-      diffResult: null,
-      largeDiffRenderLimit: null
-    }))
+    entries.map((entry) => unloadedPRFileSection(entry, false))
   )
   const { fileByPath, viewedSectionKeys } = useMemo(() => indexPRFiles(files), [files])
   // Why: an inline arrow here re-keys every mounted row's comment decorator on every render.
@@ -336,6 +322,8 @@ function PRFilesCombinedDiffSections({
     <PRFilesCombinedDiffBody
       imageUploadAddress={imageUploadAddress}
       files={files}
+      fileTotal={fileTotal}
+      prUrl={prUrl}
       repoPath={repoPath}
       repoId={repoId}
       prNumber={prNumber}

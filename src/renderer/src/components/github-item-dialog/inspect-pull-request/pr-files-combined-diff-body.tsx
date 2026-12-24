@@ -8,6 +8,7 @@ import type { Virtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { DiffSectionItem } from '@/components/editor/diff/sections/DiffSectionItem'
 import { useTranslate } from '@/i18n/use-translate'
+import { PRFilesListingNotice } from '@/components/github/pr-files-listing-notice'
 import type { DecoratedDiffComment } from '@/components/diff-comments/decorated-diff-comment'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
@@ -19,6 +20,8 @@ import { PRFilesCombinedDiffToolbar } from './pr-files-combined-diff-toolbar'
 export function PRFilesCombinedDiffBody({
   imageUploadAddress,
   files,
+  fileTotal,
+  prUrl,
   repoPath,
   repoId,
   prNumber,
@@ -53,6 +56,8 @@ export function PRFilesCombinedDiffBody({
 }: {
   imageUploadAddress?: GitHubImageIntake['address']
   files: GitHubPRFile[]
+  fileTotal: number
+  prUrl: string
   repoPath: string
   repoId: string
   prNumber: number
@@ -94,12 +99,19 @@ export function PRFilesCombinedDiffBody({
     <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <PRFilesCombinedDiffToolbar
         files={files}
+        fileTotal={fileTotal}
         fileTreeCollapsed={fileTreeCollapsed}
         allSectionsCollapsed={allSectionsCollapsed}
         sideBySide={sideBySide}
         onShowFileTree={() => setFileTreeCollapsed(false)}
         onToggleAllCollapsed={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
         onToggleSideBySide={() => setSideBySide((prev) => !prev)}
+      />
+      <PRFilesListingNotice
+        listed={files.length}
+        total={fileTotal}
+        prUrl={prUrl}
+        className="px-3"
       />
       <div className="flex min-h-0 flex-1">
         <CombinedDiffFileTree

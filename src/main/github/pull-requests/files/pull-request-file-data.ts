@@ -1,5 +1,6 @@
 import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../../attachments/body-image-urls'
 import type { GitHubPRFile } from '../../../../shared/github/pull-requests/pull-request-types'
+import { MAX_LISTED_PR_FILES } from '../../../../shared/github/pull-requests/pull-request-file-total'
 import type { PRFileViewedStatesResult } from './pull-request-detail-context'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
@@ -12,8 +13,6 @@ import { githubHostExecOptions } from '../../repositories/github-repository-host
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { getPRReviewCommentLineNumbersFromPatch } from './pr-review-comment-lines'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
-
-const MAX_PR_FILES = 300
 
 type RESTPRFile = {
   filename: string
@@ -117,7 +116,7 @@ export async function getPRFiles(
   }
   try {
     const data: RESTPRFile[] = []
-    for (let page = 1; data.length < MAX_PR_FILES; page += 1) {
+    for (let page = 1; data.length < MAX_LISTED_PR_FILES; page += 1) {
       if (repositoryRateLimitGuard(repository, 'core', ghOptions).blocked) {
         return null
       }
@@ -131,8 +130,8 @@ export async function getPRFiles(
         ],
         ghOptions
       )
-      const pageData = JSON.parse(stdout) as RESTPRFile[]
-      data.push(...pageData.slice(0, MAX_PR_FILES - data.length))
+      const pageData: RESTPRFile[] = JSON.parse(stdout)
+      data.push(...pageData.slice(0, MAX_LISTED_PR_FILES - data.length))
       if (pageData.length < 100) {
         break
       }

@@ -71,6 +71,7 @@ export function useUserFileTreeToggle(
 
 export function PRFilesDiffToolbar({
   files,
+  fileTotal,
   fileTreeCollapsed,
   allSectionsCollapsed,
   sideBySide,
@@ -80,6 +81,7 @@ export function PRFilesDiffToolbar({
   onSideBySideChange
 }: {
   files: GitHubPRFile[]
+  fileTotal: number
   fileTreeCollapsed: boolean
   allSectionsCollapsed: boolean
   sideBySide: boolean
@@ -94,7 +96,7 @@ export function PRFilesDiffToolbar({
   const updateSettings = appStoreActions.updateSettings
   const hideWhitespace = shouldIgnoreTrimWhitespace(diffShowWhitespace)
   const viewedCount = files.filter(isPRFileViewed).length
-  const viewedPercent = files.length > 0 ? (viewedCount / files.length) * 100 : 0
+  const viewedPercent = fileTotal > 0 ? (viewedCount / fileTotal) * 100 : 0
   const layout: DiffLayout = sideBySide ? 'split' : 'unified'
   const fileTreeLabel = t('auto.components.PullRequestPage.319cf2d54b', 'Show file tree')
   const collapseTreeLabel = t(
@@ -170,7 +172,7 @@ export function PRFilesDiffToolbar({
       <span className="min-w-0 truncate">
         {t('auto.components.PullRequestPage.filesViewedShort', '{{viewed}}/{{count}} viewed', {
           viewed: viewedCount,
-          count: files.length
+          count: fileTotal
         })}
       </span>
       <span className="min-w-0 flex-1" />
