@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
 #import <objc/runtime.h>
 #include <node_api.h>
 
@@ -31,13 +32,23 @@ bool configureMenuDeadKeyGuard(void) {
 
 static void (*originalInterpretKeyEvents)(id, SEL, NSArray<NSEvent *> *);
 
+// interpretKeyEvents: is also how keys reach an input method, and some use Ctrl+/ themselves.
+static bool usesPlainKeyboardLayout(void) {
+  TISInputSourceRef source = TISCopyCurrentKeyboardInputSource();
+  if (source == NULL) return false;
+  CFTypeRef type = TISGetInputSourceProperty(source, kTISPropertyInputSourceType);
+  bool plain = type != NULL && CFEqual(type, kTISTypeKeyboardLayout);
+  CFRelease(source);
+  return plain;
+}
+
 static void interpretKeyEvents(id receiver, SEL selector, NSArray<NSEvent *> *events) {
   // AppKit binds Ctrl+/ to insertRightToLeftSlash: and beeps; Chromium still sends the page its keydown.
   NSEvent *event = events.count == 1 ? events[0] : nil;
   if (event.type == NSEventTypeKeyDown &&
       (event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask) == NSEventModifierFlagControl &&
       [event.charactersIgnoringModifiers isEqualToString:@"/"] &&
-      ![(id<NSTextInputClient>)receiver hasMarkedText]) {
+      ![(id<NSTextInputClient>)receiver hasMarkedText] && usesPlainKeyboardLayout()) {
     return;
   }
   originalInterpretKeyEvents(receiver, selector, events);
