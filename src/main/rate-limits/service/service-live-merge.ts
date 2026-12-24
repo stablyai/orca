@@ -1,6 +1,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { isStaleClaudeUsageWindow } from '../providers/claude/claude-usage-window'
+import { isSameClaudeUsageWindow } from '../providers/claude/claude-usage-window'
 import { isClaudeNonSubscriptionUsage } from '../providers/claude/claude-usage-result'
 import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 
@@ -27,7 +27,7 @@ export function keepLiveClaudeOnMissingOAuthScope(
   return retryAtMs ? { ...live, usageMetadata: { ...live.usageMetadata, retryAtMs } } : live
 }
 
-/** A poll can invalidate a pre-credit terminal reading, but cannot supply a terminal-only fallback. */
+/** A poll can supersede a terminal reading, but cannot supply a terminal-only fallback. */
 export function reconcileLiveClaudeCache(
   liveClaudeUsage: ProviderRateLimits | null,
   settled: ProviderRateLimits,
@@ -50,10 +50,9 @@ export function reconcileLiveClaudeCache(
   const live = withoutResetWindows(liveClaudeUsage, now)
   const keep = (kind: 'session' | 'weekly') => {
     const terminal = live[kind]
+    // Compare with the merged window. In-flight terminal changes have already won over the poll.
     const observed = settled[kind]
-    return terminal && observed && isStaleClaudeUsageWindow(terminal, observed, now)
-      ? null
-      : terminal
+    return observed && !isSameClaudeUsageWindow(terminal, observed) ? null : terminal
   }
   const session = keep('session')
   const weekly = keep('weekly')
