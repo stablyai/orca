@@ -1222,6 +1222,7 @@
 3 src/main/ssh/system-transport/system-ssh-args.ts
 1 src/main/ssh/system-transport/system-ssh-binary.ts
 4 src/main/ssh/system-transport/system-ssh-command.ts
+2 src/main/ssh/system-transport/system-ssh-termination.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); then one process handle per ended ssh (microseconds)
 3 src/main/ssh/targets/ssh-connection-store.ts
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
