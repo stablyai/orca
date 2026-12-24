@@ -9,7 +9,10 @@ const CODEX_SNAPSHOT_VERSION = 1
 
 type AccumulatorSnapshot = Omit<
   SessionAccumulator,
-  'messages' | 'antigravityOpeningPrompt' | 'copilotCumulativeShutdownTokens'
+  | 'messages'
+  | 'antigravityOpeningPrompt'
+  | 'antigravitySubagent'
+  | 'copilotCumulativeShutdownTokens'
 >
 
 const NULLABLE_STRING_FIELDS = [

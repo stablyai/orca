@@ -228,6 +228,15 @@ export function rowNeedsYou(row: AgentListRow): boolean {
   return !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
 }
 
+/** Working now, or when a computer still reconnecting was last read: a kept row that was waiting then
+ *  has no claim to either heading until its computer answers. */
+export function rowWorks(row: AgentListRow, now: number): boolean {
+  const state = row.stale
+    ? (listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, now))
+    : row.dotState
+  return agentStatusGroup(state) === 'working'
+}
+
 /** Live agents that need the user, workers included: Feed's rows and both badge counts. */
 export function selectAgentsNeedingYou(input: AgentListInput): AgentListRow[] {
   return input.hosts

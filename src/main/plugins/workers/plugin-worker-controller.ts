@@ -100,8 +100,7 @@ export class PluginWorkerController {
           this.options.contentVerifier.verifyNow({
             pluginKey: plugin.pluginKey,
             rootDir: plugin.rootDir,
-            contentHash: spec.reviewedContentHash ?? null,
-            devFolder: plugin.isDev
+            contentHash: spec.reviewedContentHash ?? null
           })
       })
       if (!this.options.isCurrentApproved(spec)) {

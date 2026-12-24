@@ -1,9 +1,11 @@
 // Bounded Feishu/Lark group-topic history reader.
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { localSenderRole } from '../local-connectors/admission'
+import { localSenderRole } from '../local-connectors/sender-role'
 import { formatLarkTopicAttachmentLines } from './lark-attachments'
+import { clearLarkChatMembers, loadLarkChatMembers } from './lark-chat-members'
 import { formatLarkListedMessage } from './lark-message-text'
+import { addLarkCardNames, withOriginalLarkCards } from './lark-original-cards'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
@@ -11,12 +13,12 @@ import type { LarkStateStore } from './lark-state-store'
 export const TOPIC_HISTORY_MAX_MESSAGES = 20
 export const TOPIC_HISTORY_TIMEOUT_MS = 2_000
 export const TOPIC_HISTORY_MAX_MESSAGE_CHARS = 2_000
+// Kept back from the time limit, so a slow extra read never costs the messages already here.
+const EXTRA_READS_MARGIN_MS = 200
 const PAGE_SIZE = 50
 const MAX_SENT_REPLIES = 500
-const MAX_MEMBER_PAGES = 5
 
 const sentReplies = new Map<string, string>()
-const chatMembers = new Map<string, Promise<Map<string, string>>>()
 
 export const clipTopicText = (
   text: string,
@@ -54,60 +56,8 @@ export function lookupLarkSentReply(messageId: string): string | undefined {
 export function clearLarkTopicHistoryCache(appId?: string): void {
   if (!appId) {
     sentReplies.clear()
-    chatMembers.clear()
-    return
   }
-  const prefix = `${appId}:`
-  for (const key of chatMembers.keys()) {
-    if (key.startsWith(prefix)) {
-      chatMembers.delete(key)
-    }
-  }
-}
-
-function loadChatMembers(
-  client: LarkRestClient,
-  appId: string,
-  chatId: string
-): Promise<Map<string, string>> {
-  const key = `${appId}:${chatId}`
-  const existing = chatMembers.get(key)
-  if (existing) {
-    return existing
-  }
-  const fetchAll = async () => {
-    const result = new Map<string, string>()
-    let pageToken: string | undefined
-    try {
-      for (let page = 0; page < MAX_MEMBER_PAGES; page += 1) {
-        const res = await client.listChatMembers(chatId, {
-          pageSize: 100,
-          pageToken,
-          maxRateLimitRetries: 0
-        })
-        for (const m of res.items) {
-          if (m.name && m.name !== m.openId) {
-            result.set(m.openId, m.name)
-          }
-        }
-        if (!res.hasMore || !res.pageToken) {
-          return { result, incomplete: false }
-        }
-        pageToken = res.pageToken
-      }
-      return { result, incomplete: false }
-    } catch {
-      return { result, incomplete: true }
-    }
-  }
-  const pending: Promise<Map<string, string>> = fetchAll().then(({ result, incomplete }) => {
-    if (incomplete && chatMembers.get(key) === pending) {
-      chatMembers.delete(key)
-    }
-    return result
-  })
-  chatMembers.set(key, pending)
-  return pending
+  clearLarkChatMembers(appId)
 }
 
 export type LarkTopicHistoryResult =
@@ -128,10 +78,11 @@ const parseMs = (v?: string): number | undefined =>
 
 function formatHistoryMessage(
   msg: LarkListedMessage,
-  routed: LarkRoutedMessage
+  routed: LarkRoutedMessage,
+  mentionNames?: ReadonlyMap<string, string>
 ): { text: string; baseText: string } | null {
   const localCardText = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
-  const rawText = formatLarkListedMessage(msg, { localCardText })
+  const rawText = formatLarkListedMessage(msg, { localCardText, mentionNames })
   const baseText = rawText ? clipTopicText(rawText) : ''
   const fileLines = formatLarkTopicAttachmentLines(msg, routed)
   const text = [baseText, fileLines].filter(Boolean).join('\n\n')
@@ -161,6 +112,8 @@ async function fetchHistory(
 ): Promise<Extract<LarkTopicHistoryResult, { status: 'ok' }>> {
   const { client, routed, stateStore, watermarkCreateTime } = deps
   const { app, bot, event } = routed
+  const extraReadsEnd =
+    Date.now() + (deps.timeoutMs ?? TOPIC_HISTORY_TIMEOUT_MS) - EXTRA_READS_MARGIN_MS
   const reqOpts = {
     containerId: event.threadId!,
     containerIdType: 'thread' as const,
@@ -169,14 +122,12 @@ async function fetchHistory(
   const wmMs = parseMs(watermarkCreateTime)
   const currentMs = parseMs(event.createTime)
 
-  const page = await client.listMessages({
-    ...reqOpts,
-    sortType: 'ByCreateTimeDesc',
-    pageSize: PAGE_SIZE
-  })
+  const newest = { ...reqOpts, sortType: 'ByCreateTimeDesc' as const, pageSize: PAGE_SIZE }
+  const oldest = { ...reqOpts, sortType: 'ByCreateTimeAsc' as const, pageSize: 2 }
+  const page = await client.listMessages(newest)
   let fetchedRoot: LarkListedMessage | undefined
   if (wmMs === undefined && page.hasMore) {
-    const asc = await client.listMessages({ ...reqOpts, sortType: 'ByCreateTimeAsc', pageSize: 2 })
+    const asc = await client.listMessages(oldest)
     fetchedRoot =
       (event.rootId ? asc.items.find((m) => m.messageId === event.rootId) : undefined) ??
       asc.items[0]
@@ -244,6 +195,7 @@ async function fetchHistory(
     }
   }
   addName(app.ownerOpenId, app.ownerName)
+  addName(app.botOpenId, app.botName)
   bot.members
     .filter((m) => botMemberSource(m) === 'lark' && m.workspaceId === app.appId)
     .forEach((m) => addName(m.id, m.name))
@@ -259,14 +211,32 @@ async function fetchHistory(
       e.msg.senderType === 'user' && e.msg.senderId ? [e.msg.senderId] : []
     )
   ]
-  if (humanIds.some((id) => !names.has(id))) {
-    const fetched = await loadChatMembers(client, app.appId, event.chatId)
-    fetched.forEach((name, id) => addName(id, name))
-  }
+  const members = humanIds.some((id) => !names.has(id))
+    ? loadLarkChatMembers(client, event.chatId)
+    : undefined
+  // A saved answer already has all its words.
+  const cards = await withOriginalLarkCards(
+    selected.map((e) => e.msg).filter((msg) => !sentReplies.has(msg.messageId)),
+    async (request) => {
+      const pages = await Promise.all(
+        (fetchedRoot ? [newest, oldest] : [newest]).map((query) =>
+          client.listMessages({ ...query, ...request })
+        )
+      )
+      return pages.flatMap((p) => p.items)
+    },
+    extraReadsEnd - Date.now()
+  )
+  ;(await members)?.forEach((name, id) => addName(id, name))
+  await addLarkCardNames(names, cards, client, event.chatId, extraReadsEnd - Date.now())
+  const cardById = new Map(cards.map((msg) => [msg.messageId, msg]))
 
   const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []
   const baseTexts: string[] = leadMore ? [''] : []
-  selected.forEach(({ msg, text, baseText }, idx) => {
+  selected.forEach((entry, idx) => {
+    const { msg } = entry
+    const { text, baseText } =
+      formatHistoryMessage(cardById.get(msg.messageId) ?? msg, routed, names) ?? entry
     const id = msg.senderId ?? ''
     if (msg.senderType !== 'user') {
       const botName = id ? (deps.resolveLocalBotName?.(id) ?? names.get(id)) : undefined
