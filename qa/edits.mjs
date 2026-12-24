@@ -122,6 +122,13 @@ export async function slow(tag, w, hold = 25) {
   await openIt(L); await q.click(TAB); log('close: ' + await q.click(CLOSE)); await q.sleep(2000); log('asks ' + JSON.stringify(await dialogs())); log("Don't Save: " + await dont()); await q.sleep(6000)
   for (const t of ['restarted after the discard', 'restarted once more']) { await kill(); held(); await step('restart', () => q.startApp(tag, off)); await look(t) } G.stdin.end(); await kill()
 }
-const EXTRA = { slow, early, shared, failed, back }
+// goes to another workspace, clicks its visible editor and types: does the text land in that file? before a move, after one, and after a restart
+export async function switching(tag, w) {
+  const P = await begin(tag, w), all = () => js(`return Object.entries(g().editorDrafts||{}).filter(([k])=>k.includes(A.w)||decodeURIComponent(k).includes(A.w)).map(([k,v])=>[decodeURIComponent(k).slice(-34),v])`, { w }); let n = 0
+  const go = async (t, p) => { await openIt(p); log(`tab ${await q.click(TAB)}`); await q.sleep(2500); const W = await q.win(), k = ++n; log(`${t}: click ${await q.click(q.rect(VIEW))}`); const f = [await focused()]; for (const c of `K${k} `) await W.down(c); await q.sleep(600); f.push(await focused()); await q.type(`I${k} `); f.push(await focused()); W.close(); log(`${t}: visible ${JSON.stringify(await text())}`); log(`${t}: focus ${JSON.stringify(f)}`); log(`${t}: drafts ${JSON.stringify(await all())}`); await q.shot(`${tag}-${k}`) }
+  await go('before the move, main checkout', P[0][1]); await go('before the move, ord', P[1][1]); await step('move', () => q.moveAll('qarun'), 1500); await q.leaveSettings(); await q.sleep(6000)
+  await go('after the move, main checkout', P[0][2]); await go('after the move, ord', P[1][2]); await go('after the move, main checkout again', P[0][2]); await kill(8000); await step('restart', () => q.startApp(tag, off)); await q.sleep(10000); await go('after a restart, main checkout', P[0][2]); await go('after a restart, ord', P[1][2]); await kill()
+}
+const EXTRA = { switching, slow, early, shared, failed, back }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
 export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => EXTRA[n] ? EXTRA[n]('ed' + id, 'e' + id, ...a) : n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }

@@ -41,6 +41,7 @@ async function start(tag, w, files = {}, auto = false, ready = null) {
   await step('projects', () => js(`const o=[];for(const p of A.p){const r=await g().addRepoPath(p,'git');await zz(1500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().fetchWorktrees(r.id);await zz(1500);o.push(g().worktreesByRepo[r.id].map(w=>w.path))}return o`, { p: [`\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, `C:\\${w}o`] }))
   await step('add host', () => q.addHost('qarun'), 200)
   if (auto) { asPrerelease(); await step('quit', () => q.quitApp()); await step('start, automatic moves on, hidden window counts as away', () => q.startApp(tag, { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' })) }
+  await step('open the moving project once', () => open(`/${w}/cw`, 'a.txt'))
   server('WARM'); await q.sleep(2500)
 }
 const fast = async (re, ms = 90000) => { const t = Date.now(), W = await q.win(); try { while (Date.now() - t < ms) { const r = await Promise.race([W.raw(`JSON.parse(sessionStorage.getItem('pg')||'[]').some(([,x])=>/${re}/.test(x))`).catch(() => false), q.sleep(1000)]); if (r === true) return Date.now() - t; await q.sleep(5) } } finally { W.close() } return 'not seen: ' + re }
