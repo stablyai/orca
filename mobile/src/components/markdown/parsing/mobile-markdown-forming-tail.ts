@@ -1,4 +1,5 @@
 import remend, { INCOMPLETE_IMAGE_PLACEHOLDER, type RemendOptions } from 'remend'
+import { markdownMathCloser } from '../../../../../src/shared/markdown/markdown-math-rules'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import type { MathEnv } from '../math/mobile-markdown-math'
 import { mathClosed, UNCLOSED_MATH } from '../math/mobile-markdown-math-nodes'
@@ -129,22 +130,6 @@ function finishedSpans(tokens: readonly Token[]): string[] {
   return spans
 }
 
-const closerLength = (text: string): number => /[*_~]*$/.exec(text.trimEnd())![0].length
-
-/** Whether the closer added to `text` pairs with nothing, so it would draw. remend skips a closer after
- *  `<b`, so for `**a<b:** and` it adds one more. */
-function drawsCloser(text: string, closed: string, tokens: readonly Token[]): boolean {
-  if (closerLength(closed) <= closerLength(text)) {
-    return false
-  }
-  const footnotes = tokens.findIndex((token) => token.type === 'footnote_block_open')
-  const last = tokens
-    .slice(0, footnotes === -1 ? undefined : footnotes)
-    .findLast((token) => token.type === 'inline')
-    ?.children?.at(-1)
-  return last?.type === 'text' && /[*_~]$/.test(last.content)
-}
-
 /** An image remend finished: its address is still arriving. */
 const HALF_IMAGE = `link ${INCOMPLETE_IMAGE_PLACEHOLDER}`
 
@@ -162,11 +147,15 @@ function keepsSpans(typed: readonly string[], closed: readonly string[]): boolea
   )
 }
 
-/** Formulas remend could misread: the `[` of `\([0, 1)\)` as a link, the `<b` of `\(a<b\)` as a tag. */
+/** Formulas remend could misread: `[` as a link, `<b` as a tag, `*` as emphasis, `~` as a strike. */
 const MISREAD_MATH = /[<[\]~*]/
 /** Only markup near the end is still open, so no earlier formula needs hiding. */
 const MAX_HIDDEN_MATH = 32
 const HIDDEN_MATH = /\uE000(\d+)\uE000/g
+/** Beside chat math, `a<b` is more often an inequality than a half-written tag: remend would cut the
+ *  text there, or skip markers up to the next `>`. */
+const INEQUALITY = /<(?=[a-z/])/gi
+const HIDDEN_INEQUALITY = '<\uE001'
 
 /** The block's finished formulas remend could misread. */
 function misreadMath(tokens: readonly Token[]): readonly Token[] {
@@ -177,38 +166,41 @@ function misreadMath(tokens: readonly Token[]): readonly Token[] {
   return [...new Map(math.map((token) => [token.markup + token.content, token])).values()]
 }
 
-/** `text` with the markup it leaves open closed. `openMath` is the formula still arriving at its end,
- *  which stays as typed; null when nothing can be closed around it. */
-function closeMarkup(
+/** remend, with finished formulas hidden. Every copy is, in code too: each comes back as it was. */
+function closeWithoutMath(
   text: string,
   math: readonly Token[],
+  chatMath: boolean,
+  options: RemendOptions
+): string {
+  if (/[\uE000\uE001]/.test(text)) {
+    return remend(text, options)
+  }
+  const hidden = math.reduce((all, { markup, content }, index) => {
+    const closer = markdownMathCloser(markup)
+    return all.replaceAll(markup + content + closer, () => `${markup}\uE000${index}\uE000${closer}`)
+  }, text)
+  return remend(chatMath ? hidden.replace(INEQUALITY, HIDDEN_INEQUALITY) : hidden, options)
+    .replaceAll(HIDDEN_INEQUALITY, '<')
+    .replace(HIDDEN_MATH, (token, index: string) => math[Number(index)]?.content ?? token)
+}
+
+/** `close` run on what comes before a formula still arriving at the end of `text`, which stays as
+ *  typed; null when nothing can be closed around it. */
+function closeBeforeOpenMath(
+  text: string,
   openMath: string,
-  options: Pick<RemendOptions, 'links' | 'htmlTags' | 'singleTilde' | 'setextHeadings'>
+  close: (text: string) => string
 ): string | null {
-  const typed = openMath ? text.trimEnd() : text
+  const typed = text.trimEnd()
   if (!typed.endsWith(openMath)) {
     return null
   }
-  const upToMath = typed.slice(0, typed.length - openMath.length)
-  const before = openMath ? upToMath.trimEnd() : upToMath
-  // Every copy is hidden, in code too: each comes back as it was.
-  const hidden = math.reduce(
-    (all, { markup, content }, index) =>
-      all.replaceAll(markup + content, () => `${markup}\uE000${index}\uE000`),
-    before
-  )
-  const closed = remend(hidden, {
-    linkMode: 'text-only',
-    images: options.links,
-    katex: false,
-    ...options
-  }).replace(HIDDEN_MATH, (token, index: string) => math[Number(index)]?.content ?? token)
-  if (!openMath) {
-    return closed
-  }
-  // A closer the formula's text already holds pairs up there.
+  const before = typed.slice(0, typed.length - openMath.length).trimEnd()
+  const closed = close(before)
   const closers = closed.slice(before.length)
-  return closed.startsWith(before) && !openMath.includes(closers || openMath)
+  // A closer the formula's text already holds pairs up there.
+  return closed.startsWith(before) && closers && !openMath.includes(closers)
     ? closed + text.slice(before.length)
     : null
 }
@@ -264,14 +256,19 @@ export function withLastBlockClosed(
   // Where closing links would still change finished math or a finished link beside it, only emphasis
   // and code are closed.
   for (const all of [true, false]) {
-    const closed = closeMarkup(trimmed.text, math, openMath, {
-      links: all && !openMath,
-      singleTilde: all,
-      // Beside math, `a<b` is more often an inequality than a half-written tag, which remend cuts.
-      htmlTags: all && !chatMath,
-      // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
-      setextHeadings: !trimmed.inTable && !openMath
-    })
+    const close = (text: string): string =>
+      closeWithoutMath(text, math, chatMath, {
+        linkMode: 'text-only',
+        links: all && !openMath,
+        images: all && !openMath,
+        katex: false,
+        singleTilde: all,
+        // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
+        setextHeadings: !trimmed.inTable && !openMath
+      })
+    const closed = openMath
+      ? closeBeforeOpenMath(trimmed.text, openMath, close)
+      : close(trimmed.text)
     if (closed === null) {
       continue
     }
@@ -284,10 +281,7 @@ export function withLastBlockClosed(
     }
     const closedSpans = finishedSpans(result.tokens)
     const halfImages = closedSpans.filter((span) => span === HALF_IMAGE).length
-    if (
-      drawsCloser(trimmed.text, closed, result.tokens) ||
-      halfImages !== closed.split(INCOMPLETE_IMAGE_PLACEHOLDER).length - 1
-    ) {
+    if (halfImages !== closed.split(INCOMPLETE_IMAGE_PLACEHOLDER).length - 1) {
       continue
     }
     const finished = closedSpans.filter((span) => span !== HALF_IMAGE)

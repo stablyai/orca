@@ -155,6 +155,7 @@ describe('forming tail while a reply grows', () => {
       ['- $$\n  [0\n  $$\n- **partial', true, '[0\npartial\n'],
       ['$20~25$ **partial', true, '20~25\n \npartial\n'],
       ['$x$ **partial*', true, 'x\n \npartial\n'],
+      ['**If a<b:** b>a \\(x\\) **partial', true, 'If a<b:\n b>a \nx\n \npartial\n'],
       ['Costs $5 and **partial', true, 'Costs $5 and \npartial\n'],
       ['1. If i<n, \\(a\\) **b**\n2. ', true, 'If i<n, \na\n \nb\n'],
       ['**Call `on[x](y) \\(a', true, 'Call \non[x](y) \\(a\n'],
