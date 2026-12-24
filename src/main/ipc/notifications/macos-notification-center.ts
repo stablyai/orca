@@ -7,9 +7,24 @@ function paneGroupId(paneKey: string): string {
 }
 
 export function macosPaneNotificationGroup(
-  paneKey: string
-): Pick<NotificationConstructorOptions, 'groupId'> {
-  return process.platform === 'darwin' ? { groupId: paneGroupId(paneKey) } : {}
+  paneKey: string,
+  id?: string
+): Pick<NotificationConstructorOptions, 'id' | 'groupId'> {
+  return process.platform === 'darwin'
+    ? { ...(id ? { id } : {}), groupId: paneGroupId(paneKey) }
+    : {}
+}
+
+/** Only `ids` when given: macOS lists a group later, which could take one shown right after this. */
+export function removeMacosPaneNotifications(paneKey: string, ids?: readonly string[]): void {
+  if (process.platform !== 'darwin') {
+    return
+  }
+  if (!ids) {
+    Notification.removeGroup(paneGroupId(paneKey))
+  } else if (ids.length > 0) {
+    Notification.remove([...ids])
+  }
 }
 
 export function macosNotificationIdentity(

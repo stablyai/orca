@@ -18,7 +18,7 @@ import {
 import { retainNotificationUntilRelease } from '../ipc/notifications/native-notification-lifecycle'
 import {
   macosPaneNotificationGroup,
-  removeReadMacosNotifications
+  removeMacosPaneNotifications
 } from '../ipc/notifications/macos-notification-center'
 import { botItemUidOfPaneKey } from '../../shared/bots/bot-notification-pane-keys'
 import {
@@ -54,7 +54,7 @@ function openOnClick(notification: Notification, target: OwnerNoticeClickTarget)
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),
-  showNotification: ({ title, body, sound, worktreeId, paneKey, botId }) => {
+  showNotification: ({ id, title, body, sound, worktreeId, paneKey, botId }) => {
     if (!Notification.isSupported()) {
       return false
     }
@@ -65,7 +65,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
         title,
         body,
         silent,
-        ...(itemPaneKey ? macosPaneNotificationGroup(itemPaneKey) : {})
+        ...(itemPaneKey ? macosPaneNotificationGroup(itemPaneKey, id) : {})
       })
       if (clickTarget) {
         const release = openOnClick(notification, clickTarget)
@@ -84,14 +84,14 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     }
     return true
   },
-  removeNotifications: (paneKey) => {
+  removeNotifications: (paneKey, ids) => {
     for (const [notification, banner] of itemBanners) {
       if (banner.paneKey === paneKey) {
         closeDesktopNotification(notification)
         banner.release()
       }
     }
-    removeReadMacosNotifications(paneKey, [])
+    removeMacosPaneNotifications(paneKey, ids)
   },
   sendToRenderers: (channel, payload) => {
     for (const window of BrowserWindow.getAllWindows()) {

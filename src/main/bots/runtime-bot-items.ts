@@ -12,6 +12,7 @@ import { installBotItemSlackQuestionCardsReader } from './bot-item-question-orig
 import { BotItemNumbers } from './bot-item-numbers'
 import {
   retireAnsweredBotItemQuestions,
+  withdrawBotItemQuestion,
   type AnnouncedBotItemQuestions
 } from './bot-item-question-notice'
 import {
@@ -41,6 +42,7 @@ export function runtimeBotItems(runtime: {
 }): BotItemsHost & {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
+  withdrawReplacedQuestion: (uid: string) => void
 } {
   const readSlackQuestionCards = () =>
     runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
@@ -120,5 +122,7 @@ export function runtimeBotItems(runtime: {
     disposePrRefreshPool(refreshPrState)
     disposeHost()
   }
-  return Object.assign(host, { numbers, refreshPrState })
+  const withdrawReplacedQuestion = (uid: string): void =>
+    withdrawBotItemQuestion(runtime.announcedQuestions, uid, true)
+  return Object.assign(host, { numbers, refreshPrState, withdrawReplacedQuestion })
 }

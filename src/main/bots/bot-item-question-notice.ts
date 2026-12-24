@@ -12,6 +12,10 @@ import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord } from './bot-items-schema'
 import { botOwnerNoticeText } from './bot-owner-notice-copy'
 
+export function askingMove(write: readonly BotItemEventRecord[]): BotItemEventRecord | undefined {
+  return write.findLast((event) => event.kind === 'status' && event.data.to === 'needs_you')
+}
+
 /** `write`: the events of the agent's write; one that moved the item to Needs you asks. Its move is
  *  its last event, and an earlier ask in the same millisecond can share the group. */
 export function notifyBotItemQuestion(
@@ -21,14 +25,13 @@ export function notifyBotItemQuestion(
   write: readonly BotItemEventRecord[],
   actsForAccounts: readonly string[] | null = null
 ): void {
-  const asked = write.findLast((event) => event.kind === 'status' && event.data.to === 'needs_you')
-  if (
-    !bot ||
-    bot.paused ||
-    !bot.notifications.needsPermission ||
-    !asked ||
-    actsForAccounts != null
-  ) {
+  const asked = askingMove(write)
+  if (!asked) {
+    return
+  }
+  // Even when this ask sends no notice of its own, the one before it is no longer the question.
+  deps.withdrawReplacedQuestion?.(item.uid)
+  if (!bot || bot.paused || !bot.notifications.needsPermission || actsForAccounts != null) {
     return
   }
   const question = item.question
@@ -50,6 +53,26 @@ export type AnnouncedBotItemQuestions = Pick<
   'liveDeliveries' | 'retireDelivery'
 >
 
+const localDeliveries = (announced: AnnouncedBotItemQuestions) =>
+  announced.liveDeliveries().filter((delivery) => !delivery.executionHost)
+
+/** Takes an item's question off the desktop and the owner's phones; `replaced` when a newer one follows. */
+export function withdrawBotItemQuestion(
+  announced: AnnouncedBotItemQuestions,
+  uid: string,
+  replaced = false
+): void {
+  const paneKey = botItemPaneKey(uid)
+  const deliveries = localDeliveries(announced).filter((delivery) => delivery.paneKey === paneKey)
+  getRuntimeDesktopSurface().removeNotifications?.(
+    paneKey,
+    replaced ? deliveries.map((delivery) => delivery.notificationId) : undefined
+  )
+  for (const delivery of deliveries) {
+    announced.retireDelivery(delivery)
+  }
+}
+
 /** Takes the banner and phone push of each item that no longer waits on its owner off, wherever it was
  *  answered. Reads the status itself: a change can name an item as it was before the answer. */
 export async function retireAnsweredBotItemQuestions(
@@ -58,20 +81,14 @@ export async function retireAnsweredBotItemQuestions(
   /** Every item with a live phone delivery without it. A banner can outlive that delivery. */
   changedUids?: readonly string[]
 ): Promise<void> {
-  const local = () => announced.liveDeliveries().filter((delivery) => !delivery.executionHost)
-  const uids = new Set(changedUids ?? local().map(({ paneKey }) => botItemUidOfPaneKey(paneKey)))
+  const uids = new Set(
+    changedUids ?? localDeliveries(announced).map(({ paneKey }) => botItemUidOfPaneKey(paneKey))
+  )
   for (const uid of uids) {
     const status = uid && (await store.getStatus(uid))
     // Null: another profile's item, which may still wait there.
-    if (!uid || !status || status === 'needs_you') {
-      continue
-    }
-    const paneKey = botItemPaneKey(uid)
-    getRuntimeDesktopSurface().removeNotifications?.(paneKey)
-    for (const delivery of local()) {
-      if (delivery.paneKey === paneKey) {
-        announced.retireDelivery(delivery)
-      }
+    if (uid && status && status !== 'needs_you') {
+      withdrawBotItemQuestion(announced, uid)
     }
   }
 }
