@@ -1,6 +1,18 @@
+import { readEnvironmentVariable } from '../shell/launch/environment-overlay'
 import { isPlainRecord } from '../validation/plain-record'
 
 export const DSH_GATEWAY_KEY_ENV = 'ORCA_DSH_GATEWAY_API_KEY'
+
+export function readDshGatewayKey(
+  env: Readonly<Record<string, string>>,
+  inherited: NodeJS.ProcessEnv
+): string | undefined {
+  // An explicit empty value clears the inherited key.
+  const value =
+    readEnvironmentVariable(env, DSH_GATEWAY_KEY_ENV) ??
+    readEnvironmentVariable(inherited, DSH_GATEWAY_KEY_ENV)
+  return value?.trim()
+}
 
 export type DshGatewayStatus =
   | 'connected'
@@ -14,6 +26,15 @@ export type DshLocalGateway = {
   baseUrl: string
   model: string
   api: 'openai-completions' | 'openai-responses'
+}
+
+export type DshGatewayCheck = {
+  configKey: string
+  status: DshGatewayStatus
+}
+
+export function dshGatewayConfigKey(gateway: DshLocalGateway): string {
+  return JSON.stringify([gateway.baseUrl, gateway.model, gateway.api])
 }
 
 export function normalizeDshGatewayBaseUrl(input: string): string | undefined {

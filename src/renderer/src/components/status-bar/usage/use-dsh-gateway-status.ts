@@ -4,41 +4,38 @@ import {
   installWindowVisibilityInterval,
   isWindowVisible
 } from '@/lib/window-activity/window-visibility-interval'
-import type {
-  DshGatewayStatus,
-  DshLocalGateway
+import {
+  dshGatewayConfigKey,
+  type DshGatewayCheck,
+  type DshLocalGateway
 } from '../../../../../shared/settings/dsh-local-gateway'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export function useDshGatewayStatus(gateway: DshLocalGateway | undefined, visible: boolean) {
   const enabled = gateway?.enabled === true && !isWebClientLocation()
-  const key = enabled && visible ? JSON.stringify(gateway) : null
-  const [reading, setReading] = useState<{
-    key: string
-    status: DshGatewayStatus
-    updatedAt: number
-  } | null>(null)
+  const configKey = enabled && visible ? dshGatewayConfigKey(gateway) : null
+  const [reading, setReading] = useState<(DshGatewayCheck & { updatedAt: number }) | null>(null)
   const requestRef = useRef({ id: 0 })
   const refresh = useCallback(async (): Promise<void> => {
-    if (!key) {
+    if (!configKey) {
       return
     }
     const request = requestRef.current
     const id = ++request.id
-    let status: DshGatewayStatus | null
+    let result: DshGatewayCheck | null
     try {
-      status = (await window.api.rateLimits.checkDshGateway?.()) ?? null
+      result = (await window.api.rateLimits.checkDshGateway?.()) ?? null
     } catch (error) {
       console.error('Could not check the DeepSeek Harness gateway', error)
-      status = 'unreachable'
+      result = { configKey, status: 'unreachable' }
     }
-    if (request.id === id && status) {
-      setReading({ key, status, updatedAt: Date.now() })
+    if (request.id === id) {
+      setReading(result?.configKey === configKey ? { ...result, updatedAt: Date.now() } : null)
     }
-  }, [key])
+  }, [configKey])
 
   useEffect(() => {
-    if (!key) {
+    if (!configKey) {
       setReading(null)
       return
     }
@@ -55,12 +52,12 @@ export function useDshGatewayStatus(gateway: DshLocalGateway | undefined, visibl
       request.id++
       stop()
     }
-  }, [key, refresh])
+  }, [configKey, refresh])
 
-  const current = reading?.key === key ? reading : null
+  const current = reading?.configKey === configKey ? reading : null
   const status = current?.status ?? 'checking'
   const snapshot: ProviderRateLimits | null =
-    key && gateway
+    configKey && gateway
       ? {
           provider: 'deepseek',
           session: null,

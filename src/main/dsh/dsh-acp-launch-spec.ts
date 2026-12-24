@@ -19,6 +19,7 @@ import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-m
 import {
   DSH_GATEWAY_KEY_ENV as GATEWAY_KEY,
   normalizeDshLocalGateway,
+  readDshGatewayKey,
   type DshLocalGateway
 } from '../../shared/settings/dsh-local-gateway'
 
@@ -247,10 +248,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     if (gateway?.enabled) {
       env.ORCA_DSH_GATEWAY = JSON.stringify(gateway)
       // pi-ai requires a nonempty bearer token even for unauthenticated local servers.
-      if (
-        !readEnvironmentVariable(env, GATEWAY_KEY) &&
-        !readEnvironmentVariable(inherited, GATEWAY_KEY)
-      ) {
+      if (!readDshGatewayKey(env, inherited)) {
         env[GATEWAY_KEY] = 'local'
       }
     } else {

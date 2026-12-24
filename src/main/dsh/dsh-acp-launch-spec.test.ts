@@ -123,6 +123,28 @@ describe('DSH ACP environment isolation (#58846)', () => {
 })
 
 describe('DSH local gateway', () => {
+  it('keeps an explicitly cleared gateway key from falling back to the inherited secret', async () => {
+    const inheritedEnv = { ORCA_DSH_GATEWAY_API_KEY: 'inherited-test-key' }
+    const launch = await resolveDshLaunch({
+      root: tempDir('dsh-cleared-key-'),
+      sessionId: 'cleared-key',
+      inheritedEnv,
+      baseEnv: inheritedEnv,
+      launchEnv: { ORCA_DSH_GATEWAY_API_KEY: '' },
+      gateway: {
+        enabled: true,
+        baseUrl: 'http://localhost:8080/v1',
+        model: 'test',
+        api: 'openai-completions'
+      }
+    })
+    try {
+      expect(resolveProviderChildEnv(launch, inheritedEnv).ORCA_DSH_GATEWAY_API_KEY).toBe('local')
+    } finally {
+      await launch.release?.()
+    }
+  })
+
   it('ignores inherited routes and keeps the original ACP setup when disabled', async () => {
     const env = { ORCA_DSH_GATEWAY: 'untrusted' }
     const launch = await resolveDshLaunch({

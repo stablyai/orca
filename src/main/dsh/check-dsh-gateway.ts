@@ -1,24 +1,38 @@
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import {
-  DSH_GATEWAY_KEY_ENV,
+  dshGatewayConfigKey,
   normalizeDshLocalGateway,
-  type DshGatewayStatus
+  readDshGatewayKey,
+  type DshGatewayCheck,
+  type DshGatewayStatus,
+  type DshLocalGateway
 } from '../../shared/settings/dsh-local-gateway'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { directFetchWithOsTrust } from '../network/node-system-ca'
+import { resolveLoginShellEnvironment } from '../startup/shell-environment/login-shell-environment'
 
-export async function checkDshGateway(
-  settings: Pick<GlobalSettings, 'dshLocalGateway' | 'agentDefaultEnv'>
-): Promise<DshGatewayStatus | null> {
+export async function checkDshGateway(settings: GlobalSettings): Promise<DshGatewayCheck | null> {
   const gateway = normalizeDshLocalGateway(settings.dshLocalGateway)
   if (!gateway?.enabled) {
     return null
   }
-  const key =
-    readEnvironmentVariable(settings.agentDefaultEnv?.dsh ?? {}, DSH_GATEWAY_KEY_ENV) ??
-    process.env[DSH_GATEWAY_KEY_ENV]
+  return {
+    configKey: dshGatewayConfigKey(gateway),
+    status: await probeGateway(gateway, settings)
+  }
+}
+
+async function probeGateway(
+  gateway: DshLocalGateway,
+  settings: GlobalSettings
+): Promise<DshGatewayStatus> {
   try {
+    const { resolveHostStructuredAgentLaunchEnvironment } =
+      await import('../runtime/agent-session/launch/structured-agent-launch-support')
+    // Await the first login profile, then reuse the snapshot without starting a shell on each poll.
+    await resolveLoginShellEnvironment()
+    const env = await resolveHostStructuredAgentLaunchEnvironment('dsh', settings, true)
+    const key = readDshGatewayKey(env, process.env)
     const response = await directFetchWithOsTrust(`${gateway.baseUrl}/models`, {
       headers: key ? { Authorization: `Bearer ${key}` } : {},
       redirect: 'error',
