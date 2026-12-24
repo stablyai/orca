@@ -10,10 +10,10 @@ import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktr
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { AppState, AppStoreSet } from '../../../types'
 
 export function resolveSameIdSurvivingHostId(
-  state: ReturnType<WorktreeSliceGet>,
+  state: AppState,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null,
   ignoreWorkspaceCleanupScanSurvivors = false
@@ -49,7 +49,7 @@ export function resolveSameIdSurvivingHostId(
 }
 
 export function dropConfirmedHostRow(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId,
   fallbackSurvivingHostId: ExecutionHostId | null = null,
@@ -147,7 +147,7 @@ export function dropConfirmedHostRow(
 }
 
 export function prepareHostScopedRemovalCompletion(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId,
   fallbackSurvivingHostId: ExecutionHostId | null,

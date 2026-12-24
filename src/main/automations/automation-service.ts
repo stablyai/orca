@@ -35,12 +35,12 @@ import { AutomationWakeGate } from './dispatch/automation-wake-settle'
 import type { AutomationsChangedPayload } from '../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import {
-  latestAutomationEvent,
   runForEvent,
   type AutomationOnceEffects,
   type AutomationTriggerRunContext,
   type EventRunOptions
 } from './automation-trigger-runs'
+import { manualRunOccurrence } from './automation-rerun'
 import { runDueAutomations } from './automation-due-runs'
 import type { AutomationServiceOptions } from './automation-service-options'
 
@@ -120,7 +120,12 @@ export class AutomationService {
     this.timer = null
   }
 
-  async runNow(automationId: string, startedBy?: AutomationRunStarter): Promise<AutomationRun> {
+  /** With `rerunRunId`, retries that finished run for its own time and event. */
+  async runNow(
+    automationId: string,
+    startedBy?: AutomationRunStarter,
+    rerunRunId?: string
+  ): Promise<AutomationRun> {
     const generation = this.dispatchGeneration
     const listed = this.store.listAutomations().find((entry) => entry.id === automationId)
     if (!listed) {
@@ -130,11 +135,7 @@ export class AutomationService {
     const target = this.resolveTarget(automation)
     const run = await this.runs.createRun(
       automation,
-      Date.now(),
-      'manual',
-      latestAutomationEvent(this.store, automation),
-      undefined,
-      startedBy
+      ...manualRunOccurrence(this.store, automation, startedBy, rerunRunId)
     )
     // The saved pending row is the acknowledgement; the lane owns execution behind earlier launches.
     this.launchInLane(automation, run, target, generation)

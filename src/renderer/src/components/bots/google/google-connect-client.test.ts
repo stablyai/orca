@@ -29,7 +29,7 @@ it('opens and reopens paired Google sign-in in the regular browser and finishes 
   const openUrl = vi.fn()
   const finished = Promise.withResolvers<unknown>()
   vi.stubGlobal('api', { shell: { openUrl } })
-  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method: string) => {
     switch (method) {
       case 'google.signIn.start':
         return { flowId: 'flow', revision: 1, phase: 'waiting', prompt }
@@ -66,7 +66,7 @@ it('opens and reopens paired Google sign-in in the regular browser and finishes 
 it('rejects a failed sign-in with the host English and its HOST_COPY code', async () => {
   const target = { kind: 'environment', environmentId: 'server' } as const
   const english = 'The Google sign-in expired. Start again in Orca.'
-  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method: string) => {
     switch (method) {
       case 'google.signIn.start':
         return {
@@ -106,7 +106,7 @@ it('relays remote Google OAuth through desktop oauthLoopback without paste', asy
     cancel: vi.fn().mockResolvedValue(undefined)
   }
   vi.stubGlobal('api', { shell: { openUrl }, oauthLoopback })
-  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method, params) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method: string, params) => {
     switch (method) {
       case 'google.signIn.start':
         expect(params).toEqual({ services: ['gmail'], callerLoopbackPort: 45123 })
@@ -187,7 +187,7 @@ it('falls back to paste when the remote Google loopback listener ends early', as
     cancel: vi.fn().mockResolvedValue(undefined)
   }
   vi.stubGlobal('api', { shell: { openUrl }, oauthLoopback })
-  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method: string) => {
     switch (method) {
       case 'google.signIn.start':
         return {
@@ -242,7 +242,7 @@ it('falls back to paste without cancelling when remote google.finishSignIn fails
     cancel: vi.fn().mockResolvedValue(undefined)
   }
   vi.stubGlobal('api', { shell: { openUrl }, oauthLoopback })
-  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method: string) => {
     switch (method) {
       case 'google.signIn.start':
         return {
@@ -297,7 +297,7 @@ it('does not open desktop oauthLoopback for local Google sign-in', async () => {
     cancel: vi.fn()
   }
   vi.stubGlobal('api', { shell: { openUrl }, oauthLoopback })
-  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method, params) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method: string, params) => {
     switch (method) {
       case 'google.signIn.start':
         expect(params).toEqual({ services: ['gmail'] })
@@ -343,7 +343,7 @@ it('does not publish a prompt or open the browser when cancelled while arming re
     cancel: vi.fn().mockResolvedValue(undefined)
   }
   vi.stubGlobal('api', { shell: { openUrl }, oauthLoopback })
-  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method) => {
+  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method: string) => {
     switch (method) {
       case 'google.signIn.start':
         return {
