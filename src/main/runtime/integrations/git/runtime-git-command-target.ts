@@ -1,3 +1,6 @@
+import { basename, dirname } from 'node:path'
+import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { FolderDiffCatalog } from '../../../source-control/original-folder-diff'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsInput } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
@@ -107,8 +110,17 @@ export function requireRuntimeGitProvider(
       if (getRepoExecutionHostId(repo) === target.executionHostId) {
         return getWorktreeSharedLinkPathsAsync(repo, purpose)
       }
-      // A checkout on another host cannot supply the project's shared directory policy.
-      return repo.symlinkPaths ?? []
+      // Resolve the selected host's project without letting a linked checkout set its own exclusions.
+      const checkout = resolveWorktreeHostPath(target.worktree.path, local)
+      const { symlinkPaths } = repo
+      if (checkout && target.worktree.git?.isMainWorktree) {
+        return getWorktreeSharedLinkPathsAsync({ path: checkout, symlinkPaths }, purpose)
+      }
+      const common =
+        checkout && (await resolveGitCommonDirectory(checkout, local).catch(() => null))
+      return common && basename(common) === '.git'
+        ? getWorktreeSharedLinkPathsAsync({ path: dirname(common), symlinkPaths }, purpose)
+        : (symlinkPaths ?? [])
     }
   })
 }

@@ -1,3 +1,8 @@
+import { lstat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import {
   gitExecOptions,
@@ -176,20 +181,48 @@ export async function untrackedWorktreeLinks(
   options: LocalProjectWorktreeGitOptions
 ): Promise<string[]> {
   // A Windows junction can be absent from ls-files --others even when it must be detached.
-  const fold = !options.wslDistro && (process.platform === 'win32' || process.platform === 'darwin')
-  const key = (name: string) => (fold ? name.toLowerCase() : name)
-  const literal = fold ? ':(icase,literal)' : ':(literal)'
+  let tracked: Set<string>
   try {
     const { stdout } = await gitExecFileAsync(
-      ['ls-files', '-z', '--cached', '--', ...links.map((name) => literal + name)],
+      ['ls-files', '-z', '--cached', '--', ...links.map((name) => `:(icase,literal)${name}`)],
       { ...gitExecOptions(path, options), timeout: WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS }
     )
-    const tracked = new Set(stdout.split('\0').map(key))
-    return links.filter((link) => !tracked.has(key(link)))
+    if (!stdout) {
+      return [...links]
+    }
+    tracked = new Set(stdout.split('\0'))
   } catch (error) {
     if (isOrphanCompatiblePreflightError(error)) {
       return []
     }
     throw error
   }
+
+  const unmatched = links.filter((link) => !tracked.has(link))
+  if (!unmatched.length) {
+    return unmatched
+  }
+
+  // The volume can be case-sensitive even when Git matched the other spelling.
+  const root = resolveWorktreeHostPath(path, options) ?? path
+  const spellings = new Map(Array.from(tracked, (name) => [name.toLowerCase(), name]))
+  const distinct = await mapWithConcurrency(unmatched, 8, async (link) => {
+    const indexed = spellings.get(link.toLowerCase())
+    if (!indexed) {
+      return true
+    }
+    try {
+      const [actual, cached] = await Promise.all([
+        lstat(join(root, link), { bigint: true }),
+        lstat(join(root, indexed), { bigint: true })
+      ])
+      return actual.dev !== cached.dev || actual.ino !== cached.ino
+    } catch (error) {
+      if (isDefinitiveAbsence(error)) {
+        return true
+      }
+      throw error
+    }
+  })
+  return unmatched.filter((_, index) => distinct[index])
 }

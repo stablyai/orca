@@ -25,7 +25,10 @@ import {
   untrackedWorktreeLinks
 } from './registered-worktree-removal-reads'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
-import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
+import {
+  nativeWindowsMarkerMissing,
+  usesNativeWindowsRemoval
+} from '../../../git/worktrees/removal/windows-worktree-removal'
 import { WorktreeStatusRefusal } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
@@ -206,6 +209,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, {
           ...localOptions,
           removalRepo: repo,
+          // Git for Windows can miss junctions. Elsewhere Git decides whether an unmatched link is dirty.
+          deferMismatchesToGit: !usesNativeWindowsRemoval(canonicalWorktreePath, localOptions),
           excludeTracked: (links) =>
             untrackedWorktreeLinks(canonicalWorktreePath, links, localOptions)
         })

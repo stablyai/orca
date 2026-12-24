@@ -41,6 +41,7 @@ export type WorktreeSymlinkDetectionOptions = {
   /** Distro that spelled `worktreePath`, for a Windows host reopening a guest path. */
   wslDistro?: string
   removalRepo?: Pick<Repo, 'path' | 'symlinkPaths'>
+  deferMismatchesToGit?: boolean
   excludeTracked?: (links: string[]) => Promise<string[]>
 }
 
@@ -134,19 +135,22 @@ export async function findExistingWorktreeSymlinkPaths(
   if (!explicit) {
     return links
   }
-  await mapWithConcurrency(links, SYMLINK_PROBE_CONCURRENCY, async (rel) => {
+  const verified = await mapWithConcurrency(links, SYMLINK_PROBE_CONCURRENCY, async (rel) => {
     if (explicit.has(rel)) {
-      return
+      return true
     }
-    // Git for Windows can ignore a junction entirely. Keep a mismatched link out of deletion.
     const target = resolve(hostWorktreePath, rel)
     const source = primary && resolve(primary, rel)
     const pointer = await readlink(target).catch(() => null)
     if (!source || !pointer || !(await matchesSharedDirectory(target, pointer, source))) {
+      if (options.deferMismatchesToGit) {
+        return false
+      }
       throw new Error(
         `Worktree has uncommitted or untracked changes. The link "${rel}" no longer matches its configured shared directory.`
       )
     }
+    return true
   })
-  return links
+  return links.filter((_, index) => verified[index])
 }

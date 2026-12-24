@@ -141,18 +141,17 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
           assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target),
         allowFailure: args.allowFailedArchiveHook
       })
-      if (!archiveHookOverride) {
-        archiveHookRan = true
-      }
+      archiveHookRan = !archiveHookOverride
     }
   }
 
+  const hostId = getRepoExecutionHostId(repo)
   await assertStoredWorktreeCompanionsClean(
     args.store,
     args.target.id,
     canonicalPath,
     args.force,
-    getRepoExecutionHostId(repo),
+    hostId,
     args.allowUnverifiedPtyStop
   )
   const linkedPaths =
@@ -230,7 +229,18 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
-      await removeLinkedPaths()
+      try {
+        await removeLinkedPaths()
+      } catch (error) {
+        if (args.isArchive) {
+          const { unmarkArchiveIfCheckoutRemains } =
+            await import('../archive/workspace-archive-checkout')
+          await unmarkArchiveIfCheckoutRemains(args.store, args.target, hostId, {
+            checkoutKnownPresent: true
+          })
+        }
+        throw error
+      }
       accepted = true
     } finally {
       if (!accepted) {
