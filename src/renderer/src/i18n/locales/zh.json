@@ -2369,6 +2369,19 @@
           "bots": "机器人",
           "items": "事项"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "保持终端的本地网络访问",
+        "description": "防止 Orca 更新或崩溃后，此 Mac 上的终端无法访问本地网络。",
+        "copy": "关闭此设置时，Orca 更新或终端服务崩溃后，此 Mac 上的终端可能无法访问本地网络（“No route to host”）。开启或关闭后，需要重启终端服务才会生效。重启会结束正在运行的会话；仅退出 Orca 并不够。",
+        "restartBanner": "重启终端服务以应用更改。这会结束正在运行的会话。",
+        "restart": "重启终端",
+        "kw": {
+          "localNetwork": "本地网络",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "终端"
+        }
       }
     },
     "recoverServer": {
@@ -28593,6 +28606,7 @@
   "fileSearch": {
     "failed": "搜索失败，再试一次",
     "filters": {
+      "textOnlyNote": "筛选条件和匹配选项仅适用于“文本”结果，不适用于“文件”结果。",
       "toggle": "切换搜索详情",
       "active": "{{count}} 个已启用",
       "includeSummary": "包含：{{patterns}}",

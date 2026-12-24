@@ -3455,6 +3455,19 @@
           "bots": "botlar",
           "items": "öğeler"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Terminallerde yerel ağ erişimini koru",
+        "description": "Orca güncellemesi veya çökmesi sonrasında bu Mac’teki terminallerin yerel ağ erişimini kaybetmesini önler.",
+        "copy": "Bu ayar kapalıyken Orca güncellendiğinde veya terminal hizmeti çöktüğünde bu Mac’teki terminaller yerel ağınıza erişimi kaybedebilir (“No route to host”). Açma veya kapatma, terminal hizmetini yeniden başlattığınızda geçerli olur. Bu işlem çalışan oturumları sonlandırır; Orca’dan çıkmak yeterli değildir.",
+        "restartBanner": "Değişikliği uygulamak için terminal hizmetini yeniden başlatın. Bu işlem çalışan oturumları sonlandırır.",
+        "restart": "Terminalleri yeniden başlat",
+        "kw": {
+          "localNetwork": "yerel ağ",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
+        }
       }
     },
     "recoverServer": {
@@ -28647,6 +28660,7 @@
   "fileSearch": {
     "failed": "Arama başarısız oldu. Tekrar deneyin.",
     "filters": {
+      "textOnlyNote": "Filtreler ve eşleştirme seçenekleri yalnızca “Metin” sonuçları için geçerlidir. “Dosyalar” sonuçlarını etkilemez.",
       "toggle": "Arama ayrıntılarını aç/kapat",
       "active": "{{count}} etkin",
       "includeSummary": "Dahil et: {{patterns}}",

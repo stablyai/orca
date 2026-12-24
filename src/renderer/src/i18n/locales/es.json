@@ -2418,6 +2418,19 @@
           "bots": "bots",
           "items": "elementos"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Mantener el acceso a la red local en los terminales",
+        "description": "Evita que los terminales de este Mac pierdan tu red local tras una actualización o un fallo de Orca.",
+        "copy": "Sin esta opción, los terminales de este Mac pueden perder tu red local («No route to host») cuando Orca se actualiza o falla su servicio de terminales. Activarla o desactivarla se aplica al reiniciar el servicio de terminales. Eso finaliza las sesiones en curso; salir de Orca no basta.",
+        "restartBanner": "Reinicia el servicio de terminales para aplicar el cambio. Esto finaliza las sesiones en curso.",
+        "restart": "Reiniciar terminales",
+        "kw": {
+          "localNetwork": "red local",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
+        }
       }
     },
     "recoverServer": {
@@ -29132,6 +29145,7 @@
   "fileSearch": {
     "failed": "La búsqueda falló. Reintenta.",
     "filters": {
+      "textOnlyNote": "Los filtros y las opciones de coincidencia solo se aplican a «Texto», no a «Archivos».",
       "toggle": "Mostrar u ocultar detalles de búsqueda",
       "active": "{{count}} activos",
       "includeSummary": "Incluir: {{patterns}}",
