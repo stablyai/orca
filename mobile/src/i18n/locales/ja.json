@@ -2349,7 +2349,7 @@
       },
       "connectorAsker": {
         "captionPlace": "{{place}} 経由",
-        "caption": "{{place}} 経由の {{name}}",
+        "caption": "{{name}} · {{place}} 経由",
         "directMessage": "{{source}} DM",
         "groupMessage": "{{source}} グループ DM",
         "you": "あなた",
