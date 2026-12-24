@@ -15,20 +15,35 @@ type ChangeNotices = {
   unread: boolean
   /** Bumped by each notice, so only the newest notice's read clears `unread`. */
   latest: number
-  /** A notice came while the window was hidden; its read is asked for once it shows. */
-  missed: boolean
-  /** A settle is waiting on a read. */
-  settling: boolean
   readers: number
   listeners: Set<() => void>
-  /** Asks again for a read covering the newest notice: when a reader attaches while one is unread. */
-  settle: () => void
   stop: () => void
 }
 
 /** Per bot, shared by every surface reading its chats (sidebar, Chats panel), for as long as any does:
  *  set by each change notice, cleared only when a read that started after the newest notice lands. */
 const changeNoticesByBot = new Map<string, ChangeNotices>()
+
+// One completion per actual chat-tree read, even when many notices share it.
+export function watchChatTreeRead(key: string): ((ok: boolean) => void) | undefined {
+  const notices = changeNoticesByBot.get(key)
+  if (!notices?.unread) {
+    return
+  }
+  const notice = notices.latest
+  return (ok) => {
+    if (!ok) {
+      return
+    }
+    // Let the read store finish settling its waiters before notifying React.
+    queueMicrotask(() => {
+      if (changeNoticesByBot.get(key) === notices && notice === notices.latest) {
+        notices.unread = false
+        notices.listeners.forEach((listener) => listener())
+      }
+    })
+  }
+}
 
 function watchChangeNotices(
   bot: BotRef,
@@ -38,52 +53,27 @@ function watchChangeNotices(
   const notices: ChangeNotices = {
     unread: false,
     latest: 0,
-    missed: false,
-    settling: false,
     readers: 0,
     listeners: new Set(),
-    settle: () => {},
     stop: () => {}
   }
-  const tell = (): void => notices.listeners.forEach((listener) => listener())
-  // Unchanged answers notify no reader, so this waits on the read itself, not on the shown value. A read
-  // that fails or never comes leaves `unread` set until a later covering read lands: the next notice's,
-  // the window showing again, or a reader attaching (its own first read, shared, not an extra one).
-  const settle = (): void => {
-    const notice = notices.latest
-    notices.settling = true
-    void chatTreeRead.requestSettled(bot).then((settled) => {
-      if (changeNoticesByBot.get(key) !== notices) {
-        return
-      }
-      notices.settling = false
-      if (settled.ok && notice === notices.latest) {
-        notices.unread = false
-        tell()
-      }
-    })
-  }
-  notices.settle = settle
+  // useBotHostRead requests the tree on attach and each notice, deferring hidden notices until visible.
   const onChanged = (): void => {
     notices.latest += 1
     if (!notices.unread) {
       notices.unread = true
-      tell()
-    }
-    // A hidden window reads once it shows again, as the chat read itself does.
-    if (document.visibilityState === 'visible') {
-      settle()
-    } else {
-      notices.missed = true
+      notices.listeners.forEach((listener) => listener())
     }
   }
+  // A failed read may have left a notice outstanding without a deferred request.
   const onVisible = (): void => {
     if (
-      (notices.missed || (notices.unread && !notices.settling)) &&
-      document.visibilityState === 'visible'
+      notices.unread &&
+      document.visibilityState === 'visible' &&
+      !chatTreeRead.reading(key) &&
+      (chatTreeRead.refreshFailed(key) || chatTreeRead.state(key) === 'failed')
     ) {
-      notices.missed = false
-      settle()
+      chatTreeRead.request(bot)
     }
   }
   const stopListening = onBotsChanged(onChanged, bot.hostId, {
@@ -111,10 +101,6 @@ function changesForBot(bot: BotRef, chatTreeRead: BotHostRead<BotChatTreeRead>) 
       watched.listeners.add(listener)
     } else {
       watched.readers++
-      // Only a new reader starts a read that an unsettled notice can share.
-      if (watched.unread && !watched.settling && document.visibilityState === 'visible') {
-        watched.settle()
-      }
     }
     return () => {
       if (listener) {
