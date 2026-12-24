@@ -1,9 +1,25 @@
-import { posix } from 'node:path'
 import type { CommitMessageModel } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import {
+  compilePathSegments,
+  pathSegmentsMatch,
+  toWildmatchBytes
+} from '../../project-groups/gitignore-glob'
+import { expandGlobBraces } from './glob-brace-expansion'
 
-type OmpModelNames = { selector: string; provider: string; bareId: string; label: string }
+type OmpModelNames = {
+  selector: string
+  provider: string
+  bareId: string
+  label: string
+  paths: string[][]
+}
 
 const THINKING_SUFFIX = /:(?:inherit|off|minimal|low|medium|high|xhigh|max|persistent|auto)$/
+const WILDCARD = /[*?[]/
+// Bun.Glob syntax the matcher below lacks: a leading `!` and groups such as `@(a|b)`.
+const UNSUPPORTED_GLOB = /^!|[!@?*+]\(/
+// Models x globs x length after a glob's first wildcard: caps how long a repo's config can block main.
+const MATCH_WORK_LIMIT = 100_000
 
 function ompModelNames(model: CommitMessageModel): OmpModelNames {
   const selector = model.id.toLowerCase()
@@ -11,29 +27,30 @@ function ompModelNames(model: CommitMessageModel): OmpModelNames {
   const bareId = selector.startsWith(`${provider}/`)
     ? selector.slice(provider.length + 1)
     : selector
-  return { selector, provider, bareId, label: model.label.toLowerCase() }
+  const paths = [selector, bareId].map((name) => toWildmatchBytes(name).split('/'))
+  return { selector, provider, bareId, label: model.label.toLowerCase(), paths }
 }
 
 /** Matches provider/id and the bare id; `provider/*` also takes ids that contain a slash. */
-function globMatcher(glob: string): (names: OmpModelNames) => boolean {
-  const providerOnly = /^([a-z0-9][a-z0-9._-]*)\/\*$/.exec(glob)?.[1]
-  // Compiling a glob per model is slow, so its literal start rules most of them out.
-  const literalStart = /^[\w./:-]*/.exec(glob)?.[0] ?? ''
-  const matches = (name: string): boolean =>
-    name.startsWith(literalStart) && posix.matchesGlob(name, glob)
-  return ({ selector, provider, bareId }) =>
-    provider === providerOnly || matches(selector) || matches(bareId)
+function globMatcher(globs: string[]): (names: OmpModelNames) => boolean {
+  const providerOnly = /^([a-z0-9][a-z0-9._-]*)\/\*$/.exec(globs.length === 1 ? globs[0] : '')?.[1]
+  const compiled = globs.map((glob) => compilePathSegments(toWildmatchBytes(glob)))
+  return ({ provider, paths }) =>
+    provider === providerOnly ||
+    compiled.some((segments) => paths.some((path) => pathSegmentsMatch(segments, path, true)))
 }
 
 /** OMP's readings of one pattern, most literal first; the first that matches any model wins. */
 function patternReadings(
   pattern: string,
+  globs: string[],
   providers: ReadonlySet<string>
 ): ((names: OmpModelNames) => boolean)[] {
   const base = pattern.replace(THINKING_SUFFIX, '')
-  if (/[*?[]/.test(pattern)) {
+  if (WILDCARD.test(pattern)) {
+    const baseGlobs = globs.map((glob) => glob.replace(THINKING_SUFFIX, ''))
     // As in OMP, only `:max` and `:auto` are tried as part of a model's own id first.
-    return (/:(?:max|auto)$/.test(pattern) ? [pattern, base] : [base]).map(globMatcher)
+    return (/:(?:max|auto)$/.test(pattern) ? [globs, baseGlobs] : [baseGlobs]).map(globMatcher)
   }
   // OMP never reads provider/id as another listed provider's id, so nor may this.
   const namesProvider = providers.has(pattern.split('/', 1)[0]) && pattern.includes('/')
@@ -48,7 +65,10 @@ function patternReadings(
     : [...readings, ({ bareId, label }) => bareId.includes(base) || label.includes(base)]
 }
 
-/** Applies OMP's enabledModels; a pattern that names no listed model (a role, a typo) keeps them all. */
+/**
+ * Applies OMP's enabledModels. A pattern that names no listed model (a role, a typo), can't be read
+ * here, or takes too much work keeps every model.
+ */
 export function filterOmpModelsByEnabledModels(
   models: CommitMessageModel[],
   patterns: readonly string[]
@@ -56,8 +76,19 @@ export function filterOmpModelsByEnabledModels(
   const rows = models.map((model) => ({ model, names: ompModelNames(model) }))
   const providers = new Set(rows.map(({ names }) => names.provider))
   const enabled = new Set<CommitMessageModel>()
+  let work = MATCH_WORK_LIMIT / Math.max(1, models.length)
   for (const pattern of patterns.map((entry) => entry.trim().toLowerCase()).filter(Boolean)) {
-    const matched = patternReadings(pattern, providers)
+    const isGlob = WILDCARD.test(pattern)
+    const cost = 1 + (isGlob ? pattern.length - pattern.search(/[*?[{\\]/) : 0)
+    if (UNSUPPORTED_GLOB.test(pattern) || cost > work) {
+      return models
+    }
+    const globs = isGlob ? expandGlobBraces(pattern, Math.floor(work / cost)) : [pattern]
+    if (!globs) {
+      return models
+    }
+    work -= cost * globs.length
+    const matched = patternReadings(pattern, globs, providers)
       .map((matches) => rows.filter(({ names }) => matches(names)))
       .find((found) => found.length > 0)
     if (!matched) {

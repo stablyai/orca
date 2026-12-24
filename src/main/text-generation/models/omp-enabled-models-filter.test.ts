@@ -35,6 +35,17 @@ describe('filterOmpModelsByEnabledModels', () => {
       ['openai/gpt-5.6-sol', 'openai/gpt-5.6-sol-mini', 'openrouter/openai/gpt-4o']
     ],
     ['a glob on a literal :max id', ['nanogpt/*:max'], ['nanogpt/coding-router:max']],
+    [
+      'braces',
+      ['openai/*-{sol,mini}', 'anthropic/*-{fable-*,{sonnet,opus}-*}'],
+      [
+        'openai/gpt-5.6-sol',
+        'openai/gpt-5.6-sol-mini',
+        'openrouter/anthropic/claude-fable-5.1',
+        'anthropic/claude-fable-5-1',
+        'anthropic/claude-sonnet-5-5'
+      ]
+    ],
     ['an exact id with a thinking level', ['openai/gpt-5.6-sol:high'], ['openai/gpt-5.6-sol']],
     ['a bare id before its longer siblings', ['gpt-5.6-sol'], ['openai/gpt-5.6-sol']],
     ['a fuzzy name', ['sonnet'], ['anthropic/claude-sonnet-5-5']],
@@ -49,6 +60,11 @@ describe('filterOmpModelsByEnabledModels', () => {
     ['a legacy role alias', ['sonnet', 'pi/slow']],
     // OMP runs anthropic/claude-fable-5-1 here, not OpenRouter's copy of the same name.
     ['another spelling of a listed provider id', ['anthropic/claude-fable-5.1']],
+    ['braces with too many readings', ['sonnet', `*${'{a,b}'.repeat(17)}`]],
+    ['an unclosed brace', ['sonnet', '*{mini,sol']],
+    ['an escaped brace', ['sonnet', '*\\{mini,sol}']],
+    ['a leading !', ['sonnet', '!openai/*']],
+    ['a group', ['sonnet', 'openai/*@(sol|mini)']],
     ['nothing listed', ['openai/*', 'nonexistent']]
   ])('keeps every model for %s', (_name, patterns) => {
     expect(filterOmpModelsByEnabledModels(models, patterns).map(({ id }) => id)).toEqual(all)
