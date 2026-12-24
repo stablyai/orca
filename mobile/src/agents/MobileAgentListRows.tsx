@@ -31,11 +31,7 @@ import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
 import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
-import {
-  MobileAgentSimpleRowContent,
-  simpleSessionLines,
-  type FeedLine
-} from './MobileAgentSimpleRowContent'
+import { MobileAgentSimpleRowContent, simpleSessionLines } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
 
 export const WORKER_INDENT = 22
@@ -125,8 +121,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
-  /** Feed's grey line on a Simple row: the ask it waits on, or the project it works in. */
-  feedLine?: FeedLine
+  /** On Feed a Simple row's grey line is the project it works in, not its chat. */
+  feedPlace?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -190,7 +186,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
-    ? simpleSessionLines(row, props.footer, computer, props.feedLine)
+    ? simpleSessionLines(row, props.footer, computer, props.feedPlace)
     : null
   const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
@@ -223,7 +219,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 workersOpen={props.workersOpen}
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
-                feedLine={props.feedLine}
+                feedPlace={props.feedPlace}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>

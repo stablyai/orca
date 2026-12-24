@@ -24,7 +24,7 @@ import { createManagedCommandMatcher } from '../agent-hooks/installation/command
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import {
   readTextFileRemote,
@@ -72,7 +72,7 @@ function getManagedScriptPath(): string {
 
 export function getManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsGuardedBatchHookCommand(scriptPath, { quoting: 'cmd-inline' })
+    ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)
 }
 

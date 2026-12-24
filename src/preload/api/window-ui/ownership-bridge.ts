@@ -11,6 +11,8 @@ import {
 } from '../../../shared/window-ownership/window-identity-arguments'
 import {
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
+  OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
+  OWNERSHIP_DROP_HIGHLIGHT_CHANNEL,
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
@@ -19,8 +21,15 @@ import {
   type OwnershipHeldInputSettledNotice,
   type OwnershipMoveFailedNotice,
   type OwnershipMovedNotice,
-  type OwnershipReleaseRequest
+  type OwnershipReleaseRequest,
+  type WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
+import {
+  FLOATING_DRAG_ROW_PLATFORMS,
+  OWNERSHIP_FLOATING_ROW_CHANNEL,
+  OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL,
+  type FloatingRowEvent
+} from '../../../shared/window-ownership/floating-drag-row-contract'
 import type { WindowOwnershipApi } from './ownership-api'
 
 export const ownershipApi: WindowOwnershipApi = {
@@ -28,6 +37,24 @@ export const ownershipApi: WindowOwnershipApi = {
   windowKind: readWindowKindArgument(process.argv),
   get: () => ipcRenderer.invoke('ownership:get'),
   dropTarget: (x, y) => ipcRenderer.invoke('ownership:dropTarget', x, y),
+  updateDropHighlight: (request) => {
+    ipcRenderer.send(OWNERSHIP_DROP_HIGHLIGHT_CHANNEL, request)
+  },
+  floatingRow: FLOATING_DRAG_ROW_PLATFORMS.includes(process.platform)
+    ? {
+        send: (message) => ipcRenderer.send(OWNERSHIP_FLOATING_ROW_CHANNEL, message),
+        onEvent: (callback) => {
+          const listener = (_event: Electron.IpcRendererEvent, event: FloatingRowEvent): void =>
+            callback(event)
+          return subscribeToIpc(OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL, listener)
+        }
+      }
+    : undefined,
+  onDropHighlightChanged: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: WindowDropHighlight | null): void =>
+      callback(state)
+    return subscribeToIpc(OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL, listener)
+  },
   listOtherWindowTabs: () => ipcRenderer.invoke('ownership:listOtherWindowTabs'),
   onChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, snapshot: WindowOwnershipSnapshot): void =>

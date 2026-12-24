@@ -39,7 +39,8 @@ import type {
 } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
   boundPickerText,
-  PICKER_ARGUMENT_HINT_MAX_CHARS
+  PICKER_ARGUMENT_HINT_MAX_CHARS,
+  PICKER_DISPLAY_NAME_MAX_CHARS
 } from '../../../../../../shared/native-chat/input/composer/bound-picker-text'
 import { structuredAgentSessionOptionModels } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { readPickedAgentCommands } from './structured-agent-session-picked-commands'
@@ -61,12 +62,14 @@ function withoutContextReportForTeammates(
 function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessionSlashCommand {
   const {
     description: rawDescription,
+    displayName: rawDisplayName,
     argumentHint: rawHint,
     unavailableReason: rawUnavailable,
     path,
     ...rest
   } = command
   const description = boundPickerText(rawDescription)
+  const displayName = boundPickerText(rawDisplayName, PICKER_DISPLAY_NAME_MAX_CHARS)
   const argumentHint = boundPickerText(rawHint, PICKER_ARGUMENT_HINT_MAX_CHARS)
   const unavailableReason = boundPickerText(rawUnavailable)
   const keepPath =
@@ -75,6 +78,7 @@ function projectCommandForMobile(command: AgentSessionSlashCommand): AgentSessio
   return {
     ...rest,
     ...(description ? { description } : {}),
+    ...(displayName ? { displayName } : {}),
     ...(argumentHint ? { argumentHint } : {}),
     ...(keepPath && path ? { path } : {}),
     ...(unavailableReason ? { unavailableReason } : {})

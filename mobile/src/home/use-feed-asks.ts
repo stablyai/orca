@@ -6,7 +6,11 @@ import {
   type BotItem
 } from '../../../src/shared/bots/bot-items'
 import type { ActivityBotRow } from '../activity/activity-entries'
-import { isActivityItemCleared, useActivityItemClears } from '../activity/activity-item-clears'
+import {
+  botsWithClears,
+  isActivityItemCleared,
+  useActivityItemClears
+} from '../activity/activity-item-clears'
 import { useActivityBotItems } from '../activity/use-activity-bot-items'
 import { rowNeedsYou, type AgentListRow } from '../agents/agent-list-rows'
 import { itemQuestionLine } from '../bots/items/MobileBotItemRow'
@@ -27,11 +31,15 @@ export type FeedAsk =
       request: ConnectorAccessRequest
     }
 
+// One line each on Feed, so a glance holds them; Activity and the Bots tab read the rest.
+export const FEED_ASKS_SHOWN = 3
+const EMPTY_UNFETCHED_ITEMS: ReadonlyMap<string, number> = new Map()
+
 /**
- * Feed's Needs you: chats stopped on a permission or a question, bot items whose bot asked something,
- * and people asking to use a bot, newest first. A chat that only finished its turn, or an item whose
- * question hasn't been read, has nothing to say, so it isn't listed. `askingBotIds` are the bots with a
- * row here: the strip marks exactly those.
+ * Everything waiting on you, newest first: chats stopped on a permission or a question, bot items that
+ * need you, and people asking to use a bot. On Feed, uncleared bot item-list reads are capped to
+ * `FEED_ASKS_SHOWN` while bots with phone-local clears share `useActivityBotCount`'s reads; passing
+ * `maxItemBots: null` reads every waiting bot (used while the Bots tab is active).
  */
 export function useFeedAsks(input: {
   agents: readonly AgentListRow[]
@@ -39,28 +47,45 @@ export function useFeedAsks(input: {
   clients: readonly { hostId: string; client: RpcClient }[]
   active: boolean
   now: number
-}): { asks: readonly FeedAsk[]; askingBotIds: ReadonlySet<string>; loading: boolean } {
+  /** Cap on uncleared bot item-list reads (`null` reads every waiting bot; defaults to `FEED_ASKS_SHOWN`). */
+  maxItemBots?: number | null
+}): {
+  asks: readonly FeedAsk[]
+  askingBotIds: ReadonlySet<string>
+  unfetchedAsks: number
+  unfetchedBots: number
+  unfetchedItemsByBot: ReadonlyMap<string, number>
+  loading: boolean
+} {
   const t = useMobileTranslation()
+  const clears = useActivityItemClears()
+  const alwaysRead = useMemo(() => botsWithClears(clears), [clears])
+  const maxItemBots = input.maxItemBots === undefined ? FEED_ASKS_SHOWN : input.maxItemBots
+  const itemsOptions = useMemo(
+    () => (maxItemBots === null ? undefined : { maxItemBots, alwaysRead }),
+    [maxItemBots, alwaysRead]
+  )
   const { askingBots, itemsByBot, loading } = useActivityBotItems(
     input.bots,
     input.clients,
     input.active,
-    null
+    null,
+    itemsOptions
   )
-  const clears = useActivityItemClears()
   const { agents, now } = input
   const listed = useMemo(() => {
     const asks: FeedAsk[] = []
     for (const row of agents) {
-      const ask = rowNeedsYou(row) ? feedAskLine(row.entry.agent, t) : null
-      if (ask) {
+      if (rowNeedsYou(row)) {
+        const ask = feedAskLine(row.entry.agent, t)
         asks.push({ kind: 'agent', key: row.key, at: row.timeAt, row, ask })
       }
     }
     for (const bot of askingBots) {
       for (const item of itemsByBot.get(bot.key) ?? []) {
-        const question = itemQuestionLine(item, t)
-        if (question && !isBotItemSnoozed(item, now) && !isActivityItemCleared(clears, bot, item)) {
+        // An item set to Needs you without a question still waits; its title says what on.
+        const question = itemQuestionLine(item, t) || item.title
+        if (!isBotItemSnoozed(item, now) && !isActivityItemCleared(clears, bot, item)) {
           const key = `${bot.key}\nitem:${item.uid}`
           asks.push({ kind: 'item', key, at: botItemActivityAt(item, now), bot, item, question })
         }
@@ -78,7 +103,30 @@ export function useFeedAsks(input: {
         ask.kind === 'agent' ? (ask.row.entry.bot ? [ask.row.entry.bot.id] : []) : [ask.bot.bot.id]
       )
     )
-    return { asks, askingBotIds }
+    let unfetchedAsks = 0
+    let unfetchedBots = 0
+    let unfetchedItemsByBot: Map<string, number> | null = null
+    for (const bot of askingBots) {
+      const count = bot.itemsNeedingYou ?? 0
+      // Any bot whose items have not landed yet (past cap, loading, failed, or idle) keeps its count
+      // and orange ring, matching useActivityBotCount without badge or face flicker.
+      if (count > 0 && itemsByBot.get(bot.key) === undefined) {
+        unfetchedAsks += count
+        unfetchedItemsByBot ??= new Map()
+        unfetchedItemsByBot.set(bot.key, count)
+        if (!askingBotIds.has(bot.bot.id)) {
+          unfetchedBots += 1
+        }
+        askingBotIds.add(bot.bot.id)
+      }
+    }
+    return {
+      asks,
+      askingBotIds,
+      unfetchedAsks,
+      unfetchedBots,
+      unfetchedItemsByBot: unfetchedItemsByBot ?? EMPTY_UNFETCHED_ITEMS
+    }
   }, [agents, askingBots, itemsByBot, clears, now, t])
   return { ...listed, loading }
 }

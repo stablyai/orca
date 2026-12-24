@@ -6,15 +6,10 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { BOT_DISCORD_GUILD_IN_USE } from '../../../../../shared/connector-bot-discord-contract'
-import { discordRoleColorHex } from '../bot-connector-people'
-import { asMember } from '../BotWhoCanAskPicker'
+import { discordRoleColorHex } from '../connectors/bot-connector-people'
 import { removeDiscordServerFromBot } from './BotDiscordCard'
 import { shouldShowDiscordAccountSettings } from './DiscordAccountSettings'
-import {
-  discordCardFace,
-  discordRoleMeta,
-  mapDiscordPeopleToFound
-} from './use-discord-who-can-ask'
+import { discordCardFace, discordRoleMeta } from './use-discord-who-can-ask'
 
 const GUILD_ID = '111111111111111111'
 const SECOND_HOST = toRuntimeExecutionHostId('env_second_mac')
@@ -42,46 +37,7 @@ function makeRecord(id: string, name: string, overrides: Partial<Bot> = {}): Bot
 }
 
 describe('Discord roles, card face, multi-host disconnect, and settings gate', () => {
-  it('excludes @everyone, formats role colors, persists kind=role, and flags deleted roles only after load', () => {
-    const found = mapDiscordPeopleToFound(GUILD_ID, {
-      roles: [
-        { id: `&${GUILD_ID}`, name: '@everyone', color: 0, position: 0 },
-        { id: '&222222222222222222', name: 'Engineering', color: 0x5865f2, position: 5 },
-        { id: '&333333333333333333', name: 'Ops', color: 0x00ff0a, position: 10 },
-        { id: '&444444444444444444', name: '  @everyone ', color: 0x112233, position: 1 }
-      ],
-      people: [
-        {
-          id: '555555555555555555',
-          name: 'Devon Park',
-          handle: '@dpark',
-          lastSeenAt: 100
-        }
-      ],
-      complete: true
-    })
-
-    expect(found.members.map((m) => m.id)).toEqual([
-      '&333333333333333333',
-      '&222222222222222222',
-      '555555555555555555'
-    ])
-    expect(found.members[0]).toMatchObject({
-      id: '&333333333333333333',
-      name: '@Ops',
-      role: true,
-      color: 0x00ff0a
-    })
-
-    const stamp = { source: 'discord' as const, workspaceId: GUILD_ID }
-    expect(asMember(found.members[0]!, { stamp })).toMatchObject({
-      id: '&333333333333333333',
-      kind: 'role',
-      source: 'discord',
-      workspaceId: GUILD_ID
-    })
-    expect(asMember(found.members[2]!, { stamp }).kind).toBeUndefined()
-
+  it('formats role colors and flags deleted roles only after load', () => {
     expect(discordRoleColorHex(0x5865f2)).toBe('#5865f2')
     expect(discordRoleColorHex(0x00ff0a)).toBe('#00ff0a')
     expect(discordRoleColorHex(0)).toBeNull()
