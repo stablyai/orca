@@ -14,6 +14,7 @@ import { foldBotGroupPeerExchanges } from '../../shared/bots/bot-group-peer-exch
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
+import { botAnswerPayload } from '../runtime/rpc/methods/orchestration/messaging/bot-request-answer'
 import { completedGroupReplies } from './bot-group-completed-replies'
 import { readBotGroup } from './bot-group-delivery'
 import { makeBot } from './bot-finished-chat-close.test-fixture'
@@ -260,6 +261,14 @@ describe('ended group turn persistence and bounded room reads', () => {
       purpose: 'question',
       depth: 1,
       record: JSON.stringify({
+        purpose: 'question',
+        fromBotId: 'bot-0',
+        fromBotName: 'Scout',
+        toBotId: 'bot-1',
+        toBotName: 'Peer',
+        askers: [{ kind: 'owner' }],
+        request: 'Plan the release',
+        conversation: null,
         group: { ...scope, sourceSessionId: SESSION, targetSessionId: PEER }
       }),
       message: { ...message, to: `orca_session_id:${PEER}`, type: 'question' }
@@ -285,7 +294,8 @@ describe('ended group turn persistence and bounded room reads', () => {
       from: `orca_session_id:${PEER}`,
       to: `orca_session_id:${SESSION}`,
       threadId: asked.message.id,
-      replyTo: asked.message.id
+      replyTo: asked.message.id,
+      payload: botAnswerPayload(db, asked.message)
     })
     deliver(SESSION, 'read', reply.id)
     post('lunch')

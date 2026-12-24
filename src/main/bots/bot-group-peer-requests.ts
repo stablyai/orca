@@ -14,7 +14,14 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
-import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
+import {
+  mailAnswererSession,
+  mailRoot,
+  mailTurnRan,
+  ownRequestMail,
+  peerAskTurn,
+  rootOf
+} from './bot-group-mail-root'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
 export { wokenTurnOperation } from './bot-group-turn-operation'
@@ -220,15 +227,16 @@ export function reserveGroupMailTurn(
       )
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
-  const answeredBy =
-    asker && first.targetSessionId !== member.sessionId ? botOf(first.targetSessionId) : undefined
+  const answerers = roots.map((root, index) => mailAnswererSession(groups, mails[index]!, root))
+  const answerer = answerers.find(
+    (sessionId) => sessionId !== null && sessionId !== member.sessionId
+  )
+  const answeredBy = asker && answerer ? botOf(answerer) : undefined
   // The lines, on the members that answered, of the requests these replies answer.
-  const answeredLines = mails.flatMap((mail, index) => {
-    const root = roots[index]!
-    const reply =
-      root.sourceSessionId === member.sessionId && root.targetSessionId !== member.sessionId
+  const answeredLines = mails.flatMap(({ reply_to: repliedTo }, index) => {
+    const from = roots[index]!.sourceSessionId === member.sessionId ? answerers[index] : null
     const line =
-      reply && mail.reply_to && groups.store.mailLine(root.targetSessionId, mail.reply_to)
+      from && from !== member.sessionId && repliedTo ? groups.store.mailLine(from, repliedTo) : null
     return line ? [line.id] : []
   })
   groups.store.append({

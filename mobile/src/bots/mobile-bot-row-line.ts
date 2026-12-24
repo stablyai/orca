@@ -137,6 +137,7 @@ export function mobileBotRowLimitText(
     dot: BotRowStatus | null
     workers?: MobileBotRowFacts['line']['workers']
     chatSessionId: string | null | undefined
+    chats?: MobileBotRowFacts['line']['chats']
   },
   now: number,
   t: Translate,
@@ -148,7 +149,7 @@ export function mobileBotRowLimitText(
     dot === 'permission' ||
     (workers?.working ?? 0) > 0 ||
     (workers?.permission ?? 0) > 0
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(stop, line, busy, bot, t)
   if (!limit) {
     return null
   }
@@ -167,6 +168,7 @@ export function mobileBotRowLimitAndPane(
     dot: BotRowStatus | null
     workers?: MobileBotRowFacts['line']['workers']
     chatSessionId: string | null | undefined
+    chats?: MobileBotRowFacts['line']['chats']
   },
   now: number,
   t: Translate,

@@ -22,6 +22,7 @@ import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
 import { BotGroupRemoteAsk } from './BotGroupRemoteAsk'
+import { BotGroupUnaskedLine } from './BotGroupUnaskedLine'
 
 const BOT_GROUP_WINDOW_OVERSCAN = 6
 
@@ -51,7 +52,8 @@ export function BotGroupMessageList({
   sessions,
   onStop,
   onReply,
-  scrollMessageToTop
+  scrollMessageToTop,
+  unaskedOwnerIds
 }: {
   messages: readonly BotGroupFoldedRow[]
   hostId: BotGroup['hostId']
@@ -73,6 +75,8 @@ export function BotGroupMessageList({
   onStop: (botId?: string) => void
   onReply: (botId: string) => void
   scrollMessageToTop: (row: HTMLElement, edge?: 'start' | 'end', inset?: number) => void
+  /** Owner posts whose stored turns and remote asks are both empty. */
+  unaskedOwnerIds: ReadonlySet<string>
 }): React.JSX.Element {
   const virtualizerScrollOffset = useRef<(() => number | null | undefined) | null>(null)
   const { scrollMargin, sizerRef } = useNativeChatScrollMargin({
@@ -271,6 +275,7 @@ export function BotGroupMessageList({
       {message.remoteAsks?.map((ask) => (
         <BotGroupRemoteAsk key={ask.requestId} ask={ask} />
       ))}
+      {unaskedOwnerIds.has(message.id) ? <BotGroupUnaskedLine /> : null}
     </>
   )
 

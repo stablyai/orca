@@ -1,6 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createWsOutboundBackpressureQueue } from './ws-outbound-backpressure-queue'
 
+it('distinguishes an uncertain write from a refusal after the queue closes', () => {
+  const queue = createWsOutboundBackpressureQueue<string>({
+    send: () => {
+      throw new Error('Socket closed during write')
+    },
+    byteLengthOf: (frame) => frame.length,
+    isWritable: () => true,
+    getBufferedAmount: () => 0,
+    onOverflow: () => {}
+  })
+
+  const uncertain = queue.enqueueCancelable('first')
+  const refused = queue.enqueueCancelable('second')
+  expect(uncertain.accepted).toBe(false)
+  expect(uncertain.attempted).toBe(true)
+  expect(refused.accepted).toBe(false)
+  expect(refused.attempted).toBeFalsy()
+})
+
 describe('createWsOutboundBackpressureQueue priority lanes', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())

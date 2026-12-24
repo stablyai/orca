@@ -1,3 +1,4 @@
+import { notifySettingsApplied, type SettingsAppliedListener } from './settings-applied-listeners'
 import { flushProfileSettings, type SettingsFlushOptions } from './settings-flush'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
@@ -44,6 +45,7 @@ type ProfilePreferencesRuntime = Pick<
   | 'writesFrozen'
   | 'protectedSecrets'
   | 'runDurableMutation'
+  | 'settingsAppliedListeners'
   | 'settingsChangeListeners'
   | 'state'
   | 'uiChangeListeners'
@@ -90,6 +92,14 @@ export class ProfilePreferences {
     return () => listeners.delete(listener)
   }
 
+  /** Runs inside every settings write, including those that notify nobody, before its save, and
+   *  again when a failed save takes the change back. */
+  onSettingsApplied(listener: SettingsAppliedListener): () => void {
+    const listeners = this[profilePreferencesContext].runtime.settingsAppliedListeners
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+
   onUIChanged(listener: (ui: PersistedState['ui']) => void): () => void {
     const listeners = this[profilePreferencesContext].runtime.uiChangeListeners
     listeners.add(listener)
@@ -102,7 +112,8 @@ export class ProfilePreferences {
   ): GlobalSettings {
     const { runtime, scheduling, switchWrites } = this[profilePreferencesContext]
     const ui = runtime.state.ui
-    return updateSettingsOperation(
+    const previous = runtime.state.settings
+    updateSettingsOperation(
       {
         state: runtime.state,
         bumpLocalWorktreeScanGeneration,
@@ -117,6 +128,8 @@ export class ProfilePreferences {
       updates,
       options
     )
+    notifySettingsApplied(runtime, previous)
+    return runtime.state.settings
   }
 
   updateSettingsAndFlush(

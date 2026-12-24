@@ -41,7 +41,7 @@ type GitLabLoadingInput = Pick<
   | 'setGitlabItems'
   | 'setGitlabLoading'
   | 'setGitlabError'
-  | 'gitlabRefreshNonce'
+  | 'gitlabReloads'
   | 'gitlabView'
   | 'setGitlabTodos'
   | 'setGitlabTodosLoading'
@@ -68,11 +68,12 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     setGitlabItems,
     setGitlabLoading,
     setGitlabError,
-    gitlabRefreshNonce,
+    gitlabReloads: { user: gitlabRefreshNonce, itemsChanged: gitlabItemsChangedNonce },
     gitlabView,
     activeGitlabFilter,
     gitlabMRInvolvement,
     appliedGitlabSearch,
+    gitlabItems,
     gitlabListQueryKey,
     setGitlabListQueryKey,
     unreachableTaskSourceHostIds,
@@ -95,6 +96,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
   const enteredRef = useRef(false)
   // Whether the last pass showed GitLab: only leaving it spends an entry, not a pass that never showed it.
   const shownRef = useRef(false)
+  const lastItemsChangedRef = useRef(gitlabItemsChangedNonce)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
     // Consumed before any early return, so a Refresh that loads nothing here is never replayed later.
@@ -102,6 +104,10 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     const userRefresh =
       gitlabRefreshNonce !== lastRefreshRef.current.nonce && query === lastRefreshRef.current.query
     lastRefreshRef.current = { nonce: gitlabRefreshNonce, query }
+    const itemsChanged = gitlabItemsChangedNonce !== lastItemsChangedRef.current
+    lastItemsChangedRef.current = gitlabItemsChangedNonce
+    // A stopped distro refuses this passive reload, so its repo keeps the rows it had.
+    const keptItems = itemsChanged && gitlabListQueryKey === currentListQueryKey ? gitlabItems : []
     if (taskSource !== 'gitlab') {
       // Coming back to GitLab opens the list again, but only the user's entry may wake (E9).
       // An entry made while GitLab already showed is spent here, so a flap back is no user act.
@@ -246,7 +252,15 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
         }
         const merged: GitLabWorkItem[] = []
         const errs: string[] = []
-        for (const r of results) {
+        for (const [index, r] of results.entries()) {
+          const repo = eligibleRepos[index]
+          // Why the host: a twin's two rows share the id, so only the stamp names the row that answered.
+          const repoHostId = getRepoExecutionHostId(repo)
+          if (r.status !== 'fulfilled' || r.value.error) {
+            merged.push(
+              ...keptItems.filter((i) => i.repoId === repo.id && i.repoHostId === repoHostId)
+            )
+          }
           if (r.status !== 'fulfilled') {
             errs.push(
               readIpcErrorDetail(r.reason) ??
@@ -257,12 +271,10 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
             )
             continue
           }
-          // Why the host: a twin's two rows share the id, so only the stamp names the row that answered.
-          const repoHostId = getRepoExecutionHostId(r.value.repo)
           for (const item of r.value.items) {
             merged.push({
               ...item,
-              repoId: r.value.repo.id,
+              repoId: repo.id,
               repoHostId
             })
           }
@@ -296,6 +308,7 @@ export function useTaskPageGitLabLoading<Model extends GitLabLoadingInput>(model
     gitlabMRInvolvement,
     gitlabQuery,
     gitlabRefreshNonce,
+    gitlabItemsChangedNonce,
     selectedReposKey,
     unreachableTaskSourceHostKey,
     setGitlabError,

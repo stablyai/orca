@@ -83,7 +83,7 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
         title: translate('settings.appearance.chat.codeTextSize', 'Code text size'),
         description: translate(
           'settings.appearance.chat.codeTextSizeDescription',
-          'Code blocks, inline code, commands and tool output.'
+          'Code blocks, commands and tool output.'
         ),
         keywords: [
           ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),

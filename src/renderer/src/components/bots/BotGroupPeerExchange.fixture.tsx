@@ -151,6 +151,7 @@ function Room({ folded }: { folded: boolean }): React.JSX.Element {
             onStop={noop}
             onReply={noop}
             scrollMessageToTop={noop}
+            unaskedOwnerIds={new Set()}
           />
         </NativeChatTranscriptColumn>
       </div>
