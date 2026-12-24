@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 const stored = new Map<string, string>()
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -24,49 +24,62 @@ import {
   savePinnedIds
 } from './preferences'
 
-beforeEach(() => stored.clear())
+async function expectRoundTrip<T>(
+  key: string,
+  raw: string,
+  value: T,
+  load: () => Promise<T>,
+  save: (next: T) => Promise<void>
+): Promise<void> {
+  stored.clear()
+  stored.set(key, raw)
+  expect(await load()).toEqual(value)
+  stored.clear()
+  await save(value)
+  expect([...stored]).toEqual([[key, raw]])
+}
 
 // The bytes shipped builds wrote; an update must read them and keep writing the same.
-it.each([
-  ['orca:hostSidebarWidth', '412', loadHostSidebarWidth, saveHostSidebarWidth, 412],
-  ['orca:hostDockWidth', '300', loadHostDockWidth, saveHostDockWidth, 300],
-  [
+it('reads and rewrites the bytes older builds saved', async () => {
+  await expectRoundTrip(
+    'orca:hostSidebarWidth',
+    '412',
+    412,
+    loadHostSidebarWidth,
+    saveHostSidebarWidth
+  )
+  await expectRoundTrip('orca:hostDockWidth', '300', 300, loadHostDockWidth, saveHostDockWidth)
+  await expectRoundTrip(
     'orca:pins:host-a',
     '["repo::/w/a","b"]',
+    new Set(['repo::/w/a', 'b']),
     () => loadPinnedIds('host-a'),
-    (ids: Set<string>) => savePinnedIds('host-a', ids),
-    new Set(['repo::/w/a', 'b'])
-  ],
-  [
+    (ids) => savePinnedIds('host-a', ids)
+  )
+  await expectRoundTrip(
     'orca:appUpdate:keptRetiredAppAt',
     '1766534400000',
+    1766534400000,
     loadKeptRetiredAppAt,
-    saveKeptRetiredAppAt,
-    1766534400000
-  ],
-  [
+    saveKeptRetiredAppAt
+  )
+  await expectRoundTrip(
     'orca:agentListView',
     '{"groupBy":"desktop","showWorkers":true,"unreadOnly":true}',
+    { groupBy: 'desktop', showWorkers: true, unreadOnly: true },
     loadAgentListView,
-    saveAgentListView,
-    { groupBy: 'desktop', showWorkers: true, unreadOnly: true }
-  ],
-  [
+    saveAgentListView
+  )
+  await expectRoundTrip(
     'orca:notificationDeliveryPreferences',
     '{"onlyWhenDesktopAway":false,"onlyWhenAgentNeedsInput":true,"sound":false,"suppressWhileViewing":false}',
-    loadNotificationDeliveryPreferences,
-    saveNotificationDeliveryPreferences,
     {
       onlyWhenDesktopAway: false,
       onlyWhenAgentNeedsInput: true,
       sound: false,
       suppressWhileViewing: false
-    }
-  ]
-])('%s reads and rewrites the bytes older builds saved', async (key, raw, load, save, value) => {
-  stored.set(key, raw)
-  expect(await load()).toEqual(value)
-  stored.clear()
-  await (save as (next: unknown) => Promise<void>)(value)
-  expect([...stored]).toEqual([[key, raw]])
+    },
+    loadNotificationDeliveryPreferences,
+    saveNotificationDeliveryPreferences
+  )
 })
