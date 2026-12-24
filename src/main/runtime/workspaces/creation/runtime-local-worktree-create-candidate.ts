@@ -29,12 +29,12 @@ import {
   getSelectedReviewBranch,
   isAllowedPushTargetRemoteConflict,
   isMatchingSelectedGitHubPr
-} from '../../integrations/reviews/selected-review-branch'
+} from '../../../workspaces/creation/selected-review-branch'
 import {
   getSelectedHostedReviewForBranch,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
-} from './runtime-worktree-create-git'
+} from '../../../workspaces/creation/worktree-create-branch'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 import { assertNoPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import { isWorktreePathReserved } from '../../../workspaces/creation/reserved-worktree-path'
@@ -79,7 +79,6 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
   const retiredNameRegistry =
     shouldRetireGeneratedName &&
     args.store?.getRetiredWorktreeNameRegistry &&
-    args.store.addRetiredWorktreeName &&
     args.store.mergeRetiredWorktreeNames
       ? await getRetiredNameRegistryForRepo(
           args.store as Parameters<typeof getRetiredNameRegistryForRepo>[0],
@@ -231,7 +230,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
             args.repo,
             branchName,
             args.request,
-            args.hostedReviewExecutionContext
+            args.hostedReviewExecutionContext ?? {}
           ).catch(() => null)
           if (review?.matchesSelected) {
             branchConflictKind = null

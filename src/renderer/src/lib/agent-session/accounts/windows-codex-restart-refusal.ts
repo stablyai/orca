@@ -107,7 +107,7 @@ export async function notifyWindowsCodexRestartKeptOldAccount(
 export function notifyKeptOldAccount(
   ptyId: string,
   replacedPtyId: string | null,
-  startup: { agent?: unknown; launchAgent?: unknown } | null | undefined,
+  startup: { command?: string; agent?: unknown; launchAgent?: unknown } | null | undefined,
   transportOptions?: { launchAgent?: unknown }
 ): Promise<boolean> {
   return notifyWindowsCodexRestartKeptOldAccount(

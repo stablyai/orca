@@ -7,7 +7,7 @@ import {
   toWindowsWslDrivePath,
   toWindowsWslPath
 } from '../../../../shared/file-access/wsl-paths'
-import { isMissingPackIndexPath } from './repo-pack-index-state'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 export {
   REPACK_CONFIG_PROBE_REGEXP,
@@ -143,7 +143,7 @@ export async function hasRepoAlternates(commonDir: string): Promise<boolean> {
       .map((line) => line.replace(/\r$/, ''))
       .some((line) => line.length > 0 && !line.startsWith('#'))
   } catch (error) {
-    return !isMissingPackIndexPath(error)
+    return !isFileMissing(error)
   }
 }
 
@@ -154,7 +154,7 @@ export async function hasActiveMaintenanceLock(commonDir: string): Promise<boole
     await stat(lockPath)
     return true
   } catch (error) {
-    return !isMissingPackIndexPath(error)
+    return !isFileMissing(error)
   }
 }
 
@@ -165,6 +165,6 @@ export async function hasActiveGcPid(commonDir: string, nowMs = Date.now()): Pro
     const info = await stat(pidPath)
     return nowMs - info.mtimeMs <= GC_PID_FRESHNESS_MS
   } catch (error) {
-    return !isMissingPackIndexPath(error)
+    return !isFileMissing(error)
   }
 }
