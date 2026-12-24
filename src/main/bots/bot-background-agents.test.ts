@@ -51,7 +51,7 @@ describe('background runs by agent', () => {
     (agent) => {
       expect(tidyNowRefusal({ agent, paused: false }, idle)).toBeNull()
       expect(lookAroundSupported(agent)).toBe(
-        (LOOK_AROUND_AGENTS as readonly string[]).includes(agent)
+        LOOK_AROUND_AGENTS.some((candidate) => candidate === agent)
       )
     }
   )

@@ -54,10 +54,10 @@ function acpLookAroundToolCommand(toolCall: ToolCallUpdate): string | undefined 
     return input
   }
   if (input && typeof input === 'object') {
-    const record = input as Record<string, unknown>
     for (const key of ['command', 'CommandLine', 'command_line', 'commandLine', 'cmd']) {
-      if (typeof record[key] === 'string') {
-        return record[key]
+      const value: unknown = Object.getOwnPropertyDescriptor(input, key)?.value
+      if (typeof value === 'string') {
+        return value
       }
     }
   }

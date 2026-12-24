@@ -119,12 +119,12 @@ describe('live ACP Hermes routed models', () => {
   })
 
   it('keeps crossesAgentModelRoute safety intact for live Hermes model picks', async () => {
-    let record = {
+    let record: ReturnType<typeof hostTestRestingOptionsRecord> = {
       ...hostTestRestingOptionsRecord('session-1'),
       provider: 'hermes',
-      options: { model: 'NemoChonk-Nano-95B' } as Readonly<Record<string, string>>
+      options: { model: 'NemoChonk-Nano-95B' }
     }
-    const deps = {
+    const deps: Parameters<typeof recordStructuredAgentSessionOptionIntent>[0] = {
       store: {
         getRecord: () => record,
         replaceSessionOptions: async () => record,
@@ -140,7 +140,7 @@ describe('live ACP Hermes routed models', () => {
           }
           return record
         }
-      } as Parameters<typeof recordStructuredAgentSessionOptionIntent>[0]['store'],
+      },
       agents: {
         definition: () => hermesDefinition
       }
