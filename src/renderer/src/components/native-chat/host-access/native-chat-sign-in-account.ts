@@ -1,3 +1,4 @@
+import type { NativeChatClaudePin } from '../claude-account/use-native-chat-claude-account'
 import {
   getManagedAccountDisplayName,
   getOptionalEmailAccountInlineLabel
@@ -21,6 +22,16 @@ import type {
   AgentJournalSubmission
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionLatestFailureLine } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
+
+/** A pinned Claude chat no sign-in here can serve: its account was removed, isn't known yet, or is on
+ *  another computer, where the sign-in terminal would use that computer's selected account. */
+export function claudePinWithholdsSignIn(input: {
+  account: AgentSessionAccountKind | undefined
+  claudePin?: NativeChatClaudePin
+}): boolean {
+  const pin = input.claudePin
+  return pin !== undefined && (pin === 'unknown' || !pin.saved || input.account !== 'system')
+}
 
 type Submission = Pick<AgentJournalSubmission, 'dispatchState' | 'rejection' | 'submittedSequence'>
 
@@ -100,12 +111,18 @@ export function activeManagedSignInAccountId(
     agent: string
     account: AgentSessionAccountKind | undefined
     target: RuntimeClientTarget
+    claudePin?: NativeChatClaudePin
   }
 ): string | null {
   if (!settings || input.target.kind !== 'local') {
     return null
   }
   if (input.agent === 'claude' && input.account !== 'system') {
+    if (input.claudePin) {
+      return input.claudePin === 'unknown' || !input.claudePin.saved
+        ? null
+        : launchedManagedSignInAccountId(settings, 'claude', input.claudePin.accountId)
+    }
     return (
       settings.activeClaudeManagedAccountIdsByRuntime?.host ??
       settings.activeClaudeManagedAccountId ??

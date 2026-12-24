@@ -162,7 +162,7 @@ export const mismatchPinned = chipFixture({
   runsOn: work,
   history: personal,
   mismatch: true,
-  pinned: true
+  pin: { accountId: 'work', saved: true }
 })
 
 // Without labels, each chip keeps its email's domain whole, so the two accounts read apart.

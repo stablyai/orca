@@ -67,7 +67,7 @@ export function NativeChatClaudeAccountChip({
   const names = { history: history?.full ?? '', account: runsOn.full }
   // A pinned chat ignores the host selection, so switching accounts in Settings can't continue it.
   const description = account.mismatch
-    ? account.pinned
+    ? account.pin
       ? t(
           'components.native-chat.claudeAccount.mismatchPinned',
           "This chat's history is in {{history}}, but the chat is pinned to {{account}}, so switching accounts won't continue it. Start a new chat, or change the bot's Claude account if a bot pins it.",

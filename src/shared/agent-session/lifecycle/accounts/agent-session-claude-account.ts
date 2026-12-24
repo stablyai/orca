@@ -16,6 +16,13 @@ export type AgentSessionClaudeAccountRef =
   // A folder no saved account owns now (a removed account).
   | { kind: 'other' }
 
+/** The account a chat's `--account` or its bot pins it to, so the host selection can't move it. */
+export type AgentSessionClaudePin = {
+  accountId: string
+  /** False once the account was removed from its host. */
+  saved: boolean
+}
+
 export type AgentSessionClaudeAccount =
   | {
       status: 'ok'
@@ -26,11 +33,15 @@ export type AgentSessionClaudeAccount =
       history: AgentSessionClaudeAccountRef | null
       /** The next send is refused as history in another Claude account. */
       mismatch: boolean
-      /** The chat's `--account` or its bot pins its account, so the host selection can't move it. */
-      pinned?: true
+      pin?: AgentSessionClaudePin
     }
   // Not a host Claude chat, or no Claude account is saved on this host.
-  | { status: 'none' }
+  | {
+      status: 'none'
+      pin?: AgentSessionClaudePin
+      /** The host holds no record of the chat (yet), so it can't tell whether its bot pins it. */
+      recordMissing?: true
+    }
 
 export function supportsSessionClaudeAccount(
   record: Pick<AgentSessionRecord, 'provider' | 'location'> | undefined | null

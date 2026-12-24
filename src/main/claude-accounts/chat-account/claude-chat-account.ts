@@ -3,7 +3,8 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import type {
   AgentSessionClaudeAccount,
   AgentSessionClaudeAccountName,
-  AgentSessionClaudeAccountRef
+  AgentSessionClaudeAccountRef,
+  AgentSessionClaudePin
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-claude-account'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -55,6 +56,17 @@ export type ClaudeChatAccountInput = {
 const samePath = (left: string, right: string): boolean =>
   normalizeRuntimePathForComparison(left) === normalizeRuntimePathForComparison(right)
 
+/** The chat's pin as the answer carries it; `saved` turns false once its account was removed. */
+export function claudeChatPinAnswer(
+  settings: Pick<ClaudeChatAccountInput['settings'], 'claudeManagedAccounts'>,
+  accountId: string | null | undefined
+): { pin?: AgentSessionClaudePin } {
+  const saved = settings.claudeManagedAccounts?.some(
+    (account) => account.id === accountId && account.managedAuthRuntime !== 'wsl'
+  )
+  return accountId ? { pin: { accountId, saved: saved === true } } : {}
+}
+
 export async function readClaudeChatAccount(
   input: ClaudeChatAccountInput
 ): Promise<AgentSessionClaudeAccount> {
@@ -62,8 +74,9 @@ export async function readClaudeChatAccount(
   const accounts = (settings.claudeManagedAccounts ?? []).filter(
     (account) => account.managedAuthRuntime !== 'wsl'
   )
+  const pin = claudeChatPinAnswer(settings, input.pinned ? input.launchAccountId : null)
   if (accounts.length === 0) {
-    return { status: 'none' }
+    return { status: 'none', ...pin }
   }
   const name = (account: ClaudeManagedAccount): AgentSessionClaudeAccountName => {
     const displayName = getManagedAccountDisplayName(
@@ -100,11 +113,10 @@ export async function readClaudeChatAccount(
   }
 
   const runsOn = await accountAt(launchHome)
-  const pinned = input.pinned ? { pinned: true as const } : {}
   const active = activeProviderContext(input.record)
   const head = active.head?.handle ?? null
   if (!head) {
-    return { status: 'ok', runsOn, history: null, mismatch: false, ...pinned }
+    return { status: 'ok', runsOn, history: null, mismatch: false, ...pin }
   }
   const hasTranscript = input.hasTranscript ?? claudeTranscriptExists
   // The launch's own inputs (claude-structured-launch-resolution): a pending rewind starts its fork.
@@ -115,7 +127,7 @@ export async function readClaudeChatAccount(
   const resumes =
     continuesChain && (claudeProviderHandleLeafUuid(head) !== null || origin === 'adopted')
   if (await hasTranscript({ providerSessionId, claudeConfigDir: launchHome })) {
-    return { status: 'ok', runsOn, history: runsOn, mismatch: false, ...pinned }
+    return { status: 'ok', runsOn, history: runsOn, mismatch: false, ...pin }
   }
   // The same facts `claudeLaunchResumesTranscript` refuses a send on: a resume leaf or an adopted
   // chat whose transcript is in another folder, or a rewind fork whose source is.
@@ -143,6 +155,6 @@ export async function readClaudeChatAccount(
     runsOn,
     history: historyHome ? await accountAt(historyHome) : null,
     mismatch: sourceHome !== null || (ownHome !== null && resumes),
-    ...pinned
+    ...pin
   }
 }

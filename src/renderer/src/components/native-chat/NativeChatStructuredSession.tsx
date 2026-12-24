@@ -240,7 +240,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sessionActive,
     hostSendGate,
     hostNotice,
-    kickoffSignIn: bot.signInOwed
+    kickoffSignIn: bot.signInOwed,
+    claudePin: transport.claudePin
   })
   const usageProviderProps = {
     recovery: controller,

@@ -3,6 +3,9 @@ import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared
 import type {
   NativeChatClaudeAccountChipProps
 } from '../../claude-account/NativeChatClaudeAccountChip'
+import type {
+  NativeChatClaudePin
+} from '@/components/native-chat/claude-account/use-native-chat-claude-account'
 import type { NativeChatMcpTrayState } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import type { CaptureStructuredAgentSessionPresentation } from '../../session/structured/writes/use-structured-agent-session-mutate'
 import type { AgentSessionThreadGoalOutcome } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
@@ -81,6 +84,8 @@ export type NativeChatStructuredComposerTransport = {
   sideChat?: NativeChatSideChat
   /** A Claude chat's account, once its host has said which one it runs on. */
   claudeAccount?: NativeChatClaudeAccountChipProps
+  /** The Claude account this chat is pinned to, which its sign-in uses instead of the selected one. */
+  claudePin?: NativeChatClaudePin
   /** Present only where the host can read this chat's Codex account usage. */
   accountUsage?: { open: () => void }
   /** Present only where the host manages this agent's MCP servers; `/mcp` opens Orca's MCP tray. */

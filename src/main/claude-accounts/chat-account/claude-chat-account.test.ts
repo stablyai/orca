@@ -375,3 +375,23 @@ it('follows a completed rewind whose fork became the head, as the launch does', 
     })
   ).resolves.toBe(true)
 })
+
+it('says which account a chat is pinned to, and that it was removed, whatever the folder shows', async () => {
+  const read = () =>
+    readClaudeChatAccount({
+      record: recordOf(null),
+      router,
+      settings,
+      launchHome: router.accountHome('personal'),
+      recordHome: router.accountHome('personal'),
+      launchAccountId: 'work',
+      pinned: true
+    })
+  expect(await read()).toMatchObject({ pin: { accountId: 'work', saved: true } })
+  settings.claudeManagedAccounts = settings.claudeManagedAccounts.filter(
+    (account) => account.id !== 'work'
+  )
+  expect(await read()).toMatchObject({ pin: { accountId: 'work', saved: false } })
+  settings.claudeManagedAccounts = []
+  expect(await read()).toEqual({ status: 'none', pin: { accountId: 'work', saved: false } })
+})
