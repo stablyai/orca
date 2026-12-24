@@ -302,8 +302,7 @@ export class RemoteRuntimeCompatGate {
   }
 
   async subscriptionTarget(method: string, fallback: PairedRuntimeConnection) {
-    const connection =
-      this.connectionAfterWake ?? (await this.resolveLiveConnection(method, fallback))
+    const connection = await this.resolveLiveConnection(method, fallback)
     const needsStatusPreflight = this.relayed ? !this.relayedHostStatus : !this.checked
     return { connection, needsStatusPreflight, relayed: this.relayed }
   }
