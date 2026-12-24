@@ -7,6 +7,8 @@ import { localConnectorContextItem } from '../local-connectors/admission'
 import { canIncludeLocalGroupAttachments, localSenderRole } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import type { TelegramMessage } from './telegram-api-types'
+import { TELEGRAM_MAX_INBOUND_FILE_BYTES } from './telegram-bot-api'
+import { telegramTextWithLinks } from './telegram-linked-text'
 import { listTelegramAttachments, type TelegramAttachmentEntry } from './telegram-media'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
@@ -15,6 +17,8 @@ export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 1000
 
 export type TelegramRecentMessage = {
   messageId: number
+  /** The reply chain it was posted in: a plain group's ring holds every chain. */
+  chainRootId?: number
   senderId: string
   senderName: string
   text: string
@@ -41,13 +45,15 @@ export class TelegramRecentContext {
     telegramBotId: string,
     topicId: number | undefined,
     msg: TelegramMessage,
-    sender: { id: string; name: string }
+    sender: { id: string; name: string },
+    chainRootId?: number
   ): void {
     this.push(telegramBotId, msg.chat.id, topicId, {
       messageId: msg.message_id,
+      chainRootId,
       senderId: sender.id,
       senderName: sender.name,
-      text: msg.text ?? msg.caption ?? '',
+      text: telegramTextWithLinks(msg),
       attachments: listTelegramAttachments(msg),
       timestampSec: msg.date
     })
@@ -99,13 +105,15 @@ export class TelegramRecentContext {
     chatId: number,
     topicId: number | undefined,
     excludeMessageId?: number,
-    afterMessageId?: number
+    afterMessageId?: number,
+    chainRootId?: number
   ): TelegramRecentMessage[] {
     const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
     return list.filter(
       (m) =>
         (excludeMessageId === undefined || m.messageId !== excludeMessageId) &&
-        (afterMessageId === undefined || m.messageId > afterMessageId)
+        (afterMessageId === undefined || m.messageId > afterMessageId) &&
+        (chainRootId === undefined || m.chainRootId === chainRootId)
     )
   }
 
@@ -121,7 +129,8 @@ export class TelegramRecentContext {
     excludeMessageId: number | undefined,
     bot: Pick<Bot, 'members'>,
     ownerUserId: string | null | undefined,
-    afterMessageId?: number
+    afterMessageId?: number,
+    chainRootId?: number
   ): ConnectorContextItem[] {
     const list = this.perBot.get(telegramBotId)?.get(ringKey(chatId, topicId)) ?? []
     const chatStr = String(chatId)
@@ -130,11 +139,20 @@ export class TelegramRecentContext {
       chatId,
       topicId,
       excludeMessageId,
-      afterMessageId
+      afterMessageId,
+      chainRootId
     ).map((m) => {
       const files = m.attachments?.length
         ? formatConnectorFileLines(
-            m.attachments.map(({ id, kind, name, mimeType: type }) => ({ id, kind, name, type })),
+            m.attachments.map(({ id, kind, name, mimeType: type, sizeBytes = 0 }) => ({
+              id,
+              kind,
+              name,
+              type,
+              ...(sizeBytes > TELEGRAM_MAX_INBOUND_FILE_BYTES && {
+                unavailable: 'over the 20 MB download limit'
+              })
+            })),
             !m.migrated &&
               canIncludeLocalGroupAttachments(
                 bot,

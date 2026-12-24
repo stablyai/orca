@@ -1,5 +1,6 @@
 import { statSync, watch, type BigIntStats, type FSWatcher } from 'node:fs'
 import { stat } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../../shared/errors/definitive-filesystem-absence'
 
 // macOS file watches avoid recursive FSEvents churn, but bind an inode; refresh after events/sweeps to follow atomic replacement or creation.
 
@@ -42,11 +43,6 @@ function fileSnapshot(entry: BigIntStats): FileSnapshot {
       entry.ino !== 0n ? `${entry.dev}:${entry.ino}` : `${entry.dev}:birth:${entry.birthtimeNs}`,
     stamp: `${entry.size}:${entry.mtimeNs}:${entry.ctimeNs}`
   }
-}
-
-function isMissingPathError(error: unknown): boolean {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 export type RebindingFileChangeType = 'create' | 'update' | 'delete'
@@ -114,7 +110,7 @@ export function watchFileAcrossReplacement(
       verifyTimer.unref?.()
       return 'bound'
     } catch (error) {
-      if (isMissingPathError(error)) {
+      if (isDefinitiveAbsence(error)) {
         return 'missing'
       }
       onError(error instanceof Error ? error : new Error(String(error)))
@@ -126,7 +122,7 @@ export function watchFileAcrossReplacement(
     try {
       return fileSnapshot(await stat(path, { bigint: true }))
     } catch (error) {
-      return isMissingPathError(error) ? null : 'unreadable'
+      return isDefinitiveAbsence(error) ? null : 'unreadable'
     }
   }
 

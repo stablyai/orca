@@ -10,10 +10,14 @@ import {
 import { AUTOMATION_CAPTURED_HOST_REFUSALS } from '../../../shared/automations/ownership/automation-owner-conflict'
 import {
   getRepoExecutionHostId,
-  parseExecutionHostId
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  toSshExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { resolveFolderWorkspaceHost } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
 import type { ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import {
   buildWorkspaceRunContext,
@@ -63,14 +67,36 @@ type AutomationRunTargetOptions = {
   allowRemoteHostScheduling?: boolean
 }
 
-function automationWorkingDirectory(store: Store, automation: Automation): string | null {
-  if (automation.workspaceMode === 'existing') {
-    const parsed = automation.workspaceId
-      ? splitWorktreeIdForFilesystem(automation.workspaceId)
-      : null
-    return parsed?.worktreePath ?? null
+function automationWorkingDirectory(
+  store: Store,
+  automation: Automation,
+  repo: Repo
+): string | null {
+  if (automation.workspaceMode !== 'existing') {
+    return repo.path
   }
-  return store.getRepo(getAutomationLegacyRepoId(automation))?.path ?? null
+  const workspaceId = automation.workspaceId ?? ''
+  const folderId = folderIdOfSelector(workspaceId)
+  if (folderId === undefined) {
+    return splitWorktreeIdForFilesystem(workspaceId)?.worktreePath || null
+  }
+  const folderWorkspaces = store.getFolderWorkspaces()
+  const folder = folderWorkspaces.find((entry) => entry.id === folderId)
+  if (!folder) {
+    return null
+  }
+  const host = resolveFolderWorkspaceHost(
+    { folderWorkspaces, projectGroups: store.getProjectGroups(), repos: store.getRepos() },
+    folderId
+  )
+  const folderHostId =
+    host.kind === 'ssh' ? toSshExecutionHostId(host.targetId) : LOCAL_EXECUTION_HOST_ID
+  if (folderHostId === getRepoExecutionHostId(repo)) {
+    return folder.folderPath
+  }
+  // Prechecks run on the project's host, where another host's folder path does not exist. A command
+  // is the whole run, so it never falls back to a directory that was not selected.
+  return automation.command ? null : repo.path
 }
 
 function resolveAutomationOwnerRefusal(
@@ -99,7 +125,7 @@ function resolveLegacyAutomationRunTarget(
     return { ok: false, ...ownerRefusal }
   }
   const repo = rows[0]
-  const cwd = automationWorkingDirectory(store, automation)
+  const cwd = repo && automationWorkingDirectory(store, automation, repo)
   if (!repo || !cwd) {
     return { ok: false, ...automationRunFailure('targetUnavailable') }
   }
@@ -227,8 +253,7 @@ export function resolveAutomationRunTarget(
     return { ok: false, ...automationRunFailure('projectPathChanged') }
   }
 
-  // A command runs in the selected checkout, which may differ from the project root.
-  const cwd = automation.command ? automationWorkingDirectory(store, automation) : setup.path
+  const cwd = automationWorkingDirectory(store, automation, repo)
   return cwd
     ? { ok: true, cwd, repo, setup }
     : { ok: false, ...automationRunFailure('targetUnavailable') }

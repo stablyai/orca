@@ -3,7 +3,7 @@ import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import { startGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
-import { resolveGitCommand, resolveGitCommandAsync } from './host-routing/git-command-resolution'
+import { resolveGitCommandAsync } from './host-routing/git-command-resolution'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import { baseGitProcessEnv } from './git-environment/git-process-env'
@@ -151,7 +151,10 @@ export async function withGitAdmission(
         liveError ??
         (code === 0 && signal === null
           ? undefined
-          : new Error(`git exited with ${code ?? signal ?? 'unknown'}.`))
+          : Object.assign(new Error(`git exited with ${code ?? signal ?? 'unknown'}.`), {
+              code,
+              signal
+            }))
       finalize(exitError)
     }
     child.on('error', handleError)
@@ -184,15 +187,4 @@ function spawnResolvedGit(resolved: ResolvedCommand, options: GitSpawnOptions): 
     undefined,
     recordSubprocessSpawn
   )
-}
-
-export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildProcess {
-  const options = routeLocalGitOptions(callerOptions)
-  const resolved = resolveGitCommand(args, {
-    cwd: options.cwd,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-    ...(options.env ? { env: options.env } : {})
-  })
-  return spawnResolvedGit(resolved, options)
 }

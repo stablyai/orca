@@ -8,7 +8,7 @@ import {
   type MobileNativeChatTailViewport
 } from './mobile-native-chat-tail-viewport'
 
-const AT_TAIL_SLOP = 80
+export const AT_TAIL_SLOP = 80
 
 /** The page's list is anchored at its end, so it reports the reader's distance from it itself. */
 function listReportsGestures(): boolean {

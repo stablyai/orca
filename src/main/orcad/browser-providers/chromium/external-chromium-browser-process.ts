@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
+import { notifyRuntimeBrowserEngineTabsChanged } from '../../../runtime/browser/installation/runtime-browser-engine-tab-events'
 import { BrowserError } from '../../../browser/browser-error'
 import { assertUploadFilesExist } from '../../../browser/cdp/input/browser-upload-files'
 import {
@@ -46,7 +47,8 @@ export class ExternalChromiumBrowserProcess {
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
       (agentPageId) => this.childFrameScopedPages.delete(agentPageId),
-      () => this.childFrameScopedPages.clear()
+      () => this.childFrameScopedPages.clear(),
+      notifyRuntimeBrowserEngineTabsChanged
     )
   }
 

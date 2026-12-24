@@ -5,7 +5,26 @@ import type {
 } from '../../../shared/automations/history/automation-run'
 import { assertAutomationCommand } from '../../../shared/automations/launch/automation-command'
 import { didAutomationPrecheckPass } from '../../../shared/automations/launch/automation-precheck'
+import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
+import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 import { runAutomationPrecheck } from './precheck-runner'
+
+/** Rechecks right before the process starts, because preparing a command is async and a removal,
+ * edit or move may have landed since the claim. */
+export async function admitStandaloneCommand(checks: {
+  requireLiveWorkspace(): Promise<void>
+  readRun(): Pick<AutomationRun, 'status'>
+  resolveCurrentTarget(): AutomationRunTargetResult
+}): Promise<void> {
+  await checks.requireLiveWorkspace()
+  if (checks.readRun().status !== 'dispatching') {
+    throw new AutomationDispatchCancelledError('The run changed before its command could start.')
+  }
+  const latest = checks.resolveCurrentTarget()
+  if (!latest.ok) {
+    throw new AutomationDispatchCancelledError(latest.error)
+  }
+}
 
 /** Called only after the durable claim and target recheck. A command is the entire run,
  * including on Run now. Never retry a failed command as an agent launch. */

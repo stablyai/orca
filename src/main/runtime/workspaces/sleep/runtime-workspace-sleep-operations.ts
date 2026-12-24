@@ -88,6 +88,11 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     return this.workspaceSleep.sleep(request, admit)
   }
 
+  /** A project move's stop of a workspace's chats on this host, for one its Sleep could not reach. */
+  stopLocalWorkspaceChats(worktreeId: string) {
+    return this.workspaceSleep.stopOwnChats(worktreeId)
+  }
+
   /** The window or a phone opened the workspace: a sleep still running leaves its VM up. */
   noteWorkspaceReopened(worktreeId: string): void {
     this.workspaceSleep.noteReopened(worktreeId)
@@ -187,8 +192,14 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   }
 
   /** The window opened a slept pane; main resumes it and the window attaches. */
-  resumeSleptPane(pane: RestoredPane, automatic?: boolean): Promise<boolean> {
-    return this.workspaceSleep.resumePane(pane, automatic)
+  async resumeSleptPane(pane: RestoredPane, automatic?: boolean): Promise<boolean | 'removing'> {
+    if (!automatic && !(pane.passive && this.isRemovingTabWorkspace(pane.worktreeId, pane.tabId))) {
+      this.workspaceSleep.noteReopened(pane.worktreeId)
+    }
+    const resumed = await this.workspaceSleep.resumePane(pane, automatic)
+    return !resumed && pane.passive && this.isRemovingTabWorkspace(pane.worktreeId, pane.tabId)
+      ? 'removing'
+      : resumed
   }
 
   /** The window reopened a slept agent whose tab is gone in a fresh tab; this record is spent. */
