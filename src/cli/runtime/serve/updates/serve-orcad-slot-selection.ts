@@ -4,6 +4,7 @@ import { applyRemoteAccessPolicy } from '../../pairing/remote-access-policy'
 import { join } from 'node:path'
 import {
   compareAppVersions,
+  hasReachedAppVersion,
   isValidAppVersion
 } from '../../../../shared/app-lifecycle/identity/app-version'
 import {
@@ -125,8 +126,7 @@ async function rollBackUnusableSlot(
         await applyRemoteAccessPolicy()
         if (
           isRemoteAccessDisabledByPolicy() &&
-          (!current.previousAppVersion ||
-            compareAppVersions(current.previousAppVersion, base.appVersion) < 0)
+          !hasReachedAppVersion(current.previousAppVersion ?? '', base.appVersion)
         ) {
           return {
             refusal: `The previous slot ${current.previous} may not support the policy that disables remote access.`

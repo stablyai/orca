@@ -52,7 +52,10 @@ export function MobileSettingsPane({
         {remoteEnvironmentId === null ? (
           <RestrictedMobilePane />
         ) : (
-          <RestrictedRemoteMobilePane environmentId={remoteEnvironmentId} />
+          <RestrictedRemoteMobilePane
+            key={remoteEnvironmentId}
+            environmentId={remoteEnvironmentId}
+          />
         )}
       </SettingsGroup>
     )

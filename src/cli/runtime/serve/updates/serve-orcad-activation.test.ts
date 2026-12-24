@@ -135,6 +135,10 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     expect(boot).toMatchObject({ kind: 'blocked', slot: ACTIVE })
     expect(boot.kind === 'blocked' && boot.diagnostic).toContain('disables remote access')
 
+    const unknown = await createProfile({ baseAppVersion: 'unknown' })
+    await writeFile(join(unknown.activeDir, '.runtime-node'), `${'b'.repeat(64)}\n`)
+    expect(await unknown.select()).toMatchObject({ kind: 'blocked', slot: ACTIVE })
+
     const aware = await createProfile({ baseAppVersion: '1.4.290' })
     await writeFile(join(aware.activeDir, '.runtime-node'), `${'b'.repeat(64)}\n`)
     expect(await aware.select()).toMatchObject({ kind: 'active', slot: { version: PREVIOUS } })
