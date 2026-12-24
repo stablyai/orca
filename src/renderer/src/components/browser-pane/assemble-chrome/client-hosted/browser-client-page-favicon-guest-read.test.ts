@@ -15,17 +15,43 @@ describe('BrowserGuestFaviconReader', () => {
     expect(execute.mock.calls[0]?.[0]).toContain(JSON.stringify(icon('a')))
   })
 
-  it('falls back to null and caches failures and invalid answers', async () => {
+  it('reads a failed icon again on the next request', async () => {
     const execute = vi
       .fn()
       .mockRejectedValueOnce(new Error('guest gone'))
-      .mockResolvedValue('data:image/png;base64,R0lGODlhEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+      .mockResolvedValueOnce('data:image/png;base64,R0lGODlhEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
+      .mockResolvedValue(PNG_16)
     const reader = new BrowserGuestFaviconReader(execute)
-    await expect(reader.read(icon('broken'))).resolves.toBeNull()
-    await expect(reader.read(icon('broken'))).resolves.toBeNull()
-    await expect(reader.read(icon('lying'))).resolves.toBeNull()
-    await expect(reader.read(icon('lying'))).resolves.toBeNull()
-    expect(execute).toHaveBeenCalledTimes(2)
+    await expect(reader.read(icon('a'))).resolves.toBeNull()
+    await expect(reader.read(icon('a'))).resolves.toBeNull()
+    await expect(reader.read(icon('a'))).resolves.toBe(PNG_16)
+  })
+
+  it('frees the slots and icons of reads a navigation cut off', async () => {
+    vi.useFakeTimers()
+    try {
+      const execute = vi.fn((_script: string) => new Promise<unknown>(() => {}))
+      const reader = new BrowserGuestFaviconReader(execute)
+      const cutOff = ['a', 'b', 'c', 'd', 'e'].map((name) => reader.read(icon(name)))
+      await vi.advanceTimersByTimeAsync(10_000)
+      await expect(Promise.all(cutOff)).resolves.toEqual([null, null, null, null, null])
+      execute.mockResolvedValue(PNG_16)
+      await expect(reader.read(icon('a'))).resolves.toBe(PNG_16)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps at most 32 icons', async () => {
+    const execute = vi.fn(async (_script: string) => PNG_16)
+    const reader = new BrowserGuestFaviconReader(execute)
+    for (let index = 0; index <= 32; index += 1) {
+      await reader.read(icon(`frame-${index}`))
+    }
+    await reader.read(icon('frame-32'))
+    expect(execute).toHaveBeenCalledTimes(33)
+    await reader.read(icon('frame-0'))
+    expect(execute).toHaveBeenCalledTimes(34)
   })
 
   it('drops reads past five unanswered, without caching the drop', async () => {

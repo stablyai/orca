@@ -33,6 +33,8 @@ describe('clientTabFavicon', () => {
     expect(clientTabFavicon(['data:,'], 'http://127.0.0.1:3773/')).toBeNull()
     expect(clientTabFavicon(undefined, 'http://127.0.0.1:3773/')).toBeNull()
     expect(clientTabFavicon(['http://127.0.0.1:3773/favicon.ico'], null)).toBeNull()
+    const overLong = `http://127.0.0.1:3773/icon.png?${'a'.repeat(2048)}`
+    expect(clientTabFavicon([overLong], 'http://127.0.0.1:3773/')).toBeNull()
   })
 
   it('prefers a directly loadable icon over a guest read', () => {

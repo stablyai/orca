@@ -1,13 +1,15 @@
 import { validatedGuestFaviconDataUrl } from '../../../../../../shared/browser/browser-favicon-url'
+import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
+import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 
 const MAX_UNANSWERED_GUEST_FAVICON_READS = 5
+const MAX_CACHED_GUEST_FAVICONS = 32
+const GUEST_FAVICON_READ_TIMEOUT_MS = 10_000
 
 function guestFaviconReadScript(iconUrl: string): string {
   return `new Promise((resolve) => {
   const img = new Image()
-  const timer = setTimeout(() => resolve(null), 10000)
   img.onload = () => {
-    clearTimeout(timer)
     try {
       const naturalWidth = img.naturalWidth || 32
       const naturalHeight = img.naturalHeight || 32
@@ -30,17 +32,16 @@ function guestFaviconReadScript(iconUrl: string): string {
       resolve(null)
     }
   }
-  img.onerror = () => {
-    clearTimeout(timer)
-    resolve(null)
-  }
+  img.onerror = () => resolve(null)
   img.src = ${JSON.stringify(iconUrl)}
 })`
 }
 
-/** Reads dropped same-origin icons inside the guest; each icon once, failures included. */
+/** Reads dropped same-origin icons inside the guest; each icon once, unless the read failed. */
 export class BrowserGuestFaviconReader {
-  private readonly cache = new Map<string, Promise<string | null>>()
+  private readonly cache = new BoundedMap<string, Promise<string | null>>({
+    maxEntries: MAX_CACHED_GUEST_FAVICONS
+  })
   private unanswered = 0
 
   constructor(private readonly execute: (script: string) => Promise<unknown>) {}
@@ -54,18 +55,19 @@ export class BrowserGuestFaviconReader {
       return Promise.resolve(null)
     }
     this.unanswered += 1
-    let executed: Promise<unknown>
-    try {
-      executed = this.execute(guestFaviconReadScript(iconUrl))
-    } catch (error) {
-      executed = Promise.reject(error)
-    }
-    const answer = executed
-      .then((value) => validatedGuestFaviconDataUrl(value))
-      .catch(() => null)
-      .finally(() => {
-        this.unanswered -= 1
-      })
+    // Timed here, not in the page: a navigation can discard the script and its timers unanswered.
+    const answer = withTimeout(
+      this.execute(guestFaviconReadScript(iconUrl)).then(validatedGuestFaviconDataUrl),
+      GUEST_FAVICON_READ_TIMEOUT_MS,
+      null
+    ).then((icon) => {
+      this.unanswered -= 1
+      // A dev server that was briefly down gets another read on the next icon event.
+      if (!icon) {
+        this.cache.delete(iconUrl)
+      }
+      return icon
+    })
     this.cache.set(iconUrl, answer)
     return answer
   }
@@ -79,7 +81,7 @@ export function browserGuestFaviconReaderFor(
 ): BrowserGuestFaviconReader {
   let reader = readersByGuest.get(webview)
   if (!reader) {
-    reader = new BrowserGuestFaviconReader((script) => webview.executeJavaScript(script))
+    reader = new BrowserGuestFaviconReader(async (script) => webview.executeJavaScript(script))
     readersByGuest.set(webview, reader)
   }
   return reader

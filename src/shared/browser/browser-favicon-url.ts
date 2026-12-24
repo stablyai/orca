@@ -78,7 +78,12 @@ export function clientTabFavicon(
     }
     // The guest reads through the page's own route, so the client's loopback is never contacted.
     const origin = faviconOrigin(displayable)
-    if (!guestReadUrl && origin !== null && origin === faviconOrigin(pageUrl)) {
+    if (
+      !guestReadUrl &&
+      displayable.length <= MAX_REMOTE_TAB_FAVICON_URL_LENGTH &&
+      origin !== null &&
+      origin === faviconOrigin(pageUrl)
+    ) {
       guestReadUrl = displayable
     }
   }

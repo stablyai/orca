@@ -1,0 +1,103 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest'
+import { acceptBrowserGuestMetadata } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { bindBrowserClientPageChromeListeners } from './browser-client-page-chrome-listeners'
+
+const PNG_16 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR4nGNQcEj4TwlmGDVg1IBRA4aLAQDSpr8QjSLELAAAAABJRU5ErkJggg=='
+const PAGE_URL = 'http://127.0.0.1:3773/app'
+let nextGuestId = 1
+
+function loopbackGuest() {
+  const webContentsId = nextGuestId++
+  const answers: ((answer: unknown) => void)[] = []
+  const webview = Object.assign(document.createElement('webview'), {
+    getWebContentsId: () => webContentsId,
+    executeJavaScript: () => new Promise<unknown>((resolve) => answers.push(resolve))
+  })
+  let revision = 0
+  const setUrl = (url: string): void => {
+    revision += 1
+    acceptBrowserGuestMetadata({
+      browserPageId: 'page-1',
+      webContentsId,
+      revision,
+      navigationRevision: revision,
+      kind: 'navigation',
+      url,
+      title: '',
+      loading: false,
+      canGoBack: false,
+      canGoForward: false,
+      errorPage: false,
+      loadError: null,
+      hasCertificateFailure: false
+    })
+  }
+  setUrl(PAGE_URL)
+  const bind = () => {
+    const shown: unknown[] = []
+    const published: unknown[] = []
+    const unbind = bindBrowserClientPageChromeListeners(webview, {
+      browserPageId: 'page-1',
+      updatePageState: (_pageId, updates) => shown.push(updates.faviconUrl),
+      publishFavicon: (faviconUrl) => published.push(faviconUrl),
+      dismissAddressBarSuggestions: () => {},
+      applyViewportPreset: () => {}
+    })
+    return { shown, published, unbind }
+  }
+  const emitIcon = (): void => {
+    webview.dispatchEvent(
+      Object.assign(new Event('page-favicon-updated'), {
+        favicons: ['http://127.0.0.1:3773/favicon.ico']
+      })
+    )
+  }
+  const navigate = (url: string): void => {
+    webview.dispatchEvent(
+      Object.assign(new Event('did-start-navigation'), { isMainFrame: true, isInPlace: false, url })
+    )
+    setUrl(url)
+  }
+  return { answers, bind, emitIcon, navigate }
+}
+
+it('never clears the icon while a guest read is pending or cached', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  expect(pane.shown).toEqual([])
+  guest.answers[0]?.(PNG_16)
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
+  guest.emitIcon()
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16, PNG_16]))
+  expect(pane.published).toEqual([PNG_16, PNG_16])
+  expect(guest.answers).toHaveLength(1)
+  pane.unbind()
+})
+
+it('ignores an icon that arrives after the page left its origin', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  guest.navigate('https://example.com/')
+  guest.answers[0]?.(PNG_16)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(pane.shown).toEqual([null])
+  expect(pane.published).toEqual([null])
+  pane.unbind()
+})
+
+it('shows an icon whose pane closed during the read once a pane returns', async () => {
+  const guest = loopbackGuest()
+  const closed = guest.bind()
+  guest.emitIcon()
+  closed.unbind()
+  const reopened = guest.bind()
+  guest.answers[0]?.(PNG_16)
+  await vi.waitFor(() => expect(reopened.shown).toEqual([PNG_16]))
+  expect(closed.shown).toEqual([])
+  expect(guest.answers).toHaveLength(1)
+  reopened.unbind()
+})
