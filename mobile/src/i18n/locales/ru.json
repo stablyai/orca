@@ -10257,6 +10257,7 @@
       "updatesWhenDone": "Обновится, когда вы закончите."
     },
     "google": {
+      "cleanupUnconfirmed": "Бот удалён. Некоторые данные настройки Google могли сохраниться на хосте.",
       "turnOn": {
         "confirm": "Включить",
         "title": "Включить Google для {{name}}?"

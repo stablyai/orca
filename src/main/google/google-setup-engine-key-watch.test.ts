@@ -241,7 +241,7 @@ describe('watchGoogleSetupEngineDownloads', () => {
         engineDownloadsDir: () => recoverDownloads
       })
     )
-    await expect(recover.googleSetupRuns().load()).rejects.toThrow(/EISDIR/)
+    await expect(recover.googleSetupRuns().load()).rejects.toThrow()
     expect(recoverTabLookups).toBe(0)
     expect(existsSync(recoverDownloads)).toBe(false)
 

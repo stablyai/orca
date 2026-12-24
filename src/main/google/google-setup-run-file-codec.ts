@@ -1,3 +1,4 @@
+import { readFile, stat } from 'node:fs/promises'
 import { setImmediate as yieldToHost } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -12,8 +13,34 @@ export function parseGoogleSetupRunsText(text: string): GoogleSetupRunMap {
   return FileSchema.parse(JSON.parse(text)).runs
 }
 
+export function createGoogleSetupRunReader() {
+  let invalidVersion: string | undefined
+  return async (path: string, retrying: boolean) => {
+    // Only retries need a stat. A repair should take effect even inside the passive cooldown.
+    const version = retrying
+      ? await stat(path, { bigint: true }).then(
+          (s) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`,
+          () => undefined
+        )
+      : undefined
+    if (version && version === invalidVersion) {
+      return null
+    }
+    invalidVersion = undefined
+    const text = await readFile(path, 'utf-8')
+    try {
+      return text.length > 64 * 1024
+        ? await readLargeGoogleSetupRuns(text)
+        : parseGoogleSetupRunsText(text)
+    } catch (error) {
+      invalidVersion = version
+      throw error
+    }
+  }
+}
+
 // Large profiles are parsed and validated one bot at a time, yielding between token batches.
-export async function readLargeGoogleSetupRuns(text: string): Promise<GoogleSetupRunMap> {
+async function readLargeGoogleSetupRuns(text: string): Promise<GoogleSetupRunMap> {
   const { FlexAssembler, objectRule } = await import('stream-json/core/utils/flex-assembler.js')
   const { createJsonTokenReader } = await import('../../shared/json-stream/json-token-reader')
   const runs: GoogleSetupRunMap = Object.create(null)

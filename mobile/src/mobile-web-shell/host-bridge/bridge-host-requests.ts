@@ -1,3 +1,4 @@
+import { botDeleteReply, rememberBotCleanupWarning } from '../../bots/bot-cleanup-warning'
 import { classifyExactGitHubOperation } from '../../../../src/shared/github/work-items/exact-work-item-operation'
 import {
   captureGitHubInvocation,
@@ -23,6 +24,7 @@ type PendingRequest = { live: boolean; retire?: () => void }
 
 export type BridgeHostRequestDeps = {
   client: RpcClient
+  hostId: string
   isIdTaken: (id: string) => boolean
   sendReply: (id: string, payload: RpcResponse) => void
   sendError: (id: string, error: unknown) => void
@@ -158,6 +160,14 @@ export class BridgeHostRequests {
     void answer.then(
       (payload) => {
         this.inFlight -= 1
+        // A closed page loses its reply, but the host still needs the cleanup warning.
+        if (
+          message.method === 'bots.delete' &&
+          payload.ok &&
+          botDeleteReply.safeParse(payload.result).data?.googleSetupCleanupUnconfirmed
+        ) {
+          rememberBotCleanupWarning(this.deps.hostId)
+        }
         if (this.settle(id, record)) {
           this.deps.sendReply(id, payload)
         }

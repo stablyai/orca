@@ -4,6 +4,7 @@
 // after a restart.
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { GOOGLE_SERVICE_CHOICES } from './google-scopes'
 
 /** The setup's steps, in order. */
@@ -77,6 +78,11 @@ export type GoogleSetupAnswer = z.infer<typeof GoogleSetupAnswerSchema>
 export const GOOGLE_SETUP_CARDS = ['path', 'account', 'kind', 'services', 'step'] as const
 export type GoogleSetupCard = (typeof GOOGLE_SETUP_CARDS)[number]
 
+// Older profiles can contain a full filesystem error, including both paths.
+export function googleSetupKeyMissed(at: number, reason?: string) {
+  return { at, ...(reason ? { reason: sliceAtCodeUnitLimit(reason, 500) } : {}) }
+}
+
 export const GoogleSetupRunSchema = lazyZodSchema(() =>
   z.object({
     id: Text(80),
@@ -103,7 +109,10 @@ export const GoogleSetupRunSchema = lazyZodSchema(() =>
     lastError: Text(500).optional(),
     /** Orca saw the key fail to arrive (a refused download, or done refused for want of it); the
      *  owner's card then offers Make a new key and Import a key file. */
-    keyMissed: z.object({ at: z.number(), reason: Text(500).optional() }).optional(),
+    keyMissed: z
+      .object({ at: z.number(), reason: z.string().min(1).optional() })
+      .transform(({ at, reason }) => googleSetupKeyMissed(at, reason))
+      .optional(),
     /** The newest copy Orca wrote of each card (by `googleSetupCardKey`), so only it acts. */
     cardCopies: z.record(z.string(), z.number().int().nonnegative()).optional(),
     restarted: z.literal(true).optional(),
