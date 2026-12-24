@@ -45,6 +45,7 @@ export async function renderNoticePaneLifecycle(
       paneKittyKeyboardModesRef: { current: new Map() },
       paneLastThemeModeRef: { current: new Map() },
       paneCwdRef: { current: new Map() },
+      pathExistsCacheRef: { current: new Map() },
       replayingPanesRef: refs.replayingPanesRef,
       paneTitlesRef: { current: {} },
       containerRef: { current: null },

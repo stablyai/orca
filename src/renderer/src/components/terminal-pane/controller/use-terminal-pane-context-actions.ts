@@ -19,6 +19,7 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     handleStartRename,
     managerRef,
     paneCwdRef,
+    pathExistsCacheRef,
     paneTitlesRef,
     paneTransportsRef,
     quickCommandGroupId,
@@ -35,6 +36,7 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     renameUserRequestedBlurCommitRef,
     renameValue,
     renamingPaneId,
+    requestOpenLinksInAppPreference,
     rightClickToPaste,
     setAgentSessionContinuation,
     setAgentSessionFork,
@@ -71,6 +73,7 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     managerRef,
     paneTransportsRef,
     paneCwdRef,
+    pathExistsCacheRef,
     containerRef,
     worktreeId,
     groupId: quickCommandGroupId,
@@ -85,7 +88,8 @@ export function useTerminalPaneContextActions(controller: TerminalPaneMountedCon
     onAgentSessionForkReady: setAgentSessionFork,
     onAgentSessionContinuationReady: setAgentSessionContinuation,
     forceBracketedMultilineTextPaste,
-    rightClickToPaste
+    rightClickToPaste,
+    requestOpenLinksInAppPreference
   })
   const {
     executionHostId: quickCommandExecutionHostId,

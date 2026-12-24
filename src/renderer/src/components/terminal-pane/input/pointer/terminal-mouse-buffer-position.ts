@@ -2,7 +2,7 @@ import type { Terminal } from '@xterm/xterm'
 
 export function getTerminalBufferPositionForMouseEvent(
   terminal: Terminal,
-  event: MouseEvent
+  event: Pick<MouseEvent, 'clientX' | 'clientY'>
 ): { x: number; y: number } | null {
   const screenElement = terminal.element?.querySelector('.xterm-screen')
   if (!screenElement || terminal.cols <= 0 || terminal.rows <= 0) {

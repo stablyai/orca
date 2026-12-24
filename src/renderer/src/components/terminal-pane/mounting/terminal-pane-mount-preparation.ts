@@ -154,6 +154,8 @@ export function prepareTerminalPaneMount(
     }
   }
   const pathExistsCache: TerminalPathExistsCache = new Map()
+  // The context menu resolves overlapping paths from the same answers the hover links found.
+  deps.pathExistsCacheRef.current = pathExistsCache
   const linkDeps: LinkHandlerDeps = {
     worktreeId: deps.worktreeId,
     worktreePath,

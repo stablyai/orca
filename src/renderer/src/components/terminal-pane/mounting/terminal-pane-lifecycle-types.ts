@@ -16,6 +16,7 @@ import type { PaneProcessExit } from '../process-exit/pane-process-exit'
 import type { PtyPaneStartup } from '../pty-connection/startup/pty-pane-startup'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
 import type { ReplayingPanesRef } from '../snapshots/replay-guard'
+import type { TerminalPathExistsCache } from '../links/files/terminal-path-exists-cache'
 import type { TerminalLinkActionRequester } from '../links/terminal-link-action-request'
 
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
@@ -57,6 +58,7 @@ export type UseTerminalPaneLifecycleDeps = {
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   /** Per-pane live cwd (from the OSC 7 handler). */
   paneCwdRef: React.RefObject<PaneCwdMap>
+  pathExistsCacheRef: React.RefObject<TerminalPathExistsCache>
   paneMode2031Ref: React.RefObject<Map<number, boolean>>
   paneKittyKeyboardModesRef: React.RefObject<Map<number, TerminalKittyKeyboardModeTracker>>
   paneLastThemeModeRef: React.RefObject<Map<number, 'dark' | 'light'>>
