@@ -12,14 +12,20 @@ import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-ap
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
 import { parseMuseUsageStdout } from './muse-usage-response'
+import {
+  MUSE_ACCOUNT_ARGS,
+  MUSE_ACCOUNT_INPUT,
+  parseMuseLoginIdentity
+} from './muse-login-identity'
 import { readMuseVersionFile, resolveMuseInstall } from './muse-install-layout'
 
 // `muse usage --json` reads the subscription allowance without a model turn (Muse 1.4.13+).
 const MUSE_USAGE_ARGS: readonly string[] = ['usage', '--json']
 const MUSE_HELP_ARGS: readonly string[] = ['--help']
-// The shared fetch queue waits for Muse, so cap the whole probe near 8s. Warm reads take ~1s.
+// The shared fetch queue waits for Muse, so cap the whole probe near 10s. Warm reads take ~1s.
 const MUSE_USAGE_TIMEOUT_MS = 6_000
 const MUSE_HELP_TIMEOUT_MS = 2_000
+const MUSE_ACCOUNT_TIMEOUT_MS = 2_000
 const MUSE_MAX_OUTPUT_BYTES = 64 * 1024
 // The launcher must not self-update or start a device sign-in from a background poll.
 const MUSE_PROBE_ENV = {
@@ -120,7 +126,7 @@ export async function fetchMuseRateLimits(
     }
     const install = await resolveMuseInstall(program)
     let cwd = (options.resolveCwd ?? resolveHiddenProbeCwd)()
-    const runMuseCommand = (args: readonly string[], timeoutMs: number) =>
+    const runMuseCommand = (args: readonly string[], timeoutMs: number, input?: string) =>
       withHiddenProbeCwdRecovery(
         cwd,
         (probeCwd) => {
@@ -132,7 +138,8 @@ export async function fetchMuseRateLimits(
             maxOutputBytes: MUSE_MAX_OUTPUT_BYTES,
             signal: options.signal,
             args,
-            timeoutMs
+            timeoutMs,
+            input
           })
         },
         { signal: options.signal }
@@ -222,9 +229,38 @@ export async function fetchMuseRateLimits(
         now()
       )
     }
-    return reading.kind === 'ok'
-      ? reading.limits
-      : failure('unavailable', reading.failureKind, reading.message, now(), reading.apiKeyBilling)
+    if (reading.kind === 'no-allowance' && reading.failureKind !== 'usage-not-reported') {
+      return failure(
+        'unavailable',
+        reading.failureKind,
+        reading.message,
+        now(),
+        reading.apiKeyBilling
+      )
+    }
+    // Without a weekly reset time nothing is kept, so the login does not matter.
+    if (reading.kind === 'ok' && !reading.limits.weekly?.resetsAt) {
+      return reading.limits
+    }
+    const limits =
+      reading.kind === 'ok'
+        ? reading.limits
+        : failure('error', reading.failureKind, reading.message, now())
+    // Why after usage: `muse usage` rewrites the saved login, so two Muse processes must not share it.
+    const authProvenance = await runMuseCommand(
+      MUSE_ACCOUNT_ARGS,
+      MUSE_ACCOUNT_TIMEOUT_MS,
+      MUSE_ACCOUNT_INPUT
+    ).then(
+      (account) => parseMuseLoginIdentity(account.stdout),
+      () => undefined
+    )
+    if (options.signal?.aborted) {
+      return cancelled()
+    }
+    return authProvenance
+      ? { ...limits, usageMetadata: { ...limits.usageMetadata, authProvenance } }
+      : limits
   } catch (error) {
     if (options.signal?.aborted) {
       return cancelled()
