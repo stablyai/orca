@@ -1,3 +1,4 @@
+import { ptyOwnership } from '../provider/ownership-state'
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { toDroppedOutputSentinel } from './pending'
@@ -109,6 +110,11 @@ export function dropHiddenPendingPtyData(
   return drop
 }
 
+/** No owner alone is not proof: a restored PTY can be shown or hidden before its owner is recorded. */
+export function isExitedUnownedPty(session: PtyIpcSession, id: string): boolean {
+  return !ptyOwnership.has(id) && session.runtime?.getPtyLivenessVerdict?.(id)?.status === 'exited'
+}
+
 export type HiddenRendererPtyClaim = {
   id: string
   hidden: boolean
@@ -143,6 +149,9 @@ export function updateHiddenRendererPtyClaim(
       'gate-unmark',
       takeVisibleReportUnhideEpisode(args.id)
     )
+    if (isExitedUnownedPty(session, args.id)) {
+      session.backgroundedDeliverySyncByPty.delete(args.id)
+    }
     return
   }
   if (!isHiddenRendererPty(args.id)) {
