@@ -6,7 +6,7 @@ import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 import { createFrameClosedTerminalTabs } from './frame-closed-terminal-tabs'
 
 // Losing these for a live tab breaks its SSH reconnect and drops its unread mark.
-it('drops the records of tabs main closed, and keeps those of tabs that are only missing', () => {
+it('drops the records of tabs main closed, and keeps those of missing tabs and moved panes', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the patch reads only the row's id.
   const shownElsewhere = { id: 'elsewhere' } as TerminalTab
   const ids = ['closed', 'missing', 'elsewhere']
@@ -15,12 +15,18 @@ it('drops the records of tabs main closed, and keeps those of tabs that are only
     tabsByWorktree: { other: [shownElsewhere] },
     lastKnownRelayPtyIdByTabId: Object.fromEntries(ids.map((id) => [id, `relay-${id}`])),
     unreadTerminalTabs: Object.fromEntries(ids.map((id) => [id, true])),
-    cacheTimerByKey: Object.fromEntries(ids.map((id) => [`${id}:leaf`, 1]))
+    cacheTimerByKey: Object.fromEntries(
+      [...ids.map((id) => `${id}:leaf`), 'closed:moved'].map((key) => [key, 1])
+    )
   }
   const close = { reason: 'pty-exit', closedAt: 1 }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the patch reads only these workspace fields.
   const cache = {
-    ws: { worktreeId: 'ws', closedTerminalTabs: { closed: close, elsewhere: close } }
+    ws: {
+      worktreeId: 'ws',
+      closedTerminalTabs: { closed: close, elsewhere: close },
+      tabs: [{ kind: 'terminal', entityId: 'target', terminal: { panes: [{ leafId: 'moved' }] } }]
+    }
   } as unknown as WorkspaceLayoutCache
   const closes = createFrameClosedTerminalTabs()
   closes.noteFrame(
@@ -33,5 +39,9 @@ it('drops the records of tabs main closed, and keeps those of tabs that are only
 
   expect(Object.keys(after.lastKnownRelayPtyIdByTabId)).toEqual(['missing', 'elsewhere'])
   expect(Object.keys(after.unreadTerminalTabs)).toEqual(['missing', 'elsewhere'])
-  expect(Object.keys(after.cacheTimerByKey)).toEqual(['missing:leaf', 'elsewhere:leaf'])
+  expect(Object.keys(after.cacheTimerByKey)).toEqual([
+    'missing:leaf',
+    'elsewhere:leaf',
+    'closed:moved'
+  ])
 })

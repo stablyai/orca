@@ -1,4 +1,5 @@
 import type { AppState } from '../../types'
+import { getLeafIdFromPaneKey } from '../../slices/agent-status/pane-authority/agent-status-pane-key-tab-binding'
 import { removePaneKeys } from '../../slices/agent-status/pane-authority/agent-status-pane-keyed-records'
 import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
 import { paneKeyTabId } from '../../slices/workspace-attention/workspace-live-markers'
@@ -28,14 +29,22 @@ export type ClosedTabRecords = Pick<
 /** The window's records of closed terminal tabs, without them. Unchanged records keep their reference. */
 export function omitClosedTabRecords(
   s: ClosedTabRecords,
-  tabIds: ReadonlySet<string>
+  tabIds: ReadonlySet<string>,
+  /** Panes that moved to another tab, whose records are still to follow them. */
+  movedLeafIds?: ReadonlySet<string>
 ): ClosedTabRecords {
   const omitByTabId = <T>(record: Record<string, T>): Record<string, T> =>
     omitRecordKeys(record, tabIds)
   const omitByPaneKey = <T>(record: Record<string, T>): Record<string, T> =>
     removePaneKeys(
       record,
-      new Set(Object.keys(record).filter((key) => tabIds.has(paneKeyTabId(key) ?? '')))
+      new Set(
+        Object.keys(record).filter(
+          (key) =>
+            tabIds.has(paneKeyTabId(key) ?? '') &&
+            !movedLeafIds?.has(getLeafIdFromPaneKey(key) ?? '')
+        )
+      )
     )
   return {
     runtimePaneTitlesByTabId: omitByTabId(s.runtimePaneTitlesByTabId),

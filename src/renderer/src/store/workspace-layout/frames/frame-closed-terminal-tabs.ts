@@ -64,9 +64,14 @@ function closedTabRecordsPatch(
   keys: Iterable<string>
 ): Partial<ClosedTabRecords> {
   const closedIds = new Set<string>()
+  // A pane can leave a tab in the same flush that closes it; its records transfer after this patch.
+  const shownLeafIds = new Set<string>()
   for (const key of keys) {
     for (const tabId of Object.keys(cache[key]?.closedTerminalTabs ?? {})) {
       closedIds.add(tabId)
+    }
+    for (const tab of cache[key]?.tabs ?? []) {
+      tab.terminal?.panes.forEach(({ leafId }) => shownLeafIds.add(leafId))
     }
   }
   const shown = shownOutside(state.tabsByWorktree, [])
@@ -79,7 +84,11 @@ function closedTabRecordsPatch(
     return {}
   }
   // Completion markers stay: removing one elsewhere dismisses its notification, which needs the marker.
-  const { unreadAgentCompletionPanes: _markers, ...kept } = omitClosedTabRecords(state, closedIds)
+  const { unreadAgentCompletionPanes: _markers, ...kept } = omitClosedTabRecords(
+    state,
+    closedIds,
+    shownLeafIds
+  )
   return Object.fromEntries(
     Object.entries(kept).filter(([field, record]) => !Object.is(record, Reflect.get(state, field)))
   )
