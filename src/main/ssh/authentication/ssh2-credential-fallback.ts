@@ -119,17 +119,6 @@ function buildKeylessConfig(
   return buildConnectConfig(host.target, resolved, { keyboardInteractiveOnly: true })
 }
 
-async function connectWithPassword(
-  host: Ssh2CredentialFallbackHost,
-  config: ConnectConfig,
-  password: string,
-  effectiveProxy: EffectiveProxy
-): Promise<void> {
-  config.password = password
-  host.respawnProxy(config, effectiveProxy)
-  await host.connect(config)
-}
-
 /** Walks the transport and credential fallbacks after the first ssh2 attempt fails; resolves once one connects. */
 export async function recoverFailedSsh2Attempt(
   err: unknown,
@@ -270,13 +259,17 @@ export async function recoverFailedSsh2Attempt(
   // A locked key failed the first dial before the cached password was sent, so send it without the key.
   const unsentPassword = isPassphraseError(err) ? host.cachedPassword() : null
   if (unsentPassword) {
-    await connectWithPassword(
-      host,
-      buildKeylessConfig(host, resolved),
-      unsentPassword,
-      effectiveProxy
-    )
-    return
+    const keylessConfig = buildKeylessConfig(host, resolved)
+    keylessConfig.password = unsentPassword
+    const passwordError = await connectOrContinue(host, keylessConfig, effectiveProxy)
+    if (!passwordError) {
+      return
+    }
+    // A host that takes no password still needs the locked key, so go on to its passphrase.
+    if (didHostListPassword(keylessConfig) || !isAgentFallbackError(passwordError)) {
+      host.killProxyIfCurrent()
+      throw passwordError
+    }
   }
 
   if (!host.hasCredentialPrompter()) {
@@ -313,7 +306,7 @@ export async function recoverFailedSsh2Attempt(
     }
     passwordConfig = buildKeylessConfig(host, resolved)
     // The locked key failed before ssh2 dialled, so the host has yet to list its methods or show its own challenge.
-    if (isPassphraseError(err)) {
+    if (isPassphraseError(err) && !unsentPassword) {
       const keylessError = await connectOrContinue(host, passwordConfig, effectiveProxy)
       if (!keylessError) {
         return
@@ -329,7 +322,9 @@ export async function recoverFailedSsh2Attempt(
     const val = await host.requestCredential('password', config.host || host.target.label)
     if (val) {
       host.setCachedPassword(val)
-      await connectWithPassword(host, passwordConfig, val, effectiveProxy)
+      passwordConfig.password = val
+      host.respawnProxy(passwordConfig, effectiveProxy)
+      await host.connect(passwordConfig)
       return
     }
   }

@@ -241,6 +241,21 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
     expect(accepted[0].password).toBe(REMOTE_PASSWORD)
   })
 
+  it('keeps a cached password from a key-only host and asks for the passphrase instead', async () => {
+    listedMethods = ['publickey']
+    const prompts: SshCredentialKind[] = []
+    await expect(
+      connectWithPrompts(
+        { ...baseTarget, ...noAgent, port },
+        { cachedPassword: REMOTE_PASSWORD },
+        prompts
+      )
+    ).rejects.toThrow(/no passphrase given/)
+    expect(prompts).toEqual(['passphrase'])
+    expect(receivedMethods).toContain('none')
+    expect(receivedMethods).not.toContain('password')
+  })
+
   it('names the skipped key when the password is refused too', async () => {
     const skippedIdentityFiles: SkippedIdentityFiles = new Map()
     await expect(

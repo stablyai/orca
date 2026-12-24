@@ -73,7 +73,8 @@ export function configurePrivateKeyAuthentication(
       }
     : undefined
   config.authHandler = (authsLeft, partialSuccess, next) => {
-    if (Array.isArray(authsLeft) && authsLeft.includes('password')) {
+    const hostListsPassword = Array.isArray(authsLeft) && authsLeft.includes('password')
+    if (hostListsPassword) {
       passwordListedByHost.add(config)
     }
     if (authsLeft == null) {
@@ -92,6 +93,10 @@ export function configurePrivateKeyAuthentication(
       })
     }
     let attempt = queue.shift()
+    // Like OpenSSH, never disclose a password to a host that does not list the method.
+    if (attempt && authMethodName(attempt) === 'password' && !hostListsPassword) {
+      attempt = queue.shift()
+    }
     // Why: a deferring attempt must not show the host's password challenge before its deferred keys
     // are tried. A host that lists keyboard-interactive offers it as a first factor, so skip it while
     // publickey is listed too (otherwise the deferred key cannot help). After an agent sign the host
