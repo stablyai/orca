@@ -4,6 +4,7 @@ export const BROWSER_FAMILY_LABELS: Record<string, string> = {
   comet: 'Comet',
   helium: 'Helium',
   vivaldi: 'Vivaldi',
+  ardia: 'Ardia',
   arc: 'Arc',
   edge: 'Microsoft Edge',
   brave: 'Brave',
