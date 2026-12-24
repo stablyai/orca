@@ -592,6 +592,10 @@ function loadNativeModule(moduleName) {
     projectRequire(moduleName).getFocusAssistState()
     return
   }
+  if (moduleName === '@orca/windows-power') {
+    projectRequire(moduleName).isModernStandbyCapable()
+    return
+  }
   if (moduleName === '@orca/windows-registry') {
     projectRequire('./config/scripts/native-build/windows/windows-registry-contract.cjs').probeWindowsRegistryModule(projectRequire, moduleName)
     return

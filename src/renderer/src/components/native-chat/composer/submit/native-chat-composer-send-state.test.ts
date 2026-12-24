@@ -77,6 +77,47 @@ describe('nativeChatComposerSendState', () => {
     expect(clearing.sendButtonDisabled).toBe(true)
     expect(clearing.sendBlockedReason).toBe('Clearing this chat…')
   })
+
+  it('enables chordSteersHead while working in either follow-up mode, but not when no choice is offered', () => {
+    const queueMode = nativeChatComposerSendState(
+      baseInput({
+        draft: '',
+        isWorking: true,
+        structuredTransport: {
+          ...baseInput().structuredTransport,
+          sendFollowUp: { action: 'queue', offersChoice: true }
+        }
+      })
+    )
+    expect(queueMode.alternateSend).toBe('steer')
+    expect(queueMode.chordSteersHead).toBe(true)
+
+    const steerMode = nativeChatComposerSendState(
+      baseInput({
+        draft: '',
+        isWorking: true,
+        structuredTransport: {
+          ...baseInput().structuredTransport,
+          sendFollowUp: { action: 'steer', offersChoice: true }
+        }
+      })
+    )
+    expect(steerMode.alternateSend).toBe('queue')
+    expect(steerMode.chordSteersHead).toBe(true)
+
+    const noChoice = nativeChatComposerSendState(
+      baseInput({
+        draft: '',
+        isWorking: true,
+        structuredTransport: {
+          ...baseInput().structuredTransport,
+          sendFollowUp: { action: 'steer', offersChoice: false }
+        }
+      })
+    )
+    expect(noChoice.alternateSend).toBeUndefined()
+    expect(noChoice.chordSteersHead).toBe(false)
+  })
 })
 
 describe('dispatchNativeChatStructuredComposerText', () => {

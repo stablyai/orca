@@ -21,15 +21,17 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
   const colors = useMobileColors()
   const {
     client,
+    clientRef,
     createBody,
     createRepoId,
     createTeamId,
     createTitle,
     creatingTask,
     hostedRepos,
+    invalidateTaskStreams,
     linearTeams,
     loadTasks,
-    provider,
+    createSource,
     repoListReload,
     setActionItem,
     setCreateBody,
@@ -49,18 +51,19 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     if (!title) {
       return
     }
+    const generation = client.getGeneration?.()
     setCreatingTask(true)
     setError('')
     try {
-      if (provider === 'github' || provider === 'gitlab') {
+      if (createSource === 'github' || createSource === 'gitlab') {
         const repo = hostedRepos.find((entry) => entry.id === createRepoId) ?? hostedRepos[0]
         if (!repo) {
           throw new Error(
-            `Add a Git repository before creating a ${provider === 'github' ? 'GitHub' : 'GitLab'} issue.`
+            `Add a Git repository before creating a ${createSource === 'github' ? 'GitHub' : 'GitLab'} issue.`
           )
         }
         const created =
-          provider === 'github'
+          createSource === 'github'
             ? githubIssueCreate.interpret(
                 await githubIssueCreate.request(client, {
                   repo: `id:${repo.id}`,
@@ -81,13 +84,13 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
               translate(
                 'tasks.listErrors.createProviderIssueFailed',
                 'Failed to create {{provider}} issue',
-                { provider: provider === 'github' ? 'GitHub' : 'GitLab' }
+                { provider: createSource === 'github' ? 'GitHub' : 'GitLab' }
               )
           )
         }
         if (typeof created.number === 'number') {
           const createdAt = new Date().toISOString()
-          if (provider === 'github') {
+          if (createSource === 'github') {
             setActionItem(
               createGitHubTask(repo, {
                 id: `issue:${created.number}`,
@@ -156,7 +159,12 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       // Text typed while the create ran, here or in a reopened sheet, is not what it sent.
       setCreateTitle((current) => (current === createTitle ? '' : current))
       setCreateBody((current) => (current === createBody ? '' : current))
-      await loadTasks({ silent: true })
+      const sameConnection =
+        (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+      invalidateTaskStreams?.({ provider: createSource, activeConnection: sameConnection })
+      if (sameConnection) {
+        await loadTasks({ silent: true, joinStreams: true })
+      }
     } catch (err) {
       triggerError()
       setError(
@@ -169,15 +177,17 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     }
   }, [
     client,
+    clientRef,
     createBody,
     createRepoId,
     createTeamId,
     createTitle,
     creatingTask,
     hostedRepos,
+    invalidateTaskStreams,
     linearTeams,
     loadTasks,
-    provider,
+    createSource,
     taskStateHydrated,
     tasksSupported,
     colors
@@ -188,6 +198,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       if (!client || !taskUiReady) {
         return
       }
+      const generation = client.getGeneration?.()
       setError('')
       try {
         const reply = await taskRepoPreferenceWrite.request(
@@ -201,7 +212,12 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         taskRepoPreferenceWrite.interpret(reply)
         // The host owns issue-source preference; reread authoritative repos instead of patching cached state.
         await repoListReload().catch(() => {})
-        await loadTasks({ silent: true })
+        const sameConnection =
+          (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
+        invalidateTaskStreams?.({ provider: 'github', activeConnection: sameConnection })
+        if (sameConnection) {
+          await loadTasks({ silent: true, joinStreams: true })
+        }
       } catch (err) {
         triggerError()
         setError(
@@ -211,7 +227,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         )
       }
     },
-    [client, loadTasks, repoListReload, taskUiReady]
+    [client, clientRef, invalidateTaskStreams, loadTasks, repoListReload, taskUiReady]
   )
   return { ...model, createTask, setGitHubIssueSourcePreference }
 }

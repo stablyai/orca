@@ -1,6 +1,6 @@
 import { getKeybindingDefinition } from './definitions'
 import { isKeybindingAllowedInTerminal, isKeybindingPotentialTerminalConflict } from './effective'
-import { keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
+import { digitFromInput, keybindingMatchesAction, matchKeybindingDigitIndex } from './matching'
 import type {
   KeybindingActionId,
   KeybindingMatchOptions,
@@ -271,6 +271,18 @@ export function resolveWindowShortcutAction(
 
   // Only explicitly allowlisted actions may intercept; leave readline/terminal chords such as Ctrl+R/U/E to the renderer/PTTY.
   return null
+}
+
+/** An index jump from a number-row key that types punctuation, so a plugin chord on that punctuation outranks it. */
+export function isPunctuationIndexJump(
+  action: WindowShortcutAction,
+  input: WindowShortcutInput,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    (action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex') &&
+    digitFromInput(input, platform) === null
+  )
 }
 
 export function getWindowShortcutActionId(action: WindowShortcutAction): KeybindingActionId | null {

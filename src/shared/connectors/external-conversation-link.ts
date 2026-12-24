@@ -68,10 +68,17 @@ export type SlackMirrorPost = {
 
 export type SlackMirrorHeld = { event: unknown; waiting: string[] }
 
+/** Validated Slack coordinates (team, channel, and thread ts for non-DM threads). */
+export type SlackPlace = { teamId: string; channelId: string; threadTs: string | null }
+
 /** An outside thread's native chat, persisted on the workspace it runs in (system-owned). */
 export type ExternalConversationLink = {
   source: ConnectorSource
   externalId: string
+  /** Slack only, for opaque external ids (e.g. automation-adopted threads): validated coordinates. */
+  slackPlace?: SlackPlace
+  /** Set once by startup backfill when no retained run existed; cleared when `slackPlace` self-heals. */
+  slackPlaceChecked?: true
   sessionId: string
   agent: NativeChatAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
@@ -117,8 +124,5 @@ export type ExternalConversationLink = {
   /** The turn (as its conversation numbers it) whose "Left this thread" line Orca still owes
    *  the thread, saved with the mute so a restart still posts it. Main-process data. */
   leaveLine?: number
-  /** Slack: the channel thread (`T:C:ts`) a conversation whose id names none answers, as an
-   *  automation run's `trigger:` conversation. Main-process data. */
-  slackThread?: string
   createdAt: number
 }

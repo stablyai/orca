@@ -1,18 +1,39 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useBackClaim } from '../navigation/use-back-claim'
-import type { OptionPagerControls } from '../components/bottom-drawer/BottomDrawer'
-import type { BotPanelOpen } from './MobileBotPanel'
+import { useOptionPager, type OptionPagerControls } from '../components/bottom-drawer/BottomDrawer'
 import type { BotSettingsTarget } from './MobileBotSettingsRoot'
 
-type LandingPage = 'settings' | `item:${string}` | `automation:${string}`
+export type BotPanelOpen =
+  | { tab: 'items' }
+  /** `only`: opened from outside the bot (Activity), so leaving the page leaves the bot too.
+   *  `fromChat`: opened from the bot's own chat, so the item's Back returns there, not to the list. */
+  | { item: string; only?: true; fromChat?: true }
+  | { access: string; only?: true }
+  /** Settings, on one of its pages. `only`: opened from a chat, so Back on that page returns there. */
+  | { settings: BotSettingsTarget; only?: true }
+  | { automation: string }
+
+type LandingPage = 'access' | 'settings' | `item:${string}` | `automation:${string}`
+
+/** Whether `open` shows one page with no list behind it: from outside the bot, or an item its chat
+ *  opened, unless the panel is docked beside that chat, which is still on show. */
+export function isDirectBotPanelOpen(open: BotPanelOpen, docked: boolean): boolean {
+  return Boolean(('only' in open && open.only) || ('fromChat' in open && open.fromChat && !docked))
+}
+
+/** The panel's pager; a `direct` page's Back leaves the panel, with no list to go back to. */
+export function useBotPanelPager(direct: boolean, onClose: () => void) {
+  const pages = useOptionPager<LandingPage>()
+  return direct ? { ...pages, close: onClose } : pages
+}
 
 /** Each open lands where it was asked: the list, or a page pushed over it. The first is already sliding
  *  in as the Items page's own push, so it shows in place before paint; a later one (docked) slides. An
  *  access request's page opens once its request is read. System Back and the edge swipe pop one page.
  *  Each Settings open mounts it afresh, on the page asked for. */
-export function useBotItemsPageLanding<Page extends string>(
+export function useBotItemsPageLanding(
   open: BotPanelOpen,
-  pager: OptionPagerControls<Page | LandingPage>
+  pager: OptionPagerControls<LandingPage>
 ) {
   const [settings, setSettings] = useState<{ at?: BotSettingsTarget; opens: number }>({ opens: 0 })
   // Settings opens on its list, then on the page asked for a commit later: that page's Back claim is
@@ -44,6 +65,8 @@ export function useBotItemsPageLanding<Page extends string>(
     landed.current = true
     if ('item' in open) {
       land(`item:${open.item}`)
+    } else if ('access' in open && open.only) {
+      showPage('access')
     } else if ('settings' in open) {
       land('settings')
     } else if ('automation' in open) {

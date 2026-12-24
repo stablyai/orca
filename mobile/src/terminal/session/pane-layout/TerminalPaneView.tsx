@@ -12,6 +12,7 @@ import { TerminalWebView } from '../../webview/TerminalWebView'
 import { MobileNativeChatFloatingControls } from '../../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import type {
+  TerminalFileTapFallback,
   TerminalKeyboardAvoidanceMetrics,
   TerminalModes,
   TerminalPointerInput,
@@ -53,7 +54,11 @@ type TerminalPaneViewProps = {
   onTerminalQueryReply: (handle: string, bytes: string) => void
   onTerminalInteraction: (handle: string) => void
   onTerminalTap: (handle: string) => void
-  onFileTap: (handle: string, candidates: readonly ParsedFileLinkLocation[]) => void
+  onFileTap: (
+    handle: string,
+    candidates: readonly ParsedFileLinkLocation[],
+    fallback?: TerminalFileTapFallback
+  ) => void
   onOpenUrl: (handle: string, url: string) => void
   onTextScaleChange: (scale: number) => void
   onCellBoxChange: (handle: string) => void
@@ -214,7 +219,7 @@ export function TerminalPaneView({
             onTerminalQueryReply={(bytes) => onTerminalQueryReply(handle, bytes)}
             onTerminalInteraction={() => onTerminalInteraction(handle)}
             onTerminalTap={() => onTerminalTap(handle)}
-            onFileTap={(candidates) => onFileTap(handle, candidates)}
+            onFileTap={(candidates, fallback) => onFileTap(handle, candidates, fallback)}
             onOpenUrl={(url) => onOpenUrl(handle, url)}
             onTextScaleChange={onTextScaleChange}
             onCellBoxChange={() => onCellBoxChange(handle)}

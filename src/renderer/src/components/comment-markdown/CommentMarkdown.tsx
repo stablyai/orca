@@ -20,7 +20,6 @@ import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
 import { remarkPlainParagraph } from './remark-plain-paragraph'
 import rehypeSanitize, { type Options as SanitizeSchema } from 'rehype-sanitize'
-import remend from 'remend'
 import { cn } from '@/lib/class-names'
 import {
   selectCommentMarkdownComponents,
@@ -83,6 +82,8 @@ const rehypePlugins: MarkdownPlugins = [...commentMarkdownRehypePlugins, rehypeT
 /** Keep extensions stable per surface; new objects rebuild components and remount their contents. */
 export type CommentMarkdownExtension = {
   remarkPlugins: RemarkPlugins
+  /** Run on the sanitized HTML tree, raw HTML included. */
+  rehypePlugins?: MarkdownPlugins
   /** Extra flow syntax requires one of these markers; omitted means unknown grammar. */
   extraFlowSyntaxMarkers?: readonly string[]
   sanitizeAttributes: Record<string, readonly string[]>
@@ -105,6 +106,7 @@ function extensionRehypePlugins(
   return [
     rehypeRaw,
     [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
+    ...(extension?.rehypePlugins ?? []),
     rehypeTaskCheckboxGap
   ]
 }
@@ -253,7 +255,7 @@ const CommentMarkdown = React.memo(
       singleTildeStrikethrough,
       unknownHtmlAsText
     ])
-    const blocks = useMarkdownBlocks(
+    const { blocks, repaired } = useMarkdownBlocks(
       content,
       growing,
       math,
@@ -300,11 +302,11 @@ const CommentMarkdown = React.memo(
                   fadeFrom !== undefined && (fadeFrom < blockEnd || held)
                     ? Math.min(block.text.length, Math.max(0, fadeFrom - block.start))
                     : undefined
-                const authored = markdownBlockContent(block)
+                const displayed = repaired && index === blocks.length - 1 ? repaired : block
                 return (
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
-                      block={block.tree ? block : undefined}
+                      block={displayed.tree ? displayed : undefined}
                       remarkPlugins={activeRemarkPlugins}
                       rehypePlugins={activeRehypePlugins}
                       math={math}
@@ -325,12 +327,7 @@ const CommentMarkdown = React.memo(
                           : commentMarkdownUrlTransform
                       }
                     >
-                      {growing && index === blocks.length - 1 && !block.literalMath
-                        ? remend(authored, {
-                            linkMode: 'text-only',
-                            ...(math ? { katex: false, inlineKatex: false } : {})
-                          })
-                        : authored}
+                      {markdownBlockContent(displayed)}
                     </MemoizedMarkdown>
                   </CommentMarkdownBlockLineContext.Provider>
                 )

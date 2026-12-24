@@ -59,6 +59,7 @@ import {
 import type { MobileNativeChatSessionOptionsController } from './use-mobile-native-chat-session-options'
 import { sessionOptionPickerStylesSheet as stylesSheet } from './mobile-native-chat-session-option-picker-styles'
 import {
+  MobileNativeChatContextRingButton,
   MobileNativeChatContextSection,
   type MobileNativeChatContext
 } from '../../composer/commands/MobileNativeChatContextUsage'
@@ -69,6 +70,7 @@ export type MobileNativeChatPickerPresentation = { page: string | null; refocus:
 
 /** The sheet's first page: every option at a glance. Other pages are a descriptor's id. */
 const SESSION_OPTIONS_HOME = '\u0000options'
+const SESSION_OPTIONS_CONTEXT = '\u0000context'
 
 export type MobileNativeChatSessionOptionPickersProps = {
   controller: MobileNativeChatSessionOptionsController
@@ -145,6 +147,8 @@ function PickersBody(
   }, [open, v.hasControls, onNavigate])
   const moreModels = useMoreModelsShown(model)
   const homeView = v.hasControls && page === SESSION_OPTIONS_HOME
+  const usage = context?.usage ?? null
+  const contextView = usage !== null && page === SESSION_OPTIONS_CONTEXT
   const permissionView = activeDescriptor !== undefined && activeDescriptor === permission
   const [searchLayout, setSearchLayout] = useState<{ page: string | null; search: boolean }>({
     page: null,
@@ -153,7 +157,7 @@ function PickersBody(
   if (
     page !== null &&
     page !== searchLayout.page &&
-    (homeView || v.agentView || activeDescriptor !== undefined)
+    (homeView || contextView || v.agentView || activeDescriptor !== undefined)
   ) {
     setSearchLayout({
       page,
@@ -239,8 +243,7 @@ function PickersBody(
   const invokeAction = (descriptor: SessionOptionDescriptor): void => {
     void controller.invokeAction(descriptor.id).then((invoked) => invoked && closePicker())
   }
-  const compact = context?.onCompact
-  const sheetVisible = homeView || v.agentView || activeDescriptor !== undefined
+  const sheetVisible = homeView || contextView || v.agentView || activeDescriptor !== undefined
 
   return (
     <View style={styles.pillSlot}>
@@ -283,9 +286,11 @@ function PickersBody(
                 title={
                   v.agentView
                     ? t('chat.sessionOptionPickers.agent', 'Agent')
-                    : activeDescriptor
-                      ? nativeChatSessionOptionLabel(activeDescriptor, say)
-                      : (title ?? t('chat.sessionOptionPickers.title', 'Chat options'))
+                    : contextView
+                      ? t('chat.contextUsage.title', 'Context')
+                      : activeDescriptor
+                        ? nativeChatSessionOptionLabel(activeDescriptor, say)
+                        : (title ?? t('chat.sessionOptionPickers.title', 'Chat options'))
                 }
                 subtitle={
                   pendingId !== null
@@ -294,9 +299,17 @@ function PickersBody(
                       ? t('chat.sessionOptionPickers.onAttach', 'Applies when the chat attaches')
                       : undefined
                 }
-                {...(v.agentView || activeDescriptor
+                {...(v.agentView || contextView || activeDescriptor
                   ? { onBack: { label: t('common.back', 'Back'), onPress: goHome } }
                   : {})}
+                leadingButton={
+                  homeView && usage ? (
+                    <MobileNativeChatContextRingButton
+                      usage={usage}
+                      onPress={() => onNavigate(SESSION_OPTIONS_CONTEXT)}
+                    />
+                  ) : undefined
+                }
                 {...(!v.agentView
                   ? { trailing: { label: t('common.done', 'Done'), onPress: closePicker } }
                   : {})}
@@ -312,6 +325,12 @@ function PickersBody(
                 inventoryFailed={pickerData?.inventoryFailed === true}
                 onRetryInventory={pickerData?.retryInventory}
                 onPicked={goHome}
+              />
+            ) : contextView ? (
+              <MobileNativeChatContextSection
+                usage={usage}
+                onCompact={context?.onCompact}
+                onClose={closePicker}
               />
             ) : activeDescriptor ? (
               <>
@@ -385,17 +404,6 @@ function PickersBody(
                 ) : null}
                 <MobileNativeChatHarnessSwitchFooter harnessSwitch={harnessSwitch} />
                 {showWorkingNotice ? <SessionOptionLockCaption /> : null}
-                <MobileNativeChatContextSection
-                  usage={context?.usage ?? null}
-                  {...(compact
-                    ? {
-                        onCompact: () => {
-                          closePicker()
-                          compact()
-                        }
-                      }
-                    : {})}
-                />
               </>
             )}
           </View>

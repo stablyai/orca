@@ -1,13 +1,25 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { hashKey, useQueries, type QueryObserverResult } from '@tanstack/react-query'
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  hashKey,
+  useQueries,
+  type QueryObserverResult,
+  type QueryState
+} from '@tanstack/react-query'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../../host-screen/catalog/host-list-queries'
+import { useDirectPairingInstallations } from '../../host-descriptors/direct-pairing-installations'
 import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { hostObserverOptions } from '../../query/host-query'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
-import { compareHomeBotRows, homeBotRows } from './home-bot-rows'
+import {
+  compareHomeBotRows,
+  homeBotRows,
+  reuseUnchangedHomeBotRows,
+  type HomeBots,
+  type HomeBotRowsInput
+} from './home-bot-rows'
 import { useHomeSharedAgentRows } from './use-home-shared-agent-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
@@ -26,8 +38,11 @@ import {
   subscribeKeptHomeComputers
 } from './kept-home-computers'
 
-const combine = (results: QueryObserverResult<HomeComputerBots>[]) =>
-  results.map((result) => result.data)
+// A read that failed and isn't retrying ends that computer's first listing.
+const combine = (results: QueryObserverResult<HomeComputerBots>[]) => ({
+  data: results.map((result) => result.data),
+  failed: results.map((result) => result.isError && result.fetchStatus === 'idle')
+})
 const combineOwnWork = (results: QueryObserverResult<HomeBotOwnWork | null>[]) =>
   results.map((result) => result.data ?? null)
 
@@ -49,18 +64,33 @@ export function useHomeBots(args: {
   const t = useMobileTranslation()
   const queries = useMemo(
     () =>
-      homeHosts.map((host) =>
-        hostObserverOptions(
+      homeHosts.map((host) => ({
+        ...hostObserverOptions(
           homeBotsQuery,
           host.client,
           host.hostId,
           HOST_LIST_TARGET,
           NO_HOST_LIST_INPUT
-        )
-      ),
+        ),
+        // A snooze can end without a botsChanged notice, even when no bot currently has a badge.
+        refetchInterval: ({ state }: { state: QueryState<HomeComputerBots> }) => {
+          if (!state.data || state.status === 'error') {
+            return false
+          }
+          let delay = Infinity
+          for (const { answer } of state.data.answers) {
+            if (answer.kind === 'bots' && answer.needsYouChangeInMs !== undefined) {
+              delay = Math.min(delay, answer.needsYouChangeInMs)
+            }
+          }
+          return Number.isFinite(delay)
+            ? Math.min(2 ** 31 - 1, Math.max(3000, state.data.readAt + delay + 1000 - Date.now()))
+            : false
+        }
+      })),
     [homeHosts]
   )
-  const results = useQueries({ queries, combine, subscribed })
+  const { data: results, failed } = useQueries({ queries, combine, subscribed })
   // Each computer's own agents' chats and other people's work, re-read on its own changes (workers too).
   const ownWorkQueries = useMemo(
     () =>
@@ -126,6 +156,15 @@ export function useHomeBots(args: {
     }
     return { kept: byHost, hydrated: done }
   }, [hostIds, records])
+  // Every computer's first listing is in: a kept copy, a fresh answer, or one that can't come.
+  const firstListed = homeHosts.every(
+    ({ hostId }, at) =>
+      hydrated.has(hostId) &&
+      (kept[hostId] !== undefined ||
+        fresh.has(hostId) ||
+        unreachableHosts.has(hostId) ||
+        failed[at] === true)
+  )
   const computedRelayedTargets = useMemo(
     () =>
       selectHomeRelayedGroupTargets({
@@ -168,23 +207,45 @@ export function useHomeBots(args: {
       }),
     [rawReads, fresh, relayedTargets, relayedGroupResults]
   )
-  const bots = useMemo(
-    () =>
-      homeBotRows({
-        hosts,
-        hostStates,
-        unreachableHosts,
-        botsByHost: reads,
-        ownWorkByHost,
-        freshHosts: fresh,
-        kept,
-        hydrated,
-        worktreeInfo,
-        now,
-        t
-      }),
+  const pairings = useDirectPairingInstallations()
+  const hostsWithInstallations = useMemo(() => {
+    const runtimesByInstall = new Map<string, Set<string>>()
+    for (const host of hosts) {
+      const pairing = pairings.get(host.id)
+      if (pairing?.runtimeId) {
+        const set = runtimesByInstall.get(pairing.installationId) ?? new Set<string>()
+        set.add(pairing.runtimeId)
+        runtimesByInstall.set(pairing.installationId, set)
+      }
+    }
+    return hosts.map((host) => {
+      const installationId = pairings.get(host.id)?.installationId
+      return installationId && (runtimesByInstall.get(installationId)?.size ?? 0) <= 1
+        ? { ...host, installationId }
+        : host
+    })
+  }, [hosts, pairings])
+  type BotsCache = {
+    input: Omit<HomeBotRowsInput, 'now'>
+    computedAt: number
+    result: HomeBots
+  }
+  const botsCacheRef = useRef<BotsCache | null>(null)
+  const botsInput = useMemo<Omit<HomeBotRowsInput, 'now'>>(
+    () => ({
+      hosts: hostsWithInstallations,
+      hostStates,
+      unreachableHosts,
+      botsByHost: reads,
+      ownWorkByHost,
+      freshHosts: fresh,
+      kept,
+      hydrated,
+      worktreeInfo,
+      t
+    }),
     [
-      hosts,
+      hostsWithInstallations,
       hostStates,
       unreachableHosts,
       reads,
@@ -193,10 +254,29 @@ export function useHomeBots(args: {
       kept,
       hydrated,
       worktreeInfo,
-      now,
       t
     ]
   )
+  const botsEntry = useMemo((): BotsCache => {
+    const prev = botsCacheRef.current
+    if (
+      prev &&
+      prev.input === botsInput &&
+      now >= prev.computedAt &&
+      now < prev.result.nextTimeChangeAt
+    ) {
+      return prev
+    }
+    const next = homeBotRows({ ...botsInput, now })
+    const rows = prev ? reuseUnchangedHomeBotRows(prev.result.rows, next.rows) : next.rows
+    const result: HomeBots =
+      rows === next.rows ? next : { ...next, rows, folderSource: { ...next.folderSource, rows } }
+    return { input: botsInput, computedAt: now, result }
+  }, [botsInput, now])
+  useLayoutEffect(() => {
+    botsCacheRef.current = botsEntry
+  }, [botsEntry])
+  const bots = botsEntry.result
   // Folds each live read into its computer's record; the record skips a read it already holds. Only a
   // shown Home folds: a hidden one's reads are frozen, and two Homes folding different reads never settle.
   useEffect(() => {
@@ -217,11 +297,12 @@ export function useHomeBots(args: {
   )
   const shared = useHomeSharedAgentRows(homeHosts, hostStates, botsReadAt)
   const listed = useMemo(
-    () =>
-      shared.length === 0
-        ? bots
-        : { ...bots, rows: [...bots.rows, ...shared].sort(compareHomeBotRows) },
-    [bots, shared]
+    () => ({
+      ...bots,
+      rows: shared.length === 0 ? bots.rows : [...bots.rows, ...shared].sort(compareHomeBotRows),
+      firstListed
+    }),
+    [bots, shared, firstListed]
   )
   return listed
 }
