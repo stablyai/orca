@@ -66,8 +66,9 @@ export type WslMoveOrchestratorPorts = {
    * Readies the distro's host for an automatic step, only if the distro is confirmed running:
    * connects or adds its host then, and never boots it. A failed running-distro read is
    * `unverifiable`, never `not-running`: losing contact is no evidence either way.
-   * `nobodyActed`: a timer, or a project restored at launch, so a host set not to connect at launch is left alone too.
-   * `connectOnly`: a distro without a host gets none.
+   * `nobodyActed`: a host set not to connect at launch is left alone too.
+   * `connectOnly` (settling an earlier move): a distro without a host gets none and, when nobody
+   * acted, a host stopped idle or waiting for an update is left alone as well.
    */
   prepareHost: (
     distro: string,

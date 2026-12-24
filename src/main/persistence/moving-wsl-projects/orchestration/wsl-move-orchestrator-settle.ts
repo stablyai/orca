@@ -92,7 +92,7 @@ async function settleInDoubtMove(
   }
   if (trigger !== 'timer' || !hostReady) {
     // Asked first, and told to connect only: the user may remove the host while it is readied.
-    const nobodyActed = trigger === 'timer' || trigger === 'project-restored'
+    const nobodyActed = trigger !== 'project-opened'
     const readiness = (await ports.hasHost(distro))
       ? await ports
           .prepareHost(distro, () => !changedUnder(record), nobodyActed, true)

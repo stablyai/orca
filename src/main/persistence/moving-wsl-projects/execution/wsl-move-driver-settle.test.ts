@@ -10,6 +10,7 @@ import {
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
+import { claimWslMoveRun, releaseWslMoveRun } from '../orchestration/wsl-move-running-moves'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { readUnsettledWslMove, settleWslMoveOnly } from './wsl-move-driver-settle'
 
@@ -63,4 +64,19 @@ it('leaves a committed move for the next start to finish', async () => {
     detail: 'finish-pending'
   })
   expect(readUnsettledWslMove(userDataPath, 'Ubuntu')).toBe('finish-pending')
+})
+
+it('never touches the host or the journal beside a running move', async () => {
+  const running = claimWslMoveRun('Ubuntu')
+  const deps = hostHolding('absent')
+  try {
+    expect(await settleWslMoveOnly(deps, 'Ubuntu')).toMatchObject({
+      outcome: 'refused',
+      code: 'wsl_move_already_running'
+    })
+  } finally {
+    releaseWslMoveRun('Ubuntu', running!)
+  }
+  expect(deps.connectHost).not.toHaveBeenCalled()
+  expect(readUnsettledWslMove(userDataPath, 'Ubuntu')).toBe('in-doubt')
 })

@@ -10,6 +10,10 @@ import {
 import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import type * as ConnectionRecord from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import type { WslHostConnector } from '../../wsl/host-lifecycle/wsl-host-connector-contract'
+import {
+  noteWslHostIdleStop,
+  withWslHostIdleStop
+} from '../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { setWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
@@ -93,6 +97,7 @@ beforeEach(() => {
 afterEach(() => {
   setWslHostService(null)
   clearRuntimeEnvironmentManualDisconnect(environmentId)
+  withWslHostIdleStop('Ubuntu', null, { state: 'ready', census: null })
 })
 
 // Read 1 is the check's own look at the choice; the user can disconnect during the two after it.
@@ -192,19 +197,65 @@ it('never adds back a host the user removes while an earlier move settles', asyn
   orchestrator.dispose()
 })
 
-it('settles for a restored project without connecting a host set not to connect at launch', async () => {
-  store.connectOnLaunch = false
-  const settleMove = vi.fn(async () => null)
-  const orchestrator = new WslMoveOrchestrator(
+function settling(settleMove: () => Promise<null>): WslMoveOrchestrator {
+  return new WslMoveOrchestrator(
     fakePorts({
       isHostReady: isWslMoveHostReady,
       hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
       prepareHost: (...request) => prepareWslMoveOrchestratorHost('/profile', ...request),
       unsettledMove: () => 'in-doubt',
-      settleMove
+      settleMove,
+      load: () => ({
+        kind: 'readable',
+        unknownKeys: new Set(),
+        records: new Map([
+          [
+            wslMoveJournalKey('Ubuntu'),
+            {
+              distro: 'Ubuntu',
+              state: { kind: 'backoff', nextAttemptAt: 0, reason: 'x' },
+              attempts: 0,
+              appVersion: '1.0.0',
+              updatedAt: 0,
+              answer: null
+            }
+          ]
+        ])
+      })
     })
   )
-  await orchestrator.trigger('Ubuntu', 'project-restored')
+}
+
+it.each([
+  [
+    'set not to connect at launch',
+    () => {
+      store.connectOnLaunch = false
+    }
+  ],
+  ['Orca stopped idle', () => noteWslHostIdleStop(environmentId)],
+  [
+    'waiting for an update',
+    () =>
+      service.handleConnectionChange('Ubuntu', null, {
+        state: 'failed',
+        reason: 'x',
+        terminals: 'unverifiable',
+        deferredUpdate: {
+          candidateVersion: '2.0.0',
+          code: 'live_terminals',
+          reason: 'x',
+          forceable: true
+        }
+      })
+  ]
+])('settles through a host %s only when the user opens a project', async (_label, leaveOff) => {
+  await leaveOff()
+  const settleMove = vi.fn(async () => null)
+  const orchestrator = settling(settleMove)
+  for (const wake of ['timer', 'startup', 'connect', 'project-restored'] as const) {
+    await orchestrator.trigger('Ubuntu', wake)
+  }
   expect(connect).not.toHaveBeenCalled()
   expect(settleMove).not.toHaveBeenCalled()
   // Right after: the restore never uses up the user's own open.
@@ -217,15 +268,7 @@ it('settles for a restored project without connecting a host set not to connect 
 it('settles for a restored project when its host is connected, or connects at launch', async () => {
   const settleMove = vi.fn(async () => null)
   const restore = async (): Promise<void> => {
-    const orchestrator = new WslMoveOrchestrator(
-      fakePorts({
-        isHostReady: isWslMoveHostReady,
-        hasHost: async () => (await service.recordForEnvironment(environmentId)) !== null,
-        prepareHost: (...request) => prepareWslMoveOrchestratorHost('/profile', ...request),
-        unsettledMove: () => 'in-doubt',
-        settleMove
-      })
-    )
+    const orchestrator = settling(settleMove)
     await orchestrator.trigger('Ubuntu', 'project-restored')
     orchestrator.dispose()
   }
