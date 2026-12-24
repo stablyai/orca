@@ -60,7 +60,7 @@ type AcpHandshakeInput = {
   generation: string
   launch: AcpStructuredLaunch
   connection: AcpStructuredConnection
-  relayed: boolean
+  relayed?: boolean
   options: AcpStructuredOptions
   prompts: AcpStructuredPrompts
   child: AcpStructuredChild
@@ -247,7 +247,8 @@ export async function initializeAcpStructuredSession(
   const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
   const steering = await confirmedAcpSteering(connection, spec.dialect, initialized)
   // Single-prompt relays cannot replay overlapping requests after a restart.
-  const promptSteers = !input.relayed && spec.dialect.promptSteering?.supported(initialized)
+  const promptSteers =
+    input.relayed === false && spec.dialect.promptSteering?.supported(initialized)
   assertStarting()
   liveLane.apply(liveLane.translator.contextModels(started.response.models, now()))
   const { deferred, permissionFallback } = await applyAcpHandshakePermissionMode({
