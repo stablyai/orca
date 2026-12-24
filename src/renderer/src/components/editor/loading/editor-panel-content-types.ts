@@ -79,10 +79,17 @@ export type EditorPanelFileContentLoader = (
   options?: EditorPanelContentLoadOptions
 ) => Promise<void>
 
+// One renderer-wide ordering lets peer panels reject late older reads across groups.
+let fileReadGenerationCounter = 0
+
+export function nextEditorFileReadGeneration(): number {
+  return ++fileReadGenerationCounter
+}
+
 export type UseEditorPanelFileContentLoaderParams = {
   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>
-  fileReadGenerationCounterRef: MutableRefObject<number>
   fileReadGenerationRef: MutableRefObject<Record<string, number>>
+  isMountedRef?: MutableRefObject<boolean>
   openFilesRef: MutableRefObject<OpenFile[]>
   outstandingFileReadsRef: MutableRefObject<Record<string, number>>
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>

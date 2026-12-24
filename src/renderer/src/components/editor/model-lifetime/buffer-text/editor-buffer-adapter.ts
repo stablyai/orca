@@ -63,6 +63,49 @@ function savedEditorText(
   return loaded.content === content ? loaded : { ...loaded, content }
 }
 
+const CLEAN_CONTENT_FIELDS: Record<Exclude<keyof FileContent, 'isStale'>, true> = {
+  mediaUrl: true,
+  size: true,
+  csvPreview: true,
+  content: true,
+  isBinary: true,
+  isImage: true,
+  mimeType: true,
+  fileIdentity: true,
+  terminalArtifactGrantId: true,
+  readOnly: true,
+  loadError: true,
+  loadErrorCode: true,
+  byteSource: true
+}
+const CLEAN_CONTENT_KEYS = Object.keys(
+  CLEAN_CONTENT_FIELDS
+) as (keyof typeof CLEAN_CONTENT_FIELDS)[]
+
+function sameCleanFileContent(existing: FileContent, next: FileContent): boolean {
+  return (
+    existing === next ||
+    (existing.isStale !== true && CLEAN_CONTENT_KEYS.every((key) => existing[key] === next[key]))
+  )
+}
+
+/** Install a peer's accepted clean text result without rewriting identical cache entries. */
+export function replaceCleanReadEditorContent(
+  cache: Record<string, FileContent>,
+  fileId: string,
+  content: FileContent
+): Record<string, FileContent> {
+  if (content.isBinary || content.loadError || content.csvPreview) {
+    return cache
+  }
+  const existing = cache[fileId]
+  const fresh = content.isStale ? { ...content, isStale: undefined } : content
+  if (existing && sameCleanFileContent(existing, fresh)) {
+    return cache
+  }
+  return { ...cache, [fileId]: fresh }
+}
+
 /** Refresh a stale sibling without unmounting its editor when a successful save supplied its text. */
 export function updateStaleEditorText(
   cache: Record<string, FileContent>,

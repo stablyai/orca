@@ -19,6 +19,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import {
   WORKTREE_OWNER_NOT_READY_ERROR,
+  nextEditorFileReadGeneration,
   type EditorPanelFileContentLoader,
   type UseEditorPanelFileContentLoaderParams
 } from './editor-panel-content-types'
@@ -30,28 +31,28 @@ import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/resto
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
-import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
+import {
+  isEditorFileReadRequestCurrent,
+  stampCleanTabDiskBaseline
+} from '../external-changes/editor-clean-tab-disk-baseline'
 import {
   applyEditorFileLoadFailure,
   getEditorFileLoadFailureContent
 } from '../external-changes/editor-deleted-file-reload'
-import {
-  acquireEditorFileOperation,
-  isSameEditorFileOperationIdentity
-} from '@/lib/editor/file-operations/editor-file-operation-owner'
+import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
 
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
-  fileReadGenerationCounterRef,
   fileReadGenerationRef,
+  isMountedRef,
   openFilesRef,
   outstandingFileReadsRef,
   setFileContents
 }: UseEditorPanelFileContentLoaderParams): EditorPanelFileContentLoader {
   return useCallback<EditorPanelFileContentLoader>(
     async (filePath, id, worktreeId, relativePath, options) => {
-      const generation = ++fileReadGenerationCounterRef.current
+      const generation = nextEditorFileReadGeneration()
       fileReadGenerationRef.current[id] = generation
       outstandingFileReadsRef.current[id] = generation
       let readConnectionId: string | undefined
@@ -62,24 +63,19 @@ export function useEditorPanelFileContentLoader({
         file.filePath === filePath &&
         (worktreeId === undefined || file.worktreeId === worktreeId) &&
         (relativePath === undefined || file.relativePath === relativePath)
-      const requestCurrent = (): boolean => {
-        if (fileReadGenerationRef.current[id] !== generation) {
-          return false
-        }
-        const live = useAppStore.getState().openFiles.find((file) => file.id === id)
-        if ((live && !matchesRequest(live)) || (requiredLive && !live)) {
-          return false
-        }
-        if (requestedFile && live && !isSameEditorFileOperationIdentity(requestedFile, live)) {
-          return false
-        }
-        try {
-          acquisition?.assertCurrent()
-          return true
-        } catch {
-          return false
-        }
-      }
+      const requestCurrent = (): boolean =>
+        isEditorFileReadRequestCurrent({
+          id,
+          filePath,
+          worktreeId,
+          relativePath,
+          generation,
+          isMountedRef,
+          fileReadGenerationRef,
+          requestedFile,
+          requiredLive,
+          assertAcquisitionCurrent: acquisition?.assertCurrent
+        })
       try {
         await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
@@ -122,7 +118,7 @@ export function useEditorPanelFileContentLoader({
           if (fileReadGenerationRef.current[id] !== generation) {
             return
           }
-          fileReadGenerationRef.current[id] = ++fileReadGenerationCounterRef.current
+          fileReadGenerationRef.current[id] = nextEditorFileReadGeneration()
           setFileContents((prev) => {
             const next = { ...prev }
             delete next[id]
@@ -263,16 +259,18 @@ export function useEditorPanelFileContentLoader({
           state.setTerminalArtifactGrant(id, servedGrantId)
         }
         // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
-        const byteSource = result.isBinary
-          ? servedGrantId
-            ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
-            : readArgs
-          : null
-        const loaded = byteSource ? { ...result, byteSource } : result
+        const loaded = result.isBinary
+          ? {
+              ...result,
+              byteSource: servedGrantId
+                ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
+                : readArgs
+            }
+          : result
         setFileContents((prev) =>
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
-        stampCleanTabDiskBaseline(id, result)
+        stampCleanTabDiskBaseline(id, result, undefined, generation)
       } catch (err) {
         if (!requestCurrent()) {
           return
@@ -302,8 +300,8 @@ export function useEditorPanelFileContentLoader({
     },
     [
       fileLoadRetryAttemptsRef,
-      fileReadGenerationCounterRef,
       fileReadGenerationRef,
+      isMountedRef,
       openFilesRef,
       outstandingFileReadsRef,
       setFileContents

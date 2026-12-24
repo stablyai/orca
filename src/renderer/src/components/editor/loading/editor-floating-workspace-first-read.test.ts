@@ -34,7 +34,6 @@ describe('first read of a floating-workspace file', () => {
     const { result } = renderHook(() =>
       useEditorPanelFileContentLoader({
         fileLoadRetryAttemptsRef: { current: {} },
-        fileReadGenerationCounterRef: { current: 0 },
         fileReadGenerationRef: { current: {} },
         openFilesRef: { current: [floatingFile] },
         outstandingFileReadsRef: { current: {} },
