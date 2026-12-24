@@ -63,15 +63,19 @@ export function useMobileBotGroupDraft(
       clearMobileNativeChatDraftForSend(key, readMobileNativeChatDraftEditGeneration(key), sent),
     restoreRefused: (sent: string) =>
       setMobileNativeChatDraftText(key, (current) => appendReturnedDraftText(current, sent)),
-    /** Takes a post `restoreRefused` put back out again, keeping words typed before it. */
-    clearReturned: (sent: string) =>
+    /** Takes a post `restoreRefused` put back out again, keeping words typed before it; false when it was edited. */
+    clearReturned: (sent: string): boolean => {
+      let taken = false
       setMobileNativeChatDraftText(key, (current) => {
         const kept = current.trimEnd()
         const returned = sent.trim()
         const before = kept.slice(0, kept.length - returned.length)
         const words = before.trimEnd()
         const startsParagraph = words === '' || before.slice(words.length).includes('\n\n')
-        return kept.endsWith(returned) && startsParagraph ? words : current
+        taken = kept.endsWith(returned) && startsParagraph
+        return taken ? words : current
       })
+      return taken
+    }
   }
 }

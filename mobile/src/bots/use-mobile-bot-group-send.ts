@@ -11,9 +11,9 @@ import {
 import type { MobileNativeChatUnconfirmedPost } from '../session/native-chat/composer/drafts/mobile-native-chat-saved-drafts'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
-import { botFailureMessage } from './bot-failure-message'
+import { botFailureMessage } from './core/bot-failure-message'
 import { sendGroupPost } from './bot-group-operations'
-import type { useBotDraftImages } from './use-bot-draft-images'
+import type { useBotDraftImages } from './core/use-bot-draft-images'
 import type { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
 
 // The host trims a post's words, so a space typed after it came back leaves it the same post.
@@ -53,9 +53,11 @@ export function useMobileBotGroupSend({
     if (!returned) {
       return
     }
-    const paths = new Set(returned.images.map(({ path }) => path))
-    draft.clearReturned(returned.text)
-    photos.clearSent(photos.images.filter(({ path }) => paths.has(path)).map(({ id }) => id))
+    // An edited draft is a message of its own, so it keeps its photos.
+    if (draft.clearReturned(returned.text)) {
+      const paths = new Set(returned.images.map(({ path }) => path))
+      photos.clearSent(photos.images.filter(({ path }) => paths.has(path)).map(({ id }) => id))
+    }
     remember(undefined)
     setError(null)
   })
