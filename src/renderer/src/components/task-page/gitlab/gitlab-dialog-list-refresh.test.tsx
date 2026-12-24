@@ -32,6 +32,7 @@ const noHosts = new Set<string>()
 const noop = (): void => {}
 
 function GitLabTasks({ changes }: { changes?: Map<string, number> }): React.JSX.Element {
+  const [error, setError] = useState<string | null>(null)
   const [gitlabItems, setGitlabItems] = useState<GitLabWorkItem[]>([])
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabReloads, setGitlabReloads] = useState({ user: 0, itemsChanged: 0 })
@@ -53,7 +54,7 @@ function GitLabTasks({ changes }: { changes?: Map<string, number> }): React.JSX.
     gitlabReloads: changes ? { user: 0, itemsChanged: 2, changedRepos: changes } : gitlabReloads,
     setGitlabReloads,
     setGitlabLoading: noop,
-    setGitlabError: noop,
+    setGitlabError: setError,
     unreachableTaskSourceHostIds: noHosts,
     recheckUnreachableTaskSourceHosts: noop,
     gitlabDialogItem: !changes && dialogOpen ? mergeRequest : null,
@@ -64,6 +65,7 @@ function GitLabTasks({ changes }: { changes?: Map<string, number> }): React.JSX.
     Parameters<typeof TaskPageGitLabDialog>[0]['model'])
   return (
     <>
+      {error && <p>{error}</p>}
       <p>Open: {model.gitlabItems.map((item) => item.title).join()}</p>
       <TaskPageGitLabDialog model={model} />
     </>
@@ -111,4 +113,16 @@ it('keeps each host’s previous rows once when batched changes both fail', asyn
   await act(async () => view.rerender(<GitLabTasks changes={changes} />))
   expect(api.listMRs).toHaveBeenCalledTimes(4)
   expect(screen.getByText('Open: Fix login,Add docs')).toBeTruthy()
+})
+
+it('retains the skipped twin’s failure when the last visible row disappears', async () => {
+  api.listMRs
+    .mockReset()
+    .mockResolvedValueOnce({ items: [mergeRequest] })
+    .mockResolvedValueOnce({ items: [], error: { message: 'Twin offline' } })
+    .mockResolvedValueOnce({ items: [] })
+  const view = render(<GitLabTasks />)
+  await screen.findByText('Open: Fix login')
+  view.rerender(<GitLabTasks changes={new Map([['["local","repo"]', 2]])} />)
+  expect(await screen.findByText('Twin offline')).toBeTruthy()
 })

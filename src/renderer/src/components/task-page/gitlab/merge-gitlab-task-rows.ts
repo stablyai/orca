@@ -10,10 +10,11 @@ export function mergeGitLabTaskRows(
   selectedRepos: readonly Repo[],
   eligibleRepos: readonly Repo[],
   results: ListResult[],
-  keptItems: readonly GitLabWorkItem[]
-): { merged: GitLabWorkItem[]; errs: string[] } {
+  keptItems: readonly GitLabWorkItem[],
+  previousErrors?: ReadonlyMap<string, string>
+): { merged: GitLabWorkItem[]; errors: Map<string, string> } {
   const merged: GitLabWorkItem[] = []
-  const errs: string[] = []
+  const errors = new Map<string, string>()
   const previous = new Map<string, GitLabWorkItem[]>()
   for (const item of keptItems) {
     if (!item.repoId || !item.repoHostId) {
@@ -30,15 +31,21 @@ export function mergeGitLabTaskRows(
   const byRepo = new Map(eligibleRepos.map((repo, index) => [repo, results[index]]))
   for (const repo of selectedRepos) {
     const repoHostId = getRepoExecutionHostId(repo)
+    const key = gitLabRepoKey(repo.id, repoHostId)
     const r = byRepo.get(repo)
     if (!r || r.status !== 'fulfilled' || r.value.error) {
-      merged.push(...(previous.get(gitLabRepoKey(repo.id, repoHostId)) ?? []))
+      merged.push(...(previous.get(key) ?? []))
     }
     if (!r) {
+      const prior = previousErrors?.get(key)
+      if (prior) {
+        errors.set(key, prior)
+      }
       continue
     }
     if (r.status !== 'fulfilled') {
-      errs.push(
+      errors.set(
+        key,
         readIpcErrorDetail(r.reason) ??
           translate(
             'auto.components.TaskPage.gitlabLoadFailed',
@@ -55,9 +62,9 @@ export function mergeGitLabTaskRows(
       })
     }
     if (r.value.error) {
-      errs.push(r.value.error.message)
+      errors.set(key, r.value.error.message)
     }
   }
   merged.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-  return { merged, errs }
+  return { merged, errors }
 }
