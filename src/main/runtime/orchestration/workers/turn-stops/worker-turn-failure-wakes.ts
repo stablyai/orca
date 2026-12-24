@@ -10,12 +10,18 @@ export function wakeAfterTurnFailure(
   reportId: string,
   notify: WorkerTurnStopReportDeps['notify']
 ): void {
-  const returned = listReturnedPlainMail(db, dispatchId).map(
-    ({ address, type }): [string, string] => [address, type]
-  )
-  for (const [handle, type] of [...escalated, ...returned]) {
+  // Only the escalation's readers carry its id: a failed wake retries the message that id names.
+  const wakes = [
+    ...escalated.map(([handle, type]) => ({ handle, type, id: reportId })),
+    ...listReturnedPlainMail(db, dispatchId).map(({ address, type }) => ({
+      handle: address,
+      type,
+      id: undefined
+    }))
+  ]
+  for (const { handle, type, id } of wakes) {
     try {
-      notify(handle, type, reportId)
+      notify(handle, type, id)
     } catch (error) {
       console.warn('[orchestration] waking for a failed worker turn failed', handle, error)
     }
