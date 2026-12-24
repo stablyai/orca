@@ -2348,8 +2348,8 @@
         "sentAsGoal": "作为目标发送"
       },
       "connectorAsker": {
-        "captionPlace": "来自 {{place}}",
-        "caption": "{{name}}，来自 {{place}}",
+        "captionPlace": "通过 {{place}}",
+        "caption": "{{name}}（通过 {{place}}）",
         "directMessage": "{{source}} 私信",
         "groupMessage": "{{source}} 群组私信",
         "you": "你",

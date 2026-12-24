@@ -2346,8 +2346,8 @@
         "sentAsGoal": "作為目標傳送"
       },
       "connectorAsker": {
-        "captionPlace": "來自 {{place}}",
-        "caption": "{{name}}，來自 {{place}}",
+        "captionPlace": "透過 {{place}}",
+        "caption": "{{name}}（透過 {{place}}）",
         "directMessage": "{{source}} 私訊",
         "groupMessage": "{{source}} 群組私訊",
         "you": "你",
