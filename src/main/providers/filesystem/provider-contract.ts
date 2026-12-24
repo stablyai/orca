@@ -76,10 +76,11 @@ export type IFilesystemProvider = {
     options: TerminalArtifactAccessOptions
   ): Promise<FileStat>
   writeFileBase64(filePath: string, contentBase64: string): Promise<void>
+  /** `false` creates the file, `true` appends, and a byte offset writes in place into the existing file. */
   writeFileBase64Chunk(
     filePath: string,
     contentBase64: string,
-    append: boolean,
+    position: boolean | number,
     createMode?: number
   ): Promise<void>
   pathsExist?(filePaths: string[]): Promise<PathExistenceResult[]>

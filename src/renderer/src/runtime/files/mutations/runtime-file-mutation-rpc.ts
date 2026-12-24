@@ -19,6 +19,7 @@ export type RuntimeFileImportSession = {
   expectedEnvironmentPairingRevision: number | undefined
   expectedEnvironmentConnectionGeneration: number
   expectedEnvironmentRuntimeId: string
+  writesChunksAtOffsets?: boolean
   assertCurrent: () => void
 }
 
@@ -41,9 +42,8 @@ export async function assertRuntimeFileMutationCapability(
   expectedEnvironmentPairingRevision: number | undefined,
   /** A person's act on this host, as a drop: the probe may wake a host stopped idle. */
   wake?: true
-): Promise<string> {
-  return (await getRuntimeFileMutationStatus(target, expectedEnvironmentPairingRevision, wake))
-    .runtimeId
+): Promise<RuntimeStatus> {
+  return getRuntimeFileMutationStatus(target, expectedEnvironmentPairingRevision, wake)
 }
 
 /** Thrown before sending, so nothing reached either runtime and a re-probed retry is safe. */

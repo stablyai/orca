@@ -66,6 +66,8 @@ export const FileWriteBase64 = lazyZodSchema(() =>
 export const FileWriteBase64Chunk = lazyZodSchema(() =>
   FileWriteBase64.extend({
     append: z.boolean().optional(),
+    // Writes in place into the existing file, so overlapping slices may land in any order.
+    offset: z.number().int().nonnegative().optional(),
     createMode: z.number().int().min(0).max(0o777).optional()
   })
 )

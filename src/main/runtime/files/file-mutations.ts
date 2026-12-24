@@ -107,7 +107,7 @@ export class RuntimeFileMutations {
     worktreeSelector: string,
     relativePath: string,
     contentBase64: string,
-    append: boolean,
+    position: boolean | number,
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string,
@@ -121,7 +121,7 @@ export class RuntimeFileMutations {
       expectedSshConnectionGeneration
     )
     const provider = requireRuntimeFileProvider(target, this.host)
-    await provider.writeFileBase64Chunk(target.path, contentBase64, append, createMode)
+    await provider.writeFileBase64Chunk(target.path, contentBase64, position, createMode)
     return { ok: true }
   }
 

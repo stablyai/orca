@@ -5,6 +5,7 @@ import type {
   RuntimeUploadFileStreamRequest,
   StagedRuntimeUploadFileIdentity
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import { createAttachmentChunkPipeline } from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
 import { formatByteCeiling, REMOTE_IMPORT_MAX_FILE_BYTES } from './runtime-import-limits'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -15,6 +16,9 @@ import { callRuntimeUploadFileMutation } from './runtime-upload-file-mutation'
 // Base64 expands 384 KiB into the established 512 KiB wire chunk.
 export const RUNTIME_UPLOAD_SLICE_BYTES = 384 * 1024
 
+// Covers a WAN round trip and leaves half of an environment's eight foreground call slots free.
+const RUNTIME_UPLOAD_SLICE_WINDOW = 4
+
 const RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS = 30_000
 
 export type RuntimeUploadFileStreamArgs = RuntimeUploadFileStreamRequest & {
@@ -24,20 +28,39 @@ export type RuntimeUploadFileStreamArgs = RuntimeUploadFileStreamRequest & {
   signal?: AbortSignal
 }
 
-/** Stream with one slice in memory rather than buffering and encoding the whole file. */
+/** Stream with at most one window of slices in memory rather than buffering and encoding the whole file. */
 export async function streamExternalFileToRuntime(
   args: RuntimeUploadFileStreamArgs
 ): Promise<{ byteLength: number }> {
-  return streamExternalFileSlices({
-    sourceRootPath: args.sourceRootPath,
-    entryRelativePath: args.entryRelativePath,
-    expected: args.expected,
-    signal: args.signal,
-    maxFileBytes: REMOTE_IMPORT_MAX_FILE_BYTES,
-    limitLabel: 'per-file remote import limit',
-    writeSlice: (bytes, offset, createMode) =>
-      sendChunk(args, bytes.toString('base64'), offset > 0, createMode)
-  })
+  const pipeline = args.writesChunksAtOffsets
+    ? createAttachmentChunkPipeline(
+        (contentBase64, offset, onDispatched) => {
+          // Each slice names its own offset, so the next one need not wait for this one's dispatch.
+          onDispatched()
+          return sendChunk(args, contentBase64, { offset })
+        },
+        RUNTIME_UPLOAD_SLICE_WINDOW,
+        args.signal
+      )
+    : undefined
+  try {
+    return await streamExternalFileSlices({
+      sourceRootPath: args.sourceRootPath,
+      entryRelativePath: args.entryRelativePath,
+      expected: args.expected,
+      signal: args.signal,
+      maxFileBytes: REMOTE_IMPORT_MAX_FILE_BYTES,
+      limitLabel: 'per-file remote import limit',
+      // Later slices write into the file that the first slice creates.
+      writeSlice: (bytes, offset, createMode) =>
+        pipeline && offset > 0
+          ? pipeline.push(bytes.toString('base64'), offset)
+          : sendChunk(args, bytes.toString('base64'), { append: offset > 0 }, createMode)
+    })
+  } finally {
+    // Settle every sent slice before the caller commits or removes the temporary destination.
+    await pipeline?.flush()
+  }
 }
 
 export type ExternalFileSliceStreamArgs = {
@@ -168,7 +191,8 @@ function isSameFile(a: Stats, b: Stats): boolean {
 async function sendChunk(
   args: RuntimeUploadFileStreamArgs,
   contentBase64: string,
-  append: boolean,
+  // Never `append` beside `offset`: a host without offsets then refuses the slice instead of misplacing it.
+  position: { append: boolean } | { offset: number },
   createMode?: number
 ): Promise<void> {
   // Main now owns chunk dispatch; each slice must still honor a concurrent manual disconnect.
@@ -182,20 +206,22 @@ async function sendChunk(
       worktree: args.worktree,
       relativePath: args.relativePath,
       contentBase64,
-      append,
+      ...position,
       ...(createMode === undefined ? {} : { createMode }),
       expectedSshTargetId: args.expectedSshTargetId,
       expectedSshConnectionGeneration: args.expectedSshConnectionGeneration,
       expectedExecutionHostId: args.expectedExecutionHostId
     },
-    timeoutMs: RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS,
+    // A slice can wait behind the rest of its window on a slow link.
+    timeoutMs:
+      RUNTIME_UPLOAD_CHUNK_TIMEOUT_MS * ('offset' in position ? RUNTIME_UPLOAD_SLICE_WINDOW : 1),
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
     signal: args.signal,
     // An upload is the user's own act: it may wake an idle-stopped WSL host (#46567).
     wake: true,
     // Later chunks only follow the first.
-    personAsked: !append
+    personAsked: 'append' in position && !position.append
   })
   if (response.ok !== true) {
     throw new Error(response.error.message || response.error.code)

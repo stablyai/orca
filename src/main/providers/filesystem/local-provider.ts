@@ -64,6 +64,26 @@ export type LocalFilesystemProvider = Required<
     ): Promise<FileWriteResult>
   }
 
+/** Never creates the file: a slice that lands after the upload's cleanup must not bring it back. */
+async function writeExistingFileAt(path: string, content: Buffer, offset: number): Promise<void> {
+  // Write-only, because a kept source mode may leave the owner unable to read.
+  const handle = await open(path, constants.O_WRONLY)
+  try {
+    let written = 0
+    while (written < content.byteLength) {
+      const { bytesWritten } = await handle.write(
+        content,
+        written,
+        content.byteLength - written,
+        offset + written
+      )
+      written += bytesWritten
+    }
+  } finally {
+    await handle.close()
+  }
+}
+
 /** Build per call so path authorization uses the current store. */
 export function createLocalFilesystemProvider(
   options: LocalFilesystemProviderOptions
@@ -80,13 +100,17 @@ export function createLocalFilesystemProvider(
   const writeBase64 = async (
     filePath: string,
     contentBase64: string,
-    append: boolean,
+    position: boolean | number,
     createMode?: number
   ) => {
     const content = Buffer.from(contentBase64, 'base64')
     const authorizedPath = await authorize(filePath)
+    if (typeof position === 'number') {
+      await writeExistingFileAt(authorizedPath, content, position)
+      return
+    }
     await mkdir(dirname(authorizedPath), { recursive: true })
-    if (append) {
+    if (position) {
       await writeFile(authorizedPath, content, { flag: 'a' })
       return
     }

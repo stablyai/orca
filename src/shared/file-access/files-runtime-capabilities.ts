@@ -29,6 +29,10 @@ export const TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY =
 export const FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY =
   'files.mobile-explorer-mutations.v1' as const
 
+// Why: older hosts drop `offset` and write slices in arrival order, so only this lets slices overlap.
+export const FILE_WRITE_CHUNK_AT_OFFSET_RUNTIME_CAPABILITY =
+  'files.writeBase64Chunk.offset.v1' as const
+
 export const FILES_RUNTIME_CAPABILITIES = [
   'files.pathsExist',
   'files.hostPathsExist',
@@ -47,5 +51,6 @@ export const FILES_RUNTIME_CAPABILITIES = [
   MOBILE_FILE_WRITE_RUNTIME_CAPABILITY,
   MOBILE_STAGED_FILE_SAVE_RUNTIME_CAPABILITY,
   MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY,
-  FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY
+  FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY,
+  FILE_WRITE_CHUNK_AT_OFFSET_RUNTIME_CAPABILITY
 ] as const
