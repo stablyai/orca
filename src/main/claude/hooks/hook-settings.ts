@@ -120,8 +120,8 @@ export function getRemoteManagedEventCommand(eventName: string, scriptPath: stri
     : getRemoteManagedCommand(scriptPath)
 }
 
-// Importers can paste the command unquoted into PowerShell; keep characters it acts on off the direct form.
-const POWERSHELL_UNSAFE_DIRECT_PATH = /[&;(){}$`'"#@,|<>?*[\]\u2018-\u201E\p{Cc}]/u
+// Importers can paste the command unquoted into PowerShell; skip direct form for folder chars that split or break it.
+const POWERSHELL_UNSAFE_DIRECT_PATH = /[&;(){},'`\u2018-\u201E]/
 
 export function getManagedLifecycleHook(
   scriptPath: string,
