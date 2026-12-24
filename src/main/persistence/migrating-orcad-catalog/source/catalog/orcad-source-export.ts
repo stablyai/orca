@@ -25,6 +25,8 @@ import {
   createOrcadMigrationDeltaView,
   type OrcadMigrationDeltaView
 } from './orcad-source-delta-view'
+import { inspectOrcadSourceWorktreeMetadata } from '../worktrees/orcad-source-worktree-metadata'
+import { createOrcadMigrationExportScope } from './orcad-source-scope'
 import { syncOrcadMigrationScrollbackRetention } from '../scrollback/orcad-source-scrollback-retention'
 import { createOrcadMigrationLeaveBehindView } from './orcad-source-leave-behind-view'
 import {
@@ -71,14 +73,28 @@ export class OrcadSourceExportPersistence {
     viewOf: (state: PersistedState) => PersistedState = (state) => state
   ): OrcadMigrationSourceDormantInspection {
     const runtime = this[orcadSourceExportContext]
-    return collectOrcadMigrationSourceDormantState(
-      viewOf(runtime.state),
+    const view = viewOf(runtime.state)
+    const inspection = collectOrcadMigrationSourceDormantState(
+      view,
       source,
       catalog,
       runtime.terminalScrollbackSnapshotStorage,
       destinationEnvironmentId,
       daemonHistoryLeaf
     )
+    if (view !== runtime.state) {
+      // A view that joins rows can hide a conflict between saved ones; it must still refuse.
+      const saved = inspectOrcadSourceWorktreeMetadata(
+        runtime.state,
+        createOrcadMigrationExportScope({ source, catalog, repos: runtime.state.repos })
+      )
+      const { blockedCounts } = inspection
+      blockedCounts['worktree-metadata'] = Math.max(
+        blockedCounts['worktree-metadata'],
+        saved.blockedCount
+      )
+    }
+    return inspection
   }
 
   collectOrcadMigrationSourceDrafts(manifest: OrcadMigrationManifest): OrcadMigrationSourceDrafts {

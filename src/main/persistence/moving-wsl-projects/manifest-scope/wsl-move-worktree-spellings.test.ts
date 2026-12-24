@@ -5,8 +5,18 @@ import { tmpdir } from 'node:os'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { closeTestStores, createStore, makeRepo, testState } from '../../persistence-test-harness'
+import {
+  composeWorktreeHostIdentity,
+  hostWorktreeTarget
+} from '../../../../shared/worktree/host-qualified-identity'
+import {
+  closeTestStores,
+  createStore,
+  makeRepo,
+  makeWorktreeLineage,
+  testState,
+  writeDataFile
+} from '../../persistence-test-harness'
 import {
   tabGroup,
   terminalTab,
@@ -166,5 +176,88 @@ describe('exporting a project saved under two spellings of its folder', () => {
       worktreeId: moved,
       meta: { displayName: 'my app', comment: 'read me first', lastActivityAt: 20 }
     })
+  })
+  it('lists a tab only in the group it is shown in', () => {
+    const store = profile({
+      unifiedTabs: {
+        [listed]: [unifiedTab('tab-1', listed, 'g1'), unifiedTab('tab-2', listed, 'g2')],
+        [saved]: [unifiedTab('tab-2', saved, 'g1'), unifiedTab('tab-3', saved, 'g1')]
+      },
+      tabsByWorktree: {
+        [listed]: ['tab-1', 'tab-2'].map((id) => terminalTab(id, listed, null, null)),
+        [saved]: ['tab-2', 'tab-3'].map((id) => terminalTab(id, saved, null, null))
+      },
+      tabGroups: {
+        [listed]: [tabGroup('g1', listed, ['tab-1']), tabGroup('g2', listed, ['tab-2'])],
+        [saved]: [tabGroup('g1', saved, ['tab-2', 'tab-3'])]
+      },
+      tabGroupLayouts: {
+        [listed]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: 'g1' },
+          second: { type: 'leaf', groupId: 'g2' }
+        },
+        [saved]: { type: 'leaf', groupId: 'g1' }
+      },
+      activeTabIdByWorktree: { [listed]: 'tab-1', [saved]: 'tab-3' }
+    })
+
+    const groups = exported(store).dormant.workspaceSession!.tabGroups?.[moved]
+
+    expect(groups?.map((group) => [group.id, group.tabOrder])).toEqual([
+      ['g1', ['tab-1', 'tab-3']],
+      ['g2', ['tab-2']]
+    ])
+  })
+
+  it('keeps a parent and child linked when their folders fold into one spelling', () => {
+    const child = (id: string) => `${id}-child`
+    const store = profile({})
+    const instance = (id: string, lastActivityAt: number) =>
+      store.setWorktreeMeta(local(id), { comment: id, lastActivityAt }).instanceId!
+    // The old spelling holds the newer work, the listed one the instance that is kept.
+    const [parentKept, childKept] = [instance(listed, 1), instance(child(listed), 1)]
+    const [parentOld, childOld] = [instance(saved, 9), instance(child(saved), 9)]
+    store.setWorktreeLineage(
+      local(child(saved)),
+      makeWorktreeLineage({
+        worktreeId: child(saved),
+        worktreeInstanceId: childOld,
+        parentWorktreeId: saved,
+        parentWorktreeInstanceId: parentOld
+      })
+    )
+
+    const { dormant, blockers } = exported(store)
+
+    expect(blockers).toEqual([])
+    const instances = new Map(dormant.worktreeMeta.map((row) => [row.worktreeId, row.meta]))
+    expect(instances.get(moved)?.instanceId).toBe(parentKept)
+    expect(instances.get(child(moved))?.instanceId).toBe(childKept)
+    expect(dormant.worktreeLineage[0].lineage).toMatchObject({
+      worktreeInstanceId: childKept,
+      parentWorktreeInstanceId: parentKept
+    })
+  })
+
+  it('refuses when one spelling holds two different sets of details', () => {
+    const full = profile({}).setWorktreeMeta(local(listed), {})
+    const row = (instanceId: string, comment: string) => ({ ...full, instanceId, comment })
+    writeDataFile({
+      repos: [makeRepo({ id: 'app', path: saved.slice('app::'.length) })],
+      worktreeMeta: { [listed]: full },
+      worktreeMetaByIdentity: {
+        'wt2:local:one': row('one', 'first'),
+        'wt2:local:two': row('two', 'second')
+      },
+      worktreeIdentityAliases: {
+        [composeWorktreeHostIdentity('local', saved)]: ['wt2:local:one', 'wt2:local:two']
+      }
+    })
+
+    expect(exported(createStore()).blockers).toEqual([
+      "1 saved workspace details can't move with this project yet."
+    ])
   })
 })

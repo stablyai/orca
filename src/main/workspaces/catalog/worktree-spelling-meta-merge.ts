@@ -100,6 +100,7 @@ export function mergeSpellingWorktreeMeta(
     !isBackfillOnly(kept) &&
     (isBackfillOnly(other) || (kept.lastActivityAt ?? 0) >= (other.lastActivityAt ?? 0))
   const [winner, loser] = keptWins ? [kept, other] : [other, kept]
+  const instanceId = kept.instanceId ?? other.instanceId
   const set = new Set(savedFields(winner).map(([field]) => field))
   return {
     ...winner,
@@ -112,7 +113,7 @@ export function mergeSpellingWorktreeMeta(
     ...newerPassiveFields(winner, loser),
     ...bothPriorIds(winner, loser),
     // The listed row is the one lineage and the sidebar order name.
-    ...(kept.instanceId ? { instanceId: kept.instanceId } : {}),
+    ...(instanceId ? { instanceId } : {}),
     sortOrder: kept.sortOrder
   }
 }

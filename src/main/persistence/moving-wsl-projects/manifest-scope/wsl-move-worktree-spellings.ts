@@ -7,7 +7,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -86,13 +89,38 @@ function foldWorktreeId(
   shareId: string,
   respell: (session: WorkspaceSessionState) => WorkspaceSessionState
 ): void {
-  const meta = mergeSpellingWorktreeMeta(takeMeta(state, shareId), takeMeta(state, id))
+  const other = takeMeta(state, id)
+  const meta = mergeSpellingWorktreeMeta(takeMeta(state, shareId), other)
+  if (other?.instanceId && meta?.instanceId) {
+    restampLineage(state, id, other.instanceId, meta.instanceId)
+  }
   keepDestinationLineage(state, id, shareId)
   migrateWorktreeIdentity(state, id, shareId, true, LOCAL_EXECUTION_HOST_ID, respell)
   if (meta) {
     state.worktreeMeta[shareId] = {
       ...meta,
       priorWorktreeIds: [...new Set([...(meta.priorWorktreeIds ?? []), id])]
+    }
+  }
+}
+
+/** Lineage names a workspace by instance too; a stamp that was already out of date stays so. */
+function restampLineage(state: PersistedState, id: string, from: string, to: string): void {
+  for (const lineage of Object.values(state.worktreeLineageById)) {
+    if (lineage.worktreeId === id && lineage.worktreeInstanceId === from) {
+      lineage.worktreeInstanceId = to
+    }
+    if (lineage.parentWorktreeId === id && lineage.parentWorktreeInstanceId === from) {
+      lineage.parentWorktreeInstanceId = to
+    }
+  }
+  const key = worktreeWorkspaceKey(id)
+  for (const lineage of Object.values(state.workspaceLineageByChildKey)) {
+    if (lineage.childWorkspaceKey === key && lineage.childInstanceId === from) {
+      lineage.childInstanceId = to
+    }
+    if (lineage.parentWorkspaceKey === key && lineage.parentInstanceId === from) {
+      lineage.parentInstanceId = to
     }
   }
 }
