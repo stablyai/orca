@@ -79,10 +79,12 @@ export function useFileExplorerBoundedRefresh({
     async (dirPaths, startAfter) => {
       const unread = dirPaths.filter((dirPath) => !loadingDirPathsRef.current.has(dirPath))
       if (worktreePath) {
+        // Before the stale-refresh effect of this same commit, which would re-read the whole tree.
+        unread.forEach((dirPath) => staleDirsRef.current.delete(dirPath))
         await refreshDirsBounded(unread, worktreePath, refreshGenerationRef.current, { startAfter })
       }
     },
-    [loadingDirPathsRef, refreshDirsBounded, refreshGenerationRef, worktreePath]
+    [loadingDirPathsRef, refreshDirsBounded, refreshGenerationRef, staleDirsRef, worktreePath]
   )
 
   return { refreshDirsBounded, refreshReopenedDirs }

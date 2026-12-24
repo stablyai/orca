@@ -689,7 +689,33 @@ it('caps the reads of reopened descendants and treats only the opened parent as 
   expect(reads.userActs).toEqual([ANCESTOR])
 })
 
-it('leaves listings inside an excluded sparse root dormant on return to the repository root', async () => {
+it('re-reads only the reopened parent and its stale child, not the rest of the tree', async () => {
+  const { worktreeId } = mountWatchedWorkspace(ROOT, [ANCESTOR, DISPLAY_ROOT, SIBLING], {
+    loadEffects: true
+  })
+  const answerAll = async (): Promise<void> => {
+    while (reads.pending.size > 0) {
+      const [dirPath] = reads.pending.keys()
+      await answer(
+        takeRead(dirPath),
+        { [ROOT]: ['p', 'e'], [ANCESTOR]: ['c'] }[dirPath] ?? ['a.ts']
+      )
+    }
+  }
+  await answerAll()
+  act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+  act(() => {
+    deliver([OVERFLOW])
+    vi.advanceTimersByTime(0)
+  })
+  await answerAll()
+  reads.started.length = 0
+  act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+  await answerAll()
+  expect(reads.started).toEqual([ANCESTOR, DISPLAY_ROOT])
+})
+
+it('leaves listings inside a closed parent dormant on return to the repository root', async () => {
   const scope = '/r/p/node_modules'
   const child = `${scope}/c`
   const { hook } = mountWatchedWorkspace(ROOT, [child], { displayRootPath: scope })
