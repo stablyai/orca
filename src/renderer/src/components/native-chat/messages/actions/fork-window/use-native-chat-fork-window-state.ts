@@ -39,6 +39,7 @@ import {
   useNativeChatForkHosts
 } from './use-native-chat-fork-window-hosts'
 import { useNativeChatForkAgents } from './use-native-chat-fork-window-agents'
+import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 
 /** Every field of the Fork window: what was picked, else its default, kept valid as other picks change. */
 export function useNativeChatForkWindowState(
@@ -110,8 +111,10 @@ export function useNativeChatForkWindowState(
     cliAgents
   })
   const openAs = chatForkSurfaceChoice({ sourceSurface, picked: surfacePick, available: surfaces })
-  // Only Claude's history moves between hosts and kinds; the target must import it.
+  // Only Claude's history moves between hosts and kinds; the target must import it. A teammate's
+  // device is refused aiVault.exportChatFork, so its chats never relay.
   const relays =
+    !answersAsTeammateDevice(source.target) &&
     source.agent === 'claude' &&
     source.sessionId !== '' &&
     exportState === 'supported' &&
