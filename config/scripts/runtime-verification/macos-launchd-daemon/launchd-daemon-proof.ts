@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
 import { measurePerformance } from './launchd-performance-proof'
+import { proveOneStrike } from './launchd-one-strike-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
@@ -198,6 +199,12 @@ async function main(): Promise<void> {
     await recordPrivacy('bun-jit')
   } else if (phase === 'privacy-fallback') {
     await recordPrivacy('fallback')
+  } else if (phase === 'strike-exits') {
+    await proveOneStrike('exits')
+  } else if (phase === 'strike-hangs') {
+    await proveOneStrike('hangs')
+  } else if (phase === 'strike-planted') {
+    await proveOneStrike('planted')
   } else if (phase === 'performance') {
     await measurePerformance()
   } else {

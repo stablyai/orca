@@ -30,7 +30,7 @@ concurrency:
 jobs:
   smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    timeout-minutes: ${{ inputs.phase == 'performance' && 120 || 45 }}
+    timeout-minutes: ${{ inputs.phase == 'performance' && 180 || 100 }}
     strategy:
       fail-fast: false
       matrix:

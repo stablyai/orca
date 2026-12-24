@@ -119,6 +119,25 @@ function createSigningIdentity(scratch) {
   return { name, keychain }
 }
 
+function signerFor(identity) {
+  return (path, { entitlements, identifier } = {}) => {
+    run('/usr/bin/codesign', [
+      '--force',
+      '--sign',
+      identity.name,
+      '--keychain',
+      identity.keychain,
+      '--options',
+      'runtime',
+      '--timestamp=none',
+      ...(entitlements ? ['--entitlements', entitlements] : []),
+      ...(identifier ? ['--identifier', identifier] : []),
+      path
+    ])
+    run('/usr/bin/codesign', ['--verify', '--strict', path])
+  }
+}
+
 /** Copies each package with its dependencies, flattening pnpm's links. */
 function copyPackages(names, target) {
   const pending = names.map((name) => ({ name, from: root }))
@@ -146,6 +165,27 @@ function copyPackages(names, target) {
     const { dependencies = {} } = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'))
     pending.push(...Object.keys(dependencies).map((dep) => ({ name: dep, from: source })))
   }
+}
+
+/** The same app, validly signed, whose JIT binary is faulty. */
+function withBrokenJit(kind) {
+  const directory = join(scratch, `broken-${kind}`)
+  mkdirSync(directory)
+  const app = join(directory, 'Orca.app')
+  run('/bin/cp', ['-cR', appPath, app])
+  const helper = join(app, 'Contents/Resources/runtime/bun-aot/Orca Agents.app')
+  const source = join(directory, 'broken.c')
+  writeFileSync(
+    source,
+    kind === 'exits'
+      ? 'int main(void) { return 1; }\n'
+      : '#include <signal.h>\n#include <unistd.h>\nint main(void) { signal(SIGTERM, SIG_IGN); for (;;) pause(); }\n'
+  )
+  run('/usr/bin/cc', ['-o', join(helper, 'Contents/MacOS/Orca Agents'), source])
+  const sign = signerFor(identity)
+  sign(helper, { entitlements: entitlementsPath })
+  sign(app, { entitlements: entitlementsPath })
+  return app
 }
 
 /** Download is the zip the updater fetches; the DMG compresses differently. */
@@ -210,22 +250,7 @@ async function assembleApp(scratch, identity, entitlementsPath, { released = fal
     join(root, `native/process-query-macos/.build/darwin-${arch}/orca-process-query`),
     join(macos, 'orca-process-query')
   )
-  const signCode = (path, { entitlements, identifier } = {}) => {
-    run('/usr/bin/codesign', [
-      '--force',
-      '--sign',
-      identity.name,
-      '--keychain',
-      identity.keychain,
-      '--options',
-      'runtime',
-      '--timestamp=none',
-      ...(entitlements ? ['--entitlements', entitlements] : []),
-      ...(identifier ? ['--identifier', identifier] : []),
-      path
-    ])
-    run('/usr/bin/codesign', ['--verify', '--strict', path])
-  }
+  const signCode = signerFor(identity)
   const common = {
     appPath,
     arch,
@@ -284,10 +309,10 @@ await build({
   outfile: proof,
   logLevel: 'error'
 })
-const runPhase = (phase) =>
-  run(join(appPath, 'Contents', 'MacOS', 'Orca'), [
+const runPhase = (phase, app = appPath) =>
+  run(join(app, 'Contents', 'MacOS', 'Orca'), [
     proof,
-    appPath,
+    app,
     phase,
     join(process.env.RUNNER_TEMP, `launchd-proof-${phase}.json`)
   ])
@@ -296,6 +321,10 @@ if (process.argv[2] === 'performance') {
 } else {
   timeHelperCopies(appPath, scratch)
   runPhase('lifecycle')
+  runPhase('strike-planted')
+  for (const kind of ['exits', 'hangs']) {
+    runPhase(`strike-${kind}`, withBrokenJit(kind))
+  }
   const released = await assembleApp(scratch, identity, entitlementsPath, { released: true })
   await provePrivacyAcrossUpdates({ scratch, proof, released, next: appPath })
 }

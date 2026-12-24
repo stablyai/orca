@@ -18,6 +18,8 @@ import { withMacBundlePublishLock } from './macos-bundle-publish-lock'
 export const MAC_TERMINAL_HOST_BUNDLE = 'Orca Agents.app'
 export const MAC_TERMINAL_HOST_EXECUTABLE = 'Orca Agents'
 export const MAC_DAEMON_COPY_PREFIX = 'terminal-host-'
+/** The launch stops waiting long before this, so a slow Mac still finishes in the background. */
+const BUN_SELF_CHECK_TIMEOUT_MS = 30_000
 
 export type MacDaemonRuntime = 'node' | 'bun-jit'
 
@@ -140,6 +142,28 @@ async function absorbFirstRunScan(execPath: string, signal: AbortSignal): Promis
   }).catch(() => {})
 }
 
+export class MacDaemonSelfCheckError extends Error {}
+
+/** Loads the daemon without starting it, so a binary that crashes or hangs never reaches launchd. */
+async function checkBunDaemonLoads(execPath: string, signal: AbortSignal): Promise<void> {
+  const env: NodeJS.ProcessEnv = { ...process.env, ORCA_DAEMON_ENTRY_LOAD_CHECK: '1' }
+  delete env.BUN_BE_BUN
+  const result = await runProcess({
+    program: execPath,
+    args: buildOrcaInternalChildArgs('daemon-entry'),
+    env,
+    timeoutMs: BUN_SELF_CHECK_TIMEOUT_MS,
+    maxOutputBytes: 8192,
+    signal
+  })
+  signal.throwIfAborted()
+  if (result.code !== 0 || result.timedOut) {
+    throw new MacDaemonSelfCheckError(
+      `The Bun terminal host failed its self-check (${result.timedOut ? 'no answer' : `exit ${result.code}`}): ${result.stderr.slice(-500)}`
+    )
+  }
+}
+
 export async function materializeMacDaemonBundle(
   root: string,
   signal: AbortSignal,
@@ -199,13 +223,14 @@ export async function materializeMacDaemonBundle(
   // The PID keeps our collector from deleting an in-progress staging copy.
   const staging = await mkdtemp(join(root, `${name}.staging-${process.pid}-`))
   const stagedExecPath = describeCopy(staging, runtime, resolvedEntry).execPath
-  let bunScan: Promise<void> | undefined
+  let bunCheck: Promise<void> | undefined
   try {
     const stagedBundle = macDaemonCopyBundlePath(staging)
     await mkdir(dirname(stagedBundle))
     await cloneMacTree(source, stagedBundle, signal)
     // Its app signature covers the source, and the check below still decides whether the copy is used.
-    bunScan = runtime === 'bun-jit' ? absorbFirstRunScan(stagedExecPath, signal) : undefined
+    bunCheck = runtime === 'bun-jit' ? checkBunDaemonLoads(stagedExecPath, signal) : undefined
+    bunCheck?.catch(() => {})
     // Matching the running app’s designated requirement preserves its privacy grants.
     const requirement = await readCodesignField(
       ['--display', '-r-', appBundle],
@@ -222,7 +247,7 @@ export async function materializeMacDaemonBundle(
     if (verified.code !== 0 || verified.timedOut) {
       throw new Error("The macOS terminal host copy does not satisfy the app's signature")
     }
-    await (bunScan ?? absorbFirstRunScan(stagedExecPath, signal))
+    await (bunCheck ?? absorbFirstRunScan(stagedExecPath, signal))
     signal.throwIfAborted()
     await withMacBundlePublishLock(join(root, `${name}.lock`), signal, async () => {
       if (await isCopyReady()) {
@@ -241,7 +266,7 @@ export async function materializeMacDaemonBundle(
     })
     return copy
   } finally {
-    await bunScan
+    await bunCheck?.catch(() => {})
     await rm(staging, { recursive: true, force: true }).catch(() => {})
   }
 }

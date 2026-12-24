@@ -1,3 +1,4 @@
+import { recordBunAotFallback } from '../../../runtime/bun-aot-runtime-health'
 import * as macBundle from './macos-daemon-bundle'
 import { retireUnusedMacDaemonCopy } from './macos-daemon-bundle-retirement'
 
@@ -19,6 +20,11 @@ export async function prepareBunDaemonBundle(
     'daemon-entry.js',
     'bun-jit'
   )
+  copying.catch((error: unknown) => {
+    if (error instanceof macBundle.MacDaemonSelfCheckError) {
+      recordBunAotFallback('jit_daemon', 'launchd_self-check')
+    }
+  })
   const waiting = Promise.withResolvers<never>()
   const stopWaiting = (): void => waiting.reject(signal.reason)
   signal.addEventListener('abort', stopWaiting, { once: true })
