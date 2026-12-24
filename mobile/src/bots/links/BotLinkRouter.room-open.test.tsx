@@ -11,13 +11,16 @@ import { publishBotLink, readPendingBotLink } from './pending-bot-link'
 // A member's room opened from outside its computer's screen lands once that screen commits, though
 // the link's steps are gone by then.
 
-const nav = vi.hoisted(() => ({
-  state: undefined as HostStackNavigationState | undefined,
-  listeners: new Set<() => void>(),
-  dispatch: vi.fn(),
-  push: vi.fn(),
-  replace: vi.fn()
-}))
+const nav = vi.hoisted(() => {
+  const root: { state: HostStackNavigationState | undefined } = { state: undefined }
+  return {
+    ...root,
+    listeners: new Set<() => void>(),
+    dispatch: vi.fn(),
+    push: vi.fn(),
+    replace: vi.fn()
+  }
+})
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }))
 vi.mock('react-native', () => ({ Alert: { alert: vi.fn() } }))

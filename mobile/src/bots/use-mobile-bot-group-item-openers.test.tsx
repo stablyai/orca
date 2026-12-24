@@ -9,7 +9,10 @@ import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-opener
 // An Items row for a member whose chat this room's group info doesn't list yet: the host still names
 // this room, and it opens in place rather than stacking the same room again.
 
-const mocks = vi.hoisted(() => ({ push: vi.fn(), opened: { current: null as unknown } }))
+const mocks = vi.hoisted(() => {
+  const opened: { current: unknown } = { current: null }
+  return { push: vi.fn(), opened }
+})
 
 vi.mock('../navigation/route-handoff', () => ({ useRouteHandoff: () => ({ push: mocks.push }) }))
 vi.mock('../i18n/use-mobile-translation', () => ({

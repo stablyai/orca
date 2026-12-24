@@ -5,13 +5,16 @@ import { HOST_GROUP_ROUTE, HOST_SESSION_ROUTE } from './host-stack-navigation'
 import type { HostStackNavigationState, HostStackRouteTarget } from './host-stack-navigation'
 import { useOpenHostStackRoute } from './use-open-host-stack-route'
 
-const nav = vi.hoisted(() => ({
-  state: undefined as HostStackNavigationState | undefined,
-  listeners: new Set<() => void>(),
-  dispatch: vi.fn(),
-  push: vi.fn(),
-  replace: vi.fn()
-}))
+const nav = vi.hoisted(() => {
+  const root: { state: HostStackNavigationState | undefined } = { state: undefined }
+  return {
+    ...root,
+    listeners: new Set<() => void>(),
+    dispatch: vi.fn(),
+    push: vi.fn(),
+    replace: vi.fn()
+  }
+})
 
 vi.mock('expo-router', () => {
   const router = { push: nav.push, replace: nav.replace }

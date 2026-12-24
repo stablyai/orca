@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
+  type ExecutionHostId,
+  toSshExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { botGroupRoomPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
@@ -105,7 +106,7 @@ describe('botGroupRoomKey and botGroupRouteHref', () => {
     expect(parseGroupRouteExecutionHost('invalid')).toEqual({ kind: 'invalid' })
     // What an SSH workspace's router pushes reaches the desktop's room and its paired client.
     const pushed = new URLSearchParams(
-      botGroupRouteHref('phone', 'g1', 'ssh:lab' as ExecutionHostId, 't1').split('?')[1]
+      botGroupRouteHref('phone', 'g1', toSshExecutionHostId('lab'), 't1').split('?')[1]
     )
     const target = parseGroupRouteExecutionHost(pushed.get('executionHost') ?? undefined)
     expect(target).toEqual({ kind: 'local', executionHost: undefined })

@@ -9,13 +9,16 @@ import { BotSessionLinkResolver } from './BotSessionLinkResolver'
 // A link to a group member's chat opens its room: over the computer's screen, as a chat's link does,
 // and when the room can't be found the reason is the one other opens of that chat give.
 
-const mocks = vi.hoisted(() => ({
-  alert: vi.fn(),
-  push: vi.fn(),
-  openSession: vi.fn(),
-  openHostRoute: vi.fn(),
-  opened: { current: null as unknown }
-}))
+const mocks = vi.hoisted(() => {
+  const opened: { current: unknown } = { current: null }
+  return {
+    alert: vi.fn(),
+    push: vi.fn(),
+    openSession: vi.fn(),
+    openHostRoute: vi.fn(),
+    opened
+  }
+})
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }))
 vi.mock('react-native', () => ({ Alert: { alert: mocks.alert } }))
