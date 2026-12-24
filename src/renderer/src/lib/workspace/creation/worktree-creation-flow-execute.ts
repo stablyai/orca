@@ -27,7 +27,7 @@ import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/wi
 import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
 import {
   currentWindowKey,
-  isWorkspaceWindow
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -162,7 +162,7 @@ export async function executeWorktreeCreation(
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.
   let claimedIntoThisWorkspaceWindow = false
-  if (isWorkspaceWindow() && result.ownerWindowKey !== currentWindowKey()) {
+  if (isSecondarySidebarWindow() && result.ownerWindowKey !== currentWindowKey()) {
     const resolvedHostId =
       normalizeExecutionHostId(worktree.hostId ?? creationHostId) ?? LOCAL_EXECUTION_HOST_ID
     claimedIntoThisWorkspaceWindow = await claimCreatedWorkspaceInCurrentWindow({

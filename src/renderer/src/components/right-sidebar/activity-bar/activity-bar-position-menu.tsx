@@ -124,10 +124,8 @@ export function ActivityBarPositionMenu({
             <ContextMenuItem
               onSelect={() => {
                 const neighbour = shown[shownIndex + 1] ?? shown[shownIndex - 1]
-                if (activeTab === selected.id) {
-                  if (neighbour) {
-                    selectTab(neighbour.id)
-                  }
+                if (activeTab === selected.id && neighbour) {
+                  selectTab(neighbour.id)
                 }
                 setHidden([...hidden, selected.id])
                 scheduleActivityBarFocusHandoff(neighbour?.id)
