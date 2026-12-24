@@ -28235,6 +28235,25 @@
       "web": {
         "pairFromTerminal": "Чтобы связать телефон с этим сервером, откройте терминал и выполните `orca pair --mobile`."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}}: установлено",
+        "addedToPhotos": "{{name}}: добавлено в Фото",
+        "savedToDownloads": "{{name}}: сохранено в Загрузки",
+        "adding": "Добавление на {{device}}…",
+        "addingFile": "Добавление {{name}}…",
+        "addingFileOfMany": "Добавление {{name}}… ({{position}} из {{total}})",
+        "unknownSource": "Чтобы добавить эти файлы, перетащите их из проводника файлов.",
+        "serverCannotReceive": "Не удалось скопировать файлы на компьютер, где работает это устройство. Рабочие пространства на SSH-хосте не поддерживаются.",
+        "otherComputer": "Эти файлы находятся не на том компьютере, где работает это устройство, поэтому их нельзя добавить.",
+        "addedCount": "Добавлено файлов: {{count}}",
+        "addedCount_one": "Добавлен {{count}} файл",
+        "addedCount_other": "Добавлено {{count}} файла",
+        "moreFailures": "…и ещё {{count}}",
+        "addedCount_few": "Добавлено {{count}} файла",
+        "addedCount_many": "Добавлено {{count}} файлов"
+      }
     }
   },
   "dashboardPopout": {
@@ -32236,7 +32255,14 @@
       "scrcpyDownloadFailed": "Не удалось скачать сервер scrcpy: {{detail}}",
       "scrcpyServerInvalid": "Скачанный сервер scrcpy оказался некорректным или неполным.",
       "simulatorNotResponding": "Симулятор перестал отвечать (истекло время ожидания simctl {{command}}). Перезапустите симулятор и повторите попытку.",
-      "noAppForUrl": "На этом устройстве нет приложения, которое может открыть эту ссылку."
+      "noAppForUrl": "На этом устройстве нет приложения, которое может открыть эту ссылку.",
+      "foldersUnsupported": "На устройство нельзя добавлять папки.",
+      "uninstallableFile": "Файлы {{extension}} здесь установить нельзя.",
+      "androidAppOnIos": "Приложения Android не работают в iOS Simulator.",
+      "iosAppOnAndroid": "Приложения iOS не работают в эмуляторе Android.",
+      "droppedFileMissing": "Файл не найден.",
+      "noFilesStorage": "В этом симуляторе нет хранилища приложения «Файлы».",
+      "mediaScanFailed": "{{name}}: файл сохранён, но может не появиться в Фото, так как сканирование медиафайлов не удалось."
     },
     "pane": {
       "listDevicesFailed": "Не удалось получить список устройств эмулятора.",
