@@ -1,5 +1,5 @@
-import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-setup'
-import type { DictationCapture } from '../platform/audio-capture/dictation-capture-contract'
+import { dictationSessionErrorMessage } from '../mobile-dictation-setup'
+import type { DictationCapture } from '../../platform/audio-capture/dictation-capture-contract'
 
 type OpenMobileDictationCaptureOptions = {
   capture: DictationCapture
