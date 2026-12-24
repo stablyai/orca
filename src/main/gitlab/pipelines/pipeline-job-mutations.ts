@@ -2,8 +2,8 @@ import type {
   GitLabJobTraceResult,
   GitLabPipelineJob,
   GitLabRetryJobResult
-} from '../../../shared/gitlab-types'
-import type { IssueSourcePreference } from '../../../shared/repo-types'
+} from '../../../shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import {
   classifyGlabError,
@@ -17,10 +17,22 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { gitLabRunTimes } from './gitlab-run-times'
 import { withProjectRef } from '../merge-requests/merge-request-project-resolution'
-import { codeHostFailure, classifiedFailure } from '../../../shared/code-host-failure-copy'
+import {
+  codeHostFailure,
+  classifiedFailure
+} from '../../../shared/source-control/code-host-failure-copy'
 
 // Large traces need more than the runner default; the renderer also bounds the call.
 const JOB_TRACE_EXEC_TIMEOUT_MS = 60_000
+const OMITTED_TRACE_HEAD =
+  '[Earlier log output omitted: this job log is too large to load in full.]'
+
+/** Drops the line the capture cut in half, unless that line is all the tail holds. */
+function markOmittedTraceHead(tail: string): string {
+  const firstLineBreak = tail.indexOf('\n')
+  const wholeLines = firstLineBreak === -1 ? '' : tail.slice(firstLineBreak + 1)
+  return `${OMITTED_TRACE_HEAD}\n${wholeLines || tail}`
+}
 
 function mapRetriedPipelineJob(
   data: {
@@ -35,10 +47,12 @@ function mapRetriedPipelineJob(
     started_at?: string | null
     finished_at?: string | null
   },
-  fallbackJobId: number
+  fallbackJobId: number,
+  projectRef: ProjectRef
 ): GitLabPipelineJob {
   return {
     id: data.id ?? fallbackJobId,
+    projectRef,
     ...(typeof data.pipeline?.id === 'number' ? { pipelineId: data.pipeline.id } : {}),
     name: data.name ?? '',
     stage: data.stage ?? '',
@@ -66,7 +80,7 @@ export async function getJobTrace(
     async (projectRef) => {
       await acquire()
       try {
-        const { stdout } = await glabExecFileAsync(
+        const { stdout, stdoutTruncated } = await glabExecFileAsync(
           [
             'api',
             ...glabHostnameArgs(projectRef, connectionId),
@@ -74,10 +88,12 @@ export async function getJobTrace(
           ],
           {
             ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
-            timeout: JOB_TRACE_EXEC_TIMEOUT_MS
+            timeout: JOB_TRACE_EXEC_TIMEOUT_MS,
+            // Why: a failing job's cause sits at the end of its log; keep that tail, not an error.
+            allowTruncatedOutput: true
           }
         )
-        return { ok: true, trace: stdout }
+        return { ok: true, trace: stdoutTruncated ? markOmittedTraceHead(stdout) : stdout }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
         // Jobs canceled before starting can 404 with no trace; present an empty log.
@@ -123,7 +139,7 @@ export async function retryJob(
         const trimmed = stdout.trim()
         return {
           ok: true,
-          ...(trimmed ? { job: mapRetriedPipelineJob(JSON.parse(trimmed), jobId) } : {})
+          ...(trimmed ? { job: mapRetriedPipelineJob(JSON.parse(trimmed), jobId, projectRef) } : {})
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)

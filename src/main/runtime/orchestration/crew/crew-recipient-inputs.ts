@@ -5,7 +5,8 @@ import {
   type CrewRecipientRun,
   type DispatchInput
 } from './crew-recipient-owner-queries'
-import type { OrcaSessionId } from '../../../../shared/orca-session-address'
+import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
@@ -222,6 +223,9 @@ export function createCrewRecipientInputs(
         }
         return [...ids].sort()
       },
+      readsOwnMail: key.orcaSessionId
+        ? key.terminalHandle === null && records !== null
+        : !isStructuredWorkerHandle(key.address),
       fallback: () => {
         const reachable = key.orcaSessionId ? fallback(key.orcaSessionId) : Boolean(key.paneKey)
         if (reachable === undefined) {

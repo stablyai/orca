@@ -3,7 +3,7 @@ import type {
   GitBranchCompareSummary
 } from '../../../../shared/git/diff/git-diff-compare-types'
 import { readBranchCompareHead } from '../../../../shared/git/branches/git-branch-compare-head'
-import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-ref'
+import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { resolveWorktreeBaseCommitOid } from '../../worktrees/creation/worktree-base-ref-probe'
 import { loadBranchChangesThroughCache } from './branch-change-list-cache'
@@ -19,6 +19,20 @@ import {
   resolveMergeBase,
   resolveRefOid
 } from './compare-ref-oids'
+import {
+  isLocalBranchRef,
+  readLocalCompareBase,
+  resolveLocalCompareBaseOid,
+  type LocalCompareBase
+} from './local-compare-base'
+
+const BRANCH_COMPARE_FAILED_MESSAGE = 'Failed to load branch compare'
+
+// `rev-parse --verify --quiet` exits 1 only for a missing ref; git's own failures exit 128.
+// Stderr is ignored because WSL login-shell wrappers can add noise to it.
+function isMissingRefExit(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
+}
 
 export async function getBranchCompare(
   worktreePath: string,
@@ -37,28 +51,41 @@ export async function getBranchCompare(
 
   // Never rejects; read alongside ref resolution so cache hits add no latency.
   const pairScopePromise = readCommitPairScope(worktreePath, options)
-  // Reuse peeled commit OIDs only for branch refs; remote-tracking refs may hold annotated tags.
-  const reusableProbedOidByRef = new Map<string, string>()
-  const { compareRef, headOidResult, baseOidResult } = await readBranchCompareHead({
-    readCompareRef: () => resolveCompareRef(worktreePath, options),
-    resolveBaseRef: () =>
-      // Short remote names can collide with local branches; resolve the qualified ref.
-      resolveWorktreeAddBaseRef(baseRef, async (qualifiedRef) => {
-        const oid = await resolveWorktreeBaseCommitOid(worktreePath, qualifiedRef, options)
-        if (oid !== null && qualifiedRef.startsWith('refs/heads/')) {
-          reusableProbedOidByRef.set(qualifiedRef, oid)
+  let localBase: LocalCompareBase | null = null
+  const { compareRef, resolvedBaseRef, headOidResult, baseOidResult } = await readBranchCompareHead(
+    {
+      readCompareRef: () => resolveCompareRef(worktreePath, options),
+      resolveBaseRef: () =>
+        // Short remote names can collide with local branches; resolve the qualified ref.
+        resolveWorktreeAddBaseRef(baseRef, async (qualifiedRef) => {
+          if (!isLocalBranchRef(qualifiedRef)) {
+            return (
+              (await resolveWorktreeBaseCommitOid(worktreePath, qualifiedRef, options)) !== null
+            )
+          }
+          localBase = await readLocalCompareBase(
+            worktreePath,
+            qualifiedRef,
+            pairScopePromise,
+            options
+          )
+          return localBase !== null
+        }),
+      readHeadOid: () => resolveRefOid(worktreePath, 'HEAD', options),
+      readBaseOid: async (ref) => {
+        if (isLocalBranchRef(ref)) {
+          localBase ??= await readLocalCompareBase(worktreePath, ref, pairScopePromise, options)
         }
-        return oid !== null
-      }),
-    readHeadOid: () => resolveRefOid(worktreePath, 'HEAD', options),
-    readBaseOid: (ref) => {
-      const reusableOid = reusableProbedOidByRef.get(ref)
-      return reusableOid === undefined
-        ? resolveRefOid(worktreePath, ref, options)
-        : Promise.resolve(reusableOid)
+        return localBase
+          ? resolveLocalCompareBaseOid(worktreePath, localBase, pairScopePromise, options)
+          : resolveRefOid(worktreePath, ref, options)
+      }
     }
-  })
+  )
   summary.compareRef = compareRef
+  if (baseOidResult.ok) {
+    summary.resolvedBaseRef = resolvedBaseRef
+  }
 
   let headOid = ''
   let baseOid = ''
@@ -66,6 +93,14 @@ export async function getBranchCompare(
     headOid = headOidResult.oid
     summary.headOid = headOid
   } else {
+    if (!isMissingRefExit(headOidResult.error)) {
+      summary.status = 'error'
+      summary.errorMessage =
+        headOidResult.error instanceof Error
+          ? headOidResult.error.message
+          : BRANCH_COMPARE_FAILED_MESSAGE
+      return { summary, entries: [] }
+    }
     if (baseOidResult.ok) {
       baseOid = baseOidResult.oid
       summary.baseOid = baseOid
@@ -141,7 +176,7 @@ export async function getBranchCompare(
     return { summary, entries }
   } catch (error) {
     summary.status = 'error'
-    summary.errorMessage = error instanceof Error ? error.message : 'Failed to load branch compare'
+    summary.errorMessage = error instanceof Error ? error.message : BRANCH_COMPARE_FAILED_MESSAGE
     return { summary, entries: [] }
   }
 }

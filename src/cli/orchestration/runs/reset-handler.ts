@@ -1,9 +1,10 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printOrchestrationReceipt } from '../agent-view'
-import { RuntimeClientError } from '../../runtime/types'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import type { ResetRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatResetResult } from './removed-work-format'
+import { followUpServerFlag } from '../../hosts/remote-server-selection'
 
 export const ORCHESTRATION_RESET_HANDLER: Record<string, CommandHandler> = {
   'orchestration reset': async ({ flags, client, json }) => {
@@ -26,6 +27,8 @@ export const ORCHESTRATION_RESET_HANDLER: Record<string, CommandHandler> = {
         messages: flags.has('messages') ? true : undefined
       }
     )
-    printOrchestrationReceipt(result, { flags, json }, formatResetResult)
+    printOrchestrationReceipt(result, { flags, json }, (r) =>
+      formatResetResult(r, followUpServerFlag(flags))
+    )
   }
 }

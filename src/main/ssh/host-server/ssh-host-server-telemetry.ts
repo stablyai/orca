@@ -1,10 +1,10 @@
 /** Narrow raw connect/setup codes to fixed enums; unknowns become other, never host/user strings. */
-import type { EventProps } from '../../../shared/telemetry-event-classification'
+import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
 import {
   SSH_HOST_SERVER_FAILURE_VALUES,
   SSH_HOST_SERVER_REASON_VALUES,
   SSH_HOST_SERVER_REFUSAL_VALUES
-} from '../../../shared/telemetry-ssh-host-server-event-schemas'
+} from '../../../shared/telemetry/schemas/telemetry-ssh-host-server-event-schemas'
 import { track } from '../../telemetry/client'
 import type { HostServerConnectEvent } from './ssh-host-server-connect-events'
 import type { SshHostPlatformFacts } from '../remote-host/ssh-host-platform-memo'
@@ -45,19 +45,6 @@ export function hostServerFailure(code: string | null): FailureCode {
   return code
     ? pick(SSH_HOST_SERVER_FAILURE_VALUES, code.replace(/^orcad_/u, ''), 'other')
     : 'other'
-}
-
-type SshHostServerMoveOutcome = EventProps<'ssh_host_server_move'>['outcome']
-
-export function trackSshHostServerMove(
-  outcome: SshHostServerMoveOutcome,
-  facts: SshHostPlatformFacts | null
-): void {
-  try {
-    track('ssh_host_server_move', { outcome, ...hostProps(facts) })
-  } catch {
-    // Telemetry never costs a move.
-  }
 }
 
 export function trackSshHostServerEvent(

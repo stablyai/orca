@@ -11,6 +11,7 @@ import {
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
+import type { RepoLabelsMetadataView } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import { useTranslate } from '@/i18n/use-translate'
 import { GHEditSectionStatusPopover } from './gh-edit-section-status-popover'
 import { GHEditSectionAssigneesPill } from './gh-edit-section-assignees'
@@ -56,7 +57,7 @@ export function GHEditSectionHorizontal({
   localState: GitHubWorkItem['state']
   localLabels: string[]
   localAssignees: string[]
-  repoLabels: { data: string[]; loading: boolean; error: string | null }
+  repoLabels: RepoLabelsMetadataView
   repoAssignees: { data: GitHubAssignableUser[]; loading: boolean; error: string | null }
   repositoryLabelsUrl: string | null
   attachedWorkspaceLabel?: string | null
@@ -112,6 +113,7 @@ export function GHEditSectionHorizontal({
       />
       <GHEditSectionLabelsPill
         localLabels={localLabels}
+        labelColors={item.labelColors}
         repoLabels={repoLabels}
         repositoryLabelsUrl={repositoryLabelsUrl}
         isPending={isLabelsPending}
@@ -176,12 +178,9 @@ export function GHEditSectionHorizontal({
             size="sm"
             onClick={() => onUse(item)}
             className="gap-2"
-            aria-label={t(
-              'auto.components.GitHubItemDialog.0ab4664a8b',
-              'Start workspace from issue'
-            )}
+            aria-label={t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
           >
-            {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace from issue')}
+            {t('auto.components.GitHubItemDialog.0ab4664a8b', 'Start workspace')}
             <ArrowRight className="size-4" />
           </Button>
         )}

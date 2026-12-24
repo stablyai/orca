@@ -1,29 +1,24 @@
-import { findOptionOccurrence } from '../../../shared/command-option-occurrence'
+import { compactRecipeOptions } from '../../../shared/source-control/ai/generation/commit-message-generation-options'
+import {
+  generationOptionTokens,
+  type GenerationArgument
+} from '../../../shared/source-control/ai/generation/generation-argument'
+import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
-import { escapeRegex } from '../../../shared/string-utils'
+import { escapeRegex } from '../../../shared/text/regex-escaping'
 import type { AgentGenerationFailureOutput } from './agent-failure-output'
 
 const PROMPT_VALUE_OPTIONS = ['--prompt', '-p']
 
-function withoutOption(args: string[], aliases: readonly string[]): string[] {
-  let remaining = args
-  for (;;) {
-    const option = findOptionOccurrence(remaining, aliases, true, PROMPT_VALUE_OPTIONS)
-    if (!option) {
-      return remaining
-    }
-    remaining = [
-      ...remaining.slice(0, option.index),
-      ...remaining.slice(option.index + option.consumed)
-    ]
-  }
+function withoutOption<T extends GenerationArgument>(args: T[], aliases: readonly string[]): T[] {
+  return compactRecipeOptions(args, aliases, PROMPT_VALUE_OPTIONS, false, true)
 }
 
 /** Copilot rejects models the account's plan or org policy hides; rerun once on Copilot's own default model. */
-export function copilotUnavailableModelRetryPlan(
-  plan: CommitMessagePlan,
+export function copilotUnavailableModelRetryPlan<T extends GenerationArgument>(
+  plan: CommitMessagePlan<T>,
   failure: AgentGenerationFailureOutput | undefined
-): CommitMessagePlan | null {
+): CommitMessagePlan<T> | null {
   // The rejection exits nonzero before a model turn starts, so the retry cannot repeat work.
   if (
     !failure ||
@@ -33,13 +28,19 @@ export function copilotUnavailableModelRetryPlan(
   ) {
     return null
   }
-  const model = findOptionOccurrence(plan.args, ['--model'], true, PROMPT_VALUE_OPTIONS)?.value
+  const model = findOptionOccurrence(
+    generationOptionTokens(plan.args),
+    ['--model'],
+    true,
+    PROMPT_VALUE_OPTIONS
+  )?.value
   if (!model) {
     return null
   }
   // Match Copilot's own error line for the model we passed, not the text quoted elsewhere.
+  // 1.0.121 prefixes it with "Error:" or "Execution failed:"; 1.0.105 and older add "from --model flag".
   const rejection = new RegExp(
-    `^Error: Model "${escapeRegex(model)}" from --model flag is not available\\.?\\r?$`,
+    `^(?:Error|Execution failed): Model "${escapeRegex(model)}"(?: from --model flag)? is not available\\.?\\r?$`,
     'm'
   )
   if (!rejection.test(failure.stderr)) {

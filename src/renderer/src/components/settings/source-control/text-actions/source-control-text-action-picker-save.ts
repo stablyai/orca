@@ -17,8 +17,8 @@ import type {
   SourceControlAiModelChoice,
   RepoSourceControlAiOverrides
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { GlobalSettings } from '../../../../../../shared/global-settings-types'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export function saveSourceControlTextPickerDraft({
   source,
@@ -92,7 +92,7 @@ export function saveSourceControlTextPickerDraft({
         : { field, modelId: effective.model ?? '', value: draft.choices.options?.effort }
     nextEdits = addSourceControlAiModelEdit(nextEdits, agent, change)
     const saved = saveSourceControlAiActionModelChoice({
-      target: repoId ? { type: 'repo', repoId: repoId } : { type: 'global' },
+      target: repoId ? { type: 'repo', repoId } : { type: 'global' },
       settings: { ...settings, sourceControlAi: currentSource },
       repo: currentRepo,
       actionId: operation,

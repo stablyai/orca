@@ -1,4 +1,4 @@
-import type { RuntimeTerminalInteractiveWait } from '../../../../shared/runtime-terminal-contracts'
+import type { RuntimeTerminalInteractiveWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
@@ -41,7 +41,7 @@ export async function inspectRemoteAttachment(
   if (!terminal) {
     return { terminal: null, exact: false, status: 'missing' }
   }
-  const exact = db.isRemoteAttachmentProcessCurrent({
+  const exact = db.isObservedRemoteAttachmentProcessCurrent({
     dispatchId,
     paneKey: runtime.getTerminalPaneKey(attachment.terminal_handle),
     processIncarnation: runtime.getTerminalProcessIncarnation(attachment.terminal_handle)

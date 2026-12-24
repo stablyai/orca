@@ -23,6 +23,10 @@ export class TerminalHostTombstones {
     return this.killed.has(sessionId)
   }
 
+  list(): string[] {
+    return Array.from(this.killed.keys())
+  }
+
   clear(): void {
     this.killed.clear()
   }

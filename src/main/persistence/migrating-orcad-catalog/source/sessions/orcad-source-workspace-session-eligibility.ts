@@ -1,5 +1,5 @@
-import { isWorkspaceKey } from '../../../../../shared/workspace-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host'
+import { isWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   PersistedOpenFile,
@@ -140,6 +140,24 @@ export function projectDormantSessionFocus(
   }
   if (source.activeTabId && terminalTabIds.has(source.activeTabId)) {
     transferred.activeTabId = source.activeTabId
+  }
+}
+
+/** Under main-owned layout, desktop focus lives on `local`, so SSH migrations read focus there. */
+export function projectMainOwnedSshMigrationFocus(
+  localSession: WorkspaceSessionState,
+  fragment: WorkspaceSessionState,
+  scope: OrcadMigrationSourceScope,
+  terminalTabIds: ReadonlySet<string>
+): void {
+  if (scope.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return
+  }
+  fragment.activeRepoId = null
+  fragment.activeTabId = null
+  delete fragment.activeWorkspaceExecutionHostId
+  if (localSession.activeWorkspaceExecutionHostId === scope.hostId) {
+    projectDormantSessionFocus(localSession, fragment, scope, terminalTabIds)
   }
 }
 

@@ -2,8 +2,8 @@ import { useTerminalStartupMeasurementState } from '../mounting/use-terminal-sta
 import { useRestoredBannerPaneState } from '../session-restore/use-restored-banner-pane-state'
 import { useQueuedIssueCommandSplit } from '../layout/split/use-queued-issue-command-split'
 import { useRef } from 'react'
-import { useAppStore } from '../../../store/index'
-import { useLinkRoutingPreferenceDialog } from '@/components/link-routing-preference-dialog-context'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useLinkRoutingPreferenceDialog } from '@/components/link-actions/link-routing-preference-dialog-context'
 import { isWindowsUserAgent } from '../../../app-shell/platform/user-agent-platform'
 import { useTerminalPaneStoreActions } from './use-terminal-pane-store-actions'
 import type { TerminalPaneChatController } from '../chat/use-terminal-pane-chat-state'
@@ -28,9 +28,9 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
   const expectedLayoutLeafIdsAttr =
     expectedLayoutLeafIds.length > 0 ? expectedLayoutLeafIds.join(' ') : undefined
   const initialLayoutRef = useRef(restoredLayout)
-  const settings = useAppStore((store) => store.settings)
+  const settings = useAppStoreKey('settings')
   const requestLinkRoutingPreference = useLinkRoutingPreferenceDialog()
-  const keybindings = useAppStore((store) => store.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const rightClickToPaste = settings?.terminalRightClickToPaste ?? isWindowsUserAgent()
   const forceBracketedMultilineTextPaste = isWindowsUserAgent()
 

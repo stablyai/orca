@@ -8,19 +8,26 @@ import {
   buildNestedRepoImportResultTelemetry,
   shouldEmitNestedRepoImportSubmitTelemetry,
   type NestedRepoTelemetryRuntimeKind
-} from '../../../../../../shared/nested-repo-telemetry'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry-events'
+} from '../../../../../../shared/telemetry/nested-repo-telemetry'
+import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type {
   NestedRepoScanResult,
   ProjectGroupImportResult
-} from '../../../../../../shared/project-group-types'
+} from '../../../../../../shared/project/groups/project-group-types'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
-import { translate } from '@/i18n/i18n'
+import type { RepoSlice } from '@/store/repos/repo-state'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import { completeNestedFolderOpen } from './complete-nested-folder-open'
-import { nestedImportFailureDescription } from './nested-import-failure-description'
+import {
+  toastNoNestedRepositoriesImported,
+  toastSomeNestedRepositoriesFailed
+} from './nested-import-result-toasts'
 import { defaultProjectGroupNameForPath } from '../dialog/add-repo-dialog-types'
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
+import type { NestedProjectReporter } from './useAddRepoNestedReviewState'
+import { reportAfterGitRepoReady } from './report-after-git-repo-ready'
+import { runWithFinally } from '@/lib/run-with-finally'
+import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useAddRepoNestedImportFlow({
   nestedAttemptId,
@@ -33,11 +40,13 @@ export function useAddRepoNestedImportFlow({
   nestedRuntimeEnvironmentId,
   activeRuntimeEnvironmentId,
   closeModal,
+  folderHandoff,
   fetchWorktrees,
   importNestedRepos,
   getNestedRepoRuntimeKind,
   onGitRepoReady,
-  setIsAdding
+  setIsAdding,
+  takeNestedProjectReporter
 }: {
   nestedAttemptId: string | null
   nestedScan: NestedRepoScanResult | null
@@ -48,22 +57,16 @@ export function useAddRepoNestedImportFlow({
   nestedImportScanId: string | null
   nestedRuntimeEnvironmentId: string | null
   activeRuntimeEnvironmentId: string | null | undefined
+  folderHandoff?: FolderHandoff
   closeModal: () => void
   fetchWorktrees: (repoId: string, options?: WorktreeFetchOptions) => Promise<unknown>
-  importNestedRepos: (args: {
-    parentPath: string
-    groupName: string
-    projectPaths: string[]
-    connectionId?: string
-    scanId?: string
-    runtimeEnvironmentId: string | null
-    mode: 'group' | 'separate'
-  }) => Promise<ProjectGroupImportResult | null>
+  importNestedRepos: RepoSlice['importNestedRepos']
   getNestedRepoRuntimeKind: (connectionId: string | null) => NestedRepoTelemetryRuntimeKind
   onGitRepoReady: CompleteGitRepoAdd
   setIsAdding: (isAdding: boolean) => void
+  takeNestedProjectReporter: () => NestedProjectReporter | null
 }): {
-  handleImportNestedRepos: (mode: 'group' | 'separate') => Promise<void>
+  handleImportNestedRepos: (mode: 'project' | 'group' | 'separate') => Promise<void>
   handleOpenNestedRootFolder: () => Promise<void>
   resetNestedImportFlow: () => void
   trackNestedBackAction: () => void
@@ -97,7 +100,7 @@ export function useAddRepoNestedImportFlow({
   ])
 
   const handleImportNestedRepos = useCallback(
-    async (mode: 'group' | 'separate'): Promise<void> => {
+    async (mode: 'project' | 'group' | 'separate'): Promise<void> => {
       const attemptId = nestedAttemptId
       if (
         !nestedScan ||
@@ -118,28 +121,25 @@ export function useAddRepoNestedImportFlow({
       const runtimeKind = nestedRuntimeKind ?? getNestedRepoRuntimeKind(nestedConnectionId)
       const gen = ++nestedImportGenRef.current
       setIsAdding(true)
+      const action =
+        mode === 'project'
+          ? 'import_project'
+          : mode === 'group'
+            ? 'import_group'
+            : 'import_separate'
       track(
         'add_repo_nested_import_action',
         buildNestedRepoImportActionTelemetry({
           attemptId,
           surface: 'sidebar',
           runtimeKind,
-          action: mode === 'group' ? 'import_group' : 'import_separate',
+          action,
           foundCount,
           selectedCount
         })
       )
       let resultTracked = false
-      try {
-        const result = await importNestedRepos({
-          parentPath: nestedScan.selectedPath,
-          groupName: nestedGroupName,
-          projectPaths: selectedProjectPaths,
-          ...(nestedConnectionId ? { connectionId: nestedConnectionId } : {}),
-          ...(nestedImportScanId ? { scanId: nestedImportScanId } : {}),
-          runtimeEnvironmentId: nestedRuntimeEnvironmentId,
-          mode
-        })
+      const trackImportResult = (result: ProjectGroupImportResult | null): void => {
         track(
           'add_repo_nested_import_result',
           buildNestedRepoImportResultTelemetry({
@@ -152,95 +152,96 @@ export function useAddRepoNestedImportFlow({
             result
           })
         )
-        resultTracked = true
-        if (!result) {
-          return
-        }
-        const importedRepoIds = result.projects
-          .map((entry) => entry.projectId)
-          .filter((projectId): projectId is string => typeof projectId === 'string')
-        const firstRepoId = importedRepoIds[0]
-        if (!firstRepoId) {
-          const firstFailure = result.projects.find((entry) => entry.status === 'failed')
-          if (gen === nestedImportGenRef.current) {
-            toast.error(
-              translate(
-                'auto.components.sidebar.useAddRepoNestedImportFlow.1b33c5f090',
-                'No repositories imported'
-              ),
-              {
-                description: nestedImportFailureDescription(firstFailure)
+      }
+      await runWithFinally(
+        async () => {
+          try {
+            const result = await importNestedRepos({
+              parentPath: nestedScan.selectedPath,
+              groupName: nestedGroupName,
+              projectPaths: selectedProjectPaths,
+              ...(nestedConnectionId ? { connectionId: nestedConnectionId } : {}),
+              ...(nestedImportScanId ? { scanId: nestedImportScanId } : {}),
+              runtimeEnvironmentId: nestedRuntimeEnvironmentId,
+              mode
+            })
+            trackImportResult(result)
+            resultTracked = true
+            if (!result) {
+              return
+            }
+            const importedRepoIds = result.projects
+              .map((entry) => entry.projectId)
+              .filter((projectId): projectId is string => typeof projectId === 'string')
+            const firstRepoId = importedRepoIds[0]
+            if (!firstRepoId) {
+              if (gen === nestedImportGenRef.current) {
+                toastNoNestedRepositoriesImported(
+                  result.projects.find((entry) => entry.status === 'failed')
+                )
               }
-            )
-          }
-          return
-        }
-        const completionOwner = nestedConnectionId === null ? nestedRuntimeEnvironmentId : undefined
-        const completionOwnerOptions = worktreeRefreshOptions(completionOwner, nestedConnectionId)
-        for (const projectId of importedRepoIds) {
-          await fetchWorktrees(projectId, completionOwnerOptions)
-        }
-        if (gen !== nestedImportGenRef.current) {
-          return
-        }
-        if (result.failedCount > 0) {
-          toast.warning(
-            translate(
-              'auto.components.sidebar.useAddRepoNestedImportFlow.cbfbc7a797',
-              'Some repositories could not be imported'
-            ),
-            {
-              description: translate(
-                'auto.components.sidebar.useAddRepoNestedImportFlow.680cac2c82',
-                '{{value0}} failed',
-                { value0: result.failedCount }
+              return
+            }
+            const owner = worktreeRefreshOptions(nestedRuntimeEnvironmentId, nestedConnectionId)
+            for (const projectId of importedRepoIds) {
+              await fetchWorktrees(projectId, owner)
+            }
+            if (gen !== nestedImportGenRef.current) {
+              return
+            }
+            if (result.failedCount > 0) {
+              toastSomeNestedRepositoriesFailed(result.failedCount)
+            }
+            const repo = useAppStore.getState().repos.find((entry) => entry.id === firstRepoId)
+            if (repo && mode === 'project') {
+              const reporter = takeNestedProjectReporter()
+              closeModal()
+              reporter?.({ repo })
+              await folderHandoff?.onProjectAdded(repo.id, owner.executionHostId)
+            } else if (repo) {
+              const source: AddRepoExistingWorkspaceSource = nestedConnectionId
+                ? 'ssh_remote_path'
+                : activeRuntimeEnvironmentId?.trim()
+                  ? 'runtime_server_path'
+                  : 'local_folder_picker'
+              // Why: the close inside onGitRepoReady resets review, so take the reporter first and
+              // report after, letting the move open once the dialog closed, as for a plain repo add.
+              await reportAfterGitRepoReady(
+                takeNestedProjectReporter(),
+                () =>
+                  onGitRepoReady(
+                    repo.id,
+                    source,
+                    owner.executionHostId,
+                    mode === 'group' && result.group
+                      ? { importedProjectGroupId: result.group.id }
+                      : undefined
+                  ),
+                // Every imported repo starts checked, so a new group is not split across hosts.
+                { repo, imported: importedRepoIds.map((id) => ({ kind: 'repo', id })) }
               )
             }
-          )
+          } catch (err) {
+            if (gen === nestedImportGenRef.current) {
+              toast.error(err instanceof Error ? err.message : String(err))
+            }
+          }
+        },
+        () => {
+          if (!resultTracked) {
+            trackImportResult(null)
+          }
+          if (gen === nestedImportGenRef.current) {
+            setIsAdding(false)
+          }
         }
-        const repo = useAppStore.getState().repos.find((entry) => entry.id === firstRepoId)
-        if (repo) {
-          const source: AddRepoExistingWorkspaceSource = nestedConnectionId
-            ? 'ssh_remote_path'
-            : activeRuntimeEnvironmentId?.trim()
-              ? 'runtime_server_path'
-              : 'local_folder_picker'
-          await onGitRepoReady(
-            repo.id,
-            source,
-            completionOwnerOptions.executionHostId,
-            mode === 'group' && result.group
-              ? { importedProjectGroupId: result.group.id }
-              : undefined
-          )
-        }
-      } catch (err) {
-        if (gen === nestedImportGenRef.current) {
-          toast.error(err instanceof Error ? err.message : String(err))
-        }
-      } finally {
-        if (!resultTracked) {
-          track(
-            'add_repo_nested_import_result',
-            buildNestedRepoImportResultTelemetry({
-              attemptId,
-              surface: 'sidebar',
-              runtimeKind,
-              mode,
-              foundCount,
-              selectedCount,
-              result: null
-            })
-          )
-        }
-        if (gen === nestedImportGenRef.current) {
-          setIsAdding(false)
-        }
-      }
+      )
     },
     [
       activeRuntimeEnvironmentId,
+      closeModal,
       fetchWorktrees,
+      folderHandoff,
       importNestedRepos,
       nestedAttemptId,
       nestedConnectionId,
@@ -252,14 +253,14 @@ export function useAddRepoNestedImportFlow({
       nestedSelectedPaths,
       getNestedRepoRuntimeKind,
       onGitRepoReady,
-      setIsAdding
+      setIsAdding,
+      takeNestedProjectReporter
     ]
   )
   const handleOpenNestedRootFolder = useCallback(() => {
     if (!nestedScan) {
       return Promise.resolve()
     }
-    const generation = ++nestedImportGenRef.current
     // Only edited names override host defaults, such as an SSH label for its home directory.
     const enteredName = nestedGroupName.trim()
     const displayName =
@@ -268,7 +269,7 @@ export function useAddRepoNestedImportFlow({
         : undefined
     return completeNestedFolderOpen({
       scan: nestedScan,
-      generation,
+      generation: ++nestedImportGenRef.current,
       currentGeneration: () => nestedImportGenRef.current,
       attemptId: nestedAttemptId,
       runtimeKind: nestedRuntimeKind,
@@ -278,10 +279,13 @@ export function useAddRepoNestedImportFlow({
       owner: nestedRuntimeEnvironmentId,
       ...(displayName ? { displayName } : {}),
       closeModal,
+      folderHandoff,
+      reportProject: (repo) => takeNestedProjectReporter()?.({ repo }),
       setIsAdding
     })
   }, [
     closeModal,
+    folderHandoff,
     getNestedRepoRuntimeKind,
     nestedAttemptId,
     nestedConnectionId,
@@ -290,7 +294,8 @@ export function useAddRepoNestedImportFlow({
     nestedRuntimeEnvironmentId,
     nestedScan,
     nestedSelectedPaths.size,
-    setIsAdding
+    setIsAdding,
+    takeNestedProjectReporter
   ])
   return {
     handleImportNestedRepos,

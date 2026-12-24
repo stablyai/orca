@@ -1,3 +1,4 @@
+import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../shared/browser/automation/browser-wait-timeout'
 import type {
   BrowserHoverResult,
   BrowserDragResult,
@@ -10,10 +11,12 @@ import type {
   BrowserPdfResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../browser-error'
+import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import {
   FILE_INPUT_FRAME_URL_FUNCTION,
   FILE_UPLOAD_TARGET_FUNCTION,
   FILL_ELEMENT_FUNCTION,
+  FOCUS_ELEMENT_FUNCTION,
   SELECT_ALL_ELEMENT_FUNCTION
 } from '../../cdp/input/browser-element-functions'
 import { assertUploadFilesExist } from '../../cdp/input/browser-upload-files'
@@ -28,6 +31,9 @@ import {
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgeKeyCommands } from './agent-browser-bridge-key-commands'
+
+// Three queued waits should leave half the CLI snapshot budget for other work.
+const LONG_SELECTOR_WAIT_SLICE_MS = 10_000
 
 export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowserBridgeKeyCommands {
   async hover(
@@ -109,7 +115,7 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
           )
           return {
             uploaded: filePaths.length,
-            ...(typeof frameUrl === 'string' ? { frameUrl } : {})
+            ...(typeof frameUrl === 'string' ? { frameUrl: redactKagiSessionToken(frameUrl) } : {})
           }
         } finally {
           await chooser.release()
@@ -150,27 +156,59 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserWaitResult> {
-    return this.enqueueTargetedCommand(
-      worktreeId,
-      browserPageId,
-      async (sessionName) => {
-        const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
-          options ?? {}
-        )
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's wait --json answers the BrowserWaitResult shape.
-        return (await this.execAgentBrowser(sessionName, args, {
-          timeoutMs: processTimeoutMs,
-          timeoutError:
-            conditionTimeoutMs === undefined
-              ? undefined
-              : new BrowserError(
-                  'browser_timeout',
-                  `Timed out waiting for browser condition after ${conditionTimeoutMs}ms.`
-                )
-        })) as BrowserWaitResult
-      },
-      { elements: [options?.selector] }
+    const duration = options?.selector ? options.timeout : undefined
+    const deadline =
+      duration !== undefined && duration > BROWSER_WAIT_DEFAULT_TIMEOUT_MS
+        ? performance.now() + duration
+        : undefined
+    const timeoutError = new BrowserError(
+      'browser_timeout',
+      `Timed out waiting for browser condition after ${options?.timeout ?? BROWSER_WAIT_DEFAULT_TIMEOUT_MS}ms.`
     )
+    let pageId = browserPageId
+    for (;;) {
+      const result = await this.enqueueTargetedCommand(
+        worktreeId,
+        pageId,
+        async (sessionName, target) => {
+          pageId = target.browserPageId
+          const remaining =
+            deadline === undefined ? undefined : Math.ceil(deadline - performance.now())
+          if (remaining !== undefined && remaining <= 0) {
+            throw timeoutError
+          }
+          const { args, conditionTimeoutMs, processTimeoutMs } = agentBrowserWaitArguments(
+            remaining === undefined
+              ? (options ?? {})
+              : { ...options, timeout: Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS) }
+          )
+          try {
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's wait --json answers the BrowserWaitResult shape.
+            return (await this.execAgentBrowser(sessionName, args, {
+              timeoutMs: processTimeoutMs,
+              timeoutError: conditionTimeoutMs === undefined ? undefined : timeoutError
+            })) as BrowserWaitResult
+          } catch (error) {
+            if (
+              remaining === undefined ||
+              !(error instanceof BrowserError) ||
+              error.code !== 'browser_error' ||
+              error.message !== `Wait timed out after ${conditionTimeoutMs}ms`
+            ) {
+              throw error
+            }
+            if (remaining <= LONG_SELECTOR_WAIT_SLICE_MS) {
+              throw timeoutError
+            }
+            return null
+          }
+        },
+        { elements: [options?.selector] }
+      )
+      if (result !== null) {
+        return result
+      }
+    }
   }
 
   async check(
@@ -199,7 +237,10 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        return (await this.execAgentBrowser(sessionName, ['focus', element])) as BrowserFocusResult
+        await this.actOnElement(sessionName, element, 'focus', FOCUS_ELEMENT_FUNCTION, {
+          movesFocus: true
+        })
+        return { focused: element }
       },
       { elements: [element] }
     )
@@ -214,7 +255,10 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        await this.actOnElement(sessionName, element, 'clear', FILL_ELEMENT_FUNCTION, [''])
+        await this.actOnElement(sessionName, element, 'clear', FILL_ELEMENT_FUNCTION, {
+          args: [''],
+          movesFocus: true
+        })
         return { cleared: element }
       },
       { requireScopedTarget: true, elements: [element] }
@@ -234,7 +278,8 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
           sessionName,
           element,
           'select all in',
-          SELECT_ALL_ELEMENT_FUNCTION
+          SELECT_ALL_ELEMENT_FUNCTION,
+          { movesFocus: true }
         )
         // Code editors select their whole document from the shortcut, beyond the DOM they render;
         // an element that can't take focus keeps the DOM selection instead.

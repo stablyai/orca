@@ -16,12 +16,6 @@ export function requestedAiVaultSessionDepth(
     : DEFAULT_AI_VAULT_SCAN_LIMIT
 }
 
-// Normalize unlimited to no bound for scanner slices/comparisons; keep one owner for all scan limits.
-export function aiVaultScanLimit(args?: Pick<AiVaultListArgs, 'limit' | 'unlimited'>): number {
-  const depth = requestedAiVaultSessionDepth(args)
-  return depth === 'unlimited' ? Number.POSITIVE_INFINITY : depth
-}
-
 export function aiVaultSessionDepthCovers(
   cached: AiVaultSessionDepth,
   requested: AiVaultSessionDepth

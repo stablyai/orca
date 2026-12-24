@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import { OUTSTANDING_MAILBOX_INDEX_SQL } from './migrate-v41'
+import { URGENT_MAIL_SQL } from '../messages/undelivered-inbox-query'
 import {
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL,
   REMOTE_ATTACHMENT_PANE_KEY_MATCH_SUFFIX_SQL
@@ -28,6 +29,17 @@ export function createMailboxDeliveryIndexesIfPossible(this: OrchestrationDb): v
         ON messages(from_handle, julianday(created_at), to_handle, sequence) WHERE type <> 'heartbeat';
       CREATE INDEX IF NOT EXISTS idx_messages_crew_to
         ON messages(to_handle, julianday(created_at), from_handle, sequence) WHERE type <> 'heartbeat';
+      CREATE INDEX IF NOT EXISTS idx_messages_chat_request_pair
+        ON messages(from_handle, to_handle, created_at DESC, sequence DESC)
+        WHERE type IN ('question', 'handoff') AND substr(from_handle, 1, 16) = 'orca_session_id:';
+      CREATE INDEX IF NOT EXISTS idx_messages_to_handle_sequence
+        ON messages(to_handle, sequence DESC);
+    `)
+  }
+  if (this.hasColumn('messages', 'run_id')) {
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_messages_run_to_handle_sequence
+        ON messages(run_id, to_handle, sequence DESC);
     `)
   }
   if (this.hasColumn('dispatch_contexts', 'completed_at')) {
@@ -83,6 +95,16 @@ export function createMailboxDeliveryIndexesIfPossible(this: OrchestrationDb): v
     !this.hasColumn('messages', 'delivery_contract')
   ) {
     return
+  }
+  if (this.hasColumn('messages', 'pointer_enter_pending')) {
+    this.db.exec(`CREATE INDEX IF NOT EXISTS idx_messages_mail_wake_candidate
+      ON messages(to_handle)
+      WHERE read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
+        AND delivery_contract = 'current_delivery';
+      CREATE INDEX IF NOT EXISTS idx_messages_undelivered_urgent
+        ON messages(to_handle, sequence)
+        WHERE read = 0 AND delivered_at IS NULL AND pointer_enter_pending = 0
+          AND delivery_contract = 'current_delivery' AND ${URGENT_MAIL_SQL}`)
   }
   this.db.exec(`
     CREATE INDEX IF NOT EXISTS idx_messages_undelivered_direct_run

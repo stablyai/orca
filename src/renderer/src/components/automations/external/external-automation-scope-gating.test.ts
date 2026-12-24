@@ -1,39 +1,42 @@
 import { describe, expect, it } from 'vitest'
-
+import { EXTERNAL_AUTOMATION_SCOPE_CODES } from '../../../../../shared/automations/external/external-automation-scope'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
-import { externalAutomationProbeOwners } from './external-automation-scope-gating'
+import {
+  externalAutomationProbeOwners,
+  resolveExternalAutomationScopeGate
+} from './external-automation-scope-gating'
+import { externalAutomationScopes } from './external-automation-scope-client'
 
-function entry(overrides: Partial<AutomationHostCatalogEntry> = {}): AutomationHostCatalogEntry {
+function sshEntry(targetId: string): AutomationHostCatalogEntry {
+  const authority = { kind: 'desktop' } as const
+  const selector = { kind: 'ssh', targetId } as const
   return {
-    stableRef: { authority: { kind: 'desktop' }, selector: { kind: 'self' } },
-    owner: { authority: { kind: 'desktop' }, selector: { kind: 'self' } },
-    stableKey: 'host:desktop:self',
-    label: 'This computer',
+    stableRef: { authority, selector },
+    owner: { authority, selector: { ...selector, targetGeneration: 1 } },
+    stableKey: `host:desktop:ssh:${targetId}`,
+    label: targetId,
     authorityLabel: 'This computer',
-    kind: 'self',
+    kind: 'ssh',
     catalogState: 'authoritative',
     authorityHealth: 'fresh',
     executionHealth: 'connected',
-    querySupport: 'scoped',
-    ...overrides
+    querySupport: 'scoped'
   }
 }
 
-const runtimeEntry = entry({
-  stableRef: { authority: { kind: 'runtime', environmentId: 'env-1' }, selector: { kind: 'self' } },
-  owner: {
-    authority: { kind: 'runtime', environmentId: 'env-1', pairingRevision: 1 },
-    selector: { kind: 'self' }
-  },
-  stableKey: 'host:runtime:env-1:self',
-  label: 'Build box',
-  authorityLabel: 'Build box'
-})
+describe('externalAutomationScopeGate', () => {
+  it('skips the managed SSH target that main rejects as hidden', () => {
+    const managed = { ...sshEntry('managed'), servedBy: 'host:runtime:server:self' }
+    const plain = sshEntry('plain')
 
-describe('external automation scope gating', () => {
-  it('retains probe owners only for hosts that are actually listed', () => {
-    expect(externalAutomationProbeOwners([entry(), runtimeEntry, entry({ owner: null })])).toEqual([
-      { authority: { kind: 'desktop' }, selector: { kind: 'self' } }
+    expect(resolveExternalAutomationScopeGate(managed)).toEqual({
+      status: 'not-listed',
+      probeOwner: null,
+      code: EXTERNAL_AUTOMATION_SCOPE_CODES.targetHidden
+    })
+    expect(externalAutomationProbeOwners([managed, plain])).toEqual([plain.owner])
+    expect(externalAutomationScopes([managed, plain])).toEqual([
+      { owner: plain.owner, provider: 'openclaw' }
     ])
   })
 })

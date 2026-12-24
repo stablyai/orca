@@ -1,159 +1,93 @@
 // @vitest-environment happy-dom
-
-import React, { act } from 'react'
-import { createRoot, type Root } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
-
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-
-import { normalizeCreateReviewBaseSearchResults } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { act, renderHook } from '@testing-library/react'
+import { useState } from 'react'
+import { expect, it } from 'vitest'
+import {
+  createRunningPullRequestGenerationRecord,
+  getPullRequestGenerationRecordKey,
+  getPullRequestGenerationSeedRestoreKey,
+  resolvePullRequestGenerationCancel
+} from '@/store/slices/hosted-review/generation/pull-request-generation'
+import type { PullRequestGenerationRecord } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useCreatePullRequestDialogFields } from './useCreatePullRequestDialogFields'
 
-describe('normalizeCreateReviewBaseSearchResults', () => {
-  it('dedupes equivalent base branches found on multiple remotes', () => {
-    expect(
-      normalizeCreateReviewBaseSearchResults([
-        {
-          refName: 'origin/main',
-          localBranchName: 'main'
-        },
-        {
-          refName: 'upstream/main',
-          localBranchName: 'main'
-        },
-        {
-          refName: 'mycorp-fork/release/1.0',
-          localBranchName: 'release/1.0'
+it('auto-generates once per workspace, seeded from that workspace, across A -> B -> A switches', () => {
+  const generatedFor: string[] = []
+  const { result, rerender } = renderHook(
+    ({ repoId, ready }) => {
+      const [records, setRecords] = useState<Record<string, PullRequestGenerationRecord>>({})
+      const target = { kind: 'local' } as const
+      const workspace = {
+        repoId,
+        worktreeId: `${repoId}::/${repoId}`,
+        worktreePath: `/${repoId}`,
+        branch: repoId === 'docs' ? 'rewrite-guide' : 'fix-warnings'
+      }
+      const recordKey = getPullRequestGenerationRecordKey(workspace) ?? ''
+      const record = records[recordKey] ?? null
+      const updateRecord = (next: PullRequestGenerationRecord | null): void => {
+        if (next) {
+          setRecords((prev) => ({ ...prev, [recordKey]: next }))
         }
-      ])
-    ).toEqual(['main', 'release/1.0'])
-  })
-})
-
-function createEligibility(
-  overrides: Partial<HostedReviewCreationEligibility> = {}
-): HostedReviewCreationEligibility {
-  return {
-    provider: 'github',
-    review: null,
-    canCreate: true,
-    blockedReason: null,
-    nextAction: null,
-    reviewLookupOutcome: 'not_found',
-    defaultBaseRef: 'refs/remotes/origin/main',
-    title: 'Review title',
-    body: 'Review body',
-    ...overrides
-  }
-}
-
-type DialogFields = ReturnType<typeof useCreatePullRequestDialogFields>
-type DialogGeneration = NonNullable<
-  Parameters<typeof useCreatePullRequestDialogFields>[0]['generation']
->
-
-type DialogFieldsRenderInput = {
-  eligibility: HostedReviewCreationEligibility
-  currentBaseRef?: string | null
-  generation?: DialogGeneration
-  worktreeId?: string | null
-  branch?: string
-  settings?: Parameters<typeof useCreatePullRequestDialogFields>[0]['settings']
-}
-
-function renderDialogFields(input: DialogFieldsRenderInput): {
-  current: () => DialogFields
-  rerender: (nextInput: DialogFieldsRenderInput) => Promise<void>
-  unmount: () => void
-} {
-  globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  const container = document.createElement('div')
-  document.body.appendChild(container)
-  const root: Root = createRoot(container)
-  let latest: DialogFields | null = null
-  let currentInput = input
-
-  function Harness(): null {
-    latest = useCreatePullRequestDialogFields({
-      open: true,
-      repoId: 'repo-1',
-      worktreeId: currentInput.worktreeId ?? 'wt-1',
-      worktreePath: '/repo/wt',
-      branch: currentInput.branch ?? 'feature/base-change',
-      eligibility: currentInput.eligibility,
-      currentBaseRef: currentInput.currentBaseRef,
-      settings: currentInput.settings ?? null,
-      target: { kind: 'local' },
-      submitting: false,
-      generation: currentInput.generation
-    })
-    return null
-  }
-
-  function current(): DialogFields {
-    if (!latest) {
-      throw new Error('dialog fields were not rendered')
-    }
-    return latest
-  }
-
-  async function render(): Promise<void> {
-    await act(async () => {
-      root.render(React.createElement(Harness))
-      await Promise.resolve()
-    })
-  }
-
-  return {
-    current,
-    rerender: async (nextInput) => {
-      currentInput = nextInput
-      await render()
-    },
-    unmount: () => {
-      act(() => root.unmount())
-      container.remove()
-    }
-  }
-}
-
-describe('useCreatePullRequestDialogFields', () => {
-  it('keeps a synced base when stale generated fields arrive', async () => {
-    const harness = renderDialogFields({
-      eligibility: createEligibility(),
-      currentBaseRef: 'refs/remotes/origin/main'
-    })
-    try {
-      await harness.rerender({
-        eligibility: createEligibility(),
-        currentBaseRef: 'refs/remotes/origin/main'
-      })
-      const seedRevisions = { ...harness.current().fieldRevisions }
-
-      await harness.rerender({
-        eligibility: createEligibility({ defaultBaseRef: 'refs/remotes/origin/release' }),
-        currentBaseRef: 'refs/remotes/origin/release'
-      })
-      expect(harness.current().base).toBe('release')
-
-      act(() => {
-        harness.current().applyGeneratedFields(
-          {
-            base: 'main',
-            title: 'Generated title',
-            body: 'Generated body',
-            draft: true
+      }
+      const fields = useCreatePullRequestDialogFields({
+        ...workspace,
+        open: true,
+        eligibility: ready
+          ? {
+              provider: 'github',
+              review: null,
+              canCreate: true,
+              blockedReason: null,
+              nextAction: null,
+              reviewLookupOutcome: 'not_found',
+              defaultBaseRef: repoId === 'docs' ? 'origin/release' : 'origin/main'
+            }
+          : null,
+        target,
+        settings: { defaultTuiAgent: 'claude' },
+        submitting: false,
+        prCreationDefaults: { generateDetailsOnOpen: repoId === 'app' },
+        generation: {
+          generating: record?.status === 'running',
+          generateError: record?.error ?? null,
+          seedRestoreKey: getPullRequestGenerationSeedRestoreKey({ recordKey, record }),
+          seed: record?.seed,
+          seedFieldRevisions: record?.seedFieldRevisions,
+          onGenerate(seed, revisions) {
+            generatedFor.push(repoId)
+            updateRecord(
+              createRunningPullRequestGenerationRecord(
+                { ...workspace, runtimeTarget: target, requestId: generatedFor.length },
+                seed,
+                revisions
+              )
+            )
           },
-          seedRevisions
-        )
+          onCancelGenerate() {
+            updateRecord(resolvePullRequestGenerationCancel(record))
+          }
+        }
       })
+      return { fields, record }
+    },
+    { initialProps: { repoId: 'docs', ready: true } }
+  )
+  act(() => result.current.fields.setBody('Unpublished guide notes'))
+  act(() => result.current.fields.setDraft(true))
+  rerender({ repoId: 'app', ready: false })
+  rerender({ repoId: 'app', ready: true })
 
-      expect(harness.current().base).toBe('release')
-      expect(harness.current().title).toBe('Generated title')
-      expect(harness.current().body).toBe('Generated body')
-      expect(harness.current().draft).toBe(true)
-    } finally {
-      harness.unmount()
-    }
+  expect(result.current.record).toMatchObject({
+    context: { repoId: 'app', branch: 'fix-warnings' },
+    seed: { base: 'origin/main', title: 'Fix warnings', body: '', draft: false }
   })
+  expect(result.current.fields.body).toBe('')
+
+  rerender({ repoId: 'docs', ready: true })
+  rerender({ repoId: 'app', ready: true })
+  act(() => result.current.fields.handleCancelGenerate())
+
+  expect(result.current.record?.status).toBe('canceled')
+  expect(generatedFor).toEqual(['app'])
 })

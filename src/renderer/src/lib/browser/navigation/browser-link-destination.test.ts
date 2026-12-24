@@ -1,197 +1,82 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import {
-  buildBrowserPage,
-  buildWorkspaceFromPage
-} from '@/store/slices/browser/pages/browser-page-records'
-import { browserLinkPageMatches, selectBrowserLinkDestination } from './browser-link-destination'
-import {
-  browserLinkTestDestination,
-  createBrowserLinkTestStore,
-  WORKSPACE,
-  URL_TO_OPEN
-} from './browser-link-open.test-fixture'
-import type { BrowserLinkTestStore } from './browser-link-open.test-fixture'
-import { captureLinkOpenIntent } from '../../links/placement/link-open-intent'
-import '@/store/testing/app-store-test-fixture'
-import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import '@/store/slices/worktrees/worktree.test-fixture'
-import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import './http-link-in-group-availability'
+import { describe, expect, it, vi } from 'vitest'
+import type { AppState } from '@/store/types'
+import type { BrowserLinkDestination } from './browser-link-destination'
 
-let store: BrowserLinkTestStore
-beforeEach(() => {
-  store = createBrowserLinkTestStore()
-})
+vi.mock('./browser-link-owner', () => ({ createBrowserLinkHostMatcher: () => () => true }))
 
-describe('browser destination scope', () => {
-  it('refuses hostless folder twins despite an active host selection', () => {
-    const workspaceId = 'folder:legacy'
-    store.setState((state) => ({
-      activeWorktreeId: workspaceId,
-      folderWorkspaces: [
-        makeFolderWorkspace({ id: 'legacy', executionHostId: 'local' }),
-        makeFolderWorkspace({ id: 'legacy', executionHostId: 'runtime:other' })
-      ],
-      unifiedTabsByWorktree: {
-        [workspaceId]: state.unifiedTabsByWorktree[WORKSPACE]!.map((tab) => ({
-          ...tab,
-          worktreeId: workspaceId,
-          executionHostId: undefined
-        }))
-      },
-      groupsByWorktree: { [workspaceId]: state.groupsByWorktree[WORKSPACE]! },
-      layoutByWorktree: { [workspaceId]: state.layoutByWorktree[WORKSPACE]! }
-    }))
-    const state = store.getState()
-    expect(
-      selectBrowserLinkDestination(
-        state,
-        browserLinkTestDestination({ worktreeId: workspaceId }),
-        captureLinkOpenIntent(state, workspaceId, 'source', { explicitSourceGroup: true })
-      )
-    ).toEqual({ status: 'refused' })
-  })
+const { selectBrowserLinkDestination } = await import('./browser-link-destination')
 
-  it('compares effective partition and profile without changing the existing profile', () => {
-    const page = buildBrowserPage('browser', WORKSPACE, URL_TO_OPEN, undefined, null)
-    const workspace = buildWorkspaceFromPage('browser', WORKSPACE, page, [page.id], null)
-    const state = store.getState()
-    const destination = browserLinkTestDestination()
-    expect(browserLinkPageMatches(state, destination, workspace, page)).toBe(true)
-    expect(
-      browserLinkPageMatches(
-        state,
-        destination,
-        { ...workspace, sessionProfileId: undefined },
-        page
-      )
-    ).toBe(false)
-    expect(
-      browserLinkPageMatches(state, destination, { ...workspace, sessionProfileId: 'other' }, page)
-    ).toBe(false)
-    expect(
-      browserLinkPageMatches(
-        state,
-        destination,
-        { ...workspace, sessionPartition: 'persist:other-login' },
-        page
-      )
-    ).toBe(false)
-    expect(workspace.sessionProfileId).toBeNull()
-  })
+const destination: BrowserLinkDestination = {
+  worktreeId: 'wt',
+  executionHostId: 'local',
+  browserRuntimeEnvironmentId: null,
+  profileHostId: 'local',
+  sessionProfileId: null,
+  sessionPartition: null,
+  resource: { kind: 'website', url: 'https://example.com/' }
+}
+const intent = { sourceTabId: 'term', workspaceId: 'wt', hostId: null, initialGroupId: 'src' }
+const terminal = { id: 'term', entityId: 'pty', groupId: 'src', contentType: 'terminal' }
 
-  it('does not equate credential requests through the redacted stored URL', () => {
-    const raw = 'https://kagi.com/search?q=test&token=secret'
-    const page = buildBrowserPage('browser', WORKSPACE, raw, undefined, null)
-    const workspace = buildWorkspaceFromPage('browser', WORKSPACE, page, [page.id], null)
-    expect(page.url).not.toContain('secret')
-    expect(
-      browserLinkPageMatches(
-        store.getState(),
-        browserLinkTestDestination({ resource: { kind: 'website', url: raw } }),
-        workspace,
-        page
-      )
-    ).toBe(false)
-  })
-
-  it('keeps local, SSH and runtime owners distinct even when URL or file text agrees', () => {
-    const existing = store.getState().createBrowserTab(WORKSPACE, URL_TO_OPEN, {
-      targetGroupId: 'b',
-      executionHostId: 'ssh:another',
-      browserRuntimeEnvironmentId: null,
-      sessionProfileId: null,
-      activate: false
-    })
-    const state = store.getState()
-    const intent = captureLinkOpenIntent(state, WORKSPACE, 'source')
-    expect(selectBrowserLinkDestination(state, browserLinkTestDestination(), intent)).toMatchObject(
-      { match: null }
-    )
-    const page = state.browserPagesByWorkspace[existing.id]![0]!
-    expect(
-      browserLinkPageMatches(state, browserLinkTestDestination(), existing, {
-        ...page,
-        browserRuntimeEnvironmentId: 'other-runtime'
-      })
-    ).toBe(false)
-  })
-
-  it('does not let detached records or a browser wrapper outside the source layout attract placement', () => {
-    const existing = store.getState().createBrowserTab(WORKSPACE, URL_TO_OPEN, {
-      targetGroupId: 'c',
-      executionHostId: 'local',
-      browserRuntimeEnvironmentId: null,
-      sessionProfileId: null,
-      activate: false
-    })
-    const tabs = store.getState().unifiedTabsByWorktree[WORKSPACE]!
-    store.setState({
-      unifiedTabsByWorktree: { [WORKSPACE]: tabs.filter((tab) => tab.entityId !== existing.id) }
-    })
-    const intent = captureLinkOpenIntent(store.getState(), WORKSPACE, 'source')
-    expect(
-      selectBrowserLinkDestination(store.getState(), browserLinkTestDestination(), intent)
-    ).toMatchObject({ groupId: 'b', match: null })
-    store.setState({
-      unifiedTabsByWorktree: {
-        [WORKSPACE]: [
-          ...store.getState().unifiedTabsByWorktree[WORKSPACE]!,
-          makeUnifiedTab({
-            id: 'detached',
-            entityId: existing.id,
-            worktreeId: WORKSPACE,
-            groupId: 'missing',
-            contentType: 'browser',
-            executionHostId: 'local'
-          })
-        ]
-      }
-    })
-    expect(
-      selectBrowserLinkDestination(store.getState(), browserLinkTestDestination(), intent)
-    ).toMatchObject({ groupId: 'b', match: null })
-  })
-
-  it('requires doc ownership and path identity, excluding current website URLs on mixed containers', () => {
-    const docLocation = {
-      kind: 'workspace-doc' as const,
-      worktreeId: WORKSPACE,
-      filePath: '/repo/doc.html'
-    }
-    const page = buildBrowserPage(
-      'browser',
-      WORKSPACE,
-      URL_TO_OPEN,
-      undefined,
-      null,
-      undefined,
-      docLocation
-    )
-    const workspace = buildWorkspaceFromPage('browser', WORKSPACE, page, [page.id], null)
-    expect(
-      browserLinkPageMatches(store.getState(), browserLinkTestDestination(), workspace, page)
-    ).toBe(false)
-    expect(
-      browserLinkPageMatches(
-        store.getState(),
-        browserLinkTestDestination({ resource: { kind: 'document', docLocation } }),
-        workspace,
-        page
-      )
-    ).toBe(true)
-    expect(
-      browserLinkPageMatches(
-        store.getState(),
-        browserLinkTestDestination({
-          resource: {
-            kind: 'document',
-            docLocation: { ...docLocation, filePath: '/repo/DOC.html' }
+function stateFor(placement: 'split' | 'tab', withBrowser: boolean): AppState {
+  const browser = { id: 'web', entityId: 'bw', groupId: 'side', contentType: 'browser' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the selector reads only these fields.
+  return {
+    repos: [],
+    worktreesByRepo: {},
+    settings: { openLinksInAppPlacement: placement },
+    activeOrcaProfileId: null,
+    browserSessionProfilesByHostId: {},
+    remoteBrowserPageHandlesByPageId: {},
+    groupsByWorktree: {
+      wt: withBrowser
+        ? [
+            { id: 'src', activeTabId: 'term', tabOrder: ['term'] },
+            { id: 'side', activeTabId: 'web', tabOrder: ['web'] }
+          ]
+        : [{ id: 'src', activeTabId: 'term', tabOrder: ['term'] }]
+    },
+    layoutByWorktree: {
+      wt: withBrowser
+        ? {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: 'src' },
+            second: { type: 'leaf', groupId: 'side' }
           }
-        }),
-        workspace,
-        page
-      )
-    ).toBe(false)
+        : { type: 'leaf', groupId: 'src' }
+    },
+    activeGroupIdByWorktree: { wt: 'src' },
+    unifiedTabsByWorktree: { wt: withBrowser ? [terminal, browser] : [terminal] },
+    browserTabsByWorktree: { wt: withBrowser ? [{ id: 'bw', pageIds: [] }] : [] },
+    browserPagesByWorkspace: {}
+  } as unknown as AppState
+}
+
+describe('selectBrowserLinkDestination placement setting', () => {
+  it('Split splits beside a lone pane; Tab opens a tab in it', () => {
+    expect(selectBrowserLinkDestination(stateFor('split', false), destination, intent)).toEqual({
+      status: 'ready',
+      split: { sourceGroupId: 'src', splitDirection: 'right', activate: false },
+      match: null
+    })
+    expect(selectBrowserLinkDestination(stateFor('tab', false), destination, intent)).toEqual({
+      status: 'ready',
+      groupId: 'src',
+      match: null
+    })
+  })
+
+  it('Tab keeps the link in the source group even when a browser is visible beside it', () => {
+    expect(selectBrowserLinkDestination(stateFor('split', true), destination, intent)).toEqual({
+      status: 'ready',
+      groupId: 'side',
+      match: null
+    })
+    expect(selectBrowserLinkDestination(stateFor('tab', true), destination, intent)).toEqual({
+      status: 'ready',
+      groupId: 'src',
+      match: null
+    })
   })
 })

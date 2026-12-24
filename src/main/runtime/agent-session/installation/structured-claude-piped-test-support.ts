@@ -3,17 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, vi, type Mock } from 'vitest'
 import { createFakePipedChild } from '../../../../shared/__fixtures__/fake-spawned-child'
-import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/agent-session-mutation-envelope'
+import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { openClaudeStreamJsonConnection } from '../../../claude/claude-stream-json-connection'
 import {
   hostTestAttachParams,
   hostTestMessage,
   HOST_TEST_SESSION as SESSION
-} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data'
-import {
-  ensureStructuredAgentSessionHost,
-  stopStructuredAgentSessionRuntime
-} from '../structured-agent-session-runtime'
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { stopStructuredAgentSessionRuntime } from './structured-agent-session-runtime'
+import { ensureTestStructuredAgentSessionHost as ensureStructuredAgentSessionHost } from '../records/agent-session-record-store-test-harness'
 
 export async function claudePipedFixture() {
   const directory = await mkdtemp(join(tmpdir(), 'orca-claude-kill-evidence-'))
@@ -35,12 +33,10 @@ export async function claudePipedFixture() {
     children[index]!.stdout.write(`${JSON.stringify(frame)}\n`)
   const signal = vi.spyOn(process, 'kill').mockImplementation((pid, sig) => {
     const index = children.findIndex((child) => child.pid + 1 === -pid)
-    if (index !== -1 && permitKill.has(index) && sig === 'SIGKILL') {
-      if (!delivered.has(index)) {
-        delivered.add(index)
-        children[index]!.stdout.end()
-        return true
-      }
+    if (index !== -1 && permitKill.has(index) && sig === 'SIGKILL' && !delivered.has(index)) {
+      delivered.add(index)
+      children[index]!.stdout.end()
+      return true
     }
     if (sig === 'SIGSTOP' || sig === 'SIGCONT') {
       return true
@@ -50,6 +46,7 @@ export async function claudePipedFixture() {
   const host = await ensureStructuredAgentSessionHost({
     stateDirectory: directory,
     hostId: 'local',
+    teammateHomeBots: () => [],
     claimKeyId: 'key-1',
     logger: logs,
     resolveWorkspacePath: async () => directory,
@@ -219,9 +216,11 @@ export async function claudePipedFixture() {
       expect(await send(text)).toMatchObject({ ok: true })
       await vi.waitFor(() => expect(prompts.length).toBe(before + 1))
       await vi.waitFor(async () => {
-        const journal = await host.journalSnapshot(SESSION)
-        expect(journal.submissions.at(-1)?.dispatchState).toBe('accepted')
-        expect(JSON.stringify(journal.items)).toContain('Healthy Claude reply')
+        const outline = await host.conversationOutline(SESSION)
+        expect(outline.entries.at(-1)).toMatchObject({
+          preview: text,
+          reply: 'Healthy Claude reply'
+        })
       })
     },
     drain: () => host.collaboratorsForTests().serialize(SESSION, async () => {}),

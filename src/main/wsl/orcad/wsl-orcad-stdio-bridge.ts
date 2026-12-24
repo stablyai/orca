@@ -1,5 +1,6 @@
 /** D2: each accepted loopback socket owns a pinned-Node wsl.exe stdio bridge. Avoid WSL localhost forwarding, whose startup refusal window and network-mode dependence make it unreliable. */
 import {
+  noteWslOrcadBridgeKilledUnasked,
   observeWslOrcadBridgeChannel,
   type WslOrcadBridgeChannelEvents
 } from './wsl-orcad-bridge-activity'
@@ -10,7 +11,13 @@ import {
   type OrcadStdioBridgeDependencies
 } from '../../managed-server/lifecycle/orcad-stdio-bridge-provider'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
+import { wasWslDistroLastSeenRunningSettled } from '../discovery/wsl-background-distro-gate'
+import { settleQueuedWslExits } from '../execution/wsl-running-witness'
+import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import { assertWslUncPathRunning } from '../filesystem/wsl-unc-access-gate'
+
+// One wsl.exe per socket and no SSH MaxSessions to share; this only bounds a leaky client's spawns.
+const WSL_ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 64
 
 export type WslOrcadStdioBridgeOptions = {
   environmentId: string
@@ -45,13 +52,26 @@ export function listenWslOrcadStdioBridge(
     {
       ...dependencies,
       openChannel: async (conn, bridge) => {
-        // A dial (a client's reconnect, a runtime call, the watch) is never a user act, and each
-        // spawns wsl.exe, which boots a stopped distro. A user act boots it by connecting first.
-        await assertWslUncPathRunning('', distro)
-        const channel = await dependencies.openChannel(conn, bridge)
+        // Without a live bridge, an external stop can go unnoticed and the next spawn would boot WSL.
+        const bridgeProvesRunning = (): boolean =>
+          events?.proving() === true &&
+          wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })
+        let trusted = bridgeProvesRunning()
+        if (trusted) {
+          await settleQueuedWslExits()
+          trusted = bridgeProvesRunning()
+        }
+        if (!trusted) {
+          await assertWslUncPathRunning('', distro, { fresh: true })
+        }
+        const channel = noteWslOrcadBridgeKilledUnasked(
+          await dependencies.openChannel(conn, bridge),
+          distro
+        )
         return events ? observeWslOrcadBridgeChannel(channel, events) : channel
       }
-    }
+    },
+    WSL_ORCAD_STDIO_BRIDGE_MAX_CHANNELS
   )
 }
 

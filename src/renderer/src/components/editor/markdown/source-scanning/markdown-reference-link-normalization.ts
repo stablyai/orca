@@ -2,7 +2,9 @@ import {
   createMarkdownFenceRangeCursor,
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
-} from './markdown-fence-scanner'
+} from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
+import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
 type ReferenceLinkDefinition = {
   label: string
@@ -18,7 +20,7 @@ function normalizeReferenceLabel(label: string): string {
   let pendingWhitespace = false
   for (let index = 0; index < label.length; index += 1) {
     const code = label.charCodeAt(index)
-    if (isMarkdownReferenceLabelWhitespace(code)) {
+    if (isWhitespaceCode(code)) {
       pendingWhitespace = normalized.length > 0
       continue
     }
@@ -29,23 +31,6 @@ function normalizeReferenceLabel(label: string): string {
     normalized += label.charAt(index)
   }
   return normalized.toLowerCase()
-}
-
-// Large labels only need collapsed reference whitespace; avoid scanning them again with a full-string regex.
-function isMarkdownReferenceLabelWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 function unwrapReferenceUrl(rawUrl: string): string {
@@ -126,7 +111,7 @@ function findClosingBracket(content: string, start: number): number {
 }
 
 function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefinition): string {
-  const escapedUrl = definition.url.replace(/[()\\]/g, '\\$&')
+  const escapedUrl = encodeMarkdownSourceLinkDestination(definition.url)
   if (!definition.title) {
     return `[${text}](${escapedUrl})`
   }
@@ -190,6 +175,10 @@ function replaceReferenceLinks(
   }
 
   return result
+}
+
+export function hasMarkdownReferenceDefinitionLines(content: string): boolean {
+  return splitReferenceDefinitions(content).definitions.size > 0
 }
 
 export function normalizeMarkdownReferenceLinks(content: string): string {

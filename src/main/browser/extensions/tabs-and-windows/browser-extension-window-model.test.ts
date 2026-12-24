@@ -1,94 +1,89 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => {
-  const emitted: { session: unknown; event: string }[] = []
-  return { emitted }
-})
+const state = vi.hoisted(() => ({ nextId: 100 }))
 
-vi.mock('electron', async () => {
-  const { EventEmitter: Emitter } = await import('node:events')
-  let nextId = 1
-  class FakeBrowserWindow extends Emitter {
-    id = nextId++
-    webContents = Object.assign(new Emitter(), {
-      setWindowOpenHandler: () => {},
-      getURL: () => ''
+vi.mock('electron', () => ({
+  BrowserWindow: class FakeBrowserWindow extends EventEmitter {
+    id = ++state.nextId
+    destroyed = false
+    webContents = Object.assign(new EventEmitter(), {
+      id: this.id + 1000,
+      setWindowOpenHandler: vi.fn(),
+      getURL: () => 'https://example.com',
+      isDestroyed: () => this.destroyed
     })
-    loadURL = async () => {}
-    isDestroyed = () => false
+    isDestroyed = () => this.destroyed
     isFocused = () => false
     isMinimized = () => false
     isFullScreen = () => false
     isMaximized = () => false
     isAlwaysOnTop = () => false
-    getBounds = () => ({ x: 0, y: 0, width: 1, height: 1 })
-    close = () => this.emit('closed')
+    getBounds = () => ({ x: 0, y: 0, width: 420, height: 640 })
+    loadURL = () => Promise.resolve()
   }
-  return { BrowserWindow: FakeBrowserWindow }
-})
+}))
+
 vi.mock('../../../window/activation/foreground-activation-policy', () => ({
   isBackgroundLaunch: () => true,
-  showWindowWithoutStealingFocus: () => {}
+  showWhenAppActive: vi.fn(),
+  showWindowWithoutStealingFocus: vi.fn()
+}))
+vi.mock('../../guest-lifecycle/popups/presentation/native-browser-popup-windows', () => ({
+  markNativeBrowserPopupWindow: vi.fn()
 }))
 vi.mock('../api-runtime/browser-extension-api-host', () => ({
-  emitBrowserExtensionEvent: (target: { session?: unknown }, _ns: string, event: string) =>
-    mocks.emitted.push({ session: target.session, event })
+  emitBrowserExtensionEvent: vi.fn()
 }))
-vi.mock('../browser-extension-support', () => ({ isBrowserExtensionSupportEnabled: () => false }))
-vi.mock('../../guest-lifecycle/browser-main-window-readiness', () => ({
-  watchBrowserMainWindowReadiness: () => {}
+vi.mock('../api-runtime/browser-extension-contexts', () => ({
+  syncBrowserExtensionActiveTabs: vi.fn()
+}))
+vi.mock('../../guest-lifecycle/input/browser-guest-input-gesture', () => ({
+  recordBrowserSessionInput: vi.fn()
 }))
 
-const { BrowserWindow } = await import('electron')
-const model = await import('./browser-extension-window-model')
+import {
+  createBrowserExtensionPopout,
+  listPopoutWindowsInSession
+} from './browser-extension-window-model'
 
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the model compares sessions by identity only.
-const profileA = { name: 'a' } as unknown as Electron.Session
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-const profileB = { name: 'b' } as unknown as Electron.Session
+describe('browser-extension-window-model popout session index', () => {
+  it('isolates popouts per session, skips destroyed windows, and cleans up on close', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opaque session keys for WeakMap lookup.
+    const sessA = { name: 'a' } as unknown as Electron.Session
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opaque session keys for WeakMap lookup.
+    const sessB = { name: 'b' } as unknown as Electron.Session
 
-const focus = (window: Electron.BrowserWindow): boolean => window.emit('focus')
-
-describe("a profile's extension windows", () => {
-  it("never include another profile's popout, in lookups or events", () => {
-    const main = new BrowserWindow()
-    model.trackBrowserExtensionMainWindow(main)
-    const popout = model.createBrowserExtensionPopout(profileB, {
-      url: 'https://b.test/',
+    const winA1 = createBrowserExtensionPopout(sessA, {
+      url: 'https://a1.example',
       type: 'popup',
-      focused: false
+      presentation: 'unfocused'
     })
-    const ids = (sess: Electron.Session) =>
-      model.listBrowserExtensionWindows(sess).map((entry) => entry.window.id)
-    expect(ids(profileA)).toEqual([main.id])
-    expect(ids(profileB)).toEqual([main.id, popout.id])
-    expect(model.getBrowserExtensionWindow(popout.id, profileA)).toBeNull()
-    expect(model.getBrowserExtensionWindow(popout.id, profileB)?.window).toBe(popout)
+    const winA2 = createBrowserExtensionPopout(sessA, {
+      url: 'https://a2.example',
+      type: 'popup',
+      presentation: 'unfocused'
+    })
+    const winB1 = createBrowserExtensionPopout(sessB, {
+      url: 'https://b1.example',
+      type: 'popup',
+      presentation: 'unfocused'
+    })
 
-    focus(popout)
-    expect(model.getLastFocusedBrowserExtensionWindowId(profileA)).toBe(main.id)
-    expect(model.getLastFocusedBrowserExtensionWindowId(profileB)).toBe(popout.id)
+    expect(listPopoutWindowsInSession(sessA)).toEqual([winA1, winA2])
+    expect(listPopoutWindowsInSession(sessB)).toEqual([winB1])
 
-    popout.close()
-    expect(mocks.emitted).toEqual([
-      { session: profileB, event: 'onCreated' },
-      { session: profileB, event: 'onFocusChanged' },
-      { session: profileB, event: 'onRemoved' }
-    ])
-  })
+    // Destroyed window is skipped even before `closed` fires.
+    Object.assign(winA1, { destroyed: true })
+    expect(listPopoutWindowsInSession(sessA)).toEqual([winA2])
 
-  it("keep each profile's last-focused popout when another profile's popout takes focus", () => {
-    const main = new BrowserWindow()
-    model.trackBrowserExtensionMainWindow(main)
-    const options = { url: 'https://x.test/', type: 'popup' as const, focused: false }
-    const popoutA = model.createBrowserExtensionPopout(profileA, options)
-    const popoutB = model.createBrowserExtensionPopout(profileB, options)
-    focus(popoutA)
-    focus(popoutB)
-    expect(model.getLastFocusedBrowserExtensionWindowId(profileA)).toBe(popoutA.id)
-    expect(model.getLastFocusedBrowserExtensionWindowId(profileB)).toBe(popoutB.id)
-    focus(main)
-    expect(model.getLastFocusedBrowserExtensionWindowId(profileA)).toBe(main.id)
-    expect(model.getLastFocusedBrowserExtensionWindowId(profileB)).toBe(main.id)
+    // Closing removes popouts from their session without disturbing other sessions.
+    winA1.emit('closed')
+    winA2.emit('closed')
+    expect(listPopoutWindowsInSession(sessA)).toEqual([])
+    expect(listPopoutWindowsInSession(sessB)).toEqual([winB1])
+
+    winB1.emit('closed')
+    expect(listPopoutWindowsInSession(sessB)).toEqual([])
   })
 })

@@ -11,10 +11,6 @@ export const DESKTOP_VIEW_ID = 'desktop'
 /** `device:<pairedDeviceId>` for a phone or paired web client. CLI and orchestration have no view. */
 export type LayoutViewId = typeof DESKTOP_VIEW_ID | `device:${string}`
 
-export function deviceViewId(pairedDeviceId: string): LayoutViewId {
-  return `device:${pairedDeviceId}`
-}
-
 /** Shared view shape; persist desktop selection in legacy fields so downgraded builds restore it. */
 export type LayoutViewRecord = DesktopLayoutView
 
@@ -32,32 +28,6 @@ export function emptyLayoutViewRecord(): LayoutViewRecord {
   }
 }
 
-/** A view seen for the first time starts empty; it never inherits another view's selection. */
-export function viewRecordOf(store: LayoutViewStore, viewId: LayoutViewId): LayoutViewRecord {
-  return store[viewId] ?? emptyLayoutViewRecord()
-}
-
-/** Unsaved editor drafts are the desktop's only (design §1.4). */
-export function setViewRecord(
-  store: LayoutViewStore,
-  viewId: LayoutViewId,
-  record: LayoutViewRecord
-): LayoutViewStore {
-  return {
-    ...store,
-    [viewId]: viewId === DESKTOP_VIEW_ID ? record : { ...record, editorDrafts: {} }
-  }
-}
-
-export function forgetView(store: LayoutViewStore, viewId: LayoutViewId): LayoutViewStore {
-  if (!Object.hasOwn(store, viewId)) {
-    return store
-  }
-  const next = { ...store }
-  delete next[viewId]
-  return next
-}
-
 export type ResolvedPaneSelection = { activeLeafId: string | null; expandedLeafId: string | null }
 
 export type ResolvedWorkspaceSelection = {
@@ -71,7 +41,7 @@ export type ResolvedWorkspaceSelection = {
 }
 
 /** Use the recorded tab, most recent survivor, then first tab. This covers removals the view never observed; observed closes update the record during apply. */
-function resolveGroupTab(
+export function resolveGroupTab(
   tabOrder: readonly string[],
   selection: { activeTabId: string | null; recentTabIds?: string[] } | undefined
 ): { activeTabId: string | null; recentTabIds: string[] } {

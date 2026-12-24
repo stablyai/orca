@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useReviewerInput } from '@/components/github/use-reviewer-input'
+import { useShallow } from '@/store/shallow'
 import { LoaderCircle, Pencil } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAppStore } from '@/store'
-import { useRepoAssignees } from '@/hooks/useGitHubRepoMetadata'
-import { useRepoAssigneesBySlug } from '@/hooks/useGitHubSlugMetadata'
+import { useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
+import { useRepoAssigneesBySlug } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { getGitHubPRReviewerRows } from '../../../../../shared/github/pull-requests/pr-reviewer-display'
 import {
   filterGitHubPRReviewerCandidates,
@@ -22,6 +23,7 @@ import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-
 import { PRReviewersPickerList } from './pr-reviewers-picker-row'
 import { PRReviewersRequestedList } from './pr-reviewers-requested-list'
 import { removePRReviewers, requestPRReviewers } from './pr-reviewers-request-actions'
+import { appStoreActions } from '@/store/actions'
 
 export function PRReviewersPanel({
   item,
@@ -42,7 +44,7 @@ export function PRReviewersPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const [reviewerInput, setReviewerInput] = useState('')
+  const { reviewerInput, setReviewerInput, reviewerField, setReviewerError } = useReviewerInput()
   const [activeReviewerCursor, setActiveReviewerCursor] = useState({
     resetKey: '',
     index: 0
@@ -56,7 +58,7 @@ export function PRReviewersPanel({
     repoId: item.repoId,
     reviewRequests: item.reviewRequests
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
+  const patchWorkItem = appStoreActions.patchWorkItem
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
@@ -142,7 +144,8 @@ export function PRReviewersPanel({
   const reviewerMetadataByPath = useRepoAssignees(
     open && !reviewRepo ? repoPath : null,
     open && !reviewRepo ? item.repoId : null,
-    { target: ownerTarget, ownerRepo: reviewRepo }
+    // Read only while the popover the user opened is open: a user act (E9).
+    { target: ownerTarget, ownerRepo: reviewRepo, wakeWslDistro: true }
   )
   const reviewerMetadata = reviewRepo ? reviewerMetadataBySlug : reviewerMetadataByPath
   const displayItem = { ...item, reviewRequests: localReviewRequests }
@@ -254,7 +257,7 @@ export function PRReviewersPanel({
   }
 
   const handleRequestReview = async (requestedLogins?: string[]): Promise<void> => {
-    await requestPRReviewers({ ...actionArgs, requestedLogins, reviewerInput })
+    await requestPRReviewers({ ...actionArgs, requestedLogins, reviewerInput, setReviewerError })
   }
 
   const handleRemoveReviewers = async (reviewersToRemove: string[]): Promise<void> => {
@@ -308,6 +311,7 @@ export function PRReviewersPanel({
             <div className="border-b border-border/70 p-2">
               <Input
                 ref={reviewerInputRef}
+                {...reviewerField.props}
                 value={reviewerInput}
                 onChange={(event) => setReviewerInput(event.target.value)}
                 disabled={submitting || !canRequestReview}
@@ -352,6 +356,7 @@ export function PRReviewersPanel({
                   }
                 }}
               />
+              {reviewerField.hint}
             </div>
             <PRReviewersPickerList
               loading={reviewerMetadata.loading}

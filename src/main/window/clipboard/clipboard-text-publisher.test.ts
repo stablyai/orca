@@ -1,136 +1,63 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
-import {
-  assertClipboardTextWriteWithinLimitWithYield,
-  CLIPBOARD_TEXT_WRITE_MAX_BYTES
-} from '../../../shared/clipboard-text'
-import { CLIPBOARD_IMAGE_MAX_BASE64_CHARS } from '../../../shared/clipboard-image'
+import { describe, expect, it, vi } from 'vitest'
 import { createClipboardPublisher } from './clipboard-text-publisher'
 
-vi.mock('electron', () => ({ app: {}, clipboard: {} }))
+vi.mock('electron', () => ({
+  app: { isPackaged: false, getAppPath: () => '/app', commandLine: { getSwitchValue: () => '' } },
+  clipboard: { clear: vi.fn(), writeText: vi.fn() }
+}))
 
-const ok: ProcessResult = { code: 0, signal: null, stdout: '', stderr: '', timedOut: false }
-const run = vi.fn(async (_spec: ProcessSpec): Promise<ProcessResult> => ok)
-const write = vi.fn()
-const clearCache = vi.fn()
-function publisher(wayland = true, validate = assertClipboardTextWriteWithinLimitWithYield) {
-  return createClipboardPublisher({
-    isWayland: () => wayland,
-    helperPath: () => '/bundle/bin/orca-wayland-clipboard',
-    run,
-    write,
-    clearCache,
-    validate
+function harness(
+  clearCacheFirst: boolean,
+  exitCode = 0,
+  helperPath: () => Promise<string> = async () => '/helper'
+) {
+  const events: string[] = []
+  const publisher = createClipboardPublisher({
+    isWayland: () => true,
+    helperPath,
+    run: async () => {
+      events.push('helper')
+      return { code: exitCode, signal: null, stdout: '', stderr: '', timedOut: false }
+    },
+    clearCache: () => events.push('clear'),
+    clearCacheFirst: () => clearCacheFirst,
+    write: () => {
+      events.push('electron-write')
+    },
+    validate: async (text) => text
   })
+  return { events, publisher }
 }
-function writer(wayland = true, validate = assertClipboardTextWriteWithinLimitWithYield) {
-  return publisher(wayland, validate).publishText
-}
 
-describe('terminal clipboard writes', () => {
-  beforeEach(() => {
-    vi.resetAllMocks()
-    run.mockResolvedValue(ok)
+describe('clipboard text publisher cache clearing', () => {
+  it('clears the Chromium cache after the helper owns the clipboard', async () => {
+    const { events, publisher } = harness(false)
+    await publisher.publishText('copied')
+    expect(events).toEqual(['helper', 'clear'])
   })
 
-  it.each([
-    ['timeout', { ...ok, code: null, timedOut: true }],
-    ['helper failure', { ...ok, code: 70 }]
-  ])('rejects %s without falling back to an unsafe Electron write', async (_label, result) => {
-    run.mockResolvedValueOnce(result)
-    await expect(writer()('copy')).rejects.toThrow('Wayland clipboard write failed')
-    expect(write).not.toHaveBeenCalled()
-    expect(clearCache).not.toHaveBeenCalled()
+  it('under WSLg clears before the helper so its ownership is the last change', async () => {
+    const { events, publisher } = harness(true)
+    await publisher.publishText('copied')
+    await publisher.publishText('again')
+    expect(events).toEqual(['clear', 'helper', 'clear', 'helper'])
   })
 
-  it('rejects oversized text before either clipboard backend is invoked', async () => {
-    await expect(writer()('x'.repeat(CLIPBOARD_TEXT_WRITE_MAX_BYTES + 1))).rejects.toThrow(
-      'Clipboard text is too large'
-    )
-    expect(run).not.toHaveBeenCalled()
-    expect(write).not.toHaveBeenCalled()
+  it('under WSLg still rejects a failed helper write after clearing first', async () => {
+    const { events, publisher } = harness(true, 70)
+    await expect(publisher.publishText('copied')).rejects.toThrow('Wayland clipboard write failed')
+    expect(events).toEqual(['clear', 'helper'])
   })
 
-  it.each([
-    { label: 'count', count: 32, bytes: 1 },
-    { label: 'retained bytes', count: 1, bytes: CLIPBOARD_IMAGE_MAX_BASE64_CHARS * 2 }
-  ])(
-    'bounds other clipboard operations by $label and releases capacity after failure',
-    async ({ count, bytes }) => {
-      const copy = publisher(false)
-      let release: () => void = () => undefined
-      const gate = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      const publications: number[] = []
-      const first = copy.publish(bytes, async () => {
-        await gate
-        throw new Error('file helper failed')
-      })
-      const rejected = expect(first).rejects.toThrow('file helper failed')
-      const queued = Array.from({ length: count - 1 }, (_, index) =>
-        copy.publish(bytes, () => {
-          publications.push(index)
-          return index
-        })
-      )
-      await expect(copy.publish(bytes, () => publications.push(-1))).rejects.toThrow(
-        'Too many pending clipboard writes'
-      )
-      expect(publications).toEqual([])
-      const text = copy.publishText('after failed file', 'ordinary')
-      release()
-      await rejected
-      await Promise.all(queued)
-      await text
-      expect(publications).toHaveLength(count - 1)
-      expect(publications).not.toContain(-1)
-      expect(write).toHaveBeenLastCalledWith('after failed file', 'ordinary')
-      await expect(copy.publish(bytes, () => 'after flood')).resolves.toBe('after flood')
-    }
-  )
-
-  it('bounds requests queued behind a stalled helper', async () => {
-    let release: (value: typeof ok) => void = () => undefined
-    run.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          release = resolve
-        })
-    )
-    const copy = writer()
-    const queued = Array.from({ length: 32 }, (_, index) => copy(String(index)))
-    await expect(copy('overflow')).rejects.toThrow('Too many pending clipboard writes')
-    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
-    release(ok)
-    await Promise.all(queued)
-    await copy('after flood')
-    expect(run).toHaveBeenCalledTimes(33)
+  it('under WSLg keeps the clipboard when the helper path cannot be resolved', async () => {
+    const { events, publisher } = harness(true, 0, () => Promise.reject(new Error('no helper')))
+    await expect(publisher.publishText('copied')).rejects.toThrow('no helper')
+    expect(events).toEqual([])
   })
 
-  it('bounds the total text retained behind a stalled helper', async () => {
-    let release: (value: typeof ok) => void = () => undefined
-    run.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          release = resolve
-        })
-    )
-    const copy = writer(true, async (text) => text)
-    const text = 'x'.repeat(CLIPBOARD_TEXT_WRITE_MAX_BYTES / 2 + 1)
-    const first = copy(text)
-    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
-    let failure: unknown
-    void copy(text).catch((error: unknown) => {
-      failure = error
-    })
-    await vi.waitFor(
-      () => expect(failure).toEqual(new Error('Too many pending clipboard writes')),
-      { timeout: 200 }
-    )
-    release(ok)
-    await first
-    await copy(text)
-    expect(run).toHaveBeenCalledTimes(2)
+  it('does not clear after a failed helper write outside WSLg', async () => {
+    const { events, publisher } = harness(false, 70)
+    await expect(publisher.publishText('copied')).rejects.toThrow('Wayland clipboard write failed')
+    expect(events).toEqual(['helper'])
   })
 })

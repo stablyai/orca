@@ -1,5 +1,5 @@
 import { getPiTitlebarLifetimeSourceLines } from './titlebar-extension-lifetime-source'
-import type { PiAgentKind } from '../../../shared/pi-agent-kind'
+import type { PiAgentKind } from '../../../shared/agent-launch/catalog/pi-agent-kind'
 import { getPiOmpRuntimeDetectionSourceLines } from './agent-status/agent-status-runtime-detection-source'
 
 export const ORCA_PI_EXTENSION_FILE = 'orca-titlebar-spinner.ts'
@@ -176,19 +176,20 @@ export function getPiTitlebarExtensionSource(kind: PiAgentKind = 'pi'): string {
     '      frameIndex++',
     '      return painted',
     '    }',
-    '      const painted = paintTitle(ctx, () => {',
-    '        const frame = BRAILLE_FRAMES[frameIndex % BRAILLE_FRAMES.length]',
-    '        const cwd = process.cwd().split(/[\\\\/]/).filter(Boolean).at(-1) || process.cwd()',
-    '        const session = pi.getSessionName()',
-    '        return session ? `${frame} \\u03c0 - ${session} - ${cwd}` : `${frame} \\u03c0 - ${cwd}`',
-    '      })',
-    '      frameIndex++',
-    '      return painted',
+    '    const painted = paintTitle(ctx, () => {',
+    '      const frame = BRAILLE_FRAMES[frameIndex % BRAILLE_FRAMES.length]',
+    '      // Maintenance stays busy for terminal waits without opening a task notification.',
+    "      const marker = idleCompactionOwnsSpinner ? '~' : '-'",
+    '      return `${frame} ${getMarkedTitle(pi, marker)}`',
+    '    })',
+    '    frameIndex++',
+    '    return painted',
     '  }',
     '',
-    '  function startAnimation(ctx) {',
+    '  function startAnimation(ctx, idleCompaction = false) {',
     '    clearPendingAgentEndCheck()',
     '    clearAnimation()',
+    '    idleCompactionOwnsSpinner = idleCompaction',
     '    if (!renderFrame(ctx)) return',
     '    timer = setInterval(() => renderFrame(ctx), FRAME_INTERVAL_MS)',
     '  }',
@@ -254,8 +255,7 @@ export function getPiTitlebarExtensionSource(kind: PiAgentKind = 'pi'): string {
     "    if (event?.reason !== 'idle') return",
     '    // Idle compaction can race a new turn; never take ownership of its live spinner (#16470).',
     '    if (timer && !idleCompactionOwnsSpinner) return',
-    '    startAnimation(ctx)',
-    '    idleCompactionOwnsSpinner = true',
+    '    startAnimation(ctx, true)',
     '  })',
     '',
     "  on('auto_compaction_end', async (_event, ctx) => {",

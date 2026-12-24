@@ -3,13 +3,17 @@ import { loadHostCatalog } from '../../host-catalog/host-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
 import { useAllHostClients } from '../../transport/connection/use-all-host-clients'
-import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '../../../../src/shared/mobile-runtime-capabilities'
+import { NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY as NOTIFICATIONS_REMOTE_PUSH_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 
 export type RemotePushHostSupport = {
   supported: boolean
   // False while a connected host’s capability remains unanswered.
   resolved: boolean
+  /** Hosts that answered without push: their Orca is too old to send it. */
+  outdatedHostIds: readonly string[]
 }
+
+const NO_HOST_IDS: readonly string[] = []
 
 // Wait for status replies before offering push or an update prompt; silence cannot prove a current desktop lacks support.
 export function useRemotePushCapableHosts(): RemotePushHostSupport {
@@ -88,8 +92,13 @@ export function useRemotePushCapableHosts(): RemotePushHostSupport {
   }, [])
 
   const answeredHostIds = hostIds.filter((hostId) => hostId in supportedByHostId)
+  const supported = answeredHostIds.some((hostId) => supportedByHostId[hostId])
   return {
-    supported: answeredHostIds.some((hostId) => supportedByHostId[hostId]),
+    supported,
+    // Only read when no host pushes.
+    outdatedHostIds: supported
+      ? NO_HOST_IDS
+      : answeredHostIds.filter((hostId) => !supportedByHostId[hostId]),
     // Outstanding connected probes keep the section unresolved; disconnected hosts retain prior answers without waiting forever for missing ones.
     resolved:
       (hostsLoaded && hostIds.length === 0) ||

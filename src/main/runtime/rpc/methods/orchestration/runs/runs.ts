@@ -4,6 +4,7 @@ import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-o
 import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run-binding'
 import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
 import { exposeRun } from './run-receipt'
+import { describeDisplacedCoordinator } from './displaced-coordinator'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
@@ -24,7 +25,8 @@ function cancelBoundDispatchWaiters(
   const db = runtime.getOrchestrationDb()
   const dispatch = db.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
   if (dispatch && currentDispatchAssigneeRun(runtime, db, dispatch)?.id === runId) {
-    runtime.cancelMessageWaiters(`dispatch:${dispatch.id}`)
+    // Only the default inbox moved to the Run; a check that named the Dispatch still reads it.
+    runtime.cancelMessageWaiters(`dispatch:${dispatch.id}`, { keepNamed: true })
   }
 }
 
@@ -52,6 +54,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     name: 'orchestration.runCreate',
     access: { kind: 'localOnly', caller: 'from', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunCreateParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -67,6 +70,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     name: 'orchestration.runUse',
     access: { kind: 'localOnly', caller: 'from', targets: { id: 'run' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunUseParams,
     handler: (
       params,
@@ -104,6 +108,7 @@ export const ORCHESTRATION_RUN_METHODS = [
       }
       assertCallerHandleMatchesEvidence(runtime, params.from, orchestrationCompatibilityEvidence)
       const priorRuns = db.runsBoundToCoordinator(caller)
+      const before = db.getRun(params.id)
       const run = db.bindRun({
         runId: params.id,
         coordinatorHandle: caller.terminalHandle,
@@ -127,13 +132,15 @@ export const ORCHESTRATION_RUN_METHODS = [
       moved.forEach((mailbox) => runtime.cancelMessageWaiters(mailbox))
       // The former coordinator's waiting report cards are the new one's mail now.
       runtime.withdrawStaleChatMail(moved)
-      return { run: exposeRun(run) }
+      const previousCoordinator = describeDisplacedCoordinator(runtime, db, before, caller)
+      return { run: exposeRun(run), ...(previousCoordinator ? { previousCoordinator } : {}) }
     }
   }),
   defineOrchestrationMethod({
     name: 'orchestration.runCurrent',
     access: { kind: 'reads', caller: 'from', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunCurrentParams,
     handler: (params, { orchestrationCompatibilityEvidence, orchestrationCaller, runtime }) => {
       const caller = resolveOrchestrationCaller(runtime, {
@@ -155,6 +162,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     name: 'orchestration.runList',
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunListParams,
     handler: (params, { runtime }) => {
       const listed = runtime.getOrchestrationDb().listRuns(params)
@@ -165,6 +173,7 @@ export const ORCHESTRATION_RUN_METHODS = [
     name: 'orchestration.runShow',
     access: { kind: 'reads', targets: { id: 'run' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: RunShowParams,
     handler: (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()

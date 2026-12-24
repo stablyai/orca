@@ -1,8 +1,8 @@
 import type { Editor } from '@tiptap/react'
-import { escapeRegex } from '../../../../../../shared/string-utils'
+import { escapeRegex } from '../../../../../../shared/text/regex-escaping'
 
 const WINDOWS_PATH_ROOT = /(?:[A-Za-z]:[\\/]+|\\\\[^\s\\/:*?"<>|]+\\+)/
-// Separator runs cover escaped paths; spaced folders must be backslash-delimited so "C:\App and docs/README.md" stays rich.
+// Separator runs cover escaped paths; spaced folders must be backslash-delimited so "C:\App and lib/README.md" stays rich.
 const WINDOWS_PATH_FOLDERS =
   /(?:[^\s<>:"|?*\\/]+[\\/]+|(?<=\\)[^\s<>:"|?*\\/]*[^\S\r\n][^<>:"|?*\\/\r\n]*\\+)*/.source
 const WINDOWS_BASENAME_END = /\.?(?=$|[\s<>:"|?*])/.source

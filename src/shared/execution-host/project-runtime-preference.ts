@@ -1,4 +1,4 @@
-import { parseWslUncPath } from '../wsl-paths'
+import { parseWslUncPath } from '../file-access/wsl-paths'
 
 /**
  * `git: 'windows-host'` keeps terminals and agents in WSL but runs Orca's own Git on Windows: for a
@@ -39,6 +39,14 @@ export function normalizeProjectRuntimePreference(value: unknown): LocalWindowsR
   }
 
   return { kind: 'inherit-global' }
+}
+
+/** Orca's Git runs on Windows while the project's terminals stay in WSL. */
+export function projectRunsWindowsGit(project: {
+  localWindowsRuntimePreference?: LocalWindowsRuntimePreference
+}): boolean {
+  const preference = normalizeProjectRuntimePreference(project.localWindowsRuntimePreference)
+  return preference.kind === 'wsl' && preference.git === 'windows-host'
 }
 
 /** A project with no saved runtime runs a workspace that lives in a WSL share inside that distro. */

@@ -2,12 +2,14 @@ import { CodexSubagentPollScheduler } from './codex-subagent-poll-scheduler'
 import {
   createTranscriptNativeWatcher,
   type TranscriptNativeWatcher
-} from '../../transcript-native-watcher'
-import { isWslUncPath } from '../../wsl-paths'
+} from './transcript-native-watcher'
+import { isWslUncPath } from '../../file-access/wsl-paths'
 
 const ROOT_RECONCILIATION_MS = 5_000
 
 type TranscriptWakeup<T> = {
+  key: string
+  inFlight: boolean
   value: T
   filePath?: string
   watcher?: TranscriptNativeWatcher
@@ -17,16 +19,22 @@ type TranscriptWakeup<T> = {
   delayMs: number
   eventPending: boolean
   initialCheck: boolean
+  /** A deadline reached while this key's async poll was reading; it reruns once that poll settles. */
+  dueWhileInFlight: boolean
 }
 
-/** One deadline timer; root-only sessions use targeted file events with a sparse safety probe. */
+/** One deadline timer; root-only sessions use targeted file events with a sparse safety probe. An async poll keeps one read in flight per key and schedules its next tick only after it settles. */
 export class AgentTranscriptPollScheduler<T> {
   private readonly entries = new Map<string, TranscriptWakeup<T>>()
   private readonly deadlines: CodexSubagentPollScheduler<TranscriptWakeup<T>>
 
   constructor(
     private readonly delayMs: number,
-    private readonly onDue: (key: string, value: T) => void
+    private readonly onDue: (
+      key: string,
+      value: T,
+      owner: { readonly key: string }
+    ) => void | Promise<void>
   ) {
     this.deadlines = new CodexSubagentPollScheduler(delayMs, (key, entry) => {
       if (this.entries.get(key) !== entry) {
@@ -34,15 +42,46 @@ export class AgentTranscriptPollScheduler<T> {
       }
       entry.scheduled = false
       entry.eventPending = false
+      if (entry.inFlight) {
+        entry.dueWhileInFlight = true
+        return
+      }
       entry.initialCheck = false
+      let pending: void | Promise<void> = undefined
       try {
-        this.onDue(key, entry.value)
+        pending = this.onDue(key, entry.value, entry)
       } finally {
-        if (this.entries.get(key) === entry && !entry.scheduled) {
-          this.clear(key)
+        if (pending) {
+          entry.inFlight = true
+          void pending
+            .catch((error: unknown) => {
+              console.error('[agent-hooks] transcript poll failed:', error)
+            })
+            .finally(() => this.settle(entry))
+        } else if (this.entries.get(entry.key) === entry && !entry.scheduled) {
+          this.clear(entry.key)
         }
       }
     })
+  }
+
+  private settle(entry: TranscriptWakeup<T>): void {
+    const { key } = entry
+    if (this.entries.get(key) !== entry) {
+      return
+    }
+    entry.inFlight = false
+    if (entry.dueWhileInFlight) {
+      // A wake or newer hook came due mid-read; run again at the normal cadence instead of the sparse probe.
+      entry.dueWhileInFlight = false
+      entry.scheduled = true
+      entry.delayMs = this.delayMs
+      this.deadlines.schedule(key, entry, this.delayMs)
+      return
+    }
+    if (!entry.scheduled) {
+      this.clear(key)
+    }
   }
 
   /** An explicit `delayMs` shorter than the pending one (a Muse hook ending a quiet back-off) replaces it. */
@@ -54,6 +93,8 @@ export class AgentTranscriptPollScheduler<T> {
     }
     if (!entry) {
       entry = {
+        key,
+        inFlight: false,
         value,
         filePath,
         watcherBound: false,
@@ -61,13 +102,14 @@ export class AgentTranscriptPollScheduler<T> {
         scheduled: false,
         delayMs: this.delayMs,
         eventPending: false,
-        initialCheck: true
+        initialCheck: true,
+        dueWhileInFlight: false
       }
       this.entries.set(key, entry)
       if (filePath && !isWslUncPath(filePath)) {
         const watchedEntry = entry
         const wake = (): void => {
-          if (this.entries.get(key) !== watchedEntry) {
+          if (this.entries.get(watchedEntry.key) !== watchedEntry) {
             return
           }
           if (watchedEntry.watcher?.needsRebind()) {
@@ -80,7 +122,7 @@ export class AgentTranscriptPollScheduler<T> {
           watchedEntry.eventPending = true
           watchedEntry.scheduled = true
           watchedEntry.delayMs = this.delayMs
-          this.deadlines.schedule(key, watchedEntry, this.delayMs)
+          this.deadlines.schedule(watchedEntry.key, watchedEntry, this.delayMs)
         }
         entry.watcher = createTranscriptNativeWatcher(
           filePath,
@@ -109,6 +151,20 @@ export class AgentTranscriptPollScheduler<T> {
     entry.scheduled = true
     entry.delayMs = delay
     this.deadlines.schedule(key, entry, delay)
+  }
+
+  move(from: string, to: string): void {
+    if (from === to) {
+      return
+    }
+    this.clear(to)
+    const entry = this.entries.get(from)
+    if (entry) {
+      this.entries.delete(from)
+      entry.key = to
+      this.entries.set(to, entry)
+      this.deadlines.move(from, to)
+    }
   }
 
   peek(key: string): T | undefined {

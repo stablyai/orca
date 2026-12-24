@@ -2,21 +2,18 @@ import {
   isAgentForegroundWrapperProcess,
   isExpectedAgentProcess
 } from '../../../shared/agent-status/process/agent-process-recognition'
-import { getFirstCommandToken } from '../../../shared/command-token-scanner'
-import { resolveOuterWrapperForegroundProcess } from '../../../shared/foreground-wrapper-agent'
-import { selectForegroundProcessCandidate } from '../../../shared/foreground-process-selection'
-import type {
-  ForegroundProcessEvidence,
-  RemoteForegroundEvidence
-} from '../../../shared/foreground-process-evidence'
+import { getFirstCommandToken } from '../../../shared/shell/command-resolution/command-token-scanner'
+import { resolveOuterWrapperForegroundProcess } from '../../../shared/agent-status/process/foreground-wrapper-agent'
+import { selectForegroundProcessCandidate } from '../../../shared/agent-status/process/foreground-process-selection'
+import type { RemoteForegroundEvidence } from '../../../shared/terminal/pty/foreground/foreground-process-evidence'
 import {
-  buildProcessTableIndex,
   lookupProcessTableIndex,
-  type ProcessTableIndex,
-  type ProcessTableIndexStats
-} from '../../../shared/process-table-index'
-import { unreadableArgvName, type ProcessTableRow } from '../../../shared/process-table-snapshot'
-import { getStrictProcessTableSnapshot } from '../../../shared/process-table-snapshot-reader'
+  type ProcessTableIndex
+} from '../../../shared/process-observation/tables/process-table-index'
+import {
+  unreadableArgvName,
+  type ProcessTableRow
+} from '../../../shared/process-observation/tables/process-table-snapshot'
 import { resolveRemoteForegroundEvidenceFromRows } from './remote-evidence'
 
 export type BatchedForegroundProcessRequest = {
@@ -40,6 +37,8 @@ export type RemoteForegroundEvidenceOptions = {
   observationEpoch: number
   capturedAgeMs: number
   platform?: NodeJS.Platform
+  /** Opt-in: receives bounded live foreground argv strings from the same capture. */
+  onCommandLines?: (lines: readonly string[] | undefined) => void
 }
 
 /** Resolve a host-stamped, fenced observation from one complete process-table capture. */
@@ -56,12 +55,6 @@ export function resolveRemoteForegroundEvidence(
   )
 }
 
-export type BatchedForegroundProcessOptions = {
-  rows?: readonly ProcessTableRow[]
-  readRows?: () => Promise<readonly ProcessTableRow[]>
-  stats?: ProcessTableIndexStats
-}
-
 type PaneOccupancy = {
   processGroupsByTty: ReadonlyMap<number, ReadonlySet<number>>
   stoppedTtys: ReadonlySet<number>
@@ -74,7 +67,7 @@ type PaneOccupancy = {
 const paneOccupancyByCapture = new WeakMap<readonly ProcessTableRow[], PaneOccupancy>()
 
 /** A live tpgid identifies one controlling terminal; memoize its groups and host-wide group sizes per shared capture. */
-function getPaneOccupancy(rows: readonly ProcessTableRow[]): PaneOccupancy {
+export function getPaneOccupancy(rows: readonly ProcessTableRow[]): PaneOccupancy {
   const cached = paneOccupancyByCapture.get(rows)
   if (cached) {
     return cached
@@ -111,21 +104,6 @@ function getPaneOccupancy(rows: readonly ProcessTableRow[]): PaneOccupancy {
   }
   paneOccupancyByCapture.set(rows, occupancy)
   return occupancy
-}
-
-export async function resolveAgentForegroundProcessesBatch(
-  requests: readonly BatchedForegroundProcessRequest[],
-  options: BatchedForegroundProcessOptions = {}
-): Promise<BatchedForegroundProcessResult[]> {
-  let rows = options.rows
-  if (!rows) {
-    if (options.stats) {
-      options.stats.captures = (options.stats.captures ?? 0) + 1
-    }
-    rows = await (options.readRows?.() ?? getStrictProcessTableSnapshot())
-  }
-  const index = buildProcessTableIndex(rows, options.stats)
-  return resolveAgentForegroundProcessesFromIndex(index, requests)
 }
 
 export function resolveAgentForegroundProcessesFromIndex(
@@ -242,24 +220,4 @@ export function resolveAgentForegroundProcessesFromIndex(
     }
     return { available: true, processName: null, shellOwnsEveryTtyProcessGroup }
   })
-}
-
-export function toForegroundProcessEvidence(
-  result: BatchedForegroundProcessResult,
-  metadata: { authorityGeneration: string; observationEpoch: number; capturedAgeMs: number }
-): ForegroundProcessEvidence {
-  return result.available
-    ? {
-        ...metadata,
-        verdict: 'live',
-        processName: result.processName,
-        ...(result.shellOwnsEveryTtyProcessGroup !== undefined
-          ? { shellOwnsEveryTtyProcessGroup: result.shellOwnsEveryTtyProcessGroup }
-          : {})
-      }
-    : {
-        ...metadata,
-        verdict: 'unverifiable',
-        reason: result.reason ?? 'correlation_unavailable'
-      }
 }

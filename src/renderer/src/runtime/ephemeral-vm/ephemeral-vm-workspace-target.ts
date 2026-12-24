@@ -2,23 +2,23 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import type {
   ProjectHostSetupExistingFolderArgs,
   ProjectHostSetupResult
-} from '../../../../shared/project-types'
+} from '../../../../shared/project/project-types'
 import {
   getEphemeralVmRecipeResultCheckoutMode,
   getEphemeralVmRecipeResultProjectRoot
-} from '../../../../shared/ephemeral-vm-recipes'
-import type { EphemeralVmRecipeResultWarning } from '../../../../shared/ephemeral-vm-recipe-diagnostics'
-import '../../../../shared/protocol-version'
+} from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRecipeResultWarning } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY
-} from '../../../../shared/worktree-runtime-capabilities'
+} from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
 export type PrepareEphemeralVmWorkspaceTargetArgs = {
@@ -103,7 +103,7 @@ export async function prepareEphemeralVmWorkspaceTarget(
       await cleanupProvisionedRuntime(provisioned.runtime.id)
       return {
         ok: false,
-        error: error instanceof Error ? error.message : String(error),
+        error: readIpcErrorDetail(error) ?? String(error),
         stderr: provisioned.stderr
       }
     }

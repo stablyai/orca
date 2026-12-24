@@ -23,13 +23,19 @@ export type ScopedExternalAutomationsView = {
   managers: readonly ScopedExternalAutomationManager[]
   /** Scopes that answered with neither a manager nor a denial. */
   failures: readonly ScopedExternalAutomationFailure[]
+  loading: boolean
   /** Reloads every in-view scope; safe to call from the page's refresh path. */
-  reload: () => Promise<void>
+  reload: (options?: ScopedExternalAutomationsReloadOptions) => Promise<void>
   runExternalAction: (
     scope: ExternalAutomationScope,
     jobId: string,
     action: ExternalAutomationAction
   ) => Promise<void>
+}
+
+export type ScopedExternalAutomationsReloadOptions = {
+  /** Scope keys to probe afresh instead of taking main's cached answer (an explicit Retry). */
+  refreshScopeKeys?: Iterable<string>
 }
 
 const EMPTY_VIEW = {
@@ -41,6 +47,7 @@ export function useScopedExternalAutomations({
   scopeEntries
 }: ScopedExternalAutomationsInput): ScopedExternalAutomationsView {
   const [result, setResult] = useState(EMPTY_VIEW)
+  const [loading, setLoading] = useState(true)
   useExternalAutomationScopeRetention(scopeEntries)
 
   const scopes = useMemo(() => externalAutomationScopes(scopeEntries), [scopeEntries])
@@ -57,15 +64,27 @@ export function useScopedExternalAutomations({
   // A selection change can overtake the probe it replaced; only the newest wins.
   const loadTokenRef = useRef(0)
 
-  const reload = useCallback(async (): Promise<void> => {
-    const token = ++loadTokenRef.current
-    loadedSignatureRef.current = signatureRef.current
-    const next = await listScopedExternalAutomationManagers(scopesRef.current)
-    if (token !== loadTokenRef.current) {
-      return
-    }
-    setResult({ managers: next.managers, failures: next.failures })
-  }, [])
+  const reload = useCallback(
+    async (options?: ScopedExternalAutomationsReloadOptions): Promise<void> => {
+      const token = ++loadTokenRef.current
+      loadedSignatureRef.current = signatureRef.current
+      setLoading(true)
+      // Main orders refreshes: reads after one join its probe, and older probes cannot repopulate the cache.
+      const next = await listScopedExternalAutomationManagers(
+        scopesRef.current,
+        new Set(options?.refreshScopeKeys)
+      ).finally(() => {
+        if (token === loadTokenRef.current) {
+          setLoading(false)
+        }
+      })
+      if (token !== loadTokenRef.current) {
+        return
+      }
+      setResult({ managers: next.managers, failures: next.failures })
+    },
+    []
+  )
 
   // The scope set is the query: when it changes, what is on screen is another host's answer.
   useEffect(() => {
@@ -78,6 +97,7 @@ export function useScopedExternalAutomations({
   }, [signature, reload])
 
   return {
+    loading,
     managers: result.managers,
     failures: result.failures,
     reload,

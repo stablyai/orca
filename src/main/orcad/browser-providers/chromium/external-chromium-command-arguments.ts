@@ -1,69 +1,15 @@
-import { BrowserError } from '../../../browser/browser-error'
+import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
+import {
+  agentBrowserOfflineCommand,
+  type AgentBrowserOfflineState
+} from '../../../browser/agent-browser/protocol/agent-browser-offline'
+import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
-const TARGET_OVERRIDE_FLAGS: Record<string, true> = {
-  '--args': true,
-  '--cdp': true,
-  '--executable-path': true,
-  '--profile': true,
-  '--session': true
-}
-const TARGET_OVERRIDE_FLAG_PREFIXES = Object.keys(TARGET_OVERRIDE_FLAGS).map((flag) => `${flag}=`)
-
-function parseExecArguments(input: string): string[] {
-  const args: string[] = []
-  let value = ''
-  let quote: '"' | "'" | null = null
-  let escaped = false
-  for (const char of input.trim()) {
-    if (escaped) {
-      value += char
-      escaped = false
-    } else if (char === '\\' && quote !== "'") {
-      escaped = true
-    } else if (quote) {
-      if (char === quote) {
-        quote = null
-      } else {
-        value += char
-      }
-    } else if (char === '"' || char === "'") {
-      quote = char
-    } else if (/\s/.test(char)) {
-      if (value) {
-        args.push(value)
-        value = ''
-      }
-    } else {
-      value += char
-    }
-  }
-  if (escaped) {
-    value += '\\'
-  }
-  if (quote) {
-    throw new BrowserError('invalid_argument', 'Browser command has an unclosed quote.')
-  }
-  if (value) {
-    args.push(value)
-  }
-  return args
-}
-function stripTargetOverrideArguments(args: string[]): string[] {
-  const stripped: string[] = []
-  for (let index = 0; index < args.length; index++) {
-    const arg = args[index]
-    if (TARGET_OVERRIDE_FLAGS[arg]) {
-      index++
-      continue
-    }
-    if (TARGET_OVERRIDE_FLAG_PREFIXES.some((prefix) => arg.startsWith(prefix))) {
-      continue
-    }
-    stripped.push(arg)
-  }
-  return stripped
-}
+import {
+  assertAgentBrowserPassthroughStaysOnPage,
+  splitAgentBrowserCommandLine
+} from '../../../browser/agent-browser/protocol/agent-browser-passthrough-arguments'
 
 export function externalChromiumWaitCommand(
   params: Record<string, unknown>
@@ -81,40 +27,10 @@ export function externalChromiumWaitCommand(
   })
 }
 
-function cookieSetArguments(params: Record<string, unknown>): string[] {
-  const args = ['cookies', 'set', String(params.name ?? ''), String(params.value ?? '')]
-  for (const [key, flag] of [
-    ['domain', '--domain'],
-    ['path', '--path'],
-    ['sameSite', '--sameSite'],
-    ['expires', '--expires']
-  ] as const) {
-    if (params[key] != null) {
-      args.push(flag, String(params[key]))
-    }
-  }
-  if (params.secure) {
-    args.push('--secure')
-  }
-  if (params.httpOnly) {
-    args.push('--httpOnly')
-  }
-  return args
-}
-function cookieDeleteArguments(params: Record<string, unknown>): string[] {
-  const args = ['cookies', 'clear']
-  if (params.name) {
-    args.push('--name', String(params.name))
-  }
-  if (params.domain) {
-    args.push('--domain', String(params.domain))
-  }
-  return args
-}
-
 export function externalChromiumCommandArguments(
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  offline: AgentBrowserOfflineState = false
 ): string[] | null {
   const text = (key: string): string => String(params[key] ?? '')
   const optional = (key: string): string[] => (params[key] == null ? [] : [String(params[key])])
@@ -149,14 +65,6 @@ export function externalChromiumCommandArguments(
       return ['mouse', 'move', text('x'), text('y')]
     case 'browserMouseDown':
       return ['mouse', 'down', ...optional('button')]
-    case 'browserMouseClick':
-      if (
-        params.radius != null ||
-        (Array.isArray(params.modifiers) && params.modifiers.length > 0)
-      ) {
-        return null
-      }
-      return ['mouse', 'click', text('x'), text('y'), ...optional('button')]
     case 'browserMouseUp':
       return ['mouse', 'up', ...optional('button')]
     case 'browserMouseWheel':
@@ -166,7 +74,7 @@ export function externalChromiumCommandArguments(
     case 'browserSetDevice':
       return ['set', 'device', text('name')]
     case 'browserSetOffline':
-      return ['set', 'offline', ...optional('state')]
+      return agentBrowserOfflineCommand(params.state, offline)
     case 'browserSetHeaders':
       return ['set', 'headers', text('headers')]
     case 'browserSetCredentials':
@@ -199,8 +107,6 @@ export function externalChromiumCommandArguments(
       return ['highlight', text('selector')]
     case 'browserCookieGet':
       return ['cookies', 'get']
-    case 'browserCookieDelete':
-      return cookieDeleteArguments(params)
     case 'browserSetGeolocation':
       return ['set', 'geo', text('latitude'), text('longitude')]
     case 'browserInterceptDisable':
@@ -214,10 +120,17 @@ export function externalChromiumCommandArguments(
       return ['network', 'har', 'start']
     case 'browserCaptureStop':
       return ['network', 'har', 'stop']
-    case 'browserExec':
-      return stripTargetOverrideArguments(parseExecArguments(text('command')))
+    case 'browserExec': {
+      const args = splitAgentBrowserCommandLine(text('command'), { keepEmptyWords: true })
+      assertAgentBrowserPassthroughStaysOnPage(args)
+      return resolveCallerPassthroughPaths(args, {
+        cwd: typeof params.cwd === 'string' ? params.cwd : undefined,
+        wslDistro: typeof params.wslDistro === 'string' ? params.wslDistro : undefined
+      })
+    }
     case 'browserSetViewport':
       if (
+        params.reset === true ||
         params.mobile === true ||
         (params.deviceScaleFactor != null && params.deviceScaleFactor !== 1)
       ) {
@@ -225,7 +138,7 @@ export function externalChromiumCommandArguments(
       }
       return ['set', 'viewport', text('width'), text('height')]
     case 'browserCookieSet':
-      return cookieSetArguments(params)
+      return agentBrowserCookieSetArguments(params)
     case 'browserInterceptEnable':
       return ['network', 'route', (params.patterns as string[] | undefined)?.[0] ?? '**/*']
     default:

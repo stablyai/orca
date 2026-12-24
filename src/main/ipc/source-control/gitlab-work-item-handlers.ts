@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
@@ -19,8 +19,8 @@ import {
 } from './gitlab-repo-access'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 
-export function registerGitLabWorkItemHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerGitLabWorkItemHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  ipc.handle(
     'gitlab:listWorkItems',
     async (
       _event,
@@ -32,23 +32,31 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
         page?: number
         perPage?: number
         query?: string
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
-      return listWorkItems(
+      const localGitArgs = localGitOptionArgs(store, repo)
+      // Only a user act (Cmd-J Retry) may start a stopped distro; listing as the dialog opens refuses (E9).
+      return guardWslUncPathAccess(
         repo.path,
-        normalizeGitLabMRListState(args.state),
-        normalizeGitLabPositiveInteger(args.page, 1, 10_000),
-        normalizeGitLabPositiveInteger(args.perPage, 20, 100),
-        repo.issueSourcePreference,
-        normalizeGitLabSearchQuery(args.query),
-        repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
+        () =>
+          listWorkItems(
+            repo.path,
+            normalizeGitLabMRListState(args.state),
+            normalizeGitLabPositiveInteger(args.page, 1, 10_000),
+            normalizeGitLabPositiveInteger(args.perPage, 20, 100),
+            repo.issueSourcePreference,
+            normalizeGitLabSearchQuery(args.query),
+            repoConnectionId(repo),
+            ...localGitArgs
+          ),
+        { wslDistro: localGitArgs[0]?.wslDistro, wake: args.wakeWslDistro === true }
       )
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:workItemDetails',
     async (
       _event,
@@ -58,6 +66,7 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
         includeReviewDetails?: boolean
         /** A checks-panel poll: refused rather than booting a stopped WSL distro (E9). */
         background?: boolean
+        projectRef?: ProjectRef | null
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
@@ -69,7 +78,7 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
           args.type,
           repo.issueSourcePreference,
           repoConnectionId(repo),
-          undefined,
+          args.projectRef,
           localGitOptions,
           // Only the phone reads viewerDidAuthor, so desktop skips the `glab api user` lookup.
           { includeReviewDetails: args.includeReviewDetails, markViewerComments: false }
@@ -81,7 +90,7 @@ export function registerGitLabWorkItemHandlers(store: Store): void {
   )
 
   // Pasted URLs can name another project; use the parsed path instead of cwd.
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:workItemByPath',
     async (
       _event,

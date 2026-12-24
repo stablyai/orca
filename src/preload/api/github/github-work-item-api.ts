@@ -41,10 +41,11 @@ import type {
   GitHubWorkItemDetails,
   ListWorkItemsResult
 } from '../../../shared/github/work-items/work-item-types'
+import type { GitHubLabelListItem } from '../../../shared/github/work-items/label-colors'
 import type {
   GitHubCreateIssueResult,
   GitHubIssueUpdate
-} from '../../../shared/issue-mutation-types'
+} from '../../../shared/work-items/issue-mutation-types'
 
 export type GitHubRepoSelectorArgs = {
   repoOwnerExecutionHostId?: string
@@ -59,6 +60,7 @@ export type GithubWorkItemApi = {
     repoId?: string
     sourceContext?: TaskSourceContext | null
     number: number
+    ownerRepo?: GitHubOwnerRepo
   }) => Promise<IssueInfo | null>
   workItem: (args: {
     repoPath: string
@@ -66,6 +68,8 @@ export type GithubWorkItemApi = {
     sourceContext?: TaskSourceContext | null
     number: number
     type?: 'issue' | 'pr'
+    /** A submit, pasted link or Refresh may start a stopped WSL distro (E9). */
+    wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemByOwnerRepo: (args: {
     repoPath: string
@@ -76,6 +80,8 @@ export type GithubWorkItemApi = {
     host?: string
     number: number
     type: 'issue' | 'pr'
+    preview?: boolean
+    wakeWslDistro?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {
@@ -84,6 +90,8 @@ export type GithubWorkItemApi = {
       type?: 'issue' | 'pr'
       ownerRepo?: GitHubOwnerRepo
       canonical?: boolean
+      /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro (E9). */
+      wakeWslDistro?: boolean
     }
   ) => Promise<GitHubWorkItemDetails | null>
   notifyWorkItemMutated: (args: {
@@ -139,13 +147,17 @@ export type GithubWorkItemApi = {
     repoId?: string
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
-  }) => Promise<string[]>
+    includeColors?: boolean
+    /** A user act (a picker opened by a click, Retry) may start a stopped WSL distro (E9). */
+    wakeWslDistro?: boolean
+  }) => Promise<GitHubLabelListItem[]>
   listAssignableUsers: (args: {
     expectedGhAccount?: GhAccountBinding | null
     repoPath: string
     repoId?: string
     sourceContext?: TaskSourceContext | null
     ownerRepo?: GitHubOwnerRepo
+    wakeWslDistro?: boolean
   }) => Promise<GitHubAssignableUser[]>
   /** Invalidate work-item caches across windows after local mutations. */
   onWorkItemMutated: (

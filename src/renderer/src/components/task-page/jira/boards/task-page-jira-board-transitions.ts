@@ -1,8 +1,11 @@
 import type { JiraIssue, JiraTransition } from '../../../../../../shared/jira/jira-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { jiraListTransitionsForTarget } from '@/runtime/jira/runtime-jira-detail-client'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { createMetadataRequestStore, loadMetadata } from '@/hooks/metadata-request-cache'
+import {
+  createMetadataRequestStore,
+  loadMetadata
+} from '@/lib/work-items/metadata/metadata-request-cache'
 import type { TaskPageJiraBoardSection } from './task-page-jira-board-sections'
 
 const jiraIssueTransitionsStore = createMetadataRequestStore<JiraTransition[]>()
@@ -28,16 +31,6 @@ export function loadTaskPageJiraIssueTransitions(
   return loadMetadata(jiraIssueTransitionsStore, cacheKey, () =>
     jiraListTransitionsForTarget(target, issue.key, issue.siteId)
   )
-}
-
-export function findJiraBoardSectionTransition(
-  transitions: readonly JiraTransition[],
-  section: Pick<TaskPageJiraBoardSection, 'label' | 'issues'> &
-    Partial<Pick<TaskPageJiraBoardSection, 'statusIds' | 'fromBoard'>>,
-  siteId?: string
-): JiraTransition | null {
-  const matches = findJiraBoardSectionTransitions(transitions, section, siteId)
-  return matches.length === 1 ? matches[0] : null
 }
 
 export function findJiraBoardSectionTransitions(

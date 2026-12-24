@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SshTarget } from '../../../shared/ssh-types'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { buildPlainSshTerminalArgs } from './plain-ssh-terminal-args'
 
 const manual: SshTarget = {
@@ -61,6 +61,15 @@ describe('plain SSH terminal argv', () => {
       '--',
       'lambda'
     ])
+  })
+
+  it('passes every stored identity in order, and only the edited key once identityFile differs', () => {
+    const identityFiles = ['/keys/first', '/keys/second']
+    const identityArgs = (identityFile: string): string[] =>
+      buildPlainSshTerminalArgs({ ...manual, identityFile, identityFiles }).slice(2, -4)
+
+    expect(identityArgs('/keys/first')).toEqual(['-i', '/keys/first', '-i', '/keys/second'])
+    expect(identityArgs('/keys/edited')).toEqual(['-i', '/keys/edited'])
   })
 
   it('passes Windows paths and option-like hosts as single argv elements, after --', () => {

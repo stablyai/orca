@@ -1,18 +1,21 @@
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-inputs-switch'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../../shared/execution-host'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace-scope'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getFolderWorkspaceWorktreeHostId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Repo } from '../../../../../shared/repo-types'
-import type { SidebarFeedDomains } from '../../../../../shared/sidebar-list/sidebar-feed-domains'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { SidebarFeedDomains } from '../../../../../shared/sidebar-list/feed/sidebar-feed-domains'
 import {
   buildPairedServerRows,
   type PairedServerWorkspaceRow
-} from '../../../../../shared/sidebar-list/paired-server-rows'
+} from '../../../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import {
   buildWorkspaceRows,
   type WorkspaceRow
-} from '../../../../../shared/sidebar-list/workspace-rows'
+} from '../../../../../shared/sidebar-list/feed-facts/workspace-rows'
 import type { WorktreeLineage } from '../../../../../shared/worktree/lineage-types'
 import type { WorktreeMeta } from '../../../../../shared/worktree/meta-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -22,6 +25,7 @@ import {
   refreshDesktopSidebarFeed,
   type DesktopSidebarFeed
 } from './desktop-sidebar-feed'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // The row fields a sidebar drag, pin or rename writes, named alike in metadata and main's rows.
 const ROW_WRITE_FIELDS = [
@@ -69,12 +73,12 @@ export type SidebarRowWrite = {
 
 let layer: SidebarPendingLayer = { writes: [], created: [] }
 let lastOpId = 0
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let detachSettlement: (() => void) | null = null
 
 function publish(next: SidebarPendingLayer): void {
   layer = next
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 function targets(entry: PendingRow, id: string, hostId: ExecutionHostId | null): boolean {
@@ -324,10 +328,7 @@ export function overlaySidebarPendingLayer(
   return { ...domains, workspaces, pairedServerRows }
 }
 
-export function subscribeSidebarPendingLayer(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeSidebarPendingLayer = listeners.subscribe
 
 export function readSidebarPendingLayer(): SidebarPendingLayer {
   return layer

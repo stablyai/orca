@@ -1,89 +1,71 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { runProcess } from '@orca/process-host'
-
-vi.mock('electron', () => ({
-  app: { isPackaged: true }
-}))
-
-import { resolveAppImageLauncherEndpointPath } from '../appimage/appimage-stable-launcher'
+import { afterEach, describe, expect, it } from 'vitest'
 import { ensureLinuxTerminalOrcaCliShimDir } from './linux-terminal-orca-cli-shim'
 
-const created: string[] = []
-const canFenceAppImageRuntime = process.platform === 'linux'
+const roots: string[] = []
 
-async function makeFixture(): Promise<{ userDataPath: string; resourcesPath: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'orca-terminal-cli-shim-'))
-  created.push(root)
-  const resourcesPath = join(root, 'resources')
-  mkdirSync(join(resourcesPath, 'bin'), { recursive: true })
-  writeFileSync(join(resourcesPath, 'bin', 'orca-ide'), '#!/usr/bin/env bash\n', 'utf8')
-  return { userDataPath: join(root, 'user-data'), resourcesPath }
-}
-
-afterEach(async () => {
-  vi.unstubAllEnvs()
-  await Promise.all(created.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
+afterEach(() => {
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
-describe('ensureLinuxTerminalOrcaCliShimDir', () => {
-  it.skipIf(!canFenceAppImageRuntime)(
-    'routes first-use AppImage terminals through a fenced current mount without a live endpoint',
-    async () => {
-      const { userDataPath, resourcesPath } = await makeFixture()
-      const appImagePath = join(userDataPath, 'Orca.AppImage')
-      await mkdir(userDataPath, { recursive: true })
-      await writeFile(appImagePath, '#!/usr/bin/env bash\n', { encoding: 'utf8', mode: 0o755 })
-      const cacheRootPath = join(userDataPath, 'cache')
-      const liveLauncherPath = join(resourcesPath, 'bin', 'orca-ide')
-      writeFileSync(liveLauncherPath, '#!/usr/bin/env bash\nprintf live', 'utf8')
-      chmodSync(liveLauncherPath, 0o755)
-      const shimDir = ensureLinuxTerminalOrcaCliShimDir({
-        userDataPath,
-        resourcesPath,
-        appImagePath,
-        appImageCacheRootPath: cacheRootPath
-      })
+function writeExecutable(path: string, body: string): void {
+  writeFileSync(path, `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 })
+}
 
-      const shimPath = join(shimDir!, 'orca')
-      const content = readFileSync(shimPath, 'utf8')
-      expect(content).toContain(liveLauncherPath)
-      expect(content).not.toContain('/proc/')
-      expect(existsSync(resolveAppImageLauncherEndpointPath(cacheRootPath, 'live'))).toBe(false)
-      await expect(
-        runProcess({ program: shimPath, args: [], timeoutMs: 3_000 })
-      ).resolves.toMatchObject({ code: 0, stdout: 'live' })
+function createShimFixture() {
+  const root = mkdtempSync(join(tmpdir(), 'orca-cli-shim-'))
+  roots.push(root)
+  const resourcesPath = join(root, 'resources')
+  mkdirSync(join(resourcesPath, 'bin'), { recursive: true })
+  writeExecutable(join(resourcesPath, 'bin', 'orca-ide'), 'echo "cli $*"')
+  // An AppImage mount puts its Electron binary, also named orca-ide, on the inherited PATH.
+  const appDir = join(root, 'appdir')
+  mkdirSync(appDir)
+  writeExecutable(join(appDir, 'orca-ide'), 'echo gui; exit 133')
+
+  const options = { userDataPath: join(root, 'userData'), resourcesPath, appImagePath: null }
+  const shimDir = ensureLinuxTerminalOrcaCliShimDir(options)
+  if (!shimDir) {
+    throw new Error('shim dir was not created')
+  }
+  const env = { ...process.env, PATH: `${shimDir}:${appDir}:/usr/bin:/bin` }
+  const run = (command: string) => execFileSync('bash', ['-c', command], { env }).toString()
+  return { options, shimDir, run }
+}
+
+describe.skipIf(process.platform === 'win32')('ensureLinuxTerminalOrcaCliShimDir', () => {
+  it('routes the advertised orca-ide name to the CLI ahead of a same-named GUI binary', () => {
+    const { options, shimDir, run } = createShimFixture()
+    for (const command of ['orca', 'orca-ide']) {
+      expect(run(`${command} claude-teams --x`)).toBe('cli claude-teams --x\n')
     }
-  )
 
-  it.skipIf(!canFenceAppImageRuntime)(
-    'rejects a stale shim when its mount path is removed and reused',
-    async () => {
-      const { userDataPath, resourcesPath } = await makeFixture()
-      const appImagePath = join(userDataPath, 'Orca.AppImage')
-      const cacheRootPath = join(userDataPath, 'cache')
-      await mkdir(userDataPath, { recursive: true })
-      await writeFile(appImagePath, '#!/usr/bin/env bash\n', { mode: 0o755 })
-      const liveLauncher = join(resourcesPath, 'bin', 'orca-ide')
-      writeFileSync(liveLauncher, '#!/usr/bin/env bash\nprintf original', { mode: 0o755 })
-      const shimDir = ensureLinuxTerminalOrcaCliShimDir({
-        userDataPath,
-        resourcesPath,
-        appImagePath,
-        appImageCacheRootPath: cacheRootPath
-      })
-      const shimPath = join(shimDir!, 'orca')
-      await rm(liveLauncher)
-      await writeFile(liveLauncher, '#!/usr/bin/env bash\nprintf replaced-by-another-mount', {
-        mode: 0o755
-      })
+    // Every PTY spawn re-ensures the shims; an unchanged one must not be republished.
+    const inodes = () => ['orca', 'orca-ide'].map((name) => statSync(join(shimDir, name)).ino)
+    const before = inodes()
+    expect(ensureLinuxTerminalOrcaCliShimDir(options)).toBe(shimDir)
+    expect(inodes()).toEqual(before)
+  })
 
-      await expect(
-        runProcess({ program: shimPath, args: [], timeoutMs: 3_000 })
-      ).resolves.toMatchObject({ code: 1, stdout: '' })
+  it('makes the alias follow an orca shim rewritten by an older build', () => {
+    const { run, shimDir } = createShimFixture()
+    writeExecutable(join(shimDir, 'orca'), 'echo "older $*"')
+
+    expect(run('orca-ide claude-teams')).toBe('older claude-teams\n')
+  })
+
+  it('restores both entries when the shim dir is deleted mid-session', () => {
+    const { options, shimDir, run } = createShimFixture()
+    rmSync(shimDir, { recursive: true })
+
+    expect(ensureLinuxTerminalOrcaCliShimDir(options)).toBe(shimDir)
+    for (const command of ['orca', 'orca-ide']) {
+      expect(run(`${command} claude-teams`)).toBe('cli claude-teams\n')
     }
-  )
+  })
 })

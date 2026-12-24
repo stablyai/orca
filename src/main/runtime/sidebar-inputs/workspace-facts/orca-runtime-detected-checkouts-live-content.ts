@@ -1,7 +1,7 @@
 import { OrcaRuntimeWithWorkspaceReviewFacts } from './orca-runtime-workspace-review-facts'
-import { isFolderRepo } from '../../../../shared/repo-kind'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
-import type { WorkspaceLiveContent } from '../../../../shared/sidebar-list/workspace-live-content'
+import type { WorkspaceLiveContent } from '../../../../shared/sidebar-list/feed-facts/workspace-live-content'
 import { runtimeVisibleRepos } from '../../workspaces/catalog/runtime-visible-catalog'
 import { DetectedCheckoutsProducer } from '../workspace-rows/detected-checkouts-producer'
 import { WorkspaceLiveContentProducer } from './workspace-live-content-producer'
@@ -25,10 +25,21 @@ export abstract class OrcaRuntimeWithDetectedCheckoutsAndLiveContent extends Orc
   }
 
   private readWorkspaceLiveContent(worktreeId: string): WorkspaceLiveContent {
-    const hasAttachedPty = [...this.leaves.values()].some(
-      (leaf) =>
-        leaf.connected && leaf.ptyId !== null && worktreeIdsEqual(leaf.worktreeId, worktreeId)
-    )
-    return { liveTerminalCount: this.getLivePtyIdsForWorktree(worktreeId).size, hasAttachedPty }
+    let hasAttachedPty = false
+    for (const group of this.leavesByPtyId.values()) {
+      for (const leaf of group) {
+        if (leaf.connected && worktreeIdsEqual(leaf.worktreeId, worktreeId)) {
+          hasAttachedPty = true
+          break
+        }
+      }
+      if (hasAttachedPty) {
+        break
+      }
+    }
+    return {
+      liveTerminalCount: this.getLivePtyIdsForWorktree(worktreeId, 'host').size,
+      hasAttachedPty
+    }
   }
 }

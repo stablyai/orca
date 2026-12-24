@@ -1,12 +1,21 @@
 import { specPaths, type CommandSpec } from './command-spec'
-import { levenshtein } from '../../shared/edit-distance'
-import { isTerminalHandle } from '../../shared/terminal-handle-prefix'
+import { levenshtein } from '../../shared/text/edit-distance'
+import { isTerminalHandle } from '../../shared/terminal/terminal-handle-prefix'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 const SUGGESTION_THRESHOLD = 3
 const MAX_SUGGESTIONS = 3
 
 // Distance 1 recovers remov→remove without suggesting deletion for move.
 const DESTRUCTIVE_INTENT_THRESHOLD = 1
+
+// Likely guesses whose real commands are too many edits away.
+const COMMAND_ALTERNATIVES = new Map([
+  [
+    'orchestration task-show',
+    ['orchestration dispatch-show --task <task_id>', 'orchestration task-list --run <run_id>']
+  ]
+])
 
 function finalToken(path: string[]): string {
   return path.at(-1) ?? ''
@@ -69,10 +78,9 @@ export function suggestCommands(specs: CommandSpec[], commandPath: string[]): st
     ) {
       continue
     }
-    const candidates = specPaths(spec).map((path) =>
-      commandPath.length === 1 ? path.slice(0, 1) : path
-    )
-    for (const candidate of candidates) {
+    const retired = new Set(spec.retiredPaths)
+    for (const path of specPaths(spec)) {
+      const candidate = commandPath.length === 1 ? path.slice(0, 1) : path
       if (candidate.length !== commandPath.length) {
         continue
       }
@@ -82,7 +90,11 @@ export function suggestCommands(specs: CommandSpec[], commandPath: string[]): st
       }
       seen.add(joined)
       if (Math.abs(input.length - joined.length) <= SUGGESTION_THRESHOLD) {
-        scored.push({ label: joined, distance: levenshtein(input, joined) })
+        // A typo of a retired path is answered with the command's current path.
+        const label = retired.has(path)
+          ? spec.path.slice(0, spec.path.length - (path.length - candidate.length)).join(' ')
+          : joined
+        scored.push({ label, distance: levenshtein(input, joined) })
       }
     }
   }
@@ -107,11 +119,13 @@ function terminalFlagSuggestion(specs: CommandSpec[], commandPath: string[]): st
 
 export function unknownCommandData(specs: CommandSpec[], commandPath: string[]): CommandErrorData {
   const suggestions = [
+    ...(COMMAND_ALTERNATIVES.get(commandPath.slice(0, 2).join(' ')) ?? []),
     ...terminalFlagSuggestion(specs, commandPath),
     ...suggestCommands(specs, commandPath)
   ].slice(0, MAX_SUGGESTIONS)
+  const command = resolveInvokedCliCommand()
   const nextSteps = suggestions.length
-    ? [`Did you mean: ${suggestions.map((path) => `orca ${path}`).join(', ')}`]
+    ? [`Did you mean: ${suggestions.map((path) => `${command} ${path}`).join(', ')}`]
     : []
   return { suggestions, nextSteps }
 }

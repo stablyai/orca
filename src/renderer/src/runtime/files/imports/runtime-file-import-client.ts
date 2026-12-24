@@ -1,6 +1,6 @@
 import { joinPath } from '@/lib/path'
 import type { ImportItemResult } from '../../../../../shared/file-import/filesystem-import-result'
-import { deconflictCopyName } from '../../../../../shared/import-copy-name'
+import { deconflictCopyName } from '../../../../../shared/file-import/import-copy-name'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
@@ -32,11 +32,15 @@ export async function importExternalPathsToRuntime(
   destinationDir: string,
   options?: {
     ensureDestinationDir?: boolean
-    assertCurrent?: () => void
+    /** The caller's fence, told the runtime the import's probe proved once it has one. */
+    assertCurrent?: (provenRuntimeId?: string) => void
     /** Local imports only; remote destinations stay root-relative. */
     access?: LocalFileAccess
     /** Remote `.orca/drops` uploads: name an extensionless image by its bytes. */
     nameExtensionlessImages?: boolean
+    /** A person dropped these: the first call may wake a host stopped idle. A drop is no user
+     *  activation in Chromium, so the recent-gesture default would read it as automatic. */
+    wake?: true
   }
 ): Promise<{ results: ImportItemResult[] }> {
   const target = context.target
@@ -65,13 +69,15 @@ export async function importExternalPathsToRuntime(
   )
   const runtimeStatus = await assertRuntimeFileMutationCapability(
     target,
-    expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision,
+    options?.wake
   )
   const assertImportSessionCurrent = createRuntimeImportSessionGuard(
     target.environmentId,
     expectedEnvironmentPairingRevision,
     expectedEnvironmentConnectionGeneration,
-    options?.assertCurrent
+    options?.assertCurrent,
+    runtimeStatus.runtimeId
   )
   const importSession: RuntimeFileImportSession = {
     target,
@@ -104,16 +110,20 @@ export async function importExternalPathsToRuntime(
     }
     let createdDirectoryImportRoot: string | null = null
     try {
-      const finalName = await deconflictCopyName(source.name, async (n) => {
-        importSession.assertCurrent()
-        return (
-          (await runtimePathExists(
-            context,
-            joinPath(destinationDir, n),
-            importSession.expectedEnvironmentPairingRevision
-          )) || reservedNames.has(n)
-        )
-      })
+      const finalName = await deconflictCopyName(
+        source.name,
+        async (n) => {
+          importSession.assertCurrent()
+          return (
+            (await runtimePathExists(
+              context,
+              joinPath(destinationDir, n),
+              importSession.expectedEnvironmentPairingRevision
+            )) || reservedNames.has(n)
+          )
+        },
+        { isDirectory: source.kind === 'directory' }
+      )
       const destPath = joinPath(destinationDir, finalName)
       const destRelativePath = joinRuntimeRelativePath(destinationArgs.relativePath, finalName)
       for (const entry of source.entries) {
@@ -174,7 +184,8 @@ export async function importExternalPathsToRuntime(
             relativePath: createdDirectoryImportRoot,
             recursive: true
           }),
-          15_000
+          15_000,
+          { background: true }
         ).catch(() => {})
       }
       results.push({

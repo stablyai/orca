@@ -144,10 +144,14 @@ async function resolveNamedRef(
   return revision ? gitHistoryRefFromFullName(fullName, normalized, revision) : undefined
 }
 
+/** Host's compare base for a branch page, so the page cuts where branch compare does; null keeps the ref's own tip. */
+type GitHistoryBranchBaseResolver = (baseRefId: string) => Promise<string | null>
+
 export async function loadGitHistoryFromExecutor(
   git: GitHistoryExecutor,
   cwd: string,
-  options: GitHistoryOptions = {}
+  options: GitHistoryOptions = {},
+  resolveBranchBaseOid?: GitHistoryBranchBaseResolver
 ): Promise<GitHistoryResult> {
   const limit = clampHistoryLimit(options.limit)
   const refs = options.branchOnly ? 'head' : (options.refs ?? 'head')
@@ -171,10 +175,17 @@ export async function loadGitHistoryFromExecutor(
   const current = headOid ? await resolveCurrentRef(git, cwd, headOid) : undefined
   const currentRef = current?.currentRef
   const branchName = current?.branchName ?? null
-  const [remoteRef, rawBaseRef] = await Promise.all([
+  const [remoteRef, namedBaseRef] = await Promise.all([
     resolveUpstreamRef(git, cwd, branchName),
     resolveNamedRef(git, cwd, options.baseRef)
   ])
+
+  const branchBaseOid =
+    options.branchOnly && namedBaseRef && namedBaseRef.id !== currentRef?.id
+      ? await resolveBranchBaseOid?.(namedBaseRef.id)
+      : null
+  const rawBaseRef =
+    namedBaseRef && branchBaseOid ? { ...namedBaseRef, revision: branchBaseOid } : namedBaseRef
 
   const baseRef =
     rawBaseRef && rawBaseRef.id !== remoteRef?.id && rawBaseRef.id !== currentRef?.id
@@ -188,7 +199,10 @@ export async function loadGitHistoryFromExecutor(
     options.branchOnly &&
     rawBaseRef?.revision &&
     !(await isBaseOfItself(git, cwd, rawBaseRef, currentRef))
-      ? await resolveBranchRange(git, cwd, headOid, rawBaseRef)
+      ? options.branchListOnly
+        ? // The list needs only the base to cut at; its counts cost several Git commands per read.
+          { range: { baseRef: rawBaseRef }, unpushedIds: null }
+        : await resolveBranchRange(git, cwd, headOid, rawBaseRef)
       : undefined
 
   // Keep upstream/base as comparison metadata so old workspaces do not gain fetched commits outside their HEAD history.
@@ -241,11 +255,12 @@ export async function loadGitHistoryFromExecutor(
         'log',
         '--no-show-signature',
         '--no-color',
+        '--encoding=UTF-8',
         `--format=${GIT_HISTORY_COMMIT_FORMAT}`,
         '-z',
         '--topo-order',
         '--decorate=full',
-        ...(branchBase ? ['--shortstat'] : []),
+        ...(branchBase && !options.branchListOnly ? ['--shortstat'] : []),
         ...(skip > 0 ? [`--skip=${skip}`] : []),
         `-n${limit + 1}`,
         ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
@@ -262,7 +277,7 @@ export async function loadGitHistoryFromExecutor(
   }
   const parsed = parseGitHistoryLog(stdout)
   const items = parsed.slice(0, limit)
-  if (branchBase) {
+  if (branchBase && !options.branchListOnly) {
     for (const item of items) {
       item.pushed = branchBase.unpushedIds ? !branchBase.unpushedIds.has(item.id) : false
     }

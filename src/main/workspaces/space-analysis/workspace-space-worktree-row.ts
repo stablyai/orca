@@ -1,5 +1,5 @@
 import { posix, win32 } from 'node:path'
-import type { Repo } from '../../../shared/repo-types'
+import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type {
   WorkspaceSpaceDirectoryScanResult,
@@ -8,7 +8,7 @@ import type {
   WorkspaceSpaceWorktree
 } from '../../../shared/workspace-disk-space/workspace-space-types'
 import type { WorkspaceSpaceEntryScan } from '../../../shared/workspace-disk-space/workspace-space-directory-frame'
-import { getWorktreeExecutionHostId } from '../../../shared/execution-host'
+import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
 
 export function basenameWorkspaceFilesystemPath(pathValue: string): string {
   return looksLikeWindowsPath(pathValue) ? win32.basename(pathValue) : posix.basename(pathValue)
@@ -39,7 +39,7 @@ function createBaseWorktreeRow(repo: Repo, worktree: Worktree, scannedAt: number
     isMainWorktree: worktree.isMainWorktree,
     isRemote: Boolean(repo.connectionId),
     isSparse: worktree.isSparse === true,
-    canDelete: !worktree.isMainWorktree,
+    canDelete: !worktree.isMainWorktree && !worktree.locked,
     lastActivityAt: worktree.lastActivityAt,
     scannedAt
   }
@@ -71,12 +71,13 @@ export function createScannedWorkspaceSpaceRow(
   scannedAt: number,
   scan: WorkspaceSpaceDirectoryScanResult
 ): WorkspaceSpaceWorktree {
+  const base = createBaseWorktreeRow(repo, worktree, scannedAt)
   return {
-    ...createBaseWorktreeRow(repo, worktree, scannedAt),
+    ...base,
     status: 'ok',
     error: null,
     sizeBytes: scan.sizeBytes,
-    reclaimableBytes: worktree.isMainWorktree ? 0 : scan.sizeBytes,
+    reclaimableBytes: base.canDelete ? scan.sizeBytes : 0,
     skippedEntryCount: scan.skippedEntryCount,
     topLevelItems: scan.topLevelItems,
     omittedTopLevelItemCount: scan.omittedTopLevelItemCount,

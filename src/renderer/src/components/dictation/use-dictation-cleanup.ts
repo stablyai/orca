@@ -3,9 +3,9 @@ import { useAppStore } from '@/store'
 import {
   isDictationCleanupOn,
   type DictationCleanupResult
-} from '../../../../shared/dictation-cleanup'
-import { createNonSecureContextUuid } from '../../../../shared/non-secure-context-uuid'
-import { appendDictationText } from '../../../../shared/dictation-transcript-spacing'
+} from '../../../../shared/speech/dictation/dictation-cleanup'
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
+import { appendDictationText } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
 import { dictationPillAnchorFor, type DictationPillAnchor } from './dictation-pill-anchor'
 import type { DictationKeptRecording } from './dictation-kept-recording'
 
@@ -42,7 +42,7 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
     const heard = kept?.deliver.held() ?? null
     const cleanUp = window.api.speech.cleanUpDictation
     if (!kept || heard === null || !cleanUp) {
-      kept?.deliver.releaseHeld()
+      kept?.deliver.releaseHeld(undefined, kept.target)
       return
     }
     const requestId = createNonSecureContextUuid()
@@ -65,7 +65,8 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
     // A final that arrived during cleanup follows the cleaned words instead of being dropped.
     const late = kept.deliver.held()?.slice(heard.length) ?? ''
     kept.deliver.releaseHeld(
-      result.status === 'cleaned' ? appendDictationText(result.text, late.trim()) : undefined
+      result.status === 'cleaned' ? appendDictationText(result.text, late.trim()) : undefined,
+      kept.target
     )
     if (result.status === 'failed') {
       console.warn('[dictation] AI cleanup failed:', result.reason)
@@ -82,7 +83,8 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
       skip()
       return true
     }
-    keptRef.current?.deliver.releaseHeld()
+    const kept = keptRef.current
+    kept?.deliver.releaseHeld(undefined, kept.target)
     return false
   }, [keptRef])
 

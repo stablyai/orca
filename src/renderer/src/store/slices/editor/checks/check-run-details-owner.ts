@@ -4,7 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host'
+} from '../../../../../../shared/execution-host/execution-host'
 import { checkRunDetailsOwnerScope } from '../../../../../../shared/source-control/checks/check-run-details-owner-scope'
 import {
   getOpenFileExecutionHostId,
@@ -27,15 +27,14 @@ import type {
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
 import { onPairedWebClientHost } from '@/app-shell/platform/paired-web-client-host'
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/layout-owner-switch'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
-import type { Repo } from '../../../../../../shared/repo-types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
-import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor-tab-view-types'
+import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
 
 export type CheckRunDetailsOwnership = Pick<
   OpenFile,
@@ -128,9 +127,6 @@ function getTabRoute(file: CheckRunDetailsOwnerFile): WorktreeOperationRoute {
 }
 
 function getFramedTabRoute(file: CheckRunDetailsOwnerFile): WorktreeOperationRoute | null {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return null
-  }
   const tabs = layoutFrameWorkspace(file.worktreeId)?.tabs.filter(
     (tab) => tab.kind === 'check-details' && tab.entityId === file.id
   )
@@ -237,4 +233,13 @@ export function findCheckRunDetailsOwner(
   }
   const match = matches.size === 1 ? matches.values().next().value : null
   return match?.repo ? { worktree: match.worktree, repo: match.repo } : null
+}
+
+// Resolve ownership synchronously so a slow log fetch does not retain the renderer snapshot.
+export function captureCheckRunReload(state: AppState, fileId: string) {
+  const file = state.openFiles.find((candidate) => candidate.id === fileId)
+  if (file?.mode !== 'check-details' || !file.checkRunDetails) {
+    return null
+  }
+  return { checkRunDetails: file.checkRunDetails, owner: findCheckRunDetailsOwner(state, file) }
 }

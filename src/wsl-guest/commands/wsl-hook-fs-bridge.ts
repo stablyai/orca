@@ -7,7 +7,7 @@ import {
   WSL_HOOK_FS_METHODS,
   type WslFsFailure,
   type WslFsResult
-} from '../../shared/wsl-hook-relay-contract'
+} from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
 function failure(err: unknown): WslFsFailure {
   const e = err as NodeJS.ErrnoException
@@ -81,7 +81,7 @@ export function registerWslHookFsHandlers(
     WSL_HOOK_FS_METHODS.stat,
     async (params): Promise<WslFsResult<{ mode: number }>> => {
       try {
-        const stats = await fs.stat(scoped(params.path))
+        const stats = await fs.stat(scopedProbe(params.path))
         return { ok: true, mode: stats.mode }
       } catch (err) {
         return failure(err)

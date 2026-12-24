@@ -7,7 +7,8 @@ import {
 } from '@/components/task-page/github/cache/task-page-github-resume-cache'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
-import { sortWorkItemsByNumber } from '../../../../../../shared/work-items/work-item-order'
+import { getTaskPageGitHubRepoArgs } from '@/components/task-page/task-page-source-context'
+import { sortWorkItemsByRecency } from '../../../../../../shared/work-items/work-item-order'
 import { taskPageToGitHubApiPage } from '../../../../../../shared/work-items/work-item-pagination'
 import {
   materializeTaskPageItemList,
@@ -25,6 +26,7 @@ import {
 } from '@/components/task-page/task-page-cache-selectors'
 import { translate } from '@/i18n/i18n'
 import { taskPageGitHubLandingRequestKey } from '../listing/use-task-page-github-list-pending'
+import { spendGitHubLandingEntry, taskPageGitHubLandingWake } from './task-page-github-landing-wake'
 export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefreshModel) {
   const {
     fetchWorkItemsAcrossRepos,
@@ -32,12 +34,12 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     workItemsInvalidationNonce,
     selectedRepos,
     taskSource,
-    taskResumeApplied,
     githubMode,
     appliedTaskSearch,
     setTasksLoading,
     setTasksRefreshing,
     setTasksFiltering,
+    setGithubListRevalidating,
     setTasksError,
     setFailedCount,
     setGithubUnavailable,
@@ -66,24 +68,26 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     countWorkItemsAcrossRepos,
     retryingSourceKeys,
     setRetryingSourceKeys,
-    githubWorkItemMutationQueryKey
+    githubWorkItemMutationQueryKey,
+    unreachableTaskSourceHostIds,
+    recheckUnreachableTaskSourceHosts
   } = model
-  if (!taskResumeApplied) {
+  if (!model.taskResumeApplied) {
     return
   }
+  // Every pass spends an entry into GitHub, so a later flap back is no user act (E9).
+  const openedSource = spendGitHubLandingEntry(model.visibleTaskProviders)
   // Clear retry keys on early returns because no promise handler will run to release Retry.
-  if (taskSource !== 'github' || githubMode !== 'items') {
+  // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
+  if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
+    // Coming back to the list is opening it again.
+    model.settledLandingIntentRef.current = null
     setRetryingSourceKeys(new Set())
     setTasksRefreshing(false)
     setTasksFiltering(false)
+    setGithubListRevalidating(false)
     return
   }
-  if (selectedRepos.length === 0) {
-    setRetryingSourceKeys(new Set())
-    setTasksRefreshing(false)
-    setTasksFiltering(false)
-    return
-  } // unreachable — multi-combobox forbids empty
 
   // Why: strip repo:owner/name qualifiers before fan-out — cross-repo they'd pin every fetch to one repo. See stripRepoQualifiers.
   const q = stripRepoQualifiers(appliedTaskSearch.trim())
@@ -137,7 +141,9 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   }
   // Why: page-one metadata and the restored numbered page have independent lifecycles.
   const page0Raw =
-    preMerged.length > 0 ? sortWorkItemsByNumber(preMerged).slice(0, githubPageSize) : []
+    preMerged.length > 0
+      ? sortWorkItemsByRecency(preMerged, (item) => item).slice(0, githubPageSize)
+      : []
   // Why: pre-paint must still overlay in-flight mutations (K4/K18).
   const landingPages: (GitHubWorkItem[] | null)[] = Array.from(
     {
@@ -165,7 +171,14 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
   setTasksError(null)
   setFailedCount(0) // reset so a prior failure banner doesn't linger
   setGithubUnavailable(false)
-  setTasksLoading(targetPage > 0 ? cachedTargetPage === null : anyUncached)
+  const landingNeedsNetwork = targetPage > 0 ? cachedTargetPage === null : anyUncached
+  setTasksLoading(landingNeedsNetwork)
+  if (!landingNeedsNetwork) {
+    // Why: the rows just painted were cached for this exact query, so they cannot read as the old filter's result.
+    // They may be stale or partial (a repo whose last answer carried a source error); the landing fetch below
+    // still runs (forced after a click, a probe or cache read after typed search) and replaces them in place.
+    setTasksFiltering(false)
+  }
   model.setLandingRequestKey(taskPageGitHubLandingRequestKey(model))
 
   const forceRefresh = taskRefreshNonce !== lastFetchedNonceRef.current
@@ -175,24 +188,18 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     workItemsInvalidationNonce !== lastFetchedInvalidationNonceRef.current
   lastFetchedInvalidationNonceRef.current = workItemsInvalidationNonce
   const forcedFetch = (forceRefresh && taskRefreshNonce > 0) || preferenceInvalidated
-  // A Refresh, Retry or search in Tasks, or Tasks opened on one repo, is a user act that may start
-  // that repo's stopped WSL distro; opening a multi-repo fan-out is not (E9).
-  const wake =
-    (forceRefresh && taskRefreshNonce > 0) || selectedRepos.length === 1
-      ? { wakeWslDistro: true }
-      : {}
+  // A Refresh or Retry, or opening or searching a one-repo list, may start that repo's stopped WSL
+  // distro; a multi-repo fan-out or a re-run from background state may not (E9).
+  const userRefresh = forceRefresh && taskRefreshNonce > 0
+  const { intent, wake } = taskPageGitHubLandingWake(model, q, userRefresh, openedSource)
   if (forcedFetch) {
     hardRefreshEpochRef.current += 1
   }
   const forcedFetchAuthorityGeneration = forcedFetch
     ? getOrCreateQuietRevalidateState(githubWorkItemMutationQueryKey).dirtyGeneration
     : null
-  const repoArgs = selectedRepos.map((r) => ({
-    repoId: r.id,
-    path: r.path,
-    executionHostId: r.executionHostId,
-    sourceContext: getTaskPageRepoSourceContext(r, 'github')
-  }))
+  const repoArgs = getTaskPageGitHubRepoArgs(selectedRepos, unreachableTaskSourceHostIds)
+  recheckUnreachableTaskSourceHosts(userRefresh ? { force: true } : undefined)
   const landingRefreshKey = `${repoArgs.map((r) => `${r.repoId}:${r.path}`).join('|')}::${q}`
   const shouldProbeOnLanding =
     !forcedFetch &&
@@ -277,6 +284,19 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
 
   // Why: snapshot retrying keys at dispatch so an earlier settling effect doesn't wipe a newer retry's pending source.
   const dispatchedRetrySourceKeys = retryingSourceKeys
+  // Why: clear only the dispatch-time snapshot keys so an overlapping retry's newer source isn't wiped.
+  const releaseDispatchedRetryKeys = () =>
+    setRetryingSourceKeys((prev) => {
+      if (dispatchedRetrySourceKeys.size === 0) {
+        return prev
+      }
+      const next = new Set(prev)
+      for (const key of dispatchedRetrySourceKeys) {
+        next.delete(key)
+      }
+      return next
+    })
+  setGithubListRevalidating(true)
   void fetchWorkItemsAcrossRepos(repoArgs, githubPerRepoPageLimit, githubPageSize, q, {
     ...deriveTaskPageGitHubWorkItemsFetchOptions(forcedFetch, shouldProbeOnLanding),
     ...wake,
@@ -287,24 +307,16 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       : {})
   })
     .then((result) => {
-      // Why: clear only the dispatch-time snapshot keys so an overlapping retry's newer source isn't wiped.
-      setRetryingSourceKeys((prev) => {
-        if (dispatchedRetrySourceKeys.size === 0) {
-          return prev
-        }
-        const next = new Set(prev)
-        for (const key of dispatchedRetrySourceKeys) {
-          next.delete(key)
-        }
-        return next
-      })
+      releaseDispatchedRetryKeys()
       if (cancelled) {
         return
       }
+      model.settledLandingIntentRef.current = intent
       if (!result) {
         setTasksLoading(false)
         setTasksRefreshing(false)
         setTasksFiltering(false)
+        setGithubListRevalidating(false)
         return
       }
       const {
@@ -373,23 +385,15 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       }
       setTasksRefreshing(false)
       setTasksFiltering(false)
+      setGithubListRevalidating(false)
     })
     .catch((err) => {
       // Why: fetchWorkItemsAcrossRepos swallows per-repo failures, so a reject here is IPC/programmer error — surface it.
-      // Why: clear only the dispatch-time snapshot keys so an overlapping retry's newer source isn't wiped.
-      setRetryingSourceKeys((prev) => {
-        if (dispatchedRetrySourceKeys.size === 0) {
-          return prev
-        }
-        const next = new Set(prev)
-        for (const key of dispatchedRetrySourceKeys) {
-          next.delete(key)
-        }
-        return next
-      })
+      releaseDispatchedRetryKeys()
       if (cancelled) {
         return
       }
+      model.settledLandingIntentRef.current = intent
       setTasksError(
         err instanceof Error
           ? err.message
@@ -405,6 +409,7 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
       }
       setTasksRefreshing(false)
       setTasksFiltering(false)
+      setGithubListRevalidating(false)
     })
 
   // Why: fire-and-forget count query alongside the items fetch; the search API is cached 120s server-side so it adds little cost.

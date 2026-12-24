@@ -4,8 +4,9 @@
  * shows the moved tabs before the host publishes. Native chats stay on this computer (owner
  * decision, option C), and terminals restart on the host, so neither is seeded.
  */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host'
-import type { Tab } from '../../../../shared/tab-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WslMoveFocusBeforePause } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
 import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import {
@@ -20,13 +21,25 @@ import {
   filterWorkspaceRows,
   workspaceIdsNamedByPartition
 } from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import { parseWorkspaceKey, worktreeWorkspaceKey } from '../../../../shared/workspace-scope'
+import {
+  parseWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../shared/workspace/identity/workspace-scope'
 import type { WslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
 
 type SessionGlobals = Pick<
   WorkspaceSessionState,
   'activeWorktreeId' | 'activeWorkspaceKey' | 'activeWorkspaceExecutionHostId'
 >
+
+/** The focus a move journals before its pause clears it. */
+export function wslMoveSessionFocus(session: SessionGlobals): WslMoveFocusBeforePause {
+  return {
+    activeWorktreeId: session.activeWorktreeId ?? null,
+    activeWorkspaceKey: session.activeWorkspaceKey ?? null,
+    activeWorkspaceExecutionHostId: session.activeWorkspaceExecutionHostId ?? null
+  }
+}
 
 /** The local partition's focus on the host when it points into the move; null when it does not. */
 export function wslMoveSessionGlobalsPatch(
@@ -149,10 +162,12 @@ export function withoutDesktopFocus(session: WorkspaceSessionState): WorkspaceSe
   return { ...rest, activeRepoId: null, activeWorktreeId: null, activeTabId: null }
 }
 
-/** Every local PTY binding (item 36): the host starts its own terminals. */
+/** Every local PTY binding (item 36): the host starts its own terminals. `generation` counts this window's remounts. */
 export function withoutPtyBindings(session: WorkspaceSessionState): WorkspaceSessionState {
   const {
     remoteSessionIdsByTabId: _remoteSessions,
+    desktopRelayOwnerByTabId: _relayOwners,
+    desktopRelayAdoptionVersion: _relayAdoption,
     terminalPtyIncarnationsByPaneKey: _incarnations,
     ...rest
   } = session
@@ -161,7 +176,7 @@ export function withoutPtyBindings(session: WorkspaceSessionState): WorkspaceSes
     tabsByWorktree: Object.fromEntries(
       Object.entries(session.tabsByWorktree).map(([owner, tabs]) => [
         owner,
-        tabs.map((tab) => ({ ...tab, ptyId: null }))
+        tabs.map(({ generation: _remounts, ...tab }) => ({ ...tab, ptyId: null }))
       ])
     ),
     terminalLayoutsByTabId: Object.fromEntries(

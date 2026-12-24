@@ -105,6 +105,7 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
     managerRef,
     paneTransportsRef,
     tabId,
+    worktreeId,
     buildAccountRestartStartup,
     handleRestartPane,
     panePtyLayoutBindings
@@ -112,5 +113,3 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
 
   return { handleRestartExitedPane, handleCloseExitedPane }
 }
-
-export type TerminalPaneProcessExitController = ReturnType<typeof useTerminalPaneProcessExitActions>

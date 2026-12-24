@@ -1,61 +1,103 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-
+import { setMainHttpClient } from '../../network/http-client'
 import { SkillCloudService } from './skill-cloud-package-service'
 
-const { packaged } = vi.hoisted(() => ({ packaged: { value: false } }))
-const createdPaths: string[] = []
+const sharing = { enabled: true }
+const team = vi.hoisted(() => ({ blocked: false }))
 
-vi.mock('electron', () => ({
-  app: {
-    get isPackaged() {
-      return packaged.value
-    }
+vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  isTeamFeatureBlocked: () => team.blocked
+}))
+
+vi.mock('../../orca-profiles/profile-index-store', () => ({
+  ensureActiveOrcaProfile: () => ({ profile: { id: 'p', cloud: { userId: 'u' } } })
+}))
+vi.mock('../../orca-profiles/cloud-auth/profile-cloud-auth-config', () => ({
+  getOrcaCloudAuthConfig: () => ({ configured: true, config: {} })
+}))
+// The refresh is where a slow token exchange lets the switch change before the write.
+vi.mock('../../orca-profiles/cloud-session/profile-cloud-session-refresh', () => ({
+  runWithFreshOrcaCloudSession: async (
+    _config: unknown,
+    _active: unknown,
+    _userDataPath: string,
+    operation: (session: { accessToken: string }) => Promise<unknown>
+  ) => {
+    sharing.enabled = false
+    return { status: 'ok', value: await operation({ accessToken: 'token' }) }
   }
 }))
 
-afterEach(() => {
-  for (const path of createdPaths.splice(0)) {
-    rmSync(path, { recursive: true, force: true })
-  }
-  packaged.value = false
-  vi.unstubAllEnvs()
-  vi.unstubAllGlobals()
-})
-
-function userDataPath(): string {
-  const path = mkdtempSync(join(tmpdir(), 'orca-skill-cloud-service-'))
-  createdPaths.push(path)
-  return path
-}
-
-describe('SkillCloudService bearer links', () => {
-  it('uses the development auth token without opening a profile session', async () => {
-    vi.stubEnv('ORCA_CLOUD_AUTH_TOKEN', 'desktop-e2e-token')
-    const requests: RequestInit[] = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (_input: URL | RequestInfo, init?: RequestInit) => {
-        requests.push(init ?? {})
-        return Response.json({ shares: [] })
-      })
-    )
-
-    await expect(
-      new SkillCloudService(userDataPath()).listOwnedShares({ apiUrl: 'http://127.0.0.1:8787' })
-    ).resolves.toEqual({ status: 'ok', value: [] })
-
-    expect(new Headers(requests[0]?.headers).get('authorization')).toBe('Bearer desktop-e2e-token')
+describe('SkillCloudService public writes', () => {
+  afterEach(() => {
+    setMainHttpClient(null)
+    sharing.enabled = true
+    team.blocked = false
   })
 
-  it('rejects the development auth token in packaged builds', async () => {
-    packaged.value = true
-    vi.stubEnv('ORCA_CLOUD_AUTH_TOKEN', 'desktop-e2e-token')
+  it('stops a write a team blocks while the network is still getting ready', async () => {
+    const sent = vi.fn()
+    setMainHttpClient({
+      fetch: async (_url, init) => {
+        team.blocked = true
+        init?.beforeSend?.()
+        sent()
+        return Response.json({ share: {} })
+      },
+      proxySession: () => null
+    })
+    await expect(new SkillCloudService('/unused').createShare('pkg', {})).rejects.toThrow(
+      'Skill sharing is turned off by your team.'
+    )
+    expect(sent).not.toHaveBeenCalled()
+  })
 
+  it('reports the refusal rather than a version that is already published', async () => {
+    setMainHttpClient({
+      fetch: async () => {
+        team.blocked = true
+        return Response.json(
+          { package: { versions: [{ archiveSha256: 'a', compressedBytes: 1 }] } },
+          { status: 500 }
+        )
+      },
+      proxySession: () => null
+    })
     await expect(
-      new SkillCloudService(userDataPath()).listOwnedShares({ apiUrl: 'https://share.onorca.dev' })
-    ).rejects.toThrow('available only in development builds')
+      new SkillCloudService('/unused').publishVersion({
+        archivePath: '/unused.zip',
+        archiveSha256: 'a',
+        compressedBytes: 1,
+        packageId: 'pkg',
+        releaseNotes: ''
+      })
+    ).rejects.toThrow('Skill sharing is turned off by your team.')
+  })
+
+  it('rechecks sharing after the sign-in refresh, before any request', async () => {
+    const fetch = vi.fn(async () => Response.json({}))
+    setMainHttpClient({ fetch, proxySession: () => null })
+    const service = new SkillCloudService('/unused')
+    const beforeWrite = async (): Promise<void> => {
+      if (!sharing.enabled) {
+        throw new Error('sharing off')
+      }
+    }
+
+    await expect(service.createShare('pkg', {}, beforeWrite)).rejects.toThrow('sharing off')
+    sharing.enabled = true
+    await expect(
+      service.publishVersion(
+        {
+          archivePath: '/unused.zip',
+          archiveSha256: 'a',
+          compressedBytes: 1,
+          packageId: 'pkg',
+          releaseNotes: ''
+        },
+        beforeWrite
+      )
+    ).rejects.toThrow('sharing off')
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

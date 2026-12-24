@@ -1,14 +1,15 @@
-import type { OrcaHooks } from '../../../shared/orca-yaml-hook-types'
+import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { EphemeralVmRecipeDoctorResult } from '../../../shared/ephemeral-vm-recipes'
-import type { EphemeralVmRecipeResultWarning } from '../../../shared/ephemeral-vm-recipe-diagnostics'
+import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRecipeResultWarning } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
 import type {
+  EphemeralVmCleanupOwner,
   EphemeralVmProvisionedRuntimeRecord,
   EphemeralVmRuntimeRecord,
   EphemeralVmWorkspaceLifecycleResult
-} from '../../../shared/ephemeral-vm-runtimes'
-import type { EphemeralVmFailure } from '../../../shared/ephemeral-vm-failure-copy'
-import type { PendingVmCheckout } from '../../../shared/pending-vm-checkouts'
+} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { EphemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { PendingVmCheckout } from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 export type EphemeralVmApi = {
   listRecipes: (args: { repoId: string }) => Promise<{
@@ -67,7 +68,7 @@ export type EphemeralVmApi = {
   onProvisionEvent: (
     callback: (event: { provisionId: string; stream: 'stdout' | 'stderr'; chunk: string }) => void
   ) => () => void
-  listRuntimes: () => Promise<EphemeralVmRuntimeRecord[]>
+  listRuntimes: (workspaceId?: string) => Promise<EphemeralVmRuntimeRecord[]>
   attachWorkspace: (args: {
     runtimeId: string
     workspaceId: string
@@ -77,7 +78,10 @@ export type EphemeralVmApi = {
   suspendWorkspace: (args: { workspaceId: string }) => Promise<EphemeralVmWorkspaceLifecycleResult>
   /** Fires after any runtime record write; re-list to read the new lifecycle status. */
   onRuntimesChanged: (callback: () => void) => () => void
-  cleanup: (args: { runtimeId: string }) => Promise<EphemeralVmRuntimeRecord>
+  cleanup: (args: {
+    runtimeId: string
+    owner?: EphemeralVmCleanupOwner
+  }) => Promise<EphemeralVmRuntimeRecord>
   stopCleanup: (args: { runtimeId: string }) => Promise<EphemeralVmRuntimeRecord>
   /** Drops an interrupted write-ahead record that never received a recipe result. */
   forgetRuntime: (args: { runtimeId: string }) => Promise<void>

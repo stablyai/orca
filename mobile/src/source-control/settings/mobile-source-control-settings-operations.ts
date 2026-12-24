@@ -1,19 +1,30 @@
+import { connectionHostSettingsRead } from '../../query/host-settings-query'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
 import { normalizeSourceControlGroupOrder } from '../../../../src/shared/source-control/listing/source-control-group-order'
-import type { SourceControlGroupOrder } from '../../../../src/shared/ui-chrome-types'
+import type { SourceControlGroupOrder } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { settingsMember, settingsField } from '../../settings/mobile-settings-projection'
+import {
+  normalizePRAutoRefreshCadence,
+  type PRAutoRefreshCadence
+} from '../../../../src/shared/source-control/hosted-review/review-refresh-policy'
 
 export type MobileSourceControlSettings = {
   groupOrder: SourceControlGroupOrder
   compareAgainstUpstream: boolean
   diffShowWhitespace: boolean
+  /** The host's PR auto-refresh cadence; the PR screen's own timer follows it. */
+  prAutoRefresh: PRAutoRefreshCadence
+  /** The host's Source Control AI switch; older hosts don't send it and read as on. */
+  sourceControlAiEnabled: boolean
 }
 
 const SOURCE_CONTROL_SETTING = {
   groupOrder: 'sourceControlGroupOrder',
   compareAgainstUpstream: 'sourceControlCompareAgainstUpstream',
-  diffShowWhitespace: 'diffShowWhitespace'
+  diffShowWhitespace: 'diffShowWhitespace',
+  prAutoRefresh: 'prAutoRefresh',
+  sourceControlAi: 'sourceControlAi'
 } as const
 
 export const SOURCE_CONTROL_SETTINGS_KEYS: readonly string[] = Object.values(SOURCE_CONTROL_SETTING)
@@ -32,13 +43,16 @@ const sourceControlSettingsReader: RpcCompatibleReader<
     value: {
       groupOrder: normalizeSourceControlGroupOrder(field(SOURCE_CONTROL_SETTING.groupOrder)),
       compareAgainstUpstream: field(SOURCE_CONTROL_SETTING.compareAgainstUpstream) === true,
-      diffShowWhitespace: field(SOURCE_CONTROL_SETTING.diffShowWhitespace) === true
+      diffShowWhitespace: field(SOURCE_CONTROL_SETTING.diffShowWhitespace) === true,
+      prAutoRefresh: normalizePRAutoRefreshCadence(field(SOURCE_CONTROL_SETTING.prAutoRefresh)),
+      sourceControlAiEnabled:
+        settingsField(field(SOURCE_CONTROL_SETTING.sourceControlAi), 'enabled') !== false
     },
     salvage: { droppedPaths: [], droppedCount: 0 }
   }
 }
 
-export const sourceControlSettingsRead = bindDeferredRpcOperation(
+const rawSourceControlSettingsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.source-control-settings-or-skip',
     method: 'settings.get',
@@ -46,4 +60,8 @@ export const sourceControlSettingsRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: sourceControlSettingsReader
   })
+)
+export const sourceControlSettingsRead = connectionHostSettingsRead(
+  rawSourceControlSettingsRead,
+  'in-flight'
 )

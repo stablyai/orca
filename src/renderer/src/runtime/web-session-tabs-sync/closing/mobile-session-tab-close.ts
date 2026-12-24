@@ -1,4 +1,6 @@
 import type { AppState } from '../../../store/types'
+import { isBotChatTab } from '@/components/bots/bot-workspace'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
 const EDITOR_SESSION_CONTENT_TYPES = new Set([
   'editor',
@@ -9,11 +11,19 @@ const EDITOR_SESSION_CONTENT_TYPES = new Set([
 ])
 
 export function closeMobileSessionTabInStore(
-  store: Pick<AppState, 'unifiedTabsByWorktree' | 'openFiles' | 'closeFile' | 'closeUnifiedTab'>,
+  store: Pick<AppState, 'unifiedTabsByWorktree' | 'openFiles' | 'closeFile' | 'closeUnifiedTab'> &
+    WorktreeRuntimeOwnerState,
   worktreeId: string,
   tabId: string
 ): boolean {
   const workspaceTabs = store.unifiedTabsByWorktree[worktreeId] ?? []
+  if (
+    workspaceTabs.some(
+      (tab) => (tab.id === tabId || tab.entityId === tabId) && isBotChatTab(tab, store)
+    )
+  ) {
+    return false
+  }
   const exactTab = workspaceTabs.find((tab) => tab.id === tabId)
   if (exactTab) {
     return store.closeUnifiedTab(exactTab.id) !== null

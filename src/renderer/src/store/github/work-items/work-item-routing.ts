@@ -2,7 +2,7 @@ import { getGitHubRepoLookupIndex } from '../repositories/github-repo-lookup-ind
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import type { AppState } from '../../types'
 import type { RuntimeFocusSettings } from '../../../../../shared/github/cache/github-cache-key'
-import type { Repo } from '../../../../../shared/repo-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import type {
   GitHubWorkItem,
   ListWorkItemsResult
@@ -15,7 +15,7 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host'
+} from '../../../../../shared/execution-host/execution-host'
 import { classifyGitHubUnavailable } from '../../../../../shared/github/api/api-availability'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
@@ -24,8 +24,9 @@ import {
   runtimeTargetForOwnerEnvironment,
   ipcOrRuntimeTargetForHostId
 } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
-import { workItemsCacheKey } from '../cache/cache-identity'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
+import type { Attempt } from '../sources/source-preference-ownership'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
 
 export type GitHubWorkItemRequestContext = {
@@ -217,20 +218,33 @@ export function getGitHubWorkItemRequestContext(
   }
 }
 
+/** fetchWorkItems' dedupe key, also awaited by count discovery. A retired owner's request delivers nothing, so it is
+ * keyed by the owner lifetime it was captured under and a later caller never joins it. */
+export function getWorkItemsInflightKey(
+  state: AppState,
+  cacheKey: string,
+  target: GitHubWorkItemRequestTarget,
+  attempt: Pick<Attempt, 'binding' | 'context'>
+): string {
+  const binding = attempt.binding ? state.githubTaskCache.bindingIdentity(attempt.binding) : ''
+  return `${workItemsInflightRequestKey(cacheKey, target)}::${binding}::${attempt.context ?? ''}`
+}
+
 export function listGitHubWorkItemsForRepo(
   context: GitHubWorkItemRequestContext,
-  args: GitHubWorkItemsListArgs
+  args: GitHubWorkItemsListArgs,
+  signal?: AbortSignal
 ): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
+    // The owning host honors the same user-act wake; older hosts drop it.
     return callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.listWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
-      { timeoutMs: 30_000 }
+      { timeoutMs: 30_000, signal }
     )
   }
   return window.api.gh.listWorkItems({
@@ -245,13 +259,12 @@ export function countGitHubWorkItemsForRepo(
   args: { query?: string; wakeWslDistro?: boolean }
 ): Promise<number> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
     return callRuntimeRpc<number>(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.countWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
       { timeoutMs: 30_000 }
     )

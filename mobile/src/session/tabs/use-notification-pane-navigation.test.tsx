@@ -1,169 +1,203 @@
-import type { StructuredSessionOpenSource } from '../../../../src/shared/open-structured-agent-session'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BridgeInitRoute } from '../../mobile-web-shell/bridge/bridge-init-route'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
+import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import type { BridgeInitRoute } from '../../mobile-web-shell/bridge/protocol/bridge-init-route'
+import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
+import { SessionShellRequestScope } from '../session-shell-request'
+import type { OpenMobileNativeSessionOptions } from '../use-mobile-structured-session-opening'
 import type { MobileSessionTab } from './mobile-session-tabs'
-
-vi.mock('../../navigation/workspace-execution-host', () => ({
-  useWorkspaceExecutionHost: () => 'local'
-}))
-vi.mock('../../navigation/workspace-route-handoff', () => ({
-  useWorkspaceRouteHandoff: () => ({ push: vi.fn() })
-}))
-
-type RouteUpdateListener = (route: BridgeInitRoute | null) => void
-
-const bridge = vi.hoisted(() => {
-  const held: {
-    route: BridgeInitRoute | null
-    listeners: RouteUpdateListener[]
-    cleared: { param: string; value: string }[]
-  } = { route: null, listeners: [], cleared: [] }
-  return held
-})
-
-// The page's own router: an in-page hop puts the tapped pane in its URL, not in the shell route.
-const pageUrl = vi.hoisted(() => {
-  const url: {
-    params: { paneKey?: string }
-    setParams: (next: { paneKey?: string }) => void
-  } = {
-    params: {},
-    setParams: (next) => {
-      url.params = { ...url.params, ...next }
-    }
-  }
-  return url
-})
-vi.mock('expo-router', () => ({
-  useLocalSearchParams: () => pageUrl.params,
-  useNavigation: () => pageUrl
-}))
-
-vi.mock('../../transport/connection/client-context.web', () => ({
-  usePageBridgeClient: () => ({
-    getShellSession: () => ({ route: bridge.route }),
-    onRouteUpdate: (listener: RouteUpdateListener) => {
-      bridge.listeners.push(listener)
-      return () => {
-        bridge.listeners = bridge.listeners.filter((held) => held !== listener)
-      }
-    },
-    clearRouteParam: (param: string, value: string) => {
-      bridge.cleared.push({ param, value })
-      return true
-    }
-  })
-}))
-
+import type { SwitchSessionTabOptions } from './use-mobile-session-tab-switching'
 import { useNotificationPaneNavigation } from './use-notification-pane-navigation'
 
-// Use a real leaf id; invalid keys would test only the closed-pane path.
-const LEAF = '11111111-1111-4111-8111-111111111111'
+const shell = vi.hoisted(
+  (): {
+    route: BridgeInitRoute | null
+    url: Record<string, string>
+    listeners: Set<(route: BridgeInitRoute | null) => void>
+  } => ({ route: null, url: {}, listeners: new Set() })
+)
 
-const TABS: MobileSessionTab[] = [
-  {
-    type: 'terminal',
-    id: 'first',
-    parentTabId: 'tab-a',
-    leafId: LEAF,
-    title: 'first',
-    terminal: 'pty-a',
-    isActive: true
-  },
-  {
-    type: 'terminal',
-    id: 'second',
-    parentTabId: 'tab-b',
-    leafId: LEAF,
-    title: 'second',
-    terminal: 'pty-b',
-    isActive: false
-  }
-]
-
-const switched: MobileSessionTab[] = []
-
-function Probe({
-  terminalsLoaded,
-  sessionTabs = TABS,
-  openNativeSession
-}: {
-  terminalsLoaded: boolean
-  sessionTabs?: MobileSessionTab[]
-  openNativeSession?: (source: StructuredSessionOpenSource) => Promise<void>
-}): null {
-  useNotificationPaneNavigation({
-    sessionTabs,
-    terminalsLoaded,
-    switchSessionTab: (tab) => switched.push(tab),
-    worktreeId: 'wt-1',
-    openNativeSession
-  })
-  return null
-}
-
-function render(terminalsLoaded: boolean): ReactTestRenderer {
-  const rendered: { tree: ReactTestRenderer | null } = { tree: null }
-  act(() => {
-    rendered.tree = create(createElement(Probe, { terminalsLoaded }))
-  })
-  if (rendered.tree === null) {
-    throw new Error('the probe did not render')
-  }
-  return rendered.tree
-}
-
-function deliver(paneKey: string): void {
-  act(() => {
-    for (const listener of bridge.listeners.slice()) {
-      listener({ pathname: '/h/host-1/session/wt-1', params: { paneKey } })
+vi.mock('expo-router', () => ({
+  useLocalSearchParams: () => shell.url,
+  useNavigation: () => ({ setParams: () => undefined })
+}))
+vi.mock('../../transport/connection/client-context.web', () => ({
+  usePageBridgeClient: () => ({
+    getShellSession: () => ({ route: shell.route }),
+    clearRouteParam: () => undefined,
+    onRouteUpdate: (listener: (route: BridgeInitRoute | null) => void) => {
+      shell.listeners.add(listener)
+      return () => shell.listeners.delete(listener)
     }
   })
-}
+}))
 
-beforeEach(() => {
-  bridge.route = null
-  bridge.listeners = []
-  bridge.cleared.length = 0
-  switched.length = 0
-  pageUrl.params = {}
+const renderers: ReactTestRenderer[] = []
+
+afterEach(() => {
+  act(() => renderers.splice(0).forEach((renderer) => renderer.unmount()))
+  shell.route = null
+  shell.url = {}
 })
 
-// Exercise the page hook: shell init carries pane requests because this document at / cannot edit the native route.
-describe('the page pane hook', () => {
-  it('opens a pane missing from a list loaded before the push once a fresh list names it', () => {
-    const tree = render(true)
-    act(() => {
-      tree.update(createElement(Probe, { terminalsLoaded: true, sessionTabs: [TABS[0]!] }))
-    })
-    deliver(`tab-b:${LEAF}`)
-    expect(switched).toEqual([])
-    act(() => {
-      tree.update(createElement(Probe, { terminalsLoaded: true, sessionTabs: TABS }))
-    })
-    expect(switched.map((tab) => tab.id)).toEqual(['second'])
-  })
+const chat: MobileSessionTab = {
+  type: 'agent-session',
+  id: 'structured-agent-session-chat',
+  sessionId: 'chat',
+  agent: 'claude',
+  title: 'Release check',
+  isActive: false
+}
+const secondChat: MobileSessionTab = {
+  type: 'agent-session',
+  id: 'structured-agent-session-chat-2',
+  sessionId: 'chat-2',
+  agent: 'claude',
+  title: 'Follow-up',
+  isActive: false
+}
+const HOME = '/h/host-1/session/wt-1'
 
-  it('switches to the agent row tapped in the host list when the page opened the session itself', () => {
-    // #34235: the shell route stays the host list, so the tapped pane is only in the page URL.
-    bridge.route = { pathname: '/h/host-1' }
-    pageUrl.params = { paneKey: `tab-b:${LEAF}` }
-    const tree = render(true)
-    expect(switched.map((tab) => tab.id)).toEqual(['second'])
-    act(() => {
-      tree.unmount()
-    })
-    render(true)
-    expect(switched.map((tab) => tab.id)).toEqual(['second'])
-  })
+let intents = 0
+function nextIntent(): string {
+  intents += 1
+  return `tap-${intents}`
+}
 
-  it('follows a newer notification the shell holds over the pane the URL copied at bootstrap', () => {
-    bridge.route = { pathname: '/h/host-1/session/wt-1', params: { paneKey: `tab-b:${LEAF}` } }
-    pageUrl.params = { paneKey: `tab-a:${LEAF}` }
-    render(true)
-    expect(switched.map((tab) => tab.id)).toEqual(['second'])
-    expect(pageUrl.params.paneKey).toBeUndefined()
+// One session screen: its URL is the route it was pushed or booted at.
+function mountScreen(url: Record<string, string>, tabs: MobileSessionTab[] = [chat]) {
+  shell.url = { hostId: 'host-1', ...url }
+  const worktreeId = url.worktreeId
+  const openNativeSession = vi.fn(
+    async (_source: StructuredSessionOpenSource, _options?: OpenMobileNativeSessionOptions) =>
+      undefined
+  )
+  const switchSessionTab = vi.fn(
+    (_tab: MobileSessionTab, _options?: SwitchSessionTabOptions) => undefined
+  )
+  function Harness() {
+    useNotificationPaneNavigation({
+      sessionTabs: tabs,
+      terminalsLoaded: true,
+      connState: 'connected',
+      switchSessionTab,
+      worktreeId,
+      openNativeSession
+    })
+    return null
+  }
+  act(() => {
+    renderers.push(create(createElement(SessionShellRequestScope, null, createElement(Harness))))
   })
+  return { openNativeSession, switchSessionTab }
+}
+
+function publish(params: Record<string, string>) {
+  const route = { pathname: HOME, params }
+  shell.route = route
+  act(() => shell.listeners.forEach((listener) => listener(route)))
+}
+
+// The document's screen at HOME applies one tap, from its boot route or delivered after mounting, which the shell then acknowledges.
+function mountSpentHome(delivered: boolean) {
+  const intent = nextIntent()
+  const request = { paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: intent }
+  shell.route = delivered ? { pathname: HOME } : { pathname: HOME, params: request }
+  const { switchSessionTab } = mountScreen({ worktreeId: 'wt-1', ...(delivered ? {} : request) })
+  if (delivered) {
+    publish(request)
+  }
+  publish({ [SESSION_PANE_INTENT_PARAM]: intent })
+  expect(switchSessionTab).toHaveBeenCalledTimes(1)
+}
+
+it('switches optimistically again for a second tap on the same known chat before the first is acknowledged', () => {
+  shell.route = { pathname: HOME }
+  const { openNativeSession, switchSessionTab } = mountScreen({ worktreeId: 'wt-1' })
+
+  publish({ paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+  publish({ paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+
+  expect(switchSessionTab).toHaveBeenCalledTimes(2)
+  expect(openNativeSession).not.toHaveBeenCalled()
+})
+
+it.each([{ delivered: false }, { delivered: true }])(
+  'opens a pane pushed in-page at the document pathname once after a spent tap (%o)',
+  ({ delivered }) => {
+    mountSpentHome(delivered)
+
+    const { switchSessionTab } = mountScreen({
+      worktreeId: 'wt-1',
+      paneKey: chatPaneKey('chat'),
+      [SESSION_PANE_INTENT_PARAM]: nextIntent()
+    })
+
+    expect(switchSessionTab).toHaveBeenCalledTimes(1)
+  }
+)
+
+it('leaves an unclaimed shell request to the screen at its pathname', () => {
+  shell.route = {
+    pathname: HOME,
+    params: { paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: nextIntent() }
+  }
+
+  const { openNativeSession, switchSessionTab } = mountScreen({ worktreeId: 'wt-2' })
+
+  expect(switchSessionTab).not.toHaveBeenCalled()
+  expect(openNativeSession).not.toHaveBeenCalled()
+})
+
+it('falls back to openNativeSession with failedTabId on rejected activation and ignores superseded failures', () => {
+  shell.route = { pathname: HOME }
+  const { openNativeSession, switchSessionTab } = mountScreen({ worktreeId: 'wt-1' }, [
+    chat,
+    secondChat
+  ])
+
+  publish({ paneKey: chatPaneKey('chat-2'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+  const firstFallback = switchSessionTab.mock.calls[0]?.[1]?.onActivationFailed
+  expect(firstFallback).toBeTypeOf('function')
+
+  // A newer tap supersedes the first attempt, so a late rejection for chat-2 must not fire.
+  publish({ paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+  firstFallback?.()
+  expect(openNativeSession).not.toHaveBeenCalled()
+
+  // A rejection for the active attempt falls back to openNativeSession with its failedTabId and cancellation guard.
+  const secondFallback = switchSessionTab.mock.calls[1]?.[1]?.onActivationFailed
+  secondFallback?.()
+  expect(openNativeSession).toHaveBeenCalledWith(
+    {
+      kind: 'notification',
+      sessionId: chat.sessionId,
+      worktreeId: 'wt-1',
+      agent: chat.agent
+    },
+    expect.objectContaining({ failedTabId: chat.id, isCancelled: expect.any(Function) })
+  )
+  const isCancelled = openNativeSession.mock.calls[0]?.[1]?.isCancelled
+  expect(isCancelled?.()).toBe(false)
+  publish({ paneKey: chatPaneKey('chat-2'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+  expect(isCancelled?.()).toBe(true)
+})
+
+it('opens a group member chat through the opener even with its tab here', () => {
+  const member: MobileSessionTab = { ...chat, id: 'member-tab', sessionId: 'bot-group-member-1' }
+  shell.route = { pathname: HOME }
+  const { openNativeSession, switchSessionTab } = mountScreen({ worktreeId: 'wt-1' }, [
+    chat,
+    member
+  ])
+
+  publish({ paneKey: chatPaneKey(member.sessionId), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+
+  expect(switchSessionTab).not.toHaveBeenCalled()
+  expect(openNativeSession).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ sessionId: member.sessionId }),
+    expect.anything()
+  )
 })

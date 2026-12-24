@@ -1,9 +1,12 @@
-import '../../../../../shared/constants'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import type { BrowserPage, BrowserWorkspace } from '../../../../../shared/browser-workspace-types'
+import '../../../../../shared/orca-profiles/constants'
+import { isBlankBrowserUrl } from '../../../../../shared/browser/browser-blank-page'
+import type {
+  BrowserPage,
+  BrowserWorkspace
+} from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard-text'
-import { compareBaseSensitivityLocaleText } from '../../../../../shared/locale-text-collators'
+import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { compareBaseSensitivityLocaleText } from '../../../../../shared/i18n/locale-text-collators'
 import {
   comparePaletteTabResults,
   isOmniboxPaletteTabFieldAllowed,
@@ -15,7 +18,7 @@ import {
   resolveWorktreeBranchLabel,
   resolveWorktreeDisplayName
 } from '../../workspace/display/worktree-default-display-name'
-import type { ExecutionHostId } from '../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
 import type {
   PaletteDocument,
@@ -39,6 +42,9 @@ export type SearchableBrowserPage = {
   repoName: string
   worktreeSortIndex: number
   executionHostId?: ExecutionHostId
+  /** Set when this browser tab comes from the cross-window overview and lives in another window. */
+  ownerWindowKey?: string
+  unifiedTabId?: string
   isCurrentPage: boolean
   isCurrentWorktree: boolean
   /** Last time the owning browser workspace was focused; null when never focused. */
@@ -51,6 +57,8 @@ export type SearchableBrowserPage = {
 export type BrowserPaletteSearchResult = {
   /** Worktree ids collide across hosts; activation must not resolve by id alone. */
   executionHostId?: ExecutionHostId
+  ownerWindowKey?: string
+  unifiedTabId?: string
   paletteIdentity: string
   pageId: string
   workspaceId: string
@@ -90,9 +98,7 @@ function isBrowserPaletteQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export function isBlankBrowserUrl(url: string): boolean {
-  return url === 'about:blank' || url === ORCA_BROWSER_BLANK_URL
-}
+export { isBlankBrowserUrl }
 
 export function formatBrowserPaletteUrl(url: string): string {
   if (isBlankBrowserUrl(url)) {
@@ -166,6 +172,8 @@ function baseResult(
   const activity = preparePaletteActivity(entry.lastActiveAt, context)
   return {
     ...(executionHostId ? { executionHostId } : {}),
+    ...(entry.ownerWindowKey ? { ownerWindowKey: entry.ownerWindowKey } : {}),
+    ...(entry.unifiedTabId ? { unifiedTabId: entry.unifiedTabId } : {}),
     paletteIdentity: encodePaletteIdentity([
       'browser-page',
       executionHostId ?? '',
