@@ -89,4 +89,13 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
     session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(false)
   }
+  // Main read another process in front of the subscriber (it exited or the shell took over); its bytes never withdrew.
+  session.handleMode2031RetiredFact = (): void => {
+    if (session.disposed) {
+      return
+    }
+    session.deps.paneMode2031Ref.current.delete(session.pane.id)
+    session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+    session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(false)
+  }
 }

@@ -28,6 +28,8 @@ export type TerminalSideEffectFact =
   | { kind: '2031-subscribe' }
   /** Gated views miss withdrawal bytes; retire their registry entry before a later theme flip. */
   | { kind: '2031-unsubscribe' }
+  /** The subscribing program left the foreground without withdrawing; every view drops it so ?997 never reaches whoever is in front now. */
+  | { kind: '2031-retired' }
   /** The foreground may have changed with no output (an agent exited or appeared, or runtime input landed); the pane re-reads it. */
   | { kind: 'foreground-changed'; input?: true }
 

@@ -20,6 +20,7 @@ import type {
   TerminalViewRgb
 } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/terminal-side-effect-facts'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
 
@@ -57,7 +58,15 @@ const store = {
 
 type RendererBufferStub = { data: string; cols: number; rows: number }
 
-function createResponderRuntime(opts: { rendererBuffer?: RendererBufferStub } = {}) {
+/** The PTY's foreground as a fresh pty-master read reports it. */
+type ForegroundStub = {
+  current: { kind: 'shell' | 'non-shell'; name: string; pgid: number }
+}
+
+function createResponderRuntime(
+  opts: { rendererBuffer?: RendererBufferStub; foreground?: ForegroundStub } = {}
+) {
+  const foreground = opts.foreground
   const runtime = new OrcaRuntimeService(store)
   const replies: { ptyId: string; data: string }[] = []
   const inputKinds: TerminalInputKind[] = []
@@ -75,6 +84,27 @@ function createResponderRuntime(opts: { rendererBuffer?: RendererBufferStub } = 
       ? {
           hasRendererSerializer: () => true,
           serializeBuffer: async () => opts.rendererBuffer ?? null
+        }
+      : {}),
+    ...(foreground
+      ? {
+          supportsForegroundObservation: () => true,
+          inspectProcess: async (ptyId: string) => ({
+            foregroundProcess: foreground.current.name,
+            hasChildProcesses: true,
+            foregroundObservation: {
+              ptyId,
+              ptyIncarnationId: 'incarnation-1',
+              authorityGeneration: 'generation-1',
+              observationEpoch: 1,
+              capturedAgeMs: 0,
+              verdict: 'observed' as const,
+              source: 'pty-master' as const,
+              foregroundKind: foreground.current.kind,
+              processName: foreground.current.name,
+              foregroundPgid: foreground.current.pgid
+            }
+          })
         }
       : {})
   })
@@ -364,6 +394,94 @@ describe('mode 2031 DECRQM', () => {
     release()
     runtime.onPtyData('pty-2031-view', DECRQM_2031, Date.now())
     await settle(runtime, 'pty-2031-view')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
+  })
+})
+
+describe('mode 2031 subscriber leaving the foreground', () => {
+  const DECRQM_2031 = '\x1b[?2031$p'
+  const SHELL = { kind: 'shell' as const, name: 'zsh', pgid: 100 }
+  const TUI = { kind: 'non-shell' as const, name: 'omp', pgid: 200 }
+
+  function watchedRuntime(ptyId: string, foreground?: ForegroundStub) {
+    const { runtime, replies } = createResponderRuntime(foreground ? { foreground } : {})
+    // A window consumes side effects, so main scans 2031 bytes and records its facts.
+    Reflect.set(runtime, 'onTerminalSideEffects', () => {})
+    runtime['setTerminalSideEffectConsumerAvailable'](true)
+    const facts: string[] = []
+    vi.spyOn(
+      runtime as unknown as {
+        recordTerminalSideEffectFact: (id: string, fact: TerminalSideEffectFact) => void
+      },
+      'recordTerminalSideEffectFact'
+    ).mockImplementation((_id, fact) => {
+      facts.push(fact.kind)
+    })
+    markHiddenRendererPty(ptyId)
+    return { runtime, replies, facts }
+  }
+
+  /** The stubbed foreground reads resolve in microtasks; let a subscribe's or a recheck's read land. */
+  const settleReads = async (): Promise<void> => {
+    for (let tick = 0; tick < 10; tick += 1) {
+      await Promise.resolve()
+    }
+  }
+
+  it('retires a program that ended without DECRST once the shell is back in front', async () => {
+    const foreground: ForegroundStub = { current: TUI }
+    const { runtime, replies, facts } = watchedRuntime('pty-killed', foreground)
+    runtime.onPtyData('pty-killed', '\x1b[?2031h', Date.now())
+    await settleReads()
+
+    // Killed without ?2031l: the shell takes the foreground back and prints its command mark.
+    foreground.current = SHELL
+    runtime.onPtyData('pty-killed', '\x1b]133;D;137\x07$ ', Date.now())
+    await settleReads()
+    expect(facts).toContain('2031-retired')
+
+    runtime.onPtyData('pty-killed', DECRQM_2031, Date.now())
+    await settle(runtime, 'pty-killed')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;2$y'])
+  })
+
+  it('keeps the subscription while the same program stays in front', async () => {
+    const foreground: ForegroundStub = { current: TUI }
+    const { runtime, replies, facts } = watchedRuntime('pty-stays', foreground)
+    runtime.onPtyData('pty-stays', '\x1b[?2031h', Date.now())
+    await settleReads()
+
+    runtime.emitDaemonPtyTransientFact('pty-stays', { kind: 'foreground-changed' })
+    await settleReads()
+
+    runtime.onPtyData('pty-stays', DECRQM_2031, Date.now())
+    await settle(runtime, 'pty-stays')
+    expect(facts).not.toContain('2031-retired')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
+  })
+
+  it('keeps the shell’s own subscription across the commands it runs', async () => {
+    const foreground: ForegroundStub = { current: SHELL }
+    const { runtime, facts } = watchedRuntime('pty-fish', foreground)
+    runtime.onPtyData('pty-fish', '\x1b[?2031h', Date.now())
+    await settleReads()
+
+    runtime.onPtyData('pty-fish', '\x1b]133;D;0\x07$ ', Date.now())
+    await settleReads()
+    expect(facts).not.toContain('2031-retired')
+  })
+
+  it('keeps today’s behavior where the host cannot read the foreground', async () => {
+    const { runtime, replies, facts } = watchedRuntime('pty-relay')
+    runtime.onPtyData('pty-relay', '\x1b[?2031h', Date.now())
+    await settleReads()
+
+    runtime.onPtyData('pty-relay', '\x1b]133;D;137\x07$ ', Date.now())
+    await settleReads()
+
+    runtime.onPtyData('pty-relay', DECRQM_2031, Date.now())
+    await settle(runtime, 'pty-relay')
+    expect(facts).not.toContain('2031-retired')
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
   })
 })

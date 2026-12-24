@@ -83,6 +83,8 @@ export type TerminalSideEffectFactConsumerCallbacks = {
   /** DECSET 2031 withdrawal observed by main's tracker. Clears the pane's
    *  subscription registry so later theme flips stop pushing CSI 997. */
   onMode2031Unsubscribe?: () => void
+  /** Main saw the subscribing program leave the foreground; visible or gated, the pane drops the subscription. */
+  onMode2031Retired?: () => void
   /** The host saw the tracked foreground agent exit, which may print nothing. */
   onForegroundChanged?: () => void
   onRuntimeInput?: () => void
@@ -138,6 +140,9 @@ function applyLiveNonTitleFact(
       return
     case '2031-unsubscribe':
       entry.callbacks.onMode2031Unsubscribe?.()
+      return
+    case '2031-retired':
+      entry.callbacks.onMode2031Retired?.()
       return
     case 'foreground-changed':
       // Runtime input is input: a command pane paces it on its slow re-check, like typed input.

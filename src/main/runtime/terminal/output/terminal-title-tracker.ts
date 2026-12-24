@@ -223,10 +223,10 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
         },
         // Why: hidden-delivery-gated views never see 2031 bytes; facts keep their theme registry truthful.
         onMode2031Subscribe: () => {
-          this.recordTerminalSideEffectFact(ptyId, { kind: '2031-subscribe' })
+          this.noteMode2031Subscription(ptyId, true)
         },
         onMode2031Unsubscribe: () => {
-          this.recordTerminalSideEffectFact(ptyId, { kind: '2031-unsubscribe' })
+          this.noteMode2031Subscription(ptyId, false)
         }
       },
       initialTitle !== null ? { initialTitle } : {}

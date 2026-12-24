@@ -4,7 +4,6 @@ import { isUserQuitExitStatus } from '../../../../shared/terminal/shell/user-qui
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { OrcaRuntimeWithScheduleWaitBlockedCheck } from '../wait/terminal-wait-blocked-checks'
 import type { PtyTransientFact } from '../../../providers/pty/events'
 import type {
   TerminalSideEffectBatch,
@@ -25,8 +24,9 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/terminal-output-side-effects'
+import { OrcaRuntimeWithMode2031Subscriptions } from './terminal-mode-2031-subscriptions'
 
-export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRuntimeWithScheduleWaitBlockedCheck {
+export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRuntimeWithMode2031Subscriptions {
   protected abstract retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void
   protected abstract clearAgentTitleAtShell(ptyId: string): Promise<void>
   abstract readCommandMarkForeground(
@@ -67,6 +67,8 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
 
   /** An OSC 133;D: in a pane with an agent it counts once the foreground read finds the shell. */
   protected noteCommandFinished(ptyId: string, exitCode: number | null): void {
+    // The shell is back in front: a subscriber that ended without DECRST 2031 must not hand it ?997.
+    void this.mode2031Subscribers.recheck(ptyId)
     this.commandFinishes.note(ptyId, { authority: { exitCode } })
   }
 
@@ -125,12 +127,13 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
         this.recordTerminalSideEffectFact(ptyId, { kind: 'pr-link', link: fact.link })
         return
       case '2031-subscribe':
-        this.recordTerminalSideEffectFact(ptyId, { kind: '2031-subscribe' })
+        this.noteMode2031Subscription(ptyId, true)
         return
       case '2031-unsubscribe':
-        this.recordTerminalSideEffectFact(ptyId, { kind: '2031-unsubscribe' })
+        this.noteMode2031Subscription(ptyId, false)
         return
       case 'foreground-changed':
+        void this.mode2031Subscribers.recheck(ptyId)
         this.recordTerminalSideEffectFact(ptyId, { kind: 'foreground-changed' })
     }
   }

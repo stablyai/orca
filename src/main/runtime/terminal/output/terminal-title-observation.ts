@@ -275,6 +275,7 @@ export abstract class OrcaRuntimeWithApplyTrackedPtyTitle extends OrcaRuntimeWit
     this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.dispose()
     this.ptyTitleTrackersByPtyId.delete(ptyId)
     this.ptyForegroundAgent.forget(ptyId)
+    this.mode2031Subscribers.forget(ptyId)
     this.openCodeRunLifetime.forgetPty(ptyId)
     this.commandStartedAtByPtyId.delete(ptyId)
     this.mobileSessionTabsAgentStatusHeartbeat.removePty(ptyId)
