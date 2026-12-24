@@ -12,6 +12,7 @@ import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/s
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import { withCheckedWorkerOrigin } from '../../../rpc/methods/bots-items-worker-origin'
+import { prepareCodeWorkTip } from '../../../rpc/methods/orchestration/worker/start/worker-code-work-tip'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
@@ -161,6 +162,7 @@ export async function startRemoteOwnedWorker(
     ctx.orchestrationCaller
   )
   const lineage = await forwardedChatLineage(runtime, db, params, ctx.orchestrationCaller, server)
+  const withCodeWorkTip = await prepareCodeWorkTip(ctx)
   const startCard = await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
@@ -299,5 +301,5 @@ export async function startRemoteOwnedWorker(
         }
       : answer
   )
-  return withQuestionLeftHere(attemptHere, params.forQuestion, placed)
+  return withCodeWorkTip(withQuestionLeftHere(attemptHere, params.forQuestion, placed))
 }

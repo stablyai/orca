@@ -12,8 +12,8 @@ export function installWithBucket(accept: (bucket: number) => boolean): string {
   return 'no-install-in-range'
 }
 
-/** An install the code's rollout doesn't reach, whatever percent it ships at (below 100), so
- *  tests of what a policy decides don't break when the rollout widens. */
+/** An install the code's rollout doesn't reach. The rollout ships at 100, so a test using this
+ *  must mock WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT below that. */
 export const INSTALL_OUTSIDE_CODE_ROLLOUT = installWithBucket(
   (bucket) => bucket >= WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT
 )

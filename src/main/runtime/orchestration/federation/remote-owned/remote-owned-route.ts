@@ -305,7 +305,7 @@ function seedNamedDispatches(db: OrchestrationDb, subject: RemoteSubject, answer
       adoptRemoteAttempt(db, open, {
         ...seen,
         earlierDispatchId: subject.dispatchId,
-        followUpOfDispatchId: subject.dispatchId !== dispatchId ? subject.dispatchId : undefined
+        followUpOfDispatchId: stringField(named, 'followUpOf') ?? undefined
       })
     }
     return isNew

@@ -112,6 +112,10 @@ function mount(opts: {
 
 function startComp(editor: HTMLElement, text: string): void {
   editor.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  updateComp(editor, text)
+}
+
+function updateComp(editor: HTMLElement, text: string): void {
   const ev = new CompositionEvent('compositionupdate', { bubbles: true })
   Object.defineProperty(ev, 'data', { value: text })
   editor.dispatchEvent(ev)
@@ -203,6 +207,75 @@ describe('MobileNativeChatComposerField.web', () => {
     expect([document.activeElement === editor, onBlur.mock.calls.length]).toEqual([false, 1])
   })
 
+  it('keeps a committed update without compositionstart when the draft has not reset', () => {
+    const changes: string[] = []
+    const { editor } = mount({ rewrite: (next) => (changes.push(next), null) })
+    editor.focus()
+    act(() => {
+      updateComp(editor, '保持苹果')
+      editor.firstChild!.textContent = '保持苹果'
+      setCaret(editor.firstChild!.firstChild!, 4)
+      editor.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
+    })
+    expect(changes.at(-1)).toBe('保持苹果')
+  })
+
+  it('keeps a bot picked mid-Pinyin intact when iOS commits the old candidate late', () => {
+    const changes: string[] = []
+    const { editor, setValue } = mount({ rewrite: (next) => (changes.push(next), null) })
+    const type = (text: string, caret: number) => {
+      editor.firstChild!.textContent = text
+      setCaret(editor.firstChild!.firstChild!, caret)
+    }
+    const endComp = () =>
+      act(() => {
+        editor.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+        editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
+      })
+    editor.focus()
+    act(() => {
+      startComp(editor, 'n')
+      type('@n', 2)
+    })
+    const focused: string[] = []
+    const onFocusIn = (event: FocusEvent) =>
+      void (event.target instanceof Element && focused.push(event.target.tagName))
+    document.addEventListener('focusin', onFocusIn)
+    setValue('@Nora ')
+    document.removeEventListener('focusin', onFocusIn)
+    expect([focused, document.activeElement === editor]).toEqual([['TEXTAREA', 'DIV'], true])
+
+    // Event order recorded on iOS 26.5: the late commit has no compositionstart.
+    changes.length = 0
+    act(() => {
+      updateComp(editor, '你')
+      type('@你ora ', 2)
+    })
+    endComp()
+    expect([editor.textContent, document.getSelection()!.anchorOffset, changes]).toEqual([
+      '@Nora ',
+      6,
+      []
+    ])
+
+    act(() => {
+      type('@Nora abc', 9)
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
+      updateComp(editor, '你')
+      type('@你ora abc', 2)
+    })
+    endComp()
+    expect([editor.textContent, changes.at(-1)]).toEqual(['@Nora abc', '@Nora abc'])
+
+    act(() => {
+      startComp(editor, '你好')
+      type('@Nora abc你好', 11)
+    })
+    endComp()
+    expect([editor.textContent, changes.at(-1)]).toEqual(['@Nora abc你好', '@Nora abc你好'])
+  })
+
   it('keeps the chord hold spent across a Samsung-Hangul mid-composition queue until the hold ends', () => {
     const onBlur = vi.fn()
     const actions: string[] = []
@@ -234,7 +307,7 @@ describe('MobileNativeChatComposerField.web', () => {
     startComp(editor, '한')
     editor.firstChild!.textContent = 'abc한'
 
-    // Mid-Hangul Mod+Enter queues and runs endActiveComposition's marked synthetic blur/refocus without ending the hold.
+    // Mid-Hangul Mod+Enter queues a marked synthetic blur/refocus without ending the hold.
     press({ key: modKey, ...modFlag })
     press({ key: 'Enter', keyCode: 13, ...modFlag, isComposing: true })
     expect([

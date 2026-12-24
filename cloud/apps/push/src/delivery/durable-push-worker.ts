@@ -1,4 +1,3 @@
-import { buildPushDelivery } from './push-delivery-message.js'
 import type { PushDispatcher } from './push-dispatcher.js'
 import type { DurablePushStore } from './durable-push-store.js'
 import { WORKER_DRAINS } from './push-worker-concurrency.js'
@@ -63,12 +62,6 @@ export class DurablePushWorker {
     for (let count = 0; count < 25 && !this.stopped; count++) {
       const queued = await this.store.claim(() => !this.stopped)
       if (!queued) return
-      const delivery = buildPushDelivery({
-        expiresAt: queued.expiresAt,
-        registrationId: queued.registrationId,
-        hostFingerprint: queued.hostFingerprint,
-        notification: queued.notification
-      })
       if ((this.options.now ?? Date.now)() >= queued.expiresAt) {
         await this.store.finish(queued)
         continue
@@ -79,7 +72,7 @@ export class DurablePushWorker {
       heartbeat.unref()
       try {
         if (queued.attempts > 1) this.options.onRetry?.()
-        const outcome = await this.dispatcher.sendOnce(delivery)
+        const outcome = await this.dispatcher.sendOnce(queued, this.store)
         const retryAfterMs =
           outcome.status === 'error' && outcome.retryable
             ? Math.max(
@@ -87,7 +80,11 @@ export class DurablePushWorker {
                 Math.min(30_000, 1000 * 2 ** Math.min(queued.attempts, 5))
               )
             : undefined
-        await this.store.finish(queued, retryAfterMs)
+        await this.store.finish(
+          queued,
+          retryAfterMs,
+          outcome.status === 'sent' ? outcome.recipient : undefined
+        )
       } catch {
         await this.store.finish(queued, 5000)
       } finally {

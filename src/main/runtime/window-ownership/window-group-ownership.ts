@@ -5,11 +5,9 @@ import {
   filterWindowClaims,
   type WindowClaimMutationResult
 } from '../../../shared/window-ownership/window-claim-mutations'
-import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
-  type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity,
   type WorkspaceSplitWindow
@@ -25,7 +23,6 @@ import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace
 import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 
 export { groupOfTab }
-import type { ProjectRootLookup } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
 export type WorkspaceLayoutReader = (ws: WorkspaceIdentity) => WorkspaceLayout | undefined
@@ -254,24 +251,14 @@ export function splitByWorkspaceOf(
         }
       }
     }
+    const mayHaveRoom = !layout || layout.tabs.some((tab) => tab.kind === 'room')
     split[ws] = [...byWindow].map(([windowKey, { tabIds, agentSessionIds, browserPageIds }]) => ({
       windowKey,
       tabIds,
       ...(agentSessionIds.length > 0 ? { agentSessionIds } : {}),
-      ...(browserPageIds.length > 0 ? { browserPageIds } : {})
+      ...(browserPageIds.length > 0 ? { browserPageIds } : {}),
+      ...(mayHaveRoom ? { mayHaveRoom } : {})
     }))
   }
   return split
-}
-
-/** P4's ordering hint: a tab window restores after the window drawing its workspace (§8 step 5). */
-export function persistedParentOf(
-  state: WindowOwnershipState,
-  primary: WindowClaim,
-  roots: ProjectRootLookup,
-  windowKey: string
-): string | undefined {
-  return primary.kind === 'group'
-    ? state.applied.get(workspaceIdentityOf(primary.hostId, primary.workspaceKey))
-    : parentWindowKeyOfClaim(primary, state.currentWindowClaims(), roots, windowKey)
 }

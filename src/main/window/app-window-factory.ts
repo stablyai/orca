@@ -194,8 +194,9 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     windowKey: resolvedWindowKey
   })
   trackSecondaryWindowUnresponsive(window, kind)
-  installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {
+    // Full windows get this from installMainWindowWebviewSecurity; installing it twice answers every opened window twice.
+    installPrivilegedWindowNavigationPolicy(window.webContents)
     // Isolated sessions do not inherit the main session's deny-by-default permission policy.
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
       callback(false)

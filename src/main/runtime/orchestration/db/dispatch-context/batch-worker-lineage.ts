@@ -17,6 +17,7 @@ import {
   WORKER_DISPATCH_COLUMN_LIST,
   WORKER_TERMINAL_RESOURCE_COLUMN_LIST
 } from '../row-column-lists'
+import { CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL } from '../worker-terminal/worker-terminal-resource-selection'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 import { resolveWorkerLineageFacts } from './worker-follow-up-plan'
 import {
@@ -81,7 +82,7 @@ const FEDERATED_DISPATCHES_BY_ID_SQL = `SELECT ${FEDERATED_DISPATCH_COLUMN_LIST}
   FROM federated_dispatches
  WHERE dispatch_id IN (SELECT value FROM json_each(?))`
 
-const LATEST_RESOURCES_BY_HANDLE_SQL = `SELECT ${selectColumns(
+const CURRENT_RESOURCES_BY_HANDLE_SQL = `SELECT ${selectColumns(
   WORKER_TERMINAL_RESOURCE_COLUMN_LIST.split(', '),
   'r'
 )}
@@ -89,8 +90,7 @@ const LATEST_RESOURCES_BY_HANDLE_SQL = `SELECT ${selectColumns(
   JOIN worker_terminal_resources r ON r.rowid = (
     SELECT rowid FROM worker_terminal_resources
      WHERE terminal_handle = h.value
-     ORDER BY updated_at DESC
-     LIMIT 1
+     ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL}
   )`
 
 const DISPATCH_RESULTS_BY_ID_SQL = `SELECT d.id, ${DISPATCH_WORKER_RESULT_SQL} AS result
@@ -295,7 +295,7 @@ export function batchReadDispatchWorkerRows(
   if (handles.length > 0) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WORKER_TERMINAL_RESOURCE_COLUMN_LIST names every column of WorkerTerminalResourceRow.
     const rows = connection.db
-      .prepare(LATEST_RESOURCES_BY_HANDLE_SQL)
+      .prepare(CURRENT_RESOURCES_BY_HANDLE_SQL)
       .all(JSON.stringify(handles)) as WorkerTerminalResourceRow[]
     for (const row of rows) {
       resourcesByHandle.set(row.terminal_handle, row)
