@@ -12,6 +12,7 @@ import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
 import {
+  getTightestUsageSection,
   getUsageHeadlineSection,
   isScopedUsageWindow,
   shortUsageLabel
@@ -52,6 +53,25 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
       labelFirst: isNamedBucket
     }
   ]
+}
+
+/** Resolves the summary/tightest section for a provider chip, honoring any user-pinned window. */
+export function getStatusBarTightestUsageSection(
+  p: ProviderRateLimits | null,
+  mode: StatusBarUsageMode,
+  t: Translate = translate,
+  preference?: string
+): { label: string; window: RateLimitWindow } | null {
+  if (!p) {
+    return null
+  }
+  const pinned = getPinnedUsageSection(p, preference, t, mode)
+  if (pinned) {
+    return pinned
+  }
+  return mode === 'compact' || p.provider === 'antigravity' || p.provider === 'claude'
+    ? getUsageHeadlineSection(p, t, 'all')
+    : getTightestUsageSection(p, t, 'all')
 }
 
 /**

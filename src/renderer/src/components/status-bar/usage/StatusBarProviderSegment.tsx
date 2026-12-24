@@ -33,15 +33,16 @@ import {
   isUsageStatusNotice,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
+import { getTightestUsageSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
+import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { formatUsageChipTitle } from './usage-chip-title'
 import { ApiSpendChip } from './ApiSpendChip'
 import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compact-extra-usage'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import {
-  getPinnedUsageSection,
   getStatusBarCountdownResetTimestamps,
+  getStatusBarTightestUsageSection,
   getStatusBarUsageSections
 } from '../composition/status-bar-usage-sections'
 import { getStatusBarUsageWindowPreference } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
@@ -254,6 +255,7 @@ export function ProviderSegment({
   measuring = false
 }: ProviderSegmentProps): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
   const windowPreference = useAppStoreKey('statusBarUsageWindowOverrides', (overrides) =>
@@ -264,14 +266,7 @@ export function ProviderSegment({
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
-  const pinnedSection = p ? getPinnedUsageSection(p, windowPreference, t, mode) : null
-  const tightest = pinnedSection
-    ? pinnedSection
-    : p
-      ? mode === 'compact' || p.provider === 'antigravity' || p.provider === 'claude'
-        ? getUsageHeadlineSection(p, t, 'all')
-        : getTightestUsageSection(p, t, 'all')
-      : null
+  const tightest = getStatusBarTightestUsageSection(p, mode, t, windowPreference)
   const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
@@ -372,10 +367,12 @@ export function ProviderSegment({
 
   // Why: calm is honest only while the kept bars are recent; old ones still deserve the warning.
   // A notice (e.g. no subscription) is not a failure, so its kept bars never carry the alert.
+  const earlierReading = getEarlierReadingLabel(p, t, intlLocale)
   const isStale =
-    p.status === 'error' &&
-    !isUsageStatusNotice(p) &&
-    (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
+    earlierReading !== null ||
+    (p.status === 'error' &&
+      !isUsageStatusNotice(p) &&
+      (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS))
   const showBalance =
     isExtraUsageActive(p) || (sections.length > 0 && isSpendWithoutLimit(p.extraUsage))
   const showGroupedPools =
@@ -390,8 +387,10 @@ export function ProviderSegment({
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
     mode === 'compact' && (tightest || balanceLabel) && !measuring
-      ? [formatUsageChipTitle(p, sections[0], display, t), hostLabel].filter(Boolean).join('\n')
-      : undefined
+      ? [formatUsageChipTitle(p, sections[0], display, t), earlierReading, hostLabel]
+          .filter(Boolean)
+          .join('\n')
+      : (!measuring && earlierReading) || undefined
 
   return (
     <span className={chipClass} title={compactTitle}>
