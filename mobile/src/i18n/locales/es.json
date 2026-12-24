@@ -6064,6 +6064,7 @@
       "gitlabTodoKind": "Pendiente de {{target}}",
       "linearTicket": "Ticket de Linear",
       "openInGitLab": "Abrir en GitLab",
+      "openInGitea": "Abrir en Gitea",
       "openInJira": "Abrir en Jira",
       "openInLinear": "Abrir en Linear",
       "reopenIssue": "Reabrir issue",
@@ -6230,7 +6231,8 @@
       "updateLinearIssueFailed": "Error al actualizar el problema de Linear",
       "updateReviewThreadFailed": "Error al actualizar el hilo de revisión",
       "updateViewedStateFailed": "Error al actualizar el estado visto",
-      "openWorkspace": "Abrir espacio de trabajo"
+      "openWorkspace": "Abrir espacio de trabajo",
+      "updateGiteaItemFailed": "Error al actualizar el elemento de Gitea"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6708,6 +6710,9 @@
     },
     "tabs": {
       "forYou": "Para ti"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "No se pudieron cargar las tareas de Gitea"
     }
   },
   "terminal": {

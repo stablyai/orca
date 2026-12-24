@@ -149,7 +149,11 @@ export function indexTaskWorkspaces(
       index
     }
     for (const attachment of workspace.attachments) {
-      if (attachment.provider === 'github' || attachment.provider === 'gitlab') {
+      if (
+        attachment.provider === 'github' ||
+        attachment.provider === 'gitlab' ||
+        attachment.provider === 'gitea'
+      ) {
         const taskKey = `${attachment.provider}:${attachment.type}:${attachment.number}`
         let bucket = repoTasks.get(taskKey)
         if (!bucket) {
@@ -207,7 +211,7 @@ export function indexTaskWorkspaces(
   }
 
   return (item: TaskItem): TaskWorkspace | null => {
-    if (item.provider === 'github' || item.provider === 'gitlab') {
+    if (item.provider === 'github' || item.provider === 'gitlab' || item.provider === 'gitea') {
       const bucket = repoTasks.get(`${item.provider}:${item.source.type}:${item.source.number}`)
       if (!bucket) {
         return null

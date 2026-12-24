@@ -5978,6 +5978,7 @@
       "gitlabTodoKind": "{{target}}待辦",
       "linearTicket": "Linear 工單",
       "openInGitLab": "在 GitLab 中開啟",
+      "openInGitea": "在 Gitea 中開啟",
       "openInJira": "在 Jira 中開啟",
       "openInLinear": "在 Linear 中開啟",
       "reopenPullRequest": "重新開啟 PR",
@@ -6144,7 +6145,8 @@
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
       "updateReviewThreadFailed": "更新審查討論串失敗",
       "updateViewedStateFailed": "更新已檢視狀態失敗",
-      "openWorkspace": "開啟工作區"
+      "openWorkspace": "開啟工作區",
+      "updateGiteaItemFailed": "更新 Gitea 項目失敗"
     },
     "itemDetailContent": {
       "checks": "檢查項目",
@@ -6615,6 +6617,9 @@
     },
     "tabs": {
       "forYou": "與你相關"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "無法載入 Gitea 任務"
     }
   },
   "terminal": {

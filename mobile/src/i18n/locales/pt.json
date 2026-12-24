@@ -6121,7 +6121,8 @@
       "updateLinearIssueFailed": "Falha ao atualizar issue do Linear",
       "updateReviewThreadFailed": "Falha ao atualizar thread de revisão",
       "updateViewedStateFailed": "Falha ao atualizar o estado de visualização",
-      "openWorkspace": "Abrir espaço de trabalho"
+      "openWorkspace": "Abrir espaço de trabalho",
+      "updateGiteaItemFailed": "Falha ao atualizar item do Gitea"
     },
     "itemDetailContent": {
       "checks": "Verificações",
@@ -6520,6 +6521,7 @@
       "gitlabTodoKind": "Pendência de {{target}}",
       "linearTicket": "Ticket do Linear",
       "openInGitLab": "Abrir no GitLab",
+      "openInGitea": "Abrir no Gitea",
       "openInJira": "Abrir no Jira",
       "openInLinear": "Abrir no Linear",
       "reopenIssue": "Reabrir issue",
@@ -6706,6 +6708,9 @@
     },
     "tabs": {
       "forYou": "Para você"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Falha ao carregar tarefas do Gitea"
     }
   },
   "terminal": {

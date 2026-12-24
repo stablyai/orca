@@ -71,7 +71,7 @@ export async function readSingleTaskStream(args: {
   const queryKey = taskStreamKey(hostId, stream.params)
   const queryHash = hashKey(queryKey)
   const startedEpoch = args.getInvalidationEpoch(provider, stream.gitlabView, queryHash)
-  const hosted = provider === 'github' || provider === 'gitlab'
+  const hosted = provider === 'github' || provider === 'gitlab' || provider === 'gitea'
   const isGitLabTodos = provider === 'gitlab' && stream.gitlabView === 'todos'
   const initialInputs = hosted ? args.getInputs() : null
   const initialRepos = initialInputs?.repos
@@ -128,6 +128,8 @@ export async function readSingleTaskStream(args: {
                     ...extra,
                     query
                   }),
+                giteaFilter: stream.giteaFilter,
+                giteaView: stream.giteaView,
                 gitlabFilter: stream.gitlabFilter,
                 gitlabView: stream.gitlabView,
                 jiraConnection: now.jiraConnection,

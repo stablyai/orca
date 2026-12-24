@@ -6061,6 +6061,7 @@
       "gitlabTodoKind": "À faire {{target}}",
       "linearTicket": "Ticket Linear",
       "openInGitLab": "Ouvrir dans GitLab",
+      "openInGitea": "Ouvrir dans Gitea",
       "openInJira": "Ouvrir dans Jira",
       "openInLinear": "Ouvrir dans Linear",
       "reopenIssue": "Rouvrir le ticket",
@@ -6227,7 +6228,8 @@
       "updateLinearIssueFailed": "Échec de la mise à jour de l'issue Linear",
       "updateReviewThreadFailed": "Échec de la mise à jour du fil de revue",
       "updateViewedStateFailed": "Échec de la mise à jour de l'état consulté",
-      "openWorkspace": "Ouvrir l’espace de travail"
+      "openWorkspace": "Ouvrir l’espace de travail",
+      "updateGiteaItemFailed": "Échec de la mise à jour de l'élément Gitea"
     },
     "itemDetailContent": {
       "checks": "Vérifications",
@@ -6705,6 +6707,9 @@
     },
     "tabs": {
       "forYou": "Pour vous"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Impossible de charger les tâches Gitea"
     }
   },
   "terminal": {

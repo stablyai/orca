@@ -85,7 +85,7 @@ function factRows(
   )
   const rows: FactRow[] = []
   const assignees =
-    payload.provider === 'github' || payload.provider === 'gitlab'
+    payload.provider === 'github' || payload.provider === 'gitlab' || payload.provider === 'gitea'
       ? payload.assignees
       : payload.assignee
         ? [payload.assignee]
@@ -128,7 +128,11 @@ function factRows(
       value: project
     })
   }
-  if (payload.provider === 'github' && isPullRequest && payload.checks.length > 0) {
+  if (
+    (payload.provider === 'github' || payload.provider === 'gitea') &&
+    isPullRequest &&
+    payload.checks.length > 0
+  ) {
     const checks = checksValue(payload.checks, t, colors)
     rows.push({
       key: 'checks',
@@ -203,7 +207,8 @@ export function MobileTasksItemDetailContent({
   }
   const isPullRequest =
     (actionItem.provider === 'github' && actionItem.source.type === 'pr') ||
-    (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr')
+    (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr') ||
+    (actionItem.provider === 'gitea' && actionItem.source.type === 'pr')
   // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
   const discussionUnread =
     !isPullRequest && detailPayload.provider === 'github' && detailPayload.bodyUnavailable === true
@@ -253,7 +258,8 @@ export function MobileTasksItemDetailContent({
           <Text style={legacyStyles.detailError}>{commentSendNotice.text}</Text>
         ) : null}
         {(detailPayload.provider === 'github' && actionItem.provider === 'github') ||
-        (detailPayload.provider === 'gitlab' && actionItem.provider === 'gitlab')
+        (detailPayload.provider === 'gitlab' && actionItem.provider === 'gitlab') ||
+        (detailPayload.provider === 'gitea' && actionItem.provider === 'gitea')
           ? renderCommentComposer({
               value: itemCommentDraft,
               onChangeText: setItemCommentDraft,

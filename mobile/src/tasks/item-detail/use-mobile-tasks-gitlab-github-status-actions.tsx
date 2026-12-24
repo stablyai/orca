@@ -10,6 +10,7 @@ import {
   gitlabIssueUpdate,
   gitlabMergeRequestStateUpdate
 } from './mobile-task-item-state-operations'
+import { writeGiteaState } from '../providers/gitea/mobile-gitea-item-writes'
 
 export function useMobileTasksGitlabGithubStatusActions<
   Model extends Pick<
@@ -97,6 +98,39 @@ export function useMobileTasksGitlabGithubStatusActions<
                   'tasks.itemActions.updateGitLabItemFailed',
                   'Failed to update GitLab item'
                 )
+          )
+        }
+      } finally {
+        finish()
+      }
+    },
+    [client, captureTaskListRefresh, isOtherItemOpen, tryBeginMutation]
+  )
+
+  const toggleGiteaStatus = useCallback(
+    async (item: Extract<TaskItem, { provider: 'gitea' }>): Promise<void> => {
+      if (!client || item.source.state === 'merged') {
+        return
+      }
+      const finish = tryBeginMutation()
+      if (!finish) {
+        return
+      }
+      const refreshList = captureTaskListRefresh()
+      setError('')
+      try {
+        await writeGiteaState(client, item, item.source.state === 'closed' ? 'open' : 'closed')
+        if (!isOtherItemOpen(item)) {
+          setActionItem(null)
+        }
+        refreshList(item)
+      } catch (err) {
+        if (!isOtherItemOpen(item)) {
+          triggerError()
+          setError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemActions.updateGiteaItemFailed', 'Failed to update Gitea item')
           )
         }
       } finally {
@@ -239,7 +273,7 @@ export function useMobileTasksGitlabGithubStatusActions<
     },
     [claimPublication, client, detailPayload, captureTaskListRefresh, tryBeginMutation]
   )
-  return { ...model, toggleGitLabStatus, updateGitHubIssueMetadata }
+  return { ...model, toggleGitLabStatus, toggleGiteaStatus, updateGitHubIssueMetadata }
 }
 
 export type GitlabGithubStatusActionsModel = ProjectFileMergeActionsModel &

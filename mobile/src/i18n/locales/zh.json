@@ -5961,7 +5961,8 @@
       "updateLinearIssueFailed": "更新 Linear 议题失败",
       "updateReviewThreadFailed": "更新审查讨论失败",
       "updateViewedStateFailed": "更新已查看状态失败",
-      "openWorkspace": "打开工作区"
+      "openWorkspace": "打开工作区",
+      "updateGiteaItemFailed": "更新 Gitea 条目失败"
     },
     "itemDetailContent": {
       "checks": "检查项",
@@ -6104,6 +6105,7 @@
       "gitlabTodoKind": "{{target}} 待办",
       "linearTicket": "Linear 工单",
       "openInGitLab": "在 GitLab 中打开",
+      "openInGitea": "在 Gitea 中打开",
       "openInJira": "在 Jira 中打开",
       "openInLinear": "在 Linear 中打开",
       "reopenIssue": "重新打开议题",
@@ -6531,6 +6533,9 @@
     },
     "tabs": {
       "forYou": "与你相关"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "加载 Gitea 任务失败"
     }
   },
   "terminal": {
