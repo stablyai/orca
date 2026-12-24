@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { threadDiffLines } from '../../../../shared/github/comments/pr-comment-diff-hunk'
 import { getPRInlineCommentPlacement } from '../../../../shared/github/comments/pr-inline-comment-placement'
+import { mapReviewCommentResponse } from '../map/review-comment-response'
 import { mapPRConversationSources, type PRReviewThread } from './pr-conversation-response'
 
 function reviewThread(overrides: Partial<PRReviewThread>): PRReviewThread {
@@ -94,3 +95,28 @@ it.each([
     expect(root.originalDiffHunk).toBe(expected)
   }
 )
+
+// GitHub answers line 1 for a comment on the whole file, in GraphQL and in REST.
+it('gives a comment on the whole file, and a reply to it, no line', async () => {
+  const thread = reviewThread({
+    subjectType: 'FILE',
+    isOutdated: true,
+    line: 1,
+    originalLine: 1,
+    rootHunk: { nodes: [{ diffHunk: '' }] }
+  })
+  const {
+    reviewComments: [root]
+  } = await mapPRConversationSources({ reviewThreads: { nodes: [thread] } })
+  expect(root).toMatchObject({ path: 'src/a.ts', threadId: 'thread-1', isOutdated: true })
+  expect(root.line).toBeUndefined()
+  expect(getPRInlineCommentPlacement({ ...root, isOutdated: false })).toBeNull()
+
+  const reply = await mapReviewCommentResponse(
+    { id: 2, user: null, path: 'src/a.ts', line: 1, subject_type: 'file' },
+    'done',
+    root.path,
+    root.line
+  )
+  expect(reply.line).toBeUndefined()
+})

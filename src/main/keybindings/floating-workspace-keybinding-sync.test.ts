@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { KeybindingFileSnapshot } from '../../shared/keybindings/types'
+import { agentTabActionId } from '../../shared/keybindings/definitions'
+import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
 import { resolveWindowShortcutAction } from '../../shared/keybindings/window-shortcut-policy'
 import { KeybindingService } from './keybinding-service'
 import { getUserKeybindingsPath } from './keybinding-file'
@@ -34,7 +36,8 @@ function harness(initial: Partial<GlobalSettings>) {
     homePath,
     platform: 'darwin',
     getFloatingWorkspaceShortcutsActive: () =>
-      settings.floatingWorkspaceInSettings === true && settings.floatingTerminalEnabled === true
+      settings.floatingWorkspaceInSettings === true && settings.floatingTerminalEnabled === true,
+    getHiddenActionIds: () => hiddenKeybindingActionIds(settings)
   })
   const broadcasts: KeybindingFileSnapshot[] = []
   const reconcile = vi.fn()
@@ -50,18 +53,19 @@ function harness(initial: Partial<GlobalSettings>) {
     onChanged: reconcile
   })
   // Same order as main: the store notifies every listener synchronously inside updateSettings.
-  const setEnabled = (enabled: boolean) => {
-    settings = { ...settings, floatingTerminalEnabled: enabled }
+  const update = (updates: Partial<GlobalSettings>) => {
+    settings = { ...settings, ...updates }
     for (const listener of listeners.slice()) {
-      listener({ floatingTerminalEnabled: enabled }, settings)
+      listener(updates, settings)
     }
   }
+  const setEnabled = (enabled: boolean) => update({ floatingTerminalEnabled: enabled })
   // What main-window routing and guests do: map first, then the predicate committed with it.
   const routedAction = () =>
     resolveWindowShortcutAction(MOD_ALT_A, 'darwin', keybindings.getOverrides(), {
       floatingWorkspaceShortcutsActive: keybindings.committedFloatingWorkspaceShortcutsActive()
     })
-  return { keybindings, broadcasts, reconcile, setEnabled, routedAction, stop, listeners }
+  return { keybindings, broadcasts, reconcile, update, setEnabled, routedAction, stop, listeners }
 }
 
 describe('floating workspace keybinding sync', () => {
@@ -122,6 +126,44 @@ describe('floating workspace keybinding sync', () => {
     expect(fallback?.overrides['tab.newTerminal']).toBeUndefined()
     expect(fallback?.floatingWorkspaceShortcutsActive).toBe(false)
     expect(h.routedAction()).toBeNull()
+  })
+
+  it('applies a chord shared with an agent only while that agent is disabled', () => {
+    const chord = ['Mod+Alt+Shift+F8']
+    writeFileSync(
+      getUserKeybindingsPath(homePath),
+      JSON.stringify({
+        version: 1,
+        keybindings: { [agentTabActionId('claude')]: chord, 'tab.newBrowser': chord }
+      })
+    )
+    const h = harness({ disabledTuiAgents: ['claude'] })
+    expect(h.keybindings.getOverrides()['tab.newBrowser']).toEqual(chord)
+
+    h.update({ disabledTuiAgents: [] })
+    expect(h.keybindings.getOverrides()['tab.newBrowser']).toBeUndefined()
+    expect(h.broadcasts).toHaveLength(1)
+
+    h.update({ disabledTuiAgents: ['claude'] })
+    expect(h.keybindings.getOverrides()['tab.newBrowser']).toEqual(chord)
+  })
+
+  it('keeps the last good shortcuts when an agent toggles while the file is unreadable', () => {
+    const path = getUserKeybindingsPath(homePath)
+    const readable = readFileSync(path, 'utf8')
+    const h = harness({ disabledTuiAgents: [] })
+    h.keybindings.getSnapshot()
+
+    writeFileSync(path, readable.slice(0, -1))
+    h.update({ disabledTuiAgents: ['claude'] })
+    expect(h.keybindings.getOverrides()['tab.newTerminal']).toEqual(['Mod+Alt+Shift+F9'])
+    expect(h.broadcasts).toHaveLength(0)
+
+    writeFileSync(path, readable)
+    h.update({ disabledTuiAgents: ['claude'] })
+    expect(h.broadcasts).toHaveLength(1)
+    h.update({ disabledTuiAgents: ['claude'] })
+    expect(h.broadcasts).toHaveLength(1)
   })
 
   it('stops listening when its unsubscribe runs', () => {

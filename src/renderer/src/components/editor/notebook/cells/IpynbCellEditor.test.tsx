@@ -16,7 +16,9 @@ const cell: IpynbCell = {
   language: 'markdown',
   source: '$x^2$',
   executionCount: null,
-  outputs: []
+  outputs: [],
+  editable: true,
+  deletable: true
 }
 let root: Root | null = null
 

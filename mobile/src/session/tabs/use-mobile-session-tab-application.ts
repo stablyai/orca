@@ -187,6 +187,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
 
       const arrivedSelection = pendingSelectionRef.current
       if (followsHost) {
+        s.tabSwitchSeqRef.current += 1
         clearPendingTerminalSelection(s, true)
         s.pendingBrowserFocusPageIdRef.current = null
       } else {

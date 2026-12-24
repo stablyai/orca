@@ -193,13 +193,15 @@ export function usePickedAgentModel(
   )
 }
 
-/** "Opus 5.5 · Med · Fast": the model, level and speed a launch with this draft uses. */
+/** The model, level and speed a launch with this draft uses. */
 export function agentLaunchSetupSummary(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   /** The row the user picked this model from, for an entry whose own listing lacks it. */
   picked?: AgentPickerModel,
-  defaultModelLabel?: string
+  defaultModelLabel?: string,
+  /** Leave out listed defaults: the launch folder's own agent settings can override them. */
+  chosenOnly?: boolean
 ): string[] {
   const modelId = draft.choices.model
   const listed =
@@ -217,9 +219,28 @@ export function agentLaunchSetupSummary(
       : entry,
     draft
   )
+  const { model, level, fast } = agentLaunchSetupSummaryParts(
+    entry,
+    state,
+    defaultModelLabel,
+    chosenOnly
+  )
+  return [model, level, fast ? say('fast') : undefined].filter((part): part is string =>
+    Boolean(part)
+  )
+}
+
+export function agentLaunchSetupSummaryParts(
+  entry: AgentPickerEntry,
+  state: ReturnType<typeof agentLaunchSetupState>,
+  defaultModelLabel?: string,
+  chosenOnly?: boolean
+): { model?: string; level?: string; fast: boolean } {
+  const { choices } = state.argumentsView
+  const chose = (id: string): boolean => !chosenOnly || choices.options?.[id] !== undefined
   const model = state.modelInArguments
     ? undefined
-    : !state.currentModel
+    : !state.currentModel || (chosenOnly && !choices.model)
       ? defaultModelLabel
       : state.currentModel === TEXT_ACTION_DEFAULT_MODEL
         ? entry.textGeneration?.defaultLabel
@@ -230,9 +251,8 @@ export function agentLaunchSetupSummary(
   )
   const levelKind = level?.kind.type === 'select' ? level.kind : undefined
   const levelChoice = levelKind?.choices.find((choice) => choice.value === levelKind.currentValue)
-  const speed = state.optionRows.find(
-    (row) => row.id === 'fastMode' || row.id === 'serviceTier'
-  )?.kind
+  const speedRow = state.optionRows.find((row) => row.id === 'fastMode' || row.id === 'serviceTier')
+  const speed = speedRow && chose(speedRow.id) ? speedRow.kind : undefined
   const fast =
     speed?.type === 'boolean'
       ? speed.currentValue
@@ -240,16 +260,18 @@ export function agentLaunchSetupSummary(
         speed.choices.some(
           (choice) => choice.value === speed.currentValue && isFastServiceTier(choice)
         )
-  return [
+  return {
     model,
-    levelChoice &&
-    level &&
-    levelChoice.value !== 'arguments' &&
-    levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
-      ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
-      : undefined,
-    fast ? say('fast') : undefined
-  ].filter((part): part is string => Boolean(part))
+    level:
+      levelChoice &&
+      level &&
+      chose(level.id) &&
+      levelChoice.value !== 'arguments' &&
+      levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
+        ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
+        : undefined,
+    fast: Boolean(fast)
+  }
 }
 
 /** A model's name without its host's listing loaded: the cached listing, the release's catalog, then the id. */
