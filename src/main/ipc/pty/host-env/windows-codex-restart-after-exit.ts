@@ -9,7 +9,7 @@ import {
   resolveOrcaManagedCodexHomePath
 } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
-import { getCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { THREAD_LOCK_NAME } from '../../../codex/history/shared-store/codex-thread-lock-probe-scripts'
 import { codexHomePathsEqual } from './codex-home'
 import {
@@ -37,7 +37,8 @@ export function captureWindowsExitedCodexRestart(args: {
   settings: CodexManagedAccountsSettings | undefined
   providerSession: AgentProviderSessionMetadata | undefined
 }): WindowsExitedCodexRestart {
-  const record = getCodexPaneAccount(args.replacesPtyId)
+  // Layout application warms the registry before the synchronous restart stop captures attribution.
+  const record = peekCodexPaneAccount(args.replacesPtyId)
   const wsl =
     args.isWsl === true ||
     args.wslDistro !== null ||

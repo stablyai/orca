@@ -2,6 +2,8 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as CodexHomeWslEnv from '../../../pty/shell-startup/codex-home-wsl-env'
+import type * as AgentResumeRecordedOs from '../../../../shared/agent-launch/startup/agent-resume-recorded-os'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
   getDefaultSettings,
@@ -53,6 +55,75 @@ vi.mock(
   })
 )
 
+// Simulating Windows on POSIX reuses POSIX fixture paths; keep path-syntax platform checks native to the fixture.
+const platformDeps = vi.hoisted(() => {
+  const state = {
+    actualPlatform: process.platform,
+    windowsPathsActive: false,
+    fixtureRoot: ''
+  }
+  return {
+    state,
+    isFixturePath: (value: string | undefined): boolean => {
+      if (!value || !state.fixtureRoot) {
+        return false
+      }
+      return (
+        value === state.fixtureRoot ||
+        value.startsWith(`${state.fixtureRoot}/`) ||
+        value.startsWith(`${state.fixtureRoot}\\`)
+      )
+    },
+    simulatesWindowsOnPosix: (): boolean =>
+      state.windowsPathsActive && state.actualPlatform !== 'win32'
+  }
+})
+
+vi.mock('../../../pty/shell-startup/codex-home-wsl-env', async (importOriginal) => {
+  const actual = await importOriginal<typeof CodexHomeWslEnv>()
+  return {
+    ...actual,
+    isWslCodexHomeForHost: (...args: Parameters<typeof actual.isWslCodexHomeForHost>) =>
+      platformDeps.simulatesWindowsOnPosix() && platformDeps.isFixturePath(args[0])
+        ? false
+        : actual.isWslCodexHomeForHost(...args)
+  }
+})
+
+vi.mock(
+  '../../../../shared/agent-launch/startup/agent-resume-recorded-os',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof AgentResumeRecordedOs>()
+    return {
+      ...actual,
+      agentSessionRecordedOnAnotherOs: (
+        ...args: Parameters<typeof actual.agentSessionRecordedOnAnotherOs>
+      ) =>
+        platformDeps.simulatesWindowsOnPosix() &&
+        (platformDeps.isFixturePath(args[0].cwd) ||
+          platformDeps.isFixturePath(args[0].transcriptPath))
+          ? false
+          : actual.agentSessionRecordedOnAnotherOs(...args),
+      sessionPathUnopenableOnHost: (
+        ...args: Parameters<typeof actual.sessionPathUnopenableOnHost>
+      ) =>
+        platformDeps.simulatesWindowsOnPosix() && platformDeps.isFixturePath(args[0])
+          ? false
+          : actual.sessionPathUnopenableOnHost(...args)
+    }
+  }
+)
+
+function simulateWindowsPlatform(): () => void {
+  const realPlatform = process.platform
+  platformDeps.state.windowsPathsActive = true
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  return () => {
+    platformDeps.state.windowsPathsActive = false
+    Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+  }
+}
+
 /** Main's side of a layout command, as the layout writer runs it. */
 class LayoutCommandRunProbe extends OrcaRuntimeService {
   commandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
@@ -77,12 +148,19 @@ let dataDir = ''
 beforeEach(async () => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
   dataDir = await mkdtemp(join(tmpdir(), 'orca-restart-pane-codex-'))
+  platformDeps.state.fixtureRoot = dataDir
   vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
   // The system Codex home (~/.codex) is trusted for resume: keep it inside the temp dir.
   vi.stubEnv('HOME', join(dataDir, 'home'))
   vi.stubEnv('USERPROFILE', join(dataDir, 'home'))
 })
 afterEach(async () => {
+  platformDeps.state.windowsPathsActive = false
+  platformDeps.state.fixtureRoot = ''
+  Object.defineProperty(process, 'platform', {
+    configurable: true,
+    value: platformDeps.state.actualPlatform
+  })
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(dataDir, { recursive: true, force: true })
@@ -410,12 +488,11 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     const holdLock = vi
       .spyOn(writerLocks, 'holdThreadLockFolders')
       .mockResolvedValue({ stillHeld: () => true, release: releaseHold })
-    const realPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    const restorePlatform = simulateWindowsPlatform()
     try {
       await codexPane.restart()
     } finally {
-      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+      restorePlatform()
     }
 
     expect(codexPane.spawned.codexHome).toBe(codexPane.homeB)
@@ -443,13 +520,12 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     const probe = vi
       .spyOn(writerLocks, 'startCodexThreadLockProbe')
       .mockResolvedValue({ answer: 'held' })
-    const realPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    const restorePlatform = simulateWindowsPlatform()
     try {
       await codexPane.restart()
     } finally {
       forgetCodexPaneAccount(OLD_PTY)
-      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+      restorePlatform()
     }
 
     expect(probe.mock.calls[0]).toEqual([
@@ -475,12 +551,11 @@ describe('main restarting a Codex pane after a manual account switch', () => {
   it('does not wait for a Windows WSL Codex pane to exit before a restart', async () => {
     const codexPane = await runningCodexPane(true, 'codex', { wsl: true })
     const waitForExit = vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockResolvedValue(false)
-    const realPlatform = process.platform
-    Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+    const restorePlatform = simulateWindowsPlatform()
     try {
       await codexPane.restart()
     } finally {
-      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+      restorePlatform()
     }
 
     expect(waitForExit).not.toHaveBeenCalled()

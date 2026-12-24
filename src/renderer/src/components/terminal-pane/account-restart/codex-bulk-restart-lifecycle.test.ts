@@ -504,9 +504,8 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     })
     vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockResolvedValue({
       foregroundProcess: 'codex',
-      hasChildProcesses: true,
-      source: 'runtime'
-    } as never)
+      hasChildProcesses: true
+    })
 
     expect(notifyWindowsCodexRestartKeptOldAccount(ptyId, 'codex', true)).toBe(true)
     notifyCodexPaneBoundForStaleSweep(ptyId)
@@ -567,9 +566,8 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     })
     vi.spyOn(processInspection, 'inspectRuntimeTerminalProcess').mockResolvedValue({
       foregroundProcess: 'codex',
-      hasChildProcesses: true,
-      source: 'runtime'
-    } as never)
+      hasChildProcesses: true
+    })
 
     notifyCodexPaneBoundForStaleSweep(ptyId)
     await vi.advanceTimersByTimeAsync(300)
@@ -592,6 +590,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', true)).toBe(true)
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']).toBeUndefined()
     expect(toastError).toHaveBeenCalledTimes(1)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the toast mock stores the narrow action shape this test invokes.
     const options = toastError.mock.calls[0]?.[1] as
       | { id?: string; action?: { label?: string; onClick?: () => void } }
       | undefined

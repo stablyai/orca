@@ -96,7 +96,17 @@ const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() =>
     }),
     queuePaneAccountRestarts: vi.fn()
   }
-  return { storeState: state, toastError: vi.fn(), requestTerminalPaneRecovery: vi.fn() }
+  return {
+    storeState: state,
+    toastError:
+      vi.fn<
+        (
+          message: string,
+          options: { id?: string; action?: { label?: string; onClick?: () => void } }
+        ) => void
+      >(),
+    requestTerminalPaneRecovery: vi.fn()
+  }
 })
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeState } }))
@@ -381,10 +391,7 @@ describe('Windows Codex restart refusal recovery', () => {
     expect(listStalePanesMock).not.toHaveBeenCalled()
     expect(storeState.codexRestartNoticeByPtyId[replacementPtyId]).toBeUndefined()
     expect(toastError).toHaveBeenCalledTimes(1)
-    const [message, options] = toastError.mock.calls[0] as [
-      string,
-      { id?: string; action?: { label?: string; onClick?: () => void } }
-    ]
+    const [message, options] = toastError.mock.calls[0]!
     expect(message).toBe(windowsCodexRestartRefusalText())
     expect(options.id).toBe('codex-restart-shared-windows-history')
     expect(options.action?.label).toBe('Try again')

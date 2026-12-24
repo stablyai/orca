@@ -32,6 +32,7 @@ it('releases the prepared Windows writer hold when a restart ends before spawn',
     releaseWindowsWriterHold
   })
   let installed: RuntimePtyController | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test invokes only prepareCodexAccountRestart.
   installPtyRuntimeController({
     runtime: {
       setPtyController: (next: RuntimePtyController) => {
@@ -40,7 +41,6 @@ it('releases the prepared Windows writer hold when a restart ends before spawn',
     },
     adoptStablePane: async () => null,
     requestSerializedBuffer: async () => null
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test invokes only prepareCodexAccountRestart.
   } as unknown as Parameters<typeof installPtyRuntimeController>[0])
   const prepare = installed?.prepareCodexAccountRestart
   expect(prepare).toBeDefined()

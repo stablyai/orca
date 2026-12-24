@@ -10,10 +10,10 @@ import { getLocalPtyProvider } from '../provider/registry'
 import { DaemonPtyInventoryObservation } from '../../../daemon/providers/adapter/daemon-pty-inventory-observation'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
 import { prepareWindowsCodexAccountRestartAfterExit } from '../host-env/windows-codex-restart-after-exit'
-import { prepareCodexResumeHome } from '../host-env/codex-resume'
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
-  CODEX_WINDOWS_RESTART_UNAVAILABLE
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  prepareCodexResumeHome
 } from '../host-env/codex-resume'
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
 import { resolveCodexPaneLaunchAccount } from '../../../codex/configuration/homes/codex-pane-launch-account'
