@@ -110,6 +110,12 @@ export function registerTelemetryHandlers(store: Store): void {
     if (MAIN_OWNED_TELEMETRY_EVENTS.has(eventName)) {
       return false
     }
+    if (eventName === 'agent_hook_setting_changed') {
+      const source = props && typeof props === 'object' ? Reflect.get(props, 'source') : undefined
+      if (source !== 'settings' && source !== 'notice') {
+        return false
+      }
+    }
     if (eventName === 'agent_dashboard_active') {
       const window = BrowserWindow.fromWebContents(event.sender)
       if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {

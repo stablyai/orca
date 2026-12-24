@@ -245,7 +245,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       if (enriched) {
         this.checkAgentPresenceAfterHook(event, enriched)
         this.scheduleTranscriptPoll(source, aliasedBody, enriched)
-        this.firstLocalHook?.(enriched.paneKey)
+        this.notifyFirstLocalHook(source, aliasedBody, enriched.paneKey)
       }
       return event
     }

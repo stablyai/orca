@@ -158,11 +158,8 @@ import {
   sshHostServerDeployFailedSchema,
   sshHostServerLegacyRelayBridgeSchema
 } from './schemas/telemetry-ssh-host-server-event-schemas'
-import {
-  wslMoveHostHealthSchema,
-  wslMoveOrchestratorSchema,
-  wslMoveSchema
-} from './schemas/telemetry-wsl-move-event-schemas'
+import * as wslMoveSchemas from './schemas/telemetry-wsl-move-event-schemas'
+import { agentHookControlsEventSchemas } from './schemas/telemetry-agent-hook-controls-event-schemas'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -297,9 +294,9 @@ export const eventSchemas = {
   agent_share_failed: agentShareFailedSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServerLegacyRelayBridgeSchema,
 
-  wsl_move: wslMoveSchema,
-  wsl_move_orchestrator: wslMoveOrchestratorSchema,
-  wsl_move_host_health: wslMoveHostHealthSchema,
+  wsl_move: wslMoveSchemas.wslMoveSchema,
+  wsl_move_orchestrator: wslMoveSchemas.wslMoveOrchestratorSchema,
+  wsl_move_host_health: wslMoveSchemas.wslMoveHostHealthSchema,
 
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
@@ -319,5 +316,6 @@ export const eventSchemas = {
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
+  ...agentHookControlsEventSchemas,
   ...browserExtensionsEventSchemas
 } as const
