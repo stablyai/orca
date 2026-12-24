@@ -72,7 +72,7 @@ import {
   wt
 } from './window-ownership.test-fixture'
 
-describe('window-bot-claims pure model (B1)', () => {
+describe('window-bot-claims pure model', () => {
   it('1. pop out a bot with three workers -> all four resolve to bot window; move back -> all four to main', () => {
     const home = folderRow('bot-home-1')
     const w1 = wt('repoA::/w1', 'repoA', { instanceId: 'i1' })
@@ -177,7 +177,7 @@ describe('window-bot-claims pure model (B1)', () => {
     })
   })
 
-  it('3. worker with its own workspace claim stays in its window when bot pops out and closes (N1-N3)', () => {
+  it('3. worker with its own workspace claim stays in its window when bot pops out and closes', () => {
     const home = folderRow('bot-home-1')
     const w1 = wt('repoA::/w1', 'repoA', { instanceId: 'i1' })
     const w2 = wt('repoA::/w2', 'repoA', { instanceId: 'i2' })
@@ -227,7 +227,7 @@ describe('window-bot-claims pure model (B1)', () => {
       parentWindowKeyOfClaim(wsClaim(w1.id, 'i1'), botClosed.windows, rootsAfter, 'win-ws-1')
     ).toBeUndefined()
 
-    // M29: a stale-instanceId workspace claim on a bot worker falls through to the bot window.
+    // A stale-instanceId workspace claim on a bot worker falls through to the bot window.
     const staleWs = assignWindowClaim(
       assignWindowClaim([], 'win-ws-stale', wsClaim(w1.id, 'old-instance')).windows,
       'win-bot-2',
@@ -241,7 +241,7 @@ describe('window-bot-claims pure model (B1)', () => {
     })
   })
 
-  it('4. new worker row under home resolves to bot window, regardless of row order (M18), including child and cross-store', () => {
+  it('4. new worker row under home resolves to bot window, regardless of row order, including child and cross-store', () => {
     const home = folderRow('bot-home-1')
     const w1 = wt('repoA::/w1', 'repoA', { instanceId: 'i1' })
     const w1Child = wt('repoB::/w1-child', 'repoB', { instanceId: 'ic' })
@@ -289,7 +289,7 @@ describe('window-bot-claims pure model (B1)', () => {
       folderRecordOf,
       expected: { [idHome]: 'win-bot-2', [id1]: 'win-bot-2' }
     })
-    // M18: child listed before parent and home hits the cached-row branch for w1 and home.
+    // Child listed before parent and home hits the cached-row branch for w1 and home.
     for (const orderedRows of [
       [w1Child, w1, home, remoteWorker],
       [home, w1, w1Child, remoteWorker]
@@ -310,7 +310,7 @@ describe('window-bot-claims pure model (B1)', () => {
     }
   })
 
-  it('5. re-parenting, nested claimed homes (nearest wins, M20b), and cyclic lineage (M20)', () => {
+  it('5. re-parenting, nested claimed homes (nearest wins), and cyclic lineage', () => {
     const home = folderRow('bot-home-1')
     const ws = wt('repoA::/ws', 'repoA', { instanceId: 'iw' })
     const projRoot = wt('repoA::/root', 'repoA', { instanceId: 'ir' })
@@ -344,7 +344,7 @@ describe('window-bot-claims pure model (B1)', () => {
       { fromWindowKey: 'win-bot-2', toWindowKey: 'win-proj-a', workspaces: [idWs] }
     ])
 
-    // M20b: nested claimed bot homes (h2 under h1's worker w1) resolve each row to its nearest claimed home.
+    // Nested claimed bot homes (h2 under h1's worker w1) resolve each row to its nearest claimed home.
     const h2 = { ...folderRow('bot-home-2'), instanceId: 'bot-home-2' }
     const w2 = wt('repoB::/w2', 'repoB', { instanceId: 'iw2' })
     const nestedWins = assignWindowClaim(
@@ -368,7 +368,7 @@ describe('window-bot-claims pure model (B1)', () => {
       }
     })
 
-    // M20: cyclic lineage containing a claimed bot home still resolves cycle nodes and tails to that home.
+    // Cyclic lineage containing a claimed bot home still resolves cycle nodes and tails to that home.
     const cycTail = wt('repoA::/tail', 'repoA', { instanceId: 't' })
     const cycA = wt('repoA::/cycA', 'repoA', { instanceId: 'ca' })
     const cycB = wt('repoA::/cycB', 'repoA', { instanceId: 'cb' })
@@ -467,7 +467,7 @@ describe('window-bot-claims pure model (B1)', () => {
       expected: { [idHome]: 'win-bot-2', [id1]: 'win-bot-2' }
     })
 
-    // Same home identity with even a different botId string still collides by home identity (B3/K1).
+    // Same home identity with even a different botId string still collides by home identity.
     const moved = assignWindowClaim(first.windows, 'win-bot-3', botClaim('bot-home-1', 'bot-b'))
     expect(moved.windowsToClose).toEqual(['win-bot-2'])
     expect([...moved.affectedWindowKeys].sort()).toEqual(['win-bot-2', 'win-bot-3'])
@@ -481,7 +481,7 @@ describe('window-bot-claims pure model (B1)', () => {
       { fromWindowKey: 'win-bot-2', toWindowKey: 'win-bot-3', workspaces: [idHome, id1] }
     ])
 
-    // Multi-claim bot windows admit additional bot/workspace claims + floating terminal (W11), never project/group.
+    // Multi-claim bot windows admit additional bot/workspace claims + floating terminal, never project/group.
     const secondBotSameWin = assignWindowClaim(moved.windows, 'win-bot-3', botClaim('bot-home-2'))
     expect(secondBotSameWin.windows[0].claims).toHaveLength(2)
     expect(isBotWindowClaims(secondBotSameWin.windows[0].claims)).toBe(true)
@@ -503,7 +503,7 @@ describe('window-bot-claims pure model (B1)', () => {
     const projWin = assignWindowClaim([], 'win-proj-a', projClaim('repoA')).windows
     expect(assignWindowClaim(projWin, 'win-proj-a', botClaim('bot-home-1')).windows).toBe(projWin)
 
-    // K1 / B7: a workspace claim on a bot's home and a bot claim on that home are mutually exclusive.
+    // A workspace claim on a bot's home and a bot claim on that home are mutually exclusive.
     expect(assignWindowClaim(moved.windows, 'win-ws-home', wsClaim(home.id)).windows).toBe(
       moved.windows
     )
@@ -516,7 +516,7 @@ describe('window-bot-claims pure model (B1)', () => {
       folderRecordOf,
       expected: { [idHome]: 'win-bot-4', [id1]: 'win-bot-4' }
     })
-    // Even on hand-crafted conflicting claims (both live and absent-row reserve), the bot window owns the home (M3b).
+    // Even on hand-crafted conflicting claims (both live and absent-row reserve), the bot window owns the home.
     const conflicting: WindowClaims[] = [
       { windowKey: 'win-ws-home', claims: [wsClaim(home.id)] },
       { windowKey: 'win-bot-4', claims: [botClaim('bot-home-1')] }
@@ -559,7 +559,7 @@ describe('window-bot-claims pure model (B1)', () => {
     expect(isWindowClaimRestorable(missingClaim, catalog)).toBe(false)
     expect(isWindowClaimRestorable(pairedClaim, catalog)).toBe(true)
     expect(isWindowClaimRestorable(botClaim('bot-local', 'wrong-bot-id'), catalog)).toBe(false)
-    // M12 & M12b: archived home or missing local folder drops even when present in existingBotIdsByHome.
+    // Archived home or missing local folder drops even when present in existingBotIdsByHome.
     expect(isWindowClaimRestorable(botClaim('bot-archived', 'bot-arch'), catalog)).toBe(false)
     expect(isWindowClaimRestorable(botClaim('bot-no-folder', 'bot-nf'), catalog)).toBe(false)
     expect(isWindowClaimRestorable(localClaim, { ...catalog, botsDisabled: true })).toBe(false)
@@ -605,7 +605,7 @@ describe('window-bot-claims pure model (B1)', () => {
     }
     expect(decodeWindowOwnershipPayload(unknownKindPayload)).toBeNull()
 
-    // K1: a stale workspace record on the bot's home is pruned because bots restore before workspaces.
+    // A stale workspace record on the bot's home is pruned because bots restore before workspaces.
     const pruned = pruneRestoredWindowClaims(
       [
         persisted('win-tab-5', 'tab', [nestedTabClaim], { parentWindowKey: 'win-bot-3' }),
@@ -643,7 +643,7 @@ describe('window-bot-claims pure model (B1)', () => {
     expect(ownerOf(reserved, wsId(localHome, HOST))).toBe('win-bot-3')
   })
 
-  it('9. group claim on the home (chat in a tab window) stays in tab window as bot pops out and moves back (N4, N5)', () => {
+  it('9. group claim on the home (chat in a tab window) stays in tab window as bot pops out and moves back', () => {
     const home = folderRow('bot-home-1')
     const w1 = wt('repoA::/w1', 'repoA', { instanceId: 'i1' })
     const rows = [home, w1]
@@ -712,7 +712,7 @@ describe('window-bot-claims pure model (B1)', () => {
     expect(ownerOfGroup(levelsBack, idHome, 'g-side')).toBe('win-tab-4')
   })
 
-  it('parses BotOpenRequest strictly for every §4.3 target and optional payload, plus OpenInMainWindowRequest automation fields', () => {
+  it('parses BotOpenRequest strictly for every target and optional payload, plus OpenInMainWindowRequest automation fields', () => {
     const homeKey = folderWorkspaceKey('bot-home-1')
     const validTargets = [
       { kind: 'chat', sessionId: 'sess-1' },

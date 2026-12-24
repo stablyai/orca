@@ -165,7 +165,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-describe('STA-4823 D29 — an unreadable config.toml must not become a trust-only stub', () => {
+describe('STA-4823 — an unreadable config.toml must not become a trust-only stub', () => {
   const USER_CONFIG = [
     'model = "gpt-5.1-codex-max"',
     'model_provider = "openai"',
@@ -200,7 +200,7 @@ describe('STA-4823 D29 — an unreadable config.toml must not become a trust-onl
   })
 })
 
-describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
+describe('STA-4823 — an unreadable trust-grant ledger must not be rewritten from empty', () => {
   const OTHER_HOME = '/some/other/managed/home'
 
   function seedLedgerWithAnotherHome(): string {
@@ -228,7 +228,7 @@ describe('STA-4823 D30 — an unreadable trust-grant ledger must not be rewritte
   })
 })
 
-describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror', () => {
+describe('STA-4823 — an unreadable settings baseline must stall the mirror', () => {
   function seedBaseline(): string {
     realFs.writeFileSync(
       baselinePath(),
@@ -281,7 +281,7 @@ describe('STA-4823 D26 — an unreadable settings baseline must stall the mirror
   })
 })
 
-describe('STA-4823 D31 — an unreadable pane registry must not erase every attribution', () => {
+describe('STA-4823 — an unreadable pane registry must not erase every attribution', () => {
   const PANE = 'pty-1'
   const OTHER_PANE = 'pty-2'
   const registryPath = (): string => join(userDataDir, 'codex-pane-accounts.json')

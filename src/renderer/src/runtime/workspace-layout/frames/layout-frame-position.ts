@@ -12,7 +12,7 @@ type Waiter = {
 
 /** Bounded no-progress wait before resyncing a stalled local layout stream. */
 export const LOCAL_LAYOUT_FRAME_WAIT_TIMEOUT_MS = 5_000
-/** Bounded wait for remote server stream positions so dropped/mismatched frames never wedge tab holds (M1). */
+/** Bounded wait for remote server stream positions so dropped/mismatched frames never wedge tab holds. */
 export const REMOTE_LAYOUT_FRAME_WAIT_TIMEOUT_MS = 5_000
 
 type StreamPosition = {

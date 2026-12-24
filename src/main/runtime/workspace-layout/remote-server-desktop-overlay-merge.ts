@@ -1,5 +1,10 @@
 // Merges desktop-only unsaved editor drafts and local webview pages onto a projected remote session copy.
 
+import { omitStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+import {
+  unsavedDraftFiles,
+  withUnsavedTexts
+} from '../../../shared/workspace-session/repeated-editor-files'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 
@@ -23,14 +28,12 @@ function mergeDirtyEditorFiles(
       const bucket = (merged[wsKey] ??= [])
       const idx = bucket.findIndex((candidate) => candidate.filePath === file.filePath)
       if (idx !== -1) {
-        bucket[idx] = {
-          ...bucket[idx]!,
-          runtimeEnvironmentId: environmentId,
-          dirtyDraftContent: file.dirtyDraftContent,
-          ...(file.lastKnownDiskSignature
-            ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-            : {})
-        }
+        // The overlay's draft replaces the tab's own, which is an older save of it.
+        const tab = omitStoredFields(bucket[idx]!, ['dirtyDraftContent', 'lastKnownDiskSignature'])
+        bucket[idx] = withUnsavedTexts(
+          { ...tab, runtimeEnvironmentId: environmentId },
+          unsavedDraftFiles([file])
+        )
       } else {
         bucket.push({ ...file, runtimeEnvironmentId: environmentId })
       }
