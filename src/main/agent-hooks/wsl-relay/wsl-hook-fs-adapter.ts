@@ -146,11 +146,18 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
   const adapter = {
     async publishGuarded(src: string, dst: string, expected: string | null): Promise<boolean> {
       return new Promise((resolve, reject) => {
-        call<{ published: boolean }, boolean>(
+        call<{ published: boolean; backup?: string }, boolean>(
           WSL_HOOK_FS_METHODS.publishGuarded,
           { src, dst, expected },
-          (error, published) => (error ? reject(error) : resolve(published === true)),
-          (result) => result.published
+          // Do not translate a failed publication into permission to retry over the symlink.
+          (error, published) =>
+            error ? reject(new Error(error.message)) : resolve(published === true),
+          (result) => {
+            if (result.backup) {
+              console.info(`[agent-hooks] WSL hook backup for ${dst}: ${result.backup}`)
+            }
+            return result.published
+          }
         )
       })
     },

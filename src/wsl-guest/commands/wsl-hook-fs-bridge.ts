@@ -117,17 +117,17 @@ export function registerWslHookFsHandlers(
 
   dispatcher.onRequest(
     WSL_HOOK_FS_METHODS.publishGuarded,
-    async (params): Promise<WslFsResult<{ published: boolean }>> => {
+    async (params): Promise<WslFsResult<{ published: boolean; backup?: string }>> => {
       try {
         if (params.expected !== null && typeof params.expected !== 'string') {
           throw new Error('Missing hook file snapshot')
         }
-        const published = await publishGuardedHookFile(
+        const result = await publishGuardedHookFile(
           scoped(params.src),
           scoped(params.dst),
           params.expected
         )
-        return { ok: true, published }
+        return { ok: true, ...result }
       } catch (err) {
         return failure(err)
       }

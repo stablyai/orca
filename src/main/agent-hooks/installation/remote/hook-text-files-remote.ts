@@ -106,7 +106,7 @@ export async function writeTextFileRemoteAtomic(
   await mkdirpRemote(sftp, dirnamePosix(remotePath))
   try {
     const existing = await readFile(sftp, remotePath)
-    if (existing === content && !options?.publish) {
+    if (existing === content) {
       return true
     }
   } catch {
