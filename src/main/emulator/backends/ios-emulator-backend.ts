@@ -1,8 +1,11 @@
 import { platform } from 'node:os'
 import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { runDeviceAdd } from '../emulator-dropped-file'
 import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorSessionInfo } from '../emulator-types'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
+import { addFileToSimulator } from '../simulator-file-add'
 import {
   listSimulatorDevices,
   resolveSimulatorUdid,
@@ -20,6 +23,7 @@ import {
   execServeSimCommand,
   isMissingFramebufferError,
   parseServeSimCommandArgs,
+  persistentMissingFramebufferError,
   resolveServeSimExecutable,
   serveSimKillArgs,
   stripEmulatorTargetArgs,
@@ -40,7 +44,11 @@ import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
 import { syncServeSimOrientation } from '../simulator-orientation'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
-import { pressSimulatorKey, typeSimulatorText } from '../simulator-text-input'
+import {
+  pressSimulatorKey,
+  runSimulatorPasteCommand,
+  typeSimulatorText
+} from '../simulator-text-input'
 import { checkIosToolsAvailability } from './ios-emulator-availability'
 import { toEmulatorDevice } from './ios-emulator-device'
 import type {
@@ -163,16 +171,12 @@ export class IosEmulatorBackend implements EmulatorBackend {
       typeKeys: () => this.execServeSim(['type', '--stdin', '-d', udid], { input: text }),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
     })
-    if (sensitive) {
-      // Device Hub can take over while the keys are being sent.
-      await assertSimulatorInputNotShadowedByDeviceHub(udid)
-    }
   }
 
   async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
-    await pressSimulatorKey({ udid, key, wsUrl: this.helperWsUrl(udid) })
+    await pressSimulatorKey(udid, key, this.helperWsUrl(udid))
   }
 
   restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
@@ -196,7 +200,13 @@ export class IosEmulatorBackend implements EmulatorBackend {
   async exec(deviceId: string, command: string): Promise<unknown> {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
-    return this.execServeSim([...rawArgs, '-d', udid], { json: true })
+    const run = () => this.execServeSim([...rawArgs, '-d', udid], { json: true })
+    return rawArgs.includes('paste') ? runSimulatorPasteCommand(udid, run) : run()
+  }
+
+  async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
+    const udid = await this.resolveDeviceId(deviceId)
+    return runDeviceAdd(udid, () => addFileToSimulator(udid, filePath))
   }
 
   async installApp(deviceId: string, appPath: string): Promise<void> {
@@ -248,13 +258,6 @@ export class IosEmulatorBackend implements EmulatorBackend {
       return false
     }
 
-    const throwPersistentMissingFramebuffer = (error: EmulatorError): never => {
-      throw new EmulatorError(
-        'emulator_helper_failed',
-        `Simulator ${udid} keeps booting without a working display (no framebuffer descriptor), even after a reboot. Erase it with \`xcrun simctl erase ${udid}\` or recreate it in Xcode > Window > Devices and Simulators.\n\n${error.message}`
-      )
-    }
-
     // CoreSimulator can report Booted without framebuffer ports; retry once after shutdown/boot.
     let didRecycleWedgedBoot = false
     const startHelperRecyclingWedgedBoot = async (): Promise<EmulatorSessionInfo> => {
@@ -265,7 +268,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
           throw error
         }
         if (didRecycleWedgedBoot) {
-          return throwPersistentMissingFramebuffer(error)
+          throw persistentMissingFramebufferError(udid, error)
         }
         didRecycleWedgedBoot = true
         await this.bootOwnership.reboot(udid)
@@ -275,7 +278,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
           if (!isMissingFramebufferError(retryError)) {
             throw retryError
           }
-          return throwPersistentMissingFramebuffer(retryError)
+          throw persistentMissingFramebufferError(udid, retryError)
         }
       }
     }
@@ -333,10 +336,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
     }
   }
 
-  private async execServeSim(
-    args: string[],
-    options?: { json?: boolean; timeoutMs?: number; input?: string }
-  ): Promise<unknown> {
+  private execServeSim(args: string[], options?: Parameters<typeof execServeSimCommand>[2]) {
     return execServeSimCommand(this.serveSimExecutable, args, options)
   }
 }

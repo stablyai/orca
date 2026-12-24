@@ -67,6 +67,7 @@ import {
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE } from '../../../../shared/agent-launch/startup/host-account-launch-env'
 import { withReleasedPaneOwnerCode } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
@@ -192,7 +193,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
 ])
 
 export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
-  const message = withReleasedPaneOwnerCode(error instanceof Error ? error.message : String(error))
+  const message = withReleasedPaneOwnerCode(errorMessage(error))
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
   }
@@ -317,8 +318,7 @@ export function mapEmulatorError(id: string, meta: RpcEnvelopeMeta, error: unkno
     'code' in error &&
     typeof (error as { code: unknown }).code === 'string'
   ) {
-    const data = 'data' in error ? error.data : undefined
-    return errorResponse(id, meta, (error as { code: string }).code, error.message, data)
+    return errorResponse(id, meta, (error as { code: string }).code, error.message)
   }
   return mapRuntimeError(id, meta, error)
 }

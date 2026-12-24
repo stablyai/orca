@@ -54,7 +54,7 @@ device.
 | Single tap               | `ORCA emulator tap <x> <y> --json`                          | Normalized 0..1 coordinates.                                                                                                                                          |
 | Multi-step gesture       | `ORCA emulator gesture '<json>' --json`                     | Begin/move/end points. Use `tap` for a single tap.                                                                                                                    |
 | Type text                | `ORCA emulator type "text" --json`                          | Any text. US keyboard text on a US hardware layout is typed as keys; other text is pasted via the simulator pasteboard.                                               |
-| Type a secret            | `ORCA emulator type --text-stdin --json`                    | Pipe the text in. See "Typing secrets".                                                                                                                               |
+| Type a password          | `ORCA emulator type --text-stdin --json`                    | Pipe the text in. See "Typing a password".                                                                                                                            |
 | Press keyboard key       | `ORCA emulator key ArrowUp --json`                          | `Backspace`, `Delete`, `Enter`, `Tab`, `Escape`, `Space`, `ArrowUp` (and the other arrows), `Home`, `End`, `PageUp`, `PageDown`. Needs an attached session.           |
 | Hardware button          | `ORCA emulator button home --json`                          | `home` and `side_button` are documented by the CLI spec; other names such as `swipe_home`, `app_switcher`, `lock`, and `siri` are forwarded to serve-sim unvalidated. |
 | Rotate device            | `ORCA emulator rotate landscape_left --json`                | The orientation persists for subsequent gestures.                                                                                                                     |
@@ -67,6 +67,10 @@ device.
 | Raw passthrough          | `ORCA emulator exec --command "ca-debug blended on" --json` | serve-sim subcommand string, without a `serve-sim` prefix.                                                                                                            |
 | Stop the helper          | `ORCA emulator kill --json`                                 | Leaves the device booted and drops Orca's session, so nothing shuts it down later. For a device that was already running.                                             |
 | Stop and power off       | `ORCA emulator shutdown --json`                             | Stops the helper and shuts the simulator down. For a device `attach` booted for you.                                                                                  |
+| List emulator tabs       | `ORCA emulator tabs --worktree all --json`                  | Every open emulator tab; one without a `deviceUdid` has no session.                                                                                                   |
+| Close the tab            | `ORCA emulator close-tab --json`                            | Closes this worktree's emulator tab as the user would; `tab_pinned` means leave it.                                                                                   |
+| Stop, close tab          | `ORCA emulator kill --close-tab --json`                     | `shutdown` takes it too. A pinned tab refuses the command before anything stops.                                                                                      |
+| Show it in a split       | `ORCA emulator attach <device> --split --json`              | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                                                                      |
 
 ## Targeting
 
@@ -114,29 +118,34 @@ and retry.
   quitting Orca no longer shuts it down and it keeps using memory.
 - The iOS backend drives private simulator APIs, so an Xcode update can change its behavior.
 - While Xcode's Device Hub is running, the simulator drops Orca's touch and keyboard input, so
-  `tap`, `type`, `key`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which
-  shuts the simulator down, then attach again. If Device Hub must stay open, run
+  `tap`, `type`, `key`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which shuts
+  the simulator down, then attach again. If Device Hub must stay open, run
   `xcrun simctl spawn <udid> notifyutil -s com.apple.coredevice.dtuhidd.active 0` and
   `xcrun simctl spawn <udid> launchctl kickstart -k system/com.apple.backboardd` (this closes
   running apps), then `kill` and attach again.
 
-## Typing secrets
+## Typing a password
 
-`printenv TEST_PASSWORD | ORCA emulator type --text-stdin --json` keeps the text out of process
-arguments, output and the simulator pasteboard, and never takes a screenshot. It types US keyboard
-characters only and fails with
-`emulator_unsupported` for anything else, or when the simulator's hardware keyboard is not U.S.
-One trailing newline is dropped; submit with `ORCA emulator key Enter`.
+`pass show test-app/login | ORCA emulator type --text-stdin --device <udid> --json` types a password.
+Orca keeps the text out of process arguments, its own output and logs, and the clipboard.
+Screenshots, `ax` and live viewers still show whatever the field shows, and the app receives the
+text. Pipe it from a password manager or a file only you can read. A shell command that contains the
+password, or an environment variable that holds it, can expose it before Orca reads it.
 
-Check the route with harmless text before you send a real secret. Success means the keys were
-sent, not that a field took them:
+- `--device` must be the exact UDID of a booted simulator, not a name.
+- Only US keyboard characters are accepted. Other text, or a simulator whose hardware keyboard is not
+  U.S., fails with `emulator_unsupported` and nothing is typed.
+- One trailing newline is dropped; submit with `ORCA emulator key Enter`.
+- If typing fails partway, the error says part of the text may have been entered. Clear the field
+  before you try again.
+
+Check the route with harmless text first. Success means the keys were sent, not that a field took
+them:
 
 1. Find a plain text field with `ORCA emulator ax --device <udid> --json` and tap its center.
-2. `printf 'smoke-test' | ORCA emulator type --text-stdin --device <udid> --json`; the result
-   names the `deviceUdid`. `emulator_input_blocked` means nothing else will arrive either.
+2. `printf 'smoke-test' | ORCA emulator type --text-stdin --device <udid> --json`.
 3. Run `ax` again and check that the field's `value` is `smoke-test`.
-4. Only then focus the password field and pipe the secret. Its `value` shows one bullet per
-   character.
+4. Only then focus the password field and pipe the password.
 
 ## Examples
 

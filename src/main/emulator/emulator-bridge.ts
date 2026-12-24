@@ -1,11 +1,14 @@
+import { tearDownEmulators } from './emulator-quit-teardown'
 import { platform } from 'node:os'
 import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
+import { stopSimulatorClipboardWatches } from './simulator-host-clipboard'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
 import type { SimulatorDevice } from './simctl-simulator-devices'
 import type { EmulatorBridgeOptions } from './emulator-bridge-types'
 import type { EmulatorGesturePoint } from './emulator-gesture-sender'
+import { assertExactRunningDevice } from './sensitive-text-input'
 import { EmulatorSessionRegistry } from './emulator-session-registry'
 import {
   EmulatorStartLeaseRegistry,
@@ -44,9 +47,7 @@ export class EmulatorBridge {
     this.backends = [this.iosBackend, this.androidBackend]
   }
 
-  listBackends(): EmulatorBackend[] {
-    return this.backends
-  }
+  listBackends = (): EmulatorBackend[] => this.backends
 
   async listAllDevices(): Promise<EmulatorDevice[]> {
     return listAvailableEmulatorDevices(this.backends)
@@ -141,7 +142,10 @@ export class EmulatorBridge {
       backend,
       sessionInfo,
       (info) => this.sessionRegistry.hasActiveWorktreeForSession(info.deviceUdid),
-      { includeOrphaned: !options.managedOnly, shutdownDevice: options.shutdownDevice }
+      {
+        includeOrphaned: !options.managedOnly,
+        shutdownDevice: options.shutdownDevice
+      }
     )
     if (!this.sessionRegistry.hasActiveWorktreeForSession(key)) {
       this.sessionRegistry.clearSessionAndWorktrees(key)
@@ -171,16 +175,17 @@ export class EmulatorBridge {
     await backend.gesture(udid, points, this.sessionRegistry.getSession(udid)?.wsUrl ?? null)
   }
 
-  /** Returns the resolved device for sensitive text; other text skips Android's adb lookup per key. */
   async type(
     text: string,
     opts?: EmulatorTargetOpts,
-    options: { paste?: boolean; sensitive?: boolean } = {}
-  ): Promise<string | undefined> {
+    paste = false,
+    sensitive = false
+  ): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
-    const udid = options.sensitive ? await backend.resolveDeviceId(device) : undefined
-    await backend.type(udid ?? device, text, !udid && options.paste, options.sensitive)
-    return udid
+    if (sensitive) {
+      await assertExactRunningDevice(backend, opts?.device ?? opts?.emulator)
+    }
+    await backend.type(device, text, paste, sensitive)
   }
 
   async key(key: EmulatorKeyName, opts?: EmulatorTargetOpts): Promise<void> {
@@ -220,9 +225,8 @@ export class EmulatorBridge {
   }
 
   /** Renderers name only a device; main resolves its registered helper so they cannot pick hosts. */
-  getIosVideoStreamUrl(deviceUdid: string): string | null {
-    return this.sessionRegistry.getIosVideoStreamUrl(deviceUdid)
-  }
+  getIosVideoStreamUrl = (udid: string) => this.sessionRegistry.getIosVideoStreamUrl(udid)
+  getIosDeviceForStreamUrl = (url: string) => this.sessionRegistry.getIosDeviceForStreamUrl(url)
 
   async runCapability<T>(
     capability: keyof EmulatorBackendCapabilities,
@@ -271,24 +275,8 @@ export class EmulatorBridge {
 
   async destroyAllSessions(): Promise<void> {
     this.tearingDown = true
-    await Promise.allSettled(
-      this.sessionRegistry.listSessions().map(async (session) => {
-        const backend = this.backendForKind(session.backend)
-        if (!session.managed) {
-          await backend?.restoreHardwareKeyboardLayout?.(session.deviceUdid)
-          return
-        }
-        await backend
-          ?.stopHelperForDevice(session.deviceUdid, { helperPid: session.pid })
-          .catch(() => {})
-        await backend
-          ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
-          .catch(() => {})
-      })
-    )
-    await Promise.allSettled(
-      this.backends.map(async (backend) => backend.shutdownDevicesBootedByOrca?.())
-    )
+    stopSimulatorClipboardWatches()
+    await tearDownEmulators(this.backends, this.sessionRegistry.listSessions())
     this.sessionRegistry.clear()
   }
 
@@ -310,6 +298,12 @@ export class EmulatorBridge {
       'emulator_no_active',
       'No active emulator for this worktree — use orca emulator attach or open the pane'
     )
+  }
+
+  /** The worktrees whose session `kill` or `shutdown` on this target would end. */
+  async worktreesUsing(opts: EmulatorTargetOpts): Promise<string[]> {
+    const { udid } = await this.resolveTargetUdid(opts)
+    return this.sessionRegistry.worktreesOf(udid)
   }
 
   private async resolveTargetUdid(

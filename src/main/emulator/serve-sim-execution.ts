@@ -62,6 +62,8 @@ function getServeSimEnv(executable: ServeSimExecutable): NodeJS.ProcessEnv {
   for (const name of ['SERVE_SIM_URL', 'SERVE_SIM_AUTH_TOKEN', 'SERVE_SIM_DEVICE_SET']) {
     delete env[name]
   }
+  // It logs every key usage, so typed text could be read back from the helper's log.
+  delete env.SERVE_SIM_DEBUG_HID
   env.XDG_CONFIG_HOME = '/dev/null'
   const openShimDir = ensureMacOpenShim()
   if (openShimDir) {
@@ -203,6 +205,16 @@ export function isMissingFramebufferError(error: unknown): error is EmulatorErro
     error instanceof EmulatorError &&
     error.code === 'emulator_error' &&
     MISSING_FRAMEBUFFER_RE.test(error.message)
+  )
+}
+
+export function persistentMissingFramebufferError(
+  udid: string,
+  error: EmulatorError
+): EmulatorError {
+  return new EmulatorError(
+    'emulator_helper_failed',
+    `Simulator ${udid} keeps booting without a working display (no framebuffer descriptor), even after a reboot. Erase it with \`xcrun simctl erase ${udid}\` or recreate it in Xcode > Window > Devices and Simulators.\n\n${error.message}`
   )
 }
 

@@ -11,6 +11,7 @@ import {
 import { dropInheritedOrcaHistFile } from './worktree-history-file-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { toLinuxPath } from '../../../shared/file-access/wsl-paths'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getHistoryRoot, getHistoryRootWsl } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
 
@@ -65,9 +66,7 @@ export function ensureHistoryDir(worktreeHash: string, wslDistro?: string): stri
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     return dir
   } catch (err) {
-    console.warn(
-      `[pty:history] Failed to create history directory: ${err instanceof Error ? err.message : String(err)}`
-    )
+    console.warn(`[pty:history] Failed to create history directory: ${errorMessage(err)}`)
     return null
   }
 }

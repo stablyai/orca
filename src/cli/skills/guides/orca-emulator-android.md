@@ -62,7 +62,7 @@ device.
 | Single tap           | `ORCA emulator tap <x> <y> --json`                                              | Normalized 0..1 coordinates.                                                                                              |
 | Swipe / gesture      | `ORCA emulator gesture '<json>' --json`                                         | Follows every point over the stream; the adb fallback swipes first point to last.                                         |
 | Type text            | `ORCA emulator type "user@example.com" --json`                                  | Any text while attached; without a stream, US-ASCII on one line.                                                          |
-| Type a secret        | `ORCA emulator type --text-stdin --json`                                        | Pipe the text in. See "Typing secrets".                                                                                   |
+| Type a password      | `ORCA emulator type --text-stdin --json`                                        | Pipe the text in. See "Typing a password".                                                                                |
 | Press keyboard key   | `ORCA emulator key ArrowUp --json`                                              | `Backspace`, `Delete`, `Enter`, `Tab`, `Escape`, `Space`, arrows, `Home`, `End`, `PageUp`, `PageDown`.                    |
 | Hardware button      | `ORCA emulator button back --json`                                              | `home`, `back`, `recents`, `power`, `volume_up`, `volume_down`.                                                           |
 | Rotate               | `ORCA emulator rotate landscape_left --json`                                    | Sets `user_rotation` and disables auto-rotate.                                                                            |
@@ -77,6 +77,10 @@ device.
 | Raw adb shell        | `ORCA emulator exec --command "getprop ro.build.version.sdk" --json`            | Runs `adb -s <serial> shell <command>`.                                                                                   |
 | Stop the helper      | `ORCA emulator kill --json`                                                     | Leaves the device booted and ends Orca's session. For a device that was already running.                                  |
 | Stop and power off   | `ORCA emulator shutdown --json`                                                 | Stops the helper and shuts the emulator down. For one `attach` booted for you.                                            |
+| List emulator tabs   | `ORCA emulator tabs --worktree all --json`                                      | Every open emulator tab; one without a `deviceUdid` has no session.                                                       |
+| Close the tab        | `ORCA emulator close-tab --json`                                                | Closes this worktree's emulator tab as the user would; `tab_pinned` means leave it.                                       |
+| Stop, close tab      | `ORCA emulator kill --close-tab --json`                                         | `shutdown` takes it too. A pinned tab refuses the command before anything stops.                                          |
+| Show it in a split   | `ORCA emulator attach <device> --split --json`                                  | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                          |
 
 ## Targeting
 
@@ -118,16 +122,24 @@ commands target it. Pass a selector only to override that or reach a second devi
 - Do not end with `kill` on an emulator you booted. Closing the pane then no longer shuts it down,
   so it keeps using memory until Orca quits.
 
-## Typing secrets
+## Typing a password
 
-`printenv TEST_PASSWORD | ORCA emulator type --text-stdin --json` keeps the text out of process
-arguments, output and the device clipboard, and never takes a screenshot. It types US keyboard
-characters only and fails without a live stream,
-because `adb shell input text` would put the text in process arguments. One trailing newline is
-dropped; submit with `ORCA emulator key Enter`.
+`pass show test-app/login | ORCA emulator type --text-stdin --device <serial> --json` types a password.
+Orca keeps the text out of process arguments, its own output and logs, and the clipboard.
+Screenshots, `ax`, live viewers and the device keyboard can still show whatever the field shows, and
+the app receives the text. Pipe it from a password manager or a file only you can read. A shell
+command that contains the password, or an environment variable that holds it, can expose it before
+Orca reads it.
 
-Success means the keys were sent, not that a field took them. Type harmless text first and check
-the field's `text` with `ORCA emulator ax --json` before you send a real secret.
+- `--device` must be the exact serial of a running device, not an AVD name.
+- It needs a live stream (`attach` first) and US keyboard characters. Otherwise it fails and nothing
+  is typed, because `adb shell input text` would put the text in process arguments.
+- One trailing newline is dropped; submit with `ORCA emulator key Enter`.
+- If typing fails partway, the error says part of the text may have been entered. Clear the field
+  before you try again.
+
+Success means the keys were sent, not that a field took them. Type harmless text first and check the
+field's `text` with `ORCA emulator ax --device <serial> --json` before you send a real password.
 
 ## Examples
 

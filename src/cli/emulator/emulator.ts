@@ -1,7 +1,8 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { pressEmulatorKey, typeEmulatorText } from './emulator-keyboard-commands'
+import { pressEmulatorKey } from './emulator-key-command'
 import { tapEmulatorLabel, waitForEmulatorLabel } from './emulator-label-commands'
 import { formatLogcat } from './emulator-logcat-format'
+import { typeEmulatorText } from './emulator-type-command'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
 import { printResult } from '../output/command-result-output'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
@@ -11,8 +12,10 @@ import {
   getRequiredFiniteNumber,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { EMULATOR_TAB_HANDLERS, getAttachSplitParam } from './emulator-tabs'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { EMULATOR_DEVICE_ACTION_HANDLERS } from './emulator-device-actions'
+import { EMULATOR_STOP_HANDLERS } from './emulator-stop-commands'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
 import {
@@ -28,12 +31,6 @@ type EmulatorAttachResult = {
   deviceUdid?: string
   streamUrl?: string
 }
-
-type EmulatorKillResult = {
-  deviceUdid?: string
-}
-
-type EmulatorShutdownResult = EmulatorKillResult
 
 type EmulatorGesturePoint = {
   edge?: number
@@ -122,6 +119,8 @@ function parseEmulatorGesturePoints(raw: string): EmulatorGesturePoint[] {
 }
 
 export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
+  ...EMULATOR_TAB_HANDLERS,
+  ...EMULATOR_STOP_HANDLERS,
   ...EMULATOR_DEVICE_ACTION_HANDLERS,
   'emulator list': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
@@ -139,7 +138,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
       'emulator.attach',
-      { device, worktree, focus },
+      { device, worktree, focus, ...(await getAttachSplitParam(flags, client)) },
       { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
     )
     printResult(res, json, (r: unknown) => {
@@ -180,12 +179,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   'emulator button': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const name = getRequiredStringFlag(flags, 'name')
-    const res = await client.call('emulator.button', {
-      name,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
+    const res = await client.call('emulator.button', { name, ...target })
     printResult(res, json, () => `Pressed ${name}`)
   },
   'emulator rotate': async ({ flags, client, cwd, json }) => {
@@ -209,30 +203,6 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
       worktree: target.worktree
     })
     printResult(res, json, (r: unknown) => (typeof r === 'string' ? r : JSON.stringify(r, null, 2)))
-  },
-  'emulator kill': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const res = await client.call('emulator.kill', {
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, (r: unknown) => {
-      const result = r as EmulatorKillResult
-      return `Killed ${result.deviceUdid || target.device || 'emulator'}`
-    })
-  },
-  'emulator shutdown': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const res = await client.call('emulator.shutdown', {
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, (r: unknown) => {
-      const result = r as EmulatorShutdownResult
-      return `Shut down ${result.deviceUdid || target.device || 'emulator'}`
-    })
   },
   'emulator install': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)

@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { EMULATOR_CAPTURE_CHUNK_BYTES } from '../../emulator/emulator-capture'
-import { parseEmulatorUrl } from '../../emulator/emulator-url'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { EMULATOR_KEY_NAMES, normalizeEmulatorKeyName } from '../../emulator/emulator-key-name'
+import { parseEmulatorUrl } from '../../emulator/emulator-url'
+import { isRuntimePathAbsolute } from '../../file-access/cross-platform-path'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const WorktreeParam = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
@@ -187,6 +188,17 @@ export const LogcatParams = lazyZodSchema(() =>
   })
 )
 
+export const AddFileParams = lazyZodSchema(() =>
+  z.object({
+    path: z.string().refine((value) => isRuntimePathAbsolute(value), {
+      message: 'path must be absolute'
+    }),
+    device: z.string().optional(),
+    emulator: z.string().optional(),
+    worktree: z.string().optional()
+  })
+)
+
 export const AttachParams = lazyZodSchema(() =>
   z.object({
     userInitiated: z.boolean().optional(),
@@ -195,7 +207,16 @@ export const AttachParams = lazyZodSchema(() =>
      *  Android emulators. Older servers drop it, so their callers still check what attached. */
     backend: z.enum(['ios', 'android']).optional(),
     worktree: z.string().optional(),
-    focus: z.boolean().optional()
+    focus: z.boolean().optional(),
+    /** Open the emulator tab in its own split; a tab that is already open stays where it is. */
+    split: z
+      .object({
+        terminal: z.string().optional(),
+        /** `terminal` is the caller's own, not one it named: beside it when it can be found. */
+        callerTerminal: z.boolean().optional(),
+        direction: z.enum(['horizontal', 'vertical']).optional()
+      })
+      .optional()
   })
 )
 
@@ -203,8 +224,16 @@ export const KillParams = lazyZodSchema(() =>
   z.object({
     device: z.string().optional(),
     emulator: z.string().optional(),
-    worktree: z.string().optional()
+    worktree: z.string().optional(),
+    /** Also close the emulator tabs of the workspaces using the device; refused if one is pinned. */
+    closeTab: z.boolean().optional()
   })
+)
+
+export const CloseEmulatorTabParams = lazyZodSchema(() =>
+  z
+    .object({ worktree: z.string().optional(), tab: z.string().optional() })
+    .refine((value) => value.worktree || value.tab, { message: 'worktree or tab is required' })
 )
 
 export const ShutdownParams = lazyZodSchema(() =>
@@ -232,4 +261,12 @@ export const EmulatorAvailabilityParams = lazyZodSchema(() =>
 
 export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
+)
+
+export const EmulatorKeyboardParams = lazyZodSchema(() =>
+  z.object({
+    action: z.enum(['status', 'toggle-software', 'connect-hardware', 'disconnect-hardware']),
+    device: z.string(),
+    worktree: z.string()
+  })
 )
