@@ -36353,6 +36353,33 @@
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
   },
+  "usageIndicators": {
+    "ring": {
+      "labelRemaining": "{{provider}} {{window}} usage: {{percent}}% left, resets in {{resets}}. Show usage",
+      "label": "{{provider}} {{window}} usage: {{percent}}% used, resets in {{resets}}. Show usage",
+      "labelRemainingNoReset": "{{provider}} {{window}} usage: {{percent}}% left. Show usage",
+      "labelNoReset": "{{provider}} {{window}} usage: {{percent}}% used. Show usage"
+    },
+    "window": {
+      "session": "5 hours",
+      "weekly": "Weekly",
+      "label": "Rings and chat meter show"
+    },
+    "pace": {
+      "label": "Pace colors",
+      "green": "Green up to {{value}}% over pace",
+      "yellow": "Yellow up to {{value}}% over pace",
+      "decrease": "Lower: {{label}}",
+      "increase": "Raise: {{label}}"
+    },
+    "rings": {
+      "label": "Agent usage"
+    },
+    "reset": {
+      "now": "now",
+      "underMinute": "<1m"
+    }
+  },
   "threads": {
     "untitled": "New thread",
     "error": "Could not start thread",

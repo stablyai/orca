@@ -26,6 +26,8 @@ import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import { ComposerUsageMeter } from '@/components/usage-indicators/ComposerUsageMeter'
+import { usageProviderForAgent } from '../../../../../../shared/agent-usage/display/usage-pace'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -303,6 +305,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
+    ...(usageProviderForAgent(agent)
+      ? [{ id: 'plan-usage', priority: 0.5, content: <ComposerUsageMeter agent={agent} /> }]
+      : []),
     ...(contextUsage || room?.holdsContextUsage
       ? [
           {

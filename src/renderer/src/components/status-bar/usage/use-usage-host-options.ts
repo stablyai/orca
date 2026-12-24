@@ -104,8 +104,8 @@ function selectLocalMachineLabel(settings: AppState['settings'], localHostname?:
 }
 
 /** `withLabels` false skips the label selectors, for an always-mounted caller that needs only ids. */
-export function useUsageMachine(withLabels = true): UsageMachineView {
-  const pickedHostId = useAppStoreFields(['usageMachine', 'runtimeEnvironments'], (s) => {
+export function useUsageMachine(withLabels = true, followFocusedOwner = false): UsageMachineView {
+  const savedHostId = useAppStoreFields(['usageMachine', 'runtimeEnvironments'], (s) => {
     const saved = s.usageMachine
     if (!saved || saved === LOCAL_EXECUTION_HOST_ID) {
       return saved
@@ -117,6 +117,7 @@ export function useUsageMachine(withLabels = true): UsageMachineView {
       ? saved
       : null
   })
+  const pickedHostId = followFocusedOwner ? null : savedHostId
   const followHostId = useAppStore((s) => {
     const hostId = visibleAccountHostId(s)
     // Why: no focused workspace means this computer, as useActiveAccountOwner's fallback.
@@ -126,10 +127,11 @@ export function useUsageMachine(withLabels = true): UsageMachineView {
     return hostId && !isUnresolvedOwnerHostId(hostId) ? hostId : null
   })
   const shownHostId = pickedHostId ?? followHostId
-  const hasOtherMachines = useAppStoreKey(
+  const knownOtherMachines = useAppStoreKey(
     'runtimeEnvironments',
     (runtimeEnvironments) => runtimeEnvironments.length > 0
   )
+  const hasOtherMachines = !followFocusedOwner && knownOtherMachines
   const needsHostname = useAppStoreKey(
     'settings',
     (settings) =>

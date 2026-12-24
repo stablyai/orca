@@ -17,6 +17,7 @@ import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-con
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
 import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
+import { UsageRingStrip } from '../usage-indicators/UsageRingStrip'
 import { AppRailFrame } from './AppRailFrame'
 import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
@@ -57,13 +58,11 @@ import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-to
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
-export function AppRail({
-  listVisible,
-  style
-}: {
+export function AppRail(props: {
   listVisible: boolean
   style?: React.CSSProperties
 }): React.JSX.Element {
+  const { listVisible, style } = props
   const t = useTranslate()
   const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
@@ -417,6 +416,8 @@ export function AppRail({
             <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
           )}
         </div>
+        {/* Usage rings sit just above the bottom group and scroll when more than fit. */}
+        <UsageRingStrip orientation="vertical" className="mt-auto mb-3.5 shrink" />
         <div className="flex flex-col items-center gap-3.5">
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
