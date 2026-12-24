@@ -95,6 +95,10 @@ const COPY: Record<
     translate('automations.runFailures.agentNoCompletion', EN.agentNoCompletion),
   agentInterrupted: () =>
     translate('automations.runFailures.agentInterrupted', EN.agentInterrupted),
+  agentStoppedOnError: (params) =>
+    withParam(params, 'agent', (agent) =>
+      translate('automations.runFailures.agentStoppedOnError', EN.agentStoppedOnError, { agent })
+    ),
   agentDidNotReceiveQueuedPrompt: (params) =>
     withParam(params, 'agent', (agent) =>
       translate(
@@ -196,47 +200,37 @@ const COPY: Record<
   botFolderMissing: () =>
     translate('automations.runFailures.botFolderMissing', EN.botFolderMissing),
   runCancelled: () => translate('automations.runFailures.runCancelled', EN.runCancelled),
-  botPaused: (params) => {
-    const bot = params?.bot
-    return typeof bot === 'string'
-      ? translate('automations.runFailures.botPaused', EN.botPaused, { bot })
-      : null
-  },
+  botPaused: (params) =>
+    withParam(params, 'bot', (bot) =>
+      translate('automations.runFailures.botPaused', EN.botPaused, { bot })
+    ),
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),
   precheckDidNotExit: (params) =>
-    withSeconds(params, (seconds) =>
+    withParam(params, 'seconds', (seconds) =>
       translate('automations.runFailures.precheckDidNotExit', EN.precheckDidNotExit, { seconds })
     ),
   newWorkspaceDidNotStart: (params) =>
-    withSeconds(params, (seconds) =>
+    withParam(params, 'seconds', (seconds) =>
       translate('automations.runFailures.newWorkspaceDidNotStart', EN.newWorkspaceDidNotStart, {
         seconds
       })
     ),
   chatDidNotTakeRun: (params) =>
-    withSeconds(params, (seconds) =>
+    withParam(params, 'seconds', (seconds) =>
       translate('automations.runFailures.chatDidNotTakeRun', EN.chatDidNotTakeRun, { seconds })
     ),
   terminalDidNotStart: (params) =>
-    withSeconds(params, (seconds) =>
+    withParam(params, 'seconds', (seconds) =>
       translate('automations.runFailures.terminalDidNotStart', EN.terminalDidNotStart, { seconds })
     )
-}
-
-function withSeconds(
-  params: AutomationRun['errorParams'],
-  copy: (seconds: string) => string
-): string | null {
-  const seconds = params?.seconds
-  return typeof seconds === 'string' ? copy(seconds) : null
 }
 
 /** A named param from the run; without it the caller shows the stored English `error`. */
 function withParam(
   params: AutomationRun['errorParams'],
-  name: 'agent' | 'missingCommandLine' | 'distro' | 'host',
+  name: 'agent' | 'missingCommandLine' | 'distro' | 'host' | 'bot' | 'seconds',
   copy: (value: string) => string
 ): string | null {
   const value = params?.[name]
