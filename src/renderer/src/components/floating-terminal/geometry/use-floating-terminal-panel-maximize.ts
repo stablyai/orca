@@ -1,5 +1,8 @@
 import { useCallback, useEffect } from 'react'
-import { consumeFloatingTerminalOpenMaximizedIntent } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import {
+  consumeFloatingTerminalOpenMaximizedIntent,
+  registerFloatingTerminalMaximizeToggle
+} from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import {
   getMaximizedFloatingTerminalBounds,
   resolveFloatingTerminalPanelBounds,
@@ -104,6 +107,11 @@ export function useFloatingTerminalPanelMaximize({
       maximizePanel()
     }
   }, [open, maximizePanel])
+
+  useEffect(
+    () => (open ? registerFloatingTerminalMaximizeToggle(toggleMaximized) : undefined),
+    [open, toggleMaximized]
+  )
 
   useEffect(() => {
     const resetLayout = (): void => {

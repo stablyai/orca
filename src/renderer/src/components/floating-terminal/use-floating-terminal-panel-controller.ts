@@ -45,7 +45,7 @@ export function useFloatingTerminalPanelController({
   const activeTabType = activeTabContentType ? toVisibleTabType(activeTabContentType) : null
   const hasVisibleFloatingTabs = surface.kind === 'workspace'
 
-  // New profiles never see Floating Workspace in Settings, so an implicit open must not tour it.
+  // Web clients never see Floating Workspace in Settings, so an implicit open must not tour it.
   const tourEligible = useAppStoreKey('settings', (settings) =>
     isFloatingWorkspaceInSettings(settings)
   )

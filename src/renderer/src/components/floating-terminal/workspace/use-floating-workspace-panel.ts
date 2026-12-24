@@ -10,6 +10,8 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   TOGGLE_FLOATING_TERMINAL_EVENT,
+  beginFloatingTerminalOpen,
+  requestFloatingTerminalMaximizeToggle,
   requestFloatingTerminalOpenMaximized
 } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 import { createFloatingWorkspaceTourInteractionSnapshot } from '@/components/floating-terminal/workspace/floating-workspace-tour-interaction-snapshot'
@@ -172,10 +174,18 @@ export function useFloatingWorkspacePanel() {
     }
   }, [isOwnedByThisWindow, open, setOpen])
 
+  // Why layout: it must run before the panel's passive effect registers its toggle.
+  useLayoutEffect(() => (effectiveOpen ? beginFloatingTerminalOpen() : undefined), [effectiveOpen])
+
+  /** The built-in maximize action: opens a closed panel maximized, toggles an open one. */
   const openMaximized = useCallback((): void => {
+    if (effectiveOpen) {
+      requestFloatingTerminalMaximizeToggle()
+      return
+    }
     requestFloatingTerminalOpenMaximized()
     setOpenWithFocus(true)
-  }, [setOpenWithFocus])
+  }, [effectiveOpen, setOpenWithFocus])
 
   // Why layout: enable-then-toggle callers dispatch a frame later, which a passive rebind can miss.
   useLayoutEffect(() => {
