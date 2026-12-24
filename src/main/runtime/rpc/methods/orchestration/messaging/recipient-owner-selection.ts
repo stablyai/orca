@@ -11,10 +11,10 @@ export function selectBareRecipientOwner(params: {
   /** A refusal for a terminal another Orca's Task holds; local owners above still take precedence. */
   legacyAttachment?: () => BareRecipientResolution | undefined
   ownerRunIds: () => string[]
-  /** Durable chat (not a terminal): while `fallback` can reach it, its former Runs only get mail sent in them. */
+  /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them. */
   chatRecipient: boolean
-  /** Plain terminal that can receive coordinator hand-back directly while live (`fallback` ok). */
-  directHandBack?: boolean
+  /** The handle is a plain terminal: while `fallback` can reach it, a former Run's coordinator does too. */
+  terminalRecipient?: boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
   fallback: () => BareRecipientResolution
@@ -48,26 +48,23 @@ export function selectBareRecipientOwner(params: {
 
   const owners = params.ownerRunIds()
   const directReach =
-    owners.length > 0 && (params.chatRecipient || params.directHandBack)
+    owners.length > 0 && (params.chatRecipient || params.terminalRecipient)
       ? params.fallback()
       : undefined
+  const chatReach = params.chatRecipient ? directReach : undefined
   const senderRunId = params.senderRunId
   // runId is cleared so trg_messages_route_coordinator_mail does not rewrite the row to run:<id>.
   const handBack =
     directReach?.ok &&
-    !params.explicitRunId &&
     senderRunId !== undefined &&
     owners.includes(senderRunId) &&
     params.senderCoordinates?.(senderRunId)
       ? { ...directReach, runId: undefined }
       : undefined
-  const ownerRunIds =
-    directReach?.ok && !params.explicitRunId
-      ? params.chatRecipient
-        ? owners.filter((id) => id === senderRunId && !handBack)
-        : handBack
-          ? []
-          : owners
+  const ownerRunIds = chatReach?.ok
+    ? owners.filter((id) => id === params.explicitRunId || (id === senderRunId && !handBack))
+    : handBack && !params.explicitRunId
+      ? []
       : owners
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   if (ownerRunIds.length > 0 && !selectedRunId) {
@@ -81,7 +78,7 @@ export function selectBareRecipientOwner(params: {
     return mismatch ?? { ok: true, to: `run:${selectedRunId}`, runId: selectedRunId }
   }
 
-  return handBack ?? directReach ?? params.fallback()
+  return handBack ?? chatReach ?? params.fallback()
 }
 
 function selectDispatch<T extends Pick<DispatchContextRow, 'id' | 'run_id'>>(
