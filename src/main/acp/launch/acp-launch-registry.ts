@@ -6,7 +6,10 @@ import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
 import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  hasReachedAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import { readGrokModelCatalog } from '../acp-dialects/grok-model-catalog'
 import {
@@ -177,10 +180,13 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   // First release verified to serve ACP.
   minimumVersions: ['17.0.5'],
   // CLI listings include disabled models; use a disposable session (OMP cannot delete sessions).
+  // OMP applies config.yml and workspace settings in session/new and reports them in configOptions.
   modelDiscovery: {
     kind: 'session',
-    listingNamesConfiguredModel: false,
-    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
+    listingNamesConfiguredModel: true,
+    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder],
+    // Earlier releases answer session/new while provider discovery still runs.
+    waitsForEveryProvider: (version) => hasReachedAppVersion(version, '19.3.0')
   },
   // Custom providers live in models.yml; enabledModels and disabledProviders in config.yml.
   // The account binding always sets PI_CODING_AGENT_DIR.

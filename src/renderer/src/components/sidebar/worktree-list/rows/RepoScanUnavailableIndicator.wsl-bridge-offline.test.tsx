@@ -10,6 +10,8 @@ import { getDefaultSettings } from '../../../../../../shared/orca-profiles/const
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR } from '../../../../../../shared/clipboard/clipboard-text'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
+// Loads the lazy menu up front: on a cold CI runner its first import can outlast findByRole's one second.
+import './RepoWslBridgeOfflineIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const moveWslBridgeDistro = vi.hoisted(() => vi.fn(async () => {}))
@@ -46,6 +48,9 @@ function renderRepo(state: {
   settingOn?: boolean
   acceptsNewWork?: boolean
   wsl1?: boolean
+  headerRepo?: Repo
+  headerHostId?: string
+  repos?: Repo[]
 }): { openModal: ReturnType<typeof vi.fn> } {
   const distroRegistrations = vi.fn(async () => [{ name: 'Ubuntu', version: state.wsl1 ? 1 : 2 }])
   vi.stubGlobal('api', {
@@ -64,6 +69,7 @@ function renderRepo(state: {
     },
     wslHostsAcceptNewWork: state.acceptsNewWork ?? true,
     wslBridgeOffline: state.offline,
+    ...(state.repos ? { repos: state.repos } : {}),
     openModal
   })
   if (state.wsl1 !== undefined) {
@@ -73,7 +79,10 @@ function renderRepo(state: {
   }
   render(
     <TooltipProvider>
-      <RepoScanUnavailableIndicator repo={state.path ? { ...repo, path: state.path } : repo} />
+      <RepoScanUnavailableIndicator
+        repo={state.headerRepo ?? (state.path ? { ...repo, path: state.path } : repo)}
+        headerHostId={state.headerHostId}
+      />
     </TooltipProvider>
   )
   return { openModal }
@@ -114,6 +123,35 @@ describe('a leftover bridge project', () => {
     expect(mappedDrives).toHaveBeenCalledWith(['W'])
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Ubuntu host…' }))
     expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', { kind: 'repo', id: 'repo-1' })
+  })
+
+  it("shows this computer's row offline when the header resolved its same-id SSH twin", async () => {
+    const sshTwin: Repo = { ...repo, path: '/home/me/proj', connectionId: 'ssh-1' }
+    const { openModal } = renderRepo({
+      offline: true,
+      wsl1: false,
+      headerRepo: sshTwin,
+      repos: [repo, sshTwin]
+    })
+    await openMenu()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from Orca…' }))
+    expect(openModal).toHaveBeenCalledWith(
+      'confirm-remove-folder',
+      expect.objectContaining({ repoId: 'repo-1', hostId: 'local' })
+    )
+  })
+
+  it("leaves the SSH host's own header without the offline badge", async () => {
+    const sshTwin: Repo = { ...repo, path: '/home/me/proj', connectionId: 'ssh-1' }
+    renderRepo({
+      offline: true,
+      wsl1: false,
+      headerRepo: sshTwin,
+      headerHostId: 'ssh:ssh-1',
+      repos: [repo, sshTwin]
+    })
+    await act(async () => {})
+    expect(document.querySelector('[data-repo-wsl-bridge-offline]')).toBeNull()
   })
 
   it('offers Remove, which opens the usual remove confirmation', async () => {

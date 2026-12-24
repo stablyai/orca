@@ -9,17 +9,26 @@ import type { JournalSqlScope } from './journal-sql-scope'
 export function readJournalDomainPiHistory(
   scope: JournalSqlScope,
   lineage: ReadonlySet<string>
-): Pick<PiHistoryJournalView, 'ownWorkSequence' | 'accounted'> {
+): Pick<PiHistoryJournalView, 'ownWorkSequence' | 'accounted' | 'lastImported'> {
   const { db, prefix } = scope
-  const entries = db.prepare(`SELECT item_id,ordinal FROM journal_items
+  const entries = db.prepare(`SELECT item_id,ordinal,sequence FROM journal_items
     WHERE session_id=? AND epoch=? AND item_id>=? AND item_id<? AND hidden=0
     AND kind IN ('message','tool-call','diff','approval','question','status','turn')`)
+  let lastImported: PiHistoryJournalView['lastImported']
+  let lastOrdinal = -1
   const records = new Map<string, number>()
   for (const sessionId of lineage) {
     const start = agentJournalItemKey({ provider: 'legacy', agent: 'pi', sessionId, recordId: '' })
     for (const row of entries.iterate(...prefix, start, `${start.slice(0, -1)};`)) {
       const identity = parseAgentJournalItemKey(String(row.item_id))
       if (identity?.provider === 'legacy' && identity.sessionId === sessionId) {
+        if (
+          Number(row.ordinal) > lastOrdinal &&
+          !identity.recordId.startsWith('continued-outside:')
+        ) {
+          lastOrdinal = Number(row.ordinal)
+          lastImported = { entry: identity.recordId, sequence: Number(row.sequence) }
+        }
         records.set(
           identity.recordId,
           Math.min(records.get(identity.recordId) ?? Infinity, Number(row.ordinal))
@@ -54,6 +63,7 @@ export function readJournalDomainPiHistory(
     AND a.accepted_sequence IS NOT NULL AND a.queued=1)`)
     .get(...prefix, ownWorkSequence)
   return {
+    ...(lastImported ? { lastImported } : {}),
     accounted: new Set([...records].sort((a, b) => a[1] - b[1]).map(([id]) => id)),
     ownWorkSequence: Number(prompt?.sequence ?? ownWorkSequence)
   }

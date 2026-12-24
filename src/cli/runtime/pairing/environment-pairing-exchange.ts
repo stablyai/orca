@@ -32,6 +32,7 @@ export async function probeCliPairingCode(
   offer: PairingOffer
   capabilities: readonly string[] | undefined
   runtimeId: string
+  hostPlatform?: NodeJS.Platform
 } | null> {
   const offer = parsePairingCode(pairingCode)
   if (!offer) {
@@ -79,5 +80,10 @@ export async function probeCliPairingCode(
   if (typeof status.result.runtimeId !== 'string' || status.result.runtimeId.length === 0) {
     return null
   }
-  return { offer, capabilities: status.result.capabilities, runtimeId: status.result.runtimeId }
+  return {
+    offer,
+    capabilities: status.result.capabilities,
+    runtimeId: status.result.runtimeId,
+    hostPlatform: status.result.hostPlatform
+  }
 }

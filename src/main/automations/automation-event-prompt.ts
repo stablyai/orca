@@ -157,6 +157,10 @@ export function automationDeadlinePrompt(
   waitedForEvent: boolean,
   expired = false
 ): string {
+  // A time reminder becomes a slash command argument. Missed events still need their notice.
+  if (!waitedForEvent && !expired && /^\/[^\s/]+(?:\s|$)/.test(prompt)) {
+    return prompt
+  }
   const line = expired
     ? `[Orca: nothing you were waiting for came within 7 days (expired ${new Date(by).toISOString()}). This is the wait's only run — wait again, move the item, or close it.]`
     : waitedForEvent

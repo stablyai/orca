@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { BotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
 import { BotShareIdSchema, type BotShareAnswered } from '../../../shared/bots/bot-team-shares'
+import { ResumeCredential } from './shared-bot-resume-credential'
 import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import nacl from 'tweetnacl'
@@ -33,16 +34,6 @@ export const SharedBotHeldMessage = lazyZodSchema(() =>
   })
 )
 export type SharedBotHeldMessage = z.infer<typeof SharedBotHeldMessage>
-
-const ResumeCredential = lazyZodSchema(() =>
-  z.looseObject({
-    token: Text,
-    hash: Text,
-    version: z.number().int().positive(),
-    // Where the host's relay is now: it can move cells after the invite.
-    relay: z.looseObject({ cellUrl: Text, relayHostId: Text })
-  })
-)
 
 /** The host's last status answer, kept so a host away reads as it last said after a restart too. */
 const KeptStatus = lazyZodSchema(() =>
@@ -93,6 +84,8 @@ const SharedBotHostEntry = lazyZodSchema(() =>
     // When Accept on this computer put its row in the sidebar: it sorts there as a bot made then.
     // Absent on a share accepted before, or on another device, which keeps its old order.
     placedAt: z.number().int().nonnegative().optional(),
+    // Viewer-local sidebar order for this shared agent, kept on this computer instead of the owner's host.
+    sidebarOrder: z.number().int().nonnegative().optional(),
     // The home an older build kept on this computer; removed at startup (shared-bot-home-cleanup.ts).
     homeWorkspaceId: Text.optional(),
     status: KeptStatus.optional(),

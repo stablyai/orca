@@ -83,6 +83,7 @@ export type JournalConnectorFilledReply = {
   prose: string
   filledAt: number
   turnStartedAt?: number
+  bindingId?: string
 }
 
 /** An outbox row not yet accepted by the cloud. */
@@ -93,6 +94,7 @@ export type JournalConnectorReplyRow = JournalConnectorReplyKey & {
   /** The message that admitted it: a submission's clientMessageId, or a queue card's id. */
   messageId: string
   queued: boolean
+  bindingId?: string
   cut?: JournalConnectorReplyCut
   claimMessageId?: string
   /** Unfilled: the usage-limit failure its cut keeps for a close without a continuation. */

@@ -273,8 +273,13 @@ export function DiffCommentCard({
           <div className="flex flex-col gap-2 mt-1">
             <ImeTextarea
               ref={textareaRef}
+              aria-label={t(
+                'auto.components.diff.comments.DiffCommentCard.cad3384faa',
+                'Edit note'
+              )}
               className="orca-diff-comment-popover-textarea"
               value={draft}
+              readOnly={submitting}
               onChange={(e) => {
                 setDraft(e.target.value)
                 // Why: rich-review layout measures every note; skip it when this card stayed put.
@@ -285,6 +290,9 @@ export function DiffCommentCard({
               onKeyDown={(e) => {
                 if (e.key === 'Escape') {
                   e.preventDefault()
+                  if (submitting) {
+                    return
+                  }
                   handleCancel()
                   return
                 }

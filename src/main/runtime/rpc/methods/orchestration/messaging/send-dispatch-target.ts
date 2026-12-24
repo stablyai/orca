@@ -1,5 +1,6 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import {
   assertDispatchMailboxDeliverable,
   resolveRunBoundDispatchRecipient,
@@ -58,13 +59,37 @@ export function resolveDeliverableLocalDispatch(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
+  sender: OrchestrationPartyIdentity,
   explicitRunId?: string
-): { to: string; runId?: string; warning?: SendRecipientWarning } {
+): { to: string; runId?: string; warnings: SendRecipientWarning[] } {
   assertDispatchMailboxDeliverable(runtime, db, dispatchId)
   const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatchId, explicitRunId)
+  const warnings = pendingAskWarnings(db, dispatchId, sender)
   return runBound
-    ? { to: runBound.to, runId: runBound.runId, warning: runBound.warning }
-    : { to: `dispatch:${dispatchId}` }
+    ? { to: runBound.to, runId: runBound.runId, warnings: [runBound.warning, ...warnings] }
+    : { to: `dispatch:${dispatchId}`, warnings }
+}
+
+/** `send` never answers a question, so its success receipt must not read as an answer. */
+function pendingAskWarnings(
+  db: OrchestrationDb,
+  dispatchId: string,
+  sender: OrchestrationPartyIdentity
+): SendRecipientWarning[] {
+  const questionIds = db.listPendingQuestionIdsForDispatch(dispatchId)
+  // A helper reporting to its creator cannot answer the creator's question.
+  if (
+    questionIds.length === 0 ||
+    db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+      ?.creator_dispatch_id === dispatchId
+  ) {
+    return []
+  }
+  return questionIds.map((questionId) => ({
+    code: 'pending_ask',
+    recipient: `dispatch:${dispatchId}`,
+    message: `Dispatch ${dispatchId} still has question ${questionId} open; this message does not answer it. Its coordinator or creator Dispatch can answer it with orchestration reply --id ${questionId} --body <text>.`
+  }))
 }
 
 async function finishStartedFollowUp(
