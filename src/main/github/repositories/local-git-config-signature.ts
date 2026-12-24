@@ -10,6 +10,7 @@ import {
   normalizeConfigPathKey,
   readConfigFileSignatureEntry,
   resolveRepoLocalGitConfigRoots,
+  type ConfigHashMode,
   type ConfigFileStats
 } from './local-git-config-signature-files'
 
@@ -22,7 +23,8 @@ const cachedConfigIncludes = new BoundedMap<string, CachedConfigIncludes>({ maxE
 
 /** Sign repo-local config (`config` + `config.worktree` + their includes); global config stays on consumer TTLs. */
 export async function readLocalGitConfigSignature(
-  context: GitHubRepoContext
+  context: GitHubRepoContext,
+  hashMode: ConfigHashMode = 'recent'
 ): Promise<string | undefined> {
   if (context.connectionId || context.wslDistro) {
     // Remote runtimes have separate cache keys; this signature covers host filesystem config only.
@@ -35,8 +37,8 @@ export async function readLocalGitConfigSignature(
   }
   // Deadline only the caller: keep the in-flight read shared so a hung mount cannot accumulate more reads.
   return withConfigSignatureDeadline(
-    runCoalescedProbe(localGitConfigSignatureInFlight, context.repoPath, () =>
-      readUncachedRepoLocalGitConfigSignature(context.repoPath)
+    runCoalescedProbe(localGitConfigSignatureInFlight, `${hashMode}\0${context.repoPath}`, () =>
+      readUncachedRepoLocalGitConfigSignature(context.repoPath, hashMode)
     )
   )
 }
@@ -63,7 +65,8 @@ function withConfigSignatureDeadline(
 }
 
 async function readUncachedRepoLocalGitConfigSignature(
-  repoPath: string
+  repoPath: string,
+  hashMode: ConfigHashMode
 ): Promise<string | undefined> {
   const roots = await resolveRepoLocalGitConfigRoots(repoPath)
   if (!roots) {
@@ -76,7 +79,9 @@ async function readUncachedRepoLocalGitConfigSignature(
   }
   const visited = new Set<string>()
   const signatures = await Promise.all(
-    roots.configPaths.map((configPath) => readConfigPathSignatures(configPath, readBranch, visited))
+    roots.configPaths.map((configPath) =>
+      readConfigPathSignatures(configPath, readBranch, visited, hashMode)
+    )
   )
   // Includes are walked concurrently, so a shared include lands under whichever parent reaches it first.
   return signatures.flat().sort().join('\0')
@@ -85,7 +90,8 @@ async function readUncachedRepoLocalGitConfigSignature(
 async function readConfigPathSignatures(
   configPath: string,
   readBranch: () => Promise<string>,
-  visited = new Set<string>()
+  visited: Set<string>,
+  hashMode: ConfigHashMode
 ): Promise<string[]> {
   const visitKey = normalizeConfigPathKey(configPath)
   if (visited.has(visitKey)) {
@@ -97,7 +103,7 @@ async function readConfigPathSignatures(
     signature: ownSignature,
     stats,
     contentText
-  } = await readConfigFileSignatureEntry(configPath)
+  } = await readConfigFileSignatureEntry(configPath, hashMode)
   if (!stats) {
     cachedConfigIncludes.delete(visitKey)
     return [ownSignature]
@@ -109,7 +115,9 @@ async function readConfigPathSignatures(
   }
 
   const includedSignatures = await Promise.all(
-    parsed.paths.map((includedPath) => readConfigPathSignatures(includedPath, readBranch, visited))
+    parsed.paths.map((includedPath) =>
+      readConfigPathSignatures(includedPath, readBranch, visited, hashMode)
+    )
   )
   // HEAD contents distinguish branch switches even on filesystems with coarse timestamps.
   const branchSignature = parsed.onBranch ? [await readBranch()] : []

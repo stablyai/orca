@@ -9,6 +9,7 @@ import {
   normalizeConfigPathKey,
   readConfigFileSignatureEntry,
   resolveGlobalAndSystemGitConfigRoots,
+  type ConfigHashMode,
   type ConfigFileStats
 } from '../../github/repositories/local-git-config-signature-files'
 import { runCoalescedProbe, type CoalescedProbes } from './coalesced-probe'
@@ -22,12 +23,13 @@ const cachedGlobalIncludes = new BoundedMap<string, CachedGlobalIncludes>({ maxE
 /** Sign global/XDG/system protected Git config (for safe.directory policy revalidation and effective config). */
 export async function readGlobalAndSystemGitConfigSignature(
   repoPath: string,
-  knownLocation?: { gitDir: string }
+  knownLocation?: { gitDir: string },
+  hashMode: ConfigHashMode = 'recent'
 ): Promise<string | undefined> {
-  const inFlightKey = `${repoPath}\0${knownLocation?.gitDir ?? ''}\0${gitConfigEnvSignatureKey()}`
+  const inFlightKey = `${hashMode}\0${repoPath}\0${knownLocation?.gitDir ?? ''}\0${gitConfigEnvSignatureKey()}`
   return withDeadline(
     runCoalescedProbe(globalGitConfigSignatureInFlight, inFlightKey, () =>
-      readUncachedGlobalAndSystemSignature(repoPath, knownLocation)
+      readUncachedGlobalAndSystemSignature(repoPath, knownLocation, hashMode)
     )
   )
 }
@@ -37,13 +39,18 @@ export async function readGlobalAndSystemGitConfigSignature(
  * Delegates repo-local signing to `readLocalGitConfigSignature` so existing repo-local-only callers keep their TTL contract.
  */
 export async function readEffectiveLocalGitConfigSignature(
-  context: GitHubRepoContext
+  context: GitHubRepoContext,
+  hashMode: ConfigHashMode = 'recent'
 ): Promise<string | undefined> {
-  const localSig = await readLocalGitConfigSignature(context)
+  const localSig = await readLocalGitConfigSignature(context, hashMode)
   if (localSig === undefined) {
     return undefined
   }
-  const globalSig = await readGlobalAndSystemGitConfigSignature(context.repoPath)
+  const globalSig = await readGlobalAndSystemGitConfigSignature(
+    context.repoPath,
+    undefined,
+    hashMode
+  )
   if (globalSig === undefined) {
     return undefined
   }
@@ -69,7 +76,8 @@ function withDeadline(read: Promise<string | undefined>): Promise<string | undef
 
 async function readUncachedGlobalAndSystemSignature(
   repoPath: string,
-  knownLocation: { gitDir: string } | undefined
+  knownLocation: { gitDir: string } | undefined,
+  hashMode: ConfigHashMode
 ): Promise<string | undefined> {
   const roots = await resolveGlobalAndSystemGitConfigRoots(repoPath, knownLocation)
   if (!roots) {
@@ -82,7 +90,9 @@ async function readUncachedGlobalAndSystemSignature(
   }
   const visited = new Set<string>()
   const signatures = await Promise.all(
-    roots.configPaths.map((configPath) => readConfigTreeSignatures(configPath, readBranch, visited))
+    roots.configPaths.map((configPath) =>
+      readConfigTreeSignatures(configPath, readBranch, visited, hashMode)
+    )
   )
   return [roots.envSignature, ...signatures.flat().sort()].join('\0')
 }
@@ -90,7 +100,8 @@ async function readUncachedGlobalAndSystemSignature(
 async function readConfigTreeSignatures(
   configPath: string,
   readBranch: () => Promise<string>,
-  visited: Set<string>
+  visited: Set<string>,
+  hashMode: ConfigHashMode
 ): Promise<string[]> {
   const visitKey = normalizeConfigPathKey(configPath)
   if (visited.has(visitKey)) {
@@ -101,7 +112,7 @@ async function readConfigTreeSignatures(
     signature: ownSignature,
     stats,
     contentText
-  } = await readConfigFileSignatureEntry(configPath)
+  } = await readConfigFileSignatureEntry(configPath, hashMode)
   if (!stats) {
     cachedGlobalIncludes.delete(visitKey)
     return [ownSignature]
@@ -111,7 +122,9 @@ async function readConfigTreeSignatures(
     return [ownSignature]
   }
   const included = await Promise.all(
-    parsed.paths.map((includedPath) => readConfigTreeSignatures(includedPath, readBranch, visited))
+    parsed.paths.map((includedPath) =>
+      readConfigTreeSignatures(includedPath, readBranch, visited, hashMode)
+    )
   )
   const branchSig = parsed.onBranch ? [await readBranch()] : []
   return [ownSignature, ...branchSig, ...included.flat()]
