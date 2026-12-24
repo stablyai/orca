@@ -64,13 +64,18 @@ export const RichMarkdownOrderedList = OrderedList.extend({
     return attributes
   },
   addInputRules() {
+    const { link } = this.editor.schema.marks
     return (this.parent?.() ?? []).map((rule) => {
       const { handler } = rule
       rule.handler = (props) => {
-        // `[1](url). ` is a link and a full stop. A number typed before a link joins it and still starts a list.
-        const number = props.state.doc.nodeAt(props.range.from)
-        const linked = number?.marks.some((mark) => mark.type.name === 'link')
-        return linked && number?.text === props.match[1] ? null : handler(props)
+        // `[1](url). ` is a link and a full stop. A number typed before a link joins it, dot included, and starts a list.
+        const { doc } = props.state
+        const dot = props.range.from + props.match[1].length
+        const numberIsLink =
+          dot <= props.state.selection.from &&
+          doc.rangeHasMark(props.range.from, dot, link) &&
+          !link.isInSet(doc.nodeAt(dot)?.marks ?? [])
+        return numberIsLink ? null : handler(props)
       }
       return rule
     })

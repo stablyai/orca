@@ -11,7 +11,7 @@ export function correctMarkInputRule(rule: InputRule, type: MarkType): InputRule
     const labelEnd = match[0].indexOf(label) + label.length
     // Text inserted in one go is not in the document yet, and Tiptap would delete what follows instead.
     if (
-      range.from + labelEnd > doc.content.size ||
+      labelEnd > range.to - range.from ||
       doc.textBetween(range.from, range.from + labelEnd) !== match[0].slice(0, labelEnd)
     ) {
       return null
