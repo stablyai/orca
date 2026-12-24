@@ -1,6 +1,6 @@
 import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 
-export const MAX_DOC_COMMENT_LINES = 12
+const MAX_DOC_COMMENT_LINES = 12
 const MAX_DOC_COMMENT_CHARS = 1200
 
 /** Reads the doc comment directly above a declaration; `hashComments` is set where `#` starts a comment. */
@@ -80,6 +80,9 @@ function cleanBlockDocComment(lines: readonly string[]): string | null {
   }
 
   const lastIdx = lines.length - 1
+  const hasGutter = lines.slice(1, -1).some((line) => /^\*(?:\s|$)/.test(line))
+  // Without a `* ` gutter, a leading `**` is Markdown bold (`**Important:**`).
+  const gutter = hasGutter ? /^\*[ \t]?/ : /^\*(?!\*[^*\s])[ \t]?/
   const cleaned = lines.map((line, idx) => {
     if (idx === 0) {
       return line.replace(/^\/\*+[ \t]?/, '').trimEnd()
@@ -91,8 +94,7 @@ function cleanBlockDocComment(lines: readonly string[]): string | null {
       }
       text = text.replace(/\*\/$/, '')
     }
-    // Strip a single gutter `*`, keeping gutterless Markdown bold (`**Important:**`).
-    return text.replace(/^\*(?!\*[^*\s])[ \t]?/, '').trimEnd()
+    return text.replace(gutter, '').trimEnd()
   })
   return finalizeDocComment(cleaned)
 }

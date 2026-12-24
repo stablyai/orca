@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { extractPrecedingDocComment } from './hover-doc-comment'
+import { extractDeclarationSnippet } from './symbol-hover-resolver'
 
 describe('extractPrecedingDocComment', () => {
   it('treats // and # line comments ending in */ as line comments instead of block closers', () => {
@@ -105,11 +106,11 @@ describe('extractPrecedingDocComment', () => {
 
     expect(
       extractPrecedingDocComment(
-        ['/**', ' * Adds.', ' ***Note:** x', ' */', 'export function f() {}'],
-        4,
+        ['/**', ' * Adds.', ' ***Note:** x', ' **see* y', ' */', 'export function f() {}'],
+        5,
         false
       )
-    ).toBe('Adds.\n**Note:** x')
+    ).toBe('Adds.\n**Note:** x\n*see* y')
 
     expect(
       extractPrecedingDocComment(
@@ -131,8 +132,11 @@ describe('extractPrecedingDocComment', () => {
     ]
     expect(extractPrecedingDocComment(trailing, 3, false)).toBeNull()
 
-    const long = ['/*', ...Array.from({ length: 12 }, () => '  text'), '  // example */', 'f() {}']
-    expect(extractPrecedingDocComment(long, 14, false)).toBeNull()
+    const long = ['/*', ...Array.from({ length: 30 }, () => '  text'), '  // example */', 'f() {}']
+    expect(extractDeclarationSnippet(long.join('\n'), 33)).toEqual({
+      signature: 'f() {}',
+      docComment: null
+    })
 
     const nested = ['/*', ' * Adds.', ' * Skips /* nested */ text.', ' */', 'fn add() {}']
     expect(extractPrecedingDocComment(nested, 4, false)).toBe('Adds.\nSkips /* nested */ text.')
