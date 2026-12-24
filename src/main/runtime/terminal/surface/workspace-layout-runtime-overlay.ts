@@ -229,8 +229,8 @@ export function createPartitionOverlay(
       for (const key of loneEmptyGroupKeys) {
         defineWorkspace(key, buildLoneEmptyGroupWorkspace(session, baseLoad, key, held![key]!))
       }
-      const { groups, lastFocusedAt, tabLabels } = beside
-      if (!workspaces && !groups && !lastFocusedAt && !tabLabels) {
+      const { groups, panes, lastFocusedAt, tabLabels } = beside
+      if (!workspaces && !groups && !panes && !lastFocusedAt && !tabLabels) {
         if (
           previous &&
           previous.loaded !== base &&
@@ -248,10 +248,11 @@ export function createPartitionOverlay(
       const overlaid: LoadedWorkspaceLayoutRead = {
         layout: workspaces ? { hostId: base.layout.hostId, workspaces } : base.layout,
         desktopView:
-          groups || lastFocusedAt
+          groups || panes || lastFocusedAt
             ? {
                 ...base.desktopView,
                 ...(groups ? { groups } : {}),
+                ...(panes ? { panes } : {}),
                 ...(lastFocusedAt ? { lastFocusedAt } : {})
               }
             : base.desktopView,

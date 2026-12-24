@@ -124,6 +124,7 @@ export function buildLoneEmptyGroupWorkspace(
 
 export type BesideOverlay = {
   groups?: LoadedWorkspaceLayoutRead['desktopView']['groups']
+  panes?: LoadedWorkspaceLayoutRead['desktopView']['panes']
   lastFocusedAt?: LoadedWorkspaceLayoutRead['desktopView']['lastFocusedAt']
   tabLabels?: LoadedWorkspaceLayoutRead['facts']['tabLabels']
 }
@@ -149,13 +150,35 @@ function patchedEntry<T>(
 export function patchBesideOverlay(
   base: LoadedWorkspaceLayoutRead,
   key: string,
-  { sliceLoaded, groupViews, removedTabIds }: OverlayWorkspaceOutcome,
+  { workspace, sliceLoaded, groupViews, removedTabIds }: OverlayWorkspaceOutcome,
   patched: BesideOverlay
 ): BesideOverlay {
-  const { groups, lastFocusedAt } = base.desktopView
+  const { groups, panes, lastFocusedAt } = base.desktopView
   const { tabLabels } = base.facts
   const withoutRemoved = <T>(record: Record<string, T> | undefined) =>
     removedTabIds?.size ? omitRecordKeys(record, removedTabIds) : record
+  let nextPanes = patched.panes
+  if (sliceLoaded) {
+    const affectedTerminalIds = new Set<string>()
+    for (const tab of base.layout.workspaces[key]?.tabs ?? []) {
+      if (tab.kind === 'terminal') {
+        affectedTerminalIds.add(tab.entityId)
+      }
+    }
+    for (const tab of workspace.tabs) {
+      if (tab.kind === 'terminal') {
+        affectedTerminalIds.add(tab.entityId)
+      }
+    }
+    for (const terminalId of affectedTerminalIds) {
+      nextPanes = patchedEntry(
+        panes,
+        nextPanes,
+        terminalId,
+        sliceLoaded.desktopView.panes[terminalId]
+      )
+    }
+  }
   return {
     groups: patchedEntry(
       groups,
@@ -163,6 +186,7 @@ export function patchBesideOverlay(
       key,
       sliceLoaded ? sliceLoaded.desktopView.groups[key] : (groupViews ?? groups[key])
     ),
+    panes: nextPanes,
     lastFocusedAt: patchedEntry(
       lastFocusedAt,
       patched.lastFocusedAt,

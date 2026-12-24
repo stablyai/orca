@@ -11,6 +11,7 @@ import {
   SSH_KEY
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-session.test-fixture'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { patchBesideOverlay } from './workspace-layout-held-view-overlay'
 import {
   runtimeLayoutLoadContext,
   WorkspaceLayoutProjection,
@@ -44,6 +45,7 @@ function project(session: WorkspaceSessionState, views: Record<string, LayoutEdi
   const workspace = loaded.layout.workspaces[GIT_KEY]!
   return {
     workspaces: loaded.layout.workspaces,
+    panes: loaded.desktopView.panes,
     tabs: workspace.tabs.map((tab) => [tab.id, tab.kind]),
     tabOrder: workspace.groups[0]?.tabOrder,
     viewed: Object.keys(workspace.editorViews ?? {}),
@@ -166,5 +168,60 @@ describe('runtime overlay of duplicate editor-family tabs', () => {
     ])
     expect(Object.keys(workspaces[SSH_KEY]!.leaves ?? {})).toEqual([leaf(1)])
     expect(Object.keys(workspaces[GIT_KEY]!.leaves ?? {})).not.toContain(leaf(1))
+  })
+
+  it('resolves colliding tab ids before choosing duplicate-fold targets', () => {
+    const session = addWorkspace(emptySession(), GIT_KEY, [
+      {
+        id: 'g',
+        tabs: [
+          { id: 'x', kind: 'editor', entityId: 'notes.md' },
+          { id: 'x', kind: 'diff', entityId: 'diff::app.ts' },
+          { id: 'y', kind: 'diff', entityId: 'diff::app.ts' }
+        ]
+      }
+    ])
+    expect(project(session, { x: diffView, y: diffView })).toMatchObject({
+      tabs: [
+        ['x', 'editor'],
+        ['y', 'diff']
+      ],
+      tabOrder: ['x', 'y']
+    })
+  })
+
+  it('carries reloaded desktopView.panes across collision reloads while preserving unrelated terminals', () => {
+    const session = addWorkspace(emptySession(), SSH_KEY, [
+      { id: 'g-other', tabs: [{ id: 'other', leaves: [[leaf(1), 'pty-other']] }] }
+    ])
+    addWorkspace(session, GIT_KEY, [
+      { id: 'g', tabs: [{ id: 'term', leaves: [[leaf(2), 'pty-term']] }] }
+    ])
+    const store: ProjectionStore = {
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: () => [LOCAL_EXECUTION_HOST_ID],
+      getHeldLayouts: () => ({})
+    }
+    const base = loadWorkspaceLayoutWithoutReport(
+      LOCAL_EXECUTION_HOST_ID,
+      session,
+      runtimeLayoutLoadContext(store, LOCAL_EXECUTION_HOST_ID)
+    )
+    const reloadedLeaf = leaf(99)
+    const sliceLoaded = {
+      ...base,
+      desktopView: {
+        ...base.desktopView,
+        panes: { term: { activeLeafId: reloadedLeaf, expandedLeafId: null } }
+      }
+    }
+    const patched = patchBesideOverlay(
+      base,
+      GIT_KEY,
+      { workspace: base.layout.workspaces[GIT_KEY]!, sliceLoaded },
+      {}
+    )
+    expect(patched.panes?.['term']?.activeLeafId).toBe(reloadedLeaf)
+    expect(patched.panes?.['other']?.activeLeafId).toBe(leaf(1))
   })
 })

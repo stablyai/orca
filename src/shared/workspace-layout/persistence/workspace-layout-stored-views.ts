@@ -101,6 +101,19 @@ export type ResolvedStoredWorkspaceTabs = {
 
 const EMPTY_SAVED_EDIT_PATHS: ReadonlySet<string> = new Set()
 
+function firstEntriesById(entries: readonly Tab[], excluded?: ReadonlySet<Tab>): Tab[] {
+  const seenIds = new Set<string>()
+  const kept: Tab[] = []
+  for (const entry of entries) {
+    if (excluded?.has(entry) || seenIds.has(entry.id)) {
+      continue
+    }
+    seenIds.add(entry.id)
+    kept.push(entry)
+  }
+  return kept
+}
+
 /** What a load with main's views drops: transient tabs without a held view, then copies of a kept tab. */
 export function resolveViewedEditorTabs(
   entries: readonly Tab[],
@@ -115,7 +128,7 @@ export function resolveViewedEditorTabs(
     )
   )
   const { aliases, aliasedEntries } = foldDuplicateEditorTabs(
-    entries.filter((entry) => !pruned.has(entry)),
+    firstEntriesById(entries, pruned),
     hasView
   )
   return { pruned, aliases, aliasedEntries }
@@ -142,7 +155,7 @@ export function resolveStoredWorkspaceTabs(
   const viewsOf = options.editorViewsOf
   const { pruned, aliases, aliasedEntries } = viewsOf
     ? resolveViewedEditorTabs(unifiedEntries, viewsOf(key))
-    : { pruned: null, ...foldDuplicateEditorTabs(unifiedEntries) }
+    : { pruned: null, ...foldDuplicateEditorTabs(firstEntriesById(unifiedEntries)) }
 
   for (const entry of unifiedEntries) {
     if (pruned?.has(entry) || tabIds.has(entry.id) || aliasedEntries.has(entry)) {
