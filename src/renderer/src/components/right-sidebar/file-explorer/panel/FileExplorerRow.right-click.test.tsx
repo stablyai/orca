@@ -239,7 +239,7 @@ describe('FileExplorerRow right-click and macOS Ctrl+click', () => {
           rowActions={makeSearchRowActions()}
           toNode={() => matchNode}
           workspaceId="wt-1"
-          onMenuClosed={noop}
+          onFocusLost={noop}
         />
         <CombinedSearchRowView
           row={{
@@ -258,7 +258,7 @@ describe('FileExplorerRow right-click and macOS Ctrl+click', () => {
           rowActions={makeSearchRowActions()}
           toNode={() => matchNode}
           workspaceId="wt-1"
-          onMenuClosed={noop}
+          onFocusLost={noop}
         />
       </>
     )

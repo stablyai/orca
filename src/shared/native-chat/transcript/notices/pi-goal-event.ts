@@ -1,5 +1,6 @@
 import type { NativeChatTextBlock } from '../../native-chat-types'
 import { collapsedPrefix, sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export const PI_GOAL_CUSTOM_TYPE = 'pi-goal-event'
 export const PI_GOAL_EVENT_PRESENTATION = 'pi-goal-event'
@@ -52,12 +53,8 @@ const UNSAFE_CONTROL_CHARS =
 const ALL_CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]+/g
 /* eslint-enable no-control-regex */
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function asPlainObject(value: unknown): Record<string, unknown> | null {
-  return isPlainObject(value) ? value : null
+  return isPlainRecord(value) ? value : null
 }
 
 function isNonNegativeFiniteNumber(value: unknown): value is number {

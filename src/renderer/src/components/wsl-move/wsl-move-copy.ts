@@ -2,6 +2,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { wslMoveHostUpdateRequiredMessage } from './wsl-move-host-copy'
+import { wslMovePauseFailedMessage } from './wsl-move-pause-failed-copy'
 import {
   WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL,
   type WslMoveProgressStep,
@@ -131,10 +132,7 @@ export function wslMoveRefusalMessage(
         )
       )
     case 'wsl_move_pause_failed':
-      return t(
-        'wslMove.refusal.pauseFailed',
-        'Orca could not pause the terminals in these projects, so nothing was moved. Paused terminals start again when you open them. Try again.'
-      )
+      return wslMovePauseFailedMessage(refusal, t)
     case 'wsl_move_scope_changed':
       return t(
         'wslMove.refusal.scopeChanged',

@@ -9,10 +9,7 @@ import type {
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
-import {
-  hooksJsonErrorStatus,
-  isPlainObject
-} from '../agent-hooks/installation/configuration/hooks-json-read'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
@@ -55,6 +52,7 @@ import {
   removeKiroStandaloneHooks,
   withKiroStandaloneHooksStatus
 } from './standalone-hooks'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 // Kiro injects hook stdout into model context; every path must stay silent.
 function getManagedScript(target: 'local' | 'posix' = 'local'): string {
@@ -110,7 +108,7 @@ function status(
 function parseAgentConfig(fileName: string, text: string): AgentFileRead {
   try {
     const parsed: unknown = parseJsonWithoutByteOrderMark(text)
-    if (!isPlainObject(parsed)) {
+    if (!isPlainRecord(parsed)) {
       return { fileName, error: 'not a JSON object' }
     }
     if (!isKiroHooksConfigSupported(parsed)) {
