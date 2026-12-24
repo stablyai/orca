@@ -5,9 +5,10 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { mobileStructuredAgentSessionWorking } from '../../agent-session/mobile-structured-agent-session-working'
 import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type {
-  StructuredAgentSessionSendControl,
-  StructuredAgentSessionTargetSelection
+import {
+  hasLeadingSkill,
+  type StructuredAgentSessionSendControl,
+  type StructuredAgentSessionTargetSelection
 } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
@@ -37,6 +38,7 @@ import { structuredSessionOperationId } from '../../agent-session/structured-ses
 import * as sendCopy from './use-mobile-native-chat-unconfirmed-sends'
 import { timeoutForDeadline } from '../../agent-session/mobile-structured-agent-session-rpc'
 import {
+  mobileStructuredMessageText,
   prepareMobileStructuredSendBody,
   type StructuredMobileSendAttachment
 } from './mobile-structured-send-body'
@@ -150,8 +152,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         onSendError(sendCopy.messageNotSentText())
         return 'rejected'
       }
-      const sendAttachments = attachments ?? []
-      const hasAttachments = Boolean(sendAttachments.length || images?.length)
+      const hasAttachments = Boolean(attachments?.length || images?.length)
       // Goal mode: the host sets the objective, or an agent-owned goal takes it as its own /goal.
       const objective = intent?.goal ? structuredAgentSessionGoalObjective(text) : null
       if (objective === '') {
@@ -170,19 +171,17 @@ export function useMobileStructuredSendWithOutcome(args: {
         }
         return goalOutcome === 'accepted' ? 'accepted' : 'rejected'
       }
-      const messageText = objective === null ? text : `/goal ${objective}`
+      const skills = hostSupport?.sendSkills ? (pickedSkills ?? []) : []
+      const fallback = skills.length ? [] : pickedSkills
+      const messageText = mobileStructuredMessageText(agent, text, objective, fallback)
       const parsedInteraction =
         objective === null && !intent?.message && !willSwitchAgent && currentFence !== null
           ? parseAgentSessionInteractionCommand(agent ?? '', messageText)
           : null
-      const pickedModeSkill =
-        parsedInteraction !== null &&
-        pickedSkills?.some(
-          (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
-        ) === true
+      const pickedSkill = hasLeadingSkill(messageText, skills)
       const interactionModePrefix =
         parsedInteraction?.prompt &&
-        !pickedModeSkill &&
+        !pickedSkill &&
         controller.snapshot.some((entry) => entry.id === 'interactionMode')
           ? parsedInteraction
           : null
@@ -214,7 +213,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         })
       // A command needs the chat's fence; without one (its host away) the words go as a message.
       const commandOutcome =
-        pickedModeSkill ||
+        pickedSkill ||
         intent?.message ||
         willSwitchAgent ||
         currentFence === null ||
@@ -227,10 +226,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (interactionModePrefix && commandPending.current) {
         return 'rejected'
       }
-      const skills = a.hostSupport?.sendSkills === true ? (pickedSkills ?? []) : []
       const prepared = prepareMobileStructuredSendBody(
         interactionModePrefix ? interactionModePrefix.prompt : messageText,
-        sendAttachments,
+        attachments ?? [],
         skills
       )
       if (!prepared.ok) {

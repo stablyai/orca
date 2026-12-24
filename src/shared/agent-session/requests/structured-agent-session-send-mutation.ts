@@ -1,3 +1,4 @@
+import { escapeRegex } from '../../text/regex-escaping'
 import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
@@ -139,13 +140,13 @@ export function structuredAgentSessionStoredText(text: string): string {
   return text.trimEnd()
 }
 
-/** Text then images, retaining only picked skills still mentioned by $name. */
+/** Text then images, retaining only picked skills still mentioned in the draft. */
 export function structuredAgentSessionSendBody(
   text: string,
   attachments: readonly StructuredAgentSessionAttachment[],
   skills: readonly AgentJournalSkillRef[] = []
 ): z.infer<typeof SendBody> {
-  const picked = pickedSkillsInText(text, skills)
+  const picked = pickedSkillsInText(text, skills, ['$', '/'])
   if (picked.length > MAX_SKILL_REFS) {
     throw new SkillRefLimitError()
   }
@@ -177,12 +178,31 @@ export function pickedSkillsInText(
   })
 }
 
+/** Preserve Codex's wire syntax for explicit picks, including hosts predating slash picks. */
+export function codexPickedSkillText(
+  text: string,
+  skills: readonly AgentJournalSkillRef[]
+): string {
+  if (!text.includes('/') || skills.length === 0) {
+    return text
+  }
+  const names = [...new Set(skills.map((skill) => skill.name))]
+  const token = new RegExp(`(^|\\s)/(${names.map(escapeRegex).join('|')})(?![\\w:/-])`, 'gu')
+  return text.replace(token, (_, prefix: string, name: string) => `${prefix}$${name}`)
+}
+
+export function hasLeadingSkill(text: string, skills: readonly AgentJournalSkillRef[]): boolean {
+  const token = text.split(/\s/u, 1)[0]
+  return skills.some((skill) => token === `/${skill.name}`)
+}
+
 function textNamesSkill(text: string, name: string, sigil: '$' | '/'): boolean {
   const token = `${sigil}${name}`
   for (let at = text.indexOf(token); at !== -1; at = text.indexOf(token, at + 1)) {
     // Match Codex mention boundaries: $review, ends at review.
     if (
       (sigil !== '/' || at === 0 || /\s/u.test(text.charAt(at - 1))) &&
+      !(sigil === '/' && text.charAt(at + token.length) === '/') &&
       !/[\w:-]/u.test(text.charAt(at + token.length))
     ) {
       return true

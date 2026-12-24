@@ -4,7 +4,10 @@ import type { NativeChatSendFollowUp } from '../../../../../../src/shared/native
 import { isBareStructuredAgentSessionGoalCommand } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { MobileStructuredThreadGoal } from '../../input/tasks/use-mobile-structured-thread-goal'
-import { useMobileNativeChatBoxQuestion } from '../drafts/mobile-native-chat-draft-store'
+import {
+  readMobileNativeChatSkillOrigin,
+  useMobileNativeChatBoxQuestion
+} from '../drafts/mobile-native-chat-draft-store'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import { MobileNativeChatThreadGoalStrip } from '../../input/tasks/MobileNativeChatThreadGoalStrip'
 import { MobileNativeChatComposerModeChip } from './MobileNativeChatComposerModeChip'
@@ -50,7 +53,12 @@ export function useMobileNativeChatComposerGoalMode(
         }
       : undefined,
     consumeBareGoal: (draft, clearDraft) => {
-      if (answering || !hostSetsGoals || !isBareStructuredAgentSessionGoalCommand(draft)) {
+      if (
+        answering ||
+        !hostSetsGoals ||
+        !isBareStructuredAgentSessionGoalCommand(draft) ||
+        readMobileNativeChatSkillOrigin(sendSurfaceId) === '/goal'
+      ) {
         return false
       }
       clearDraft()
