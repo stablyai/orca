@@ -141,7 +141,7 @@ export const ProjectChatHeaderButton = React.memo(function ProjectChatHeaderButt
           onClick={(event) => {
             event.preventDefault()
             event.stopPropagation()
-            startProjectChat(main)
+            startProjectChat({ id: main.id, hostId: getWorktreeExecutionHostId(main, repo) })
           }}
         >
           <MessageSquarePlus className="size-3" />

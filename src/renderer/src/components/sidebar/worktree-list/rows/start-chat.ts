@@ -8,10 +8,10 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -22,7 +22,7 @@ import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-a
 import { launchAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 /** Opens the project's main checkout without lifting the sidebar's default-branch filter, then starts the default agent there. */
-export function startProjectChat(main: Pick<Worktree, 'id' | 'hostId'>): void {
+export function startProjectChat(main: { id: string; hostId: ExecutionHostId }): void {
   const mainWorktreeId = main.id
   const targetStore = agentTabLaunchStore(useAppStore.getState(), {
     worktreeId: mainWorktreeId,
@@ -50,7 +50,7 @@ export function startProjectChat(main: Pick<Worktree, 'id' | 'hostId'>): void {
     const state = useAppStore.getState()
     return (
       state.activeWorktreeId === mainWorktreeId &&
-      (state.activeWorkspaceExecutionHostId ?? null) === (main.hostId ?? null)
+      state.activeWorkspaceExecutionHostId === main.hostId
     )
   })
   // A native chat spawns no PTY, so starting one would not otherwise rank the project as recent.

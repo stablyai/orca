@@ -7,6 +7,7 @@ import WorktreeCardAgents from '../../workspace-card/activity/WorktreeCardAgents
 import { useAgentPresentation } from '../../workspace-card/activity/useWorktreeAgentRows'
 import { useHostRootKeys } from '../../workspace-card/activity/use-worktree-agent-host-roots'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import type { ProjectChatsRow } from '../../../../../../shared/sidebar-list/row-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -78,7 +79,15 @@ function ProjectActions({
       <TextAction
         label={t('components.sidebar.projectChats.addChat', '+ chat')}
         // A folder project has no main checkout to chat in; its new workspace is its new chat.
-        onAction={main ? () => startProjectChat(main) : create}
+        onAction={
+          main
+            ? () =>
+                startProjectChat({
+                  id: main.id,
+                  hostId: getWorktreeExecutionHostId(main, row.repo)
+                })
+            : create
+        }
         disabled={!main && (isGitRepoKind(row.repo) || createState.disabled)}
       />
       {isGitRepoKind(row.repo) ? (
