@@ -75,7 +75,6 @@ export type PtyBufferSnapshot = {
 
 /** Metadata for one authoritative replay payload. */
 export type PtyReplayDataMeta = {
-  clearBeforeReplay?: boolean
   pendingEscapeTailAnsi?: string
   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
   kittyKeyboardFlags?: number
@@ -230,7 +229,6 @@ export type PtyTransport = {
     existingPtyId: string
     cols?: number
     rows?: number
-    isAlternateScreen?: boolean
     callbacks: PtyCallbacks
   }) => void
   disconnect: () => void
@@ -337,6 +335,8 @@ export type IpcPtyTransportOptions = {
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */
   onTypingDiscardedBeforeBind?: () => void
+  /** A bound remote pane moved to another terminal; the start of the current line stayed behind. */
+  onTerminalReplaced?: () => void
   /** Seed a fresh transport with input handed off from a remounted deferred split. */
   preconnectInput?: readonly PtyPreconnectInputEntry[]
   /** Records newly retained input against a remount-safe deferred split handoff. */

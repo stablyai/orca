@@ -24,8 +24,18 @@ export type SlackOrcaStep = {
 }
 /** Orca adds the bot, with nothing to press in Slack. */
 export type SlackAddingStep = { kind: 'adding'; teamId: string }
+/** Slack's answer to adding the bot got lost: the person looks in Slack, then Orca tries again. */
+type LostStep = { kind: 'uncertain'; teamId: string }
 /** Orca is allowed there, yet Slack wants this bot approved by itself, as today. */
 type OwnApprovalStep = { kind: 'prepare'; teamId: string; update: false; ownApproval: true }
+/** Orca is allowed there, and Slack lets it ask the admin for this bot, or did. */
+export type SlackAdminStep = {
+  kind: 'admin'
+  teamId: string
+  approval: 'needed' | 'requested' | 'denied'
+  /** Desktop: the Orca account the setup began with, which it stays on. */
+  sharedAccountId?: string
+}
 
 const ADDING_POLL_MS = 3_000
 // Longer than the cloud takes to add a bot, even one whose adding broke off.
@@ -67,7 +77,13 @@ export function slackSetupTeamIds(
 export function slackOrcaStart(
   state: ConnectorBotSlackStateResponse,
   teamId: string
-): SlackOrcaStep | SlackAddingStep | null {
+): SlackOrcaStep | SlackAddingStep | LostStep | null {
+  // While Orca still adds the bot it reads the same way, so only once that ended.
+  const ended = state.viaOrca?.some((entry) => entry.teamId === teamId && entry.step === 'ready')
+  // grant_expired: the same, for someone who never needed a token.
+  if (ended && ['uncertain', 'grant_expired'].includes(slackTeamState(state, teamId).state)) {
+    return { kind: 'uncertain', teamId }
+  }
   const orca = slackOrcaWorkspace(state, teamId)
   if (!orca) {
     return null
@@ -82,15 +98,20 @@ export function slackOrcaStart(
 export function slackOrcaShown(
   step: SlackOrcaStep,
   state: ConnectorBotSlackStateResponse | null
-): SlackOrcaStep | SlackAddingStep | OwnApprovalStep {
-  if (!state || step.busy) {
+): SlackOrcaStep | SlackAddingStep | LostStep {
+  const created = state !== null && slackTeamState(state, step.teamId).state === 'created'
+  // A bot with an app gets a link when Orca's approval is gone: it stays until it is used.
+  if (!state || step.busy || (step.link && created)) {
     return step
   }
   const next = slackOrcaStart(state, step.teamId)
-  if (next?.kind === 'adding') {
+  if (next && next.kind !== 'orca') {
     return next
   }
-  return slackTeamState(state, step.teamId).state === 'created' ? ownApproval(step.teamId) : step
+  const place = state.viaOrca?.find((entry) => entry.teamId === step.teamId)?.step
+  return created && place !== 'waiting' && place !== 'allow'
+    ? { kind: 'adding', teamId: step.teamId }
+    : step
 }
 
 /** A refusal's reason that is Orca's own limit on bots it adds; connecting only this one still works. */
@@ -107,6 +128,7 @@ export async function settleSlackSetup(
   options: { current: () => boolean; onAdding: () => void; unasked?: true }
 ): Promise<
   | { step: SlackOrcaStep | OwnApprovalStep | { kind: 'installed'; teamId: string } }
+  | { step: SlackAdminStep }
   | { app: ConnectorBotSlackAppResponse }
   | Extract<BotSlackResult<never>, { ok: false }>
   | null
@@ -122,6 +144,9 @@ export async function settleSlackSetup(
     }
     const { value } = result
     if (!('state' in value)) {
+      if (value.adminApproval) {
+        return { step: { kind: 'admin', teamId, approval: value.adminApproval } }
+      }
       return options.unasked ? { step: ownApproval(teamId) } : { app: value }
     }
     if (value.state === 'installed') {

@@ -1,16 +1,20 @@
 import { EventEmitter, once } from 'node:events'
-import { PassThrough } from 'node:stream'
+import { Duplex, PassThrough, Readable, Writable } from 'node:stream'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import type { ProviderChild, ProviderOwnerProcess } from './provider-child'
-import { notifyProviderChild } from './provider-child'
+import { ignoreProviderTransportError, notifyProviderChild } from './provider-child'
 import type { ProviderSpawnSpec } from './provider-process-supervisor'
 import { publishProviderOwnership, providerOwnershipDirectory } from './provider-ownership-journal'
 import { readBootstrapStatus, withProviderBootstrapDeadline } from './provider-bootstrap-status'
 import { observeProviderLeaderOutcome, type ProviderLeaderOutcome } from './provider-leader-outcome'
-import type { ProviderControlCompletion } from './provider-control-completion'
+import {
+  readProviderControlCompletion,
+  type ProviderControlCompletion
+} from './provider-control-completion'
 import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
-import { DirectProviderStop, wireDirectProviderTransport } from './direct-provider-stop'
-import { drainDirectProviderOutput } from './direct-provider-output-drain'
+import { DirectProviderStop } from './direct-provider-stop'
+import { drainDirectProviderOutput, pipeDirectProviderOutput } from './direct-provider-output-drain'
+import { pipeDirectProviderInput } from './direct-provider-input'
 import { providerExecFailure, reportProviderLaunchFailure } from './provider-launch-failure'
 import { ProviderFaultOwnership } from './provider-fault-ownership'
 import * as group from './direct-provider-group-reap'
@@ -32,7 +36,10 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   pid?: number
   private publication?: Promise<Ownership>
   private ownership?: Ownership
-  private readonly wired: ReturnType<typeof wireDirectProviderTransport>
+  private control?: Duplex
+  private gate?: Writable
+  private readonly releaseRaw: () => void
+  private readonly input: ReturnType<typeof pipeDirectProviderInput>
   private readonly stop: DirectProviderStop
   private canceled = false
   private released = false
@@ -43,7 +50,6 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   private readonly faultOwnership = new ProviderFaultOwnership()
   private reapTask?: Promise<void>
   private reapAbort?: AbortController
-  private fallbackReap = false
   private nativeCompletion?: ProviderControlCompletion
   private readonly watcherEnded = Promise.withResolvers<void>()
   private readonly reapRequested = Promise.withResolvers<void>()
@@ -51,41 +57,58 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   constructor(
     readonly raw: ProviderOwnerProcess,
     private readonly spec: ProviderSpawnSpec,
-    private readonly bootId: string | null
+    private readonly bootId: string
   ) {
     super()
-    const reap = (e?: boolean): boolean => this.forceReap(undefined, e)
-    this.stop = new DirectProviderStop(spec, () => this.wired.control, reap)
+    this.stop = new DirectProviderStop(spec, () => this.control, this.forceReap.bind(this))
+    const [control, gate, rawStatus, , destination] = raw.stdio?.slice(3) ?? []
+    const status = destination instanceof Writable ? rawStatus : null
+    this.control = control instanceof Duplex ? control : undefined
+    this.gate = gate instanceof Writable ? gate : undefined
+    this.input = pipeDirectProviderInput(
+      destination instanceof Writable ? destination : undefined,
+      this.stdin,
+      () => this.stdinEnded(),
+      () => this.faultOwnership.stop('stdin', this.input.end)
+    )
+    const releaseOutput = pipeDirectProviderOutput(raw, this.stdout, this.stderr)
+    if (this.control) {
+      readProviderControlCompletion(this.control, (completion) => {
+        this.connected = false
+        this.transportEnded(completion)
+        this.watcherEnded.resolve()
+      })
+    } else {
+      this.watcherEnded.resolve()
+    }
+    this.gate?.on('error', this.cancelLaunch)
     const onError = (error: unknown): void => {
-      this.failure ??= reportProviderLaunchFailure(error, this.spec, (f) =>
-        notifyProviderChild(this, 'error', f)
-      )
+      this.failure ??= this.reportFailure(error)
       this.cancelLaunch()
     }
-    this.wired = wireDirectProviderTransport(raw, this, {
-      stdinFinish: () => this.stdinEnded(),
-      stdinEnd: () => this.faultOwnership.stop('stdin', this.wired.input.end),
-      stdinEndRequest: this.refreshProtected ? () => this.stdinEnded() : undefined,
-      controlEnd: (c) => void ((this.connected = false), this.transportEnded(c)),
-      watcherEnd: () => this.watcherEnded.resolve(),
-      cancel: this.cancelLaunch,
-      error: onError
-    })
+    raw.once('error', onError)
+    this.releaseRaw = () => {
+      raw.off('error', onError).on('error', ignoreProviderTransportError)
+      this.gate?.off('error', this.cancelLaunch).on('error', ignoreProviderTransportError)
+      this.input.release()
+      releaseOutput()
+    }
     this.leaderOutcome = observeProviderLeaderOutcome(raw)
     void this.leaderOutcome.then((outcome) => {
       this.outcome = outcome
       if (outcome !== null) {
-        this.wired.input.release()
+        // P's outcome ends input ownership even while H is still retiring adopted children.
+        this.input.release()
       }
       if (this.leaderExited && this.connected) {
         this.stop.leaderExited(this.released)
       } else if (this.leaderExited || this.connected) {
+        // A lost watcher already started the ladder that a lost parent would.
         this.transportEnded()
       }
       void this.settle()
     })
-    const start = () =>
-      this.start(this.wired.status ? readBootstrapStatus(this.wired.status) : null)
+    const start = () => this.start(status instanceof Readable ? readBootstrapStatus(status) : null)
     this.ready = withProviderBootstrapDeadline(start, raw).catch(async (error: unknown) => {
       onError(error)
       throw await this.failure
@@ -107,12 +130,6 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   get numericIdentityRetired(): boolean {
     return this.settled || this.outcome !== undefined || this.groupVerdict === 'exited'
   }
-  get refreshProtected(): boolean {
-    return this.spec.claudeRefreshLock !== undefined
-  }
-  remainingRefreshMs(): number {
-    return this.released && !this.leaderExited ? this.stop.remainingRefreshMs() : 0
-  }
 
   private async start(bootstrap: ReturnType<typeof readBootstrapStatus> | null): Promise<void> {
     if (this.raw.pid === undefined) {
@@ -121,7 +138,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
         throw await (this.failure ?? error)
       })
     }
-    if (!bootstrap || !this.wired.gate || !this.wired.control || !this.raw.pid) {
+    if (!bootstrap || !this.gate || !this.control || !this.raw.pid) {
       throw new Error('Provider bootstrap control pipes are unavailable')
     }
     const { leaderPid, watcherPid } = await bootstrap.initial
@@ -130,9 +147,13 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     if (this.canceled || this.outcome !== undefined) {
       throw new Error('Provider launch canceled before registration')
     }
-    const dir = this.bootId !== null ? providerOwnershipDirectory() : ''
-    const base = [dir, this.bootId, leaderPid, watcherPid, this.raw.pid] as const
-    this.publication = publishProviderOwnership(...base, this.refreshProtected ? 2 : 1)
+    this.publication = publishProviderOwnership(
+      providerOwnershipDirectory(),
+      this.bootId,
+      leaderPid,
+      watcherPid,
+      this.raw.pid
+    )
     this.ownership = await this.publication
     if (this.canceled) {
       await this.ownership.remove()
@@ -143,7 +164,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     bootstrap.checkGated()
     assertProviderSpawnAllowed()
     this.released = true
-    this.wired.gate.end('g\n')
+    this.gate.end('g\n')
     const errno = await bootstrap.ended
     if (errno !== null) {
       throw providerExecFailure(this.spec.command, errno)
@@ -155,151 +176,142 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     notifyProviderChild(this, 'spawn')
   }
 
-  private get active(): boolean {
-    return !this.settled && this.groupVerdict !== 'exited'
-  }
-  cancelPendingLaunch(): boolean {
-    return !this.released && this.active && (this.cancelLaunch(), true)
-  }
-  requestNativeClose(i: 'term-brief' | 'reap'): boolean {
-    const go = () => (i === 'reap' ? this.forceReap() : this.startTerm(false, true))
-    return this.active && (this.released ? go() : this.cancelLaunch())
-  }
-  kill(s: NodeJS.Signals | number = 'SIGTERM'): boolean {
-    const r = (sig: NodeJS.Signals | number) => group.signalLiveDirectProviderRoot(this, sig)
-    return (
-      this.active &&
-      this.stop.routeKill(s, this.released, this.cancelLaunch, () => this.startTerm(), r)
-    )
+  kill(signal: NodeJS.Signals | number = 'SIGTERM'): boolean {
+    if (this.settled || this.groupVerdict === 'exited') {
+      return false
+    }
+    if (!this.released && !group.isProviderProbeOrPause(signal)) {
+      return this.cancelLaunch()
+    }
+    if (group.isProviderReapSignal(signal)) {
+      return this.forceReap()
+    }
+    return group.isProviderTermSignal(signal)
+      ? this.startTerm()
+      : group.signalLiveDirectProviderRoot(this, signal)
   }
 
   private readonly cancelLaunch = (): boolean => {
     this.canceled = true
-    this.wired.gate?.destroy()
+    this.gate?.destroy()
     return this.forceReap()
   }
 
-  private defer(kind: 'stdin-end' | 'term' | 'reap', fn: () => void, cap = true): boolean {
-    const ok = cap && this.refreshProtected && this.released && !this.leaderExited
-    return this.faultOwnership.deferStop(kind, fn, ok ? this.publication : undefined)
-  }
-
   private stdinEnded(): void {
-    if (this.stop.canEndStdin && !this.settled) {
-      const go = () => this.defer('stdin-end', () => this.stdinEnded()) || this.stop.stdinEnded()
-      void (this.released ? go() : this.cancelLaunch())
+    if (!this.stop.canEndStdin || this.settled) {
+      return
     }
+    if (!this.released) {
+      this.cancelLaunch()
+      return
+    }
+    this.stop.stdinEnded()
   }
 
-  private startTerm(resend = false, brief = false): boolean {
-    if (this.defer('term', () => this.startTerm(resend, brief))) {
+  private startTerm(resend = false): boolean {
+    if (this.faultOwnership.deferStop('term', () => this.startTerm(resend))) {
       return false
     }
-    const started = this.stop.term(brief)
-    if (this.stop.reaping || (!started && !resend) || this.refreshProtected) {
+    if (this.stop.reaping || (!this.stop.term() && !resend)) {
       return false
     }
-    return this.connected && this.wired.control?.writable && !this.wired.control.destroyed
-      ? false
-      : group.signalDirectProviderGroup(this, 'SIGTERM')
+    const watcherConnected = this.connected && this.control?.writable && !this.control.destroyed
+    // The watcher sends TERM once; queueing control is not proof of signal delivery.
+    return watcherConnected ? false : group.signalDirectProviderGroup(this, 'SIGTERM')
   }
 
   private transportEnded(completion?: ProviderControlCompletion): void {
-    const onLost = (): void => {
-      this.wired.input.end()
-      this.stop.ownerLost(this.connected, () => this.startTerm(true))
-    }
-    const done = this.refreshProtected && completion === 'group-absent'
-    if (this.settled || !this.released || this.outcome != null || done) {
+    if (this.settled || !this.released || this.outcome != null) {
       this.forceReap(completion)
       return
     }
-    if (this.refreshProtected && this.connected) {
-      onLost()
-      return
-    }
-    void (this.refreshProtected && this.reapAbort?.abort())
-    const after = (): void => {
-      if (completion || this.stop.reaping || this.leaderExited) {
-        this.forceReap(completion)
-      } else if (!this.settled) {
-        onLost()
-      }
-    }
-    const normal = completion ? this.leaderOutcome.then((o) => o !== null) : undefined
-    const waitMs = this.refreshProtected ? this.remainingRefreshMs() : 0
-    this.faultOwnership.stopAfterCapture(this.publication, after, normal, waitMs)
+    this.faultOwnership.stopAfterCapture(
+      this.publication,
+      () => {
+        if (completion || this.stop.reaping || this.leaderExited) {
+          this.forceReap(completion)
+        } else if (!this.settled) {
+          this.input.end()
+          this.stop.ownerLost(this.connected, () => this.startTerm(true))
+        }
+      },
+      completion ? this.leaderOutcome.then((outcome) => outcome !== null) : undefined
+    )
   }
 
-  private forceReap(completion = this.nativeCompletion, expired = false): boolean {
-    const fallback = this.refreshProtected && !completion && (!this.connected || expired)
-    const busy = this.settled || (this.reapTask && !completion && !(fallback && !this.fallbackReap))
-    if (busy || this.defer('reap', () => this.forceReap(completion, expired), !completion)) {
+  private forceReap(completion = this.nativeCompletion): boolean {
+    if (this.settled || (this.reapTask && !completion)) {
+      return false
+    }
+    if (this.faultOwnership.deferStop('reap', () => this.forceReap(completion))) {
       return false
     }
     this.nativeCompletion = completion
     const gated = !this.released && !this.ownership
     if (gated) {
       this.canceled = true
-      this.wired.gate?.destroy()
-      if (this.writerPid && this.outcome === undefined && !this.wired.control?.destroyed) {
+      this.gate?.destroy()
+      // A held bootstrap must run its gate-cancellation path to reap its unpublished watcher.
+      if (this.writerPid && this.outcome === undefined && !this.control?.destroyed) {
         group.signalDirectProviderRoot(this.writerPid, 'SIGCONT')
       }
     }
-    void (completion || gated ? this.stop.complete() : this.stop.reap())
-    void (completion === 'group-absent' && this.faultOwnership.finish())
-    if (completion || gated || fallback) {
-      this.fallbackReap ||= fallback
+    if (completion || gated) {
+      this.stop.complete()
       this.reapAbort?.abort()
+    } else {
+      this.stop.reap()
     }
     this.reapAbort = new AbortController()
-    const skip = completion || gated || this.refreshProtected
-    const delivered = skip ? false : group.signalDirectProviderGroup(this, 'SIGKILL')
-    const setV = (v: 'exited' | 'unverifiable') =>
-      void (this.groupVerdict = this.groupVerdict === 'exited' ? 'exited' : v)
-    const r = this.remainingRefreshMs()
-    const delayMs = completion || gated ? 0 : this.stop.reapDelayMs(this.connected, expired, r)
-    const fb = this.refreshProtected && !completion && !gated
-    const onFb = fb ? () => this.faultOwnership.terminate(this.publication) : undefined
+    const delivered = completion || gated ? false : group.signalDirectProviderGroup(this, 'SIGKILL')
     this.reapTask = group.reapDirectProviderGroup(
       delivered,
       () => this.writerPid,
       () => this.publication,
-      setV,
+      (verdict) => {
+        this.groupVerdict = this.groupVerdict === 'exited' ? 'exited' : verdict
+      },
       () => this.faultOwnership.descendantsCleaned(),
       completion,
-      this.reapAbort.signal,
-      delayMs,
-      onFb
+      this.reapAbort.signal
     )
     this.reapRequested.resolve()
     return delivered
   }
 
+  private reportFailure(error: unknown): Promise<Error> {
+    return reportProviderLaunchFailure(error, this.spec, (f) =>
+      notifyProviderChild(this, 'error', f)
+    )
+  }
+
   private async settle(): Promise<void> {
     await this.ready.catch(() => {}).then(() => this.failure)
     await this.faultOwnership.task
-    const lost = this.outcome === null
-    const retire =
-      lost &&
+    // Keep W's proof channel through retirement; overlap its bound with the existing ladder.
+    const watcherRetirement =
+      this.outcome === null &&
       this.connected &&
       withTimeout(this.watcherEnded.promise, this.stop.maxStopMs, undefined)
     await group.joinCurrentProviderReap(() => this.reapTask)
     if (this.raw.pid !== undefined && this.groupVerdict !== 'exited') {
-      const target = (lost ? this.reapRequested : this.watcherEnded).promise
-      await withTimeout(target, this.stop.maxStopMs, undefined)
+      const ladder = this.outcome === null ? this.reapRequested : this.watcherEnded
+      await withTimeout(ladder.promise, this.stop.maxStopMs, undefined)
     }
-    if (lost) {
+    if (this.outcome === null) {
+      // The owner-death ladder is spent; its group still owes the validated reap.
       this.forceReap()
     }
-    await retire
+    await watcherRetirement
     await group.joinCurrentProviderReap(() => this.reapTask)
     await drainDirectProviderOutput(this.raw.stdout, this.raw.stderr, this.stdout, this.stderr)
     await group.joinCurrentProviderReap(() => this.reapTask)
-    await this.faultOwnership.finish()
     this.settled = true
+    this.releaseRaw()
+    this.stdin.destroy()
+    this.control?.destroy()
+    this.gate?.destroy()
     this.connected = false
-    this.wired.releaseRaw()
     this.exitCode = this.outcome?.code ?? null
     this.signalCode = this.outcome?.signal ?? null
     if (this.leaderExited) {

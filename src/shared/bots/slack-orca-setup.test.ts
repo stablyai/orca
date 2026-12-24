@@ -48,13 +48,35 @@ it('goes on where a setup was left, also after its link ended or the app restart
   expect(slackOrcaStart(at('waiting', created), 'T1')).toBeNull()
 })
 
-it('leaves the wait once Slack answered: added by Orca, or approved by itself', () => {
+it('leaves the wait once Slack answered: Orca adds the bot, or asks how it stands', () => {
   expect(slackOrcaShown(waiting, at('waiting'))).toBe(waiting)
   expect(slackOrcaShown(waiting, at('ready'))).toEqual({ kind: 'adding', teamId: 'T1' })
-  expect(slackOrcaShown(waiting, at('ready', created))).toMatchObject({ ownApproval: true })
+  expect(slackOrcaShown(waiting, at('ready', created))).toEqual({ kind: 'adding', teamId: 'T1' })
+})
+
+it('keeps the wait for Orca, and a link nobody used, though the bot has an app', () => {
+  const fresh = { ...waiting, link }
+  expect(slackOrcaShown(fresh, at('waiting', created))).toBe(fresh)
+  expect(slackOrcaShown(fresh, at('ready', created))).toBe(fresh)
+  expect(slackOrcaShown(waiting, at('waiting', created))).toBe(waiting)
+  expect(slackOrcaShown(waiting, at('allow', created))).toBe(waiting)
 })
 
 type Answer = [status: number, body: { [field: string]: unknown; error?: string; message?: string }]
+
+it('says so when Slack’s answer to adding the bot got lost, but not while Orca still adds it', () => {
+  const lost = { kind: 'uncertain', teamId: 'T1' }
+  // grant_expired: the same for a colleague, who has no token to renew.
+  for (const own of [
+    { state: 'uncertain', teamId: 'T1' },
+    { state: 'grant_expired', teamId: 'T1' }
+  ]) {
+    expect(slackOrcaShown(waiting, at('ready', own))).toEqual(lost)
+    expect(slackOrcaStart(at('ready', own), 'T1')).toEqual(lost)
+    expect(slackOrcaShown(waiting, at('adding', own))).toBe(waiting)
+    expect(slackOrcaShown(waiting, at('waiting', own))).toBe(waiting)
+  }
+})
 
 async function settle(answers: Answer[], unasked?: true) {
   const onAdding = vi.fn()
@@ -91,6 +113,20 @@ it('ends every answer in a step, today’s link, or a refusal the screens know',
     expect(settled).toMatchObject({ ok: false, error: refusal[1].error })
     expect(slackOrcaLimit(refusal[1].message)).toBe(refusal[0] === 502)
   }
+})
+
+it('names the admin step only when the cloud does, else goes today’s way', async () => {
+  for (const approval of ['needed', 'requested', 'denied']) {
+    const step = { kind: 'admin', teamId: 'T1', approval }
+    const answer: Answer = [200, { ...today, adminApproval: approval }]
+    expect((await settle([answer])).settled).toEqual({ step })
+    expect((await settle([answer], true)).settled).toEqual({ step })
+  }
+  const later: Answer = [200, { ...today, adminApproval: 'a later word' }]
+  expect((await settle([later])).settled).toEqual({ app: today })
+  expect((await settle([later], true)).settled).toMatchObject({
+    step: { kind: 'prepare', ownApproval: true }
+  })
 })
 
 it('asks again while Orca adds this bot or another one, until it is in', async () => {

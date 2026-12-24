@@ -14,8 +14,9 @@ import { focusReachability } from './wsl-host-focus-reachability'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
-/** A phone's call may wake a host Orca stopped idle; its status read only rarely (below). */
-export type PhoneWake = 'never' | 'status' | 'call'
+/** A phone's call may wake a host Orca stopped idle; its status read only rarely (below).
+ *  `no-boot`: this computer's CLI, which may reconnect one only while its distro runs. */
+export type PhoneWake = 'never' | 'status' | 'call' | 'no-boot'
 // Longer than the 5 min idle timeout, so a phone's status probes cannot keep a host awake.
 const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
 
@@ -94,6 +95,8 @@ export class WslHostPhoneGate {
       hasServerFiles: () => boolean
       /** Wakes the host if Orca stopped it idle; false when it did not. */
       wakeIdleStopped?: (environmentId: string) => Promise<boolean>
+      /** Reconnects a host whose distro runs but whose server is down; false when it may not. */
+      reconnectRequested?: (environmentId: string, evenIdleStopped?: boolean) => Promise<boolean>
     }
   ) {}
 
@@ -102,7 +105,9 @@ export class WslHostPhoneGate {
     environmentId: string,
     wake: PhoneWake = 'never',
     /** Who a refusal is worded for: a paired desktop/web client is not the phone. */
-    audience: RelayedClientAudience = 'phone'
+    audience: RelayedClientAudience = 'phone',
+    /** Its client says a person asked. Only a claim, so it allows no more than a no-boot reconnect. */
+    personAsked = false
   ): Promise<void> {
     const record = (await this.host.records()).find(
       (entry) => entry.environmentId === environmentId
@@ -116,6 +121,10 @@ export class WslHostPhoneGate {
       this.statusWakes.delete(environmentId)
     }
     if (isWslHostIdleStopped(environmentId)) {
+      if (wake === 'no-boot' && (await this.host.reconnectRequested?.(environmentId, true))) {
+        this.confirmedStops.delete(environmentId)
+        return
+      }
       if (this.mayWake(environmentId, wake) && (await this.host.wakeIdleStopped?.(environmentId))) {
         // Only a wake that worked uses up the status read's allowance.
         if (wake === 'status') {
@@ -133,6 +142,12 @@ export class WslHostPhoneGate {
     if (reachability === 'available') {
       this.confirmedStops.delete(environmentId)
       return
+    }
+    if (reachability === 'unreachable' && personAsked && wake !== 'never') {
+      if (await this.host.reconnectRequested?.(environmentId)) {
+        this.confirmedStops.delete(environmentId)
+        return
+      }
     }
     const current = this.statusOf(environmentId)
     // Why: a read can be shared with one begun before a ready status, so it never outranks ready.

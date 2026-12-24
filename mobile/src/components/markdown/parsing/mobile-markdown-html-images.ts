@@ -173,11 +173,11 @@ export function unindentImages(text: string): string {
     : text
 }
 
-/** Nodes the renderer can draw an image in: a paragraph or heading, or a link directly inside one. */
-const DRAWN_IMAGE_PARENTS = new Set(['paragraph', 'heading'])
+/** Nodes that draw images directly or inside a link. */
+const DRAWN_IMAGE_PARENTS = new Set(['paragraph', 'heading', 'tableCell'])
 
 /** `parent` with the images `withImageTokens` took out put back where their tokens landed. Where
- *  no image can draw (a table cell, bold text) a relative one is its alt text, and in code an image
+ *  no image can draw (e.g. bold text) a relative one is its alt text, and in code an image
  *  is its tag, as before. */
 export function restoreImageTokens<T extends Parent>(
   parent: T,

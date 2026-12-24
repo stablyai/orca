@@ -5,7 +5,6 @@ import { getProviderSessionClaimKey } from '../../../../../../shared/agent-sessi
 import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentTurnEndedUncleanly } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { getEagerPtyBufferHandle } from '../../pty-transport/delivery/pty-dispatcher'
 import { pendingSpawnByPaneKey } from '../spawn/pending-pane-spawn'
 import { releaseHiddenAgentResumeHold } from '../spawn/hidden-agent-resume-deferral'
 import { attachExistingLivePanePty } from '../reattach/deferred-session-reattach-choice'
@@ -78,7 +77,7 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
       state.terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[session.pane.leafId] ??
       null
     const tabLivePtyIds = state.ptyIdsByTabId[session.deps.tabId] ?? []
-    // Main may have already woken this pane for mobile; attach only to a proven live PTY instead of resuming a second agent.
+    // Main may have already woken this pane for mobile: attach first, never resume a second agent.
     if (
       !session.transport.isConnected() &&
       layoutPtyId &&
@@ -93,10 +92,14 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
       releaseHiddenAgentResumeHold(session)
       session.hiddenAgentResumeReleased = true
       if (!isRemoteAttachOrRecoveryActive(session)) {
-        if (isRemoteRuntimePtyId(layoutPtyId) || getEagerPtyBufferHandle(layoutPtyId)) {
+        if (isRemoteRuntimePtyId(layoutPtyId)) {
           attachExistingLivePanePty(session, layoutPtyId, true)
         } else {
-          startDeferredSessionReattach(session, layoutPtyId, { afterMainStart: true })
+          // Launch lists saved ids before their terminals are proven live, so a gone one still starts.
+          startDeferredSessionReattach(session, layoutPtyId, {
+            afterMainStart: true,
+            startIfGone: true
+          })
         }
       }
       return claimKey

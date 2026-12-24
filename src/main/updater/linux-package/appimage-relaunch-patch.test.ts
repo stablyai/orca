@@ -141,7 +141,6 @@ describe.skipIf(process.platform === 'win32')('Linux AppImage relaunch helper pa
       execFileSync('cc', [
         '-std=c11',
         '-O2',
-        '-pthread',
         resolve(REPO_ROOT, 'native/provider-exec/provider-exec.c'),
         '-o',
         providerExec

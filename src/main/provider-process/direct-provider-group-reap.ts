@@ -17,9 +17,7 @@ export function reapDirectProviderGroup(
   setVerdict: (verdict: 'exited' | 'unverifiable') => void,
   descendantsCleaned: () => Promise<boolean>,
   completion?: ProviderControlCompletion,
-  canceled?: AbortSignal,
-  sweepDelayMs = 0,
-  onFallback?: () => Promise<unknown>
+  canceled?: AbortSignal
 ): Promise<void> {
   const proof = new AbortController()
   const abort = (): void => proof.abort()
@@ -27,8 +25,7 @@ export function reapDirectProviderGroup(
   if (canceled?.aborted) {
     proof.abort()
   }
-  const timeoutMs = PROVIDER_GROUP_REAP_TIMEOUT_MS + sweepDelayMs
-  const deadline = performance.now() + timeoutMs
+  const deadline = performance.now() + PROVIDER_GROUP_REAP_TIMEOUT_MS
   let timer: NodeJS.Timeout | undefined
   const cleanup = async (): Promise<void> => {
     if (proof.signal.aborted) {
@@ -45,15 +42,7 @@ export function reapDirectProviderGroup(
     }
     const registered = await ownership()
     if (!delivered && registered) {
-      const exited =
-        sweepDelayMs > 0 &&
-        (await (onFallback
-          ? waitForProviderOwnershipReap(registered.identity, sweepDelayMs, proof.signal)
-          : waitForProviderGroupReap(registered.identity.pgid, sweepDelayMs, proof.signal)))
-      if (!exited && !proof.signal.aborted) {
-        await sweepOrphanedProviderGroup(registered.identity, { signal: proof.signal })
-        await onFallback?.()
-      }
+      await sweepOrphanedProviderGroup(registered.identity, { signal: proof.signal })
     }
     if (proof.signal.aborted) {
       return
@@ -86,7 +75,7 @@ export function reapDirectProviderGroup(
       timer = setTimeout(() => {
         proof.abort()
         resolve()
-      }, timeoutMs)
+      }, PROVIDER_GROUP_REAP_TIMEOUT_MS)
     })
   ])
     .catch(() => {

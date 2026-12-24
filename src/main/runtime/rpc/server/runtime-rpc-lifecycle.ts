@@ -1,10 +1,10 @@
+import { sharedHostOneLinkOn } from '../../../bots/team-share/shared-host-one-link-switch'
 import { stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RpcTransport } from '../transport'
-import { UnixSocketTransport } from '../transports/unix-socket-transport'
 import {
   PinnedPortUnavailableError,
   WebSocketTransport
@@ -21,6 +21,7 @@ import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throt
 import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import { createServeNetworkSourceGuard } from './serve-network-source-policy'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
+import { startRuntimeSocketTransport } from './runtime-rpc-socket-start'
 import {
   formatWsEndpoint,
   WS_BIND_HOST_ALL_INTERFACES,
@@ -76,22 +77,19 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       }
     }
 
-    const socketTransport = new UnixSocketTransport({
-      endpoint: transportMeta.endpoint,
-      kind: transportMeta.kind as 'unix' | 'named-pipe',
-      keepaliveIntervalMs: this.keepaliveIntervalMs,
-      allowStreaming: isBrowserEngineSidecarLaunch()
-    })
-
     // Always reply on unexpected throws so clients and dispatch controllers cannot be stranded.
-    socketTransport.onMessage((msg, reply, context) =>
-      this.dispatchUnixMessage(msg, reply, context)
+    const { transport: socketTransport, endpoint } = await startRuntimeSocketTransport(
+      {
+        endpoint: transportMeta.endpoint,
+        kind: transportMeta.kind as 'unix' | 'named-pipe',
+        keepaliveIntervalMs: this.keepaliveIntervalMs,
+        allowStreaming: isBrowserEngineSidecarLaunch()
+      },
+      (msg, reply, context) => this.dispatchUnixMessage(msg, reply, context)
     )
 
-    await socketTransport.start()
-
     const activeTransports: RpcTransport[] = [socketTransport]
-    const transportsMeta: RuntimeTransportMetadata[] = [transportMeta]
+    const transportsMeta: RuntimeTransportMetadata[] = [{ ...transportMeta, endpoint }]
 
     // Per-device tokens/E2EE avoid React Native's inability to pin self-signed TLS certificates.
     if (this.enableWebSocket) {
@@ -235,6 +233,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
       deviceRegistry,
       ...(this.botShareDevices ? { botShareDevices: this.botShareDevices } : {}),
       e2eeKeypair,
+      takesLanes: sharedHostOneLinkOn,
       onText: (socket, plaintext, reply, sendBinary) => {
         void this.trackSocketRequest(socket, plaintext, reply, () =>
           this.handleWebSocketMessage(

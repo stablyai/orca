@@ -65,9 +65,14 @@ export class RelayProviderHookNormalization {
         : normalized
     if (event) {
       const providerState = state
-      const cachedEvent = event.continuesOwnerSession
-        ? (({ continuesOwnerSession: _continuesOwnerSession, ...rest }) => rest)(event)
-        : event
+      const cachedEvent =
+        event.continuesOwnerSession || event.continuesFromSession !== undefined
+          ? (({
+              continuesOwnerSession: _continuesOwnerSession,
+              continuesFromSession: _continuesFromSession,
+              ...rest
+            }) => rest)(event)
+          : event
       cacheRelayLegacyAgentStatus(state, cachedEvent, MAX_CACHED_PANES, (paneKey) =>
         clearPaneCacheState(providerState, paneKey)
       )
