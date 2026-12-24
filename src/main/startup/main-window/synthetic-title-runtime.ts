@@ -1,4 +1,4 @@
-import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
+import { registerPaneKeyTeardownListener, getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import { isTransientAuthBlockStatus } from '../../../shared/agent-status/lifecycle/agent-transitions'

@@ -29,7 +29,7 @@ export type MetricEvent =
   | 'splice_bytes'
   // Every close the edge sends: label '<role>:<code>', reason in blob 4. Alerts: 4401 share, 4429/4503 spikes.
   | 'refuse'
-  // One per database operation: label 'ok' | 'transient' | 'error', value = ms (Hyperdrive latency, R6).
+  // One per database operation: label 'ok' | 'transient' | 'error', value = ms (Hyperdrive latency).
   | 'db_op'
   // Object backend daily sweep: label 'swept' | 'wiped'.
   | 'sweep'

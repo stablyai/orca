@@ -198,7 +198,7 @@ it('keeps the phone to the listed calls, whatever it claims, also after a reconn
 
   // The host started again, from what it saved.
   const { server, store, connect } = startHost(runtime, userDataPath)
-  server['teammatePhones'].extend({ sessionId: 'rtf_phone', until: Infinity })
+  server['teammateDevices'].phones.extend({ sessionId: 'rtf_phone', until: Infinity })
   for (const call of [connect(phone.deviceId), connect(phone.deviceId)]) {
     const reached: string[] = []
     for (const { name } of ALL_RPC_METHODS) {

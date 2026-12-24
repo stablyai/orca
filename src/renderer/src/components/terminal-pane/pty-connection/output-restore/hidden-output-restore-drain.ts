@@ -13,6 +13,23 @@ import { shouldWritePtyOutputForeground } from '../output/foreground-output-visi
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 
+export type HiddenOutputRestoreDrain = {
+  cleanupHiddenOutputRestoreDeferredRetry: () => void
+  cleanupHiddenOutputRestoreForegroundDeadline: () => void
+  drainPendingLiveChunksAfterSnapshot: (
+    snapshotSeq: number | undefined
+  ) => 'drained' | 'overflow' | 'refetch'
+  clearPendingLiveChunksDuringRestore: () => void
+  clearHiddenOutputRestoreDeferredRetryTimer: () => void
+  clearHiddenOutputRestoreForegroundDeadlineTimer: () => void
+  armHiddenOutputRestoreForegroundDeadline: () => void
+  rearmHiddenOutputRestoreInsteadOfWarning: (
+    ptyId: string,
+    reason: string,
+    opts?: { snapshotPending?: boolean }
+  ) => boolean
+}
+
 export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): void {
   // 'drained' = painted all queued bytes; 'overflow' = queue blew its cap (stream outran fetch+replay); 'refetch' = offsets unmappable, need a fresher snapshot.
   session.drainPendingLiveChunksAfterSnapshot = function (
