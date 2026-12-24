@@ -14,11 +14,11 @@ function hasControlCharacter(value: string): boolean {
   })
 }
 
-function normalizeAgentHome(candidate: string): string | null {
+function normalizeAgentHome(candidate: string, literal = false): string | null {
   if (
     candidate.length === 0 ||
     candidate.length > AGENT_HOME_MAX_LENGTH ||
-    candidate !== candidate.trim() ||
+    (!literal && candidate !== candidate.trim()) ||
     !candidate.startsWith('/') ||
     candidate.includes('\\') ||
     hasControlCharacter(candidate)
@@ -82,10 +82,19 @@ export async function readPolytokenConfigOverride(
     return null
   }
   if (override) {
-    return normalizeAgentHome(override)
+    return normalizeAgentHome(override, true)
   }
-  const root = normalizeAgentHome(xdg)
-  return root ? posix.join(root, 'polytoken') : undefined
+  if (!xdg) {
+    return undefined
+  }
+  const root = normalizeAgentHome(xdg, true)
+  return root ? posix.join(root, 'polytoken') : null
+}
+
+let polytokenProbeFailed = false
+
+export function hasUnresolvedPolytokenHome(): boolean {
+  return polytokenProbeFailed && !normalizeAgentHome(process.env.POLYTOKEN_CONFIG_PATH ?? '', true)
 }
 
 /** SSH hosts may lack profile-only agent homes; adopt them before installers choose paths. */
@@ -97,7 +106,9 @@ export async function adoptLoginShellAgentHomes(
   }
   const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
   const shell = resolveLoginShell()
-  const polytoken = env.POLYTOKEN_CONFIG_PATH ? undefined : readPolytokenConfigOverride(shell)
+  const polytoken = env.POLYTOKEN_CONFIG_PATH
+    ? normalizeAgentHome(env.POLYTOKEN_CONFIG_PATH, true)
+    : readPolytokenConfigOverride(shell)
   await Promise.all(
     names
       .filter((name) => !env[name])
@@ -109,6 +120,9 @@ export async function adoptLoginShellAgentHomes(
       })
   )
   const configDir = await polytoken
+  if (env === process.env) {
+    polytokenProbeFailed = configDir === null
+  }
   if (configDir && !env.POLYTOKEN_CONFIG_PATH) {
     env.POLYTOKEN_CONFIG_PATH = configDir
   }

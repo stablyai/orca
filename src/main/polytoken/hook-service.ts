@@ -5,6 +5,7 @@ import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { polytokenConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { hasUnresolvedPolytokenHome } from '../agent-hooks/installation/agent-home-login-shell'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   withHooksJsonPathLock,
@@ -48,6 +49,13 @@ function planHooks(raw: string | null, action: Action, script: string, configPat
 }
 
 async function localHooks(action: Action): Promise<AgentHookInstallStatus> {
+  if (hasUnresolvedPolytokenHome()) {
+    return hooksJsonErrorStatus(
+      'polytoken',
+      homedir(),
+      'Could not resolve the login shell Polytoken configuration directory'
+    )
+  }
   const configPath = join(polytokenConfigDirectory(process.env, homedir()), 'hooks.json')
   if (process.platform === 'win32') {
     return {

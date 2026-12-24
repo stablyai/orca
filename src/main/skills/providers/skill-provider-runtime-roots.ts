@@ -209,8 +209,8 @@ async function probeWslProviderHomes(distro: string): Promise<string | null> {
   return WSL_PROVIDER_HOMES_PROBE.readStdout(result.stdout)
 }
 
-function cleanWslPath(value: string): string | null {
-  const candidate = value.trim()
+function cleanWslPath(value: string, literal = false): string | null {
+  const candidate = literal ? value : value.trim()
   if (
     !candidate ||
     candidate.length > WSL_ENV_PROBE_VALUE_MAX_LENGTH ||
@@ -247,9 +247,13 @@ export async function resolveWslSkillProviderRoots(
     const roots: SkillProviderRootOverrides = {}
     // Polytoken reads its own skill tree but installs into the shared .agents root.
     if (purpose === 'discovery') {
-      const xdg = cleanWslPath(rawXdg)
-      const home = cleanWslPath(rawPolytoken) ?? (xdg && posix.join(xdg, 'polytoken'))
-      if (home && isUsableProviderHome(home, userHome, posix)) {
+      const xdg = cleanWslPath(rawXdg, true)
+      const home = cleanWslPath(rawPolytoken, true) ?? (xdg && posix.join(xdg, 'polytoken'))
+      if (
+        home &&
+        home !== '/' &&
+        (home === userHome || isUsableProviderHome(home, userHome, posix))
+      ) {
         roots.polytoken = toWindowsWslPath(posix.join(home, 'skills'), distro)
       }
     }
