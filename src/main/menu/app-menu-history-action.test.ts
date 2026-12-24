@@ -12,11 +12,10 @@ vi.mock('electron', () => ({
   webContents: { getFocusedWebContents }
 }))
 
-import { createAppMenuHistoryItem } from './app-menu-history-action'
+import { activateAppMenuHistoryItem, createAppMenuHistoryItem } from './app-menu-history-action'
 
 function click(action: 'undo' | 'redo', isMac: boolean): void {
-  const item = createAppMenuHistoryItem(action, action === 'undo' ? 'Undo' : 'Redo', isMac)
-  item.click?.(undefined as never, undefined, undefined as never)
+  activateAppMenuHistoryItem(action, isMac)
 }
 
 describe('Edit menu undo and redo', () => {

@@ -45,6 +45,17 @@ export function dispatchAppMenuHistoryAction({
   }
 }
 
+export function activateAppMenuHistoryItem(action: AppMenuHistoryAction, isMac: boolean): void {
+  const focusedWindow = BrowserWindow.getFocusedWindow()
+  dispatchAppMenuHistoryAction({
+    action,
+    isMac,
+    focusedWindow,
+    nativeTarget: focusedWindow ? resolveNativeEditTarget(focusedWindow) : null,
+    sendToFirstResponder: (selector) => Menu.sendActionToFirstResponder(selector)
+  })
+}
+
 export function createAppMenuHistoryItem(
   action: AppMenuHistoryAction,
   label: string,
@@ -56,15 +67,6 @@ export function createAppMenuHistoryItem(
     label,
     accelerator: action === 'undo' ? 'CmdOrCtrl+Z' : isMac ? 'Shift+CmdOrCtrl+Z' : 'CmdOrCtrl+Y',
     ...(isMac ? {} : { registerAccelerator: false }),
-    click: () => {
-      const focusedWindow = BrowserWindow.getFocusedWindow()
-      dispatchAppMenuHistoryAction({
-        action,
-        isMac,
-        focusedWindow,
-        nativeTarget: focusedWindow ? resolveNativeEditTarget(focusedWindow) : null,
-        sendToFirstResponder: (selector) => Menu.sendActionToFirstResponder(selector)
-      })
-    }
+    click: () => activateAppMenuHistoryItem(action, isMac)
   }
 }
