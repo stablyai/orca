@@ -1707,6 +1707,18 @@
       "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
     },
     "question": {
+      "fromChat": "來自「{{chat}}」",
+      "saved": "問題已儲存到「項目」",
+      "answer": "回答",
+      "notSent": "無法送出回答，請再試一次。",
+      "movedOn": "這個問題已有回答。",
+      "typeAnswer": "輸入你的回答",
+      "answering": "正在回答「{{question}}」",
+      "stopAnswering": "停止回答",
+      "ownWords": "用自己的話回答",
+      "readMore": "點一下以閱讀更多",
+      "wordsOnly": "這裡只能用文字回答。關閉此列後，即可在聊天中傳送檔案。",
+      "noLongerOpen": "這個問題已不需要回答。關閉此列即可返回聊天。",
       "openInItems": "在「項目」中開啟"
     }
   },
@@ -2253,7 +2265,21 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "今天",
+        "yesterday": "昨天",
+        "didNotFinish": "未完成",
+        "finished": "已完成",
+        "runs": "執行記錄",
+        "since": "自 {{time}} 起執行了 {{count}} 次",
+        "all": "全部",
+        "count_other": "{{count}} 次執行"
+      },
       "botFold": {
+        "ranTimes": "已執行 {{count}} 次",
+        "didNotFinish": "{{count}} 次未完成",
+        "messages": "{{count}} 則訊息",
+        "since": "自 {{time}} 起",
         "count": "{{count}} 則更新",
         "memoryUpdated": "記憶已更新",
         "toolAdded": "已新增工具",
