@@ -43,9 +43,7 @@ import {
 import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema
+  BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../shared/backend/backend-runtime-contract'
 import type { MobileProjectSectionCatalog } from '../../shared/sidebar-list/catalog/mobile-project-sections-contract'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
@@ -172,10 +170,6 @@ function createHarness(initialRuntime = createRealRuntime()) {
     callRuntimeControl: async (method: string, params: unknown, signal?: AbortSignal) => {
       if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
         coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
-        return null
-      }
-      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
-        coreHost.notify(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params))
         return null
       }
       if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {

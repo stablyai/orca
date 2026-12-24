@@ -2,15 +2,24 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import Database from '../../sqlite/sync-database'
 import { runJournalTransaction } from './database/journal-database'
 import { applyJournalDomainControlCommand } from './journal-domain-control-command'
-import {
-  readJournalDomainQueuePauseContext,
-  writeJournalDomainQueueReopenMark
-} from './journal-domain-queue-pauses'
+import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
-import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
+import { queuePauseHolding } from './queued-messages/queued-message-pause'
+import type {
+  JournalQueueReopenCause,
+  JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
+
+const MAIL: AgentMessageSource = {
+  kind: 'agent',
+  senders: [],
+  orchestration: { message: 'mail-notice', mailbox: 'term_b', dispatchId: null, messages: [] }
+}
 
 // A reopen mark records why cards were reopened: a restart's hold may later be released for the
 // person, while a close, delete or split Send-all waits for the person whatever happens.
@@ -84,6 +93,74 @@ describe('reopen mark causes', () => {
   it('raises both boundaries for a split Send-all', () => {
     runJournalTransaction(db, () => writeJournalDomainQueueReopenMark(db, target, 11, 11, 'split'))
     expect(head()).toEqual({ reopened: 11, held: 11, released: 0 })
+  })
+})
+
+describe('a lost conversation hold', () => {
+  const pauses = (floor: JournalReopenFloor | null = null) =>
+    readJournalDomainQueuePauseContext(db, target, floor, []).pauses
+  const mark = (sequence: number, cause: JournalQueueReopenCause) =>
+    runJournalTransaction(db, () =>
+      writeJournalDomainQueueReopenMark(db, target, sequence, sequence, cause)
+    )
+  const lost = (sequence: number) => ({
+    reason: 'restarted',
+    since: { epoch: 'e', sequence },
+    lostConversation: true
+  })
+  const body = { kind: 'message' as const, role: 'user' as const, blocks: [] }
+  const heldBy = (standing: ReturnType<typeof pauses>, queuedAt: number) =>
+    Object.entries({
+      own: { unattended: false, body },
+      connector: { unattended: false, body: { ...body, origin: 'connector' as const } },
+      internal: { unattended: true, body },
+      automation: { unattended: true, body: { ...body, origin: 'automation-run' as const } },
+      mail: { unattended: true, body: { ...body, from: MAIL } }
+    }).flatMap(([name, card]) =>
+      queuePauseHolding(standing, {
+        ...card,
+        state: 'waiting',
+        holdReason: null,
+        queuedAt: { epoch: 'e', sequence: queuedAt }
+      })
+        ? [name]
+        : []
+    )
+
+  it.each([
+    ['mail', ['own', 'connector', 'internal', 'automation']],
+    ['close', ['own', 'connector', 'internal', 'automation', 'mail']],
+    ['restart', ['own', 'connector', 'internal', 'automation', 'mail']]
+  ] as const)('keeps every card an earlier %s hold covers', (cause, held) => {
+    mark(11, cause)
+    const unsaved = pauses({ epoch: 'e', sequence: 0, lost: 14 })
+    mark(14, 'lost-conversation')
+    for (const standing of [unsaved, pauses()]) {
+      expect(heldBy(standing, 5)).toEqual(held)
+      expect(heldBy(standing, 12)).toEqual(['own'])
+    }
+  })
+
+  it('does not outlive its epoch when an older build forks the chat', () => {
+    mark(11, 'lost-conversation')
+    db.prepare(`UPDATE journal_chat_state SET epoch='forked', queue_reopened_sequence=0`).run()
+    expect(
+      readJournalDomainQueuePauseContext(db, { ...target, epoch: 'forked' }, null, []).pauses
+    ).toEqual([])
+  })
+
+  it('stays apart from a later usage-limit hold', () => {
+    mark(11, 'lost-conversation')
+    expect(pauses()).toEqual([lost(11)])
+    mark(12, 'mail')
+    expect(pauses()).toEqual([
+      { reason: 'restarted', since: { epoch: 'e', sequence: 12 }, mailRuns: true },
+      lost(11)
+    ])
+  })
+
+  it('reads the same from the floor a failed write leaves', () => {
+    expect(pauses({ epoch: 'e', sequence: 0, lost: 11 })).toEqual([lost(11)])
   })
 })
 

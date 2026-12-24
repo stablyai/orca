@@ -37,6 +37,7 @@ import {
   listScopedAutomations,
   listOrphanAutomationRuns,
   listOrphanAutomationRunsPage,
+  rerunAutomationForOwner,
   runAutomationNowForOwner,
   updateAutomationForOwner,
   updateOrphanAutomation
@@ -189,6 +190,14 @@ export async function runOwnedAutomationNow(
   id: string
 ): Promise<AutomationActionResult<AutomationRun>> {
   return await attempt(availability, (owner) => runAutomationNowForOwner(owner, id))
+}
+
+export async function rerunOwnedAutomation(
+  availability: AutomationActionAvailability,
+  id: string,
+  runId: string
+): Promise<AutomationActionResult<AutomationRun>> {
+  return await attempt(availability, (owner) => rerunAutomationForOwner(owner, id, runId))
 }
 
 /** Re-read edit data within its captured scope so a moved row cannot silently become another authority’s same-ID record. */

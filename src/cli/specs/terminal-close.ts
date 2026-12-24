@@ -5,13 +5,19 @@ export const TERMINAL_CLOSE_COMMAND_SPEC: CommandSpec = {
   path: ['terminal', 'close'],
   destructive: true,
   summary: 'Close one terminal, its whole tab, or every terminal in a workspace',
+  rootHelp: {
+    section: 'Terminals',
+    order: 2,
+    summary: 'Close one terminal, its whole tab with --tab, or all in a worktree'
+  },
   usage:
     'orca terminal close ([--terminal <handle>] [--tab] | --worktree <selector> --all) [--json]',
   allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'tab', 'worktree', 'all'],
   notes: [
     'Without --all, closes one terminal pane/session; add --tab to close its whole tab.',
     'With --worktree <selector> --all, stops every terminal process owned by that workspace and durably removes its terminal tabs, layouts, and resume records.',
-    'Use workspace Sleep when the terminals and agent sessions should resume later.'
+    'Use workspace Sleep when the terminals and agent sessions should resume later.',
+    'If --all cannot confirm that every process stopped, treat them as possibly still running: do not report them stopped or retry against another host.'
   ],
   examples: [
     'orca terminal close --terminal term_abc123',
