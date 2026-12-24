@@ -250,7 +250,7 @@ function parsePastedMarkdown(
   }
   // Open, a heading, list or quote would lose its marker to the text around it.
   const { openStart, openEnd } = Slice.maxOpen(content, false)
-  return new Slice(
+  const slice = new Slice(
     content,
     content.firstChild?.type !== schema.nodes.blockquote &&
       (startsWithText || canStartAt($from, content.firstChild))
@@ -258,6 +258,8 @@ function parsePastedMarkdown(
       : 0,
     endsWithText || $to.parentOffset === $to.parent.content.size ? openEnd : 0
   )
+  // One empty block, from a lone ``` or `- `, would insert nothing and still delete the selection.
+  return slice.size > 0 ? slice : null
 }
 
 /** A list item starts with text, so another block goes below it; only items of the same kind join its list. */

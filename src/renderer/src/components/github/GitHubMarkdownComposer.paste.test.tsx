@@ -118,6 +118,7 @@ it.each([
     '1\\. a\n\n   \\`\\`\\`\n\n   1\\. x\n\n   \\`\\`\\`\n\n2\\. b'
   ],
   ['a tab-indented line of a task', '- [ ] a\n\tnote', '\\- \\[ \\] a\n\n\tnote'],
+  ['a lone code fence', '```', '\\`\\`\\`'],
   ['a quote that starts with a list', '> - a\n> - b\n\nmy reply', '> - a\n> - b\n\nmy reply']
 ])('loses no text when pasting %s', async (_name, text, expected) => {
   expect(await pasteText(text, false)).toBe(expected)
