@@ -1,6 +1,6 @@
 // Where a group's Items rows lead: a member's chat (this group's room in place, its Home, or that chat
 // once its host has the tab ready, else Home, as a card's link does) and a worker where its host finds it.
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bots/bot-group'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
@@ -11,10 +11,12 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
+import type { MobileGroupRoomTarget } from '../session/native-chat/agent-session/mobile-group-member-room'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { botCardChatOpener } from '../session/native-chat/transcript/bot-cards/mobile-bot-card-chat-open'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { botGroupRouteHref } from './bot-group-room-host'
 import { botHomeWorktreeId } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { openBotItemFile, type OpenBotItemFileOptions } from './items/bot-item-file-open'
@@ -42,6 +44,11 @@ export function useMobileBotGroupItemOpeners({
   const openBotHome = useOpenBotHome()
   const router = useRouteHandoff()
   const t = useMobileTranslation()
+  const pushRoom = useCallback(
+    ({ groupId, threadId }: MobileGroupRoomTarget) =>
+      router.push(botGroupRouteHref(hostId, groupId, executionHost, threadId)),
+    [router, hostId, executionHost]
+  )
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -64,6 +71,7 @@ export function useMobileBotGroupItemOpeners({
             paneKey: chatPaneKey(chatId),
             name: bot.name
           }),
+        room: pushRoom,
         home: (bot, current) =>
           openBotHome(
             { pairedHostId: hostId, executionHost: executionHost ?? LOCAL_EXECUTION_HOST_ID },
@@ -73,7 +81,7 @@ export function useMobileBotGroupItemOpeners({
             }
           )
       }),
-    [client, hostId, executionHost, openMobileSession, openBotHome]
+    [client, hostId, executionHost, openMobileSession, openBotHome, pushRoom]
   )
   useEffect(() => chatOpener.cancel, [chatOpener])
   return {
@@ -125,6 +133,14 @@ export function useMobileBotGroupItemOpeners({
               ...(target.paneKey ? { paneKey: target.paneKey } : {}),
               ...(targetHost ? { executionHost: targetHost } : {})
             })
+          }
+        },
+        room: (room) => {
+          onClose()
+          if (room.groupId === group?.id) {
+            onOpenRoom(room.threadId)
+          } else {
+            pushRoom(room)
           }
         },
         current,

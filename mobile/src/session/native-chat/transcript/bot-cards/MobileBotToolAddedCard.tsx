@@ -1,12 +1,15 @@
-// A tool this chat's bot gave itself, as a status row: whether it is still there, its sign-in, and Remove.
-// Signing in opens the app's page in the phone's browser and finishes from the address it lands on, pasted here.
+// A tool this chat's bot gave itself: one line once it's added and needs nothing, a card while it
+// needs a sign-in or can't be reached. Its details sheet holds when it was added, the paste-back and Remove.
 import { useCallback, useEffect, useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { Copy, ExternalLink, Wrench } from 'lucide-react-native'
+import { Text } from 'react-native'
+import { KeyRound, Wrench } from 'lucide-react-native'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { botToolAddedCardView } from '../../../../../../src/shared/bots/bot-tool-added-card-view'
 import { botToolSubtitle, botToolTitle } from '../../../../../../src/shared/bots/bot-tool-labels'
-import { botToolSignInFace } from '../../../../../../src/shared/bots/bot-tool-sign-in-face'
+import {
+  botToolSignInFace,
+  type BotToolSignInFace
+} from '../../../../../../src/shared/bots/bot-tool-sign-in-face'
 import {
   botToolsListRead,
   botToolRemove,
@@ -14,22 +17,47 @@ import {
 } from '../../../../bots/tools/bot-tool-operations'
 import { botToolSignInActionLabel, botToolSignInLine } from '../../../../bots/tools/bot-tool-words'
 import { useBotToolPhoneSignIn } from '../../../../bots/tools/use-bot-tool-phone-sign-in'
-import { TextField } from '../../../../components/composer-input/TextField'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { feedback, pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import {
-  EVENT_GLYPH_SIZE,
-  MobileNativeChatEventName,
-  MobileNativeChatEventRow
-} from '../messages/MobileNativeChatEventRow'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
+  MobileNativeChatDetailsSheet,
+  useMobileNativeChatDetailsSheet
+} from '../kit/MobileNativeChatDetailsSheet'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
+import { useMobileMessageTime } from '../messages/use-mobile-message-time'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBotToolAddedSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
-import { MobileBotCardActions } from './MobileBotCardFrame'
-import { composerInputStylesSheet } from '../../../../components/composer-input/composer-input-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { MobileBotToolAddedSheetBody } from './MobileBotToolAddedSheet'
+
+/** The status card's title for a face that needs the owner; null when the tool needs nothing. */
+function needsYouTitle(face: BotToolSignInFace | null, tool: string, t: Translate): string | null {
+  switch (face) {
+    case 'needs-sign-in':
+      return t('chat.botCards.tool.needsSignIn', '{{tool}} needs sign-in', { tool })
+    case 'sign-in-again':
+      return t('chat.botCards.tool.signInAgain', 'Sign in to {{tool}} again', { tool })
+    case 'waiting':
+      return t('chat.botCards.tool.finishInBrowser', 'Finish signing in to {{tool}}', { tool })
+    case 'finishing':
+      return t('chat.botCards.tool.finishing', 'Finishing {{tool}} sign-in…', { tool })
+    case 'unreachable':
+      return t('chat.botCards.tool.cantReach', 'Can’t reach {{tool}}', { tool })
+    case 'unsupported':
+      return t('chat.botCards.tool.unsupported', '{{tool}} isn’t supported yet', { tool })
+    case 'update-needed':
+      return t('chat.botCards.tool.updateNeeded', '{{tool}} needs a newer Orca', { tool })
+    case 'signed-in':
+    case null:
+      return null
+  }
+}
 
 export function MobileBotToolAddedCard({
   added,
@@ -41,13 +69,13 @@ export function MobileBotToolAddedCard({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const client = host?.client ?? null
   const hostName = host?.hostLabel ?? ''
   const { botId, tool } = added
+  const sheet = useMobileNativeChatDetailsSheet()
   // The tool as the host has it now: the card's copy is from when it was added. Null until read.
   const [own, setOwn] = useState<readonly PhoneOwnTool[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -79,20 +107,11 @@ export function MobileBotToolAddedCard({
     ? botToolSignInFace(live, undefined, attempt !== null, signIn.failure, attempt?.finishing)
     : null
   const say = mobileBotToolAddedSay(t)
-  const view = botToolAddedCardView(
-    own === null ? null : live !== undefined,
-    botToolSubtitle(live ?? tool),
-    botToolSignInLine(face, t, hostName),
-    say
-  )
+  const subtitle = botToolSubtitle(live ?? tool)
+  const line = botToolSignInLine(face, t, hostName)
+  const view = botToolAddedCardView(own === null ? null : live !== undefined, subtitle, line, say)
   const title = botToolTitle(tool.name)
   const action = botToolSignInActionLabel(face, t)
-  const pasted = address.trim()
-  const finish = () => {
-    if (pasted) {
-      signIn.finish(pasted)
-    }
-  }
   const remove = () => {
     if (!client) {
       return
@@ -103,145 +122,106 @@ export function MobileBotToolAddedCard({
       .request(client, { botId, name: tool.name })
       .then((response) => {
         botToolRemove.interpret(response)
-        return read()
+        // The host took it off, so the row says so now rather than after another read.
+        setOwn((tools) => (tools ?? []).filter((entry) => entry.name !== tool.name))
+        sheet.close()
       })
-      .catch((caught: unknown) =>
+      .catch((caught: unknown) => {
         setError(caught instanceof Error ? caught.message : String(caught))
-      )
+        // Closed while it waited, the row alone would hide that the tool is still there.
+        sheet.show()
+      })
       .finally(() => setBusy(false))
   }
+  // Signing in opens the browser; the sheet waits under it for the address pasted back.
+  const attempting = attempt !== null
+  const { show } = sheet
+  useEffect(() => {
+    if (attempting) {
+      show()
+    }
+  }, [attempting, show])
+  const needsYou = view.present ? needsYouTitle(face, title, t) : null
   const shownError = error ?? signIn.error
-  const meta = scaledType(typography.metaSize, fontScale, 4)
-  return (
-    <View testID={`bot-tool-added-card:${tool.name}`}>
-      <MobileNativeChatEventRow
-        icon={<Wrench size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
-        label={[`${view.lead} ${title}`, ...view.after].join(' · ')}
-        timestamp={timestamp}
-        fontScale={fontScale}
-        action={
-          view.present && !attempt ? (
-            <View style={styles.actions}>
-              {action ? (
-                <RowAction
-                  label={action}
-                  disabled={busy || signIn.starting}
-                  onPress={signIn.start}
-                  fontScale={fontScale}
-                />
-              ) : null}
-              <RowAction
-                label={say('remove')}
-                disabled={busy || signIn.starting}
-                onPress={remove}
-                fontScale={fontScale}
-              />
-            </View>
-          ) : null
-        }
-      >
-        {view.lead} <MobileNativeChatEventName>{title}</MobileNativeChatEventName>
-        {view.after.map((part) => ` · ${part}`).join('')}
-      </MobileNativeChatEventRow>
-      {view.present && attempt ? (
-        <View style={styles.paste}>
-          <Text style={[styles.hint, meta]}>
-            {signIn.opensHere
-              ? t(
-                  'bots.tools.signIn.pasteLanded',
-                  'After you sign in, paste the address you landed on.'
-                )
-              : t(
-                  'bots.tools.signIn.copyThenPaste',
-                  'Copy the link, sign in from your browser, then paste the address you landed on.'
-                )}
-          </Text>
-          <TextField
-            value={address}
-            onChangeText={setAddress}
-            monospace
-            placeholder={t('bots.tools.signIn.pastePlaceholder', 'Paste the address')}
-            accessibilityLabel={t('bots.tools.address', 'Address')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            returnKeyType="done"
-            editable={!attempt.finishing}
-            onSubmitEditing={finish}
-            style={composerInputStyles.filledField}
-          />
-          <MobileBotCardActions>
-            <MobileNativeChatNoticePill
-              label={t('bots.tools.signIn.finish', 'Finish')}
-              primary
-              disabled={!pasted || attempt.finishing}
-              onPress={finish}
-            />
-            {attempt.url && !signIn.opensHere ? (
-              // This phone's shell can't open a link this long; the browser finishes the same attempt.
-              <MobileNativeChatNoticePill
-                label={
-                  signIn.copied
-                    ? t('common.copied', 'Copied')
-                    : t('bots.tools.signIn.copyLink', 'Copy link')
-                }
-                Icon={Copy}
-                onPress={signIn.copyLink}
-              />
-            ) : attempt.url ? (
-              <MobileNativeChatNoticePill
-                label={t('bots.tools.signIn.openAgain', 'Open page again')}
-                Icon={ExternalLink}
-                onPress={signIn.openAgain}
-              />
-            ) : null}
-            <MobileNativeChatNoticePill
-              label={t('common.cancel', 'Cancel')}
-              style={styles.end}
-              onPress={signIn.cancel}
-            />
-          </MobileBotCardActions>
-        </View>
+  const hasTimestamp = timestamp != null && Number.isFinite(timestamp)
+  const time = useMobileMessageTime(sheet.open && hasTimestamp)
+  const addedTime = hasTimestamp ? time.dayLabel(timestamp) : ''
+  const addedTimeFull = addedTime && hasTimestamp ? time.full(timestamp) : undefined
+  const canOpen = view.present || Boolean(addedTime)
+  const details = canOpen ? (
+    <MobileNativeChatDetailsSheet sheet={sheet} title={title} subtitle={subtitle || undefined}>
+      {addedTime && !(view.present && attempting) ? (
+        <Text
+          style={[styles.addedAt, chatMetaType(fontScale)]}
+          accessibilityLabel={addedTimeFull ? `${say('added')}, ${addedTimeFull}` : undefined}
+        >
+          {`${say('added')} · ${addedTime}`}
+        </Text>
       ) : null}
-      {shownError ? <Text style={[styles.error, styles.indent, meta]}>{shownError}</Text> : null}
-    </View>
-  )
-}
-
-/** A word button after the row's words, as the desktop row's sign-in and Remove. */
-function RowAction({
-  label,
-  disabled,
-  onPress,
-  fontScale
-}: {
-  label: string
-  disabled: boolean
-  onPress: () => void
-  fontScale: number
-}): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
+      {view.present ? (
+        <MobileBotToolAddedSheetBody
+          line={line}
+          signIn={signIn}
+          action={action}
+          address={address}
+          onAddress={setAddress}
+          onRemove={remove}
+          removeLabel={say('remove')}
+          busy={busy}
+          error={shownError}
+          fontScale={fontScale}
+        />
+      ) : null}
+    </MobileNativeChatDetailsSheet>
+  ) : null
+  const testID = `bot-tool-added-card:${tool.name}`
+  if (!needsYou) {
+    const words = `${view.lead} ${title}`
+    return (
+      <>
+        <MobileNativeChatNotificationRow
+          leading={<Wrench size={NOTIFICATION_MARK} strokeWidth={2} color={colors.textMuted} />}
+          title={words}
+          accessibilityLabel={
+            addedTimeFull
+              ? [words, own !== null && !live && say('added'), addedTimeFull]
+                  .filter(Boolean)
+                  .join(', ')
+              : undefined
+          }
+          onPress={canOpen ? show : undefined}
+          fontScale={fontScale}
+          testID={testID}
+        />
+        {details}
+      </>
+    )
+  }
+  const failed = face === 'unreachable' || face === 'unsupported'
+  const signsIn = face === 'needs-sign-in' || face === 'sign-in-again' || attempting
   return (
-    <Pressable
-      accessibilityRole="button"
-      disabled={disabled}
-      hitSlop={8}
-      onPress={onPress}
-      style={({ pressed }) => [disabled && styles.disabled, pressed && pressedStyle]}
-    >
-      <Text style={[styles.action, scaledType(typography.metaSize, fontScale, 4)]}>{label}</Text>
-    </Pressable>
+    <>
+      <MobileNativeChatStatusCard
+        icon={signsIn ? KeyRound : Wrench}
+        tone={failed ? 'red' : 'amber'}
+        title={needsYou}
+        meta={shownError ?? (face === 'update-needed' ? line : subtitle)}
+        action={
+          action
+            ? { label: action, onPress: signIn.start, pending: signIn.starting || busy }
+            : attempt && !attempt.finishing
+              ? { label: t('bots.tools.signIn.finish', 'Finish'), onPress: show }
+              : null
+        }
+        onPress={show}
+        fontScale={fontScale}
+        testID={testID}
+      />
+      {details}
+    </>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  actions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  action: { color: colors.textPrimary, fontWeight: '500' },
-  disabled: { opacity: feedback.disabledOpacity },
-  error: { color: colors.statusRed },
-  hint: { color: colors.textMuted },
-  // Under the row's words, past its 14pt mark and gap.
-  indent: { marginLeft: 20 },
-  paste: { gap: spacing.xs, marginLeft: 20, marginTop: spacing.xs },
-  end: { marginLeft: 'auto' }
+  addedAt: { color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

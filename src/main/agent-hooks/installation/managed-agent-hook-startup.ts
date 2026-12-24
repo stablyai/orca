@@ -16,6 +16,7 @@ import {
   type BirthProofStore
 } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
+import { pluginAgents } from './managed-agent-hook-status-report'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
@@ -24,6 +25,7 @@ type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHook
 export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
   isQuitting: () => boolean
+  birthProof?: boolean
   shouldHydrateShellPath: boolean
 }): Promise<void> {
   return import('./managed-agent-hook-controls')
@@ -39,7 +41,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       // Desktop Codex has its own startup pass, including the selected account.
       const agents = phase
-        ? AGENT_HOOK_TARGETS.filter(
+        ? [...AGENT_HOOK_TARGETS, ...pluginAgents].filter(
             (agent) => agent !== 'codex' && isAgentStatusHooksEnabledForAgent(settings, agent)
           )
         : undefined
@@ -48,6 +50,7 @@ export function reconcileStartupManagedAgentHooks(host: {
       }
       await installHooks(settings, {
         agents,
+        birthProof: host.birthProof,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
@@ -79,6 +82,7 @@ export function startDesktopAgentHooks(host: {
   const startManaged = () => {
     void reconcileStartupManagedAgentHooks({
       getSettings: () => host.store.getSettings(),
+      birthProof: !!birthProof,
       isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
       shouldHydrateShellPath: host.isPackaged
     })

@@ -157,4 +157,29 @@ describe('structured-session teardown refusal provenance', () => {
     await expect(childRefusal).rejects.toThrow(`Could not delete nested worktree ${child.path}`)
     await expect(childRefusal).rejects.not.toBeInstanceOf(StructuredSessionTeardownRefusedError)
   })
+
+  it('classifies submodule refusal as submodules on a forced attempt only without the explicit waiver', () => {
+    expect(
+      classifyWorktreeRemovalFailure(
+        SUBMODULE_REMOVAL_REFUSAL,
+        { force: true, allowUnverifiedPtyStop: false },
+        null
+      )
+    ).toEqual({
+      forceDeleteReason: 'submodules',
+      canWaiveArchiveHook: false,
+      locked: false
+    })
+    expect(
+      classifyWorktreeRemovalFailure(
+        SUBMODULE_REMOVAL_REFUSAL,
+        { force: true, allowUnverifiedPtyStop: true },
+        null
+      )
+    ).toEqual({
+      forceDeleteReason: null,
+      canWaiveArchiveHook: false,
+      locked: false
+    })
+  })
 })

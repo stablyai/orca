@@ -1,11 +1,13 @@
 // Teammates' phones let into a shared agent by their own sign-in. The share and the pass decide, never
 // this computer's own account or phone switch, and nothing here is the owner's own phones'.
+import { MAX_REMOVED_SESSIONS, SessionId } from '../../shared/connector-computer-contract'
 import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
 import type { PhonePass, PhonePassVerifier } from './phone-pass-verifier'
 
 export class TeammatePhones {
   // As Orca Cloud last listed them, apart from the owner's, so neither can crowd the other out.
   private ended: readonly string[] = []
+  private problem: string | null = null
 
   constructor(
     private readonly deps: {
@@ -15,9 +17,26 @@ export class TeammatePhones {
     }
   ) {}
 
-  /** `ended`: undefined from an older cloud, which says nothing about them. */
-  heard(ended: readonly string[] | undefined): void {
-    this.ended = ended ?? this.ended
+  /** `listed`: undefined from an older cloud, which says nothing about them. A broken list ends every
+   *  phone it does name and frees none known before; one it garbled ends when its pass runs out. */
+  heard(listed: unknown): void {
+    if (listed !== undefined) {
+      const entries: readonly unknown[] | null = Array.isArray(listed) ? listed : null
+      const ids = (entries ?? []).flatMap((entry) => SessionId.safeParse(entry).data ?? [])
+      const problem = !entries
+        ? 'not_a_list'
+        : ids.length < entries.length
+          ? 'unreadable_entry'
+          : ids.length > MAX_REMOVED_SESSIONS
+            ? 'too_long'
+            : null
+      this.ended = problem ? [...new Set([...this.ended, ...ids])] : ids
+      // Once, not at every register.
+      if (problem && problem !== this.problem) {
+        console.warn('[phone-access] broken list of teammates’ ended sign-ins:', problem)
+      }
+      this.problem = problem
+    }
     if (this.ended.length > 0) {
       this.deps.endPhones(this.ended)
     }

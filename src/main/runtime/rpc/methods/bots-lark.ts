@@ -34,7 +34,7 @@ import {
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
 import { defineMethod } from '../core'
-import { fail, larkRpc, ok } from './bots-lark-rpc'
+import { fail, larkAppsLinkedWith, larkRpc, ok } from './bots-lark-rpc'
 
 export const BOT_LARK_METHODS = [
   defineMethod({
@@ -233,7 +233,9 @@ export const BOT_LARK_METHODS = [
     share: 'not-shared',
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>
-      larkRpc.withHost(ctx, async (host) => ok(await listLarkCandidatePeople(host, appId, query)))
+      larkRpc.withHost(ctx, async (host) =>
+        ok(await listLarkCandidatePeople(host, appId, larkAppsLinkedWith(ctx, appId), query))
+      )
   }),
   defineMethod({
     name: 'bots.lark.hearsApps',

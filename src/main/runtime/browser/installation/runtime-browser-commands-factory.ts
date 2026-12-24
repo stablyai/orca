@@ -17,6 +17,7 @@ import type { RuntimeBrowserUnavailableReason } from '../../../../shared/remote-
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../commands/browser-commands'
 import { closeBrowserPageWithoutEngine } from '../client-pages/browser-client-page-close'
+import { notifyRuntimeBrowserEngineTabsChanged } from './runtime-browser-engine-tab-events'
 
 /** Inject Electron browser construction to keep Chromium imports out of Node hosts; type imports remain safe.
  * Node hosts use external providers or reject browser_unavailable and hide capability; never silently succeed with a stub. */
@@ -77,9 +78,13 @@ export function setRuntimeBrowserCommandsFactory(
   factory: RuntimeBrowserCommandsFactory | null,
   options: RuntimeBrowserCommandsFactoryOptions = {}
 ): void {
+  const changed = currentFactory !== factory
   currentFactory = factory
   currentOptions = factory ? options : {}
   activeEngineSessionTabsReader = null
+  if (changed) {
+    notifyRuntimeBrowserEngineTabsChanged()
+  }
 }
 export function runtimeBrowserCommandsFactoryIsAvailable(): boolean {
   if (!currentFactory) {
