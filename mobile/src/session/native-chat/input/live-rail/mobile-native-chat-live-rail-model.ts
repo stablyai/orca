@@ -18,7 +18,7 @@ export type LiveRailWork = {
   plan: NativeChatTaskList | null
 }
 
-export type LiveRailPillKind = 'failed' | 'needs-you' | 'plan' | 'tasks' | 'workers'
+export type LiveRailPillKind = 'failed' | 'needs-you' | 'plan' | 'tasks' | 'workers' | 'paused'
 
 /** What a pill says beside its glyph: the one thing's name, its kind and count, a bare count, or nothing. */
 export type LiveRailWords = 'name' | 'kind' | 'count' | 'none'
@@ -42,6 +42,11 @@ export function liveRailWorkerFailed(
   worker: Pick<WorkerDockEntry, 'state' | 'settlement'>
 ): boolean {
   return worker.state === 'failed' || (worker.state === 'unexpected' && Boolean(worker.settlement))
+}
+
+/** Resting in a pause it declared, its assignment still open: not active work. */
+export function liveRailWorkerPaused(worker: Pick<WorkerDockEntry, 'state' | 'paused'>): boolean {
+  return worker.state === 'idle' && Boolean(worker.paused)
 }
 
 export function liveRailPlanDone(plan: NativeChatTaskList): number {
@@ -71,7 +76,9 @@ function pill(kind: LiveRailPillKind, count: number, fields: Partial<LiveRailPil
  *  plan's words; four or more say only counts. A lone pill fills the row and offers its Stop. */
 export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
   const failed = work.workers.filter(liveRailWorkerFailed)
-  const live = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
+  const open = work.workers.filter((worker) => !liveRailWorkerFailed(worker))
+  const paused = open.filter(liveRailWorkerPaused)
+  const live = open.filter((worker) => !liveRailWorkerPaused(worker))
   const asking = live.filter((worker) => worker.state === 'needs-you')
   const pills: LiveRailPill[] = []
   if (failed.length) {
@@ -110,6 +117,14 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
       })
     )
   }
+  if (paused.length) {
+    pills.push(
+      pill('paused', paused.length, {
+        worker: paused.length === 1 ? paused[0] : null,
+        agents: paused
+      })
+    )
+  }
   if (pills.length >= 3) {
     for (const each of pills) {
       each.startedAt = null
@@ -120,7 +135,7 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
   }
   if (pills.length >= 4) {
     for (const each of pills) {
-      if (each.kind === 'tasks' || each.kind === 'workers') {
+      if (each.kind === 'tasks' || each.kind === 'workers' || each.kind === 'paused') {
         each.words = 'count'
       }
     }

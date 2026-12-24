@@ -111,11 +111,14 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
   const activity = row ? workerDockActivityBadge(row) : null
-  const state = activity
-    ? workerActivityBadgeLabel(activity, t)
-    : row
-      ? workerDockStateLabel(t, row.state)
-      : ''
+  const state =
+    activity === 'idle' && row?.paused
+      ? t('components.native-chat.workerDock.paused', 'Paused')
+      : activity
+        ? workerActivityBadgeLabel(activity, t)
+        : row
+          ? workerDockStateLabel(t, row.state)
+          : ''
   // A remote chat's worker is shown, not driven, here: its label says where to act instead.
   const remote =
     row?.kind === 'worker' && row.ownerActionsAvailable === false

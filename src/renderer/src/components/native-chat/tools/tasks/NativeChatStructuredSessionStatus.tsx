@@ -298,6 +298,7 @@ function withCurrentLifecycle(
     !current ||
     current.dispatchId !== detail.dispatchId ||
     (current.state === detail.state &&
+      current.paused === detail.paused &&
       current.settlement === detail.settlement &&
       current.changedAt === detail.changedAt &&
       current.ownerActionsAvailable === detail.ownerActionsAvailable)
@@ -307,6 +308,7 @@ function withCurrentLifecycle(
   return {
     ...detail,
     state: current.state,
+    paused: current.paused,
     changedAt: current.changedAt,
     settlement: current.settlement,
     ownerActionsAvailable: current.ownerActionsAvailable

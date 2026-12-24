@@ -48,6 +48,8 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     agent: z.string().nullable().optional(),
     model: z.string().nullable(),
     state: WorkerDockState,
+    /** Idle in a pause it declared, its assignment still open. Absent from older hosts. */
+    paused: z.literal(true).optional(),
     changedAt: z.number().nullable(),
     startedAt: z.number().nullable(),
     reason: z.string().nullable(),
@@ -66,6 +68,7 @@ export const WorkerDockIdentity = lazyZodSchema(() =>
     id: true,
     dispatchId: true,
     state: true,
+    paused: true,
     changedAt: true,
     ownerActionsAvailable: true,
     settlement: true

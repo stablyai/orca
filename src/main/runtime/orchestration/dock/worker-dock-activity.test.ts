@@ -3,6 +3,10 @@ import { WORKER_DOCK_UNVERIFIED_READY_MS } from '../../../../shared/orchestratio
 import { OrchestrationDb } from '../db/orchestration-db'
 import { readWorkerDock } from './worker-dock-read'
 import { refreshWorkerDockActivity } from './worker-dock-activity'
+import {
+  markPersistentWorker,
+  recordPersistentWorkerPause
+} from '../db/worker-presence/persistent-worker-store'
 import type { FleetSessionObservation } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type * as SessionWorkerLiveness from '../workers/lifecycle/session-worker-liveness'
 
@@ -101,5 +105,32 @@ describe('worker dock activity verdict', () => {
     const current = readWorkerDock(db, { party, direction: 'around', currentOnly: true })
 
     expect(current.identities.map((row) => row.dispatchId)).toEqual([recent])
+  })
+
+  it('marks an idle worker paused only while it rests in an accepted pause', () => {
+    const id = readyStructuredWorker('structworker_paused', 'session-paused')
+    sessions.set('structworker_paused', { status: 'exited', evictedIdle: true })
+    markPersistentWorker(db, id)
+    db.db
+      .prepare(
+        `INSERT OR REPLACE INTO worker_presence (dispatch_id, presence, generation) VALUES (?, 'resting', 2)`
+      )
+      .run(id)
+    const read = () => {
+      refreshWorkerDockActivity(db, party, runtime)
+      const dock = readWorkerDock(db, { party, direction: 'around', currentOnly: true })
+      return [dock.identities[0], dock.rows[0]].map((row) => [row?.state, row?.paused])
+    }
+
+    recordPersistentWorkerPause(db, id, 1)
+    expect(read()).toEqual([
+      ['idle', undefined],
+      ['idle', undefined]
+    ])
+    recordPersistentWorkerPause(db, id, 2)
+    expect(read()).toEqual([
+      ['idle', true],
+      ['idle', true]
+    ])
   })
 })

@@ -175,6 +175,32 @@ export function structuredWorkerOwesWork(
   )
 }
 
+/** Whether every open task on this worker rests in an accepted pause. Only its idle process may stop;
+ *  the tasks stay owed, so deletion and provider switching still see them. */
+export function structuredWorkerPaused(
+  db: OrchestrationDb | null,
+  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
+): boolean {
+  const incarnation = db && ownedWorkerIncarnation(db, record)
+  return (
+    !!db &&
+    !!incarnation &&
+    db.db
+      .prepare(
+        `SELECT 1 FROM dispatch_contexts d
+          WHERE d.process_incarnation = ? AND d.status IN ('pending', 'dispatched')
+            AND NOT EXISTS (
+              SELECT 1 FROM persistent_worker_pauses p
+                JOIN worker_presence w ON w.dispatch_id = p.dispatch_id
+               WHERE p.dispatch_id = d.id AND w.presence = 'resting'
+                 AND w.generation = p.generation
+            )
+          LIMIT 1`
+      )
+      .get(incarnation) === undefined
+  )
+}
+
 /** Whether this chat currently has an open (pending or dispatched) orchestration task assigned to it, owned or reused. */
 export function structuredChatHasActiveDispatch(
   db: OrchestrationDb | null,

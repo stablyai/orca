@@ -119,6 +119,7 @@ function currentRows(snapshot: WorkerDockSnapshot): readonly WorkerDockEntry[] {
           {
             ...row,
             state: identity.state,
+            paused: identity.paused,
             changedAt: identity.changedAt,
             settlement: identity.settlement
           }

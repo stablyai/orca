@@ -1,4 +1,5 @@
 import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
+import { declarePersistentWorkerIdle } from '../../../../orchestration/db/worker-presence/persistent-worker-store'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
 import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
@@ -17,6 +18,7 @@ import {
   TaskCreateParams,
   TaskListParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { TaskUpdateParams } from './task-update-params'
 
 export const ORCHESTRATION_MESSAGE_METHODS = [
@@ -156,9 +158,16 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     handler: (params, { runtime, recordMutationReceipt }, grant) => {
       const db = runtime.getOrchestrationDb()
       if (grant.kind === 'note') {
-        const updated = db.recordWorkerProgress({
-          dispatchId: grant.dispatch.id,
-          note: params.note!
+        // The pause and its note commit together: a pause alone would mute a report unexplained.
+        const updated = runLifecycleWriteTransaction(db.db, 'record_worker_note', () => {
+          if (params.idle && !declarePersistentWorkerIdle(db, grant.dispatch.id)) {
+            throw new OrchestrationError(
+              'invalid_argument',
+              `Dispatch ${grant.dispatch.id} was not started with --persistent. Send worker_done when the work is finished, or ask your coordinator. No effects were applied.`,
+              { effectsApplied: false }
+            )
+          }
+          return db.recordWorkerProgress({ dispatchId: grant.dispatch.id, note: params.note! })
         })
         const task = db.getTask(updated.task_id)
         if (!task) {
@@ -171,7 +180,8 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
           progressUpdatedAt:
             exposeUtcTimestamp(updated.progress_updated_at) ??
             updated.progress_updated_at ??
-            undefined
+            undefined,
+          ...(params.idle ? { idle: true } : {})
         }
         recordMutationReceipt?.(receipt)
         return receipt

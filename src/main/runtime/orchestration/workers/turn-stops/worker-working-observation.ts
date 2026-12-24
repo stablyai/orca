@@ -7,6 +7,7 @@ import {
   readWorkerPresence,
   writeWorkerPresence
 } from '../../db/worker-presence/worker-presence-store'
+import { clearPersistentWorkerIdle } from '../../db/worker-presence/persistent-worker-store'
 import { workerTurnStopDispatchId, type WorkerTurnStopDispatch } from './worker-turn-stop-report'
 
 /** A turn began: its worker's rest, if any, is over, and a start left unknown is proven to have run. */
@@ -18,15 +19,17 @@ export function observeWorkerWorking(
 ): void {
   const dispatchId = workerTurnStopDispatchId(target)
   const current = readWorkerPresence(db, dispatchId)
-  const fence =
-    current?.presence === 'working' && !newTurn
-      ? current.fence
-      : formatWorkingTurnFence(
-          (current?.generation ?? 0) + 1,
-          target.kind === 'local'
-            ? readMaxMessageSequence(db)
-            : readMaxRelaySequence(db, dispatchId)
-        )
+  // A replayed working edge of the stored turn must not drop the pause that turn declared.
+  const sameTurn = current?.presence === 'working' && !newTurn
+  if (!sameTurn) {
+    clearPersistentWorkerIdle(db, dispatchId)
+  }
+  const fence = sameTurn
+    ? current.fence
+    : formatWorkingTurnFence(
+        (current?.generation ?? 0) + 1,
+        target.kind === 'local' ? readMaxMessageSequence(db) : readMaxRelaySequence(db, dispatchId)
+      )
   const next = nextWorkerPresence(current, { presence: 'working', fence, report: null })
   if (next.changed) {
     writeWorkerPresence(db, dispatchId, next)

@@ -16,7 +16,10 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orchestration-task-summary'
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  ORCHESTRATION_PERSISTENT_WORKER_RUNTIME_CAPABILITY,
+  ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY
+} from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
@@ -129,6 +132,10 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
           : 'Choose --status or --note (or --note-file).'
       )
     }
+    const idle = flags.has('idle')
+    if (idle && !hasNote) {
+      throw new RuntimeClientError('invalid_argument', '--idle requires --note.')
+    }
     if (hasNote && flags.has('result')) {
       throw new RuntimeClientError('invalid_argument', '--result requires --status.')
     }
@@ -159,6 +166,18 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
           "This Orca doesn't support task-update --note yet."
         )
       }
+      // An older host drops --idle, and the pause would be reported as a missing report.
+      if (
+        idle &&
+        !runtimeStatus.result.capabilities.includes(
+          ORCHESTRATION_PERSISTENT_WORKER_RUNTIME_CAPABILITY
+        )
+      ) {
+        throw new RuntimeClientError(
+          'unsupported_capability',
+          "This Orca doesn't support task-update --idle yet."
+        )
+      }
     }
     const note = hasNote ? await readTextOrFileFlag(flags, cwd, 'note', true) : undefined
     const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
@@ -176,6 +195,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
         status,
         result: getOptionalStringFlag(flags, 'result'),
         note,
+        ...(idle ? { idle } : {}),
         run,
         callerTerminalHandle,
         ...(senderPaneKey ? { senderPaneKey } : {})
