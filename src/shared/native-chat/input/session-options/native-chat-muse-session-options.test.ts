@@ -3,6 +3,7 @@ import { getAgentSessionOptionCatalog } from '../../../agent-session/options/age
 import { createStructuredAgentSessionOptionState } from '../../../agent-session/options/structured-agent-session-options'
 import { structuredAgentSessionOptionSnapshot } from '../../../agent-session/options/view/structured-agent-session-option-snapshot'
 import { canToggleNativeChat } from '../../native-chat-availability'
+import { createNativeChatPtySessionOptions } from './native-chat-pty-session-options'
 import { createNativeChatSessionOptionRecord } from './native-chat-session-option-state'
 import {
   buildNativeChatSessionOptionSnapshot,
@@ -52,6 +53,28 @@ describe('Muse native chat options', () => {
       model: { value: 'm-1', source: 'reported' }
     })
     expect(models[0]?.options.map((option) => option.id)).toEqual(['effort'])
+  })
+
+  it('switches a live terminal’s effort under the model its first hook reported', async () => {
+    const sent: string[] = []
+    const surface = createNativeChatPtySessionOptions({
+      agent: 'muse',
+      scopeKey: 'pty-muse-live',
+      mode: 'live',
+      modelLabel: 'Model',
+      dispatchCommand: (command) => {
+        sent.push(command)
+      }
+    })!
+    surface.reportSessionOptions({ model: 'muse-spark-1.3', effort: 'high' })
+    expect(
+      surface.getSnapshot().map(({ id, settable, kind }) => [id, settable, kind.currentValue])
+    ).toEqual([
+      ['model', false, 'muse-spark-1.3'],
+      ['effort', true, 'high']
+    ])
+    await surface.setOption('effort', 'low')
+    expect(sent).toEqual(['/effort low'])
   })
 
   it('does not give suffixed Cursor stand-ins composed effort controls', () => {

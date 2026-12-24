@@ -212,7 +212,7 @@ export function createNativeChatPtySessionOptions(
     },
     fillAppliedSessionOptions: (values) => {
       const filled = fillNativeChatLaunchSessionOptionGaps(record, catalog, values, () => {
-        adoptOfferedValuesWithoutModel(record, activeModels(), record.model?.value)
+        adoptOfferedValuesWithoutModel(record, activeModels(), record.model?.value, catalog)
       })
       if (filled) {
         publish()
@@ -226,7 +226,10 @@ export function createNativeChatPtySessionOptions(
       }
       const offered = offeredValues(activeModels(), targetModel, reported, catalog)
       const changed = applyNativeChatReportedSessionOptions(record, offered)
-      if (adoptOfferedValuesWithoutModel(record, activeModels(), offered.model) || changed) {
+      if (
+        adoptOfferedValuesWithoutModel(record, activeModels(), offered.model, catalog) ||
+        changed
+      ) {
         publish()
       }
     },
@@ -268,14 +271,15 @@ function isUserChoice(source: SessionOptionValueSource | undefined): boolean {
 function adoptOfferedValuesWithoutModel(
   record: NativeChatSessionOptionRecord,
   models: readonly CatalogModel[],
-  modelId: SessionOptionValue | undefined
+  modelId: SessionOptionValue | undefined,
+  catalog: AgentSessionOptionCatalog
 ): boolean {
   const slot = record.valuesWithoutModel
   if (!slot || typeof modelId !== 'string' || !modelId) {
     return false
   }
   const slotValues = Object.fromEntries(Object.entries(slot).map(([id, { value }]) => [id, value]))
-  const offeredIds = Object.keys(offeredValues(models, modelId, slotValues))
+  const offeredIds = Object.keys(offeredValues(models, modelId, slotValues, catalog))
   return adoptNativeChatValuesWithoutModel(record, modelId, offeredIds)
 }
 
@@ -285,14 +289,11 @@ function offeredValues(
   models: readonly CatalogModel[],
   modelId: SessionOptionValue | undefined,
   values: Record<string, SessionOptionValue>,
-  catalog?: AgentSessionOptionCatalog
+  catalog: AgentSessionOptionCatalog
 ): Record<string, SessionOptionValue> {
   const options =
-    (typeof modelId === 'string'
-      ? models.find((model) => model.id === modelId)?.options
-      : catalog
-        ? nativeChatListlessModellessOptions(catalog)
-        : undefined) ?? []
+    models.find((model) => model.id === modelId)?.options ??
+    nativeChatListlessModellessOptions(catalog)
   return Object.fromEntries(
     Object.entries(values).filter(([id, value]) => {
       if (id === 'model') {

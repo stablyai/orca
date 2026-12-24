@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
 import { nativeChatDecodedMessages } from './transcript-decoded-line'
 import { decodeMuseTranscriptLine } from './transcript-line-decoders-muse'
+import { decodeMuseTurnLifecycle } from './transcript-turn-lifecycle-muse'
 
 // Muse Code 1.4.14 TUI session: approved bash, request_user_input, denied bash, Esc interrupt.
 // Reasoning ciphertext redacted and the workspace path scrubbed; everything else is verbatim.
@@ -128,6 +129,27 @@ describe('decodeMuseTranscriptLine', () => {
       ['tool cancelled', true],
       ['tool cancelled is what the file says', undefined]
     ])
+  })
+
+  it('reads turn boundaries from runs, not from the tasks inside them', () => {
+    const boundary = (payload: object) =>
+      JSON.stringify({ id: 'r1', recorded_at: 1798070682561163, payload })
+    const run = (event: object) => boundary({ kind: 'run', run_id: 'run-1', event })
+    const cancelled = run({ kind: 'terminal', terminal: 'cancelled' })
+    const at = { turnId: 'run-1', timestamp: 1798070682561 }
+    expect(decodeMuseTurnLifecycle(run({ kind: 'started' }), 'f')).toEqual({
+      state: 'working',
+      ...at
+    })
+    expect(
+      decodeMuseTurnLifecycle(run({ kind: 'terminal', terminal: 'completed' }), 'f')?.state
+    ).toBe('completed')
+    expect(
+      decodeMuseTurnLifecycle(JSON.stringify({ children: [{ record_json: cancelled }] }), 'f')
+    ).toEqual({ state: 'interrupted', ...at })
+    expect(
+      decodeMuseTurnLifecycle(boundary({ kind: 'task', event: { kind: 'started' } }), 'f')
+    ).toBeNull()
   })
 
   it('stamps rows with recorded_at converted from microseconds', () => {

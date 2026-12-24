@@ -206,6 +206,7 @@ export function normalizeMuseEvent(
       resetOnNewTurn: isNewTurnEvent('muse', eventName)
     }),
     agentType: 'muse',
+    model: readString(hookPayload, 'model'),
     toolName: snapshot.toolName,
     toolInput: snapshot.toolInput,
     interactivePrompt: snapshot.interactivePrompt,

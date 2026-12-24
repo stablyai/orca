@@ -36,6 +36,7 @@ it('reports the active effort from a PreLLMCall provider option', () => {
     'env-1'
   )
   expect(row?.payload.state).toBe('working')
+  expect(row?.payload.model).toBe('muse-spark-1.3')
   expect(row?.providerSession).toMatchObject({ id: 's1', effort: 'low' })
 })
 
