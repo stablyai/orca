@@ -3751,7 +3751,7 @@
       "ignoredUnchecked": "Не удалось полностью проверить игнорируемые файлы",
       "removeTitle": "Убрать рабочее пространство",
       "removeFolderMessage": "Убрать «{{name}}» из Orca? Папка на диске сохранится.",
-      "archiveHookOnlyInCheckout": "Скрипт архивации не запустится: он задан в orca.yaml этой копии, но в корне проекта нет orca.yaml."
+      "archiveHookOnlyInCheckout": "Скрипт архивации не запустится: он задан в orca.yaml этой рабочей копии, но в корне проекта нет orca.yaml."
     },
     "hostBottomBar": {
       "workspaceOptions": "Параметры рабочих пространств",
