@@ -4,6 +4,9 @@ import { isSqliteStorageFailure } from '../../../sqlite/sqlite-read-failure'
 const REOPEN_LOG_INTERVAL_MS = 10 * 60_000
 const MAX_REOPEN_BACKOFF_MS = 60_000
 
+/** Which open failed; a `reopen` always follows a writer that opened in this session. */
+export type ProfileStateOpenAttempt = 'first-start' | 'reopen' | 'sync-fallback'
+
 /** Counts idle-writer reopens and spaces out retries after a failed one, so saving never wedges. */
 export class ProfileStateWriterReopenPolicy {
   private reopens = 0
@@ -70,10 +73,10 @@ export class ProfileStateWriterReopenPolicy {
     this.reportDelay(true)
   }
 
-  recordFailure(error: unknown, firstStart = false): { retryInMs: number } | null {
+  recordFailure(error: unknown, attempt: ProfileStateOpenAttempt): { retryInMs: number } | null {
     if (
-      isTerminalOpenFailure(error, firstStart) ||
-      (firstStart && !isRetryableStartFailure(error))
+      isTerminalOpenFailure(error, attempt) ||
+      (attempt === 'first-start' && !isRetryableStartFailure(error))
     ) {
       this.failure = undefined
       this.reportDelay(false)
@@ -126,13 +129,13 @@ export function reportTerminalReopenFailure(
   }
 }
 
-function isTerminalOpenFailure(error: unknown, firstStart: boolean): boolean {
+function isTerminalOpenFailure(error: unknown, attempt: ProfileStateOpenAttempt): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
     (error.code === 'profile-state-revision-conflict' ||
       // An earlier open proved shared memory works here; a full disk raises the same error.
-      (firstStart && error.code === 'wal-shm-unsupported'))
+      (attempt !== 'reopen' && error.code === 'wal-shm-unsupported'))
   )
 }
