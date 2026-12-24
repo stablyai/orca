@@ -1,11 +1,12 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import {
-  branchMergesIntoTargetWithoutTreeChanges,
-  branchMergesWithoutTreeChanges,
-  readBranchTreeChanges
+  readBranchTreeChanges,
+  readParentsOfNoOpMerge,
+  readParentsOfNoOpMergeIntoTarget
 } from './git-branch-tree-proof'
 import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
+import { repeatEditsLanded } from './git-branch-repeat-edit-proof'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
@@ -171,7 +172,7 @@ async function candidateBatchMatchesPatchId(
     if (
       commitPatchId === branchPatchId &&
       commitOid &&
-      (await branchMergesWithoutTreeChanges(runGit, commitOid, branchRef, capabilities))
+      (await readParentsOfNoOpMerge(runGit, commitOid, branchRef, capabilities))
     ) {
       return true
     }
@@ -249,31 +250,38 @@ export async function branchLandsInTarget(
       return false
     }
   }
+  const tipParents = await readParentsOfNoOpMergeIntoTarget(
+    runGit,
+    targetOid,
+    branchOid,
+    mergeBases,
+    branchChanges ?? [],
+    capabilities
+  )
+  if (tipParents?.length === 1 && mergeBases.includes(tipParents[0])) {
+    return true
+  }
+  const mergeCount = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
+  if (mergeCount === null) {
+    return false
+  }
+  // A matching net patch can hide an undo, even when the target merged into the branch.
+  const netMatches =
+    tipParents !== null ||
+    (mergeCount > 0 &&
+      (await branchNetPatchMatchesTargetSquashCommit(
+        runGit,
+        targetOid,
+        branchOid,
+        mergeBase,
+        capabilities
+      )))
   if (
-    await branchMergesIntoTargetWithoutTreeChanges(
-      runGit,
-      targetOid,
-      branchOid,
-      mergeBases,
-      branchChanges ?? [],
-      capabilities
-    )
+    netMatches &&
+    (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities, mergeCount))
   ) {
     return true
   }
-  const branchOnlyMerges = await countBranchOnlyMergeCommits(runGit, targetOid, branchOid)
-  // Why: the commit proof below skips merges, so it may run only when Git says there are none.
-  if (branchOnlyMerges === null) {
-    return false
-  }
-  if (branchOnlyMerges > 0) {
-    return branchNetPatchMatchesTargetSquashCommit(
-      runGit,
-      targetOid,
-      branchOid,
-      mergeBase,
-      capabilities
-    )
-  }
-  return branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
+  // The commit proof skips merge commits.
+  return mergeCount === 0 && branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
 }

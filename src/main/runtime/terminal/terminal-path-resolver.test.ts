@@ -254,6 +254,8 @@ describe('RuntimeTerminalPathResolver taskFolderRoot fallback', () => {
       }
     })
     const store = partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
       getRepos: () => [
         {
           id: 'repo-1',

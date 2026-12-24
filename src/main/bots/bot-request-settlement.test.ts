@@ -443,7 +443,7 @@ it('a turn woken by a worker report settles the acting turn before it, never one
   expect([r1, r2].map((id) => db.getBotRequestOutcome(id))).toEqual(['unanswered', null])
 })
 
-// A send the chat's agent never started for (the M4 stall: every start hung, so Orca stopped it)
+// A send the chat's agent never started for (every start hung, so Orca stopped it)
 // never reached the agent: its request stays open, and its sender hears that once, never "do it
 // yourself", so it neither resends it nor takes it over.
 

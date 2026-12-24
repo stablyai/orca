@@ -47,3 +47,20 @@ it('only reuses a session with the same peer identity', () => {
     `${wsl}&expectedPeerFingerprint=original`
   )
 })
+
+it('replaces the bot source and runtime together when returning to an existing pane', () => {
+  const params = { hostId: 'host', worktreeId: 'folder:/seed' }
+  const route = { key: 'session', name: `h/${HOST_SESSION_ROUTE}`, params }
+  const href = '/h/host/session/folder%3A%2Fseed?paneKey=chat'
+  const guarded = nativeSessionReturn(
+    { key: 'stack', routes: [route] },
+    `${href}&expectedBotRuntimeId=runtime&expectedBotSourceId=source`
+  )?.params
+  expect(guarded).toMatchObject({ expectedBotRuntimeId: 'runtime', expectedBotSourceId: 'source' })
+  const held = { ...route, params: { ...params, ...guarded } }
+  const fresh = nativeSessionReturn({ key: 'stack', routes: [held] }, href)
+  expect({ ...held.params, ...fresh?.params }).toMatchObject({
+    expectedBotRuntimeId: '',
+    expectedBotSourceId: ''
+  })
+})

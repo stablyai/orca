@@ -1,3 +1,4 @@
+import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './journal-domain-codex-history'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
@@ -41,6 +42,8 @@ import type { JournalSqlFindReads } from './journal-find-reads'
 export type JournalSqlReads = AgentSessionJournalReads & {
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
   itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
+  /** The account the item's turn launched under; undefined when the item has no turn or it was not recorded. */
+  itemLaunchAccount(itemId: string): Promise<AgentSessionLaunchedAccount | undefined>
   forkBoundary(
     itemId: string,
     inheritedAnchor: string | undefined,

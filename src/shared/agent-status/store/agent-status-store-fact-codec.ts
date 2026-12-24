@@ -11,15 +11,11 @@ import {
   serializeAgentStatusSubject
 } from '../contracts/agent-status-subject'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasExactKeys } from '../contracts/agent-status-record-keys'
 
 const MAX_FACT_KEY_LENGTH = 256
 const MAX_FACT_STRING_LENGTH = 4_096
 const FACT_KEY_PREFIX = 'agent-status-fact-v1:'
-
-function hasExactKeys(record: Record<string, unknown>, expected: readonly string[]): boolean {
-  const keys = Object.keys(record)
-  return keys.length === expected.length && keys.every((key) => expected.includes(key))
-}
 
 function isRevision(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0

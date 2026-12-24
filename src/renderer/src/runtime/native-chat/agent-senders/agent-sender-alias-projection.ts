@@ -38,17 +38,16 @@ function part(
   build: (host: (worktreeId: string) => string | null) => Omit<AliasPart, 'key'>
 ): AliasPart {
   const cached = memo.get(tabs)
-  if (cached) {
-    // A workspace switch or settings write moves owner inputs; only a host this bucket read
-    // changing can change its aliases.
-    if (
-      cached.owner.every((input, i) => input === owner[i]) ||
-      [...cached.hosts].every(([worktreeId, host]) => hostOf(worktreeId) === host)
-    ) {
-      cached.owner = owner
-      lastByBucket.set(id, cached.part)
-      return cached.part
-    }
+  // A workspace switch or settings write moves owner inputs; only a host this bucket read
+  // changing can change its aliases.
+  if (
+    cached &&
+    (cached.owner.every((input, i) => input === owner[i]) ||
+      [...cached.hosts].every(([worktreeId, host]) => hostOf(worktreeId) === host))
+  ) {
+    cached.owner = owner
+    lastByBucket.set(id, cached.part)
+    return cached.part
   }
   const hosts = new Map<string, string | null>()
   const built = build((worktreeId) => {
