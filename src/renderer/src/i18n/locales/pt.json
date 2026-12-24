@@ -78,11 +78,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} não está autenticado. Próximo passo: execute {{command}} neste ambiente.",
       "authRequiredVariable": "{{providerName}} não está autenticado. Próximo passo: defina {{variable}} neste ambiente.",
-      "authRequiredGitea": "O Gitea não está autenticado. Próximo passo: defina ORCA_GITEA_TOKEN e a URL do seu servidor Gitea em Configurações > Integrações (ou ORCA_GITEA_API_BASE_URL) neste ambiente.",
+      "authRequiredGitea": "O Gitea não está autenticado. Próximo passo: defina ORCA_GITEA_TOKEN neste ambiente (no macOS e no Linux, no perfil do seu shell) e reinicie o Orca. Em Configurações > Integrações, informe apenas a URL do seu servidor Gitea (ou defina ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Bitbucket não está autenticado. Próximo passo: conecte o Bitbucket em Configurações > Integrações ou defina ORCA_BITBUCKET_* neste ambiente.",
       "signInHintCommand": "Execute {{command}} neste ambiente",
       "signInHintVariable": "Defina {{variable}} neste ambiente",
-      "signInHintGitea": "Defina ORCA_GITEA_TOKEN e a URL do seu servidor Gitea em Configurações > Integrações",
+      "signInHintGitea": "Defina ORCA_GITEA_TOKEN neste ambiente e a URL do seu servidor Gitea em Configurações > Integrações",
       "signInHintBitbucket": "Conecte o Bitbucket em Configurações > Integrações",
       "dirty": "faça commit das alterações locais ou descarte-as antes de criar um(a) {{reviewLabel}}.",
       "detachedHead": "mude para uma branch antes de criar um(a) {{reviewLabel}}.",
@@ -2923,12 +2923,7 @@
         "modifierOnly": "Pressione uma tecla, não apenas um modificador.",
         "invalidBindingValue": "Use uma string, um array de strings, null ou false.",
         "stringArrayRequired": "Use um array de strings.",
-        "fileNotObject": "O arquivo de atalhos deve conter um objeto JSON.",
-        "digitIndex": "Escolha uma tecla numérica de 1 a 9 com um modificador, como Cmd+1 ou Ctrl+1.",
-        "exampleChord": "Use um atalho como Ctrl+Shift+P ou Cmd+K.",
-        "modOrPlatform": "Use Mod ou um modificador específico da plataforma, não os dois.",
-        "needModifier": "Inclua pelo menos uma tecla modificadora.",
-        "needNonModifier": "Pressione uma tecla, não apenas um modificador."
+        "fileNotObject": "O arquivo de atalhos deve conter um objeto JSON."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} deve ser um objeto.",
@@ -2953,18 +2948,6 @@
         "tabs": "Abas",
         "terminalPanes": "Painéis do Terminal"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "Nova aba de {{agent}}",
-          "newAgent": "Nova aba de agente (agente padrão)"
-        }
-      },
-      "filters": {
-        "all": "Todos",
-        "modified": "Modificados",
-        "conflicts": "Conflitos"
-      },
-      "conflict": "{{binding}} entra em conflito com {{titles}}.",
       "dashboardOff": "Painel desativado"
     },
     "network": {
@@ -3706,14 +3689,12 @@
         "notInstalled": "Orca não instalado"
       },
       "noGitHubBots": "Nenhum bot no GitHub ainda",
-      "connectorPeopleCount": "{{count}} com acesso",
       "whoCanAsk": "Quem pode perguntar ao {{bot}}",
       "addConnector": "Adicionar um conector",
       "connectorRequests": "{{count}} solicitações",
       "connectorRequests_one": "{{count}} solicitação",
       "connectorRequests_other": "{{count}} solicitações",
       "connectorRequests_many": "{{count}} solicitações",
-      "connectorOnlyYou": "Apenas você",
       "memorySource": "De {{source}}",
       "editPicture": "Editar imagem do bot",
       "retry": "Tentar novamente",
@@ -5308,20 +5289,6 @@
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "A CLI do Orca ainda não está visível no PATH",
-              "e99d7dc36f": "O registro da CLI do Orca precisa de atenção",
-              "2db0bd7515": "O registro da CLI do Orca não está disponível",
-              "8d6eedf97e": "Falha ao registrar a CLI do Orca no PATH.",
-              "0f116999f1": "Reinicie seu shell ou adicione o diretório da CLI do Orca ao PATH antes da configuração.",
-              "15cbedc3e3": "Instale a CLI do Orca antes de executar a configuração da skill de agente.",
-              "windowsPathUnknown": "O Orca não conseguiu verificar o PATH de usuário do Windows",
-              "refreshCliRegistration": "Atualize o status de registro da CLI e tente novamente."
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -5415,9 +5382,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "Explorador de Arquivos",
-              "8247848395": "Gerenciador de Arquivos",
-              "85cc2c844c": "Abrir em {{name}}",
-              "57b632c0bd": "Abrir em "
+              "8247848395": "Gerenciador de Arquivos"
             }
           }
         }
@@ -6080,10 +6045,6 @@
       "updateCheckClickOptions": {
         "releaseHint": "{{rcKey}}+clique verifica a versão candidata (RC) mais recente. {{perfKey}}+clique verifica a build de teste de desempenho mais recente.",
         "localMacBuildHint": "⌥+clique permite escolher uma build local do macOS."
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "Aprove a solicitação do sistema para que a configuração de skills possa usar o comando CLI do Orca.",
-        "registrationToastTitle": "O Orca precisa registrar sua CLI no PATH."
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "Abas gerenciadas do navegador não estão disponíveis no espaço de trabalho flutuante do cliente web.",
@@ -8071,11 +8032,6 @@
           "d2e00809e4": "Alternar",
           "05e0fc3ebf": "Alternar para",
           "b2290ed203": "O Orca vai focar neste host e carregar seus projetos. Terminais e abas de navegador existentes em outros hosts permanecem ativos.",
-          "9a91c4a0eb": "Compatível",
-          "86ed75bec8": "Atualizar servidor",
-          "62ac182a27": "Atualizar cliente",
-          "c8791efc45": "Status indisponível",
-          "5120beaac6": "Verificando…",
           "b07070ed3c": "Nenhum servidor conectado",
           "99ac81fb43": "Alternado para {{value0}}.",
           "b5b5114cb0": "{{value0}} removido.",
@@ -11853,10 +11809,7 @@
           "modeTitle": "Manter o computador ativo",
           "modeDescriptionWindows": "O modo Agente impede a suspensão enquanto agentes trabalham. As configurações de energia controlam o que ocorre ao fechar a tampa.",
           "modeDescriptionDefault": "O modo Agente impede a suspensão enquanto agentes trabalham, mesmo com a tampa fechada se as configurações de energia permitirem.",
-          "modeDescriptionMac": "O modo Agente impede a suspensão por inatividade enquanto agentes trabalham. Mantenha a tampa aberta.",
-          "lidNoteWindows": "O comportamento ao fechar a tampa segue as configurações de energia deste dispositivo.",
-          "lidNoteMac": "Fechar a tampa ainda coloca este Mac em repouso.",
-          "lidNoteDefault": "O Orca solicita que este dispositivo permaneça ativo com a tampa fechada se as configurações de energia permitirem."
+          "modeDescriptionMac": "O modo Agente impede a suspensão por inatividade enquanto agentes trabalham. Mantenha a tampa aberta."
         },
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
@@ -13452,7 +13405,6 @@
             "286dbda4d6": "Tentar novamente",
             "476b77745b": "Alterar Ref Base",
             "ed34038d0d": "Atualizar comparação de branch",
-            "493f963029": "Alterar ref base",
             "a9bf7c171a": "Falha no Commit",
             "011f9713fc": "Commit bloqueado",
             "cc199ccc5f": "Mais ações de commit e remote",
@@ -13646,10 +13598,6 @@
             "noteCount_one": "{{count}} nota",
             "noteCount_other": "{{count}} notas",
             "noteCount_many": "{{count}} notas",
-            "comparingAgainstRef": "Comparando com {{ref}}",
-            "commitsAheadShort_one": "{{count}} adiante",
-            "commitsAheadShort_other": "{{count}} adiante",
-            "commitsAheadShort_many": "{{count}} adiante",
             "unresolvedConflictOfKind": "Conflito não resolvido ({{kind}})",
             "unresolvedConflict": "Conflito não resolvido",
             "locallyResolvedConflictOfKind": "Conflito resolvido localmente ({{kind}})",
@@ -14228,13 +14176,6 @@
                   }
                 }
               },
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{count}} commit adiante de {{ref}}",
-                  "commitsAhead_other": "{{count}} commits adiante de {{ref}}",
-                  "commitsAhead_many": "{{count}} commits adiante de {{ref}}"
-                }
-              },
               "conflict": {
                 "status": {
                   "cards": {
@@ -14544,7 +14485,7 @@
             "resumeInNewNativeChat": "Retomar em novo chat",
             "resumeInNewCli": "Retomar em novo terminal",
             "resumeInNewCliTooltipFork": "Inicie uma nova sessão de agente no terminal com uma cópia desta conversa.",
-            "resumeInNewCliTooltipChat": "Este chat permanece inalterado."
+            "resumeInNewCliTooltipChat": "Este chat mantém a própria sessão e o trabalho em andamento."
           },
           "AiVaultPanelControls": {
             "scanningSessions": "Escaneando sessões",
@@ -16369,7 +16310,6 @@
           "1b33c5f090": "Nenhum repositório importado"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "Não foi possível manter as worktrees externas ocultas. Tente novamente.",
           "b7e4d1a062": "Não foi possível importar as worktrees externas. Tente novamente.",
           "c94f0b3a15": "Não foi possível ocultar as worktrees externas permanentemente. Tente novamente."
         },
@@ -16649,9 +16589,6 @@
           "inProgress": "Em andamento",
           "inReview": "Em revisão",
           "done": "Concluído"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "Novo espaço de trabalho em {{status}}"
         },
         "AddProjectMenu": {
           "changeProjectHost": "Host do projeto: {{host}}",
@@ -22754,7 +22691,6 @@
         "activityMidReply": "Estava no meio de uma resposta",
         "activitySubagentOne": "Subagente em execução: {{value0}}",
         "activityMonitorOne": "Monitorando: {{value0}}",
-        "workspaceSelectedCount": "{{value0}} de {{value1}}",
         "collapseNode": "Recolher {{value0}}",
         "expandNode": "Expandir {{value0}}",
         "activitySubagentCount_one": "{{count}} subagente em execução",
@@ -23696,8 +23632,7 @@
         },
         "PluginListRow": {
           "official": "Oficial"
-        },
-        "PluginListGroup": {}
+        }
       },
       "native": {
         "chat": {
@@ -26918,6 +26853,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Abrir uma cópia no terminal",
           "switchToTerminalView": "Continuar no terminal",
           "switchToChatView": "Continuar no chat",
           "allowAutoClose": "Permitir fechamento automático",
@@ -27377,7 +27313,7 @@
         "claudeArtifactToolSearchPublish": "publicar",
         "claudeArtifactToolSearchTokens": "tokens",
         "claudeArtifactToolTitle": "Artefatos do Claude",
-        "continueInTerminalButtonTitle": "Mostrar o botão “Continuar no terminal”",
+        "continueInTerminalButtonTitle": "Mostrar o botão “Abrir uma cópia no terminal”",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Ativar ou desativar a compactação em segundo plano",
         "backgroundCompactionTitle": "Compactação em segundo plano",

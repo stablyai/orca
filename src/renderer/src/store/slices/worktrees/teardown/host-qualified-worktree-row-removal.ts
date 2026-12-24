@@ -48,14 +48,6 @@ export function resolveSameIdSurvivingHostId(
   return null
 }
 
-export function preservesSameIdRendererState(
-  state: AppState,
-  worktreeId: string,
-  requiredExecutionHostId: ExecutionHostId | null
-): boolean {
-  return resolveSameIdSurvivingHostId(state, worktreeId, requiredExecutionHostId) !== null
-}
-
 export function dropConfirmedHostRow(
   set: AppStoreSet,
   worktreeId: string,
