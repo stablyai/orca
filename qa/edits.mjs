@@ -110,6 +110,17 @@ export async function back(tag, w) {
   const NEW = q.root, use = (r) => { q.setRoot(r); log(`== build ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])}`) }, P = await begin(tag, w); await step('move', () => q.moveAll('qarun'), 2500); await q.leaveSettings(); await q.sleep(8000); await dump('after the move', tag, w); await kill(8000)
   use('D:\\a\\v322'); await again('v1.4.322', tag, w, P); await kill(8000); use(NEW); await again('the build under test again', tag, w, P); await kill()
 }
-const EXTRA = { early, shared, failed, back }
+// the host's server is held for `hold` seconds each time it should answer after a reload or start: a host that is slow to connect
+export async function slow(tag, w, hold = 25) {
+  const P = await begin(tag, w), L = P[0][2], G = spawn('wsl.exe', ['-d', 'qarun', '-u', 'u', '--', 'bash'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); G.stdout.on('data', (d) => log(`server: ${String(d).trim()}`)); G.stdin.on('error', () => {})
+  const held = () => { G.stdin.write(`e=$(($(date +%s)+${hold})); while [ $(date +%s) -lt $e ]; do pkill -STOP -f [o]rcad; sleep 0.1; done; echo "held until $(date +%T), $(pgrep -cf [o]rcad) processes"; pkill -CONT -f [o]rcad\n`) }
+  const look = async (t) => { const s = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+'='+x.state)`).catch(String); log(`${t}, host ${JSON.stringify(await s())}`); await openIt(L).catch(() => {}); log(`tab ${await q.click(TAB)}`); await q.sleep(1000); log(`${t}, while slow: ${JSON.stringify(await text())} drafts ${JSON.stringify(await js(`return Object.values(g().editorDrafts||{})`))}, host ${JSON.stringify(await s())}`); await q.sleep(hold * 1000); log(`${t}, host ${JSON.stringify(await s())}`); await dump(t + ', host answered', tag, w); await openTabs(L, tag) }
+  await step('move', () => q.moveAll('qarun'), 2500); await q.leaveSettings(); await step('type in the moved tab', async () => { await openIt(L); const c = [await q.click(TAB)]; await q.sleep(1500); c.push(await q.click(q.rect(VIEW))); await q.type('NEWER '); return [c, await text()] }); await q.sleep(6000)
+  held(); await js(`setTimeout(()=>location.reload(),200);return 1`); await q.sleep(9000); await look('window reloaded')
+  await kill(); held(); await step('restart', () => q.startApp(tag, off)); await look('restarted')
+  await openIt(L); await q.click(TAB); log('close: ' + await q.click(CLOSE)); await q.sleep(2000); log('asks ' + JSON.stringify(await dialogs())); log("Don't Save: " + await dont()); await q.sleep(6000)
+  for (const t of ['restarted after the discard', 'restarted once more']) { await kill(); held(); await step('restart', () => q.startApp(tag, off)); await look(t) } G.stdin.end(); await kill()
+}
+const EXTRA = { slow, early, shared, failed, back }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
 export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => EXTRA[n] ? EXTRA[n]('ed' + id, 'e' + id, ...a) : n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
