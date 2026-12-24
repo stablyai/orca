@@ -10,7 +10,7 @@ import {
 import { MobileImageBase64Accumulator } from './mobile-image-base64-accumulator'
 import { isPickedImageMime } from '../../platform/media-picking/mobile-picked-file-name'
 import {
-  ImageLibraryPermissionError,
+  CameraPermissionError,
   type MobileImageSource,
   type PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
@@ -183,7 +183,7 @@ async function* pickFromCamera(
 ): AsyncGenerator<PickedMobileImage> {
   const permission = await requestPermission()
   if (!permission.granted) {
-    throw new ImageLibraryPermissionError()
+    throw new CameraPermissionError()
   }
   // Camera captures are always JPEG at quality < 1, so agents and the WebView can read them.
   const result = await launch({ mediaTypes: ['images'], base64: false, quality: 0.9 })
