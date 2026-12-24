@@ -31182,6 +31182,13 @@
       "recent": "Recent links",
       "clearRecent": "Clear",
       "invalid": "Enter a full link without spaces, such as https://example.com or myapp://path."
+    },
+    "frame": {
+      "label": "Device frame",
+      "match": "Match device",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "No frame"
     }
   },
   "ephemeralVm": {

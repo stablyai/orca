@@ -2,6 +2,7 @@ import { emulatorOpeningMessage } from './session/emulator-opening-message'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
+import { useEmulatorFrameChoice } from './frame/emulator-frame-choice'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
 import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
@@ -56,6 +57,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
+  const [frame, setFrame] = useEmulatorFrameChoice(tab?.id)
   const streamsFromAndroid = scrcpyDeviceIdFromStreamUrl(previewUrl) !== null
   const isAndroid =
     streamsFromAndroid ||
@@ -104,6 +106,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
+        frame={frame}
+        onFrameChange={setFrame}
         platform={platform}
         actions={{
           busy,
@@ -153,6 +157,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             reportedOrientationRef={reportedOrientationRef}
+            frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}

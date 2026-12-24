@@ -31479,6 +31479,13 @@
       "recent": "Links recentes",
       "clearRecent": "Limpar",
       "invalid": "Digite um link completo sem espaços, como https://example.com ou myapp://path."
+    },
+    "frame": {
+      "label": "Moldura do dispositivo",
+      "match": "Conforme o dispositivo",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Sem moldura"
     }
   },
   "ephemeralVm": {

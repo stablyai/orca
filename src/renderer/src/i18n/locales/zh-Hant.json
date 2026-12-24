@@ -30994,6 +30994,13 @@
       "recent": "最近的連結",
       "clearRecent": "清除",
       "invalid": "請輸入不含空格的完整連結，例如 https://example.com 或 myapp://path。"
+    },
+    "frame": {
+      "label": "裝置外框",
+      "match": "符合裝置",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "無外框"
     }
   },
   "ephemeralVm": {

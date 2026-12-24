@@ -32263,6 +32263,13 @@
       "recent": "Недавние ссылки",
       "clearRecent": "Очистить",
       "invalid": "Введите полную ссылку без пробелов, например https://example.com или myapp://path."
+    },
+    "frame": {
+      "label": "Рамка устройства",
+      "match": "Как у устройства",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Без рамки"
     }
   },
   "ephemeralVm": {
