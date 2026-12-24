@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hook-server'
-import { buildBody, PANE, postHookEvent } from './server.test-fixtures'
+import { LAST_STATUS_FILE_VERSION } from '../server-constants'
+import { buildBody, FRESH_PANE, GOOD_PANE, PANE, postHookEvent } from './server.test-fixtures'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentStatusStructuredSessionSubject } from '../../../../shared/agent-status/contracts/agent-status-subject'
@@ -404,5 +408,290 @@ describe('AgentHookServer visibleStateStartedAt across ingestion lanes', () => {
       stateStartedAt: t2 - 15_000,
       visibleStateStartedAt: t2 - 15_000
     })
+  })
+
+  it('resets visibleStateStartedAt when a new Claude lead turn starts under child-held work while preserving it across same-turn events', async () => {
+    const t0 = BASE_TIME
+    const tStop = BASE_TIME + 30_000
+    const tChildEvent = BASE_TIME + 45_000
+    const tNewTurn = BASE_TIME + 90_000
+    const tSameTurnTool = BASE_TIME + 120_000
+    const tSameTurnRepeat = BASE_TIME + 150_000
+
+    await postHookEvent(
+      server,
+      buildBody(
+        { hook_event_name: 'UserPromptSubmit', prompt: 'Turn 1', session_id: 'claude-2' },
+        { hookEventName: 'UserPromptSubmit' }
+      )
+    )
+    vi.setSystemTime(tStop)
+    await postHookEvent(
+      server,
+      buildBody(
+        {
+          hook_event_name: 'SubagentStart',
+          agent_id: 'sub-1',
+          agent_type: 'Explore',
+          session_id: 'claude-2'
+        },
+        { hookEventName: 'SubagentStart' }
+      )
+    )
+    await postHookEvent(
+      server,
+      buildBody({ hook_event_name: 'Stop', session_id: 'claude-2' }, { hookEventName: 'Stop' })
+    )
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      stateStartedAt: t0,
+      turnStartedAt: t0,
+      visibleStateStartedAt: t0
+    })
+
+    // Child work while lead stays done must not reset the visible clock.
+    vi.setSystemTime(tChildEvent)
+    await postHookEvent(
+      server,
+      buildBody(
+        {
+          hook_event_name: 'SubagentStart',
+          agent_id: 'sub-2',
+          agent_type: 'Explore',
+          session_id: 'claude-2'
+        },
+        { hookEventName: 'SubagentStart' }
+      )
+    )
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      stateStartedAt: t0,
+      turnStartedAt: t0,
+      visibleStateStartedAt: t0
+    })
+
+    // New live lead turn while subagents still run resets the visible clock to the new turn.
+    vi.setSystemTime(tNewTurn)
+    await postHookEvent(
+      server,
+      buildBody(
+        { hook_event_name: 'UserPromptSubmit', prompt: 'Turn 2', session_id: 'claude-2' },
+        { hookEventName: 'UserPromptSubmit' }
+      )
+    )
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      stateStartedAt: t0,
+      turnStartedAt: tNewTurn,
+      visibleStateStartedAt: tNewTurn
+    })
+
+    // Repeated events within Turn 2 must preserve visibleStateStartedAt.
+    vi.setSystemTime(tSameTurnTool)
+    await postHookEvent(
+      server,
+      buildBody(
+        {
+          hook_event_name: 'PreToolUse',
+          tool_name: 'Read',
+          tool_input: { file_path: 'README.md' },
+          session_id: 'claude-2'
+        },
+        { hookEventName: 'PreToolUse' }
+      )
+    )
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      stateStartedAt: t0,
+      turnStartedAt: tNewTurn,
+      visibleStateStartedAt: tNewTurn
+    })
+
+    vi.setSystemTime(tSameTurnRepeat)
+    await postHookEvent(
+      server,
+      buildBody(
+        { hook_event_name: 'UserPromptSubmit', prompt: 'Turn 2', session_id: 'claude-2' },
+        { hookEventName: 'UserPromptSubmit' }
+      )
+    )
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      stateStartedAt: t0,
+      visibleStateStartedAt: tNewTurn
+    })
+  })
+
+  it('anchors legacy hydrated monitoring rows on backgroundWait.since while falling back to stateStartedAt for non-monitoring or remote rows', async () => {
+    const tRunStart = BASE_TIME - 180_000
+    const tMonitoring = BASE_TIME - 60_000
+    const tConfirm = BASE_TIME
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-visible-state-legacy-'))
+
+    try {
+      const hookDir = join(userDataPath, 'agent-hooks')
+      mkdirSync(hookDir, { recursive: true })
+      writeFileSync(
+        join(hookDir, 'last-status.json'),
+        JSON.stringify({
+          version: LAST_STATUS_FILE_VERSION,
+          entries: {
+            [PANE]: {
+              paneKey: PANE,
+              tabId: 'tab-1',
+              worktreeId: 'wt-1',
+              connectionId: null,
+              source: 'claude',
+              receivedAt: tMonitoring,
+              stateStartedAt: tRunStart,
+              payload: {
+                state: 'working',
+                workingMode: 'monitoring',
+                prompt: 'Run checks',
+                agentType: 'claude',
+                backgroundCommands: ['pnpm test'],
+                mainAgent: { state: 'done', stateStartedAt: tMonitoring, outcome: 'success' }
+              }
+            },
+            [GOOD_PANE]: {
+              paneKey: GOOD_PANE,
+              tabId: 'tab-good',
+              worktreeId: 'wt-1',
+              connectionId: null,
+              source: 'claude',
+              receivedAt: tMonitoring,
+              stateStartedAt: tRunStart,
+              payload: {
+                state: 'working',
+                prompt: 'Active work',
+                agentType: 'claude',
+                mainAgent: { state: 'working', stateStartedAt: tRunStart }
+              }
+            },
+            [FRESH_PANE]: {
+              paneKey: FRESH_PANE,
+              tabId: 'tab-fresh',
+              worktreeId: 'wt-1',
+              connectionId: 'ssh-conn-legacy',
+              source: 'claude',
+              receivedAt: tMonitoring,
+              stateStartedAt: tRunStart,
+              payload: {
+                state: 'working',
+                workingMode: 'monitoring',
+                prompt: 'Remote checks',
+                agentType: 'claude',
+                backgroundCommands: ['pnpm test'],
+                mainAgent: {
+                  state: 'done',
+                  stateStartedAt: tConfirm + 300_000,
+                  outcome: 'success'
+                }
+              }
+            }
+          }
+        })
+      )
+
+      const hydratedServer = new AgentHookServer()
+      await hydratedServer.start({ env: 'production', userDataPath })
+      try {
+        // Confirm hydration keeps mainAgent and backgroundCommands without visibleStateStartedAt.
+        expect(hydratedServer.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+          state: 'working',
+          workingMode: 'monitoring',
+          backgroundCommands: ['pnpm test'],
+          mainAgent: { state: 'done', stateStartedAt: tMonitoring, outcome: 'success' },
+          stateStartedAt: tRunStart
+        })
+        expect(
+          hydratedServer.getStatusSnapshotForPane(PANE)[0]?.visibleStateStartedAt
+        ).toBeUndefined()
+
+        // First same-state confirmation stores monitoring start for local monitoring rows.
+        hydratedServer.ingestRemote(
+          {
+            paneKey: PANE,
+            tabId: 'tab-1',
+            worktreeId: 'wt-1',
+            env: 'production',
+            source: 'claude',
+            payload: {
+              state: 'working',
+              workingMode: 'monitoring',
+              prompt: 'Run checks',
+              agentType: 'claude',
+              backgroundCommands: ['pnpm test'],
+              mainAgent: { state: 'done', stateStartedAt: tMonitoring, outcome: 'success' }
+            }
+          },
+          null
+        )
+        expect(hydratedServer.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+          state: 'working',
+          workingMode: 'monitoring',
+          stateStartedAt: tRunStart,
+          visibleStateStartedAt: tMonitoring
+        })
+
+        // Non-monitoring legacy rows keep the stateStartedAt fallback.
+        hydratedServer.ingestRemote(
+          {
+            paneKey: GOOD_PANE,
+            tabId: 'tab-good',
+            worktreeId: 'wt-1',
+            env: 'production',
+            source: 'claude',
+            payload: {
+              state: 'working',
+              prompt: 'Active work',
+              agentType: 'claude',
+              mainAgent: { state: 'working', stateStartedAt: tRunStart }
+            }
+          },
+          null
+        )
+        expect(hydratedServer.getStatusSnapshotForPane(GOOD_PANE)[0]).toMatchObject({
+          state: 'working',
+          stateStartedAt: tRunStart,
+          visibleStateStartedAt: tRunStart
+        })
+
+        // Remote legacy monitoring rows never adopt a skewed remote mainAgent clock.
+        hydratedServer.beginRemoteRelaySession('ssh-conn-legacy')
+        hydratedServer.ingestRemote(
+          {
+            paneKey: FRESH_PANE,
+            tabId: 'tab-fresh',
+            worktreeId: 'wt-1',
+            env: 'production',
+            source: 'claude',
+            payload: {
+              state: 'working',
+              workingMode: 'monitoring',
+              prompt: 'Remote checks',
+              agentType: 'claude',
+              backgroundCommands: ['pnpm test'],
+              mainAgent: {
+                state: 'done',
+                stateStartedAt: tConfirm + 300_000,
+                outcome: 'success'
+              }
+            }
+          },
+          'ssh-conn-legacy'
+        )
+        expect(hydratedServer.getStatusSnapshotForPane(FRESH_PANE)[0]).toMatchObject({
+          state: 'working',
+          workingMode: 'monitoring',
+          stateStartedAt: tRunStart,
+          visibleStateStartedAt: tRunStart
+        })
+      } finally {
+        await hydratedServer.stop()
+      }
+    } finally {
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
   })
 })

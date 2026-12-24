@@ -26,6 +26,7 @@ export function resolveVisibleStateStartedAt(input: {
     payload: VisibleStatusShape
     stateStartedAt: number
     visibleStateStartedAt?: number
+    connectionId?: string | null
   }
   next: VisibleStatusShape
   stateStartedAt: number
@@ -36,7 +37,18 @@ export function resolveVisibleStateStartedAt(input: {
   if (!previous) {
     return stateStartedAt
   }
-  const previousStartedAt = previous.visibleStateStartedAt ?? previous.stateStartedAt
+  const legacyBackgroundSince =
+    previous.connectionId === undefined || previous.connectionId === null
+      ? agentBackgroundWait(previous.payload)?.since
+      : undefined
+  const previousStartedAt =
+    previous.visibleStateStartedAt ??
+    (typeof legacyBackgroundSince === 'number' &&
+    Number.isFinite(legacyBackgroundSince) &&
+    legacyBackgroundSince > 0
+      ? legacyBackgroundSince
+      : undefined) ??
+    previous.stateStartedAt
   if (
     !forceReset &&
     sameVisibleAgentStatus(previous.payload, next) &&
