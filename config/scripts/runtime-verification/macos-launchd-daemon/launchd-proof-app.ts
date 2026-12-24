@@ -13,6 +13,7 @@ import {
 } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
 import {
   findReadyMacDaemonJitCopy,
+  listReadyMacDaemonJitCopies,
   recordMacDaemonJitReady
 } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { installMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-install'
@@ -30,7 +31,10 @@ import {
   setBunAotReadyObserver
 } from '../../../../src/main/runtime/bun-aot-runtime-health'
 import { setAppEnvironment } from '../../../../src/shared/app-lifecycle/app-environment'
-import { setStagedBunAotHelperResolver } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
+import {
+  resolveDaemonJitRuntimePath,
+  setStagedBunAotHelperResolver
+} from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
 import { Session } from './launchd-daemon-session'
 import {
   check,
@@ -174,7 +178,15 @@ export async function stop(session: Session): Promise<void> {
 
 export async function proveIdentity(session: Session, runtime: Runtime): Promise<void> {
   const { pid } = session
-  check(runtimeOf(pid) === runtime, `the launchd daemon runs on ${runtime}`)
+  const isExpected = runtimeOf(pid) === runtime
+  if (!isExpected) {
+    const ready = await listReadyMacDaemonJitCopies(getMacDaemonBundleRoot(profile.userData))
+    console.error(
+      `[proof] ${pid} is: ${commandLine(pid)}`,
+      JSON.stringify({ selected: resolveDaemonJitRuntimePath(), ready, fallbacks })
+    )
+  }
+  check(isExpected, `the launchd daemon runs on ${runtime}`)
   check(getLastMacDaemonForkReason() === null, 'the launch did not fall back to a fork')
   check(launchdService(pid).startsWith('com.stablyai.orca.terminal.'), 'launchd owns the daemon')
   const daemon = codeIdentity(pid)
