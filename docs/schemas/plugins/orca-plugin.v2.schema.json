@@ -345,6 +345,16 @@
             "$ref": "#/$defs/StatusBarItemContribution"
           }
         },
+        "workspaceItems": {
+          "default": [],
+          "description": "Clickable items shown under workspaces in the left sidebar; a worker populates them with `workspace.setItems`. With `main`, the worker runs for as long as the plugin is enabled. At most 4.",
+          "x-orca-since": "1.4.301",
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkspaceItemContribution"
+          }
+        },
         "mcpServers": {
           "default": [],
           "description": "MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.",
@@ -1625,6 +1635,102 @@
       ],
       "additionalProperties": false,
       "description": "An item in the status bar. Requires the `declarative` profile; a `trusted-worker` can change it with `statusBar.update`."
+    },
+    "WorkspaceItemContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Provider id, unique among this plugin's workspace item providers; `workspace.setItems` may name it.",
+          "x-orca-since": "1.4.301",
+          "examples": [
+            "linked-docs"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Short section title shown in plugin details and review.",
+          "x-orca-since": "1.4.301",
+          "examples": [
+            "Linked docs"
+          ]
+        },
+        "icon": {
+          "description": "Optional default icon for items under this provider.",
+          "x-orca-since": "1.4.301",
+          "examples": [
+            "link"
+          ],
+          "type": "string",
+          "enum": [
+            "activity",
+            "bar-chart-3",
+            "bell",
+            "blocks",
+            "book",
+            "bot",
+            "bug",
+            "calendar",
+            "cloud",
+            "code",
+            "database",
+            "file-text",
+            "flag",
+            "folder",
+            "gauge",
+            "globe",
+            "hammer",
+            "layers",
+            "lightbulb",
+            "package",
+            "plug",
+            "puzzle",
+            "rocket",
+            "star",
+            "terminal",
+            "wrench",
+            "zap",
+            "add",
+            "remove",
+            "delete",
+            "edit",
+            "refresh",
+            "search",
+            "settings",
+            "check",
+            "close",
+            "info",
+            "warning",
+            "error",
+            "open-external",
+            "copy",
+            "download",
+            "upload",
+            "play",
+            "pause",
+            "stop",
+            "more",
+            "expand",
+            "collapse",
+            "next",
+            "filter",
+            "branch",
+            "file",
+            "agent",
+            "link"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false,
+      "description": "A provider of clickable workspace-scoped items shown under workspaces in the left sidebar. Requires `trusted-worker` and `main`."
     },
     "McpServerContribution": {
       "type": "object",

@@ -12,6 +12,10 @@ import {
   type PluginStatusBarOverrides
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import {
+  PLUGIN_WORKSPACE_ITEMS_CHANGED_CHANNEL,
+  type PluginWorkspaceItemsPatch
+} from '../../../shared/plugins/contributions/plugin-workspace-item-contribution'
+import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
@@ -139,6 +143,15 @@ export const pluginsApi = {
     ipcRenderer.on(PLUGIN_STATUS_BAR_CHANGED_CHANNEL, listener)
     return () => {
       ipcRenderer.removeListener(PLUGIN_STATUS_BAR_CHANGED_CHANNEL, listener)
+    }
+  },
+  workspaceItemsState: () => ipcRenderer.invoke('plugins:workspaceItemsState'),
+  onWorkspaceItemsChanged: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, patch: PluginWorkspaceItemsPatch) =>
+      callback(patch)
+    ipcRenderer.on(PLUGIN_WORKSPACE_ITEMS_CHANGED_CHANNEL, listener)
+    return () => {
+      ipcRenderer.removeListener(PLUGIN_WORKSPACE_ITEMS_CHANGED_CHANNEL, listener)
     }
   },
   onAutoUpdateChanged: (callback): (() => void) => {

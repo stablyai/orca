@@ -56,6 +56,11 @@ import {
   pluginStatusBarItemContributionSchema
 } from './plugin-status-bar-item-contribution'
 import {
+  PLUGIN_WORKSPACE_ITEM_PROVIDER_LIMIT,
+  PLUGIN_WORKSPACE_ITEMS_SINCE,
+  pluginWorkspaceItemProviderSchema
+} from './plugin-workspace-item-contribution'
+import {
   PLUGIN_SETTING_LIMIT,
   pluginSettingContributionSchema
 } from './plugin-settings-contribution'
@@ -78,6 +83,7 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'newFiles',
   'settings',
   'statusBarItems',
+  'workspaceItems',
   'mcpServers'
 ] as const
 
@@ -239,6 +245,12 @@ export const pluginContributesFields = {
     'Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled.',
     PLUGIN_STATUS_BAR_SINCE
   ),
+  workspaceItems: contributionList(
+    pluginWorkspaceItemProviderSchema,
+    PLUGIN_WORKSPACE_ITEM_PROVIDER_LIMIT,
+    'Clickable items shown under workspaces in the left sidebar; a worker populates them with `workspace.setItems`. With `main`, the worker runs for as long as the plugin is enabled.',
+    PLUGIN_WORKSPACE_ITEMS_SINCE
+  ),
   mcpServers: contributionList(
     pluginMcpServerContributionSchema,
     PLUGIN_MCP_SERVER_LIMIT,
@@ -294,6 +306,8 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   settings: { execution: 'sandboxed-ui', catalogType: null, bindsContent: false },
   // Why declarative: a static item only names its own command; updating it needs a worker.
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
+  // Why trusted-worker: a worker dynamically pushes rows and handles clicks under workspaces.
+  workspaceItems: { execution: 'trusted-worker', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.
   mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true }
 }

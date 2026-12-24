@@ -4,6 +4,9 @@ import * as stored from './plugin-host-api-storage-schemas'
 import { PLUGIN_PANEL_BRIDGE_API } from './plugin-host-api-panel-methods'
 import { PLUGIN_WORKER_ACTIONS_API } from './plugin-host-api-worker-actions'
 import { PLUGIN_EDITOR_TYPOGRAPHY_API } from './plugin-host-api-editor-typography'
+import { PLUGIN_WORKSPACE_ITEMS_API } from './plugin-host-api-workspace-items'
+import { isPluginExternalUrl } from './plugin-host-api-url'
+export { isPluginExternalUrl, PLUGIN_EXTERNAL_URL_PROTOCOLS } from './plugin-host-api-url'
 import {
   PLUGIN_TERMINAL_ID_MAX_LENGTH,
   pluginWorkspaceContextSchema
@@ -74,7 +77,6 @@ export const PLUGIN_FRAME_USER_METHODS = {
 } as const
 
 export const PLUGIN_EXTERNAL_URL_MAX_LENGTH = 8192
-export const PLUGIN_EXTERNAL_URL_PROTOCOLS: readonly string[] = ['http:', 'https:', 'mailto:']
 export const PLUGIN_SAVE_AS_MAX_BYTES = 64 * 1024 * 1024
 
 const shellOpenExternalParams = z.strictObject({
@@ -109,14 +111,6 @@ const filesSaveAsParams = z.strictObject({
 })
 /** The chosen path never reaches the plugin; a cancelled dialog is a result, not an error. */
 const filesSaveAsResult = z.object({ status: z.enum(['saved', 'cancelled']) })
-
-export function isPluginExternalUrl(url: string): boolean {
-  try {
-    return PLUGIN_EXTERNAL_URL_PROTOCOLS.includes(new URL(url).protocol)
-  } catch {
-    return false
-  }
-}
 
 export const PLUGIN_HOST_API = {
   'workspace.readContext': spec({
@@ -288,7 +282,8 @@ export const PLUGIN_HOST_API = {
   }),
   ...PLUGIN_PANEL_BRIDGE_API,
   ...PLUGIN_WORKER_ACTIONS_API,
-  ...PLUGIN_EDITOR_TYPOGRAPHY_API
+  ...PLUGIN_EDITOR_TYPOGRAPHY_API,
+  ...PLUGIN_WORKSPACE_ITEMS_API
 }
 
 export type PluginHostApi = typeof PLUGIN_HOST_API

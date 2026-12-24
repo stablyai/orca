@@ -19,6 +19,7 @@ import type { PluginLinkClick } from '../../../shared/plugins/view/plugin-view-p
 import type { PluginPanelBridgeServices } from '../workers/host-api/plugin-host-panel-method-bindings'
 import type { PluginPanelBridge } from '../panels/plugin-panel-bridge'
 import { pluginStatusBarRevision } from '../status-bar/plugin-status-bar-state'
+import { pluginWorkspaceItemsRevision } from '../workspace-items/plugin-workspace-items-state'
 import type {
   PluginHostCallOutcome,
   PluginSurface
@@ -115,7 +116,10 @@ export function resolvePluginServiceHostCallPolicy(input: {
   desktop: PluginDesktopFrameServices | null | undefined
   panels: PluginPanelBridgeServices | null
   /** The service's desktop sinks; each is absent where this Orca has none. */
-  sinks: Pick<PluginServiceOptions, 'statusBar' | 'appearance' | 'editorTypography'>
+  sinks: Pick<
+    PluginServiceOptions,
+    'statusBar' | 'workspaceItems' | 'appearance' | 'editorTypography'
+  >
   audit: PluginAuditLog
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
@@ -133,12 +137,20 @@ export function resolvePluginServiceHostCallPolicy(input: {
             renderer: getPluginHostRendererActions(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
+            workspaceItems: input.sinks.workspaceItems,
             appearance: input.sinks.appearance,
             editorTypography: input.sinks.editorTypography,
             declaredStatusBarItemIds: plugin?.manifest.contributes.statusBarItems.map(
               (item) => item.id
             ),
-            statusBarRevision: plugin ? pluginStatusBarRevision(plugin) : undefined
+            statusBarRevision: plugin ? pluginStatusBarRevision(plugin) : undefined,
+            declaredWorkspaceItemProviderIds: plugin?.manifest.contributes.workspaceItems.map(
+              (item) => item.id
+            ),
+            declaredCommandIds: plugin?.manifest.contributes.commands
+              .filter((cmd) => cmd.action === undefined)
+              .map((cmd) => cmd.id),
+            workspaceItemsRevision: plugin ? pluginWorkspaceItemsRevision(plugin) : undefined
           })
         : null,
     audit: input.audit,

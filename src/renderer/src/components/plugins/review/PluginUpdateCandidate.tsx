@@ -89,6 +89,12 @@ const contributionGrowthLabel = (point: PluginContributionPoint, t: Translate): 
   if (point === 'statusBarItems') {
     return t('auto.components.settings.PluginUpdateAllDialog.newStatusBarItems', 'Status bar items')
   }
+  if (point === 'workspaceItems') {
+    return t(
+      'auto.components.settings.PluginUpdateAllDialog.newWorkspaceItems',
+      'Workspace sidebar items'
+    )
+  }
   return t(
     'auto.components.settings.PluginUpdateAllDialog.newContributions',
     'Features that act for you'

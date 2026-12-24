@@ -2,6 +2,7 @@ import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/work
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
+import type { PluginWorkspaceItemsState } from '../../workspace-items/plugin-workspace-items-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import {
@@ -60,11 +61,16 @@ export function bindPluginHostServices(input: {
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
   statusBar?: PluginStatusBarState | null
+  workspaceItems?: PluginWorkspaceItemsState | null
   appearance?: PluginAppearanceService | null
   editorTypography?: PluginEditorTypographySource | null
   /** Ids of the calling plugin's `contributes.statusBarItems`, and its install's revision. */
   declaredStatusBarItemIds?: readonly string[]
   statusBarRevision?: string
+  /** Declared `contributes.workspaceItems` provider ids, command ids, and install revision. */
+  declaredWorkspaceItemProviderIds?: readonly string[]
+  declaredCommandIds?: readonly string[]
+  workspaceItemsRevision?: string
 }): PluginHostServices {
   const declared = new Map((input.declaredSettings ?? []).map((setting) => [setting.key, setting]))
   const { delegate, pluginsDataDir } = input
@@ -76,6 +82,14 @@ export function bindPluginHostServices(input: {
     panels: input.panels ?? null,
     statusBar: input.statusBar
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
+      : null,
+    workspaceItems: input.workspaceItems
+      ? workspaceItemsServices(
+          input.workspaceItems,
+          input.declaredWorkspaceItemProviderIds,
+          input.declaredCommandIds,
+          input.workspaceItemsRevision
+        )
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
@@ -158,6 +172,48 @@ function statusBarServices(
       }
       state.update(pluginKey, revision, itemId, patch)
       return true
+    }
+  }
+}
+
+function workspaceItemsServices(
+  state: PluginWorkspaceItemsState,
+  declaredProviderIds: readonly string[] = [],
+  declaredCommandIds: readonly string[] = [],
+  revision = ''
+): NonNullable<PluginHostServices['workspaceItems']> {
+  const providers = new Set(declaredProviderIds)
+  const commands = new Set(declaredCommandIds)
+  return {
+    set: (pluginKey, workspaceId, providerId, items) => {
+      const targetProvider = providerId ?? declaredProviderIds[0]
+      if (!targetProvider || !providers.has(targetProvider)) {
+        return {
+          ok: false,
+          code: 'invalid_params',
+          message: targetProvider
+            ? `providerId: no contributes.workspaceItems entry is named ${targetProvider}`
+            : 'plugin declares no contributes.workspaceItems provider'
+        }
+      }
+      for (const item of items) {
+        if (!commands.has(item.command)) {
+          return {
+            ok: false,
+            code: 'invalid_params',
+            message: `command: no contributes.commands entry is named ${item.command}`
+          }
+        }
+      }
+      const outcome = state.set(pluginKey, revision, workspaceId, targetProvider, items)
+      if (outcome === 'workspace_limit') {
+        return {
+          ok: false,
+          code: 'rate_limited',
+          message: 'plugin has reached the maximum number of tracked workspaces'
+        }
+      }
+      return { ok: true }
     }
   }
 }

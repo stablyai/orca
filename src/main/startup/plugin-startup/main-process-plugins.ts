@@ -28,6 +28,7 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
 import { PluginStatusBarState } from '../../plugins/status-bar/plugin-status-bar-state'
+import { PluginWorkspaceItemsState } from '../../plugins/workspace-items/plugin-workspace-items-state'
 import { createDesktopPluginAppearance } from '../../plugins/appearance/desktop-plugin-appearance'
 import {
   createPluginEditorTypographySource,
@@ -73,8 +74,7 @@ export async function initializeMainProcessPlugins(
   store: Store,
   options?: InitializeMainProcessPluginsOptions
 ): Promise<void> {
-  const { keybindings, runtime } = core
-  if (!keybindings || !runtime) {
+  if (!core.keybindings || !core.runtime) {
     throw new Error('Keybindings and runtime must be initialized before plugins')
   }
   const pluginSystemStartupStartedAt = performance.now()
@@ -160,6 +160,7 @@ export async function initializeMainProcessPlugins(
       hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
       getDesktopFrameServices: getPluginDesktopFrameServices,
       statusBar: new PluginStatusBarState(),
+      workspaceItems: new PluginWorkspaceItemsState(),
       appearance,
       editorTypography: createPluginEditorTypographySource(store),
       bundledPluginRoot
@@ -234,7 +235,7 @@ export async function initializeMainProcessPlugins(
     )
     bindMainProcessPluginRuntimeAndEvents({
       pluginService,
-      runtime,
+      runtime: core.runtime,
       store,
       ensureMarketplaceServices,
       registerRollback: (undo) => rollbacks.push(undo)

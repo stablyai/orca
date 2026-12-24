@@ -44,6 +44,10 @@ import type { PluginGitSourceResolution } from '../../../shared/plugins/installa
 
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
 import type { PluginStatusBarOverrides } from '../../../shared/plugins/contributions/plugin-status-bar-state'
+import type {
+  PluginWorkspaceItemsPatch,
+  PluginWorkspaceItemsSnapshot
+} from '../../../shared/plugins/contributions/plugin-workspace-item-contribution'
 import type { PluginDeclaredSettingsSnapshot } from '../../../shared/plugins/contributions/plugin-settings-values'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
 
@@ -289,6 +293,9 @@ export type PluginsApi = {
     text: string
   }) => Promise<EditorSaveHookDecision>
   onStatusBarChanged?: (callback: (overrides: PluginStatusBarOverrides) => void) => () => void
+  /** Workspace sidebar items published with `workspace.setItems`. Desktop only; older hosts reject. */
+  workspaceItemsState?: () => Promise<PluginWorkspaceItemsSnapshot>
+  onWorkspaceItemsChanged?: (callback: (patch: PluginWorkspaceItemsPatch) => void) => () => void
 }
 
 export type PluginAutoUpdateEvent = {
