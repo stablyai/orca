@@ -135,7 +135,10 @@ export type Machine = {
   name: string
   kind: 'computer' | 'cloud'
   runAgents: boolean
+  /** The heartbeat of a computer that runs agents. */
   lastSeenAt: Timestamp | null
+  /** When its app last followed an engine; agents or not. */
+  lastConnectedAt?: Timestamp | null
   version: string | null
   secretNames: string[]
   /** Set when the machine stops claiming: low RAM or disk, or a subscription limit. */

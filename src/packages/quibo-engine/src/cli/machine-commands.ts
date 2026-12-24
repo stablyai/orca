@@ -2,14 +2,14 @@ import { EngineError, type Machine } from '../contracts'
 import type { Command, Flags } from './command'
 import { connectFromEnvironment, type EngineConnection } from './engine-connection'
 import { findMachine } from './lookup'
-import { print } from './output'
+import { print, seenLabel } from './output'
 
 const line = (machine: Machine): void =>
   print(
     machine.name,
     machine.kind,
     `run-agents ${machine.runAgents ? 'on' : 'off'}`,
-    machine.lastSeenAt ?? 'never seen',
+    seenLabel(machine),
     machine.blockedReason ?? '',
     machine.id
   )

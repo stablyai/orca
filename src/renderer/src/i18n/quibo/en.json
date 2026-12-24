@@ -5044,7 +5044,7 @@
         "columnState": "State",
         "columnSlots": "Agent slots",
         "columnLoad": "Load",
-        "engineSeen": "Engine last seen",
+        "lastSeen": "Last seen",
         "causeApproval": "Approval",
         "causeBudget": "Budget",
         "causeComputer": "Computer cannot take it",

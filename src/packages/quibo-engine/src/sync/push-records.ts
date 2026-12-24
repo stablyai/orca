@@ -228,6 +228,13 @@ async function machine(tx: Queryable, before: Row | null, after: Row): Promise<v
        AND (t.last_seen_at IS NULL OR x.last_seen_at >= t.last_seen_at)`,
     [JSON.stringify(after), JSON.stringify(before)]
   )
+  // Apart from the heartbeat, which a computer without agents never sends.
+  if (after.last_connected_at && after.last_connected_at !== before.last_connected_at) {
+    await tx.query(
+      'UPDATE machines SET last_connected_at = GREATEST(last_connected_at, $2::timestamptz) WHERE id = $1',
+      [after.id, after.last_connected_at]
+    )
+  }
 }
 
 async function spend(tx: Queryable, row: Row): Promise<void> {

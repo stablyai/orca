@@ -78,7 +78,9 @@ const asUpgraded = (before: Record<string, unknown[]>) => ({
     assigned_to: null,
     group_id: null
   })),
-  machines: before.machines.map((machine) => Object.assign({}, machine, { removed_at: null }))
+  machines: before.machines.map((machine) =>
+    Object.assign({}, machine, { removed_at: null, last_connected_at: null })
+  )
 })
 
 describe.skipIf(!process.env[TEST_DSN_ENV])('upgrading a populated database', () => {

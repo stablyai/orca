@@ -321,6 +321,30 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync of approvals, money, machines,
     ])
   })
 
+  it('keeps the latest moment a computer was connected', async () => {
+    await addMachine(central, 'm')
+    await sync()
+    const seen = (context: EngineContext, day: number) =>
+      context.db.query(`UPDATE machines SET last_connected_at = $1 WHERE id = 'm'`, [
+        new Date(Date.UTC(2026, 0, day))
+      ])
+    const latest = 'SELECT last_connected_at AS at FROM machines'
+    await seen(local, 2)
+    await sync()
+    expect(await both(latest)).toEqual([
+      [{ at: new Date('2026-01-02T00:00:00Z') }],
+      [{ at: new Date('2026-01-02T00:00:00Z') }]
+    ])
+    // It reached the central engine since.
+    await seen(central, 4)
+    await seen(local, 3)
+    await sync()
+    expect(await both(latest)).toEqual([
+      [{ at: new Date('2026-01-04T00:00:00Z') }],
+      [{ at: new Date('2026-01-04T00:00:00Z') }]
+    ])
+  })
+
   it('never copies machine secrets', async () => {
     await addMachine(central, 'm')
     await central.db.query(

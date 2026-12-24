@@ -4,7 +4,7 @@ import type { EngineBuild, Ticket, TicketStatus } from '../contracts'
 import type { Command } from './command'
 import { connectFromEnvironment, type EngineConnection } from './engine-connection'
 import { describeEvent } from './follow'
-import { print } from './output'
+import { print, seenLabel } from './output'
 
 const ORDER: TicketStatus[] = [
   'open',
@@ -66,7 +66,7 @@ export async function printStatus(engine: StatusEngine): Promise<void> {
       machine.name,
       machine.kind,
       `run-agents ${machine.runAgents ? 'on' : 'off'}`,
-      machine.lastSeenAt ?? 'never seen',
+      seenLabel(machine),
       machine.blockedReason ?? ''
     )
   }

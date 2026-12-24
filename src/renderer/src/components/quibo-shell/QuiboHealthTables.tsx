@@ -184,7 +184,7 @@ export function ComputersTable({ rows }: { rows: readonly HealthRow[] }): React.
             <td className={CELL}>
               <div className={away ? WARNING : ''}>{connectionLabel(row, t)}</div>
               <div className="mt-0.5 text-2xs text-muted-foreground">
-                {t('quibo.shell.factoryHealth.engineSeen', 'Engine last seen')}:{' '}
+                {t('quibo.shell.factoryHealth.lastSeen', 'Last seen')}:{' '}
                 <TimeAgo at={machine?.lastSeenAt} />
               </div>
             </td>

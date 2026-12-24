@@ -23,6 +23,7 @@ type MachineRow = {
   kind: Machine['kind']
   run_agents: boolean
   last_seen_at: Date | null
+  last_connected_at: Date | null
   version: string | null
   secret_names: string[]
   blocked_reason: string | null
@@ -60,6 +61,7 @@ function toMachine(row: MachineRow): Machine {
     kind: row.kind,
     runAgents: row.run_agents,
     lastSeenAt: row.last_seen_at?.toISOString() ?? null,
+    lastConnectedAt: row.last_connected_at?.toISOString() ?? null,
     version: row.version,
     secretNames: row.secret_names,
     blockedReason: row.blocked_reason,

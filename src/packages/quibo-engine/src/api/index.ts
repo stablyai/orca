@@ -10,6 +10,7 @@ import {
   type EngineErrorCode,
   type Machine
 } from '../contracts'
+import { recordConnected } from '../machines/last-connected'
 import { requireBindAddress } from './bind-address'
 import { lastSequence, streamChanges } from './change-stream'
 import { runningEngineBuild } from './engine-build'
@@ -102,10 +103,24 @@ export function createApiServer(context: EngineContext): ApiServer {
   /** The machine behind each open event stream. */
   const following = new Map<WebSocket, string>()
 
+  /** Still being written, so closing can wait for them. */
+  const recording = new Set<Promise<void>>()
+
+  function noteConnected(machineId: string): void {
+    const write = recordConnected(context, machineId)
+      .catch((error: unknown) => console.error('Could not record a connected computer', error))
+      .finally(() => recording.delete(write))
+    recording.add(write)
+  }
+
   function markConnected(machines: unknown): unknown {
     const connected = new Set(following.values())
     return Array.isArray(machines)
-      ? machines.map((machine: Machine) => ({ ...machine, connected: connected.has(machine.id) }))
+      ? machines.map((machine: Machine) =>
+          connected.has(machine.id)
+            ? { ...machine, connected: true, lastConnectedAt: context.clock.now().toISOString() }
+            : { ...machine, connected: false }
+        )
       : machines
   }
 
@@ -197,9 +212,15 @@ export function createApiServer(context: EngineContext): ApiServer {
           throw new EngineError('invalid', 'since must be a sequence number')
         }
         sockets.handleUpgrade(request, socket, head, (client) => {
-          if (actor.machineId) {
-            following.set(client, actor.machineId)
-            client.on('close', () => following.delete(client))
+          const { machineId } = actor
+          if (machineId) {
+            following.set(client, machineId)
+            noteConnected(machineId)
+            client.on('close', () => {
+              if (following.delete(client)) {
+                noteConnected(machineId)
+              }
+            })
           }
           streamChanges(context, client, token, actor, since)
         })
@@ -222,6 +243,8 @@ export function createApiServer(context: EngineContext): ApiServer {
       running = {
         close: () =>
           new Promise<void>((resolve) => {
+            new Set(following.values()).forEach(noteConnected)
+            following.clear()
             for (const client of sockets.clients) {
               client.terminate()
             }
@@ -241,6 +264,7 @@ export function createApiServer(context: EngineContext): ApiServer {
       const current = running
       running = null
       await current?.close()
+      await Promise.all(recording)
     }
   }
 }

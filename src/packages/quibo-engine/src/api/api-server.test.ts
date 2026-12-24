@@ -158,6 +158,22 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('engine API', () => {
     await vi.waitFor(async () => expect(await connected()).toEqual({ laptop: false, box: false }))
   })
 
+  it('remembers when an app without agents was last connected, apart from the heartbeat', async () => {
+    const laptop = async () =>
+      (await engine.machines.list(engineActor)).find(({ name }) => name === 'laptop')
+    expect(await laptop()).toMatchObject({ lastSeenAt: null, lastConnectedAt: null })
+    stream(owner, 0)
+    await vi.waitFor(async () =>
+      expect((await laptop())?.lastConnectedAt).toEqual(expect.any(String))
+    )
+    const opened = (await laptop())?.lastConnectedAt ?? ''
+    // Stopping the engine counts as the last moment the app was there.
+    await engine.api.close()
+    const closed = (await laptop())?.lastConnectedAt ?? ''
+    expect(Date.parse(closed)).toBeGreaterThan(Date.parse(opened))
+    expect((await laptop())?.lastSeenAt).toBeNull()
+  })
+
   it('exposes no method outside the allowlist', async () => {
     for (const method of ['claims.expired', 'db.query', 'tickets.constructor', '__proto__.x']) {
       expect((await call(owner, method)).status, method).toBe(404)
