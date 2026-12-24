@@ -80,16 +80,6 @@ export type FolderRowLineage = {
   childIsActive?: boolean
 }
 
-export function renderFolderWorkspaceVirtualRow(args: {
-  ctx: FolderWorkspaceRowContext
-  row: FolderWorkspaceItemRow
-  vItem: VirtualItem
-  measureVirtualRowElement: (element: HTMLDivElement | null) => void
-  lineage?: FolderRowLineage
-}): React.JSX.Element {
-  return renderFolderWorkspaceOption(args)
-}
-
 /** Without `vItem`, the option sits inside a lineage group's frame instead of owning one. */
 export function renderFolderWorkspaceOption(args: {
   ctx: FolderWorkspaceRowContext

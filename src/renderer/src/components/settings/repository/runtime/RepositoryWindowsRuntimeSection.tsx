@@ -74,22 +74,13 @@ export function RepositoryWindowsRuntimeSection({
       keywords={searchKeywords(
         [
           repoDisplayName,
-          { key: 'auto.components.settings.repository.search.runtime', fallback: 'runtime' },
-          { key: 'auto.components.settings.repository.search.execution', fallback: 'execution' },
-          {
-            key: 'auto.components.settings.repository.search.windowsHost',
-            fallback: 'windows host'
-          },
-          { key: 'auto.components.settings.repository.search.wsl', fallback: 'wsl' },
-          { key: 'auto.components.settings.repository.search.distro', fallback: 'distro' },
-          {
-            key: 'auto.components.settings.repository.search.agentRuntime',
-            fallback: 'agent runtime'
-          },
-          {
-            key: 'auto.components.settings.repository.search.skillRuntime',
-            fallback: 'skill runtime'
-          }
+          ['auto.components.settings.repository.search.runtime', 'runtime'],
+          ['auto.components.settings.repository.search.execution', 'execution'],
+          ['auto.components.settings.repository.search.windowsHost', 'windows host'],
+          ['auto.components.settings.repository.search.wsl', 'wsl'],
+          ['auto.components.settings.repository.search.distro', 'distro'],
+          ['auto.components.settings.repository.search.agentRuntime', 'agent runtime'],
+          ['auto.components.settings.repository.search.skillRuntime', 'skill runtime']
         ],
         t
       )}

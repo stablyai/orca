@@ -43,10 +43,8 @@ export function useGitLabPrimaryActions(
             })
           )
         }
-      } else {
-        if (mountedRef.current) {
-          toast.error(codeHostErrorText(res))
-        }
+      } else if (mountedRef.current) {
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -88,10 +86,8 @@ export function useGitLabPrimaryActions(
             })
           )
         }
-      } else {
-        if (mountedRef.current) {
-          toast.error(codeHostErrorText(res))
-        }
+      } else if (mountedRef.current) {
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -133,10 +129,8 @@ export function useGitLabPrimaryActions(
                 })
           )
         }
-      } else {
-        if (mountedRef.current) {
-          toast.error(codeHostErrorText(res))
-        }
+      } else if (mountedRef.current) {
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {
@@ -189,10 +183,8 @@ export function useGitLabPrimaryActions(
             handleRefresh()
           }
         }
-      } else {
-        if (mountedRef.current) {
-          toast.error(codeHostErrorText(res))
-        }
+      } else if (mountedRef.current) {
+        toast.error(codeHostErrorText(res))
       }
     } catch (error) {
       if (mountedRef.current) {
