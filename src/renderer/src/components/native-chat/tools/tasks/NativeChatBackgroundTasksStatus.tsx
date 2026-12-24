@@ -2,6 +2,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import { workerDockKindLabel } from './dock/worker-dock-labels'
 import { useMemo } from 'react'
+import {
+  workflowRunFailureCount,
+  workflowRunView,
+  type WorkflowRunView
+} from '../../../../../../shared/agent-status/presentation/workflow-run-view'
 import type { AgentSessionBackgroundTask } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type {
   AgentChildRowContext,
@@ -40,6 +45,43 @@ function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
     case 'working':
       return 'running'
   }
+}
+
+/** A workflow row's dock state reads its run: a stopped run is not a failure, while a run that
+ *  ended with failed agents keeps them in sight. */
+function workflowRowState(
+  row: AgentChildRowModel,
+  run: WorkflowRunView
+): WorkerDockRowView['state'] {
+  switch (run.state) {
+    case 'running':
+      return providerRowState(row)
+    case 'failed':
+      return 'failed'
+    case 'done':
+      return run.failed > 0 ? 'failed' : 'idle'
+    // Over, so never running; its marks draw the grey ring instead of the green dot.
+    case 'stopped':
+      return 'idle'
+    case 'unknown':
+      return 'unavailable'
+  }
+}
+
+/** Each listed workflow's run, read against what its row can still vouch for. */
+function childRuns(
+  views: readonly AgentChildWorkView[] | undefined,
+  rows: readonly AgentChildRowModel[]
+) {
+  const byId = new Map(views?.map((view) => [view.id, view]))
+  return new Map(
+    rows.flatMap((row) => {
+      const view = byId.get(row.id)
+      const run =
+        view && workflowRunView(view, { unverifiable: row.displayState === 'unverifiable' })
+      return view && run ? [[row.id, { run, ended: view.membership === 'settled' }] as const] : []
+    })
+  )
 }
 
 function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
@@ -126,29 +168,39 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       groups
     ]
   )
-  const countIdentities = useMemo(
-    () => [
+  const countIdentities = useMemo(() => {
+    const rows = countGroups.flatMap((group) =>
+      group.tasks.flatMap(({ row }) => workerChildren(row))
+    )
+    const runs = childRuns(liveProps.childViews, rows)
+    return [
       ...(liveProps.workerIdentities ?? []),
-      ...countGroups.flatMap((group) =>
-        group.tasks
-          .flatMap(({ row }) => workerChildren(row))
-          .map((row) => ({
-            id: `${row.kind}:${row.id}`,
-            kind: row.kind,
-            state: providerRowState(row)
-          }))
-      )
-    ],
-    [liveProps.workerIdentities, countGroups]
-  )
+      ...rows.map((row) => {
+        const found = runs.get(row.id)
+        return {
+          id: `${row.kind}:${row.id}`,
+          kind: row.kind,
+          state: found ? workflowRowState(row, found.run) : providerRowState(row),
+          ended: found?.ended,
+          ...(found ? { runFailures: workflowRunFailureCount(found.run) } : {})
+        }
+      })
+    ]
+  }, [liveProps.workerIdentities, liveProps.childViews, countGroups])
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
+    const runs = childRuns(
+      props.childViews,
+      groups.flatMap((group) => group.tasks.flatMap(({ row }) => workerChildren(row)))
+    )
     return groups.flatMap((group) =>
       group.tasks
         .flatMap(({ row }) => workerChildren(row))
         .map((row): WorkerDockRowView => {
           const view = views.get(row.id)
-          const state = providerRowState(row)
+          const found = runs.get(row.id)
+          const run = found?.run
+          const state = run ? workflowRowState(row, run) : providerRowState(row)
           return {
             id: JSON.stringify([
               props.sessionId ?? '',
@@ -169,8 +221,12 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
             state,
             changedAt: view?.settledAt ?? row.firstObservedAt ?? null,
             startedAt: row.firstObservedAt || null,
-            reason:
-              state === 'failed' || state === 'unexpected' ? (view?.lastMessage ?? null) : null,
+            // A run's own message is its failure only when the run itself failed.
+            reason: (run ? run.state === 'failed' : state === 'failed' || state === 'unexpected')
+              ? (view?.lastMessage ?? null)
+              : null,
+            ...(run ? { workflow: run } : {}),
+            ...(found?.ended ? { ended: true } : {}),
             settlement: null,
             resultId: null,
             stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,

@@ -23894,7 +23894,11 @@
         "elsewhereRow_one": "{{chat}}、{{count}} 個のワーカーが実行中、チャットを開く",
         "elsewhereRowStatic_one": "{{chat}}、{{count}} 個のワーカーが実行中",
         "elsewhereSpoken_one": "他のチャットで {{count}} 個のワーカーが実行中",
-        "unknownAgent": "Agent"
+        "unknownAgent": "Agent",
+        "workflowCount_other": "ワークフロー {{count}} 件",
+        "workflowCount_one": "ワークフロー {{count}} 件",
+        "workflowsRegion": "ワークフロー",
+        "tasksRegion": "バックグラウンドタスク"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",
@@ -24499,6 +24503,23 @@
       },
       "groupMember": {
         "sendInRoom": "メッセージはグループチャットで送信してください。"
+      },
+      "workflowRun": {
+        "failed": "失敗",
+        "running": "実行中",
+        "queued": "待機中",
+        "stopped": "停止",
+        "unknown": "状態不明",
+        "notRun": "未実行",
+        "done": "完了",
+        "failedCount": "失敗 {{count}} 件",
+        "runFailed": "実行に失敗しました",
+        "progress": "割り当て済み Agent {{total}} 件中 {{done}} 件が完了",
+        "unphased": "Agent",
+        "more": "他 {{count}} 件",
+        "phaseTitle": "フェーズ {{index}}",
+        "phasePosition": "フェーズ {{position}}/{{phases}}",
+        "notListed": "他 {{count}} 件は一覧にありません"
       }
     },
     "tab": {

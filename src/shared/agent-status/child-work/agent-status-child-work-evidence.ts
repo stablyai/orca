@@ -10,6 +10,7 @@ import type {
   AgentChildWorkResidency,
   AgentChildWorkState
 } from './agent-status-child-work'
+import type { AgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 
 /** id is the stable task/thread handle; runId is its spawn-call/turn handle. A different runId starts the child again. */
 export type AgentChildWorkEvidenceHandle = {
@@ -33,6 +34,8 @@ export type AgentChildWorkLiveObservation = {
   /** `null`: the operation that was open has ended. Absent: this edge says nothing about it. */
   operation?: AgentChildWorkOperation | null
   lastMessage?: string
+  /** Absent: this edge carries no snapshot, so the stored one stands. */
+  workflow?: AgentChildWorkWorkflow
   /** Handle id (either alias) of the child that owns this work; absent for the main agent. */
   ownerId?: string
   stoppable: boolean

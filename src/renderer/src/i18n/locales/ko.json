@@ -24194,7 +24194,11 @@
         "elsewhereRow_one": "{{chat}}, 워커 {{count}}개 실행 중, 채팅 열기",
         "elsewhereRowStatic_one": "{{chat}}, 워커 {{count}}개 실행 중",
         "elsewhereSpoken_one": "다른 채팅에서 워커 {{count}}개 실행 중",
-        "unknownAgent": "에이전트"
+        "unknownAgent": "에이전트",
+        "workflowCount_one": "워크플로 {{count}}개",
+        "workflowCount_other": "워크플로 {{count}}개",
+        "workflowsRegion": "워크플로",
+        "tasksRegion": "백그라운드 작업"
       },
       "webhookSetup": {
         "heading": "웹훅 설정",
@@ -24499,6 +24503,23 @@
       },
       "groupMember": {
         "sendInRoom": "그룹 채팅에서 메시지를 보내세요."
+      },
+      "workflowRun": {
+        "failed": "실패",
+        "running": "실행 중",
+        "queued": "대기 중",
+        "stopped": "중지됨",
+        "unknown": "상태 알 수 없음",
+        "notRun": "실행되지 않음",
+        "done": "완료",
+        "failedCount": "{{count}}개 실패",
+        "runFailed": "실행 실패",
+        "progress": "배정된 에이전트 {{total}}개 중 {{done}}개 완료",
+        "unphased": "에이전트",
+        "more": "+{{count}}개 더",
+        "phaseTitle": "단계 {{index}}",
+        "phasePosition": "단계 {{position}}/{{phases}}",
+        "notListed": "목록에 없는 항목 {{count}}개"
       }
     },
     "tab": {

@@ -1,13 +1,14 @@
 import { useLayoutEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatToolRunDrawnRow } from '../../runs/use-native-chat-tool-run-window'
-import { WorkerDockRow, type WorkerDockRowView } from './WorkerDockRow'
+import { WorkerDockRow, type WorkerDockOpenState, type WorkerDockRowView } from './WorkerDockRow'
 import { workerDockRowDetailAnnouncement } from './WorkerDockRowDetail'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import type { WorkerDockIdentity } from './worker-dock-groups'
 import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { WorkerDockElsewhereRow } from './WorkerDockElsewhereRows'
 import { cn } from '@/lib/class-names'
+import { workerDockAgentGroupLabel, workerDockBackgroundGroupLabel } from './worker-dock-labels'
 
 /** The open card's drawn rows: agents, background commands, then the chats this chat handed work to
  *  (Other chats), all one windowed list. With agents and commands both listed, each is its own named
@@ -15,9 +16,7 @@ import { cn } from '@/lib/class-names'
 export function WorkerDockGroupedRows({
   items,
   drawn,
-  agentRows,
-  agentGroupLabel,
-  grouped,
+  counts,
   small,
   measureRow,
   rows,
@@ -25,20 +24,16 @@ export function WorkerDockGroupedRows({
   visible,
   pending,
   expandedDetail,
+  opened,
   onOpen,
   onAction,
   elsewhere,
-  divided,
   onOpenElsewhere
 }: {
   items: readonly WorkerDockIdentity[]
   drawn: readonly NativeChatToolRunDrawnRow[]
-  /** How many rows (first in `items`) are agents; the rest are background commands. */
-  agentRows: number
-  /** Accessible name for the top agent group when commands are also listed. */
-  agentGroupLabel: string
-  /** Both groups are listed: each is named, and the label sits above the first command row. */
-  grouped: boolean
+  /** Agents are the first rows in `items`; the rest are background work. */
+  counts: { workers: number; subagents: number; commands: number; workflows: number }
   small: boolean
   measureRow: React.RefCallback<HTMLDivElement>
   rows: ReadonlyMap<string, WorkerDockRowView>
@@ -46,16 +41,22 @@ export function WorkerDockGroupedRows({
   visible: boolean
   pending: ReadonlySet<string>
   expandedDetail?: WorkerDockExpandedDetail | null
+  opened: WorkerDockOpenState
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   /** The Other chats rows, after `items` in the list's index order. */
   elsewhere: readonly { id: string; entry: WorkerDockElsewhereEntry }[]
-  /** A line sets Other chats apart from the background commands above them. */
-  divided: boolean
   onOpenElsewhere: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
-  const commandsLabel = t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+  const { workers, subagents, commands: backgroundRows, workflows } = counts
+  const agentRows = workers + subagents
+  const agentGroupLabel = workerDockAgentGroupLabel(t, workers, subagents)
+  // Both groups are listed: each is named, and the label sits above the first background row.
+  const grouped = agentRows > 0 && backgroundRows > 0
+  // A line sets Other chats apart from the background rows above them.
+  const divided = backgroundRows > 0
+  const commandsLabel = workerDockBackgroundGroupLabel(t, backgroundRows, workflows)
   const openedSeq = expandedDetail?.seq ?? 0
   const openedOpener = expandedDetail?.opener
   useLayoutEffect(() => {
@@ -102,6 +103,7 @@ export function WorkerDockGroupedRows({
           visible={visible}
           pending={row ? pending.has(row.id) : false}
           expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
+          opened={opened}
           onOpen={onOpen}
           onAction={onAction}
         />

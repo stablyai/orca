@@ -23740,7 +23740,11 @@
         "elsewhereRow_one": "{{chat}}，有 {{count}} 个工作智能体正在运行，点击打开聊天",
         "elsewhereRowStatic_one": "{{chat}}，有 {{count}} 个工作智能体正在运行",
         "elsewhereSpoken_one": "其他聊天中有 {{count}} 个工作智能体正在运行",
-        "unknownAgent": "智能体"
+        "unknownAgent": "智能体",
+        "workflowCount_other": "{{count}} 个工作流",
+        "workflowCount_one": "{{count}} 个工作流",
+        "workflowsRegion": "工作流",
+        "tasksRegion": "后台任务"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",
@@ -24420,6 +24424,23 @@
       },
       "groupMember": {
         "sendInRoom": "请在群聊中发送消息。"
+      },
+      "workflowRun": {
+        "failed": "失败",
+        "running": "运行中",
+        "queued": "排队中",
+        "stopped": "已停止",
+        "unknown": "状态未知",
+        "notRun": "未运行",
+        "done": "已完成",
+        "failedCount": "{{count}} 个失败",
+        "runFailed": "运行失败",
+        "progress": "已派发的 {{total}} 个智能体中 {{done}} 个已完成",
+        "unphased": "智能体",
+        "more": "另有 {{count}} 个",
+        "phaseTitle": "阶段 {{index}}",
+        "phasePosition": "阶段 {{position}}/{{phases}}",
+        "notListed": "另有 {{count}} 个未列出"
       }
     },
     "tab": {
