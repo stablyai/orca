@@ -1,16 +1,6 @@
-import type {
-  ConnectionDiagnosticsSubmission,
-  ConnectionDiagnosticsSubmissionResult
-} from './connection-diagnostics-submission'
-
-/** A fresh report plus the incident it describes, so a stale send can be dropped. */
-export type ConnectionDiagnosticsReport = ConnectionDiagnosticsSubmission & {
-  incidentId: string | null
-}
+import type { ConnectionDiagnosticsSubmissionResult } from './connection-diagnostics-submission'
 
 export interface DiagnosticsDeviceOperations {
-  report(): Promise<ConnectionDiagnosticsReport>
-  submit(
-    submission: ConnectionDiagnosticsSubmission
-  ): Promise<ConnectionDiagnosticsSubmissionResult>
+  report(): Promise<string>
+  submit(incidentId: string): Promise<ConnectionDiagnosticsSubmissionResult | null>
 }

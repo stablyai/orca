@@ -190,6 +190,10 @@ Allow WebSocket upgrades and long-lived connections to both `relay.onorca.dev` a
 
 For a direct LAN or Tailscale connection, allow the paired desktop's listening port instead. The default is `6768`, but a desktop using another port needs that port allowed. **Settings → Troubleshooting** shows the paired endpoint's port in its firewall advice.
 
+### Connection reports
+
+In **Connection log**, **Copy report** includes the computer name and network addresses so you can check which route the phone used. Review the text before sharing it. For Relay failures, **Send report to Orca** sends a separate report with event times, routes and close codes, but no computer name, endpoint addresses or free-form log messages.
+
 ### Crash reports
 
 When Orca Mobile closes unexpectedly, or a screen fails to draw, it saves a report on the phone and asks whether to send it. Nothing is sent unless you tap **Send report**, and a crash that repeats on the same build is asked about once.

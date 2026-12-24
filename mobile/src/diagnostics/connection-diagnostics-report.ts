@@ -21,8 +21,7 @@ const englishReportTranslate: Translate = (_key, fallback, options) =>
     ? fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(options[name] ?? ''))
     : fallback
 
-// Include endpoints, connection state, attempts, versions and lifecycle history in one shareable report.
-export function buildConnectionDiagnosticsReport(args: {
+export type ConnectionDiagnosticsReportInput = {
   hostName: string
   endpoint: string
   state: ConnectionState
@@ -38,7 +37,14 @@ export function buildConnectionDiagnosticsReport(args: {
   // Undefined for hosts without Relay; null when Relay is set up but no credential could be read.
   relayCredential?: MobileRelayCredentialBundle | null
   nowMs?: number
-}): string {
+}
+
+type ReportDestination = 'clipboard' | 'feedback'
+
+export function buildConnectionDiagnosticsReport(
+  args: ConnectionDiagnosticsReportInput,
+  destination: ReportDestination = 'clipboard'
+): string {
   const now = args.nowMs ?? Date.now()
   const entries = args.entries.map(redactConnectionLogEntry)
   const diagnosis = diagnoseConnection(
@@ -61,9 +67,13 @@ export function buildConnectionDiagnosticsReport(args: {
   lines.push(
     `Host Orca version: ${desktopAppVersion ?? (args.state === 'connected' ? 'unknown' : 'unknown (not currently connected)')}`
   )
-  lines.push(`Host: ${redactConnectionLogText(args.hostName)}`)
+  lines.push(
+    `Host: ${destination === 'feedback' ? '[redacted]' : redactConnectionLogText(args.hostName)}`
+  )
   if (args.state === 'connected' && args.activePath === 'relay') {
     lines.push('Endpoint: Orca Relay')
+  } else if (destination === 'feedback') {
+    lines.push('Endpoint: [redacted]')
   } else {
     lines.push(
       `Endpoint: ${formatEndpoint(args.endpoint)}${isTailscaleEndpoint(args.endpoint) ? ' (Tailscale)' : ''}`
@@ -96,26 +106,41 @@ export function buildConnectionDiagnosticsReport(args: {
     lines.push(`Next step: ${diagnosis.nextStep}`)
   }
   lines.push('')
-  lines.push(formatConnectionLogHistory(entries))
+  lines.push(formatConnectionLogHistory(entries, destination))
   return lines.join('\n')
 }
 
-export function formatConnectionLogHistory(entries: readonly ConnectionLogEntry[]): string {
+function feedbackEventDetail(entry: ConnectionLogEntry): string {
+  return [
+    entry.relayOriginKind && `origin=${entry.relayOriginKind}`,
+    entry.relayCloseCode != null && `close=${entry.relayCloseCode}`,
+    entry.relayCredentialRejected && 'credential-rejected'
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+export function formatConnectionLogHistory(
+  entries: readonly ConnectionLogEntry[],
+  destination: ReportDestination = 'clipboard'
+): string {
+  const history = destination === 'feedback' ? entries.filter((entry) => entry.code) : entries
   const lines: string[] = []
-  if (entries.length === 0) {
+  if (history.length === 0) {
     lines.push('No connection events recorded.')
   } else {
-    lines.push(`Recent connection history (${entries.length} events, oldest first):`)
-    for (const rawEntry of entries) {
+    lines.push(`Recent connection history (${history.length} events, oldest first):`)
+    for (const rawEntry of history) {
       const entry = redactConnectionLogEntry(rawEntry)
       const repeats = entry.repeatCount
         ? ` (×${entry.repeatCount} since ${new Date(entry.firstTs ?? entry.ts).toISOString()})`
         : ''
-      const detail = `${repeats}${entry.detail ? ` — ${entry.detail}` : ''}`
+      const message = destination === 'feedback' ? '' : ` ${entry.message}`
+      const detail = destination === 'feedback' ? feedbackEventDetail(entry) : entry.detail
       const evidence = [entry.code, entry.path].filter(Boolean).join(' · ')
       lines.push(
         truncateUtf8WithMarker(
-          `${new Date(entry.ts).toISOString()} [${entry.level}]${evidence ? ` [${evidence}]` : ''} ${entry.message}${detail}`,
+          `${new Date(entry.ts).toISOString()} [${entry.level}]${evidence ? ` [${evidence}]` : ''}${message}${repeats}${detail ? ` — ${detail}` : ''}`,
           MAX_EVENT_LINE_BYTES,
           EVENT_TRUNCATION_MARKER
         )

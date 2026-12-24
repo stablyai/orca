@@ -1,27 +1,26 @@
 import { clampUtf8TextPrefix } from '../../../src/shared/text/utf8-byte-limits'
+import {
+  buildConnectionDiagnosticsReport,
+  type ConnectionDiagnosticsReportInput
+} from './connection-diagnostics-report'
 import { postMobileFeedback, type MobileFeedbackPostResult } from './mobile-feedback-post'
 
 const MAX_SUBMISSION_BYTES = 64 * 1024
 
-export type ConnectionDiagnosticsSubmission = {
-  report: string
-  appVersion: string
-  platform: string
-}
-
 export type ConnectionDiagnosticsSubmissionResult = MobileFeedbackPostResult
 
-/** Sends only the already-redacted, bounded report after an explicit user tap. */
 export async function submitConnectionDiagnostics(
-  submission: ConnectionDiagnosticsSubmission,
+  input: ConnectionDiagnosticsReportInput,
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>
 ): Promise<ConnectionDiagnosticsSubmissionResult> {
   return postMobileFeedback(
     {
-      feedback: boundConnectionDiagnosticsReport(submission.report),
+      feedback: boundConnectionDiagnosticsReport(
+        buildConnectionDiagnosticsReport(input, 'feedback')
+      ),
       submissionType: 'connection_diagnostics',
-      appVersion: submission.appVersion,
-      platform: submission.platform
+      appVersion: input.appVersion,
+      platform: input.platform
     },
     fetchImpl
   )

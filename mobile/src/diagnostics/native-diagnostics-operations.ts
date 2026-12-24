@@ -47,51 +47,51 @@ export function createNativeDiagnosticsOperations(
 ): DiagnosticsDeviceOperations {
   const versionConnectedAt =
     host && context.getState(host.id) === 'connected' ? context.getLastConnectedAt(host.id) : null
+  const appVersion = Constants.expoConfig?.version ?? 'unknown'
+  const platform = `${Platform.OS} ${Platform.Version ?? ''}`.trim()
+  const readAppLog = () => readHydratedConnectionLog(connectionLogStore, NATIVE_APP_LOG_ID)
+
+  async function readHostReport(paired: HostProfile) {
+    const appEntries = await readAppLog()
+    const relayCredential = paired.relay ? await readRelayCredentialForReport(paired.id) : undefined
+    const snapshot = await readConnectionDiagnosticsSnapshot(context, connectionLogStore, paired.id)
+    return {
+      incidentId: getReportableConnectionIncidentId({ ...snapshot, endpoint: paired.endpoint }),
+      input: {
+        hostName: paired.name,
+        endpoint: snapshot.activeEndpoint ?? paired.endpoint,
+        state: snapshot.state,
+        reconnectAttempts: snapshot.reconnectAttempts,
+        lastConnectedAt: snapshot.lastConnectedAt,
+        platform,
+        appVersion,
+        desktopAppVersion:
+          versionConnectedAt !== null && snapshot.lastConnectedAt === versionConnectedAt
+            ? liveDesktopAppVersion
+            : null,
+        entries: [...snapshot.entries, ...appEntries].sort((left, right) => left.ts - right.ts),
+        activePath: snapshot.activePath,
+        pendingPath: snapshot.pendingPath,
+        bridgeProtocolVersion: BRIDGE_PROTOCOL_VERSION,
+        relayCredential
+      }
+    }
+  }
+
   return {
     async report() {
-      const appVersion = Constants.expoConfig?.version ?? 'unknown'
-      const platform = `${Platform.OS} ${Platform.Version ?? ''}`.trim()
-      const appEntries = await readHydratedConnectionLog(connectionLogStore, NATIVE_APP_LOG_ID)
       if (!host) {
-        return {
-          report: `Orca Mobile connection diagnostics\nApp: Orca Mobile ${appVersion} · ${platform}\nNo paired hosts.\n\n${formatConnectionLogHistory(appEntries)}`,
-          appVersion,
-          platform,
-          incidentId: null
-        }
+        return `Orca Mobile connection diagnostics\nApp: Orca Mobile ${appVersion} · ${platform}\nNo paired hosts.\n\n${formatConnectionLogHistory(await readAppLog())}`
       }
-      const snapshot = await readConnectionDiagnosticsSnapshot(context, connectionLogStore, host.id)
-      const relayCredential = host.relay ? await readRelayCredentialForReport(host.id) : undefined
-      return {
-        report: buildConnectionDiagnosticsReport({
-          hostName: host.name,
-          endpoint: snapshot.activeEndpoint ?? host.endpoint,
-          state: snapshot.state,
-          reconnectAttempts: snapshot.reconnectAttempts,
-          lastConnectedAt: snapshot.lastConnectedAt,
-          platform,
-          appVersion,
-          desktopAppVersion:
-            versionConnectedAt !== null && snapshot.lastConnectedAt === versionConnectedAt
-              ? liveDesktopAppVersion
-              : null,
-          entries: [...snapshot.entries, ...appEntries].sort((a, b) => a.ts - b.ts),
-          activePath: snapshot.activePath,
-          pendingPath: snapshot.pendingPath,
-          bridgeProtocolVersion: BRIDGE_PROTOCOL_VERSION,
-          relayCredential
-        }),
-        appVersion,
-        platform,
-        incidentId: getReportableConnectionIncidentId({
-          endpoint: host.endpoint,
-          state: snapshot.state,
-          activePath: snapshot.activePath,
-          pendingPath: snapshot.pendingPath,
-          entries: snapshot.entries
-        })
-      }
+      const { input } = await readHostReport(host)
+      return buildConnectionDiagnosticsReport(input)
     },
-    submit: submitConnectionDiagnostics
+    async submit(incidentId) {
+      if (!host) {
+        return null
+      }
+      const fresh = await readHostReport(host)
+      return fresh.incidentId === incidentId ? submitConnectionDiagnostics(fresh.input) : null
+    }
   }
 }

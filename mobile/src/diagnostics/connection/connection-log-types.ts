@@ -19,6 +19,7 @@ export type ConnectionDiagnosticCode =
   | 'relay-dial-failed'
   | 'relay-session-failed'
   | 'relay-connected'
+  | 'direct-dial'
   | 'direct-connected'
   // A direct connection took over from Relay; 'direct-connected' alone may be a speed check.
   | 'direct-adopted'

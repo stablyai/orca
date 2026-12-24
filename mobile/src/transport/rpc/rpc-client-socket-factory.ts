@@ -62,7 +62,8 @@ export class RpcClientSocketFactory {
       this.options.getReconnectAttempt() > 0
         ? `Reconnecting (attempt ${this.options.getReconnectAttempt() + 1})`
         : 'Opening WebSocket',
-      redactSocketEndpoint(this.options.endpoint)
+      redactSocketEndpoint(this.options.endpoint),
+      { code: 'direct-dial' }
     )
     return new RpcClientSocketSession({
       endpoint: this.options.endpoint,
