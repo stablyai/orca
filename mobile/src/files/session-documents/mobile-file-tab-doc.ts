@@ -28,7 +28,7 @@ export type MobileFileTabDoc =
   | { status: 'ready'; kind: 'file'; content: string; truncated: boolean; byteLength: number }
   | { status: 'ready'; kind: 'diff'; lines: MobileDiffLine[]; truncated: boolean }
   | { status: 'ready'; kind: 'image'; dataUri: string }
-  | { status: 'ready'; kind: 'html'; content: string }
+  | { status: 'ready'; kind: 'html'; content: string; truncated: boolean; byteLength: number }
   | { status: 'ready'; kind: 'svg'; content: string; truncated: boolean; byteLength: number }
 
 export type MobileFileTabDocRequest = {
@@ -136,7 +136,13 @@ export async function resolveMobileFileTabDoc(
           isCurrent: request.isCurrent
         }).catch(() => null))
       if (whole?.status === 'ready') {
-        return { status: 'ready', kind: 'html', content: whole.content }
+        return {
+          status: 'ready',
+          kind: 'html',
+          content: whole.content,
+          truncated: false,
+          byteLength: whole.byteLength
+        }
       }
       // A cut-off page renders blank or broken; show its source with the truncation note instead.
       return {
@@ -147,7 +153,13 @@ export async function resolveMobileFileTabDoc(
         byteLength: result.byteLength
       }
     }
-    return { status: 'ready', kind: 'html', content: result.content }
+    return {
+      status: 'ready',
+      kind: 'html',
+      content: result.content,
+      truncated: false,
+      byteLength: result.byteLength
+    }
   }
   return {
     status: 'ready',

@@ -97,3 +97,15 @@ export async function artifactRequest<T>(
   }
   return (await response.json()) as T
 }
+
+export function artifactWriteBodiesMatch(
+  left: ArtifactWriteBody,
+  right: ArtifactWriteBody
+): boolean {
+  return (
+    left.content === right.content &&
+    left.contentType === right.contentType &&
+    left.fileName === right.fileName &&
+    left.title === right.title
+  )
+}
