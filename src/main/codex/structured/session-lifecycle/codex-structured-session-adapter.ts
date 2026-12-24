@@ -274,7 +274,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   awaitStoppedRequestEnd = requestEndWait.codexStoppedRequestEndWait(this.sessions)
 
   rewindSupport: NonNullable<SessionAdapter['rewindSupport']> = (sessionId) =>
-    this.sessions.get(sessionId)?.historyMode === 'legacy'
+    this.teardown.hasLegacyHistory(sessionId)
       ? { supported: false, reason: 'history-not-paginated' }
       : { supported: true }
 
@@ -340,8 +340,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     this.teardown.forceClose(sessionId, observeClose)
   disposeSession: NonNullable<SessionAdapter['disposeSession']> = this.closeSession
   closeAll = (): Promise<void> => this.teardown.closeAll()
-  releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
-    this.teardown.close(input.sessionId)
+  releaseAcquisition = (i: { sessionId: string }) => this.teardown.close(i.sessionId)
+  acknowledgeSessionRelease = (id: string): void => this.teardown.acknowledgeRelease(id)
   hasOwnedAcquisition = (sessionId: string): boolean =>
     this.acquisitions.get(sessionId) !== undefined || this.sessions.has(sessionId)
 
