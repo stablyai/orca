@@ -29,14 +29,22 @@ export function registerReadinessRoutes(
     if (operations.localReadiness && operations.readinessLocal?.()) {
       // The probes still ran above, so their failures are still reported, but never decide.
       const local = operations.localReadiness()
-      if (!local.ready) return context.json({ error: local.reason }, 503)
-      if (local.failing.length === 0) return context.json({ ok: true })
+      if (!local.ready) {
+        return context.json({ error: local.reason }, 503)
+      }
+      if (local.failing.length === 0) {
+        return context.json({ ok: true })
+      }
       return context.json({ ok: true, degraded: true, dependency: local.failing })
     }
-    if (!ready) return context.json({ error: 'dependency_unavailable' }, 503)
+    if (!ready) {
+      return context.json({ error: 'dependency_unavailable' }, 503)
+    }
     const dependency = operations.readinessDegradation?.() ?? []
     // Still the 200 the load balancer needs, with the marker that says the answer is remembered.
-    if (dependency.length === 0) return context.json({ ok: true })
+    if (dependency.length === 0) {
+      return context.json({ ok: true })
+    }
     return context.json({ ok: true, degraded: true, dependency })
   })
 }

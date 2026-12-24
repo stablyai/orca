@@ -33,11 +33,15 @@ export function registerRegionCatalogRoute(
     }
   }
   app.get('/v1/regions', async (context) => {
-    if (config.role === 'cell') return context.json({ error: 'director_only' }, 404)
+    if (config.role === 'cell') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     try {
       return context.json({ v: 1, regions: await regionCatalog() })
     } catch (error) {
-      if (!isRelayDatabaseTransientError(error)) throw error
+      if (!isRelayDatabaseTransientError(error)) {
+        throw error
+      }
       // Same contract as the assignment routes: a database that is briefly out
       // of reach is a retry, not a director fault.
       context.header('Retry-After', String(config.publicAssignmentRetryAfterSeconds))

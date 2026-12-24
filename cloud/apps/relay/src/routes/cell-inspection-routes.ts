@@ -37,7 +37,9 @@ export function registerCellInspectionRoutes(
 ): void {
   // Per director instance: tooling may ask more than one to see every map.
   app.post('/v1/admin/host-whereabouts', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -45,7 +47,9 @@ export function registerCellInspectionRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminHostWhereaboutsSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     const { relayHostId } = body.data
     const shadow = operations.shadowSeats
     const now = Date.now()
@@ -59,12 +63,16 @@ export function registerCellInspectionRoutes(
         const database = await operations.assignments.hostWhereabouts(identity)
         const seats = shadow?.seatsOf(userId, relayHostId) ?? []
         const recentlyLeft = shadow?.recentlyLeftOf(userId, relayHostId, now) ?? []
-        if (database) cellIds.add(database.cellId)
+        if (database) {
+          cellIds.add(database.cellId)
+        }
         if (database?.openMigration) {
           cellIds.add(database.openMigration.sourceCellId)
           cellIds.add(database.openMigration.targetCellId)
         }
-        for (const entry of [...seats, ...recentlyLeft]) cellIds.add(entry.cellId)
+        for (const entry of [...seats, ...recentlyLeft]) {
+          cellIds.add(entry.cellId)
+        }
         users.push({
           userId,
           database,
@@ -109,12 +117,16 @@ export function registerCellInspectionRoutes(
         cells
       })
     } catch (error) {
-      if (!isRelayDatabaseTransientError(error)) throw error
+      if (!isRelayDatabaseTransientError(error)) {
+        throw error
+      }
       return context.json({ error: 'database_temporarily_unavailable' }, 503)
     }
   })
   app.post('/v1/admin/cell-status', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -122,7 +134,9 @@ export function registerCellInspectionRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminCellStatusSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       // Without the opt-in a reserve-mode cell stays a 404, so an older script never reads its
       // mirror rows as host counts.
@@ -131,7 +145,9 @@ export function registerCellInspectionRoutes(
         return context.json({ v: 1, status })
       }
       const result = await operations.assignments.reserveAwareCellDeploymentStatus(body.data.cellId)
-      if (result.admitMode === 'db') return context.json({ v: 1, status: { ...result.status, reserve: null } })
+      if (result.admitMode === 'db') {
+        return context.json({ v: 1, status: { ...result.status, reserve: null } })
+      }
       const view = operations.reservePlacement?.cellStatus(
         body.data.cellId,
         result.status.runtime?.cellIncarnation

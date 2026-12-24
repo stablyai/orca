@@ -47,7 +47,9 @@ export function registerDrainAttemptRoutes(
   rejectAdminOperation: RejectAdminOperation
 ): void {
   app.post('/v1/admin/drain-attempt-prepare', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -57,7 +59,9 @@ export function registerDrainAttemptRoutes(
     const body = AdminDrainAttemptPrepareSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const result = await operations.assignments.prepareCellDrainAttempt({
         attemptId: body.data.attemptId,
@@ -72,7 +76,9 @@ export function registerDrainAttemptRoutes(
     }
   })
   app.post('/v1/admin/drain-attempt-send', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -82,7 +88,9 @@ export function registerDrainAttemptRoutes(
     const body = AdminDrainAttemptMutationSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const attempt = await operations.assignments.beginCellDrainSend(body.data)
       return context.json({ v: 1, attempt })
@@ -91,7 +99,9 @@ export function registerDrainAttemptRoutes(
     }
   })
   app.post('/v1/admin/drain-attempt-receipt', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -101,7 +111,9 @@ export function registerDrainAttemptRoutes(
     const body = AdminDrainAttemptReceiptSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const attempt = await operations.assignments.recordCellDrainApplicationReceipt(
         body.data
@@ -112,7 +124,9 @@ export function registerDrainAttemptRoutes(
     }
   })
   app.post('/v1/admin/drain-attempt-recover-forward', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -122,7 +136,9 @@ export function registerDrainAttemptRoutes(
     const body = AdminDrainAttemptRecoverSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const result = await operations.assignments.prepareCellDrainRecovery(body.data)
       return context.json({ v: 1, ...result })

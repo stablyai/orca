@@ -69,7 +69,9 @@ export function registerCellDrainRoutes(
       })
       .strict()
       .safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     const paceWindowMs = body.data.paceWindowMs ?? 0
     operations.drain(body.data.graceMs, { paceWindowMs })
     return context.json({ ok: true, paceWindowMs })
@@ -88,7 +90,9 @@ export function registerCellDrainRoutes(
     const body = IdleRegionalRehomeCommandSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     if (
       body.data.sourceCellId !== config.cellId ||
       !operations.cellIncarnation ||
@@ -116,7 +120,9 @@ export function registerCellDrainRoutes(
     const body = RegionalHostDrainSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     if (
       body.data.sourceCellId !== config.cellId ||
       !operations.cellIncarnation ||

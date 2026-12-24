@@ -16,7 +16,9 @@ const RELAY_ASSIGNMENT_UNAVAILABLE_ERRORS = [
 export function assignmentUnavailableCause(
   error: unknown
 ): (typeof RELAY_ASSIGNMENT_UNAVAILABLE_ERRORS)[number] | undefined {
-  if (!(error instanceof Error)) return undefined
+  if (!(error instanceof Error)) {
+    return undefined
+  }
   return RELAY_ASSIGNMENT_UNAVAILABLE_ERRORS.find((message) => message === error.message)
 }
 

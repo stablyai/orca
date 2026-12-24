@@ -132,7 +132,9 @@ export function registerCellHeartbeatRoutes(
   }
 ): void {
   app.post('/v1/admin/cell-heartbeat', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     const bearer = readBearer(context.req.header('authorization'))
     if (!bearer || !(await verifyRuntimeToken(bearer))) {
       return context.json({ error: 'invalid_token' }, 401)
@@ -141,7 +143,9 @@ export function registerCellHeartbeatRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = CellHeartbeatSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       await operations.assignments.recordCellHeartbeat(body.data)
       return context.json({ ok: true })
@@ -150,7 +154,9 @@ export function registerCellHeartbeatRoutes(
     }
   })
   app.post('/v1/admin/cell-rehome-status', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     const bearer = readBearer(context.req.header('authorization'))
     if (!bearer || !(await verifyRuntimeToken(bearer))) {
       return context.json({ error: 'invalid_token' }, 401)
@@ -161,7 +167,9 @@ export function registerCellHeartbeatRoutes(
     const body = CellRegionalRehomeStatusSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       await operations.assignments.recordCellRegionalRehomeStatus(body.data)
       return context.json({ ok: true })

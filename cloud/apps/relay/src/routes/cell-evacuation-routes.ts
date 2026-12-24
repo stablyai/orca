@@ -34,7 +34,9 @@ export function registerCellEvacuationRoutes(
   rejectAdminOperation: RejectAdminOperation
 ): void {
   app.post('/v1/admin/evacuate-cell', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -42,7 +44,9 @@ export function registerCellEvacuationRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminCellEvacuateSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const started = await operations.assignments.startActiveCellEvacuations(
         body.data.sourceCellId,
@@ -55,7 +59,9 @@ export function registerCellEvacuationRoutes(
     }
   })
   app.post('/v1/admin/evacuation-capacity', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -65,7 +71,9 @@ export function registerCellEvacuationRoutes(
     const body = AdminCellEvacuationCapacitySchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const capacity = await operations.assignments.cellEvacuationCapacity(
         body.data.sourceCellId,
@@ -77,7 +85,9 @@ export function registerCellEvacuationRoutes(
     }
   })
   app.post('/v1/admin/evacuation-status', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     const adminIdentity = context.get('adminIdentity')
     if (!adminIdentity) {
       return context.json({ error: 'invalid_token' }, 401)
@@ -88,7 +98,9 @@ export function registerCellEvacuationRoutes(
     const body = AdminCellEvacuationStatusSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     if (body.data.completeReady && isReadOnlyAdminIdentity(adminIdentity)) {
       return context.json({ error: 'insufficient_permission' }, 403)
     }
@@ -100,7 +112,9 @@ export function registerCellEvacuationRoutes(
       )
       return context.json({ v: 1, ...status })
     } catch (error) {
-      if (!isRelayDatabaseTransientError(error)) throw error
+      if (!isRelayDatabaseTransientError(error)) {
+        throw error
+      }
       return context.json({ error: 'database_temporarily_unavailable' }, 503)
     }
   })

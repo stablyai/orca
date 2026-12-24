@@ -28,15 +28,21 @@ export function registerResolveRoute(
   }: PublicAssignmentLane
 ): void {
   app.post('/v1/resolve', async (context) => {
-    if (config.role === 'cell') return context.json({ error: 'director_only' }, 404)
-    if (!config.publicAssignmentsEnabled) return rejectPublicAssignment(context)
+    if (config.role === 'cell') {
+      return context.json({ error: 'director_only' }, 404)
+    }
+    if (!config.publicAssignmentsEnabled) {
+      return rejectPublicAssignment(context)
+    }
     if (
       Number(context.req.header('content-length') ?? 0) > RELAY_PROTOCOL_LIMITS.maxHttpBodyBytes
     ) {
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = ResolveRequestSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     let rejection: AssignmentAdmissionRejection | undefined
     const admission = await publicAssignmentAdmission.acquireReserved(
       body.data.relayHostId,
@@ -59,7 +65,9 @@ export function registerResolveRoute(
         body.data.relayHostId,
         body.data.resumeToken
       )
-      if (!resolved) return context.json({ error: 'invalid_credential' }, 401)
+      if (!resolved) {
+        return context.json({ error: 'invalid_credential' }, 401)
+      }
       const identity = {
         userId: resolved.userId,
         relayHostId: body.data.relayHostId
@@ -105,7 +113,9 @@ export function registerResolveRoute(
         }
         return context.json({ error: operationError(error) }, 503)
       }
-      if (isRelayDatabaseTransientError(error)) return rejectPublicAssignment(context)
+      if (isRelayDatabaseTransientError(error)) {
+        return rejectPublicAssignment(context)
+      }
       throw error
     } finally {
       admission.release()

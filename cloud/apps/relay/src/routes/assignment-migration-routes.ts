@@ -48,7 +48,9 @@ export function registerAssignmentMigrationRoutes(
   rejectAdminOperation: RejectAdminOperation
 ): void {
   app.post('/v1/admin/evacuate', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -56,7 +58,9 @@ export function registerAssignmentMigrationRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminAssignmentMoveSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const migration = await operations.assignments.startEvacuation(
         { userId: body.data.userId, relayHostId: body.data.relayHostId },
@@ -68,7 +72,9 @@ export function registerAssignmentMigrationRoutes(
     }
   })
   app.post('/v1/admin/migration-complete', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -76,7 +82,9 @@ export function registerAssignmentMigrationRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminMigrationCompleteSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       await operations.assignments.completeEvacuation(
         { userId: body.data.userId, relayHostId: body.data.relayHostId },
@@ -88,7 +96,9 @@ export function registerAssignmentMigrationRoutes(
     }
   })
   app.post('/v1/admin/migration-supersede-cell', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -98,7 +108,9 @@ export function registerAssignmentMigrationRoutes(
     const body = AdminRegisteredCellMigrationSupersedeSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const superseded = await operations.assignments.supersedeRegisteredCellEvacuations(
         body.data.sourceCellId,
@@ -112,7 +124,9 @@ export function registerAssignmentMigrationRoutes(
     }
   })
   app.post('/v1/admin/rebalance-dormant', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -120,7 +134,9 @@ export function registerAssignmentMigrationRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminAssignmentMoveSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const assignment = await operations.assignments.rebalanceDormant(
         { userId: body.data.userId, relayHostId: body.data.relayHostId },

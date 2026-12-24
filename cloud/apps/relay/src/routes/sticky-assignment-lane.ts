@@ -31,7 +31,9 @@ export function createStickyAssignmentLane(
     let released = false
     return {
       release: () => {
-        if (released) return
+        if (released) {
+          return
+        }
         released = true
         try {
           operations.recordAdmissionServiceMs?.('sticky', performance.now() - startedAt)

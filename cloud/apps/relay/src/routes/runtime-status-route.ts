@@ -34,7 +34,9 @@ export function registerRuntimeStatusRoute(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = RuntimeStatusSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     return context.json({
       v: 1,
       role: config.role,

@@ -118,7 +118,9 @@ export function registerCellAdmissionRoutes(
   rejectAdminOperation: RejectAdminOperation
 ): void {
   app.post('/v1/admin/admission-selector/apply', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -128,7 +130,9 @@ export function registerCellAdmissionRoutes(
     const body = AdminAdmissionSelectorApplySchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const result = await operations.assignments.applyCellAdmissionSelector(body.data)
       return context.json({ v: 1, ...result })
@@ -137,7 +141,9 @@ export function registerCellAdmissionRoutes(
     }
   })
   app.post('/v1/admin/admission-selector/apply-staging-asia-proof', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -147,7 +153,9 @@ export function registerCellAdmissionRoutes(
     const body = AdminStagingAsiaProofAdmissionApplySchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const current = await operations.assignments.inspectCellAdmissionSelector()
       const result = await operations.assignments.applyCellAdmissionSelector({
@@ -161,7 +169,9 @@ export function registerCellAdmissionRoutes(
     }
   })
   app.post('/v1/admin/admission-selector/status', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -171,7 +181,9 @@ export function registerCellAdmissionRoutes(
     const body = AdminAdmissionSelectorStatusSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const result = await operations.assignments.inspectCellAdmissionSelector(
         body.data.attemptId
@@ -182,7 +194,9 @@ export function registerCellAdmissionRoutes(
     }
   })
   app.post('/v1/admin/admission-selector/add-migration-cells', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -192,7 +206,9 @@ export function registerCellAdmissionRoutes(
     const body = AdminAdmissionSelectorAddMigrationCellsSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       const result = await operations.assignments.addMigrationCells({
         attemptId: body.data.attemptId,
@@ -212,7 +228,9 @@ export function registerCellAdmissionRoutes(
     }
   })
   app.post('/v1/admin/cell-state', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -220,7 +238,9 @@ export function registerCellAdmissionRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminCellStateSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       await operations.assignments.setCellAdmissionState(
         body.data.cellId,
@@ -237,7 +257,9 @@ export function registerCellAdmissionRoutes(
   })
   // Read without admitMode; writes feed every sweep and refuse reserve during open drain/migration/rehome flows.
   app.post('/v1/admin/cell-admit-mode', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -245,7 +267,9 @@ export function registerCellAdmissionRoutes(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminCellAdmitModeSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       if (body.data.admitMode) {
         const before = await operations.assignments.cellAdmitMode(body.data.cellId)

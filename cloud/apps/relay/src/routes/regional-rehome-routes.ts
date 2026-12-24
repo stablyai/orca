@@ -36,7 +36,9 @@ const RegionalRehomeControlSchema = z
       .strict()
   ])
   .superRefine((value, context) => {
-    if (value.action !== 'apply') return
+    if (value.action !== 'apply') {
+      return
+    }
     const expected = value.enabled ? 'ENABLE_REGIONAL_REHOMING' : 'DISABLE_REGIONAL_REHOMING'
     if (value.confirmation !== expected) {
       context.addIssue({ code: 'custom', message: 'confirmation does not match state' })
@@ -66,7 +68,9 @@ export function registerRegionalRehomeRoutes(
   }
 ): void {
   app.get('/v1/admin/regional-rehome-preview', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -77,7 +81,9 @@ export function registerRegionalRehomeRoutes(
     return context.json({ v: 1, preview, outcomes })
   })
   app.post('/v1/admin/regional-rehome-control', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     const adminIdentity = context.get('adminIdentity')
     if (!adminIdentity) {
       return context.json({ error: 'invalid_token' }, 401)
@@ -88,7 +94,9 @@ export function registerRegionalRehomeRoutes(
     const body = RegionalRehomeControlSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     if (body.data.action === 'inspect') {
       const control = await operations.assignments.inspectRegionalRehomeControl()
       return context.json({ v: 1, control })
@@ -104,7 +112,9 @@ export function registerRegionalRehomeRoutes(
     }
   })
   app.post('/v1/admin/regional-rehome-trust-probe', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -114,7 +124,9 @@ export function registerRegionalRehomeRoutes(
     const body = RegionalRehomeTrustProbeSchema.safeParse(
       await context.req.json().catch(() => null)
     )
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     if (!config.rehomeAudience || !config.rehomeDirectorServiceAccount) {
       return context.json({ error: 'regional_rehome_trust_not_configured' }, 409)
     }

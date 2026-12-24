@@ -64,7 +64,9 @@ export function registerCellConfigRoute(
   rejectAdminOperation: RejectAdminOperation
 ): void {
   app.post('/v1/admin/cell-config', async (context) => {
-    if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
+    if (config.role !== 'director') {
+      return context.json({ error: 'director_only' }, 404)
+    }
     if (!context.get('adminIdentity')) {
       return context.json({ error: 'invalid_token' }, 401)
     }
@@ -72,7 +74,9 @@ export function registerCellConfigRoute(
       return context.json({ error: 'request_too_large' }, 413)
     }
     const body = AdminCellConfigSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     try {
       await operations.assignments.configureCell(
         {

@@ -28,9 +28,13 @@ export function createAdmissionRejectionLog() {
     reason: AssignmentAdmissionRejection | undefined
     retryAfterSeconds?: number
   }): void => {
-    if (!input.reason) return
+    if (!input.reason) {
+      return
+    }
     const entry: AdmissionRejectionLogEntry = { ...input, reason: input.reason }
-    if (!rejectionLogWindow.admit(`${entry.route}:${entry.lane}:${entry.reason}`, entry)) return
+    if (!rejectionLogWindow.admit(`${entry.route}:${entry.lane}:${entry.reason}`, entry)) {
+      return
+    }
     logAssignmentRejection(entry)
   }
 }
@@ -47,13 +51,16 @@ export function logAssignmentRejection(input: {
   suppressed?: number
   retryAfterSeconds?: number
 }): void {
+  const optionalField = (name: string, value: string | number | undefined): string =>
+    value === undefined ? '' : ` ${name}=${value}`
+  const host = relayHostLogDigest(input.relayHostId)
+  const optionalFields = [
+    optionalField('retryAfter', input.retryAfterSeconds),
+    optionalField('cause', input.cause),
+    optionalField('cell', input.cell),
+    optionalField('suppressed', input.suppressed)
+  ].join('')
   console.warn(
-    `[orca-relay] assignment rejected route=${input.route} lane=${input.lane}` +
-      ` hinted=${input.hinted} reason=${input.reason}` +
-      ` host=${relayHostLogDigest(input.relayHostId)}` +
-      (input.retryAfterSeconds === undefined ? '' : ` retryAfter=${input.retryAfterSeconds}`) +
-      (input.cause === undefined ? '' : ` cause=${input.cause}`) +
-      (input.cell === undefined ? '' : ` cell=${input.cell}`) +
-      (input.suppressed === undefined ? '' : ` suppressed=${input.suppressed}`)
+    `[orca-relay] assignment rejected route=${input.route} lane=${input.lane} hinted=${input.hinted} reason=${input.reason} host=${host}${optionalFields}`
   )
 }
