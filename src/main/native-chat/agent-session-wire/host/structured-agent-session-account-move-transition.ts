@@ -19,6 +19,10 @@ import type {
   StructuredAgentSessionProviderChildIdentity as Child
 } from './structured-agent-session-host-types'
 import { sameProviderChild } from './structured-agent-session-provider-child'
+import { getOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+
+const updateBlocksMove = (turn?: MoveTurn) =>
+  Boolean(turn && getOrcadStopTerminalAdmission()?.isClosed())
 
 export function moveAuthority(record?: AgentSessionRecord | null) {
   return (
@@ -173,6 +177,9 @@ export function admitMove(
   if (session?.restartSelection || !!session?.child !== !!child || (turn && !child)) {
     return { outcome: 'superseded' }
   }
+  if (updateBlocksMove(turn)) {
+    return { outcome: 'refused', reason: 'update-in-progress' }
+  }
   return undefined
 }
 
@@ -188,6 +195,7 @@ export async function stopWriter(
   if (
     !session ||
     !writer ||
+    updateBlocksMove(turn) ||
     (!h.deps.adapter.disposeSession && !h.deps.adapter.closeSession) ||
     !child?.generation ||
     writer.phase !== 'ready' ||
@@ -202,7 +210,7 @@ export async function stopWriter(
   await h.lifetime.stopAgent(id, {
     cause,
     ...(!turn ? { resting: true } : {}),
-    onlyIf: () => session.child === writer && unchanged()
+    onlyIf: () => !updateBlocksMove(turn) && session.child === writer && unchanged()
   })
   const end = session.lastEndedChild
   return !!(end?.rootGone && end.cause === cause && sameProviderChild(end, child))
