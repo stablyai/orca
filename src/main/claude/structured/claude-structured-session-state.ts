@@ -30,6 +30,7 @@ import type { ClaudeLaunchExternalAuth } from './startup/claude-external-auth'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ClaudeNamingInputs } from '../conversation-naming/claude-naming-invocation'
+import type { ClaudeAccountOverrideNotice } from './startup/claude-account-override-notice'
 import type { ClaudeInitializeFacts } from './startup/claude-structured-session-startup'
 
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
@@ -223,6 +224,8 @@ export type ClaudeSession = {
   link: AgentSessionProviderHandleLink
   /** True when Claude routes through a custom endpoint, 3P provider, or external credential. */
   usesExternalAuth?: boolean
+  /** Says an environment credential won over the saved account; taken by the first turn. */
+  accountOverrideNotice?: ClaudeAccountOverrideNotice | null
   initialization: {
     facts?: Promise<ClaudeInitializeFacts>
     proof: ClaudeInitProof
