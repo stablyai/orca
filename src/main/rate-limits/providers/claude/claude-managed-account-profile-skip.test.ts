@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -137,4 +137,37 @@ it('carries the confirmed plan to a refreshed access token of the same login', a
   expect((await read()).planType).toBe('pro')
   await claudeProfilePlanLookupsForTest()
   expect(profileSends).toHaveLength(1)
+})
+
+it("skips the profile lookup when the usage request's account proxy can no longer be read", async () => {
+  const settingsFile = join(state.dir, 'settings.json')
+  const settings = JSON.stringify({ env: { HTTPS_PROXY: 'http://127.0.0.1:7890' } })
+  const sends: string[] = []
+  let settingsAfterUsage = '{'
+  const answer = (route: string) => async (url: string) => {
+    const isProfile = url.includes('/api/oauth/profile')
+    sends.push(`${isProfile ? 'profile' : 'usage'} ${route}`)
+    if (!isProfile) {
+      writeFileSync(settingsFile, settingsAfterUsage)
+      return Response.json({ five_hour: { utilization: 12 } })
+    }
+    return Response.json({ organization: { organization_type: 'claude_pro' } })
+  }
+  setMainHttpClient({
+    fetch: answer('app-wide'),
+    fetchThroughProxy: (_proxy, url) => answer('account proxy')(url),
+    proxySession: () => null
+  })
+  const read = async () => {
+    writeFileSync(settingsFile, settings)
+    clearClaudeUsageAdmissionForTests()
+    expect((await fetchInactiveClaudeAccountUsage({ id: 'acct-1' })).status).toBe('ok')
+    await claudeProfilePlanLookupsForTest()
+  }
+  await read()
+  expect(sends).toEqual(['usage account proxy'])
+  // A skip, not a failure: the next refresh looks up again, through the account's proxy.
+  settingsAfterUsage = settings
+  await read()
+  expect(sends.slice(1)).toEqual(['usage account proxy', 'profile account proxy'])
 })

@@ -33,6 +33,7 @@ import {
   normalizeClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
+import { stopClaudeOAuthUsage } from '../providers/claude/claude-oauth-usage-stop'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { AccountStreamUsage } from './service-publication'
@@ -122,6 +123,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   // Retain only readings actually received from the terminal feed.
   discardClaudeOAuthUsage(): void {
+    stopClaudeOAuthUsage()
     this.claudeUsageAbortController.abort()
     this.claudeUsageAbortController = new AbortController()
     this.claudeFetchGeneration += 1

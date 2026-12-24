@@ -204,7 +204,11 @@ export function readClaudeProfilePlanType(
     kept && isSamePlan(kept.credentialPlan, credentialPlan)
       ? planForCredential(kept.planType, credentialPlan)
       : undefined
-  if (lookupsInFlight.has(digest) || (retryAfterByTokenDigest.get(digest) ?? 0) > now) {
+  if (
+    signal?.aborted ||
+    lookupsInFlight.has(digest) ||
+    (retryAfterByTokenDigest.get(digest) ?? 0) > now
+  ) {
     return plan
   }
   const lookupOrder = ++lookupsStarted

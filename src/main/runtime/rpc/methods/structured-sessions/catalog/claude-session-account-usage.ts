@@ -21,6 +21,7 @@ import {
 } from '../../../../../../shared/shell/launch/environment-overlay'
 import { claudeLaunchDestinationHome } from '../../../../../claude/structured/launch/claude-launch-destination-home'
 import { fetchActiveClaudeRateLimits } from '../../../../../rate-limits/providers/claude/claude-active-usage-fetch'
+import { claudeOAuthUsageStopSignal } from '../../../../../rate-limits/providers/claude/claude-oauth-usage-stop'
 import { claudeUsesNonSubscriptionAuth } from '../../../../../rate-limits/providers/claude/claude-non-subscription-auth'
 import {
   CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
@@ -41,6 +42,7 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
   signal
 }) => {
   const settings = runtime.requireStore().getSettings()
+  const oauthStop = claudeOAuthUsageStopSignal()
   const inherited = await createStructuredAgentEnvironmentResolvers({
     prewarm: false,
     resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
@@ -131,6 +133,8 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
     includeResetGrants: false,
     explicit: true,
     networkProxySettings: settings,
+    // Usage can be turned off while the login above is being read.
+    shouldSkipBackgroundSend: () => oauthStop.aborted,
     signal
   })
   if (authPreparation.provenance === 'system' || custom) {

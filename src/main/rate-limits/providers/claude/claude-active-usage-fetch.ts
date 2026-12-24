@@ -8,7 +8,8 @@ import {
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
 import { readClaudeProfilePlanType } from './claude-oauth-profile-plan'
-import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
+import { claudeUsageAccountProxy, fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
+import { claudeOAuthUsageStopSignal } from './claude-oauth-usage-stop'
 import { fetchClaudeResetGrants, isClaudeResetGrantEligible } from './claude-reset-grants'
 import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
@@ -42,6 +43,7 @@ export async function fetchActiveClaudeRateLimits(
 async function readActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
+  const oauthStop = claudeOAuthUsageStopSignal()
   const exp = options?.explicit === true
   const emitOutcome = (outcome: H.ClaudeUsageAdmissionOutcome, retryAtMs?: number) => {
     options?.onAdmissionOutcome?.(outcome, retryAtMs)
@@ -206,17 +208,17 @@ async function readActiveClaudeRateLimits(
   }
   const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
   emitOutcome(gDeny ? 'fresh-http-denial' : bRes.outcome, g?.retryAtMs)
-  // Optional profile request: same proxy, and never sent once cancelled, while rate limited, or
-  // once a 401 or 403 holds this token.
+  // Optional profile request: same proxy, and never sent once cancelled, once OAuth usage is turned
+  // off, while rate limited, or once a 401 or 403 holds this token.
   // It runs after this read settles, so it only asks whether to stop and never marks the caller stopped.
   const skipProfile = options?.shouldSkipBackgroundSend
   // The refresh token names the login, so an access token refresh keeps the plan already confirmed.
   const planType =
     readClaudeProfilePlanType(
       tok,
-      proxy,
+      proxy && { ...proxy, usageProxy: claudeUsageAccountProxy(usage) },
       credentials.planType,
-      sig,
+      sig ? AbortSignal.any([sig, oauthStop]) : oauthStop,
       () => Boolean(skipProfile?.() || H.checkClaudeEndpointHold(home, dig, 'base', true)),
       credentials.refreshTokenHash
     ) ?? credentials.planType

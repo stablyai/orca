@@ -86,6 +86,7 @@ type ClaudeOAuthRequestOptions = {
   shouldAbortBeforeSend?: () => boolean
   checkBeforeSend?: () => void
   onBeforeDispatch?: () => void
+  onAccountProxy?: (proxy: NetworkProxySettings) => void
 }
 
 function oauthRequestInit(
@@ -113,6 +114,17 @@ export type ClaudeUsageAccount = {
   /** The account's Claude folder, whose settings.json proxy Claude uses over the one Orca launches it with. */
   configDir: string
   networkProxySettings?: NetworkProxySettings
+  /** The account proxy the usage request went through. An optional request that no longer resolves to it is skipped, never sent another way. */
+  usageProxy?: NetworkProxySettings
+}
+
+// Kept by reading: a cached or shared reading keeps the route of the request that fetched it.
+const accountProxyByUsage = new WeakMap<ProviderRateLimits, NetworkProxySettings>()
+
+export function claudeUsageAccountProxy(
+  usage: ProviderRateLimits
+): NetworkProxySettings | undefined {
+  return accountProxyByUsage.get(usage)
 }
 
 const FAILED_PROXY_BACKOFF_MS = 60_000
@@ -140,6 +152,10 @@ function recordFailedAccountProxy(proxyUrl: string, error: unknown, now: number)
   failedAccountProxyBackoff.set(proxyUrl, { until: now + FAILED_PROXY_BACKOFF_MS, message })
 }
 
+function proxyNotSettled(message: string): Error {
+  return Object.assign(new Error(message), { name: PROXY_NOT_SETTLED })
+}
+
 export async function requestClaudeOAuthEndpoint(
   url: string,
   token: string,
@@ -157,6 +173,14 @@ export async function requestClaudeOAuthEndpoint(
           : undefined
       )
     : null
+  const usageProxy = account?.usageProxy
+  if (
+    usageProxy &&
+    (accountProxy?.httpProxyUrl !== usageProxy.httpProxyUrl ||
+      accountProxy?.httpProxyBypassRules !== usageProxy.httpProxyBypassRules)
+  ) {
+    throw proxyNotSettled('The proxy the usage request went through is unavailable')
+  }
   const abortIf = (): void => {
     if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
       throw new DOMException('Request aborted before send', 'AbortError')
@@ -190,6 +214,7 @@ export async function requestClaudeOAuthEndpoint(
       if (!options.skipProxyBackoff) {
         failedAccountProxyBackoff.delete(proxyKey)
       }
+      options.onAccountProxy?.(accountProxy)
       return response
     } catch (error) {
       const skip =
@@ -203,7 +228,7 @@ export async function requestClaudeOAuthEndpoint(
   if (options.requireSettledProxy) {
     const session = client.proxySession()
     if (session && !isProxySessionApplicationReady(session)) {
-      throw Object.assign(new Error('Proxy policy is not settled'), { name: PROXY_NOT_SETTLED })
+      throw proxyNotSettled('Proxy policy is not settled')
     }
   } else {
     await ensureProxyFromEnvironment(url)
@@ -227,11 +252,16 @@ export async function fetchClaudeOAuthUsage(
   }
 
   let data: OAuthUsageResponse
+  let accountProxy: NetworkProxySettings | undefined
   try {
     const response = await requestClaudeOAuthEndpoint(
       OAUTH_USAGE_URL,
       token,
-      { checkBeforeSend: hooks?.checkBeforeSend, onBeforeDispatch: hooks?.onBeforeDispatch },
+      {
+        checkBeforeSend: hooks?.checkBeforeSend,
+        onBeforeDispatch: hooks?.onBeforeDispatch,
+        onAccountProxy: (proxy) => void (accountProxy = proxy)
+      },
       signal,
       account
     )
@@ -257,7 +287,7 @@ export async function fetchClaudeOAuthUsage(
   }
   const session = mapClaudeUsageWindow(data.five_hour, 300)
   const weekly = mapClaudeUsageWindow(data.seven_day, 10080)
-  return {
+  const usage: ProviderRateLimits = {
     provider: 'claude',
     session,
     weekly,
@@ -269,4 +299,8 @@ export async function fetchClaudeOAuthUsage(
     error: null,
     status: 'ok'
   }
+  if (accountProxy) {
+    accountProxyByUsage.set(usage, accountProxy)
+  }
+  return usage
 }
