@@ -311,6 +311,11 @@ export function dictationModelLabel(
   return model.label ?? model.id
 }
 
+/** Hosts report every cloud model as `openai`, so the id says whose API it is. */
+export function cloudModelApiName(model: Pick<MobileSpeechModel, 'id'>): string {
+  return model.id === 'grok' ? 'xAI API' : 'OpenAI API'
+}
+
 export type DictationModelRowAction =
   | 'in-use'
   | 'use'

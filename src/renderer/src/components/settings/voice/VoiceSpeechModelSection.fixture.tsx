@@ -9,6 +9,7 @@ import type {
   SpeechModelManifest,
   SpeechModelState
 } from '../../../../../shared/speech/speech-types'
+import { OpenAiTranscriptionSettingsRow } from './OpenAiTranscriptionSettingsRow'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 
 const rates = (entries: Record<string, number>): SpeechModelErrorRate[] =>
@@ -85,6 +86,16 @@ const catalog: SpeechModelManifest[] = [
     languages: ['en', 'ko'],
     sampleRate: 16000,
     streaming: false
+  },
+  {
+    id: 'grok',
+    label: 'Grok',
+    type: 'grok',
+    provider: 'grok',
+    language: 'multilingual',
+    languages: ['en', 'ko'],
+    sampleRate: 16000,
+    streaming: false
   }
 ]
 
@@ -93,7 +104,8 @@ function render(
   modelStates: SpeechModelState[],
   ratingLanguage: string,
   setUpModelId?: string,
-  cloudBlocked = false
+  cloudBlocked = false,
+  cloudSettings: React.ReactNode = null
 ): React.JSX.Element {
   const voiceSettings = { ...getDefaultVoiceSettings(), enabled: true, sttModel }
   return (
@@ -109,7 +121,7 @@ function render(
       onUpdateVoiceSettings={() => {}}
       onOpenCloudSetup={() => {}}
       onRefreshModelStates={() => {}}
-      cloudSettings={null}
+      cloudSettings={cloudSettings}
     />
   )
 }
@@ -137,6 +149,25 @@ export const teamLocalOnly = defineFixture({
       'en',
       undefined,
       true
+    )
+})
+
+export const cloudGrok = defineFixture({
+  width: 760,
+  render: () =>
+    render(
+      'grok',
+      [{ id: 'grok', status: 'ready' }],
+      'en',
+      undefined,
+      false,
+      <OpenAiTranscriptionSettingsRow
+        variant="grok"
+        configured
+        disabled={false}
+        onConfigure={() => {}}
+        onClear={() => {}}
+      />
     )
 })
 

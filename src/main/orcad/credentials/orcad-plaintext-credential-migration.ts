@@ -27,6 +27,7 @@ import { openCodeGoApiKeyEnvelopeFile } from '../../opencode/accounts/opencode-g
 import { composioKeyEnvelopeFile } from '../../composio/composio-key-store'
 import { openAiCompatibleSpeechProviderEnvelopeFile } from '../../speech/openai-compatible-speech-provider-store'
 import { orcaUserDir } from '../../credentials/orca-user-directory'
+import { grokSpeechProviderEnvelopeFile } from '../../speech/grok-speech-provider-store'
 
 type PlaintextCredentialTarget = {
   path: string
@@ -65,7 +66,8 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     deepSeekApiKeyEnvelopeFile(),
     openCodeGoApiKeyEnvelopeFile(),
     composioKeyEnvelopeFile(),
-    openAiCompatibleSpeechProviderEnvelopeFile()
+    openAiCompatibleSpeechProviderEnvelopeFile(),
+    grokSpeechProviderEnvelopeFile()
   ]
 }
 

@@ -1,6 +1,6 @@
-import { getMainHttpClient } from '../network/http-client'
+import { postCloudTranscription, redactSpeechApiKey } from './cloud-transcription-request'
+import { buildGrokTranscriptionForm, transcribeWithGrok } from './grok-transcription-client'
 import { resampleToRate } from './stt-audio-resample'
-import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
 import {
   CLOUD_TRANSCRIPTION_SAMPLE_RATE,
@@ -22,13 +22,7 @@ export function sanitizeOpenAiTranscriptionErrorMessage(message: string, apiKey 
     return 'Incorrect OpenAI API key provided.'
   }
 
-  // Other providers' keys have other shapes, so also redact the exact key sent (unless it's a placeholder like "x").
-  const sanitized = (apiKey.length >= 8 ? message.split(apiKey).join('[redacted]') : message)
-    .replace(/\bsk-[A-Za-z0-9_-]+/g, '[redacted]')
-    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
-    .trim()
-
-  return sanitized || 'Transcription request failed'
+  return redactSpeechApiKey(message, apiKey) || 'Transcription request failed'
 }
 
 function writePcm16Samples(view: DataView, samples: Float32Array, offset: number): void {
@@ -65,26 +59,6 @@ function encodePcm16Wav(chunks: Float32Array[], sampleRate: number): Buffer<Arra
   }
 
   return buffer
-}
-
-/** The one request both transcription and the key check send; the main HTTP client follows the app's proxy. */
-export function postOpenAiTranscription(
-  url: string,
-  apiKey: string,
-  form: FormData,
-  signal: AbortSignal
-): Promise<Response> {
-  return getMainHttpClient().fetch(url, {
-    method: 'POST',
-    // Bearer auth only: keep the provider's cookies out of the shared desktop session.
-    credentials: 'omit',
-    signal,
-    // The team can turn cloud voice off while a key loads or before the retry.
-    beforeSend: assertTeamAllowsCloudVoice,
-    // Local servers that take no key get no Authorization header.
-    headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
-    body: form
-  })
 }
 
 export function readOpenAiErrorMessage(
@@ -171,13 +145,21 @@ export class OpenAiTranscriptionSession {
       return { form, hasKeywords: appended > 0 }
     }
 
-    const initial = buildForm(true)
     const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
+    const signal = AbortSignal.any([this.abortController.signal, timeout])
     try {
+      if (target.api === 'grok') {
+        return await transcribeWithGrok(
+          target,
+          buildGrokTranscriptionForm(target.model, wavBlob, this.language, this.vocabulary),
+          signal
+        )
+      }
+      const initial = buildForm(true)
       return await upload(
         target,
         initial.form,
-        AbortSignal.any([this.abortController.signal, timeout]),
+        signal,
         initial.hasKeywords ? () => buildForm(false).form : undefined
       )
     } catch (error) {
@@ -197,11 +179,11 @@ async function upload(
   signal: AbortSignal,
   retryWithoutKeywords?: () => FormData
 ): Promise<string> {
-  let response = await postOpenAiTranscription(target.url, target.apiKey, form, signal)
+  let response = await postCloudTranscription(target.url, target.apiKey, form, signal)
   // Retry once without keywords if OpenAI rejects the form on an undocumented keyword limit or character.
   if (response.status === 400 && retryWithoutKeywords && !signal.aborted) {
     void response.body?.cancel().catch(() => undefined)
-    response = await postOpenAiTranscription(
+    response = await postCloudTranscription(
       target.url,
       target.apiKey,
       retryWithoutKeywords(),

@@ -26239,7 +26239,8 @@
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese."
           },
-          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."
+          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team.",
+          "sendsToXai": "Sends your audio to xAI."
         },
         "vocabulary": {
           "title": "Vocabulary",
@@ -26353,7 +26354,19 @@
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
         },
-        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings."
+        "localOnlyNotice": "Dictate in any pane on this computer. {{host}} keeps its own settings.",
+        "grok": {
+          "title": "Grok transcription",
+          "description": "Audio is sent to xAI only when the Grok model is selected.",
+          "keyPlaceholder": "xAI API key",
+          "rowConfigured": "API key configured for the Grok model.",
+          "rowMissing": "Add an xAI API key before selecting the Grok model.",
+          "removeLabel": "Disconnect xAI API key"
+        },
+        "search": {
+          "grok": "grok",
+          "xai": "xai"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Compatibility settings apply to this computer only. {{host}} keeps its own settings."

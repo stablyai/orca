@@ -7,8 +7,8 @@ import {
 } from './openai-compatible-speech-provider-store'
 import type { OpenAiCompatibleSpeechProvider } from '../../shared/speech/speech-types'
 import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
+import { postCloudTranscription } from './cloud-transcription-request'
 import {
-  postOpenAiTranscription,
   readOpenAiErrorMessage,
   type OpenAiTranscriptionResponse
 } from './openai-transcription-client'
@@ -40,7 +40,7 @@ async function rejectUnauthorizedKey(url: string, apiKey: string, label: string)
   let response: Response
   try {
     // An empty form is refused before any transcription, but only after the server checks the key.
-    response = await postOpenAiTranscription(
+    response = await postCloudTranscription(
       url,
       apiKey,
       new FormData(),

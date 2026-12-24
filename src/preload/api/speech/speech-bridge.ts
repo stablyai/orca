@@ -4,6 +4,8 @@ import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   DictationContext,
+  GrokSpeechProvider,
+  GrokSpeechProviderSummary,
   OpenAiCompatibleSpeechProvider,
   OpenAiCompatibleSpeechProviderSummary,
   SpeechAudioPortMessage,
@@ -37,6 +39,11 @@ export const speechApi = {
     ipcRenderer.invoke('speech:saveOpenAiCompatibleProvider', provider),
   clearOpenAiCompatibleProvider: (): Promise<void> =>
     ipcRenderer.invoke('speech:clearOpenAiCompatibleProvider'),
+  getGrokProvider: (): Promise<GrokSpeechProviderSummary | null> =>
+    ipcRenderer.invoke('speech:getGrokProvider'),
+  saveGrokProvider: (provider: GrokSpeechProvider): Promise<void> =>
+    ipcRenderer.invoke('speech:saveGrokProvider', provider),
+  clearGrokProvider: (): Promise<void> => ipcRenderer.invoke('speech:clearGrokProvider'),
   downloadModel: (modelId: string): Promise<void> =>
     ipcRenderer.invoke('speech:downloadModel', modelId),
   cancelDownload: (modelId: string): Promise<void> =>

@@ -203,6 +203,8 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.voice.pane.search.10d45a9fce', 'stt'],
       ['auto.components.settings.voice.pane.search.b9dee49cd7', 'download'],
       ['auto.components.settings.voice.pane.search.04c25a6fb0', 'openai'],
+      ['components.settings.voice.search.grok', 'grok'],
+      ['components.settings.voice.search.xai', 'xai'],
       ['auto.components.settings.voice.pane.search.2d206de105', 'api key'],
       ['auto.components.settings.voice.pane.search.f6e0dfa61c', 'cloud']
     ])
