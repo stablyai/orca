@@ -19,6 +19,7 @@ const leaf = (n: number) => `00000000-0000-4000-8000-00000000000${n}`
 const KEPT = `split:${leaf(1)}`
 const REMOVED = `split:${leaf(2)}`
 const RENAMED = `moved:${leaf(3)}`
+const NO_LAYOUT = `unread:${leaf(4)}`
 
 const tab = (id: string, worktreeId: string): TerminalTab => ({
   id,
@@ -36,14 +37,15 @@ const layout = (leafId: string): TerminalLayoutSnapshot => ({
   expandedLeafId: null
 })
 
-it('a restart keeps finished agents of placed panes, also after their workspace id changed', async () => {
+it('a restart drops only finished agents whose pane is known to be gone', async () => {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-restored-rows-'))
   try {
     await agentHookServer.start({ env: 'production', userDataPath })
     for (const [paneKey, worktreeId] of [
       [KEPT, 'repo::/a'],
       [REMOVED, 'repo::/a'],
-      [RENAMED, 'folder:old-id']
+      [RENAMED, 'folder:old-id'],
+      [NO_LAYOUT, 'repo::/a']
     ]) {
       for (const event of ['UserPromptSubmit', 'Stop']) {
         const payload = { hook_event_name: event, session_id: paneKey, prompt: 'task' }
@@ -63,7 +65,7 @@ it('a restart keeps finished agents of placed panes, also after their workspace 
     const session = {
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: {
-        'repo::/a': [tab('split', 'repo::/a')],
+        'repo::/a': [tab('split', 'repo::/a'), tab('unread', 'repo::/a')],
         'repo::/new-id': [tab('moved', 'repo::/new-id')]
       },
       terminalLayoutsByTabId: { split: layout(leaf(1)), moved: layout(leaf(3)) }
@@ -76,7 +78,7 @@ it('a restart keeps finished agents of placed panes, also after their workspace 
       .getStatusSnapshot()
       .filter((row) => row.state === 'done' && !row.providerSessionOnly)
       .map((row) => row.paneKey)
-    expect(new Set(finished)).toEqual(new Set([KEPT, RENAMED]))
+    expect(new Set(finished)).toEqual(new Set([KEPT, RENAMED, NO_LAYOUT]))
   } finally {
     agentHookServer.stop()
     rmSync(userDataPath, { recursive: true, force: true })
