@@ -68,6 +68,13 @@ export function useRuntimeStatusByEnvironmentId(): ReturnType<typeof readStatuse
   )
 }
 
+export function useRuntimeStatusesSelector<T>(
+  select: (statuses: ReturnType<typeof readStatuses>) => T
+): T {
+  const read = useCallback(() => select(readStatuses()), [select])
+  return useSyncExternalStore(runtimeStatusSubscriptions.subscribeStatuses, read, read)
+}
+
 /** A value from one host's status; wakes only when that host's entry changes. */
 export function useRuntimeHostStatusSelector<T>(
   environmentId: string | null | undefined,

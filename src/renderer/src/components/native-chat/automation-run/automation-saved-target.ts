@@ -6,7 +6,8 @@ import { webhookUnknownBotName } from '@/components/bots/webhooks/webhook-copy'
 import { useBots } from '@/lib/bot-catalog'
 import { botHostTarget, ownBotHost } from '@/lib/bot-hosts'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useRuntimeStatusesSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { selectLineageStoreInstallationId } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { AgentJournalAutomationSavedHost } from '../../../../../shared/agent-journal-orca-card-items'
@@ -81,7 +82,11 @@ export function useAutomationSavedTarget(
 ): ResolvedAutomationSavedTarget {
   const chatBot = useBotForChat(owner)
   const bots = useBots()
-  const resolvedTarget = useAppStoreWithHostStatuses((state, statuses) => {
+  const routing = useAppStoreFields(
+    ['runtimeEnvironments', 'removedRuntimeEnvironmentIds', 'ownLineageInstallationId'],
+    (state) => state
+  )
+  const resolvedTarget = useRuntimeStatusesSelector((statuses) => {
     if (!owner) {
       return null
     }
@@ -89,11 +94,11 @@ export function useAutomationSavedTarget(
       return owner.target
     }
     const ownInstallationId =
-      selectLineageStoreInstallationId(state, statuses, LOCAL_EXECUTION_HOST_ID) ?? null
+      selectLineageStoreInstallationId(routing, statuses, LOCAL_EXECUTION_HOST_ID) ?? null
     return resolveAutomationSavedHostTarget({
       ownerTarget: owner.target,
       host: saved.host,
-      environments: state.runtimeEnvironments,
+      environments: routing.runtimeEnvironments,
       statuses,
       ownInstallationId
     })
