@@ -1,4 +1,4 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
@@ -14,7 +14,6 @@ import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-upd
 import {
   runOwedRecheck,
   type RemoteServerUpdatesInFlight,
-  type RemoteServerUpdatesSet,
   type RemoteServerUpdatesSlice
 } from './remote-server-updates'
 
@@ -33,7 +32,7 @@ export type RemoteServerUpdateRuns = Pick<
 
 /** Check and update runs; remote-server-updates.ts loads them on first use, off the boot graph. */
 export function createRemoteServerUpdateRuns(
-  set: RemoteServerUpdatesSet,
+  set: AppStoreSet,
   get: () => AppState,
   inFlight: RemoteServerUpdatesInFlight
 ): RemoteServerUpdateRuns {
@@ -88,20 +87,29 @@ export function createRemoteServerUpdateRuns(
               checkOptions
             )
             const previousEntry = previous.get(environment.id)
-            // Only an explicit check or a changed offer/runtime retires a failed update and its error.
-            const keepFailure =
+            // A passive check keeps the chat warning but cannot renew any confirmation.
+            const keepOutcome =
               !checkOptions &&
               entry.phase === 'available' &&
-              previousEntry?.phase === 'failed' &&
+              (previousEntry?.phase === 'failed' ||
+                (previousEntry?.phase === 'available' &&
+                  previousEntry.managedOverSsh &&
+                  entry.managedOverSsh &&
+                  previousEntry.error &&
+                  (!previousEntry.updateAnyway || previousEntry.updateAnyway.legacyChatHandoff))) &&
               previousEntry.targetVersion === entry.targetVersion &&
               previousEntry.runtimeId === entry.runtimeId
             replaceOwnEntry(
               get,
               set,
               own,
-              keepFailure
-                ? // Retry never carries a hold's consent past live terminals.
-                  { ...entry, phase: 'failed', error: previousEntry.error, updateAnyway: undefined }
+              keepOutcome
+                ? {
+                    ...entry,
+                    phase: previousEntry.phase,
+                    error: previousEntry.error,
+                    updateAnyway: undefined
+                  }
                 : entry
             )
           })

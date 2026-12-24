@@ -10,7 +10,9 @@ import {
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   appendCodexSessionHealAuditRecord,
   createCodexSessionBackfillAuditWriter
@@ -21,6 +23,7 @@ import {
 } from '../rollouts/codex-rollout-copy'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill-paths'
 import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
+import { sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import {
   settleLegacySessionCopyName,
@@ -59,28 +62,27 @@ export async function prepareLegacySharedCodexSessionResume(
   args: AiVaultPrepareSessionResumeArgs,
   options: {
     isHostSystemDefaultRealHomeSelected: () => boolean
-    getSelectedHostAccountCodexHomePath?: () => string | null
+    getSelectedHostAccountCodexHomePath?: () => Promise<string | null>
     legacyCodexHomePath?: string
+    /** Where legacy sessions move to; the history-source setting can point it away from ~/.codex. */
     systemCodexHomePath?: string
     /** An account restart follows, which swaps only when the account doesn't hold the rollout. */
     leaveSwapToAccountRestart?: boolean
   }
 ): Promise<AiVaultPrepareSessionResumeResult> {
-  const substituteCodexHome = await resolveSelectedAccountCodexHomeForResume(args, options)
-  if (substituteCodexHome) {
-    return { useRealCodexHome: false, substituteCodexHome }
+  if (args.agent !== 'codex' || args.executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+    return { useRealCodexHome: false }
+  }
+  if (args.codexHome ? isPerAccountManagedCodexHome(args.codexHome) : args.followSelectedAccount) {
+    const selected = await resolveSelectedAccountCodexHomeForResume(args, options)
+    return selected ?? { useRealCodexHome: false }
   }
   const paths = resolveCodexSessionBackfillPaths(options.systemCodexHomePath)
   const legacyCodexHomePath = options.legacyCodexHomePath ?? dirname(paths.managedSessionsRoot)
-  const managedSessionsRoot = join(legacyCodexHomePath, 'sessions')
-  if (
-    args.agent !== 'codex' ||
-    args.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    !args.codexHome ||
-    !sameRuntimePath(args.codexHome, legacyCodexHomePath)
-  ) {
+  if (!args.codexHome || !sameRuntimePath(args.codexHome, legacyCodexHomePath)) {
     return { useRealCodexHome: false }
   }
+  const managedSessionsRoot = join(legacyCodexHomePath, 'sessions')
   const sourcePath = resolve(args.filePath)
   // Codex canonicalizes CODEX_HOME, so Windows transcripts can carry a \\?\ prefix (#27200).
   const relativePath = codexDatedRolloutRelativePath(managedSessionsRoot, sourcePath)
@@ -179,41 +181,48 @@ export async function prepareCodexAccountRestartResume(args: {
 }
 
 /**
- * Vault dedup may choose any account's bridge alias; prefer selected credentials when its rollout exists.
+ * Vault dedup may choose any account's bridge alias; prefer selected credentials when it holds the same rollout.
  * Return null for unbridged/unsupported layouts; transient read failures must not switch credentials.
  */
 async function resolveSelectedAccountCodexHomeForResume(
   args: AiVaultPrepareSessionResumeArgs,
-  options: { getSelectedHostAccountCodexHomePath?: () => string | null }
-): Promise<string | null> {
-  if (
-    args.agent !== 'codex' ||
-    args.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
-    !args.codexHome ||
-    parseWslUncPath(args.codexHome) !== null ||
-    !isPerAccountManagedCodexHome(args.codexHome)
-  ) {
+  options: Parameters<typeof prepareLegacySharedCodexSessionResume>[1]
+): Promise<AiVaultPrepareSessionResumeResult | null> {
+  // Only Vault supplies a selector. Terminal restarts have their own credential and writer checks.
+  if (!options.getSelectedHostAccountCodexHomePath || isWslUncPath(args.filePath)) {
     return null
   }
-  const selectedCodexHome = options.getSelectedHostAccountCodexHomePath?.() ?? null
-  if (!selectedCodexHome || sameRuntimePath(selectedCodexHome, args.codexHome)) {
+  // Not options.systemCodexHomePath: a history-source folder carries no login.
+  const systemHome = getSystemCodexHomePath()
+  const sourceHome = args.codexHome ?? systemHome
+  if (isWslUncPath(sourceHome)) {
     return null
   }
   const relativePath = codexDatedRolloutRelativePath(
-    join(args.codexHome, 'sessions'),
+    join(sourceHome, 'sessions'),
     resolve(args.filePath)
   )
   if (!relativePath) {
     return null
   }
-  const candidatePath = join(selectedCodexHome, 'sessions', relativePath)
+  const selected = await options.getSelectedHostAccountCodexHomePath()
+  if (!selected && (!args.codexHome || !options.isHostSystemDefaultRealHomeSelected())) {
+    return null
+  }
+  const targetHome = selected ?? systemHome
+  if (isWslUncPath(targetHome) || sameRuntimePath(targetHome, sourceHome)) {
+    return null
+  }
   try {
-    const candidateStat = await lstat(candidatePath)
-    // The async bridge may not have populated this account yet.
-    return candidateStat.isFile() && !candidateStat.isSymbolicLink() ? selectedCodexHome : null
+    if (!(await isSameRollout(args.filePath, join(targetHome, 'sessions', relativePath)))) {
+      return null
+    }
+    return selected
+      ? { useRealCodexHome: false, substituteCodexHome: selected }
+      : { useRealCodexHome: true }
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException | null)?.code
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
+    // The async bridge may not have populated this account yet.
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     // STA-4607: only definitive absence permits fallback; transient errors must not switch accounts.
@@ -272,7 +281,7 @@ async function installRollout(
   try {
     await link(sourcePath, targetPath)
   } catch (linkError) {
-    if (isExistsError(linkError)) {
+    if (errnoCodeOrUnknown(linkError) === 'EEXIST') {
       await assertMatchingExistingTarget(sourcePath, targetPath)
     } else {
       try {
@@ -293,30 +302,33 @@ async function installRollout(
 }
 
 async function assertMatchingExistingTarget(sourcePath: string, targetPath: string): Promise<void> {
-  const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
-  if (
-    !targetStat.isFile() ||
-    targetStat.isSymbolicLink() ||
-    sourceStat.size !== targetStat.size ||
-    ((sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) &&
-      (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
-  ) {
+  if (!(await isSameRollout(sourcePath, targetPath))) {
     throw new Error('A different rollout already occupies the real-home target path.')
   }
+}
+
+async function isSameRollout(sourcePath: string, targetPath: string): Promise<boolean> {
+  const [source, target] = await Promise.all([
+    lstat(sourcePath, { bigint: true }),
+    lstat(targetPath, { bigint: true })
+  ])
+  return (
+    source.isFile() &&
+    target.isFile() &&
+    (sameFile(source, target) ||
+      (source.size === target.size &&
+        (await fileDigest(sourcePath)) === (await fileDigest(targetPath))))
+  )
 }
 
 async function fileDigest(filePath: string): Promise<string> {
   const hash = createHash('sha256')
   for await (const chunk of createReadStream(filePath)) {
-    hash.update(chunk as Buffer)
+    hash.update(chunk)
   }
   return hash.digest('hex')
 }
 
 function sameRuntimePath(left: string, right: string): boolean {
   return normalizeRuntimePathForComparison(left) === normalizeRuntimePathForComparison(right)
-}
-
-function isExistsError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'EEXIST'
 }

@@ -1,7 +1,7 @@
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
-import type { PtySpawnSizeSeed } from '../spawn/spawn-options-assembly'
+import type { PtySpawnSizeSeed } from '../spawn/spawn-size-seed'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
@@ -99,6 +99,7 @@ export type RuntimePtySpawnState = {
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
   spawnOptions: PtySpawnOptions
+  applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   provisionalPtySize: PtySpawnSizeSeed | undefined
   materializedPaneKey: string | null
   metadataLeafId: string | null
@@ -112,7 +113,7 @@ export type RuntimePtySpawnState = {
     agentSessionEnsure?: unknown
   }
   stablePaneOwner: StablePaneOwner | null
-  /** A dead pane binding kept for the fresh bind to swap (layout-owner build). */
+  /** A dead pane binding kept for the fresh bind to swap. */
   replacedPaneOwner?: ReplacedPaneOwner | null
   stablePaneBindingPersisted: boolean
   rejectedRegistrationCandidate: PtySpawnResult | null

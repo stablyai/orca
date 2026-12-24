@@ -46,6 +46,8 @@ export type BotGroupTurnStretch = {
   continuedBy?: string
   /** Steered into a turn its opener keeps: only that turn's row, for whether it still works. */
   openerKeepsTurn?: true
+  /** Another post on this page already shows the running turn. */
+  workingElsewhere?: true
   /** Orca is carrying on an answer that had ended, so its saved end no longer holds. */
   carryingOn?: true
 }
@@ -195,5 +197,5 @@ export function indexTurnTakeovers(
     }
     return result
   }
-  return { openers, takeoversOf }
+  return { openers, steers, takeoversOf }
 }
