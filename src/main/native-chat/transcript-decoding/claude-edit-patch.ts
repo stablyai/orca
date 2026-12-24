@@ -1,10 +1,10 @@
 import type {
   NativeChatEditPatch,
   NativeChatEditPatchHunk
-} from '../../../shared/native-chat/native-chat-types'
-import { MAX_EDIT_LINES } from '../../../shared/native-chat/tools/native-chat-edit-model'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { extractString } from '../../../shared/text/trimmed-string'
+} from '#shared/native-chat/native-chat-types'
+import { MAX_EDIT_LINES } from '#shared/native-chat/tools/native-chat-edit-model'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { extractString } from '#shared/text/trimmed-string'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { MAX_PRESERVED_EDIT_INPUT_BYTES } from '../agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
@@ -14,6 +14,7 @@ const MAX_CUT_LINE_CHARS = 2_000
 // Desktop and phone cards mark changed words only in lines up to this long.
 const MAX_MARKED_LINE_CHARS = 300
 const MAX_UNCUT_PHONE_ROWS = 400
+const MAX_UNCUT_PHONE_HUNKS = 40
 
 /** Resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
 export function claudeEditPatch(
@@ -55,10 +56,11 @@ function withFileTabs(
   result: Record<string, unknown> | null
 ): NativeChatEditPatchHunk[] {
   const before = typeof result?.originalFile === 'string' ? result.originalFile : ''
-  const after = editedFile(before, result)
-  if (!before.includes('\t') && !after.includes('\t')) {
+  const given = [before, result?.content, result?.newString]
+  if (!given.some((text) => typeof text === 'string' && text.includes('\t'))) {
     return hunks
   }
+  const after = editedFile(before, result)
   const oldFile = before.split(/\r?\n/)
   const newFile = after.split(/\r?\n/)
   return hunks.map((hunk) => {
@@ -136,11 +138,13 @@ function callShowsMore(patch: NativeChatEditPatch, input: unknown, toolUseResult
   )
 }
 
-/** The patch for a row a phone must fit. Its long lines can still be shortened but no row dropped, so
- *  only a patch of many rows is cut. */
+/** The patch for a row a phone must fit. Cutting a patch of few rows could hide its change, so only one
+ *  of many rows or hunks is cut. */
 export function claudePhoneEditPatch(patch: NativeChatEditPatch): NativeChatEditPatch {
   const rows = patch.hunks.reduce((total, hunk) => total + hunk.lines.length, 0)
-  return rows > MAX_UNCUT_PHONE_ROWS ? capEditPatch(patch, MAX_PRESERVED_EDIT_INPUT_BYTES) : patch
+  return rows > MAX_UNCUT_PHONE_ROWS || patch.hunks.length > MAX_UNCUT_PHONE_HUNKS
+    ? capEditPatch(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
+    : patch
 }
 
 function countRows(patch: NativeChatEditPatch): { added: number; removed: number } {

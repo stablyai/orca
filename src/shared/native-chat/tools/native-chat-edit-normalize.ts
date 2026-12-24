@@ -276,14 +276,13 @@ export function editFilesFromToolPair(pair: {
 
   if (input && CLAUDE_EDIT_TOOLS.has(pair.name)) {
     const files = claudeEditFiles(pair.name, input, pair.result?.output)
+    if (!patch?.cut || !files) {
+      return files
+    }
     // The call's text of a replace_all shows one place of many.
-    return patch?.cut && files
-      ? files.map((file) => ({
-          ...file,
-          ...patch.cut,
-          truncated: file.truncated || input.replace_all === true
-        }))
-      : files
+    const edits = Array.isArray(input.edits) ? input.edits : [input]
+    const partial = edits.some((edit) => record(edit)?.replace_all === true)
+    return files.map((file) => ({ ...file, ...patch.cut, truncated: file.truncated || partial }))
   }
 
   if (!PATCH_TEXT_TOOLS.has(pair.name)) {
