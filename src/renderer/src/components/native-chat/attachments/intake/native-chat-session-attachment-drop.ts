@@ -19,6 +19,11 @@ import {
   type NativeChatRuntimeSessionAttachmentOwner
 } from '../uploads/native-chat-attachment-owner'
 import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-staging'
+import {
+  recordRemoteUploadOutcome,
+  remoteUploadRefusalCategory
+} from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import type { RemoteUploadFailureCategory } from '../../../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 
 export type NativeChatPendingAttachmentOptions = NativeChatAttachmentFocusOptions & {
   insertReferences?: ((paths: string[], placements?: AttachmentInsertion[]) => void) | null
@@ -69,7 +74,9 @@ type NativeChatAttachmentUploadResult = {
   failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
 }
 
-type PendingUploadOutcome = { kind: 'uploaded'; path: string } | { kind: 'failed'; reason: string }
+type PendingUploadOutcome =
+  | { kind: 'uploaded'; path: string }
+  | { kind: 'failed'; reason: string; cat?: RemoteUploadFailureCategory }
 
 function pushQueuedOutcome(
   queues: Map<string, PendingUploadOutcome[]>,
@@ -95,12 +102,19 @@ export function attachNativeChatSessionAttachmentPaths(args: {
   setNotice: (notice: string | null) => void
 }): Promise<void> {
   const { owner, ...rest } = args
+  let prepOk = false
   return attachNativeChatUploadedPaths({
     ...rest,
+    onRemote: (o) =>
+      recordRemoteUploadOutcome(
+        false,
+        o === 'catch' ? (prepOk ? 'transfer_failed' : 'prepare_failed') : o
+      ),
     upload: async (paths) => {
       const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
       return prepared.ok
-        ? { ok: true, ...(await uploadNativeChatSessionAttachmentPaths(paths, prepared.target)) }
+        ? ((prepOk = true),
+          { ok: true, ...(await uploadNativeChatSessionAttachmentPaths(paths, prepared.target)) })
         : prepared
     }
   })
@@ -150,14 +164,17 @@ async function attachNativeChatUploadedPaths(args: {
   isAbandoned: () => boolean
   ownerStillCurrent: () => boolean
   setNotice: (notice: string | null) => void
+  onRemote?: (o: 'ok' | 'catch' | RemoteUploadFailureCategory) => void
 }): Promise<void> {
   const { pending } = args
   if (pending.length === 0) {
     return
   }
-  const dropAll = (): void => {
+  const dropAll = (oldHost = false): void => {
     for (const { chipId } of pending) {
-      args.chips.drop(chipId)
+      if (args.chips.drop(chipId) && oldHost) {
+        args.onRemote?.('old_host')
+      }
     }
   }
   const outcomesByIndex = new Map<number, PendingUploadOutcome>()
@@ -176,7 +193,7 @@ async function attachNativeChatUploadedPaths(args: {
   try {
     const result = await args.upload(pending.map(({ path }) => path))
     if (!result.ok) {
-      dropAll()
+      dropAll(Boolean(args.onRemote && !args.isAbandoned() && args.ownerStillCurrent()))
       args.setNotice(result.notice)
       return
     }
@@ -186,11 +203,12 @@ async function attachNativeChatUploadedPaths(args: {
     for (const { sourcePath, reason, sourceIndex } of result.skipped) {
       recordOutcome(sourcePath, sourceIndex, {
         kind: 'failed',
-        reason: describeDropSkipReason(reason) ?? reason
+        reason: describeDropSkipReason(reason) ?? reason,
+        cat: remoteUploadRefusalCategory(reason)
       })
     }
     for (const { sourcePath, reason, sourceIndex } of result.failed) {
-      recordOutcome(sourcePath, sourceIndex, { kind: 'failed', reason })
+      recordOutcome(sourcePath, sourceIndex, { kind: 'failed', reason, cat: 'transfer_failed' })
     }
   } catch (error) {
     const cause = extractIpcErrorMessage(error, '')
@@ -213,19 +231,22 @@ async function attachNativeChatUploadedPaths(args: {
     const outcome = outcomesByIndex.get(index) ?? fallbackByPath.get(path)?.shift()
     if (!outcome || outcome.kind !== 'uploaded') {
       if (args.chips.drop(chipId)) {
+        args.onRemote?.(outcome?.cat ?? 'catch')
         notAttached.push({ name: basename(path), reason: outcome?.reason ?? '' })
       }
       continue
     }
     if (isAgentInlineImagePath(outcome.path)) {
-      args.chips.resolve(chipId, outcome.path, null, args.options)
+      if (args.chips.resolve(chipId, outcome.path, null, args.options)) {
+        args.onRemote?.('ok')
+      }
       continue
     }
     references.push({ id: chipId, path: outcome.path })
   }
   // Insertions clear notices, so report failures afterward.
-  if (references.length > 0) {
-    args.chips.attachReferences(references, args.options)
+  if (references.length > 0 && args.chips.attachReferences(references, args.options)) {
+    references.forEach(() => args.onRemote?.('ok'))
   }
   if (notAttached.length > 0) {
     const [first] = notAttached
