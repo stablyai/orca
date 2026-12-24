@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { Bot } from '../../../shared/bot-types'
+import { applyBotUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotOwnTool, BotTools, BotToolProblem } from '../../../shared/bot-tools'
 import type { ComposioConnection } from '../../../shared/composio/composio-apps'
 import { botConnectorEntries } from '../../../shared/bots/bot-connector-entries'
@@ -432,4 +433,65 @@ it('answers a teammate’s agent update with their own copy, never the share lis
   expect(JSON.stringify(answer)).not.toContain('bo@example.com')
   expect(answer.bot).not.toHaveProperty('shares')
   expect(answer.bot.chatSessionId).toBe('mates-home')
+})
+
+it('holds a teammate’s Slack member lookup to the shared agent’s own Slack workspaces', async () => {
+  expect(
+    await refusalOf('bots.slack.members', { botId: AGENT.id, teamId: 'T-OTHER', query: 'a' })
+  ).toBe('refused')
+  for (const teamId of ['T1', 'T2', undefined]) {
+    expect(
+      await refusalOf('bots.slack.members', { botId: AGENT.id, teamId, query: 'a' })
+    ).toBeNull()
+  }
+})
+
+it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors, or connector bindings', async () => {
+  const updateSpy = vi.spyOn(runtime.bots, 'update')
+  const forbidden: Record<string, unknown>[] = [
+    { removeMember: { id: 'U1', source: 'slack' } },
+    { removeMembers: [{ id: 'U1', source: 'slack' }] },
+    { slackMirror: true },
+    { slack: { appId: 'A1', teamId: 'T-OTHER' } },
+    { slackApps: [{ appId: 'A1', teamId: 'T-OTHER' }] },
+    { linear: { workspaceId: 'W-OTHER', workspaceName: 'Other' } },
+    { linearWorkspaces: [{ workspaceId: 'W-OTHER', workspaceName: 'Other' }] },
+    { github: { removedInstallationIds: [] } },
+    { discordServers: [{ guildId: '123456789012345678', guildName: 'Other' }] },
+    { larkApps: [{ appId: 'L1', region: 'lark' }] }
+  ]
+  for (const updates of forbidden) {
+    await expect(call(TEAMMATE, 'bots.update', { botId: AGENT.id, updates })).rejects.toThrow(
+      /Only (?:the|your) owner/
+    )
+  }
+  expect(updateSpy).not.toHaveBeenCalled()
+})
+
+it('ignores a teammate’s bots.update sidebarOrder without failing so the owner’s order stays unchanged', async () => {
+  let stored: Bot = { ...AGENT, sidebarOrder: 5 }
+  vi.spyOn(runtime.bots, 'list').mockImplementation(() => [stored])
+  vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
+    const patch = typeof edit === 'function' ? edit(stored) : edit
+    if (patch !== null) {
+      stored = applyBotUpdates(stored, patch)
+    }
+    return stored
+  })
+
+  // Older teammate builds sending only sidebarOrder succeed without mutating the owner's order.
+  await expect(
+    call(TEAMMATE, 'bots.update', { botId: stored.id, updates: { sidebarOrder: 0 } })
+  ).resolves.toMatchObject({ bot: { id: stored.id } })
+  expect(stored.sidebarOrder).toBe(5)
+
+  // Mixed updates still apply allowed fields while ignoring sidebarOrder.
+  await expect(
+    call(TEAMMATE, 'bots.update', {
+      botId: stored.id,
+      updates: { name: 'Renamed', sidebarOrder: 1 }
+    })
+  ).resolves.toMatchObject({ bot: { id: stored.id, name: 'Renamed' } })
+  expect(stored.name).toBe('Renamed')
+  expect(stored.sidebarOrder).toBe(5)
 })

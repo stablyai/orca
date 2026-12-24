@@ -8,7 +8,6 @@ import {
   normalizeGitHubReviewerLogins,
   parseGitHubReviewerInputLogins
 } from '../../../../../../shared/github/pull-requests/pr-reviewer-display'
-import { toast } from 'sonner'
 
 import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../../shared/github/repositories/repository-identity'
@@ -25,6 +24,7 @@ type ReviewerActionsInput = {
   reviewRepo: GitHubOwnerRepo | null
   reviewerCandidates: GitHubAssignableUser[]
   reviewerInput: string
+  setReviewerError: (message: string | null) => void
   selectedReviewerLogins: ReadonlySet<string>
   setLocalReviewRequests: Dispatch<SetStateAction<GitHubAssignableUser[]>>
   setOpen: Dispatch<SetStateAction<boolean>>
@@ -43,6 +43,7 @@ export function createTaskPageGitHubReviewerActions({
   reviewRepo,
   reviewerCandidates,
   reviewerInput,
+  setReviewerError,
   selectedReviewerLogins,
   setLocalReviewRequests,
   setOpen,
@@ -65,15 +66,16 @@ export function createTaskPageGitHubReviewerActions({
       selectedReviewerLogins
     )
     if (logins.length === 0) {
-      toast.error(translate('auto.components.TaskPage.d00571d9b1', 'Enter a reviewer'))
+      setReviewerError(translate('auto.components.TaskPage.d00571d9b1', 'Enter a reviewer'))
       return
     }
     if (localReviewRequests.length + logins.length > 15) {
-      toast.error(
+      setReviewerError(
         translate('auto.components.TaskPage.969e26577c', 'You can request up to 15 reviewers')
       )
       return
     }
+    setReviewerError(null)
     // Use the coordinator’s optimistic cache patch so display follows the reconciled item.
     const optimistic = buildRequestedReviewUsers(logins, reviewerCandidates, localReviewRequests)
     const intent = {
@@ -89,6 +91,10 @@ export function createTaskPageGitHubReviewerActions({
       })
     ) {
       return
+    }
+    if (requestedLogins) {
+      setOpen(false)
+      setReviewerInput('')
     }
     setLocalReviewRequests(optimistic)
     setSubmitting(true)
@@ -239,12 +245,13 @@ export function createTaskPageGitHubReviewerActions({
     ) {
       return
     }
-    // Close the popover immediately for responsiveness; the GitHub request/remove runs in the background and toasts on completion.
+    if (intent.type === 'addReviewers') {
+      await handleRequestReview([reviewer.login])
+      return
+    }
     setOpen(false)
     setReviewerInput('')
-    await (selectedReviewerLogins.has(reviewer.login.toLowerCase())
-      ? handleRemoveReviewers([reviewer.login])
-      : handleRequestReview([reviewer.login]))
+    await handleRemoveReviewers([reviewer.login])
   }
 
   return { handleRequestReview, requestReviewer }

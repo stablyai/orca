@@ -1,8 +1,8 @@
 // Lightweight pure-scalar connector return-link contract (zero runtime dependencies) so WebView
 // boot code can validate and parse `orca://<source>/link?t=<token>` without pulling cloud schemas.
 
-/** The services a person connects in one browser trip (mirrored by connector-mirrored-constants.test.ts). */
-export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack'] as const
+/** The services a person connects in one browser trip (checked against the cloud contract by connector-mirrored-constants.test.ts). */
+export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack', 'discord'] as const
 export type ConnectorConnectSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
 export type ConnectorLinkSource = ConnectorConnectSource
 
@@ -17,6 +17,9 @@ export const CONNECTOR_LINK_TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,512}$/
 
 // 32 random bytes, base64url: the cloud's one-time connect result code (connect-messages.ts).
 export const CONNECTOR_CONNECT_CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/
+
+// Loopback path Orca Cloud redirects to when a trip supplies loopbackPort + loopbackNonce (connect-messages.ts).
+export const CONNECTOR_CONNECT_LOOPBACK_PATH = '/connector/done'
 
 /** A connect trip's `orca://<source>/link?t=<result>`, its result unchecked against the cloud contract. */
 export function parseConnectorLinkUrl(value: string): ConnectorLinkDeepLink | null {

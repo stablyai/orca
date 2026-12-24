@@ -5,6 +5,8 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
+import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
+import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
@@ -14,11 +16,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     targetSectionId: NATIVE_CHAT_RESUME_SETTING_SECTION_ID,
     title: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.resumeTitle',
-      'Resume working chats automatically after a restart'
+      'Resume running agents on restart'
     ),
     description: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.resumeCopy',
-      'When Orca quits or installs an update, chats that were working are automatically resumed when Orca is reopened.'
+      'Continue interrupted chats when Orca restarts. After this computer reboots, also reopen supported terminal agents and ask those that were working to continue.'
     ),
     keywords: [
       ...translateSearchKeyword('components.settings.nativeChat.resumeSearchUpdate', 'update'),
@@ -29,11 +31,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     targetSectionId: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID,
     title: translate(
       'components.settings.nativeChat.usageLimitContinueTitle',
-      'Continue chats automatically when a usage limit resets'
+      'Resume chats when usage limits reset'
     ),
     description: translate(
       'components.settings.nativeChat.usageLimitContinueCopy',
-      'Orca sends "Continue where you left off. Retry with the same models you were using, including for subagents." when the limit resets. Applies to all chats with a known reset time.'
+      'When the limit resets at a known time, Orca asks the agent to resume with the same models, including for subagents.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -51,7 +53,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.idleStopTitle', 'Stop idle agents after'),
     description: translate(
       'components.settings.nativeChat.idleStopCopy',
-      "Ends a chat's agent once the chat has been idle this long, to free memory. The chat stays, and your next message starts the agent again. Choose Never for agents that keep working in the background between turns."
+      'Free memory until your next message restarts the agent. Choose Never for agents that work between turns.'
     ),
     keywords: [
       ...translateSearchKeyword('components.settings.nativeChat.idleStopSearchIdle', 'idle'),
@@ -62,26 +64,50 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
-  idleCompaction: {
-    targetSectionId: 'chat-idle-compaction',
-    title: translate(
-      'components.settings.nativeChat.idleCompactionTitle',
-      'Compact idle Claude chats'
-    ),
+  ...getChatBehaviorCompactionEntries(),
+  claudeArtifactTool: {
+    targetSectionId: 'chat-claude-artifact-tool',
+    title: translate('components.settings.nativeChat.claudeArtifactToolTitle', 'Claude Artifacts'),
     description: translate(
-      'components.settings.nativeChat.idleCompactionCopy',
-      "When a Claude chat over 200k tokens sits idle for most of an hour, compacts it before Claude's prompt cache expires, so your next message costs far less of your usage. Claude Code does the same in a terminal."
+      'components.settings.nativeChat.claudeArtifactToolCopy',
+      'Let Claude publish to claude.ai. Adds context and usage to every request starting with the next agent launch.'
     ),
     keywords: [
       ...translateSearchKeyword(
-        'components.settings.nativeChat.idleCompactionSearchCompact',
-        'compact'
+        'components.settings.nativeChat.claudeArtifactToolSearchArtifacts',
+        'artifacts'
       ),
       ...translateSearchKeyword(
-        'components.settings.nativeChat.idleCompactionSearchCache',
-        'cache'
+        'components.settings.nativeChat.claudeArtifactToolSearchPublish',
+        'publish'
       ),
-      ...translateSearchKeyword('components.settings.nativeChat.idleCompactionSearchUsage', 'usage')
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.claudeArtifactToolSearchTokens',
+        'tokens'
+      )
+    ]
+  },
+  sendShortcut: {
+    targetSectionId: 'chat-send-shortcut',
+    title: translate('components.settings.nativeChat.sendShortcutTitle', 'Send messages with'),
+    description: translate(
+      'components.settings.nativeChat.sendShortcutCopy',
+      'Choose {{shortcut}} or {{shiftShortcut}} to add new lines with Enter.',
+      {
+        shortcut: getNativeChatSendShortcutLabel('mod-enter'),
+        shiftShortcut: getNativeChatSendShortcutLabel('shift-enter')
+      }
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendShortcutSearchNewLine',
+        'new line',
+        { aliases: ['newline', 'enter', 'return', 'cmd+enter', 'ctrl+enter', 'shift+enter'] }
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.sendShortcutSearchShortcut',
+        'keyboard shortcut'
+      )
     ]
   },
   queueFollowUps: {
@@ -89,7 +115,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
     description: translate(
       'components.settings.nativeChat.followUpBehaviorCopy',
-      'Messages sent while the agent works wait as cards until the turn ends, instead of going into the running turn. Cmd/Ctrl+Enter does the opposite for one message, and with nothing typed steers the first waiting card into the running turn. Messages with images wait as cards too.'
+      'Hold messages and images until the turn ends. Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now.'
     ),
     keywords: [
       ...translateSearchKeyword('components.settings.nativeChat.queueSearchQueue', 'queue'),
@@ -104,7 +130,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.scrollToLatestOnSendCopy',
-      'Sending while scrolled up jumps to the latest message and follows the reply. Turn off to keep your place.'
+      'Follow the reply when you send a message, even if you’ve scrolled up.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -115,13 +141,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   },
   markNewMessages: {
     targetSectionId: 'chat-mark-new-messages',
-    title: translate(
-      'components.settings.nativeChat.markNewMessagesTitle',
-      'Mark new messages when returning to a chat'
-    ),
+    title: translate('components.settings.nativeChat.markNewMessagesTitle', 'Mark new messages'),
     description: translate(
       'components.settings.nativeChat.markNewMessagesCopy',
-      'Coming back to a chat draws a New line above what arrived while you were away, and scrolls to it if you were reading the latest.'
+      'Mark where new messages start when you return. If you were at the latest message, scroll to the marker.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -135,7 +158,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.linkPreviewsTitle', 'Link previews'),
     description: translate(
       'components.settings.nativeChat.linkPreviewsCopy',
-      'Hovering a web link shows a preview card. Orca fetches the page to build it, so the site can see the request.'
+      'Hover over web links in chat or the terminal to preview them. The site can see Orca’s request.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -156,7 +179,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.composerSpellcheckCopy',
-      'Underlines misspelled words and applies system text replacements in the message box. Turn off to stop both here without changing them system-wide.'
+      'Underline misspellings and apply system text replacements in the chat box.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -177,7 +200,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     ),
     description: translate(
       'components.settings.nativeChat.composerMarkdownCopy',
-      'Shows bold, lists, headings and code blocks styled in the message box. The agent still gets exactly the Markdown you typed.'
+      'Preview formatting in the message box. The agent receives your original Markdown.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -194,7 +217,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     targetSectionId: 'chat-composer-details',
     title: translate(
       'components.settings.nativeChat.displayFolderAndBranchDetailsTitle',
-      'Display folder and branch details'
+      'Show folder and branch'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -215,12 +238,25 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       )
     ]
   },
+  continueInTerminalButton: {
+    targetSectionId: 'chat-continue-in-terminal-button',
+    title: translate(
+      'components.settings.nativeChat.continueInTerminalButtonTitle',
+      'Show Continue in terminal button'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.continueInTerminalButtonSearchCli',
+        'CLI'
+      )
+    ]
+  },
   promptSuggestions: {
     targetSectionId: 'chat-prompt-suggestions',
     title: translate('components.settings.nativeChat.promptSuggestionsTitle', 'Suggested prompts'),
     description: translate(
       'components.settings.nativeChat.promptSuggestionsCopy',
-      "After Claude or Codex replies, its guess at your next message shows in the empty message box. Press Tab to use it. Each guess is an extra request that counts toward that agent's usage."
+      'Press Tab to accept. Each suggestion counts as an extra Claude or Codex request.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -230,6 +266,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword(
         'components.settings.nativeChat.promptSuggestionsSearchGhost',
         'ghost text'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.promptSuggestionsSearchAgents',
+        'ACP Antigravity OpenCode Grok'
       ),
       // Russian wording for both the old «промпт» and the glossary «запрос» spellings; users search either.
       'Предлагаемые промпты',
@@ -241,11 +281,11 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     targetSectionId: 'chat-shell-environment',
     title: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.shellEnvTitle',
-      'Use your shell environment'
+      'Share shell variables with chats'
     ),
     description: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.shellEnvCopy',
-      'Codex and Claude chats start with every variable your login shell exports, the same as a terminal. Turn off to choose which ones they get.'
+      'Claude and Codex inherit all exported login shell variables. Turn off to choose which to share.'
     ),
     keywords: [
       ...translateSearchKeyword(

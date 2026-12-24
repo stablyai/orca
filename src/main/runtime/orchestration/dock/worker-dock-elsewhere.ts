@@ -1,6 +1,8 @@
-// A chat's Other chats rows: work running in chats it handed work to by mail. Read-only summaries
-// per owning chat; Stop, Clear and approvals stay with the chat that started the workers.
+// A chat's Other chats rows: work running in chats it handed work to by mail, and top-level workers
+// other chats started on Runs this chat now coordinates. Read-only summaries per owning chat; Stop,
+// Clear and approvals stay with the chat that started the workers.
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { currentRunCoordinatorOrcaSessionIdSql } from '../db/runs/run-coordinator-orca-session'
 import {
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockElsewhereEntry
@@ -9,7 +11,10 @@ import { readAgentSessionRecordStore } from '../addressing/session-lineage/struc
 import { workerDockSourceSessions } from './worker-dock-source'
 import type { WorkerDockActivity } from './worker-dock-activity'
 import { readWorkerDockElsewhereActivity } from './worker-dock-elsewhere-activity'
-import { WORKER_DOCK_RELATION_WINDOW_MS } from './worker-dock-delegations'
+import {
+  WORKER_DOCK_RELATION_WINDOW_MS,
+  workerDockRelationCountsUntilSql
+} from './worker-dock-delegations'
 
 /** The roster's aging rule for a ready worker: with its activity known and not live, it is
  *  unverified, and leaves the list a day after its last change. Shared with the chat's own roster. */
@@ -18,7 +23,8 @@ export function workerDockReadyUnverified(
   live: WorkerDockActivity | undefined
 ): boolean {
   return (
-    activity !== undefined && (!live || live.state === 'unavailable' || live.state === 'unexpected')
+    activity !== undefined &&
+    (!live || live.state === 'unavailable' || live.state === 'unexpected' || live.exited === true)
   )
 }
 
@@ -32,23 +38,38 @@ type Candidate = {
   binding: string
 }
 
-/** Running workers of the chats `?` handed work to that its relations count (before aging). */
+/** Running workers of the chats `?1` handed work to that its relations count (before aging), and
+ *  running top-level workers other chats started on Runs `?1` coordinates. That arm seeks `?1`'s
+ *  Runs by session id, then only their active Dispatches (CROSS JOIN pins the order), so it grows
+ *  with neither settled work nor other chats' Dispatches. */
 export const WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL = `SELECT d.target, d.last_at, f.dispatch_id, f.state, f.changed_at,
          c.assignee_pane_key, c.assignee_handle, c.process_incarnation
        FROM worker_dock_delegations d
+       LEFT JOIN bot_request_outcomes o ON o.message_id = d.message_id
        JOIN worker_dock_facts f INDEXED BY worker_dock_source_state_time
          ON f.source = d.target AND f.state IN ('starting', 'ready', 'stopping')
        JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
        LEFT JOIN dispatch_contexts c ON c.id = f.dispatch_id
-       WHERE d.source = ? AND d.target <> d.source
-         AND unixepoch(w.created_at) * 1000 <= d.last_at + ${WORKER_DOCK_RELATION_WINDOW_MS}`
+       WHERE d.source = ?1 AND d.target <> d.source
+         AND unixepoch(w.created_at) * 1000 <= ${workerDockRelationCountsUntilSql('d', 'o.ended_at')}
+       UNION ALL
+       SELECT f.source, unixepoch(w.created_at) * 1000, f.dispatch_id, f.state, f.changed_at,
+         c.assignee_pane_key, c.assignee_handle, c.process_incarnation
+       FROM runs r
+       CROSS JOIN dispatch_contexts c ON c.run_id = r.id AND c.status IN ('pending', 'dispatched')
+       JOIN worker_dock_facts f ON f.dispatch_id = c.id
+         AND f.state IN ('starting', 'ready', 'stopping') AND f.source <> ?1
+       JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
+       WHERE r.legacy = 0 AND r.coordinator_orca_session_id = ?1
+         AND ${currentRunCoordinatorOrcaSessionIdSql('r')} = ?1
+         AND c.creator_dispatch_id IS NULL`
 
-/** Running workers of the chats `source` handed work to that its relations count (before aging). */
+/** Running workers other chats own that `source` counts (before aging). */
 function readCandidates(db: OrchestrationDb, source: string): Candidate[] {
-  return db.db
-    .prepare(WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL)
-    .all(source)
-    .map((row) => ({
+  // A worker both arms reach is one candidate, or its activity reads as changed on every refresh.
+  const byDispatch = new Map<string, Candidate>()
+  for (const row of db.db.prepare(WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL).all(source)) {
+    const candidate: Candidate = {
       source: String(row.target),
       lastAt: Number(row.last_at),
       dispatchId: String(row.dispatch_id),
@@ -59,7 +80,13 @@ function readCandidates(db: OrchestrationDb, source: string): Candidate[] {
         row.assignee_handle ?? null,
         row.process_incarnation ?? null
       ])
-    }))
+    }
+    const seen = byDispatch.get(candidate.dispatchId)
+    if (!seen || candidate.lastAt > seen.lastAt) {
+      byDispatch.set(candidate.dispatchId, candidate)
+    }
+  }
+  return [...byDispatch.values()]
 }
 
 /** Each owning chat's counted ready workers: what phase one refreshes before counting. */

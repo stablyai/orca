@@ -1,4 +1,4 @@
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath, joinPath } from '@/lib/path'
 import { areLocalWindowsWslPathAliases } from '../../../../../shared/file-access/wsl-path-aliases'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
@@ -8,7 +8,8 @@ import {
   MIN_EDITOR_AUTO_SAVE_DELAY_MS
 } from '../../../../../shared/editor/saving/editor-auto-save-delay'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
-import { isAutosavePausedForNonUtf8File } from './editor-non-utf8-autosave-pause'
+import { isAutosavePausedForNonUtf8File, type PausedFile } from './editor-non-utf8-autosave-pause'
+import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 export const ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT = 'orca:editor-quiesce-file-saves'
@@ -35,6 +36,8 @@ export type EditorPathMutationTarget = {
   relativePath: string
   runtimeEnvironmentId?: string | null
   allowLocalWindowsWslAliases?: true
+  /** Set for a single-file watch: only tabs on this path match, never diffs keyed by `relativePath`. */
+  documentPath?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
@@ -114,15 +117,13 @@ export function canAutoSaveOpenFile(file: OpenFile): boolean {
 
 // Share one suspension rule across queue and timers: marked conflicts pause until resolved; unmarked conflicts are still rejected by guarded writes.
 export function isAutosaveSuspendedForFile(
-  file: Pick<
-    OpenFile,
-    'externalMutation' | 'pendingOwnerMigration' | 'filePath' | 'runtimeEnvironmentId'
-  >
+  file: PausedFile & Pick<OpenFile, 'externalMutation' | 'pendingOwnerMigration'>,
+  state: WorktreeOperationRouteState
 ): boolean {
   return (
     file.externalMutation === 'changed' ||
     file.pendingOwnerMigration === true ||
-    isAutosavePausedForNonUtf8File(file)
+    isAutosavePausedForNonUtf8File(file, state)
   )
 }
 
@@ -146,7 +147,11 @@ export function getOpenFilesForExternalFileChange(
   }
   const absolutePath = joinPath(target.worktreePath, target.relativePath)
   const pathKey = externalChangePathKeyFor(target.worktreePath)
-  const absolutePathKey = pathKey(absolutePath)
+  // Why: a WSL UNC tab opened from Source Control keeps the share's name for a reserved character, git's path does not.
+  const absolutePathKeys = new Set([
+    pathKey(absolutePath),
+    pathKey(joinGitFilePath(target.worktreePath, target.relativePath))
+  ])
   const hasRuntimeOwnerFilter = Object.hasOwn(target, 'runtimeEnvironmentId')
   const targetRuntimeOwner = target.runtimeEnvironmentId?.trim() || null
   return openFiles.filter((file) => {
@@ -161,13 +166,13 @@ export function getOpenFilesForExternalFileChange(
     }
     if (file.mode === 'edit' || file.mode === 'markdown-preview') {
       return (
-        pathKey(file.filePath) === absolutePathKey ||
+        absolutePathKeys.has(pathKey(file.filePath)) ||
         (target.allowLocalWindowsWslAliases === true &&
           isLocalWindowsDesktopClient() &&
           areLocalWindowsWslPathAliases(file.filePath, absolutePath))
       )
     }
-    if (file.mode === 'diff') {
+    if (file.mode === 'diff' && !target.documentPath) {
       return (
         (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
         file.relativePath === target.relativePath

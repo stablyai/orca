@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { preparePaletteQuery } from '../../../../../../shared/palette-match/palette-query'
 import { matchWorkspaceTabAgentSnippet } from './workspace-tab-agent-snippet-match'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 function agentText(text: string) {
   return [{ paneKey: 'pane', snippetCandidates: [text], textParts: [], lastActivityAt: 0 }]
@@ -29,5 +33,26 @@ describe('matchWorkspaceTabAgentSnippet', () => {
       text,
       ranges: [{ start: 4, end: 11 }]
     })
+  })
+
+  it('normalizes duplicated snippetCandidates/textParts strings only once on non-ASCII misses', () => {
+    const query = preparePaletteQuery('존재하지않음')
+    if (query.state !== 'ready') {
+      throw new Error('expected a ready query')
+    }
+    const prompt = '회의록 정리'.normalize('NFD')
+    const title = '기획 문서'.normalize('NFD')
+    const normalizeSpy = vi.spyOn(String.prototype, 'normalize')
+    const metadata = [
+      {
+        paneKey: 'pane-1',
+        snippetCandidates: [prompt, title],
+        textParts: [prompt, title, 'claude', 'idle'],
+        lastActivityAt: 0
+      }
+    ]
+
+    expect(matchWorkspaceTabAgentSnippet(metadata, query)).toBeNull()
+    expect(normalizeSpy).toHaveBeenCalledTimes(2)
   })
 })

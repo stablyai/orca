@@ -72,6 +72,9 @@ describe('card expressions', () => {
     expect(() => compileCardExpression(`${'('.repeat(40)}1${')'.repeat(40)}`)).toThrow(/deeply/)
     expect(() => compileCardExpression(`${'!'.repeat(40)}x`)).toThrow(/deeply/)
     expect(() => compileCardExpression(`${'1+'.repeat(2000)}1`)).toThrow(/too long/)
+    expect(() => compileCardExpression(`${'a'.repeat(39)}😀${'b'.repeat(2048)}`)).toThrow(
+      `Expression too long in \`${'a'.repeat(39)}\``
+    )
     expect(() => compileCardExpression(`${'a ? '.repeat(40)}1${' : 0'.repeat(40)}`)).toThrow(
       /deeply/
     )

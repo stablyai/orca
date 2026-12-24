@@ -62,7 +62,9 @@ function enclosingCandidatesOnHost<Row extends CatalogRow>(
       continue
     }
     // WSL comparison keys are not raw paths; only use them for rank and equivalence.
-    const comparisonPath = contains(row.path, isOnCallerFilesystem(row))
+    const local = isOnCallerFilesystem(row)
+    const comparisonPath =
+      contains(row.path, local) ?? (row.taskFolderRoot ? contains(row.taskFolderRoot, local) : null)
     if (comparisonPath !== null) {
       candidates.push({ row, comparisonPath })
     }
@@ -128,6 +130,15 @@ function enclosingWorkspaceOwners(
     }
   }
   return [...owners.values()]
+}
+
+/** More than one workspace owns cwd, so only the caller's own workspace can pick between them. */
+export function hasEnclosingOwnerTie(
+  catalog: readonly CatalogRow[],
+  cwd: string,
+  hostId: ExecutionHostId
+): boolean {
+  return enclosingWorkspaceOwners(catalog, cwd, hostId).length > 1
 }
 
 /** Workspace ownership stays separate from project inference: siblings can share a checkout. */

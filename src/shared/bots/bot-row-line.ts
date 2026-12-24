@@ -9,9 +9,10 @@ import {
 import type { BotListWait } from './bot-list-waits'
 import { newestBotActivity } from './bot-row-activity'
 import type { BotWorkspaceLiveCounts } from './bot-sidebar-workspaces'
-import { chatPaneKey } from '../agent-session/view/chat-pane-address'
+import { chatPaneKey, chatPaneKeySessionId } from '../agent-session/view/chat-pane-address'
+import { isBotGroupMemberSession } from './bot-group'
 
-/** Where a turn is: a thread's service and place as people name it, or (no service) a side chat's title. */
+/** Where a turn is: a thread's service and place as people name it, or (no service) a group chat's room. */
 export type BotRowPlace = { source: ConnectorSource | null; label: string }
 
 export type BotRowLine =
@@ -21,9 +22,16 @@ export type BotRowLine =
   /** Its Chat's or a thread's agent is starting, before any turn is attached. */
   | { kind: 'reading' }
   /** A turn is under way and the bot has posted no status of its own yet; never the agent's name. */
-  | { kind: 'replying'; place: BotRowPlace | null }
-  /** `place` names the thread when the thread began the latest turn, or the side chat; null in Home Chat. */
-  | { kind: 'activity'; place: BotRowPlace | null; text: string; at: number | null }
+  | { kind: 'replying'; place: BotRowPlace | null; paneKey?: string }
+  /** `place` names the thread when the thread began the latest turn, or the group chat; null in Home Chat
+   *  and side chats. */
+  | {
+      kind: 'activity'
+      place: BotRowPlace | null
+      text: string
+      at: number | null
+      paneKey?: string
+    }
   /** Its chats and threads are quiet; this many of its runs and workers wait on the owner. */
   | { kind: 'needYouElsewhere'; count: number }
   /** Its chats and threads are quiet; this many of its runs and workers are working. */
@@ -37,8 +45,14 @@ export type BotRowLineLink = Pick<
   'source' | 'sessionId' | 'paneKey' | 'title' | 'place' | 'lastTurn'
 >
 
-/** One of the bot's own side chats, as its host classed it (`bots.chats.own`): its pane and title. */
+/** One of the bot's own side chats or group chat seats, as its host classed it (`bots.chats.own`). */
 export type BotRowLineChat = { paneKey: string; title: string }
+
+/** The name the line gives one of those chats: a group chat's room. A side chat gets none, since its
+ *  title is often just its first message. */
+export function botOwnChatPlaceName(chat: BotRowLineChat): string | null {
+  return isBotGroupMemberSession(chatPaneKeySessionId(chat.paneKey)) ? chat.title : null
+}
 
 /** How an app reads its own agent rows for the line. */
 export type BotRowLineReader<R> = {
@@ -65,6 +79,8 @@ export type BotRowLineInput<R> = {
    *  Look around) only count as needing the owner or working. */
   rows: readonly R[]
   chatSessionId: string | null
+  /** When its Chat began (Bot.chatStartedAt): what other chats finished before is the old conversation's. */
+  chatStartedAt?: number
   links: readonly BotRowLineLink[]
   /** Its own side chats, once read; until then, and from an older host, they count as the rest do. */
   chats?: readonly BotRowLineChat[]
@@ -89,7 +105,8 @@ function threadPlace(link: BotRowLineLink): BotRowPlace {
 }
 
 /** Paused; else what needs the owner, its chats' or threads' first, then the rest's; else what is
- *  working, the same way; else its newest activity; a wait only when none says anything. */
+ *  working, the same way; else its newest activity since its Chat began; a wait only when none says
+ *  anything. */
 export function selectBotRowLine<R>(
   input: BotRowLineInput<R>,
   read: BotRowLineReader<R>
@@ -102,8 +119,8 @@ export function selectBotRowLine<R>(
   }
   const chatKey = input.chatSessionId ? chatPaneKey(input.chatSessionId) : null
   const linkByPaneKey = new Map(input.links.map((link) => [link.paneKey, link]))
-  const sideChatByPaneKey = new Map((input.chats ?? []).map((chat) => [chat.paneKey, chat]))
-  const candidates: { row: R; place: BotRowPlace | null }[] = []
+  const ownChatByPaneKey = new Map((input.chats ?? []).map((chat) => [chat.paneKey, chat]))
+  const candidates: { row: R; place: BotRowPlace | null; paneKey: string }[] = []
   const others: R[] = []
   for (const row of input.rows) {
     if (read.subagent(row)) {
@@ -111,15 +128,20 @@ export function selectBotRowLine<R>(
     }
     const paneKey = read.paneKey(row)
     const link = linkByPaneKey.get(paneKey)
-    const sideChat = sideChatByPaneKey.get(paneKey)
+    const ownChat = ownChatByPaneKey.get(paneKey)
     if (paneKey === chatKey) {
       // First, so Home Chat wins a tie.
-      candidates.unshift({ row, place: null })
+      candidates.unshift({ row, place: null, paneKey })
     } else if (link) {
       // A turn begun in Orca (typed, another chat's mail, an automation) is not the thread's, as Slack agrees.
-      candidates.push({ row, place: link.lastTurn === 'conversation' ? threadPlace(link) : null })
-    } else if (sideChat) {
-      candidates.push({ row, place: { source: null, label: sideChat.title } })
+      candidates.push({
+        row,
+        place: link.lastTurn === 'conversation' ? threadPlace(link) : null,
+        paneKey
+      })
+    } else if (ownChat) {
+      const room = botOwnChatPlaceName(ownChat)
+      candidates.push({ row, place: room ? { source: null, label: room } : null, paneKey })
     } else {
       others.push(row)
     }
@@ -135,11 +157,11 @@ export function selectBotRowLine<R>(
       candidates.filter(({ row }) => only(row)),
       ({ row }) => read.updatedAt(row)
     )
-  const say = (pick: { row: R; place: BotRowPlace | null }): BotRowLine => {
+  const say = (pick: { row: R; place: BotRowPlace | null; paneKey: string }): BotRowLine => {
     const text = read.status(pick.row, input.now)
     return text
-      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row) }
-      : { kind: 'replying', place: pick.place }
+      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row), paneKey: pick.paneKey }
+      : { kind: 'replying', place: pick.place, paneKey: pick.paneKey }
   }
   const asking = newestOf(read.needsYou)
   if (asking) {
@@ -163,13 +185,32 @@ export function selectBotRowLine<R>(
   if (workingElsewhere > 0) {
     return { kind: 'workingElsewhere', count: workingElsewhere }
   }
-  const said = newestOf((row) => read.status(row, input.now) !== null)
+  const chatStartedAt = input.chatStartedAt ?? 0
+  // The Home's own rows are always its conversation's: an adopted continuation may reply before its stamp.
+  const said = newestOf(
+    (row) =>
+      read.status(row, input.now) !== null &&
+      (read.paneKey(row) === chatKey || (read.at(row) ?? read.updatedAt(row)) > chatStartedAt)
+  )
   if (said) {
     return say(said)
   }
   // A deadline that has passed is the wait's end, not a wait.
   const [wait, ...moreWaits] = input.waits.filter((w) => w.by === undefined || w.by > input.now)
   return wait ? { kind: 'wait', wait, more: moreWaits.length } : null
+}
+
+/** The non-Home chat pane a row's line previews (side chat or thread), or undefined when the line
+ *  is Home Chat or does not preview a single chat. */
+export function botRowPreviewPaneKey(
+  line: BotRowLine | null | undefined,
+  chatSessionId: string | null | undefined
+): string | undefined {
+  if (!line || (line.kind !== 'activity' && line.kind !== 'replying') || !line.paneKey) {
+    return undefined
+  }
+  const homeKey = chatSessionId ? chatPaneKey(chatSessionId) : null
+  return line.paneKey !== homeKey ? line.paneKey : undefined
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -198,7 +239,7 @@ type Translate = (key: string, fallback: string, values?: Record<string, unknown
 
 // Chat-like places are "in" a channel; issues and pull requests are "on" one.
 export function botRowReplyingAt(t: Translate, place: BotRowPlace, label = place.label): string {
-  return place.source === null || place.source === 'slack' || place.source === 'discord'
+  return place.source === null || (place.source !== 'github' && place.source !== 'linear')
     ? t('bots.row.replyingIn', 'Replying in {{place}}', { place: label })
     : t('bots.row.replyingOn', 'Replying on {{place}}', { place: label })
 }

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botTurns, runtimeBotAutomationSessions } from './bot-automation-sessions'
@@ -36,7 +37,12 @@ import { watchBotTurnEnds } from './bot-run-turn-watch'
 const runners = new WeakMap<object, BotTidyUpRunner>()
 
 function botSessions(bot: Bot) {
-  return (readAgentSessionRecordStore()?.listRecords() ?? []).filter(
+  const reader = readAgentSessionRecordStore()
+  if (!reader) {
+    return []
+  }
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  return (reader.listRecordsInWorkspace?.(home) ?? reader.listRecords()).filter(
     (record) => botOfHomeWorkspace([bot], record.location.workspaceId) !== null
   )
 }
@@ -150,18 +156,24 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     noteTidied: (bot, note) =>
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
-    turnOff: async (bot, lastError) => {
-      await runtime.bots.update(bot.id, { tidyUp: { on: false } })
-      writeInChat(
-        bot.chatSessionId ?? undefined,
-        tidyUpOffNoteBody({
-          botId: bot.id,
-          count: LOOK_FAILURES_TO_TURN_OFF,
-          error: lastError,
-          failure: botRunFailure(lastError)
-        }),
-        'tidy-up'
-      )
+    turnOff: async (bot, lastError, stillNeeded) => {
+      let turnedOff = false
+      const off = await runtime.bots.update(bot.id, (current) => {
+        turnedOff = stillNeeded(current)
+        return turnedOff ? { tidyUp: { on: false } } : null
+      })
+      if (turnedOff) {
+        writeInChat(
+          off.chatSessionId ?? undefined,
+          tidyUpOffNoteBody({
+            botId: off.id,
+            count: LOOK_FAILURES_TO_TURN_OFF,
+            error: lastError,
+            failure: botRunFailure(lastError)
+          }),
+          'tidy-up'
+        )
+      }
     },
     power: systemBackgroundRunPower(),
     changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),

@@ -1,3 +1,4 @@
+import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type Database from '../../sqlite/sync-database'
 import { pendingPromptsAllUnanswerableHere } from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { refuse } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -8,12 +9,12 @@ import { journalDomainLinkedInputs } from './journal-domain-input-populations'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import {
-  readJournalDomainQueuePauseContext,
+  journalFailureHoldsMail,
+  journalRoomPostWaits,
   readJournalDomainQueueStopState
 } from './journal-domain-queue-pauses'
-import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { isJournalSqlLatestFailedTurn } from './journal-sql-failed-turn-continuation'
-import { failureHoldsMail } from './queued-messages/queued-message-pause'
 import { journalQueueStopHolds } from './queued-messages/queued-message-pause-marks'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
@@ -69,42 +70,43 @@ export function applyJournalSqlSendAdmission(
     draft?.state === 'dispatched' && draft.consumedAs !== null
       ? journalDomainSubmission(scope, draft.consumedAs)
       : undefined
-  let handoff
-  if (!draft) {
-    for (const send of journalDomainLinkedInputs(scope, id)) {
-      if (
-        send.queuedMessageId === id &&
-        (send.submittedSequence ?? 0) >= (handoff?.submittedSequence ?? 0)
-      ) {
-        handoff = send
-      }
-    }
-  }
+  const handoff = draft
+    ? undefined
+    : journalDomainLinkedInputs(scope, id).reduce<ReturnType<typeof journalDomainSubmission>>(
+        (best, send) =>
+          send.queuedMessageId === id &&
+          (send.submittedSequence ?? 0) >= (best?.submittedSequence ?? 0)
+            ? send
+            : best,
+        undefined
+      )
   if (draft || handoff) {
+    const submitted = consumed || (!draft && handoff?.dispatchState !== 'rejected')
     return empty({
       kind: 'admitted',
-      value:
-        consumed || (!draft && handoff?.dispatchState !== 'rejected')
-          ? { clientMessageId: id, submission: { ...(consumed ?? handoff!) } }
-          : {
-              clientMessageId: id,
-              queued: draft
-                ? { messageId: id, position: draft.position, state: draft.state }
-                : { messageId: id, position: 0, state: 'withdrawn' }
+      value: submitted
+        ? { clientMessageId: id, submission: { ...(consumed ?? handoff!) } }
+        : {
+            clientMessageId: id,
+            queued: {
+              messageId: id,
+              position: draft?.position ?? 0,
+              state: draft?.state ?? 'withdrawn'
             }
+          }
     })
   }
+  const refused = (refusal: ReturnType<typeof refuse>) => empty({ kind: 'refused', refusal })
   const existing = journalDomainSubmission(scope, id)
   if (existing) {
     return existing.payloadFingerprint !== input.payloadFingerprint
-      ? empty({
-          kind: 'refused',
-          refusal: refuse(
+      ? refused(
+          refuse(
             'agent_session_operation_invalid',
             { reason: 'messageIdReused' },
             `Message id ${id} was already used for another send.`
           )
-        })
+        )
       : empty({ kind: 'admitted', value: { clientMessageId: id, submission: existing } })
   }
   if (
@@ -112,25 +114,23 @@ export function applyJournalSqlSendAdmission(
     journalDomainPublicCursor(db, target, Number(head.last_sequence)).epoch !==
       operation.expectedEpoch
   ) {
-    return empty({
-      kind: 'refused',
-      refusal: refuse(
+    return refused(
+      refuse(
         'agent_session_operation_invalid',
         { reason: 'continuationSuperseded' },
         'This chat’s conversation was replaced before the send was admitted.'
       )
-    })
+    )
   }
   const eligibility = journalDomainInputEligibility(scope, facts.send)
   const superseded = () =>
-    empty({
-      kind: 'refused',
-      refusal: refuse(
+    refused(
+      refuse(
         'agent_session_operation_invalid',
         { reason: 'continuationSuperseded' },
         'This chat has moved on. Check the latest messages before continuing.'
       )
-    })
+    )
   const launch = operation.expectedContinuationLaunch
   // Provider startup may prove a launch while this send waits for the writer.
   if (
@@ -141,14 +141,13 @@ export function applyJournalSqlSendAdmission(
     return superseded()
   }
   if (eligibility.blocked) {
-    return empty({
-      kind: 'refused',
-      refusal: refuse(
+    return refused(
+      refuse(
         'agent_session_operation_unknown',
         { reason: 'rewindUnconfirmed', rewindReason: 'outcome-unknown' },
         'agent_session_rewind:outcome-unknown'
       )
-    })
+    )
   }
   // A connector message's carried cards: read again here, so a Retry or edit since never sends twice.
   const carried = journalDomainCarriedCards(db, scope, input.body, savedAt)
@@ -173,12 +172,7 @@ export function applyJournalSqlSendAdmission(
   if (operation.fromAgent || !pendingPromptsAllUnanswerableHere(eligibility.prompts)) {
     queue = eligibility.prompts.length > 0 || eligibility.work.working() || !!eligibility.pending
     if (!queue && operation.fromAgent) {
-      queue = readJournalDomainQueuePauseContext(
-        db,
-        scope,
-        facts.reopenFloor ?? null,
-        []
-      ).pauses.some(failureHoldsMail)
+      queue = journalFailureHoldsMail(db, scope, facts, !!orchestrationMailNotice(input.body.from))
     }
     if (!queue) {
       const next = nextJournalDomainQueueCard(db, scope, {
@@ -186,19 +180,21 @@ export function applyJournalSqlSendAdmission(
         now: savedAt,
         automatic: failedTurn,
         steer: false,
-        mail: facts.mail
+        mail: facts.mail,
+        // Unclaimed mail must not supersede a continuation of the turn that held it.
+        releasedMailTurn: operation.continuationOfTurnItemId ? undefined : facts.releasedMailTurn
       })
       if (next.kind === 'needs-custody') {
         return empty(next)
       }
-      // No picks are passed here, so the selector never asks whether the chat owes work.
       queue = next.kind === 'selected' && next.card !== null
       staleMail = queue && next.kind === 'selected' && next.owed === 'stale'
     }
   }
-  if (input.targetSelection) {
-    queue = true
-  }
+  // Orca's own continue, sent for nobody, goes ahead of a group's posts.
+  const post =
+    (input.origin !== 'host' || input.source) && !orchestrationMailNotice(input.body.from)
+  queue ||= operation.owesWork === true || (!!post && journalRoomPostWaits(db, scope, facts))
   if (failedTurn && queue) {
     return staleMail
       ? empty({
@@ -215,8 +211,8 @@ export function applyJournalSqlSendAdmission(
     !failedTurn &&
     operation.continuationOfTurnItemId !== undefined &&
     (queue ||
-      readJournalSqlUsageLimitCut(eligibility.context)?.turnItemId !==
-        operation.continuationOfTurnItemId)
+      readJournalSqlSweepCut(eligibility.context, operation.continuationOfTurnItemId)
+        ?.turnItemId !== operation.continuationOfTurnItemId)
   ) {
     return superseded()
   }
@@ -248,8 +244,12 @@ export function applyJournalSqlSendAdmission(
           messageId: id,
           body: input.body,
           options: input.options,
+          ...(input.options && eligibility.record
+            ? { optionsAgent: eligibility.record.provider }
+            : {}),
           targetSelection: input.targetSelection,
           deliveryMode: operation.deliveryMode,
+          steerIntoTurnItemId: operation.steerIntoTurnItemId,
           unattended: !operation.fromPerson,
           ...(input.origin === 'client' ? { requireAttachments: true as const } : {})
         }
@@ -259,7 +259,7 @@ export function applyJournalSqlSendAdmission(
     if (result.result.kind !== 'queue-insert') {
       throw new Error('send admission did not insert its queue card')
     }
-    const card = result.result.card
+    const { position, state } = result.result.card
     return finishJournalSqlCommand(
       db,
       stateDirectory,
@@ -267,11 +267,8 @@ export function applyJournalSqlSendAdmission(
       { ...result, cards: [...settled.cards, ...result.cards], items: [], receipts: [] },
       {
         kind: 'admitted',
-        value: {
-          clientMessageId: id,
-          queued: { messageId: id, position: card.position, state: card.state }
-        }
-      } satisfies JournalSendAdmissionResult,
+        value: { clientMessageId: id, queued: { messageId: id, position, state } }
+      },
       [...settled.coordinates, { kind: 'queue', epoch: target.epoch, seq: result.cursor.sequence }]
     )
   }
@@ -279,14 +276,19 @@ export function applyJournalSqlSendAdmission(
     return empty({ kind: 'immediate' })
   }
   const settled = settleCarried()
-  const result = applyJournalDomainSubmission(
-    db,
-    stateDirectory,
-    target,
-    { kind: 'submission', input },
-    facts,
-    savedAt
-  )
+  const targetSel = input.targetSelection
+  const switches =
+    targetSel !== undefined &&
+    eligibility.record !== null &&
+    targetSel.agent !== eligibility.record.provider
+  const targetOpts = Object.keys(targetSel?.options ?? {}).length ? targetSel?.options : undefined
+  const submissionInput = targetOpts
+    ? { ...input, options: targetOpts }
+    : switches
+      ? { ...input, options: undefined }
+      : input
+  const subOp = { kind: 'submission' as const, input: submissionInput }
+  const result = applyJournalDomainSubmission(db, stateDirectory, target, subOp, facts, savedAt)
   const submission = journalDomainSubmission(scope, id)
   if (!submission) {
     throw new Error('agent_session_submission_lost')
@@ -296,10 +298,7 @@ export function applyJournalSqlSendAdmission(
     stateDirectory,
     command,
     { ...result, cards: [...settled.cards, ...result.cards] },
-    {
-      kind: 'admitted',
-      value: { clientMessageId: id, submission }
-    } satisfies JournalSendAdmissionResult,
+    { kind: 'admitted', value: { clientMessageId: id, submission } },
     [...settled.coordinates, ...journalSqlInputCoordinates(target.epoch, result.coordinates)],
     result.items.map((item) => item.itemId)
   )

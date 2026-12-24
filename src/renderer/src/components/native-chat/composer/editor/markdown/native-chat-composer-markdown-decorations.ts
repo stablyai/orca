@@ -11,8 +11,6 @@ const MARK_CLASS = {
   strike: 'nc-md-strike',
   code: 'nc-md-code'
 } as const
-// Both themes ride on the token, as the transcript's code blocks color theirs.
-const TOKEN_CLASS = 'text-(color:--syntax-light) dark:text-(color:--syntax-dark)'
 // Fence languages people type short; the picker lists full names.
 const LANGUAGE_ALIASES = new Map(
   Object.entries({
@@ -60,9 +58,14 @@ export function chunkDecorations(
     }
   }
   for (const mark of syntax.marks.filter(within)) {
+    const isCode = mark.mark === 'code'
     inline(mark.from + mark.open, mark.to - mark.close, { class: MARK_CLASS[mark.mark] })
-    inline(mark.from, mark.from + mark.open, { class: 'nc-md-hidden' })
-    inline(mark.to - mark.close, mark.to, { class: 'nc-md-hidden' })
+    inline(mark.from, mark.from + mark.open, {
+      class: isCode ? 'nc-md-code nc-md-code-open' : 'nc-md-hidden'
+    })
+    inline(mark.to - mark.close, mark.to, {
+      class: isCode ? 'nc-md-code nc-md-code-close' : 'nc-md-hidden'
+    })
   }
   for (const { line: number, style, marker } of syntax.lines) {
     if (number < firstLine || number > lastLine) {
@@ -97,8 +100,8 @@ export function chunkDecorations(
 }
 
 /** How many lines a code block's frame spans, or null when it is too long to style. */
-export function framedCodeLines(index: PromptTextIndex, block: CodeBlock): number | null {
-  const lines = (block.close ?? index.line(block.body.to)) - block.open + 1
+export function framedCodeLines(_index: PromptTextIndex, block: CodeBlock): number | null {
+  const lines = block.close - block.open + 1
   return lines <= MAX_FRAMED_CODE_LINES ? lines : null
 }
 
@@ -110,7 +113,7 @@ function codeDecorations(
   lineStyles: boolean
 ): Decoration[] {
   const decorations: Decoration[] = []
-  const last = block.close ?? index.line(block.body.to)
+  const last = block.close
   for (let number = block.open; lineStyles && number <= last; number++) {
     const fence = number === block.open || number === block.close ? ' nc-md-code-fence' : ''
     const first = number === block.open ? ' nc-md-code-first' : ''
@@ -133,11 +136,10 @@ function codeDecorations(
   for (const syntaxLine of highlights.progress(ordinal, language, code)?.lines ?? []) {
     let at = block.body.from + syntaxLine.start
     for (const token of syntaxLine.tokens) {
-      if ((token.light || token.dark) && token.content.trim()) {
+      if (token.color && token.content.trim()) {
         decorations.push(
           Decoration.inline(index.position(at), index.position(at + token.content.length), {
-            class: TOKEN_CLASS,
-            style: `--syntax-light:${token.light ?? 'inherit'};--syntax-dark:${token.dark ?? 'inherit'}`
+            style: `color:${token.color}`
           })
         )
       }
@@ -176,8 +178,6 @@ export function revealDecorations(
   const touches = (item: Range): boolean => caret.from <= item.to && caret.to >= item.from
   const fromLine = index.line(caret.from)
   const toLine = index.line(caret.to)
-  const onLine = (number: number | null): boolean =>
-    number !== null && number >= fromLine && number <= toLine
   const reveal = (from: number, to: number): void => {
     if (to > from) {
       decorations.push(
@@ -196,7 +196,7 @@ export function revealDecorations(
     }
   }
   for (const line of syntax.lines) {
-    if (onLine(line.line)) {
+    if (line.line >= fromLine && line.line <= toLine) {
       revealLine(line.line)
       if (line.marker) {
         reveal(line.marker.from, line.marker.to)
@@ -206,13 +206,6 @@ export function revealDecorations(
   for (const item of [...syntax.bullets, ...syntax.tasks]) {
     if (touches({ from: item.from, to: item.to + 1 })) {
       reveal(item.from, item.to)
-    }
-  }
-  for (const block of syntax.code) {
-    for (const number of [block.open, block.close]) {
-      if (number !== null && onLine(number)) {
-        revealLine(number)
-      }
     }
   }
   return decorations

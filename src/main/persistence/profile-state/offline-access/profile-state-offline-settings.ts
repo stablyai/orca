@@ -1,3 +1,5 @@
+import { agentHookMasterPatch } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { parseAgentHookAdmission } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
@@ -38,7 +40,7 @@ export type ProfileStateOfflineLocation = {
 
 export type AgentHookSettings = Pick<
   GlobalSettings,
-  'agentStatusHooksEnabled' | 'disabledTuiAgents'
+  'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'
 >
 
 export type AgentHookSettingsUpdate = {
@@ -141,11 +143,14 @@ export function updateAgentHookSettingsInProfileState(
       floatingTerminalDefaultedForAllUsers: _floatingTerminalDefaulted,
       // A missing choice must stay missing so the loader keeps an existing profile's Mobile item shown.
       showMobileButton: _showMobileButton,
-      // Same for App rail and Activity Center: the loader keeps them off for an existing profile without a choice.
+      // The loader keeps the rail, Activity Center and Plugins off for existing profiles without a choice.
       experimentalAppRail: _experimentalAppRail,
       experimentalActivityCenter: _experimentalActivityCenter,
+      showPluginsButton: _showPluginsButton,
       // Same for card v2: the loader keeps an existing profile on its saved style without a choice.
       experimentalWorktreeCardV2: _experimentalWorktreeCardV2,
+      // Same for bot workspace cleanup: the loader keeps it off for an existing profile without a choice.
+      workspaceCleanupPolicy: _workspaceCleanupPolicy,
       ...settingsDefaults
     } = defaults.settings
     // Every commit bumps the revision, so revision 0 is a never-written profile; the
@@ -161,7 +166,10 @@ export function updateAgentHookSettingsInProfileState(
       ...settingsDefaults,
       ...cohortSeeds,
       ...(isRecord(persistedSettings) ? persistedSettings : {}),
-      agentStatusHooksEnabled: enabled
+      ...agentHookMasterPatch(
+        isRecord(persistedSettings) ? persistedSettings.agentHookAdmission : undefined,
+        enabled
+      )
     }
     const replacements = [{ domain: 'settings', payload: JSON.stringify(settings) }]
     if (freshProfile) {
@@ -255,7 +263,12 @@ function readAgentHookSettingsFromJson(dataFile: string): AgentHookSettings {
 
 function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettings {
   const settings = isRecord(value) ? value : {}
+  const admission = parseAgentHookAdmission(
+    settings.agentHookAdmission,
+    settings.agentStatusHooksEnabled !== false
+  )
   return {
+    ...(admission ? { agentHookAdmission: admission } : {}),
     agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)
   }

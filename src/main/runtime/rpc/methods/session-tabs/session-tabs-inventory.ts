@@ -11,7 +11,7 @@ import type { RpcContext } from '../../core'
 import type { MobileSessionTabSubscription } from '../../../construction/runtime-identity-state'
 import { createSessionTabsRetirementProofDelta } from './session-tabs-retirement-proof-delta'
 import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
-import { MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES } from './session-tabs-mobile-sender-budget'
+import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
 import { openTeammateTabStream } from '../../../../bots/team-share/teammate-workspace-view'
 import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
@@ -54,7 +54,7 @@ export async function subscribeSessionTabsInventory(
   let censusChangeSequence: number | undefined
   const proofDelta = createSessionTabsRetirementProofDelta(context.clientCapabilities)
   const senderDelta = createSessionTabsSenderDelta(
-    context.clientKind === 'mobile' ? MOBILE_SESSION_TABS_STREAM_FRAME_BUDGET_BYTES : undefined
+    context.clientKind === 'mobile' ? MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES : undefined
   )
   const tabDelta = createSessionTabsTabDeltaEncoder(context.clientCapabilities)
   const canonicalSnapshotsByWorktree = new Map<string, SessionTabsChange>()

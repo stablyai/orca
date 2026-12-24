@@ -13,7 +13,7 @@ import type { SshConnection } from '../../connection/ssh-connection'
 import { knownSshHostPlatform } from '../../remote-host/ssh-host-platform-memo'
 import { hostProps } from '../../host-server/ssh-host-server-telemetry'
 import { sshDesktopHost } from '../../application/ssh-desktop-host'
-import { installLegacyRelayBridge } from './legacy-relay-bridge-registry'
+import { installLegacyRelayBridgeHost } from './legacy-relay-bridge-loaded'
 import { terminalsBucket } from './legacy-relay-daily-activity'
 
 export function installLegacyRelayBridgeApplication(args: {
@@ -30,7 +30,7 @@ export function installLegacyRelayBridgeApplication(args: {
   const send = (channel: string, payload: unknown): void => {
     sshDesktopHost().publish(channel, payload)
   }
-  installLegacyRelayBridge({
+  installLegacyRelayBridgeHost({
     leases: (targetId) => args.store.getSshRemotePtyLeases(targetId),
     retireLease: (targetId, relayPtyId, evidence) => {
       // Cleared first so the retire can prune the tombstone.

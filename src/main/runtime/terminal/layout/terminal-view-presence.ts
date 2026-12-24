@@ -1,10 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { OrcaRuntimeWithRecordAgentPromptLifecycleState } from '../output/terminal-output-generation'
 import {
+  type AttachProviderSequence,
+  providerSnapshotLead,
   recordEndpointLoss,
   translateProviderSnapshotSequence as translateSnapshotSequence
 } from '../output/provider-sequence-reconciliation'
-import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -17,6 +18,7 @@ import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
 import { assertTerminalInputWithinLimitWithYield } from '../input/terminal-send-payload'
 import { TerminalViewerDevices } from './terminal-viewer-devices'
+import { getTerminalInputSequenceLedger } from '../../rpc/methods/terminal/terminal-input-sequence-ledger'
 
 // Covers a daemon reconnect plus the attach; past it the write proceeds and is refused as before.
 const ENDPOINT_REATTACH_INPUT_WAIT_MS = 10_000
@@ -29,21 +31,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   protected abstract serializeTerminalBufferFromAvailableState(
     ptyId: string,
     opts?: { scrollbackRows?: number }
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    lastTitle?: string
-    seq?: number
-    source?: 'headless' | 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-  } | null>
+  ): Promise<(RuntimeTerminalBufferSnapshot & { terminalOwner?: 'shell' }) | null>
   protected abstract serializeProviderTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number },
@@ -63,11 +51,31 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
    */
   protected reportFocusLostForDepartedDevice(deviceClientId: string): void {
     for (const ptyId of this.terminalViewerDevices.takeDeparted(deviceClientId)) {
-      if (
-        !this.terminalViewSubscribers.mayBeShownRemotely(ptyId) &&
-        this.ptyController?.hasRendererSerializer?.(ptyId) !== true
-      ) {
-        void this.ptyController?.reportFocusLost?.(ptyId)
+      const generation = this.ptysById.has(ptyId)
+        ? this.getPtyLifecycleGeneration(ptyId)
+        : this.ptyLifecycleGenerationById.get(ptyId)
+      const reportFocusLost = () => {
+        if (
+          this.ptyLifecycleGenerationById.get(ptyId) === generation &&
+          !this.terminalViewSubscribers.mayBeShownRemotely(ptyId) &&
+          this.ptyController?.hasRendererSerializer?.(ptyId) !== true
+        ) {
+          void this.ptyController?.reportFocusLost?.(ptyId)
+        }
+      }
+      const soft = this.pendingSoftLeavers.get(ptyId)
+      const driver = this.getDriver(ptyId)
+      const draining =
+        driver.kind === 'mobile'
+          ? this.mobileSubscribers.get(ptyId)?.get(driver.clientId)
+          : undefined
+      // Subscription grace still authorizes queued mobile input; blur when that grace ends.
+      if (draining && getTerminalInputSequenceLedger(this).isClosing(ptyId, draining.clientId)) {
+        draining.reportFocusLost = reportFocusLost
+      } else if (soft && driver.kind === 'mobile' && driver.clientId === soft.clientId) {
+        soft.reportFocusLost = reportFocusLost
+      } else {
+        reportFocusLost()
       }
     }
   }
@@ -106,13 +114,13 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     )
   }
 
-  /** Whether any viewer other than this host's own window shows the PTY, or the user last typed into it, from any client. */
+  /** Whether any viewer other than this host's own window shows the PTY, or the user last typed or clicked in it, from any client. */
   getTerminalAttention(ptyId: string): RuntimeTerminalAttention {
     return {
       shownRemotely:
         this.getDriver(ptyId).kind === 'mobile' ||
         this.terminalViewSubscribers.isShownRemotely(ptyId),
-      lastInputAt: this.terminalRunFacts.readLastDrivingInputAt(ptyId)
+      lastInputAt: this.terminalRunFacts.readLastAttentionInputAt(ptyId)
     }
   }
 
@@ -142,7 +150,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   /** Exact renderer-domain snapshot sequence for a continued attach; call synchronously before synchronizePtyOutputSequenceFromProvider. */
   resolveProviderSnapshotSequence(
     ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
+    providerSequence: AttachProviderSequence,
     runtimeSequenceAtSpawnStart?: number
   ): number | undefined {
     if (
@@ -153,10 +161,10 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     ) {
       return undefined
     }
-    return this.translateProviderSnapshotSequence(
-      ptyId,
-      providerSequence,
-      runtimeSequenceAtSpawnStart
+    // The cut is where the painted snapshot ends; add the lead after any loss cap so the cap cannot cancel it.
+    return (
+      this.translateProviderSnapshotSequence(ptyId, providerSequence, runtimeSequenceAtSpawnStart) +
+      providerSnapshotLead(providerSequence)
     )
   }
 

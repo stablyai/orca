@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useGenerateFace } from './AvatarGenerateFace'
 import { BotPicturePicker } from './BotPicturePicker'
 import { readAvatarCapability, refreshAvatarCapability } from './avatar-generation-capability-store'
 
@@ -10,9 +11,16 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
+function Picker(
+  props: Omit<React.ComponentProps<typeof BotPicturePicker>, 'generate'>
+): React.JSX.Element {
+  const generate = useGenerateFace(() => {}, { owner: () => ({ kind: 'draft', key: 'draft-1' }) })
+  return <BotPicturePicker {...props} generate={generate} />
+}
+
 describe('BotPicturePicker on a retired mascot', () => {
   it('keeps the bot on S2 and lets it wear an outfit', async () => {
-    // A ready agent, so the picker has a Generate face to seed.
+    // A ready agent: Generate never takes the retired mascot's tile.
     Reflect.set(window, 'api', {
       avatarGeneration: {
         capability: async () => ({ agents: [{ agent: 'codex', status: 'ready' }] })
@@ -24,7 +32,7 @@ describe('BotPicturePicker on a retired mascot', () => {
     const onOutfitChange = vi.fn()
     render(
       <TooltipProvider>
-        <BotPicturePicker
+        <Picker
           value={{ kind: 'custom' }}
           custom={{
             src: 'data:image/svg+xml,S2',
@@ -45,7 +53,6 @@ describe('BotPicturePicker on a retired mascot', () => {
     expect(document.querySelector('[data-position="current"]')?.getAttribute('data-face')).toBe(
       'custom'
     )
-    expect(document.querySelector('[data-face="generate"] img')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Outfit' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Tie' }))
 

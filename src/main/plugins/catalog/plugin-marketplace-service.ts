@@ -29,6 +29,7 @@ import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalo
 import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
 import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { pluginMarketplaceErrorMessage } from './plugin-marketplace-error-message'
+import { rethrowMissingCatalogGit } from './plugin-marketplace-git-missing'
 import { sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
 import {
   pluginMarketplaceListing,
@@ -108,10 +109,9 @@ export class PluginMarketplaceService {
     if (!this.teamPolicy.allows(parsedSource)) {
       throw new Error('This plugin catalog is turned off by your team.')
     }
-    const sourceId = marketplaceSourceId(parsedSource)
-    const existing = (await this.store.listSources()).find((candidate) => candidate.id === sourceId)
+    const existing = await this.teamPolicy.findRepeated(this.store, parsedSource)
     const candidate: PluginMarketplaceRegisteredSource = existing ?? {
-      id: sourceId,
+      id: marketplaceSourceId(parsedSource),
       source: parsedSource,
       addedAt: Date.now()
     }
@@ -219,12 +219,14 @@ export class PluginMarketplaceService {
     )
   }
 
+  /** The cached catalogs of the sources the team allows, without waiting on any fetch. */
+  async listCachedSnapshots(): ReturnType<typeof readMarketplaceSnapshots> {
+    return readMarketplaceSnapshots(await this.teamPolicy.list(this.store), this.store)
+  }
+
   /** Listings from the cached catalogs in catalog order, without waiting on any fetch. */
   async listCachedPlugins(pluginKeys?: ReadonlySet<string>): Promise<PluginMarketplaceListing[]> {
-    const states = await readMarketplaceSnapshots(
-      await this.teamPolicy.list(this.store),
-      this.store
-    )
+    const states = await this.listCachedSnapshots()
     return states.flatMap(({ source, snapshot }) =>
       snapshot.marketplace.plugins
         // Why: hide packs whose contribution kind this build no longer
@@ -307,7 +309,7 @@ export class PluginMarketplaceService {
     source: PluginMarketplaceRegisteredSource,
     cachedSnapshot?: PluginMarketplaceCachedSnapshot | null
   ): Promise<PluginMarketplaceFetchResult> {
-    const fetched = await this.fetcher(source, cachedSnapshot)
+    const fetched = await this.fetcher(source, cachedSnapshot).catch(rethrowMissingCatalogGit)
     return cacheValidatedMarketplace(source, fetched, this.imageCache)
   }
 
