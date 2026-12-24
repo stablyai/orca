@@ -1,3 +1,4 @@
+import { cleanNativeChatBody } from '../native-chat-message-text'
 import type { JournalDomainItemWrite, JournalDomainItemCommit } from './journal-domain-item-write'
 import { capturePRPendingAction } from '../../github/pr-watch/pr-pending-actions'
 import { withUncappedToolOutput } from './journal-tool-output-cap'
@@ -186,7 +187,7 @@ export function applyJournalDomainItem(
     kind: 'item',
     itemId: rawId,
     revision,
-    body: input.body,
+    body: cleanNativeChatBody(input.body),
     ...journalRowBase(epoch, sequence, input.options.fence, input.options.observedAt ?? savedAt),
     ownerFence: Number(stored?.owner_fence ?? input.options.ownerFence ?? input.options.fence),
     ...(input.options.executionOwner === undefined

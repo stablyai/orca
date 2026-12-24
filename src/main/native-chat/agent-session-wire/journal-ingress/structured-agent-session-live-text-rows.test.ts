@@ -120,3 +120,51 @@ it('shows a recreated truncated reply, not the old row of the same length', () =
   expect(second).not.toBe(first)
   expect(second.startsWith('z')).toBe(true)
 })
+
+it('hides split SGR in live replies while preserving Markdown, brackets and user input', () => {
+  let read: (epoch: string) => readonly AgentJournalRenderItem[]
+  const coalescer = createAgentSessionDeltaCoalescer({
+    emit: () => true,
+    schedule: () => () => {}
+  })
+  const rows = new StructuredAgentSessionLiveTextRows(
+    {
+      bindLiveText: (source) => {
+        read = source.read
+        return () => {}
+      }
+    },
+    coalescer.textWithin,
+    (key, text) => ({
+      kind: 'message',
+      role: key === 'user' || key === 'reasoning' ? key : 'assistant',
+      blocks: [{ type: 'text', text }]
+    }),
+    coalescer.streamOf
+  )
+  for (const role of ['assistant', 'user', 'reasoning'] as const) {
+    rows.committed(role)(
+      {
+        itemId: role,
+        revision: 1,
+        sequence: 1,
+        observedAt: 1,
+        body: { kind: 'message', role, blocks: [] }
+      },
+      'e'
+    )
+  }
+  const start = '正文\x1b[38;5;'
+  const markdown = '**加粗** [链接](./docs) [0m (ok)'
+  coalescer.append('assistant', start)
+  expect(textOf(read!('e')[0]!)).toBe('正文')
+  coalescer.append('assistant', `242m${markdown}\x1b[`)
+  expect(textOf(read!('e')[0]!)).toBe(`正文${markdown}`)
+  coalescer.append('assistant', '0m!')
+  const input = `${start}242m${markdown}\x1b[0m!`
+  coalescer.append('user', input)
+  coalescer.append('reasoning', 'Thinking\x9b38:2::1:2:3')
+  expect(textOf(read!('e')[2]!)).toBe('Thinking')
+  coalescer.append('reasoning', 'm...\x9bm')
+  expect(read!('e').map(textOf)).toEqual([`正文${markdown}!`, input, 'Thinking...'])
+})

@@ -1,3 +1,4 @@
+import { cleanNativeChatBody } from '../../native-chat-message-text'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -119,7 +120,10 @@ export class StructuredAgentSessionLiveTextRows {
       }
       const body = this.body(key, text)
       if (body) {
-        const item = { ...placement.row, body }
+        const item = {
+          ...placement.row,
+          body: cleanNativeChatBody(body)
+        }
         appendOnlyRows.add(item)
         if (shown?.placement === placement && stream !== undefined && shown.stream === stream) {
           // The same append-only stream read longer: it extends the last read without a scan.
