@@ -238,17 +238,12 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         (key) => this.resolveWorkspaceIdentity(key),
         command
       ) ??
-      this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
+      this.applyPlacingAwaitedChat(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )
   }
 
   protected override ownerPlacementVisibilityFor = (command: WindowLayoutCommand) =>
     this.splitWorkspaces.withOwnerPlacement(command, undefined).visibility
-
-  protected abstract applyRoutedLayoutCommand(
-    command: WindowLayoutCommand,
-    run?: RuntimeLayoutApplyRun
-  ): Promise<LayoutApplyReply>
 
   hasLayoutSubscription(windowKey: string): boolean {
     return (this.layoutReadyWindowCounts.get(windowKey) ?? 0) > 0
