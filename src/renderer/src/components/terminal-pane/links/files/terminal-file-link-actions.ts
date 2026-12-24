@@ -14,6 +14,7 @@ import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
   mapTerminalFilePath,
+  matchPanePathForm,
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
@@ -24,6 +25,7 @@ import type { TerminalLinkActionContext } from '../terminal-link-action-request'
 import { findPathFromTerminalCwd } from '../../host-files/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
+import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import {
   getRevealInFileManagerLabel,
   revealInFileManager
@@ -97,6 +99,9 @@ export function handleTerminalFileLink(
   })
 }
 
+// Why short: browsers drop the right to write the clipboard a few seconds after the click.
+const LIVE_CWD_LOOKUP_MS = 2_000
+
 /** Copy must name the file Open opens, so it asks for the terminal's live cwd as Open does. */
 async function lookUpLiveCwdPath(deps: LiveCwdLink, paneCwdPath: string): Promise<string> {
   const context = getTerminalFileContext(
@@ -105,14 +110,18 @@ async function lookUpLiveCwdPath(deps: LiveCwdLink, paneCwdPath: string): Promis
     deps.runtimeEnvironmentId
   )
   try {
-    return (
-      (await findPathFromTerminalCwd(context, deps.relativeLinkPath, {
+    // Why a deadline here: the call's own timeout skips time spent queued or joining a slow host check.
+    const liveCwdPath = await waitForPromiseWithSignal(
+      findPathFromTerminalCwd(context, deps.relativeLinkPath, {
         terminalHandle: deps.terminalHandle,
-        cwd: deps.relativeLinkCwd
-      })) ?? paneCwdPath
+        cwd: deps.relativeLinkCwd,
+        timeoutMs: LIVE_CWD_LOOKUP_MS
+      }),
+      AbortSignal.timeout(LIVE_CWD_LOOKUP_MS)
     )
+    return liveCwdPath ? matchPanePathForm(liveCwdPath, paneCwdPath) : paneCwdPath
   } catch {
-    // Why: an unreachable or older host can't name it; the pane's cwd is still the best guess.
+    // Why: an unreachable, slow or older host can't name it; the pane's cwd is still the best guess.
     return paneCwdPath
   }
 }

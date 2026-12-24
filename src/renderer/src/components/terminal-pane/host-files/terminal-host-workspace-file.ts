@@ -171,7 +171,7 @@ export function revealHostWorkspaceRoot(file: HostWorkspaceFile): void {
 export async function findPathFromTerminalCwd(
   context: RuntimeFileOperationArgs,
   relativePath: string,
-  source: { terminalHandle: string; cwd?: string | null }
+  source: { terminalHandle: string; cwd?: string | null; timeoutMs: number }
 ): Promise<string | null> {
   const environmentId = runtimeTargetEnvironmentId(context.target)
   if (!environmentId || !context.worktreeId) {
@@ -188,8 +188,7 @@ export async function findPathFromTerminalCwd(
       existenceOnly: true,
       terminal: source.terminalHandle
     },
-    // Why short: browsers drop the right to write the clipboard a few seconds after the click.
-    { timeoutMs: 2_000, background: true }
+    { timeoutMs: source.timeoutMs, background: true }
   )
   return resolved.exists ? resolved.absolutePath : null
 }
