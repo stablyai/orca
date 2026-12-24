@@ -1010,7 +1010,8 @@
         "cap": "You can choose up to {{max}} sites.",
         "cookieCount_one": "{{count}} cookie",
         "cookieCount_other": "{{count}} cookies"
-      }
+      },
+      "detectFailed": "Couldn't look for installed browsers."
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
