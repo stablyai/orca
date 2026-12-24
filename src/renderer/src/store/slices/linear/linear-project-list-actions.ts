@@ -1,11 +1,6 @@
 import type { LinearProjectSummary } from '../../../../../shared/linear/project-types'
 import { readThroughLinearCache } from './linear-cache-read-through'
-import type {
-  LinearFetchOptions,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet
-} from './linear-slice-contract'
+import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { linearListProjects } from '@/runtime/linear/runtime-linear-project-client'
 import {
   collectionWithWorkspaceError,
@@ -19,10 +14,11 @@ import {
   linearReadWriteGuard,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearProjectListActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'getCachedLinearProjects' | 'listLinearProjects'> {
   return {
     getCachedLinearProjects: (query, limit = 20, workspaceId, options) => {

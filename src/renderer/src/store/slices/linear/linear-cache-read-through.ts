@@ -1,16 +1,15 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet } from '../../types'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { LinearWorkspaceSelection } from '../../../../../shared/linear/workspace-types'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 import { isFresh, looksLikeAuthError, shouldRefreshStatusAfterRead } from './linear-cache'
-import type { LinearSliceGet } from './linear-slice-contract'
 import { getLinearMutationGeneration, type InflightLinearRead } from './linear-slice-request-state'
 
 type LinearCache<T> = Record<string, CacheEntry<T>>
 
 type LinearCacheRead<T> = {
-  get: LinearSliceGet
+  get: AppStoreGet
   /** Action name used in the failure warning. */
   action: string
   contextKey: string

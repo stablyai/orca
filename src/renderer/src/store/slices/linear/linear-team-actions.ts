@@ -1,10 +1,5 @@
 import { readThroughLinearCache } from './linear-cache-read-through'
-import type {
-  LinearFetchOptions,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet
-} from './linear-slice-contract'
+import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { linearListTeams } from '@/runtime/linear/runtime-linear-project-client'
 import {
   getSelectedWorkspaceId,
@@ -18,10 +13,11 @@ import {
   linearReadWriteGuard,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearTeamActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'getCachedLinearTeams' | 'listLinearTeams'> {
   return {
     getCachedLinearTeams: (workspaceId, options) => {

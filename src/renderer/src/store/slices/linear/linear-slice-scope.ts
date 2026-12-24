@@ -1,4 +1,4 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet } from '../../types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -12,7 +12,6 @@ import {
   getProviderRuntimeContextKey,
   getEnvironmentRuntimeContextKey
 } from '@/runtime/hosts/observations/provider-runtime-context'
-import type { LinearSliceGet } from './linear-slice-contract'
 import { getLinearCacheGeneration, getLinearMutationGeneration } from './linear-slice-request-state'
 import {
   defaultScopeSource,
@@ -48,7 +47,7 @@ export function isCurrentLinearRuntimeContext(
 /** Captures the current generations; the guard turns false once anything invalidates the read. */
 export function linearReadWriteGuard(
   { contextKey, explicitSource }: LinearReadScope,
-  get: LinearSliceGet
+  get: AppStoreGet
 ): () => boolean {
   const generation = getLinearCacheGeneration()
   const mutationGeneration = getLinearMutationGeneration()

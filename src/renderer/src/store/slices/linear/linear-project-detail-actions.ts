@@ -1,10 +1,5 @@
 import { readThroughLinearCache } from './linear-cache-read-through'
-import type {
-  LinearFetchOptions,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet
-} from './linear-slice-contract'
+import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { linearGetProject } from '@/runtime/linear/runtime-linear-project-client'
 import { linearCollectionCacheKey } from './linear-cache'
 import { inflightProjectDetailRequests } from './linear-slice-request-state'
@@ -13,10 +8,11 @@ import {
   linearReadWriteGuard,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearProjectDetailActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'fetchLinearProject'> {
   return {
     fetchLinearProject: async (id, workspaceId, options?: LinearFetchOptions) => {
