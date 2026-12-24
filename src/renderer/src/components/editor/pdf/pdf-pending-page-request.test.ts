@@ -23,6 +23,16 @@ it('cancels a waiting citation on navigation and does not replay it on remount',
   container.append(field)
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
   expect(pending.request.canApply()).toBe(true)
+  const text = document.createElement('span')
+  container.append(text)
+  text.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  const external = document.createElement('section')
+  external.className = 'linkAnnotation'
+  const externalLink = document.createElement('a')
+  external.append(externalLink)
+  container.append(external)
+  externalLink.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  expect(pending.request.canApply()).toBe(true)
   container.dispatchEvent(new WheelEvent('wheel'))
   expect(pending.request.canApply()).toBe(false)
   let delivered = false
@@ -95,4 +105,31 @@ it('invalidates a waiting citation when a later link starts, even if it never op
   beginLinkOpenRequest()
   expect(cleared).toBe(true)
   expect(pending.request.canApply()).toBe(false)
+})
+
+it('cancels a waiting citation when a PDF internal link is activated', () => {
+  for (const keyboard of [false, true]) {
+    const container = document.createElement('div')
+    const layer = document.createElement('section')
+    layer.className = 'linkAnnotation'
+    layer.setAttribute('data-internal-link', '')
+    const link = document.createElement('a')
+    link.href = '#nameddest=section'
+    layer.append(link)
+    container.append(layer)
+    const original = {
+      fileId: 'file',
+      viewStateId: 'view',
+      page: 14,
+      canApply: beginLinkOpenRequest()
+    }
+    requestPdfPage(original)
+    const pending = createPendingPdfPageRequest(original, container, () => {})
+    link.dispatchEvent(
+      keyboard
+        ? new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+        : new Event('pointerdown', { bubbles: true })
+    )
+    expect(pending.request.canApply()).toBe(false)
+  }
 })

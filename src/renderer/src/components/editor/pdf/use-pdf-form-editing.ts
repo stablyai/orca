@@ -30,10 +30,11 @@ type PdfShown = { document: CustomEditorBinaryDocument | null; editable: boolean
 export function usePdfFormEditing(
   editFileId: string | null,
   rootRef: RefObject<HTMLDivElement | null>,
-  loaderRef: RefObject<PdfDocumentLoader | null>
+  loaderRef: RefObject<PdfDocumentLoader | null>,
+  onDocumentChange: () => void
 ): {
   attach: (doc: pdfjsLib.PDFDocumentProxy) => { detach: () => Promise<void> } | null
-  load: (diskSource: PdfDocumentSource) => boolean
+  load: (diskSource: PdfDocumentSource) => 'skipped' | 'disk' | 'draft'
   reset: () => void
 } {
   const [view] = useState(() => Symbol('pdf-form-view'))
@@ -76,10 +77,11 @@ export function usePdfFormEditing(
         return
       }
       const holder = editFileId ? editorBytesEditingView(editFileId) : null
+      onDocumentChange()
       shownRef.current = { document, editable: editFileId !== null && holder === null }
       loaderRef.current?.load(source)
     },
-    [editFileId, loaderRef]
+    [editFileId, loaderRef, onDocumentChange]
   )
 
   useEffect(() => {
@@ -112,12 +114,13 @@ export function usePdfFormEditing(
         fileId: editFileId,
         view,
         baseline: shown.document ? 'tracked' : { editsAtLoad: editorBytesEdits(editFileId) },
+        onModified: onDocumentChange,
         onDraft: (draft) => {
           shownRef.current = { document: draft, editable: true }
         }
       })
     },
-    [editFileId, rootRef, view]
+    [editFileId, rootRef, view, onDocumentChange]
   )
 
   const load = useCallback(
@@ -125,15 +128,16 @@ export function usePdfFormEditing(
       diskSourceRef.current = diskSource
       if (!editFileId) {
         show(null)
-        return false
+        return 'disk'
       }
       // Why: a dirty tab's live form edits outrank a disk reload; Reload cleans the tab first.
       const dirty = useAppStore.getState().openFiles.find((file) => file.id === editFileId)?.isDirty
       if (shownRef.current && dirty) {
-        return true
+        return 'skipped'
       }
-      show(hasEditorBytesDraft(editFileId) ? editorBytesDocument(editFileId) : null)
-      return false
+      const draft = hasEditorBytesDraft(editFileId) ? editorBytesDocument(editFileId) : null
+      show(draft)
+      return draft ? 'draft' : 'disk'
     },
     [editFileId, show]
   )

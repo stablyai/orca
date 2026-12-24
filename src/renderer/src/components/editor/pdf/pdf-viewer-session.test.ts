@@ -4,6 +4,8 @@ import { pdfViewPositionCache } from '@/components/editor/model-lifetime/retenti
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { isPdfPageRequestReady, pdfPageSessionNonceAfterLoad } from './pdf-page-request'
 import { setup, settle } from './pdf-viewer-session-test-fixture'
+import { createPendingPdfPageRequest } from './pdf-pending-page-request'
+import { requestPdfPage } from './pdf-page-request'
 
 it('restores and records after a cancelled or failed pending jump', async () => {
   for (const kind of ['missing', 'failure-before-loaded', 'failure-after-loaded']) {
@@ -169,5 +171,45 @@ it('waits for a reload unless the dirty draft explicitly skipped it', async () =
   requests[0].resolve()
   await settle()
   expect(viewer.destinations).toEqual([14])
+  session.dispose()
+})
+
+it('cancels a delayed restore when an internal PDF link is activated', async () => {
+  for (const keyboard of [false, true]) {
+    const { session, viewer, requests, container } = await setup()
+    session.eventBus.dispatch('pagesinit', {})
+    session.eventBus.dispatch('pagesloaded', {})
+    const layer = document.createElement('section')
+    layer.className = 'linkAnnotation'
+    layer.setAttribute('data-internal-link', '')
+    const link = document.createElement('a')
+    link.href = '#nameddest=section'
+    layer.append(link)
+    container.append(layer)
+    link.dispatchEvent(
+      keyboard
+        ? new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+        : new Event('pointerdown', { bubbles: true })
+    )
+    requests[0].resolve()
+    await settle()
+    expect(viewer.destinations).toEqual([3])
+    session.dispose()
+  }
+})
+
+it('cancels a waiting citation when Find moves the reader', async () => {
+  const container = document.createElement('div')
+  const original = {
+    fileId: 'file',
+    viewStateId: 'view',
+    page: 14,
+    canApply: beginLinkOpenRequest()
+  }
+  requestPdfPage(original)
+  const pending = createPendingPdfPageRequest(original, container, () => {})
+  const { session } = await setup(20, true, pending.complete)
+  session.eventBus.dispatch('find', {})
+  expect(pending.request.canApply()).toBe(false)
   session.dispose()
 })

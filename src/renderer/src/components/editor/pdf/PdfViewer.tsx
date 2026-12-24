@@ -92,11 +92,15 @@ function PdfDocumentViewer({
   const viewerDivRef = useRef<HTMLDivElement>(null)
   useViewerPendingFocus(focusPane, containerRef)
   const loaderRef = useRef<PdfDocumentLoader | null>(null)
+  const loadedSourceRef = useRef<PdfViewerSource | null>(null)
+  const invalidateSource = useCallback(() => {
+    loadedSourceRef.current = null
+  }, [])
   const {
     attach: attachFormEditing,
     load: loadFormDocument,
     reset: resetFormEditing
-  } = usePdfFormEditing(editFileId, rootRef, loaderRef)
+  } = usePdfFormEditing(editFileId, rootRef, loaderRef, invalidateSource)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [scale, setScale] = useState(1)
@@ -110,7 +114,6 @@ function PdfDocumentViewer({
   const sessionReloadNonceRef = useRef<number | null>(null)
   const loadingReloadNonceRef = useRef(fileContentReloadNonce)
   const pageRequestRef = useRef<ReturnType<typeof createPendingPdfPageRequest> | null>(null)
-  const loadedSourceRef = useRef<PdfViewerSource | null>(null)
   // Retain zoom through viewer rebuilds; durable preferences restore it after remount or restart.
   const scalePreferenceRef = useRef<PdfScalePreference>('page-width')
 
@@ -196,7 +199,8 @@ function PdfDocumentViewer({
           getScalePreference: () => scalePreferenceRef.current,
           scaleBounds: SCALE_BOUNDS,
           onScaleChanging: setScale,
-          onWheelZoom: recordScalePreference
+          onWheelZoom: recordScalePreference,
+          onUserNavigation: () => pageRequestRef.current?.complete()
         })
         eventBusRef.current = session.eventBus
         findControllerRef.current = session.findController
@@ -256,10 +260,11 @@ function PdfDocumentViewer({
       { content: cleanedContent, src, byteSize },
       Boolean(session)
     )
-    const skipped =
-      unchanged ||
-      loadFormDocument(src ? { url: src, length: byteSize } : { base64: cleanedContent })
-    if (!skipped) {
+    const result = unchanged
+      ? 'skipped'
+      : loadFormDocument(src ? { url: src, length: byteSize } : { base64: cleanedContent })
+    const skipped = result === 'skipped'
+    if (result === 'disk') {
       loadedSourceRef.current = { content: cleanedContent, src, byteSize }
     }
     const pending = pageRequestRef.current

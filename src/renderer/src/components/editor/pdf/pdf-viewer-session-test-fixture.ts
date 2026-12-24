@@ -111,7 +111,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-export async function setup(numPages = 20, seedPosition = true) {
+export async function setup(numPages = 20, seedPosition = true, onUserNavigation?: () => void) {
   const task = pdfjs.getDocument({ data: syntheticPdf(numPages) })
   tasks.push(task)
   const doc = await task.promise
@@ -141,7 +141,8 @@ export async function setup(numPages = 20, seedPosition = true) {
     getScalePreference: () => 'page-width',
     scaleBounds: { min: 0.25, max: 5 },
     onScaleChanging: () => {},
-    onWheelZoom: () => {}
+    onWheelZoom: () => {},
+    onUserNavigation
   })
   const viewer = boundaries.viewers.at(-1)
   if (!viewer) {
