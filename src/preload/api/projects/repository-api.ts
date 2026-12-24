@@ -158,6 +158,7 @@ export type ProjectsApi = {
   getMultiRepoStatus: (args: {
     worktreeId?: string
     memberRootPath?: string
+    /** Only a registered Task Folder (worktreeId) can request status without tokens. */
     includeStatusTokens?: boolean
     workspaceRoot: string
     explicitMembers?: TaskFolderMemberCheckout[]

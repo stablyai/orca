@@ -57,6 +57,10 @@ export async function collectAuthorizedMultiRepoStatus(
   if (args.memberRootPath !== undefined && (!args.worktreeId || !args.memberRootPath)) {
     throw new Error('Missing task folder or member repository path')
   }
+  // The overview verifies checkout identity against the host's registered Task Folder members.
+  if (args.includeStatusTokens === false && !args.worktreeId) {
+    throw new Error('Reading status without tokens requires a Task Folder')
+  }
   if (args.wakeWslDistro !== true) {
     return collectStatus(store, args)
   }

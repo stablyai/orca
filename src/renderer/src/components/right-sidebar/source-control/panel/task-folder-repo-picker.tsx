@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ArrowUp, Check, ChevronDown, CircleHelp, RefreshCw } from 'lucide-react'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -85,6 +85,7 @@ export function TaskFolderRepoPicker({
   const [summaries, setSummaries] = useState<Map<string, RepoSummary> | null>(null)
   const [hideClean, setHideClean] = useState(false)
   const [reading, setReading] = useState(false)
+  const menuSession = useRef(0)
 
   // Older hosts may run a full Git status. Only scan other checkouts on explicit request.
   async function checkAllRepositories() {
@@ -93,6 +94,8 @@ export function TaskFolderRepoPicker({
       setSummaries(new Map())
       return
     }
+    const session = menuSession.current
+    const next = new Map<string, RepoSummary>()
     setReading(true)
     setSummaries(null)
     try {
@@ -100,19 +103,20 @@ export function TaskFolderRepoPicker({
         { target, worktreeId, hostId },
         { workspaceRoot, members: gitMembers, includeStatusTokens: false }
       )
-      const next = new Map<string, RepoSummary>()
       for (const repo of repositories) {
         if (repo.error === undefined) {
-          const unknown = repo.upstream && !repo.upstreamCompared && repo.ahead === 0
+          const unknown = !repo.upstreamCompared && repo.ahead === 0
           next.set(repo.rootPath, {
             changed: repo.changes.length,
             ahead: unknown ? null : repo.ahead
           })
         }
       }
-      setSummaries(next)
     } catch {
-      setSummaries(new Map())
+      next.clear()
+    }
+    if (session === menuSession.current) {
+      setSummaries(next)
     }
     setReading(false)
   }
@@ -139,7 +143,8 @@ export function TaskFolderRepoPicker({
       {gitMembers.length > 1 ? (
         <DropdownMenu
           onOpenChange={(open) => {
-            if (open) {
+            if (!open) {
+              menuSession.current++
               setSummaries(null)
             }
           }}
