@@ -417,9 +417,9 @@ it('remembers across restarts which moves handed their edits over', async () => 
   expect(JSON.parse(file).servers[ENV].movesWithEditsHandled).toEqual(['move-1'])
 })
 
-it('replaces an unread edit of an earlier move when the same project moves again', async () => {
+it('replaces unread edits of an earlier move when the same project moves again', async () => {
   const partitions = await launch()
-  keepEdits(partitions, 'move-1', [draft('old')])
+  keepEdits(partitions, 'move-1', [draft('old'), draft('closed since', `${UNC}\\b.txt`)])
   committed.add('move-1')
   keepEdits(partitions, 'move-2', [draft('new')])
   commit(partitions, 'move-2')
