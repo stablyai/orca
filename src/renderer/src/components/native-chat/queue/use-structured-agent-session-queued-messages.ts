@@ -184,9 +184,11 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   const steer = useCallback(
     async (messageId: string): Promise<void> => {
       const isCurrent = capturePresentation()
-      await run([messageId], 'send', () => sendQueuedMessageCard(cardAction(messageId, isCurrent)))
+      await run([messageId], 'send', () =>
+        sendQueuedMessageCard({ ...cardAction(messageId, isCurrent), queuedMessages, sending })
+      )
     },
-    [capturePresentation, cardAction, run]
+    [capturePresentation, cardAction, queuedMessages, run, sending]
   )
   const remove = useCallback(
     async (messageId: string): Promise<void> => {
