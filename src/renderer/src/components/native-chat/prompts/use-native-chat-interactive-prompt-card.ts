@@ -63,8 +63,9 @@ export function useNativeChatInteractivePromptCard({
       transcriptAsk
     ]
   )
+  // Only Claude's hook-reported wait vouches that its own menu, not a tool's output, is at the bottom.
   const screenChoice = useWaitingScreenChoice(
-    waiting && card === null ? readTerminalScreen : undefined
+    waiting && card === null && agent === 'claude' ? readTerminalScreen : undefined
   )
   return card ?? (screenChoice ? { kind: 'approval', approval: screenChoice } : null)
 }
@@ -95,7 +96,12 @@ function useWaitingScreenChoice(readTerminalScreen: (() => string | null) | unde
       }
     }
     // The screen draws the menu a moment after the waiting status lands, and it can change.
-    return installWindowVisibilityInterval({ run, intervalMs: SCREEN_CHOICE_POLL_MS })
+    const stop = installWindowVisibilityInterval({ run, intervalMs: SCREEN_CHOICE_POLL_MS })
+    return () => {
+      stop()
+      // A later wait with the same reader must not show this wait's menu before its first read.
+      setRead(null)
+    }
   }, [readTerminalScreen])
   // A result read through an earlier reader is stale once the reader changes or goes away.
   return readTerminalScreen && read?.reader === readTerminalScreen ? read.choice : null

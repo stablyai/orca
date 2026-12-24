@@ -10,8 +10,9 @@ export function nativeChatCardDismissKey(card: InteractivePromptCard): string | 
     return nativeChatAskDismissKey(card.prompt)
   }
   // Startup menus share one title and differ only in description; options re-aim within one occurrence.
-  const { title, detail, description } = card.approval
-  return `approval:${JSON.stringify([title, detail ?? '', description ?? ''])}`
+  // A screen-read menu has no wait stamp, so its whole menu tells two same-titled menus apart.
+  const { title, detail, description, screenMenu } = card.approval
+  return `approval:${JSON.stringify([title, detail ?? '', description ?? '', ...(screenMenu ? [screenMenu] : [])])}`
 }
 
 /** The host wait's start for a status-backed card; identical prompt text may belong to separate waits. */
