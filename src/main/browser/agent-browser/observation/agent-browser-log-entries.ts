@@ -6,7 +6,7 @@ import type {
   BrowserNetworkLogResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 
-// Shapes agent-browser prints for `console --json` and `network requests --json` (0.27 to 0.45).
+// Shapes agent-browser prints for `console --json` and `network requests --json` (checked against 0.45).
 export type AgentBrowserConsoleOutput = { messages: { type: string; text: string }[] }
 export type AgentBrowserNetworkOutput = {
   requests: {
