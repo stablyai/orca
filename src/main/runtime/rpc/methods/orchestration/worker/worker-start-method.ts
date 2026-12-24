@@ -34,7 +34,7 @@ import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
-import { refuseLocalOnlyFlagsWithOn } from './start/launch/worker-start-validation'
+import { refuseLocalOnlyFlagsWithOn } from './start/launch/worker-local-only-flags'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
   Pick<RpcContext, 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'>
