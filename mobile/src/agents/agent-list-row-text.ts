@@ -57,8 +57,9 @@ export function agentListPreview(
   if (preview) {
     return preview
   }
-  const prompt = markdownPreviewLine(getAgentRowPrimaryText({ prompt: agent.prompt }))
-  return prompt === title ? '' : prompt
+  const prompt = getAgentRowPrimaryText({ prompt: agent.prompt })
+  // Titles keep their Markdown, so compare before cleaning.
+  return oneLine(prompt) === title ? '' : markdownPreviewLine(prompt)
 }
 
 /** Search covers what the row shows plus the prompt. */
