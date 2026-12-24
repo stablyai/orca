@@ -111,6 +111,11 @@ function buildCall(
         }
       }
     case 'orchestration inbox':
+      if (has('worktree')) {
+        throw new Error(
+          'This older SSH relay cannot filter inbox mail by --worktree. Run the command from the desktop CLI.'
+        )
+      }
       return {
         method: 'orchestration.inbox',
         params: { ...self, limit: cappedInboxLimit(numberFlag(flags, 'limit')) }

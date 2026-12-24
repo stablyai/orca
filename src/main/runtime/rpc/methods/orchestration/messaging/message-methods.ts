@@ -1,3 +1,4 @@
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
@@ -9,6 +10,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type {
+  InboxReplyArgs,
   InboxReplyMessage,
   InboxReplyPage
 } from '../../../../orchestration/db/messages/inbox-reply-read'
@@ -39,16 +41,26 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       // Return empty for stale/unknown handles because historical mail outlives handle deletion (design doc §3.3).
       const mailbox = params.terminal && resolveOrchestrationParty(params.terminal, db).address
       const selected = params.worktree ? await runtime.showManagedWorktree(params.worktree) : null
-      const worktree = selected
-        ? {
-            id: selected.id,
-            terminalHandles: (
-              await runtime.listTerminals(`id:${selected.id}`, Number.MAX_SAFE_INTEGER)
-            ).terminals
-              .filter((entry) => entry.worktreeId === selected.id)
-              .map((entry) => entry.handle)
-          }
-        : undefined
+      let worktree: InboxReplyArgs['worktree']
+      if (selected) {
+        const hostId = getWorktreeExecutionHostId(
+          selected,
+          selected.hostId
+            ? undefined
+            : runtime.listRepos().find((repo) => repo.id === selected.repoId)
+        )
+        const { terminals } = await runtime.listTerminals(
+          `id:${selected.id}`,
+          Number.MAX_SAFE_INTEGER
+        )
+        worktree = {
+          id: selected.id,
+          hostId,
+          terminalHandles: terminals
+            .filter((entry) => entry.worktreeId === selected.id && entry.executionHostId === hostId)
+            .map((entry) => entry.handle)
+        }
+      }
       const messages: InboxReplyMessage[] = []
       let limit = params.limit ?? (mailbox === undefined ? 20 : 100)
       let page: InboxReplyPage
