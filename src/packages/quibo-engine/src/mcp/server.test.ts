@@ -45,6 +45,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('mcp server', () => {
         get: (id) => engine.tickets.get(agent, id),
         create: (ticket) => engine.tickets.create(agent, ticket),
         link: (id, sibling) => engine.tickets.link(agent, id, sibling),
+        comment: (id, body) => engine.tickets.comment(agent, id, body),
         comments: (id) => engine.tickets.comments(agent, id),
         history: (id) => engine.tickets.history(agent, id)
       },
@@ -60,7 +61,7 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('mcp server', () => {
     }
 
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
-    await createMcpServer(client, { audit: () => {} }).connect(serverSide)
+    await createMcpServer(client, { audit: () => {}, pollMs: 20 }).connect(serverSide)
     const mcp = new Client({ name: 'test', version: '1' })
     await mcp.connect(clientSide)
     const call = async (name: string, args: Record<string, unknown>): Promise<string> =>
@@ -70,10 +71,12 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('mcp server', () => {
       'budgets_list',
       'members_list',
       'projects_list',
+      'ticket_comment',
       'ticket_create',
       'ticket_launch',
       'ticket_link',
       'ticket_show',
+      'ticket_wait',
       'tickets_list',
       'workflows_list'
     ])
@@ -99,7 +102,39 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('mcp server', () => {
     })
     const [{ text }] = z.array(z.object({ text: z.string() })).parse(created.content)
     const ticketId = z.object({ id: z.string() }).parse(JSON.parse(text)).id
-    await engine.tickets.comment(agent, ticketId, 'password=hunter2hunter2')
+    await call('ticket_comment', { ticketId, body: 'password=hunter2hunter2' })
+
+    // Agents wait here for work they handed out, so it must not return early or miss the end.
+    const callTicketWait = async (after: number, seconds: number) => {
+      const { content } = await mcp.callTool({
+        name: 'ticket_wait',
+        arguments: { tickets: [{ ticketId, after }], seconds }
+      })
+      const [{ text }] = z.array(z.object({ text: z.string() })).parse(content)
+      return z
+        .object({
+          settled: z.array(
+            z.object({
+              status: z.string(),
+              version: z.number(),
+              lastComment: z.object({ body: z.string() })
+            })
+          ),
+          working: z.array(z.object({ id: z.string() }))
+        })
+        .parse(JSON.parse(text))
+    }
+    const { version } = await engine.tickets.get(person, ticketId)
+    expect(await callTicketWait(version, 0)).toMatchObject({
+      settled: [],
+      working: [{ id: ticketId }]
+    })
+    const waiting = callTicketWait(version, 30)
+    await engine.tickets.comment(agent, ticketId, 'Which key?')
+    await engine.tickets.update(person, ticketId, version, { status: 'needs-owner' })
+    const { settled } = await waiting
+    expect(settled).toMatchObject([{ status: 'needs-owner', lastComment: { body: 'Which key?' } }])
+    expect((await callTicketWait(settled[0].version, 0)).settled).toEqual([])
 
     const output = (await call('ticket_show', { ticketId })) + (await call('projects_list', {}))
     expect(output).toContain('[redacted]')

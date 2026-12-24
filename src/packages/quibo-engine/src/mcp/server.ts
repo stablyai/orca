@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { EngineError, type EngineClient, type Ticket } from '../contracts'
 import { launchNewTicket } from '../client/launch-new-ticket'
 import { scrubText } from '../redaction'
-import { waitsForLaunch } from '../tickets/waits-for-launch'
+import { detail, summary } from './ticket-summary'
+import { waitForTickets } from './wait-for-tickets'
 
 export type McpAuditEntry = {
   time: string
@@ -16,13 +17,15 @@ export type McpAuditEntry = {
 export type McpServerOptions = {
   audit?: (entry: McpAuditEntry) => void
   callsPerMinute?: number
+  /** Between two looks of ticket_wait. */
+  pollMs?: number
 }
 
 /** Only the operations the tools call. */
 export type McpEngine = {
   tickets: Pick<
     EngineClient['tickets'],
-    'list' | 'get' | 'create' | 'link' | 'comments' | 'history'
+    'list' | 'get' | 'create' | 'link' | 'comment' | 'comments' | 'history'
   >
   members: Pick<EngineClient['members'], 'projects' | 'list'>
   budget: Pick<EngineClient['budget'], 'list'>
@@ -43,33 +46,13 @@ const TICKET_STATUSES = [
   'cancelled'
 ] as const
 const RECENT = 20
+// MCP clients give up on a call after 60 seconds unless told otherwise.
+const MAX_WAIT_SECONDS = 50
 const id = z.string().min(1).max(100)
-
-// Field by field: a field added to a record later is not exposed until listed here.
-const summary = (ticket: Ticket) => ({
-  id: ticket.id,
-  number: ticket.number,
-  projectId: ticket.projectId,
-  title: ticket.title,
-  status: ticket.status,
-  priority: ticket.priority,
-  version: ticket.version,
-  workflowName: ticket.workflowName,
-  reason: ticket.reason,
-  awaitingLaunch: waitsForLaunch(ticket),
-  internal: ticket.internal ?? false,
-  assignedTo: ticket.assignedTo ?? null,
-  groupId: ticket.groupId ?? null,
-  updatedAt: ticket.updatedAt
-})
-const detail = (ticket: Ticket) => ({
-  ...summary(ticket),
-  body: ticket.body,
-  createdAt: ticket.createdAt
-})
 
 const INSTRUCTIONS = [
   'ticket_create does not start the ticket, unless Auto-start is on: start it with ticket_launch, or pass launch: true.',
+  'Nobody tells you when a ticket you started ends or gets stuck: call ticket_wait, again and again, until it does.',
   'Agent tokens cannot change members or budgets, so there are no tools for it.',
   'Ask an owner or admin to run, with their own token (a computer with Run agents off):',
   '`quibo-engine member add <name> <role>`, `quibo-engine member invite <member>`, `quibo-engine member role <member> <role>`,',
@@ -262,6 +245,58 @@ export function createMcpServer(client: McpEngine, options: McpServerOptions = {
       return {
         data: { ...summary(ticket), ...(notStarted && { notStarted }) },
         project: ticket.projectId
+      }
+    }
+  )
+
+  tool(
+    'ticket_comment',
+    'action',
+    'Write a message on a ticket. It answers no question and approves nothing: only a person can do that.',
+    { ticketId: id, body: z.string().trim().min(1).max(20_000) },
+    async ({ ticketId, body }) => {
+      const { createdAt } = await client.tickets.comment(ticketId, body)
+      return { data: { ticketId, createdAt } }
+    }
+  )
+
+  tool(
+    'ticket_wait',
+    'read',
+    `Wait until one of these tickets is done, cancelled, needs a person or waits for Launch, for at most ${MAX_WAIT_SECONDS} seconds. settled has those tickets, each with its last comment, usually the report of its agent. When settled is empty, all are still at work: call it again.`,
+    {
+      tickets: z
+        .array(
+          z.object({
+            ticketId: id,
+            after: z
+              .number()
+              .int()
+              .optional()
+              .describe('The version you last saw settled, to wait for what comes after it')
+          })
+        )
+        .min(1)
+        .max(20),
+      seconds: z.number().int().min(0).max(MAX_WAIT_SECONDS).default(MAX_WAIT_SECONDS)
+    },
+    async ({ tickets, seconds }) => {
+      const { settled, working } = await waitForTickets(client.tickets.get, tickets, {
+        waitMs: seconds * 1000,
+        pollMs: options.pollMs ?? 2000
+      })
+      const withReport = async (ticket: Ticket) => {
+        const last = (await client.tickets.comments(ticket.id)).at(-1)
+        return {
+          ...summary(ticket),
+          lastComment: last ? { body: last.body, createdAt: last.createdAt } : null
+        }
+      }
+      return {
+        data: {
+          settled: await Promise.all(settled.map(withReport)),
+          working: working.map(summary)
+        }
       }
     }
   )

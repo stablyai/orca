@@ -79,7 +79,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('ticket CLI', () => {
     expect((await run('approve', '1')).code).toBe(1)
     vi.stubEnv('QUIBO_ENGINE_TOKEN', person)
     expect((await run('approve', '1')).code).toBe(0)
+    await run('comment', '1', 'Shipped as planned')
     const followed = await run('follow', '1')
+    expect(followed.text).toContain('Shipped as planned')
     expect(followed.code).toBe(0)
     expect(followed.text).toContain('#1  done')
 

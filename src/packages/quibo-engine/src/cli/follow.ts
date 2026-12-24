@@ -28,8 +28,16 @@ export async function followTicket(engine: EngineConnection, ticketId: Id): Prom
     // Status first, so the history read after it includes the change that settled the ticket.
     const ticket = await engine.call('tickets', 'get', ticketId)
     const history = await engine.call('tickets', 'history', ticketId)
-    for (const event of history.filter((item) => item.sequence > printed)) {
+    const news = history.filter((item) => item.sequence > printed)
+    const comments = news.some(({ type }) => type === 'ticket.commented')
+      ? await engine.call('tickets', 'comments', ticketId)
+      : []
+    for (const event of news) {
       print(describeEvent(event))
+      const said = comments.find(({ id }) => id === event.data.messageId)
+      if (said) {
+        print(said.body)
+      }
       printed = event.sequence
     }
     const hint = STOPS[ticket.status]

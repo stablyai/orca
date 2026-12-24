@@ -130,6 +130,11 @@ quibo-engine launch 1 --reopen --reason "The fix missed Windows"
 
 If the previous run has not let go of the ticket yet, `launch` waits up to 30 seconds. After that it says the ticket is queued and which run it is waiting for.
 
+An agent that hands out tickets, such as a Lead, is not told when they end. It has to wait for them:
+
+- `quibo-engine follow 1` prints what happens to a ticket, its messages included, and ends once the ticket is done, cancelled, blocked or needs a person. An agent can run it in the background and read the end.
+- The MCP tool `ticket_wait` does the same for up to 20 tickets. It answers after 50 seconds at most, and then has to be called again. `ticket_comment` writes a message on a ticket.
+
 For the desktop app (not tested for this guide), open the Quibo factory plugin settings and set **Engine URL** to `http://127.0.0.1:7741` and **Engine token file** to the file above.
 
 ### Approvals and Run agents
