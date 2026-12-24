@@ -6,6 +6,7 @@ import {
 import {
   AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS,
   isAiVaultDatabaseAgent,
+  isHostPreparedAiVaultHandoff,
   type AiVaultSessionHandoffArgs,
   type AiVaultSessionHandoffResult
 } from '../../shared/ai-vault/contracts/ai-vault-session-handoff'
@@ -19,6 +20,17 @@ import { wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { getAiVaultWslScanHomeDirs } from './discovery/ai-vault-scan-roots'
 import { openCodeWslPath } from './scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { configureOpenCodeTranscriptWslReaders } from '../native-chat/transcript-history/opencode/transcript-opencode-database'
+import {
+  openTranscriptReadStream,
+  wslGatedAccess,
+  wslGatedReadFile
+} from '../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  isZstdTranscriptPath,
+  zstdTranscriptStream
+} from '../native-chat/transcript-streaming/transcript-zstd-decompression'
+import { asRecord } from './parsing/session-record-fields'
+import { kimiPrimaryAgentWirePath } from './scanners/kimi/session-scanner-kimi-paths'
 
 type DatabaseRow = { dbPath: string; sessionId: string }
 
@@ -55,13 +67,44 @@ async function readCapturedSqliteHandoffText(
   return messages.map((message) => `[${message.role}] ${message.text}`).join('\n\n')
 }
 
-/** Copies one database-backed conversation into its own hand-off snapshot on this host,
- *  so the new agent never gets a path to the account-wide database. */
+async function findKimiTranscript(statePath: string, signal: AbortSignal): Promise<string> {
+  const state: unknown = JSON.parse(await wslGatedReadFile(statePath, 'utf-8', 'exact', signal))
+  const path = kimiPrimaryAgentWirePath(statePath, asRecord(state))
+  await wslGatedAccess(path, 'exact', signal)
+  return path
+}
+
+/** Streamed, so unpacking a huge log keeps memory flat. */
+async function* unpackTranscript(path: string, signal: AbortSignal): AsyncGenerator<string> {
+  const archive = openTranscriptReadStream(path, {}, 'exact', signal)
+  yield* zstdTranscriptStream(archive).setEncoding('utf-8')
+}
+
+async function prepareTranscriptFile(filePath: string): Promise<AiVaultSessionHandoffResult> {
+  try {
+    await wakeNativeChatTranscriptDistro(wslDistroForPath(filePath))
+    const signal = AbortSignal.timeout(AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS)
+    const path = isZstdTranscriptPath(filePath)
+      ? await writeAgentSessionContextSnapshot(
+          getProfileUserDataPath(),
+          `ai-vault:${filePath}`,
+          unpackTranscript(filePath, signal)
+        )
+      : await findKimiTranscript(filePath, signal)
+    return { transcriptPath: isWslUncPath(filePath) ? toLinuxPath(path) : path }
+  } catch (error) {
+    console.warn('[ai-vault] could not prepare the session for hand-off', error)
+    return {}
+  }
+}
+
+/** Names a file on this host holding one conversation a row's own path does not: a database's in
+ *  its own snapshot, so the new agent never gets a path to the account-wide database. */
 export async function writeAiVaultSessionHandoffSnapshot(
   args: Pick<AiVaultSessionHandoffArgs, 'agent' | 'filePath' | 'sessionId'>
 ): Promise<AiVaultSessionHandoffResult> {
   if (!isAiVaultDatabaseAgent(args.agent) && args.agent !== 'devin') {
-    return {}
+    return isHostPreparedAiVaultHandoff(args) ? prepareTranscriptFile(args.filePath) : {}
   }
   // Rows carry `<db>#<session id>` or the bare database plus sessionId; both must name a database file.
   const candidate =
