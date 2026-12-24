@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 
 type UseFileExplorerAutoRevealParams = {
@@ -15,6 +17,27 @@ type UseFileExplorerAutoRevealParams = {
   selectedPath: string | null
   setSelectedPath: (path: string | null) => void
   virtualizer: Virtualizer<HTMLDivElement, Element>
+}
+
+// Unstaged/staged diffs name one working-tree file; combined, branch and commit diffs show other content.
+function showsWorktreeFile(file: OpenFile, statusEntries: readonly GitStatusEntry[]): boolean {
+  if (file.mode === 'diff') {
+    return (
+      (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
+      !showsDeletedFile(file, statusEntries)
+    )
+  }
+  return file.mode === 'edit' || file.mode === 'markdown-preview'
+}
+
+// Same guard as Source Control's Reveal: a deleted file has no tree row to select.
+function showsDeletedFile(file: OpenFile, statusEntries: readonly GitStatusEntry[]): boolean {
+  return statusEntries.some(
+    (entry) =>
+      entry.path === file.relativePath &&
+      entry.status === 'deleted' &&
+      (entry.area === file.diffSource || entry.area === 'unstaged')
+  )
 }
 
 /** Follow active editor files without flashing; expand collapsed ancestors through the reveal machinery. */
@@ -82,12 +105,12 @@ export function useFileExplorerAutoReveal({
       return
     }
 
-    // Markdown previews own concrete files and sync selection; diff/conflict surfaces do not.
-    const activeFile = useAppStore.getState().openFiles.find((f) => f.id === activeFileId)
+    const { openFiles, gitStatusByWorktree } = useAppStore.getState()
+    const activeFile = openFiles.find((f) => f.id === activeFileId)
     if (
       !activeFile ||
       activeFile.worktreeId !== activeWorktreeId ||
-      (activeFile.mode !== 'edit' && activeFile.mode !== 'markdown-preview')
+      !showsWorktreeFile(activeFile, gitStatusByWorktree[activeWorktreeId] ?? [])
     ) {
       return
     }
