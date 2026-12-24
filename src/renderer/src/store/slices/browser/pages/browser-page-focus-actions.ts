@@ -1,10 +1,11 @@
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 import { mirrorWorkspaceFromActivePage } from './browser-page-records'
 import { isDesktopActiveTrackedBrowserPage } from '../hosts/browser-host-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserPageFocusActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'focusBrowserTabInWorktree' | 'consumeAddressBarFocusRequest'> {
   return {
     focusBrowserTabInWorktree: (worktreeId, browserPageId, options) => {
