@@ -9,7 +9,7 @@ import {
   EMPTY_TRANSCRIPT_LINE_RING
 } from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { AutomaticPaneMover } from './automatic-pane-move'
+import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
 import {
   createAntigravityAutomaticTerminalAdapter,
   createClaudeAutomaticTerminalAdapter,
@@ -335,4 +335,39 @@ it('skips Antigravity foreground probes for busy panes, skips session-null panes
     session: { key: 'session_id', id: 'c1' }
   })
   expect(prevExit).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['a screen still catching up', true, null],
+  ['the last read before the stop', false, UNSENT_INPUT]
+])('keeps a pane whose unsent text shows only on %s', async (_case, unsentRead, stopRefusal) => {
+  let refusal: string | null = null
+  const held: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => refusal,
+    readUnsentText: async () => unsentRead,
+    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+    restartAgentPaneInPlace: async (ptyId, _session, stillCurrent, beforeStop) => {
+      const current = await stillCurrent()
+      refusal = stopRefusal
+      return current && beforeStop(makePty(ptyId))
+        ? { ok: true, ptyId: `${ptyId}-next` }
+        : { ok: false, reason: 'busy' }
+    }
+  })
+  const adapter: AutomaticSwitchTerminalAdapter = {
+    agents: ['claude'],
+    resumes: true,
+    hostAccount: () => 'acct-b',
+    panes: async () => [],
+    paneAccount: () => 'acct-a'
+  }
+
+  expect(await mover.movePane('claude', adapter, makePane('p1', 't1:l1', 's1'))).toEqual({
+    moved: false,
+    reason: UNSENT_INPUT
+  })
+  expect(held).toEqual(['t1:l1'])
 })
