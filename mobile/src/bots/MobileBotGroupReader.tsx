@@ -5,11 +5,15 @@ import {
   type BotGroupLiveReader
 } from '../../../src/shared/bots/bot-group'
 import { botGroupTakesOverOf } from '../../../src/shared/bots/bot-group-turn-takeovers'
+import { useAppActive } from '../hooks/use-now'
 import type { StructuredMobileSession } from '../session/native-chat/agent-session/mobile-structured-agent-session-contract'
 import type { StructuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { useMobileStructuredAgentSession } from '../session/native-chat/agent-session/use-mobile-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileBotGroupReaderTurn } from './use-mobile-bot-group-transcript'
+
+const HISTORY_RETRY_INITIAL_MS = 500
+const HISTORY_RETRY_MAX_MS = 4_000
 
 export type MobileBotGroupSession = StructuredMobileSession & {
   groupTurnItems: BotGroupLiveReader
@@ -71,32 +75,34 @@ export const MobileBotGroupReader = memo(function Reader({
     () => indexJournal(session.journal, turn.operationIds, undefined, takesOver),
     [indexJournal, session.journal.items, session.journal.submissions, turn.operationIds, takesOver]
   )
-  const { hasMore, loadingEarlier, loadEarlier, status } = session.session
+  const { hasMore, loadEarlier, status } = session.session
+  const active = useAppActive()
+  // Queued or refused turns have no older rows to find.
+  const missing =
+    active &&
+    visible &&
+    connected &&
+    status === 'ready' &&
+    hasMore &&
+    turn.operationIds.some(
+      (id) => botGroupOperationAdmitted(session.journal, id) && !groupTurnItems.hasTurnRows(id)
+    )
+  const before = missing ? session.journal.items[0]?.sequence : undefined
   useEffect(() => {
-    if (
-      visible &&
-      connected &&
-      status === 'ready' &&
-      hasMore &&
-      !loadingEarlier &&
-      // Page only for a turn the session admitted; queued or refused ones have no older rows to find.
-      turn.operationIds.some(
-        (id) => botGroupOperationAdmitted(session.journal, id) && !groupTurnItems.hasTurnRows(id)
-      )
-    ) {
-      void loadEarlier()
+    if (before === undefined) {
+      return
     }
-  }, [
-    visible,
-    connected,
-    status,
-    hasMore,
-    loadingEarlier,
-    loadEarlier,
-    turn.operationIds,
-    groupTurnItems,
-    session.journal
-  ])
+    // New cursors page immediately. Back off on a stalled cursor, even while replies stream.
+    let delay = HISTORY_RETRY_INITIAL_MS
+    let retry: ReturnType<typeof setTimeout>
+    const read = () => {
+      void loadEarlier()
+      retry = setTimeout(read, delay)
+      delay = Math.min(delay * 2, HISTORY_RETRY_MAX_MS)
+    }
+    read()
+    return () => clearTimeout(retry)
+  }, [before, loadEarlier])
   const view = useMemo(() => ({ ...session, groupTurnItems }), [session, groupTurnItems])
   useEffect(() => {
     report(turn.sessionId, view)

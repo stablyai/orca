@@ -183,10 +183,7 @@ export async function getWorkItemDetails(
               timelineItems: collapsed.timelineItems
             }
           }
-          const [
-            { body, bodyUnavailable, bodyImageUrls, comments, assignees, timelineItems },
-            participants
-          ] = await Promise.all([
+          const [{ comments, assignees, ...issueContent }, participants] = await Promise.all([
             getIssueBodyAndComments(
               repoPath,
               item.number,
@@ -214,13 +211,10 @@ export async function getWorkItemDetails(
           )
           return {
             item: enrichItemDisplayAvatars(item, mentionParticipants),
-            body,
-            bodyUnavailable,
-            bodyImageUrls,
+            ...issueContent,
             comments,
             assignees: item.assignees?.map((user) => user.login) ?? assignees,
-            participants: mentionParticipants,
-            timelineItems
+            participants: mentionParticipants
           }
         })
       }
