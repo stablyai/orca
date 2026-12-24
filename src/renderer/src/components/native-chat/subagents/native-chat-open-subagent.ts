@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** Marks the pane's subagent sheet, the one dialog whose Esc goes back a level. */
 export const NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE = 'data-native-chat-subagent-sheet'
@@ -32,22 +33,12 @@ export type NativeChatSubagentSheetControls = {
 export type NativeChatOpenSubagent = { agentId: string; parentId: string | null }
 
 const openByPane = new Map<string, NativeChatOpenSubagent>()
-// What had focus when the sheet opened, to hand it back on close; 'prompt': the pane's waiting prompt.
-const openerByPane = new Map<string, Element | 'prompt'>()
+// What had focus when the sheet opened, to hand it back on close; 'prompt': the pane's waiting prompt. Held weakly:
+// the opener lives in a chat view that can be released while the sheet stays open, and must not keep its DOM.
+const openerByPane = new Map<string, WeakRef<Element> | 'prompt'>()
 // The subagent a Show swapped the sheet to; its waiting prompt takes focus as it moves into the sheet.
 const promptFocusByPane = new Map<string, string>()
-const listeners = new Set<() => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-function publish(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
+const listeners = createListenerSet()
 
 /** `paneKey` is the chat's status pane key; null returns the pane to its main agent. */
 export function openNativeChatSubagent(paneKey: string, agentId: string | null): void {
@@ -61,11 +52,11 @@ export function openNativeChatSubagent(paneKey: string, agentId: string | null):
     openByPane.delete(paneKey)
   } else {
     if (!openByPane.has(paneKey) && document.activeElement) {
-      openerByPane.set(paneKey, document.activeElement)
+      openerByPane.set(paneKey, new WeakRef(document.activeElement))
     }
     openByPane.set(paneKey, { agentId, parentId: null })
   }
-  publish()
+  listeners.notify()
 }
 
 /** Closes the pane's sheet to show the main agent's waiting prompt, which takes focus. */
@@ -95,7 +86,12 @@ export function takeNativeChatSubagentPromptFocus(paneKey: string, agentId: stri
 export function takeNativeChatSubagentOpener(paneKey: string): Element | 'prompt' | undefined {
   const opener = openerByPane.get(paneKey)
   openerByPane.delete(paneKey)
-  return opener
+  if (opener === 'prompt' || opener === undefined) {
+    return opener
+  }
+  // A released view's opener is gone from the page; nothing to hand focus back to.
+  const element = opener.deref()
+  return element?.isConnected ? element : undefined
 }
 
 /** A closed or replaced chat tab takes its panes' open subagents with it. */
@@ -110,7 +106,7 @@ export function retireNativeChatSubagentViews(tabId: string): void {
     }
   }
   if (retired) {
-    publish()
+    listeners.notify()
   }
 }
 
@@ -122,7 +118,7 @@ export function noteNativeChatSubagentParent(
   const open = openByPane.get(paneKey)
   if (open?.agentId === agentId && open.parentId !== parentId) {
     openByPane.set(paneKey, { agentId, parentId })
-    publish()
+    listeners.notify()
   }
 }
 
@@ -133,7 +129,7 @@ export function backFromNativeChatSubagent(paneKey: string): void {
 
 export function useNativeChatOpenSubagent(paneKey: string): NativeChatOpenSubagent | null {
   const read = useCallback(() => openByPane.get(paneKey) ?? null, [paneKey])
-  return useSyncExternalStore(subscribe, read, read)
+  return useSyncExternalStore(listeners.subscribe, read, read)
 }
 
 /**

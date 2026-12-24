@@ -4,11 +4,16 @@ import {
   isKeepaliveFrame
 } from '../rpc/runtime-rpc-envelope'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
-import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
-import type {
-  PairedE2EEAuthReply,
-  PairedE2EEReadyVerdict
+import {
+  assertJsonTextStructureWithinLimits,
+  JsonTextStructureCapacityError
+} from '../../json-stream/json-text-structure-limit'
+import {
+  PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE,
+  type PairedE2EEAuthReply,
+  type PairedE2EEReadyVerdict
 } from '../e2ee/paired-e2ee-client-handshake'
+import type { RemoteRuntimePairingStage } from '../remote-runtime-client-error'
 
 export const REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS = {
   structuralTokens: 256 * 1024,
@@ -17,6 +22,18 @@ export const REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS = {
 
 export function parseRemoteRuntimeJsonText(content: string): unknown {
   assertJsonTextStructureWithinLimits(content, REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS)
+  return JSON.parse(content) as unknown
+}
+
+// Why: workspace rows average about 16 bytes per token, so a reply under the 4 MiB frame cap can pass
+// 256K tokens; a shared control socket that refused it closed with every call on it. Requests keep 256K.
+export const REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS = {
+  structuralTokens: 512 * 1024,
+  nestingDepth: 64
+} as const
+
+export function parseRemoteRuntimeReplyText(content: string): unknown {
+  assertJsonTextStructureWithinLimits(content, REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS)
   return JSON.parse(content) as unknown
 }
 
@@ -42,17 +59,78 @@ export function invalidRemoteRuntimeResponseError(message: string): RemoteRuntim
   return new RemoteRuntimeClientError('invalid_runtime_response', message)
 }
 
-export function remoteRuntimeReadyError(
-  verdict: PairedE2EEReadyVerdict
-): RemoteRuntimeClientError | null {
-  if (verdict === 'accepted') {
-    return null
-  }
-  return invalidRemoteRuntimeResponseError(
-    verdict === 'invalid'
-      ? 'Remote Orca runtime returned an invalid E2EE handshake frame.'
-      : 'Remote Orca runtime returned an unexpected E2EE handshake frame.'
+// data.reason of a reply the reader refused for its JSON structure size, not for being malformed.
+const JSON_STRUCTURE_LIMIT_REASON = 'json_structure_limit'
+
+/** The invalid-frame error for a reply the reader could not parse; a structure-limit refusal says so. */
+export function unparsedRemoteRuntimeFrameError(
+  parseError: unknown,
+  details?: { pairingStage: 'runtime' }
+): RemoteRuntimeClientError {
+  const tooLarge = parseError instanceof JsonTextStructureCapacityError
+  return new RemoteRuntimeClientError(
+    'invalid_runtime_response',
+    'Remote Orca runtime returned an invalid response frame.',
+    { ...details, ...(tooLarge ? { data: { reason: JSON_STRUCTURE_LIMIT_REASON } } : {}) }
   )
+}
+
+/** A whole reply was refused for exceeding the reader's JSON structure limit. */
+export function isJsonStructureLimitError(error: unknown): boolean {
+  if (!(error instanceof RemoteRuntimeClientError)) {
+    return false
+  }
+  const data = error.data
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'reason' in data &&
+    data.reason === JSON_STRUCTURE_LIMIT_REASON
+  )
+}
+
+// data.reason when the server's E2EE v2 ready frame carries a different public key than pinned.
+export const HOST_KEY_MISMATCH_REASON = 'host_key_mismatch'
+
+export function hostKeyMismatchError(): RemoteRuntimeClientError {
+  return new RemoteRuntimeClientError(
+    'invalid_runtime_response',
+    PAIRED_E2EE_HOST_KEY_MISMATCH_MESSAGE,
+    {
+      pairingStage: 'host-identity',
+      data: { reason: HOST_KEY_MISMATCH_REASON }
+    }
+  )
+}
+
+export function remoteRuntimeReadyError(
+  verdict: PairedE2EEReadyVerdict,
+  details?: { pairingStage?: RemoteRuntimePairingStage }
+): RemoteRuntimeClientError | null {
+  switch (verdict) {
+    case 'accepted':
+      return null
+    case 'host_key_mismatch':
+      return hostKeyMismatchError()
+    case 'invalid':
+      return new RemoteRuntimeClientError(
+        'invalid_runtime_response',
+        'Remote Orca runtime returned an invalid E2EE handshake frame.',
+        details
+      )
+    case 'downgrade_refused':
+      return new RemoteRuntimeClientError(
+        'invalid_runtime_response',
+        'Remote Orca runtime attempted an E2EE downgrade.',
+        details
+      )
+    case 'unexpected':
+      return new RemoteRuntimeClientError(
+        'invalid_runtime_response',
+        'Remote Orca runtime returned an unexpected E2EE handshake frame.',
+        details
+      )
+  }
 }
 
 export function remoteRuntimeAuthReplyError(
@@ -75,14 +153,9 @@ export function remoteRuntimeAuthReplyError(
 export function parseRemoteRuntimeRpcFrame(plaintext: string): ParsedRemoteRuntimeFrame {
   let raw: unknown
   try {
-    raw = parseRemoteRuntimeJsonText(plaintext)
-  } catch {
-    return {
-      type: 'error',
-      error: invalidRemoteRuntimeResponseError(
-        'Remote Orca runtime returned an invalid response frame.'
-      )
-    }
+    raw = parseRemoteRuntimeReplyText(plaintext)
+  } catch (error) {
+    return { type: 'error', error: unparsedRemoteRuntimeFrameError(error) }
   }
   if (isKeepaliveFrame(raw)) {
     return { type: 'keepalive' }

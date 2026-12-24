@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { getWorktreeGitHubIssueRepository } from '../../../../../shared/worktree/github-issue-repository'
@@ -8,10 +7,13 @@ import { issueCacheKey } from '../cache/cache-identity'
 import { CACHE_TTL } from '../cache/cache-policy'
 import { settingsForGitHubRepoOwner } from '../work-items/work-item-routing'
 import { selectWorktreesByRepo } from '../../workspaces/catalog/workspace-record-fields'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import {
+  selectDrawsNewWorktreeCards,
+  selectDrawsWorktreeCardV2
+} from '@/store/appearance/worktree-card-style'
 
 export const createStaleWorktreeRefreshActions = (
-  get: Parameters<StateCreator<AppState>>[1]
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'refreshGitHubForWorktreeIfStale'> => ({
   // Why: activation is the strongest freshness signal; route through the coordinator to keep coalescing/rate-limit guards.
   refreshGitHubForWorktreeIfStale: (worktreeId) => {
@@ -37,7 +39,7 @@ export const createStaleWorktreeRefreshActions = (
     const cardProps = state.worktreeCardProperties ?? []
     const shouldRefreshPR =
       state.groupBy === 'pr-status' ||
-      (selectDrawsNewWorktreeCards(state)
+      (selectDrawsNewWorktreeCards(state) && !selectDrawsWorktreeCardV2(state)
         ? cardProps.includes('status')
         : cardProps.includes('pr') || cardProps.some((property: string) => property === 'ci')) ||
       rightSidebarShowsPullRequestData(state)

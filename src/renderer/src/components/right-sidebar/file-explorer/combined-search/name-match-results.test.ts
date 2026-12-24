@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { findNameMatches, getNameMatchRanges } from './name-match-results'
+import {
+  findNameMatches,
+  getNameMatchRanges,
+  prepareNameMatchCandidates
+} from './name-match-results'
 
 const ROOT = '/repo'
 const PATHS = [
@@ -16,7 +20,7 @@ const PATHS = [
 
 function find(query: string, limit: number | null, overrides: { displayRootPath?: string } = {}) {
   return findNameMatches({
-    relativePaths: PATHS,
+    candidates: prepareNameMatchCandidates(PATHS, ROOT),
     query,
     worktreePath: ROOT,
     displayRootPath: overrides.displayRootPath ?? ROOT,
@@ -52,11 +56,24 @@ describe('findNameMatches', () => {
       {
         relativePath: 'src/cart/CartBadge.tsx',
         name: 'CartBadge.tsx',
-        dir: 'src/cart',
-        ranges: [[4, 9]]
+        dir: 'src/cart'
       }
     ])
     expect(find('guide', null, { displayRootPath: `${ROOT}/src` }).total).toBe(0)
+  })
+
+  it('finds decomposed names from a composed query and keeps their listed spelling', () => {
+    const decomposed = 'notes/Café.md'.normalize('NFD')
+    const result = findNameMatches({
+      candidates: prepareNameMatchCandidates([decomposed, 'notes/cafe.md'], ROOT),
+      query: 'café',
+      worktreePath: ROOT,
+      displayRootPath: ROOT,
+      showDotfiles: false,
+      limit: null
+    })
+    expect(result.total).toBe(1)
+    expect(result.matches.map((match) => match.relativePath)).toEqual([decomposed])
   })
 
   it('matches nothing for a blank query', () => {
@@ -74,5 +91,12 @@ describe('getNameMatchRanges', () => {
 
   it('skips highlighting when case folding changes the length', () => {
     expect(getNameMatchRanges('İndex.ts', ['index'])).toEqual([])
+  })
+
+  it('highlights the matched letters of a decomposed name from a composed query', () => {
+    expect(getNameMatchRanges('Café.md'.normalize('NFD'), ['café'])).toEqual([[0, 5]])
+    expect(getNameMatchRanges('새한글.md'.normalize('NFD'), ['한글'])).toEqual([[2, 8]])
+    // A word-final sigma lowercases by context, as the matcher sees it.
+    expect(getNameMatchRanges('ΚΑΦΈΣ-1.md'.normalize('NFD'), ['καφές'])).toEqual([[0, 6]])
   })
 })

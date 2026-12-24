@@ -1,4 +1,5 @@
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
+import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import { getPiStateTitleBrand } from './providers/pi-state-title-marker'
 import {
@@ -8,14 +9,21 @@ import {
   titleHasAgentName
 } from './agent-name-token-match'
 import { CLAUDE_IDLE, containsAgentSpinnerGlyph } from './agent-title-glyphs'
-import { isClaudeManagementTitle, isCursorAgentTitle, isPiAgentTitle } from './agent-title-core'
+import {
+  isClaudeManagementTitle,
+  isCursorAgentTitle,
+  isGeminiTerminalTitle,
+  isPiAgentTitle
+} from './agent-title-core'
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
+import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { isOpenCodeNativeTitle } from './providers/opencode-terminal-title'
 import {
   getPiCompatibleSyntheticAgentLabel,
   getPiCompatibleTitleBrand
 } from './providers/pi-compatible-synthetic-title'
 import { memoizeTitleClassification } from './terminal-title-classification-memo'
+import { agentForWholeTitle } from './agent-title-name-anchoring'
 
 /** Scope prompt-cache timers to Claude title conventions. */
 function computeIsClaudeAgent(title: string): boolean {
@@ -30,6 +38,10 @@ function computeIsClaudeAgent(title: string): boolean {
   }
   if (title.startsWith('. ') || title.startsWith('* ')) {
     return true
+  }
+  // DSH uses braille too; its whale identity must win over the generic Claude spinner heuristic.
+  if (isDshTerminalTitle(title)) {
+    return false
   }
   // Why: a working DeepSeek Build title uses Claude's braille frame.
   if (isDeepSeekBuildTerminalTitle(title)) {
@@ -58,6 +70,9 @@ function computeAgentLabel(title: string): string | null {
   if (isOpenCodeNativeTitle(title)) {
     return 'OpenCode'
   }
+  if (isMCodeTerminalTitle(title)) {
+    return 'MiniMax Code'
+  }
   // Why: Claude task titles can mention another CLI; the prefix is the identity
   // signal, not arbitrary task text.
   if (
@@ -72,12 +87,19 @@ function computeAgentLabel(title: string): string | null {
   if (piBrand) {
     return piBrand
   }
+  // Why before Gemini: see isDshTerminalTitle -- the two share the star glyph.
+  if (isDshTerminalTitle(title)) {
+    return 'DeepSeek Harness'
+  }
   if (isQoderTerminalTitle(title)) {
     return title.includes('Qoder CLI CN') ? 'Qoder CLI CN' : 'Qoder CLI'
   }
   // Why: the DSB matcher distinguishes native prefixes from glyphs inside task text.
   if (isDeepSeekBuildTerminalTitle(title)) {
     return 'DeepSeek Build'
+  }
+  if (isGeminiTerminalTitle(title)) {
+    return 'Gemini CLI'
   }
   // Resolve Pi-compatible synthetic titles before generic braille identity heuristics.
   const piCompatibleSyntheticAgentLabel = getPiCompatibleSyntheticAgentLabel(title)
@@ -103,6 +125,9 @@ function computeAgentLabel(title: string): string | null {
   if (titleHasAgentName(title, 'devin')) {
     return 'Devin'
   }
+  if (titleHasAgentName(title, 'zcode')) {
+    return 'ZCode'
+  }
   if (titleHasAgentName(title, 'jcode') || isJcodeIdentityTerminalTitle(title)) {
     return 'Jcode'
   }
@@ -114,6 +139,9 @@ function computeAgentLabel(title: string): string | null {
   }
   if (titleHasAgentName(title, 'mimo')) {
     return 'MiMo Code'
+  }
+  if (agentForWholeTitle(title) === 'minimax-code') {
+    return 'MiniMax Code'
   }
   if (titleHasAgentName(title, 'aider')) {
     return 'Aider'

@@ -6,16 +6,17 @@ import {
 } from '../layout/mobile-session-tab-selection'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as StoredMobileSnapshotHasStalePreservedTabMethods } from './mobile-session-publication-preservation'
 import { OrcaRuntimeWithSyncMobileSessionTabs } from './mobile-session-reconciliation'
+import { resolveRuntimeLocalStructuredSessionSnapshotDestination } from './mobile-session-structured-alias-merge'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   appendChatTabOrder,
+  clearAppendToGroup,
   getMobileSessionSnapshotTabIdentityKeys,
   mergeMobileSessionSnapshotTabs,
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { terminalIsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
 import { getHeadlessMobileSessionGroupId } from '../../terminal/surface/mobile-session-layout-projection'
 import {
@@ -24,6 +25,17 @@ import {
 } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
 
 export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs extends OrcaRuntimeWithSyncMobileSessionTabs {
+  resolveLocalStructuredSessionSnapshotWorktreeId(worktreeId: string): string {
+    return this.mobileSessionTabsByWorktree.has(worktreeId)
+      ? worktreeId
+      : (this.resolveLocalStructuredSessionSnapshotDestination(worktreeId) ?? worktreeId)
+  }
+
+  resolveLocalStructuredSessionSnapshotDestination(worktreeId: string): string | null {
+    const { mobileSessionTabsByWorktree: tabs, workspaceSessions: ws, store } = this
+    return resolveRuntimeLocalStructuredSessionSnapshotDestination(tabs, ws, store, worktreeId)
+  }
+
   protected abstract collectPreservedHeadlessMobileSessionTabs(
     ...args: Parameters<
       StoredMobileSnapshotHasStalePreservedTabMethods['collectPreservedHeadlessMobileSessionTabs']
@@ -40,10 +52,15 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     if (!existing) {
       return normalizeMobileSessionTabSelection(snapshot)
     }
-    const preservedTabs = this.collectPreservedHeadlessMobileSessionTabs(existing, snapshot)
-    if (preservedTabs.length === 0) {
+    const preserved = this.collectPreservedHeadlessMobileSessionTabs(existing, snapshot)
+    if (preserved.length === 0) {
       return normalizeMobileSessionTabSelection(snapshot)
     }
+    // Why: once the window lists a chat it has placed it, so the host order now holds its real place.
+    const preservedTabs = clearAppendToGroup(
+      preserved,
+      () => new Set(incoming.tabGroups?.flatMap((group) => group.tabOrder))
+    )
     const tabs = mergeMobileSessionSnapshotTabs(snapshot.tabs, preservedTabs)
     const activeTab =
       snapshot.tabGroups !== undefined
@@ -180,23 +197,20 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     }
   }
 
-  /** Switch-on: the row's live, owned terminal that main's close left in no pane. */
+  /** Whether main's close left a live, owned terminal of the row in no pane. */
   private ownsTerminalMainClosed(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab
   ): boolean {
-    return (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      getMobileTerminalLeafPtyIds(tab).some((ptyId) => {
-        const pty = this.ptysById.get(ptyId)
-        return (
-          pty?.worktreeId === worktreeId &&
-          pty.connected &&
-          pty.runtimeSessionOwned &&
-          this.paneOfPty(pty).tabId === null
-        )
-      })
-    )
+    return getMobileTerminalLeafPtyIds(tab).some((ptyId) => {
+      const pty = this.ptysById.get(ptyId)
+      return (
+        pty?.worktreeId === worktreeId &&
+        pty.connected &&
+        pty.runtimeSessionOwned &&
+        this.paneOfPty(pty).tabId === null
+      )
+    })
   }
 
   protected buildPreservedHeadlessMobileSessionSnapshot(

@@ -42,7 +42,17 @@ const CHATS: Chat[] = [
   // The user typed this name: it is never cut.
   { id: 'user-named', name: 'Project fork', forkedFrom: { sessionId: 'plan' }, userNamed: true },
   // Its source is unknown to the host.
-  { id: 'orphan', name: 'Review notes', forkedFrom: { sessionId: 'missing', plainName: true } }
+  { id: 'orphan', name: 'Review notes', forkedFrom: { sessionId: 'missing', plainName: true } },
+  // The user typed these status glyphs, so they are kept; the last name is the agent's own.
+  { id: 'glyph-segment', name: 'Braille | ⠃⠗⠇ alphabet', forkedFrom: null, userNamed: true },
+  { id: 'glyph-leading', name: '◐ Contrast icon', forkedFrom: null, userNamed: true },
+  {
+    id: 'glyph-fork',
+    name: 'Fix | ◐ icon',
+    forkedFrom: { sessionId: 'original', plainName: true },
+    userNamed: true
+  },
+  { id: 'glyph-agent', name: 'ZC | ⠋ Thinking', forkedFrom: null }
 ]
 
 function stubNamingFeed(): void {
@@ -99,7 +109,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
   return (
     <DndContext>
       <TabStripTooltipProvider>
-        <div className="flex h-8 items-stretch bg-card">
+        <div className="flex h-(--workspace-tab-row-height) items-center gap-tab-strip-gap bg-tab-bar px-tab-strip-inset">
           {ids.map((id) => {
             const chat = CHATS.find((entry) => entry.id === id)!
             const item: TabBarItem = {
@@ -110,7 +120,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
               data: chatTab(chat)
             }
             return (
-              <div key={id} className="flex h-8" style={width ? { width } : undefined}>
+              <div key={id} className="flex h-full" style={width ? { width } : undefined}>
                 <TabBarItemRow
                   item={item}
                   actions={actions}
@@ -123,7 +133,6 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
                   isActive={id === activeId}
                   isExpanded={false}
                   dropIndicator={null}
-                  includeTopTabBorder
                   canToggleViewMode={false}
                   isChatView
                   viewModeTabId={undefined}
@@ -163,16 +172,12 @@ export const tabsFromFeed = defineFixture({
   )
 })
 
-export const widthThreshold = defineFixture({
-  width: 760,
+export const userNamedGlyphs = defineFixture({
+  width: 1280,
   store,
   setup: stubNamingFeed,
   render: () => (
-    <div className="space-y-2">
-      <TabStrip ids={['fork', 'unnamed-fork']} width={179} activeId="fork" />
-      <TabStrip ids={['fork', 'unnamed-fork']} width={180} activeId="fork" />
-      <TabStrip ids={['fork', 'unnamed-fork']} width={181} activeId="fork" />
-    </div>
+    <TabStrip ids={['glyph-segment', 'glyph-leading', 'glyph-fork', 'glyph-agent']} width={300} />
   )
 })
 

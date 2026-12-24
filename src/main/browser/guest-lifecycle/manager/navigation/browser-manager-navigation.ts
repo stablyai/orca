@@ -19,8 +19,13 @@ import type {
 import { BrowserManagerVisibility } from '../browser-manager-visibility'
 import { setBrowserGuestPageUserAgentDemand } from '../../../identity/requests/browser-session-ua-demand'
 import { teamsRequestUserAgent } from '../../../identity/browser-site-user-agent'
+import { isBlankBrowserPopupUrl } from '../../popups/browser-popup-new-tab-intent'
+import { urlWithoutHash } from '../../../../../shared/browser/navigation/browser-url-hash'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export abstract class BrowserManagerNavigation extends BrowserManagerVisibility {
+  protected abstract isPopupShownToViewers(guestId: number, browserTabId: string | null): boolean
+
   resolveBrowserGuestRequestUserAgent(
     request: Parameters<BrowserSessionRequestUserAgentResolver>[0]
   ): BrowserTabIdentity {
@@ -183,10 +188,8 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
           ? { userAgent: '' }
           : // Temporary override until cross-document navigation can update the WebContents UA.
             { userAgent: identity.userAgent, userAgentMetadata: desktopUserAgentMetadata() }
-    if (override.userAgent === '' && !this.standingCdpUserAgentOverride(guest.id)) {
-      return null
-    }
-    return override
+    const alreadyClear = override.userAgent === '' && !this.standingCdpUserAgentOverride(guest.id)
+    return alreadyClear ? null : override
   }
 
   /** Includes pending writes; undefined when no nonempty override stands. */
@@ -230,7 +233,7 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
         this.settleCdpUserAgentOverride(guest.id, state, operation, false)
         console.warn('[browser-manager] failed to write the tab user agent override', {
           guestWebContentsId: guest.id,
-          error: error instanceof Error ? error.message : String(error)
+          error: errorMessage(error)
         })
         return false
       }
@@ -262,24 +265,45 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     return succeeded
   }
 
-  protected startPendingNavigation(guestId: number, url: string): void {
+  protected startPendingNavigation(guestId: number, url: string, startedByOwnPage: boolean): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     this.pendingNavigationByGuestId.set(guestId, {
       currentUrl: url,
-      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : []
+      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : [],
+      startedByOwnPage
     })
   }
 
-  protected updatePendingNavigationForRedirect(guestId: number, url: string): void {
+  protected updatePendingNavigationForRedirect(
+    guestId: number,
+    url: string,
+    startedByOwnPage: boolean
+  ): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     if (!pending) {
       this.pendingNavigationByGuestId.set(guestId, {
         currentUrl: url,
-        supersededUrls: []
+        supersededUrls: [],
+        startedByOwnPage
       })
       return
     }
     pending.currentUrl = url
+  }
+
+  /** Whether a popup that has only held blank pages has a pending, not self-started load of url. */
+  isPopupInitialNavigationTo(guest: Electron.WebContents, url: string): boolean {
+    const pending = this.pendingNavigationByGuestId.get(guest.id)
+    return Boolean(
+      pending &&
+      !pending.startedByOwnPage &&
+      pending.supersededUrls.every(isBlankBrowserPopupUrl) &&
+      // A tab is its own owner root; an unowned guest is no popup.
+      (this.resolvePopupOwnerContext(guest.id)?.rootGuestWebContentsId ?? guest.id) !== guest.id &&
+      // A View link's #toolbar=0 may not survive into the download's URL chain.
+      urlWithoutHash(pending.currentUrl) === urlWithoutHash(url) &&
+      guest.navigationHistory.getAllEntries().every((entry) => isBlankBrowserPopupUrl(entry.url))
+    )
   }
 
   protected failPendingNavigation(guestId: number, failedUrl: string): boolean {

@@ -8,17 +8,17 @@ import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGro
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, radii, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
-import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { ListedHostBots } from '../../bots/host-bot-listing'
-import type { ListedBot } from '../../bots/host-bots-operations'
-import { useBotPurposes } from '../../bots/use-bot-purposes'
+import type { ListedBot } from '../../bots/core/host-bots-operations'
+import { useBotPurposes } from '../../bots/create/use-bot-purposes'
 import {
   handToBotFailureLine,
   handToBotName,
@@ -43,6 +43,7 @@ export function WorkspaceHandToBotSheet({
   rows,
   listing,
   client,
+  pairedHostId,
   seed,
   onBusy,
   onNewBot,
@@ -53,20 +54,22 @@ export function WorkspaceHandToBotSheet({
   rows: readonly Worktree[]
   listing: ListedHostBots
   client: RpcClient
+  pairedHostId: string | undefined
   seed: HandToBotSeed | null
   onBusy: (busy: boolean) => void
   onNewBot: (goal: string) => void
   onHandedOver: (bot: ListedBot, sessionId: string) => void
   onClose: () => void
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const made = seed?.made?.bot
   const [goal, setGoal] = useState(seed?.goal ?? '')
   const [pickedId, setPickedId] = useState<string | null>(made?.id ?? null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(seed?.made?.failure ?? null)
-  const purposes = useBotPurposes(client)
+  const purposes = useBotPurposes(client, pairedHostId)
   // A bot just made may not be listed yet.
   const bots = sortBotsBySidebarOrder<SortableBot>(
     made && !listing.bots.some((bot) => bot.id === made.id) ? [made, ...listing.bots] : listing.bots
@@ -124,7 +127,6 @@ export function WorkspaceHandToBotSheet({
                 <Plus size={16} color={colors.textSecondary} />
               </View>
             }
-            navigates
             disabled={busy}
             onPress={() => onNewBot(goal)}
           />
@@ -188,7 +190,7 @@ export function WorkspaceHandToBotSheet({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   bots: { maxHeight: 300 },
   newTile: {
     width: 28,

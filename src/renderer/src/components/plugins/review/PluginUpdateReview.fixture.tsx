@@ -119,7 +119,7 @@ function Frame({
 }): React.JSX.Element {
   return (
     <div className="p-6">
-      <div className="plugin-security-chrome relative grid gap-4 rounded-lg border border-black/14 bg-dialog-surface p-6 text-foreground dark:border-white/14">
+      <div className="plugin-security-chrome relative grid gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground">
         <XIcon className="absolute top-4 right-4 size-4 opacity-70" />
         <h2 className="text-lg leading-none font-semibold">{title}</h2>
         {next ? (

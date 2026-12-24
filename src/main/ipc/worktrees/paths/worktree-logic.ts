@@ -16,7 +16,11 @@ import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 
 type WorktreeBasePathRepo = Pick<Repo, 'path' | 'worktreeBasePath'>
 
-export { sanitizeWorktreeName, sanitizeWorktreeBranchName } from './worktree-name-sanitization'
+export {
+  getWorktreeNameGitPlatform,
+  sanitizeWorktreeName,
+  sanitizeWorktreeBranchName
+} from './worktree-name-sanitization'
 
 export function ensurePathWithinWorkspace(targetPath: string, workspaceDir: string): string {
   const resolvedWorkspaceDir = resolve(workspaceDir)
@@ -63,12 +67,13 @@ function computeWorktreePathFromWorkspaceRoot(
 export async function computeWorktreePathAsync(
   sanitizedName: string,
   repoPath: string,
-  settings: WorktreePathSettings
+  settings: WorktreePathSettings,
+  readHome: (distro: string) => Promise<string | null> = getWslHomeAsync
 ): Promise<string> {
   return computeWorktreePathFromWorkspaceRoot(
     sanitizedName,
     repoPath,
-    await computeWorkspaceRootAsync(repoPath, settings),
+    await computeWorkspaceRootAsync(repoPath, settings, readHome),
     settings.nestWorkspaces
   )
 }
@@ -76,13 +81,14 @@ export async function computeWorktreePathAsync(
 /** Async WSL home probes avoid blocking main; synchronous callers retain the matching resolver below. */
 export async function computeWorkspaceRootAsync(
   repoPath: string,
-  settings: { workspaceDir: string; wslMirrorDistro?: string }
+  settings: { workspaceDir: string; wslMirrorDistro?: string },
+  readHome: (distro: string) => Promise<string | null> = getWslHomeAsync
 ): Promise<string> {
   const distro = mirrorDistroForWorkspaceRoot(repoPath, settings)
   return workspaceRootForMirrorHome(
     repoPath,
     settings.workspaceDir,
-    distro ? await getWslHomeAsync(distro) : null
+    distro ? await readHome(distro) : null
   )
 }
 
@@ -95,18 +101,24 @@ export async function computeWorkspaceRootWithin(
   settings: { workspaceDir: string; wslMirrorDistro?: string },
   deadlineMs: number,
   // Injected by main so this shared module stays free of main-only gate imports.
-  readHome: (distro: string) => Promise<string | null> = getWslHomeAsync
+  readHome: (distro: string) => Promise<string | null> = getWslHomeAsync,
+  onDeadline?: () => void
 ): Promise<string> {
   const distro = mirrorDistroForWorkspaceRoot(repoPath, settings)
   if (!distro) {
     return workspaceRootForMirrorHome(repoPath, settings.workspaceDir, null)
   }
+  const deadlineToken = Symbol('deadline')
   let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), deadlineMs)
+  const deadline = new Promise<typeof deadlineToken>((resolve) => {
+    timer = setTimeout(() => resolve(deadlineToken), deadlineMs)
   })
   try {
     const home = await Promise.race([readHome(distro), deadline])
+    if (home === deadlineToken) {
+      onDeadline?.()
+      return workspaceRootForMirrorHome(repoPath, settings.workspaceDir, null)
+    }
     return workspaceRootForMirrorHome(repoPath, settings.workspaceDir, home)
   } finally {
     clearTimeout(timer)
@@ -269,22 +281,6 @@ export function isOrphanedWorktreeError(error: unknown): boolean {
   }
   const msg = (error as { stderr?: string }).stderr || error.message
   return /is not a working tree/.test(msg)
-}
-
-export function isWindowsLongPathWorktreeRemovalError(
-  error: unknown,
-  platform: NodeJS.Platform = process.platform
-): boolean {
-  if (platform !== 'win32' || typeof error !== 'object' || error === null) {
-    return false
-  }
-  const errorWithDetails = error as { message?: unknown; stderr?: unknown; stdout?: unknown }
-  const details = [errorWithDetails.stderr, errorWithDetails.stdout, errorWithDetails.message]
-    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-    .join('\n')
-
-  // Git for Windows varies filename/path wording and may report via stderr or thrown message.
-  return /(?:file ?name|path).{0,40}too long|too long.{0,40}(?:file ?name|path)/i.test(details)
 }
 
 export function isOrphanCompatiblePreflightError(error: unknown): boolean {

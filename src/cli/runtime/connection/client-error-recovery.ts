@@ -44,7 +44,7 @@ export function isRequestUnsent(error: unknown): boolean {
   )
 }
 
-function hasNoEffects(data: unknown): boolean {
+export function hasNoEffects(data: unknown): boolean {
   return (
     typeof data === 'object' &&
     data !== null &&

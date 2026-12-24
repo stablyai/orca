@@ -40,6 +40,10 @@ export type PersistedOpenFile = {
   readOnly?: boolean
   /** Opt-in streaming append for a read-only local log tab. */
   liveTail?: boolean
+  /** A New Markdown note that has not been named yet: Save asks for a name. */
+  isUntitled?: boolean
+  /** False when the untitled note was created with content, so closing it never deletes it. */
+  deleteUntouchedOnClose?: boolean
 }
 
 /** A saved page carries its unsent notes; the store keeps them in browserAnnotationsByPageId. */
@@ -99,15 +103,12 @@ export type WorkspaceSessionState = {
   activeConnectionIdsAtShutdown?: string[]
   /** Relay PTY session IDs captured at shutdown for startup pty.attach. */
   remoteSessionIdsByTabId?: Record<string, string>
-  /** Main-owned, per tab: the relay id the desktop window last wrote. It owns the key while the stored
-   *  id matches, so its saves change only those keys. */
-  desktopRelayOwnerByTabId?: Record<string, string>
-  /** Main-owned: relay ids saved before ownership was recorded were sorted once, at this version. */
-  desktopRelayAdoptionVersion?: number
-  /** Cmd+J focus recency, distinct from background activity and navigation history (docs/cmd-j-empty-query-ordering.md). Accept missing/partial legacy maps; seed the active workspace on restore. Keys may be <hostId>|<worktreeId> or legacy bare IDs. */
+  /** Cmd+J focus recency, distinct from background activity and navigation history. Accept missing/partial legacy maps; seed the active workspace on restore. Keys may be <hostId>|<worktreeId> or legacy bare IDs. */
   lastVisitedAtByWorktreeId?: Record<string, number>
   /** Persist default-tab admission so reopening a workspace after closing all tabs does not recreate its template. */
   defaultTerminalTabsAppliedByWorktreeId?: Record<string, true>
+  /** When each teammate's own tab list last changed; the host stamps it on its teammates' partition only. */
+  tabListChangedAtByWorktree?: Record<string, number>
   /** Provider-session resume records captured when workspaces sleep. */
   sleepingAgentSessionsByPaneKey?: Record<string, SleepingAgentSessionRecord>
   /** Host-issued process incarnation for each durable terminal surface. */
@@ -127,10 +128,10 @@ export type WorkspaceSessionState = {
     }
   >
   /** Terminal tabs this client watched the user close, kept until the host's own snapshot stops
-   *  listing them. See shared/closed-terminal-tab-tombstones.ts for why absence alone cannot say it. */
+   *  listing them. See src/shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones.ts for why absence alone cannot say it. */
   closedTerminalTabTombstonesByTabId?: ClosedTerminalTabTombstonesByTabId
-  /** Layout-owner builds: panes main's layout dropped while their terminals may run on. See
-   *  shared/closed-terminal-panes.ts. */
+  /** Panes main's layout dropped while their terminals may run on. See
+   *  src/shared/workspace-layout/terminal-surfaces/closed-terminal-panes.ts. */
   closedTerminalPanesByPaneKey?: ClosedTerminalPanesByPaneKey
 }
 

@@ -29,7 +29,7 @@ type ParentCandidateArgs = {
   worktreeMap: ReadonlyMap<string, Worktree>
   repoMap: ReadonlyMap<string, Pick<Repo, 'connectionId' | 'executionHostId'>>
   cyclicLineageIds?: ReadonlySet<string>
-  /** selectSidebarLineageParentIdentities; present only while some store holds a cross-store parent. */
+  /** selectSidebarLineageParentIdentities; includes pending drops and parents on other hosts. */
   parentIdentities?: SidebarLineageParentIdentities
 }
 
@@ -71,6 +71,7 @@ export function worktreeParentPlacementFor({
         worktreeMap,
         repoMap,
         cyclicLineageIds,
+        parentIdentities,
         childHostId
       })
     ) {
@@ -134,6 +135,22 @@ function crossStoreParentEligibility(
   }
 }
 
+const rowsByIdentityCache = new WeakMap<readonly Worktree[], Map<string, Worktree>>()
+
+export function getCachedRowsByIdentity(
+  worktrees: readonly Worktree[]
+): ReadonlyMap<string, Worktree> {
+  let cached = rowsByIdentityCache.get(worktrees)
+  if (!cached) {
+    cached = new Map<string, Worktree>()
+    for (const row of worktrees) {
+      cached.set(getWorktreeHostIdentity(row), row)
+    }
+    rowsByIdentityCache.set(worktrees, cached)
+  }
+  return cached
+}
+
 /** A candidate already nested under the child in the resolved parent map would close a loop. */
 function closesResolvedLoop(
   child: Worktree,
@@ -144,9 +161,7 @@ function closesResolvedLoop(
     return () => false
   }
   const childIdentity = getWorktreeHostIdentity(child)
-  const rowsByIdentity = new Map<string, Worktree>(
-    worktrees.map((row) => [getWorktreeHostIdentity(row), row])
-  )
+  const rowsByIdentity = getCachedRowsByIdentity(worktrees)
   return (candidate) => {
     const seen = new Set<string>()
     let identity: string | undefined = getWorktreeHostIdentity(candidate)
@@ -172,6 +187,7 @@ export function isEligibleWorktreeParent({
   worktreeMap,
   repoMap,
   cyclicLineageIds,
+  parentIdentities,
   childHostId = getWorktreeOwnerHostId(child, repoMap)
 }: Omit<ParentCandidateArgs, 'worktrees'> & {
   candidateParent: Worktree
@@ -187,6 +203,7 @@ export function isEligibleWorktreeParent({
       candidateParent,
       lineageById,
       worktreeMap,
+      parentIdentities,
       cyclicLineageIds
     })
   )

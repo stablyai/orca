@@ -1,10 +1,13 @@
+import { isAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type {
+  JournalStepOutcome,
   JournalWriterStep,
   JournalStepsResult
 } from '../../agent-session-journal/writing/journal-writer-step'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type {
   StructuredAgentSessionEventTarget,
   StructuredAgentSessionSinkAdmission,
@@ -13,16 +16,33 @@ import type {
   LiveTextReaders
 } from './structured-agent-session-event-sink'
 
+export type StructuredAgentSessionPublishMode = boolean | 'queue-only'
+
+export type StructuredAgentSessionTargetPublish = (
+  activity?: AgentSessionTurnActivity | null,
+  renewActivity?: StructuredAgentSessionPublishMode
+) => void
+
 export type StructuredAgentSessionPublishOptions = Pick<
   StructuredAgentSessionAppendOptions,
   'lifecycle'
 > & {
   coalescingKey?: string
+  /** False delivers subscriber metadata updates (e.g. command/skill lists) without renewing idle time. */
+  activity?: boolean
+  /** True wakes automatic queued-message drain only, skipping subscriber/status/settlement fanout. */
+  queueOnly?: boolean
 }
 
+export const structuredPublishKey = (o: StructuredAgentSessionPublishOptions): string => {
+  const base = o.coalescingKey ?? 'publish'
+  return o.queueOnly ? `${base}:queue` : o.activity === false ? `${base}:passive` : base
+}
+
+/** `fence` is the acquisition fence this sink was bound to when the publication ran. */
 export type ChildWorkPublication = (
   evidence: readonly AgentChildWorkEvidence[],
-  publish: (journal: SqlAgentSessionJournal) => void
+  publish: (journal: SqlAgentSessionJournal, fence: number) => void
 ) => StructuredAgentSessionSinkAdmission
 
 export function createLiveTextPublication(
@@ -73,7 +93,7 @@ export function createChildWorkPublication(
       run: (bound) =>
         bound.journal.readInOrder(() => {
           if (current(bound)) {
-            publish(bound.journal)
+            publish(bound.journal, bound.fence)
           }
         })
     })
@@ -165,6 +185,7 @@ export class StructuredAgentSessionDispatch {
       const result = steps.length
         ? await bound.journal.appendSteps(steps)
         : await bound.journal.readInOrder((): JournalStepsResult => ({ outcomes: [] }))
+      notifyCompactedSteps(bound, steps, result.outcomes)
       let offset = 0
       for (const { operation, steps: selected } of prepared) {
         if (selected) {
@@ -214,6 +235,40 @@ export function runStructuredAgentSessionSinkOperation(
   } catch (error) {
     return Promise.reject(error)
   }
+}
+
+export function notifyCompactedSteps(
+  bound: Pick<StructuredAgentSessionEventTarget, 'onCompacted'>,
+  steps: readonly JournalWriterStep[],
+  outcomes: readonly JournalStepOutcome[]
+): void {
+  if (bound.onCompacted && compactedBySteps(steps, outcomes)) {
+    bound.onCompacted()
+  }
+}
+
+/** Whether committed steps say the chat's context was compacted. */
+export function compactedBySteps(
+  steps: readonly JournalWriterStep[],
+  outcomes: readonly JournalStepOutcome[]
+): boolean {
+  return steps.some((step, i) => {
+    const outcome = outcomes[i]
+    if (outcome?.kind !== 'committed') {
+      return false
+    }
+    if (step.kind === 'settlement') {
+      // An import can find a compaction and nothing to write.
+      return step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true
+    }
+    return (
+      outcome.wrote &&
+      ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
+        (step.kind === 'resolved-item' &&
+          'body' in step.resolution &&
+          isAgentSessionCompactionRow(step.resolution.body)))
+    )
+  })
 }
 
 function sinkWorkOperations(operation: StructuredAgentSessionSinkOperation): number {

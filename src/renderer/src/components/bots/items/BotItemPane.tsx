@@ -11,12 +11,14 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
+import { BotItemOfflineContext } from './bot-item-offline-context'
+import { BotItemSnoozeScope } from './BotItemSnooze'
+import { BotItemStatusNoteScope } from './BotItemStatusNoteDialog'
 import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
-import { typeIntoBotItemComment } from './bot-item-comment-typing'
+import { canBotItemPaneTakeFocus, handleBotItemPaneKeyDown } from './bot-item-comment-typing'
 import { registerDictationInputOwner } from '../../dictation/dictation-insertion-target'
-import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
-import { BotAvatar } from '../BotAvatar'
+import { BotAvatar } from '../avatars/BotAvatar'
 import type { BotItemWalkState } from './use-bot-item-walk'
 import { BotItemStepper, botItemStepArrow } from './BotItemStepper'
 import { useBotItemChords, type BotItemStepOrigin } from './use-bot-item-chords'
@@ -54,18 +56,21 @@ export function BotItemPane({
   return (
     <BotItemPaneFrame walk={walk} offline={offline} onBack={onBack} owner={named ? bot : null}>
       {(slots) => (
-        <BotItemView
-          key={uid}
-          bot={bot}
-          uid={uid}
-          listed={listed}
-          takeFocus={takeFocus}
-          commentRef={slots.comment}
-          nav={slots.nav}
-          onShown={slots.onShown}
-          onLoading={slots.onLoading}
-          onGone={walk.markGone}
-        />
+        <BotItemStatusNoteScope key={`${bot.hostId}\0${uid}`}>
+          <BotItemSnoozeScope>
+            <BotItemView
+              bot={bot}
+              uid={uid}
+              listed={listed}
+              takeFocus={canBotItemPaneTakeFocus}
+              commentRef={slots.comment}
+              nav={slots.nav}
+              onShown={slots.onShown}
+              onLoading={slots.onLoading}
+              onGone={walk.markGone}
+            />
+          </BotItemSnoozeScope>
+        </BotItemStatusNoteScope>
       )}
     </BotItemPaneFrame>
   )
@@ -170,24 +175,9 @@ export function BotItemPaneFrame({
       data-bot-item-pane=""
       tabIndex={-1}
       className="@container/item-pane flex min-h-0 flex-1 flex-col pt-2 outline-none"
-      onKeyDown={(event) => {
-        // Menus and dialogs are portaled out of this DOM and take their own Escape first.
-        if (event.key !== 'Escape') {
-          typeIntoBotItemComment(event, root.current, comment.current)
-          return
-        }
-        if (
-          event.defaultPrevented ||
-          isImeOwnedKeyboardEvent(event) ||
-          !(event.target instanceof Node && event.currentTarget.contains(event.target))
-        ) {
-          return
-        }
-        event.preventDefault()
-        onBack()
-      }}
+      onKeyDown={(event) => handleBotItemPaneKeyDown(event, root.current, comment.current, onBack)}
     >
-      <div className="flex items-center gap-1 px-1.5 pb-1 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1 px-3.5 pb-1 text-xs text-muted-foreground">
         <Button variant="ghost" size="xs" onClick={onBack}>
           <ArrowLeft />
           {t('bots.items.tab', 'Home')}
@@ -200,19 +190,14 @@ export function BotItemPaneFrame({
         ) : null}
       </div>
       {walk.failed ? <BotItemsReadFailed onRetry={walk.retry} closedPage /> : null}
-      {/* min-w-0: a fieldset is never narrower than its content, so one long unwrapped line widened the item. */}
-      <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children({ comment, nav, onShown, onLoading })}
-      </fieldset>
+      <BotItemOfflineContext value={offline}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {children({ comment, nav, onShown, onLoading })}
+        </div>
+      </BotItemOfflineContext>
       <BotItemAnnouncer ref={announcer} />
     </div>
   )
-}
-
-/** Nothing in the pane holds focus but the pane itself: the item takes it as it shows. */
-function takeFocus(): boolean {
-  const active = document.activeElement
-  return active === null || active === document.body || active.hasAttribute('data-bot-item-pane')
 }
 
 /** After a step that changed the item: focus the arrow or comment box it came from, else the pane. */

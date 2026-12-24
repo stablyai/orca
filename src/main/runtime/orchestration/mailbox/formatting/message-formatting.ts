@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { MessageRow } from '../../db/orchestration-records'
 import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
 import {
@@ -9,6 +10,8 @@ import {
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { OrchestrationMailContent } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import { offersReplyHint } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { isTerminalHandle } from '../../../../../shared/terminal/terminal-handle-prefix'
 import {
   formatReportFollowUpLine,
   type ReportFollowUpAction
@@ -20,42 +23,36 @@ import {
 
 // The fields of this host's own bot-request record that name a paired sender, in every shape it
 // has saved them.
-const RecordedPairedSender = z.object({
-  fromBotName: z.string().nullish(),
-  fromPairedComputer: z.string().optional(),
-  fromPairedServer: z.string().optional(),
-  fromComputer: z.string().nullish()
-})
+const RecordedBotRequest = lazyZodSchema(() =>
+  z.object({
+    fromBotName: z.string().nullish(),
+    fromPairedComputer: z.string().optional(),
+    fromPairedServer: z.string().optional(),
+    fromComputer: z.string().nullish()
+  })
+)
 
-/** A bot request from a paired computer is named as its record names it, so the header says what
- *  the request does: a server it was pulled from by this computer's name for it, never the name the
- *  sender gave. */
-function recordedPairedSender(
-  msg: MessageRow,
-  peerMail: MessageFormattingOptions['peerMail']
-): string | null {
+function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOptions['peerMail']) {
   const row = peerMail?.getBotRequest(msg.id)
   if (!row) {
     return null
   }
-  let record: unknown
   try {
-    record = JSON.parse(row.record)
+    const parsed = RecordedBotRequest.safeParse(JSON.parse(row.record))
+    return parsed.success ? parsed.data : null
   } catch {
     return null
   }
-  const parsed = RecordedPairedSender.safeParse(record)
-  const paired = parsed.success ? savedPairedSender(parsed.data) : null
-  return paired ? pairedSenderName(paired) : null
 }
 
 function pairedSenderOf(
   msg: MessageRow,
-  peerMail: MessageFormattingOptions['peerMail']
+  peerMail: MessageFormattingOptions['peerMail'],
+  record: ReturnType<typeof readBotRequestRecord>
 ): string | null {
-  const recorded = recordedPairedSender(msg, peerMail)
-  if (recorded) {
-    return recorded
+  const paired = record ? savedPairedSender(record) : null
+  if (paired) {
+    return pairedSenderName(paired, msg.from_handle)
   }
   const computer = pairedLabelComputer(msg.from_handle)
   if (!computer || peerMail?.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle) {
@@ -63,10 +60,10 @@ function pairedSenderOf(
   }
   const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
   const sender = saved?.party.address === msg.from_handle ? saved : undefined
-  return pairedSenderName({
-    computer: sender?.host ?? computer,
-    botName: sender?.bot ? sender.name : null
-  })
+  return pairedSenderName(
+    { computer: sender?.host ?? computer, botName: sender?.bot ? sender.name : null },
+    msg.from_handle
+  )
 }
 
 const BANNER_WIDTH = 60
@@ -154,8 +151,13 @@ export function formatMessageBannerWithContent(
         : authority === 'legacy_read_only'
           ? ' [LEGACY READ-ONLY]'
           : ''
-  const paired = pairedSenderOf(msg, options.peerMail)
-  const from = paired ?? `${msg.from_handle.toUpperCase()} (${msg.from_handle})`
+  const botRequest = readBotRequestRecord(msg, options.peerMail)
+  const paired = pairedSenderOf(msg, options.peerMail, botRequest)
+  const from =
+    paired ??
+    (isTerminalHandle(msg.from_handle)
+      ? msg.from_handle
+      : `${msg.from_handle.toUpperCase()} (${msg.from_handle})`)
 
   const header = `──── From: ${from}${priorityTag}${authorityTag} (${msg.type}) ────`
 
@@ -175,13 +177,13 @@ export function formatMessageBannerWithContent(
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
-  } else if (authority === 'current') {
+  } else if (authority === 'current' && offersReplyHint(msg.from_handle, msg.type)) {
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
         ? ''
         : ` --from ${msg.to_handle}`
     lines.push(
-      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body "..."]`
+      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
     )
   }
   if (authority === 'current' && options.reportItem) {
@@ -195,19 +197,15 @@ export function formatMessageBannerWithContent(
   }
 }
 
-// One wrapper marks the message block boundary while leaving each banner independently parseable.
-export function formatMessagesForInjection(messages: MessageRow[]): string {
-  if (messages.length === 0) {
-    return ''
+/** A `check` must name its mailbox: a plain check reads only the terminal's newest Run. */
+export function orchestrationCheckMailboxFlag(mailboxHandle: string | undefined): string {
+  if (mailboxHandle?.startsWith('run:')) {
+    return ` --run ${mailboxHandle.slice('run:'.length)}`
   }
-
-  const banners = messages.map(formatMessageBanner).join('\n\n')
-  return `\n--- Orchestration Messages (${messages.length}) ---\n${banners}\n---\n`
-}
-
-/** A Run mailbox's `check` must name its Run: a plain check reads only the terminal's newest Run. */
-export function orchestrationCheckRunFlag(mailboxHandle: string | undefined): string {
-  return mailboxHandle?.startsWith('run:') ? ` --run ${mailboxHandle.slice('run:'.length)}` : ''
+  if (mailboxHandle?.startsWith('dispatch:')) {
+    return ` --dispatch ${mailboxHandle.slice('dispatch:'.length)}`
+  }
+  return ''
 }
 
 export function formatMessagePointer(
@@ -220,8 +218,8 @@ export function formatMessagePointer(
   messageIds?: readonly string[]
 ): string {
   const noun = `${count === 1 ? 'message' : 'messages'}${messageIds?.length ? ` (${messageIds.join(', ')})` : ''}`
-  const runFlag = orchestrationCheckRunFlag(mailboxHandle)
-  const checkCommand = `${cliCommand} orchestration check${runFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
+  const mailboxFlag = orchestrationCheckMailboxFlag(mailboxHandle)
+  const checkCommand = `${cliCommand} orchestration check${mailboxFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
   if (heldDeliveryId) {
     return `\nYou have ${count} new orchestration ${noun} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${checkCommand}\` to see it again; once it is handled, run \`${checkCommand} --ack ${heldDeliveryId}\`, then \`${checkCommand}\` for the new mail.\n`
   }

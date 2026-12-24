@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { openMobileAgentHistoryChat } from './open-mobile-agent-history-chat'
 import { mobileStructuredSessionOpenMessage } from '../session/native-chat/agent-session/mobile-structured-session-open-message'
 import { prepareMobileHistoryResumeTarget } from './mobile-history-resume-target-preparation'
@@ -16,7 +17,7 @@ import {
   prepareMobileAiVaultSessionResume
 } from './ai-vault-resume-preparation'
 import { hostViewModeForNewAgentTab } from '../storage/session-view-preferences'
-import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../platform/haptics/haptics'
 import type * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { agentHistoryHostStatusRead } from './mobile-agent-history-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
@@ -47,6 +48,8 @@ export function useAgentHistorySessionResume({
   const t = useMobileTranslation()
   // Use handoff, not useRouter: resumed session is a native route outside this single-document page.
   const router = useWorkspaceRouteHandoff()
+  // A chat only a newer Orca on this computer reopens says so as the shared update line.
+  const hostUpdateLine = useHostUpdateToast(hostId).message
   const openResumedTerminal = useResumedHistoryTerminalOpener(hostId, worktreeId)
   const [resumingSessionId, setResumingSessionId] = useState<string | null>(null)
   const [resumeMessage, setResumeMessage] = useState<string | null>(null)
@@ -77,6 +80,7 @@ export function useAgentHistorySessionResume({
       resumeLaunchInFlightRef.current = true
       setResumingSessionId(session.id)
       setResumeMessage(null)
+      triggerSelection()
       try {
         if (
           await openMobileAgentHistoryChat({
@@ -85,7 +89,6 @@ export function useAgentHistorySessionResume({
             hostId,
             assertCurrentOwner,
             opened: (href) => {
-              triggerSuccess()
               router.replace(href)
             },
             failed: (reason, workspaceKind) => {
@@ -94,7 +97,8 @@ export function useAgentHistorySessionResume({
                 reason,
                 session.agent,
                 undefined,
-                workspaceKind
+                workspaceKind,
+                hostUpdateLine
               )
               const showMessage =
                 reason === 'workspace-missing' ? showResumeToast : setResumeMessage
@@ -156,7 +160,6 @@ export function useAgentHistorySessionResume({
           assertCurrentOwner
         )
         resumeMutationRegistryRef.current.releaseOnSuccess(session.id)
-        triggerSuccess()
         // The host accepted the resume; a cutover now only stops navigation.
         try {
           assertCurrentOwner()
@@ -185,6 +188,7 @@ export function useAgentHistorySessionResume({
       client,
       connState,
       hostId,
+      hostUpdateLine,
       origin,
       openResumedTerminal,
       router,

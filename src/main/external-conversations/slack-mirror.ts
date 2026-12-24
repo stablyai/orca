@@ -9,10 +9,10 @@ import type {
   SlackMirrorDeleteBody,
   SlackMirrorStatus
 } from '../../shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default'
 import {
   conversationOpener,
   slackMirrorAvailable,
-  slackMirrorDefault,
   slackMirrorMayPost,
   slackMirrorPosts
 } from '../../shared/connectors/slack-mirror-state'
@@ -62,6 +62,16 @@ function isPersonsMessage(body: AgentJournalMessageItem): boolean {
   return body.role === 'user' && !body.from && !body.origin && !body.command
 }
 
+/** Null for a throw (a lazy chunk that didn't load), so a post always settles and frees its reply. */
+async function nullIfThrown<T>(run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run()
+  } catch (error) {
+    console.warn('[connectors] a Slack mirror post threw', error)
+    return null
+  }
+}
+
 export class SlackMirror extends SlackMirrorLinks {
   private readonly turnPosts = new Map<string, Set<string>>()
   private readonly statusCache = new Map<string, { at: number; status: SlackMirrorStatus }>()
@@ -93,7 +103,12 @@ export class SlackMirror extends SlackMirrorLinks {
       return linked
     }
     const opener = conversationOpener(asker)
-    const mirror = slackMirrorDefault(opener, this.deps.botSetting(link.bot.botId))
+    const mirror = slackMirrorDefault(
+      opener,
+      asker.place.kind,
+      link,
+      this.deps.botSetting(link.bot.botId)
+    )
     const next = { ...link, opener, mirror }
     return this.write(linked, next) ? { workspace, link: next } : linked
   }
@@ -249,7 +264,16 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!read || !current) {
       return read
     }
-    this.statusCache.set(key, { at: Date.now(), status: read })
+    const now = Date.now()
+    // Refreshes move to the end so only the expired prefix needs visiting.
+    this.statusCache.delete(key)
+    for (const [id, entry] of this.statusCache) {
+      if (now - entry.at < STATUS_TTL_MS) {
+        break
+      }
+      this.statusCache.delete(id)
+    }
+    this.statusCache.set(key, { at: now, status: read })
     this.keepStatus(current, read)
     return read
   }
@@ -264,7 +288,7 @@ export class SlackMirror extends SlackMirrorLinks {
   ): Promise<void> {
     const linked = this.linkOfSession(sessionId)
     if (linked && !linked.link.mirrorChosen && linked.link.mirrorExternal === undefined) {
-      await this.status(sessionId)
+      await nullIfThrown(() => this.status(sessionId))
     }
     const current = this.linkOfSession(sessionId)
     if (current && slackMirrorPosts(current.link)) {
@@ -285,14 +309,17 @@ export class SlackMirror extends SlackMirrorLinks {
     const linked = this.linkOfSession(sessionId)
     const cloud = this.enabled()
     const conversation = linked && cloudConversation(linked.link)
+    const botId = linked?.link.bot?.botId
     const sent =
-      linked?.link.bot && conversation && cloud
-        ? await postSlackMirrorMessage(this.caller(cloud, linked.link.bot.botId), {
-            clientMessageId,
-            conversation,
-            body,
-            orcaName: this.deps.orcaName()
-          })
+      botId && conversation && cloud
+        ? await nullIfThrown(() =>
+            postSlackMirrorMessage(this.caller(cloud, botId), {
+              clientMessageId,
+              conversation,
+              body,
+              orcaName: this.deps.orcaName()
+            })
+          )
         : null
     const current = this.linkOfSession(sessionId)
     if (!current) {

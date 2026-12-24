@@ -2,7 +2,6 @@ import { federationRelayPrefix } from '../federation/relay/federation-relay-pref
 import { federationRelayWireItem } from '../legacy-remote/federation-relay-wire'
 import type { FederationRuntime } from '../federation/federation-runtime'
 import type { FederatedLifecycleSettlement } from '../legacy-remote/federation-lifecycle-settlement'
-import '../../../../shared/remote-runtime/protocol/protocol-version'
 import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { OrchestrationError } from '../orchestration-error'
 import {
@@ -140,6 +139,7 @@ async function syncFederatedDispatchPages(
         type: message.type,
         priority: message.priority,
         threadId: message.threadId ?? undefined,
+        replyTo: message.replyTo,
         payload: bindCoordinatorMutationPayload(message.type, message.payload, dispatchId)
       },
       lifecycle: parseFederatedLifecycle(message, item.message_id, dispatchId, dispatch.task_id)

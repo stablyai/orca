@@ -7,25 +7,35 @@ export const ORCAD_BUILD_TARGET_FILENAME = '.build-target'
 export const ORCAD_WINDOWS_PROCESS_TREE_FILENAME = 'windows-process-tree.node'
 /** native/windows-security: secure-file ACLs without spawning icacls. */
 export const ORCAD_WINDOWS_SECURITY_FILENAME = 'windows-security.node'
+/** native/windows-registry: the raw binding, since a slot ships no node_modules/@orca package. */
+export const ORCAD_WINDOWS_REGISTRY_FILENAME = 'windows-registry.node'
 /** native/windows-cli-launcher: cmd.exe and .ps1 shims cannot carry every argv intact. */
 export const ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME = 'bin/orca.exe'
 /** native/provider-exec: POSIX provider CLIs launch through it; there is no fallback launcher. */
 export const ORCAD_PROVIDER_EXEC_FILENAME = 'bin/orca-provider-exec'
 /** Its path in a POSIX prebuild slot, compiled by the slot's own toolchain at its libc floor. */
 export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
+export const ORCAD_TERMINAL_HOST_FILENAME = 'bin/orca-terminal-host'
+export const ORCAD_TERMINAL_HOST_SLOT_FILE = 'terminal-host/orca-terminal-host'
+export const orcadTargetShipsTerminalHost = (target: string): boolean =>
+  target.startsWith('linux-') && target.endsWith('-glibc')
+/** native/worktree-cow-clone: reflinks a new worktree; without it every create is a full checkout. */
+export const ORCAD_WORKTREE_COW_CLONE_FILENAME = 'bin/orca-worktree-cow-clone'
+export const ORCAD_WORKTREE_COW_CLONE_SLOT_FILE = 'worktree-cow-clone/orca-worktree-cow-clone'
+export const orcadTargetShipsWorktreeCowClone = (target: string): boolean =>
+  target.startsWith('linux-') && target.endsWith('-glibc')
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
-export function isOrcadExecutableArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:rg|spawn-helper|orca-provider-exec|journal-file-lock)$/.test(filename)
-}
+export const isOrcadExecutableArtifact = (filename: string): boolean =>
+  /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar|orca-worktree-cow-clone)$/.test(
+    filename
+  )
 
-export function orcadBunRuntimeFilename(target: string): string {
-  return isWindowsTarget(target) ? ORCAD_WINDOWS_BUN_RUNTIME_FILENAME : ORCAD_BUN_RUNTIME_FILENAME
-}
+const isWindowsTarget = (target: string): boolean =>
+  target === 'win32' || target.startsWith('win32-')
 
-function isWindowsTarget(target: string): boolean {
-  return target === 'win32' || target.startsWith('win32-')
-}
+export const orcadBunRuntimeFilename = (target: string): string =>
+  isWindowsTarget(target) ? ORCAD_WINDOWS_BUN_RUNTIME_FILENAME : ORCAD_BUN_RUNTIME_FILENAME
 
 /** A Node slot's server target (e.g. linux-x64-musl); `.build-target` would mark it as Bun. */
 export const ORCAD_SERVER_TARGET_FILENAME = '.server-target'
@@ -40,24 +50,21 @@ export const ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE = 'bin/node'
 // Upstream's own name and layout: renaming node.exe is the masquerading pattern EDR scores.
 export const ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE = 'node.exe'
 
-export function orcadNodeRuntimeExecutable(target: string): string {
-  return isWindowsTarget(target)
+export const orcadNodeRuntimeExecutable = (target: string): string =>
+  isWindowsTarget(target)
     ? ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE
     : ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE
-}
 
 /** Slot-relative path segments of the runtime a slot's marker names. */
-export function orcadNodeRuntimeRelativePath(target: string, executableSha256: string): string[] {
-  return [
-    '..',
-    ORCAD_RUNTIMES_DIRNAME,
-    `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${executableSha256}`,
-    ...orcadNodeRuntimeExecutable(target).split('/')
-  ]
-}
-
-/** N-API level the slot addons are built for; equals SLOT_NAPI_VERSION in the prebuild script. */
-export const ORCAD_ADDON_NAPI_VERSION = 8
+export const orcadNodeRuntimeRelativePath = (
+  target: string,
+  executableSha256: string
+): string[] => [
+  '..',
+  ORCAD_RUNTIMES_DIRNAME,
+  `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${executableSha256}`,
+  ...orcadNodeRuntimeExecutable(target).split('/')
+]
 
 export const ORCAD_NODE_PTY_DIR = 'node_modules/node-pty'
 export const ORCAD_CLI_ENTRY_FILENAME = 'out/cli/index.js'
@@ -80,7 +87,7 @@ export const ORCAD_NODE_PTY_JS_ARTIFACTS = [
   'lib/worker/conoutSocketWorker.js'
 ].map((file) => `${ORCAD_NODE_PTY_DIR}/${file}`)
 
-/** The prebuild slot's files (config/scripts/orcad-prebuild-slot-contents.mjs), relative to build/Release. */
+/** The prebuild slot's files (config/scripts/orcad-distribution/prebuilds/orcad-prebuild-slot-contents.mjs), relative to build/Release. */
 export function orcadNodePtySlotFiles(target: string): string[] {
   if (isWindowsTarget(target)) {
     return [
@@ -100,16 +107,13 @@ export function orcadNodePtySlotFiles(target: string): string[] {
     : ['journal-file-lock', 'pty.node']
 }
 
-export function orcadNodePtyNativeArtifacts(target: string): string[] {
-  return orcadNodePtySlotFiles(target).map((file) => `${ORCAD_NODE_PTY_DIR}/build/Release/${file}`)
-}
+export const orcadNodePtyNativeArtifacts = (target: string): string[] =>
+  orcadNodePtySlotFiles(target).map((file) => `${ORCAD_NODE_PTY_DIR}/build/Release/${file}`)
 
 export const ORCAD_PARCEL_WATCHER_ENTRY = 'node_modules/@parcel/watcher/index.js'
 export const ORCAD_PARCEL_WATCHER_NATIVE = 'node_modules/@parcel/watcher/watcher.node'
 export const ORCAD_EMOJI_SHORTCODE_DATASET =
   'node_modules/emojibase-data/en/shortcodes/emojibase.json'
-// linear-sdk.ts loads it through createRequire, which the server bundle cannot follow.
-export const ORCAD_LINEAR_SDK_ENTRY = 'node_modules/@linear/sdk/index.js'
 
 export const ORCAD_VERSION = '0.1.0'
 export const ORCAD_LAUNCHER_FILENAME = 'orcad.js'
@@ -162,7 +166,11 @@ export function orcadTemplatePackagedRipgrep(
   if (reference === undefined) {
     return null
   }
-  if (schemaVersion !== 4 || reference !== true || target.startsWith('darwin-')) {
+  if (
+    reference !== true ||
+    (schemaVersion === 4 && target.startsWith('darwin-')) ||
+    (schemaVersion !== 4 && schemaVersion !== 5 && schemaVersion !== 6)
+  ) {
     throw new Error(`Invalid packaged ripgrep reference for ${target}`)
   }
   return orcadRipgrepArtifact(target)
@@ -221,16 +229,18 @@ export function orcadMobileWebAssetFilenames(manifestText: string): string[] {
       throw new Error(`${ORCAD_MOBILE_WEB_MANIFEST} names an unsafe asset path: ${String(path)}`)
     }
     const slotPath = `${ORCAD_MOBILE_WEB_DIR}/${path}`
-    // The asset's brotli copy, served to phones that inflate it; mirrors mobileWebBundleBrotliPath.
-    return 'brotliByteLength' in entry ? [slotPath, `${slotPath}.br`] : [slotPath]
+    // Compressed non-entrypoint assets ship only as .br; entrypoint stays raw for direct HTML checks.
+    if ('brotliByteLength' in entry) {
+      return path === 'index.html' ? [slotPath, `${slotPath}.br`] : [`${slotPath}.br`]
+    }
+    return [slotPath]
   })
   return filenames.sort(compareCodeUnits)
 }
 
 /** Code-unit order: page asset lists feed the install hash, so they must not depend on locale. */
-export function compareCodeUnits(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0
-}
+export const compareCodeUnits = (left: string, right: string): number =>
+  left < right ? -1 : left > right ? 1 : 0
 
 export type OrcadArtifact = {
   filename: string
@@ -261,24 +271,36 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: 'bots-db-worker-entry.js' },
   // Codex launch trust grants edit configs and the ownership ledger in this worker thread.
   { filename: 'codex-project-trust-worker-entry.js' },
+  { filename: 'codex-history-disk-usage-worker-entry.js' },
+  { filename: 'codex-account-copies-worker-entry.js' },
+  // Routine GitHub cache saves commit in this worker thread, off the event loop.
+  { filename: 'github-cache-writer-worker-entry.js' },
+  { filename: 'codex-rollout-history-references-worker-entry.js' },
   // Orchestration read queries (connector worker activity) run in this worker thread, off the event loop.
   { filename: 'orchestration-reader-entry.js' },
+  { filename: 'page-metadata-worker-entry.js' },
   { filename: ORCAD_PORT_SCAN_COMMAND_WORKER_ENTRY },
   // Forked so transcript parsing stays off the server's event loop.
   { filename: ORCAD_SESSION_SCANNER_SERVICE_ENTRY },
+  // Forked so a stalled WSL UNC syscall can be killed without pinning libuv threads.
+  { filename: 'wsl-transcript-fs-process-entry.js' },
   // Session search queries run in a worker thread, also off the event loop.
   { filename: ORCAD_SESSION_SEARCH_WORKER_ENTRY },
   // Account worker threads keep CLI probes and Claude setup off the event loop.
   { filename: 'worker-thread-child-process-entry.js' },
+  { filename: 'speech-migration-worker-entry.js' },
   { filename: 'claude-profile-setup-worker-entry.js' },
   // Claude fork and rewind copy a transcript in a worker thread, off the event loop.
   { filename: 'claude-conversation-fork-worker-entry.js' },
   // Stats & Usage scans this host's agent transcripts in a worker thread, off the event loop.
   { filename: 'usage-scan-worker-entry.js' },
+  { filename: 'workspace-space-scan-worker-entry.js' },
   // Dictation loads the recognizer named by orca serve (#31174).
   { filename: 'stt-worker.js' },
   // Reads a Drive PDF's text off the event loop for `orca drive read`.
   { filename: 'google-pdf-text-worker-entry.js' },
+  // Lists sites with cookies in a source browser profile off the event loop.
+  { filename: 'browser-cookie-source-sites-worker-entry.js' },
   // The forked computer sidecar finds platform runtimes beside itself (#31777).
   { filename: ORCAD_COMPUTER_SIDECAR_ENTRY },
   ...ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS.map((filename) => ({ filename })),
@@ -289,7 +311,6 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: ORCAD_PARCEL_WATCHER_ENTRY },
   { filename: ORCAD_PARCEL_WATCHER_NATIVE },
   { filename: ORCAD_EMOJI_SHORTCODE_DATASET },
-  { filename: ORCAD_LINEAR_SDK_ENTRY },
   ...ORCAD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
@@ -302,6 +323,23 @@ export const ORCAD_VERSION_FILENAME = '.version'
 export const ORCAD_TEMPLATE_MANIFEST_FILENAME = 'orcad-template.json'
 export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
 
+const PACKAGED_COMMON_ALLOWED_PREFIXES = [
+  'app.asar.unpacked/out/mobile-web/',
+  'app.asar.unpacked/out/cli/',
+  'node_modules/'
+] as const
+
+/** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
+export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
+  if (typeof value !== 'string' || !value || /[\\\0:]/.test(value)) {
+    return false
+  }
+  return (
+    PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix)) &&
+    value.split('/').every((s) => s !== '' && !/[. ]$/.test(s))
+  )
+}
+
 /** Written last by the installer; its absence means a torn install. */
 export const ORCAD_INSTALL_COMPLETE_FILENAME = '.install-complete'
 
@@ -310,38 +348,43 @@ export function orcadArtifactFilenames(
   target: string,
   mobileWebAssets: readonly string[]
 ): string[] {
-  const filenames = ORCAD_ARTIFACTS.filter((artifact) => !artifact.optional).map(
-    (artifact) => artifact.filename
-  )
-  filenames.push(...orcadNodePtyNativeArtifacts(target), orcadRipgrepArtifact(target))
-  if (isWindowsTarget(target)) {
-    filenames.push(
-      ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
-      ORCAD_WINDOWS_SECURITY_FILENAME,
-      ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
-    )
-  } else {
-    filenames.push(ORCAD_PROVIDER_EXEC_FILENAME)
-  }
-  filenames.push(...mobileWebAssets)
-  return filenames
+  const platformFiles = isWindowsTarget(target)
+    ? [
+        ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
+        ORCAD_WINDOWS_SECURITY_FILENAME,
+        ORCAD_WINDOWS_REGISTRY_FILENAME,
+        ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
+      ]
+    : [
+        ORCAD_PROVIDER_EXEC_FILENAME,
+        ...(orcadTargetShipsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_FILENAME] : []),
+        ...(orcadTargetShipsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_FILENAME] : [])
+      ]
+  return [
+    ...ORCAD_ARTIFACTS.filter((artifact) => !artifact.optional).map((a) => a.filename),
+    ...orcadNodePtyNativeArtifacts(target),
+    orcadRipgrepArtifact(target),
+    ...platformFiles,
+    ...mobileWebAssets
+  ]
 }
+
+const TARGET_ONLY_ARTIFACTS = new Set([
+  ORCAD_SERVER_TARGET_FILENAME,
+  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_PARCEL_WATCHER_NATIVE
+])
 
 /** Files shared by every template target; the rest live under `targets/<target>/`. */
-export function orcadTemplateCommonFilenames(mobileWebAssets: readonly string[]): string[] {
-  const filenames = ORCAD_ARTIFACTS.filter(
-    (artifact) =>
-      !artifact.optional &&
-      artifact.filename !== ORCAD_SERVER_TARGET_FILENAME &&
-      artifact.filename !== ORCAD_NODE_RUNTIME_MARKER_FILENAME &&
-      artifact.filename !== ORCAD_PARCEL_WATCHER_NATIVE
-  ).map((artifact) => artifact.filename)
-  filenames.push(...mobileWebAssets)
-  return filenames
-}
+export const orcadTemplateCommonFilenames = (mobileWebAssets: readonly string[]): string[] => [
+  ...ORCAD_ARTIFACTS.filter((a) => !a.optional && !TARGET_ONLY_ARTIFACTS.has(a.filename)).map(
+    (a) => a.filename
+  ),
+  ...mobileWebAssets
+]
 
 /** Files stored under the template's `targets/<target>/`, at their slot-relative paths. */
-export function orcadTemplateTargetFilenames(target: string): string[] {
+export const orcadTemplateTargetFilenames = (target: string): string[] => {
   const common = new Set(orcadTemplateCommonFilenames([]))
   return orcadArtifactFilenames(target, []).filter((filename) => !common.has(filename))
 }

@@ -2,6 +2,7 @@ import { admitTerminalNoticeLifetime } from '../../provider-notices/terminal-not
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ensurePtyDispatcher } from '../delivery/pty-dispatcher'
 import {
@@ -17,8 +18,10 @@ import { markTerminalProviderSessionLive } from '../../../terminal/provider-snap
 import { waitAtTerminalPtyPreSpawnE2EBarrier } from './terminal-pty-pre-spawn-e2e-barrier'
 import type { IpcPtySessionHandlers } from './ipc-pty-session-handlers'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
-import { spawnIpcPty } from './ipc-pty-spawn-request'
+import { PaneAttachMissError, spawnIpcPty } from './ipc-pty-spawn-request'
+import { rememberLocalPtyEffectiveShell } from './local-pty-effective-shell'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
+import { isWindowsCodexRestartKeptRunning } from '@/lib/agent-session/accounts/agent-account-restart-startup'
 import type { IpcPtyTransportOptions, PtyConnectResult, PtyTransport } from '../pty-transport-types'
 
 const SSH_PTY_CONNECTION_MISMATCH_MARKER = 'belongs to SSH connection'
@@ -35,6 +38,7 @@ type IpcPtyConnectContext = {
   ownsPtyId: (id: string) => boolean
   handleExplicitlyClosedConnect?: (id: string) => boolean
   bind: (id: string) => void
+  noteEffectiveShell?: (shell: string) => void
   isCurrent: (id: string) => boolean
   setCallbacks: (callbacks: PtyConnectOptions['callbacks']) => void
   getCallbacks: () => PtyConnectOptions['callbacks']
@@ -52,7 +56,11 @@ export async function connectIpcPty(
   if (context.isDestroyed()) {
     return
   }
-  if (options.sessionId && hasPreHandlerPtyExit(options.sessionId)) {
+  if (
+    options.sessionId &&
+    !options.verifyPreHandlerExitIncarnation &&
+    hasPreHandlerPtyExit(options.sessionId)
+  ) {
     context.bind(options.sessionId)
     handlers.registerData(options.sessionId)
     if (context.isDestroyed()) {
@@ -122,8 +130,33 @@ export async function connectIpcPty(
       // Only fresh spawns discard pre-request state; reattach deliberately re-owns a pre-existing ID and needs its real buffered exit.
       discardPreHandlerPtyStateFromPriorIncarnation(spawnResult.id, priorIncarnationFence)
     }
+    const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
+    const resolvedShell =
+      spawnResult.effectiveShellOverride ??
+      (spawnResult.wslDistro
+        ? 'wsl.exe'
+        : isWindows && spawnResult.wslDistro === null
+          ? 'powershell.exe'
+          : undefined)
+    if (resolvedShell) {
+      context.noteEffectiveShell?.(resolvedShell)
+      if (!transportOptions.connectionId) {
+        rememberLocalPtyEffectiveShell(spawnResult.id, resolvedShell)
+      }
+    }
     context.bind(spawnResult.id)
     if (!spawnResult.isReattach && !spawnResult.coldRestore) {
+      // Older hosts and late or changed measurements still need a resize.
+      if (!isWindows && !transportOptions.connectionId && options.cols && options.rows) {
+        const cell = transportOptions.getCellSize?.()
+        if (
+          cell &&
+          (spawnResult.appliedCell?.width !== cell.width ||
+            spawnResult.appliedCell.height !== cell.height)
+        ) {
+          window.api.pty.resize(spawnResult.id, options.cols, options.rows, cell)
+        }
+      }
       onPtySpawn?.(spawnResult.id)
       if (context.isDestroyed()) {
         return
@@ -174,6 +207,16 @@ export async function connectIpcPty(
     return projectIpcPtyConnectResult(spawnResult)
   } catch (error) {
     settleAgentLaunchPaneStart(transportOptions.tabId, transportOptions.leafId, null)
+    // The caller already has main's answer for an attach that found nothing.
+    if (error instanceof PaneAttachMissError) {
+      return
+    }
+    const message = readIpcErrorDetail(error) ?? errorMessage(error)
+    // The previous PTY was never stopped, so the restart caller must reconnect it instead of
+    // treating this as a terminal error.
+    if (isWindowsCodexRestartKeptRunning(message)) {
+      throw error
+    }
     if (context.isDestroyed()) {
       return
     }
@@ -188,8 +231,7 @@ function handleConnectError(
 ): PtyConnectResult | undefined {
   const { connectionId } = context.transportOptions
   // Unclamped: host diagnoses put the remedy on later lines, and the pane toast renders them all.
-  const message =
-    readIpcErrorDetail(error) ?? (error instanceof Error ? error.message : String(error))
+  const message = readIpcErrorDetail(error) ?? errorMessage(error)
   if (connectionId && options.sessionId && isSshSessionGoneError(message)) {
     return { id: options.sessionId, sessionExpired: true }
   }
@@ -206,7 +248,7 @@ function handleConnectError(
     return undefined
   }
   if (connectionId && options.sessionId && message.includes(SSH_PTY_CONNECTION_MISMATCH_MARKER)) {
-    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/reference/ssh-execution-boundary.md).
+    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/agents-md-refs/ssh-execution-boundary.md).
     return undefined
   }
   if (connectionId && message.includes('No PTY provider for connection')) {

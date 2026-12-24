@@ -34,6 +34,8 @@ export type ProcessSpec = {
   terminationBarrier?: boolean | 'wait-for-posix-group' | ProcessTerminationBarrier
   /** Normal close or verified termination; native POSIX close after stop alone is insufficient. */
   onChildTerminated?: () => void
+  /** Fires only when the whole process tree is proven exited; never fires on root-only fallback after a barrier stop. */
+  onTreeTerminationVerified?: () => void
   /** Every raw stderr chunk as it arrives, including any past the capture cap. */
   onStderr?: (chunk: Buffer | string) => void
   /** Starts the child off this thread; null spawns it here. */
@@ -73,6 +75,8 @@ export type ProcessResult = {
   stderrBytes?: Buffer
   timedOut: boolean
   outputTruncated?: boolean
+  stdoutTruncated?: boolean
+  stderrTruncated?: boolean
 }
 
 export const DEFAULT_PROCESS_TIMEOUT_MS = 30_000

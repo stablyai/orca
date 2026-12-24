@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { IDisposable } from '@xterm/xterm'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreWithHostStatuses } from '../../../store/slices/runtime-status/views/use-runtime-status-view'
@@ -18,7 +18,7 @@ import type { TerminalLinkActionRequest } from '../links/terminal-link-action-re
 import { closeLinkActionRequest as closeTerminalLinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { PreparedAgentSessionFork } from '../session-fork/terminal-agent-session-fork'
 import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
-import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
+import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 import { useDaemonActions } from '@/components/shared/useDaemonActions'
 import { useMobileOverlayTicks } from '../mobile-driver/use-mobile-overlay-ticks'
 import type { TerminalPaneProps } from './terminal-pane-types'
@@ -144,10 +144,25 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     Record<number, PaneProcessExit>
   >({})
   const handlePaneProcessDied = useCallback((processExit: PaneProcessExit) => {
-    setPaneProcessExitsByPaneId((current) => ({
-      ...current,
-      [processExit.paneId]: processExit
-    }))
+    setPaneProcessExitsByPaneId((current) => {
+      const shown = current[processExit.paneId]
+      // Every refused keystroke reports closed input again.
+      if (shown && processExit.reason === 'input-closed' && shown.ptyId === processExit.ptyId) {
+        return current
+      }
+      return { ...current, [processExit.paneId]: processExit }
+    })
+  }, [])
+  const clearPaneProcessExit = useCallback((paneId: number, ptyId?: string) => {
+    setPaneProcessExitsByPaneId((current) => {
+      const shown = current[paneId]
+      if (!shown || (ptyId !== undefined && shown.ptyId !== ptyId)) {
+        return current
+      }
+      const next = { ...current }
+      delete next[paneId]
+      return next
+    })
   }, [])
   const [ptyRecoveryStatesByPaneId, setPtyRecoveryStatesByPaneId] = useState<
     Record<number, VisiblePtyRecoveryState>
@@ -236,6 +251,7 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     paneProcessExitsByPaneId,
     setPaneProcessExitsByPaneId,
     handlePaneProcessDied,
+    clearPaneProcessExit,
     setTerminalError,
     ptyRecoveryStatesByPaneId,
     setPtyRecoveryStatesByPaneId,

@@ -5,6 +5,7 @@ import {
   collectMarkdownDocuments,
   MARKDOWN_DOCUMENT_LISTING_ARGS
 } from '../../../../shared/file-listing/node-markdown-document-listing'
+import { isRipgrepSpawnCwdUsable } from '../../../../shared/ripgrep/ripgrep-process-availability'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 
 export async function listMarkdownDocuments(
@@ -16,14 +17,22 @@ export async function listMarkdownDocuments(
     rootPath,
     options.wslDistro
   )
-  const child = spawnBundledRipgrep(MARKDOWN_DOCUMENT_LISTING_ARGS, {
-    cwd: rootPath,
-    wslDistro,
-    wslDistroForOutput: distro,
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-  return collectMarkdownDocuments(child, rootPath, Boolean(distro), options.signal, {
-    allowPartialListing: true,
-    stopProcess: () => stopBundledRipgrep(child, Boolean(distro))
-  })
+  try {
+    const child = spawnBundledRipgrep(MARKDOWN_DOCUMENT_LISTING_ARGS, {
+      cwd: rootPath,
+      wslDistro,
+      wslDistroForOutput: distro,
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    return await collectMarkdownDocuments(child, rootPath, Boolean(distro), options.signal, {
+      allowPartialListing: true,
+      stopProcess: () => stopBundledRipgrep(child, Boolean(distro))
+    })
+  } catch (error) {
+    // Why: a missing root has no documents, however rg reported it (spawn ENOENT, exit 2, or a mid-walk delete).
+    if (!(await isRipgrepSpawnCwdUsable(rootPath))) {
+      return []
+    }
+    throw error
+  }
 }

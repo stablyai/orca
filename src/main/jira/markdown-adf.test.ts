@@ -207,6 +207,35 @@ it('keeps Jira smart links active and ordinary hard breaks readable', () => {
   ).toBe('https://example.com/a_b?x=1&y=2\nnext line')
 })
 
+it('renders inline Jira dates as UTC calendar dates and skips unusable timestamps', () => {
+  const date = (timestamp: string) => ({ type: 'date', attrs: { timestamp } })
+  expect(
+    adfToMarkdownText({
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Ship on ' },
+            date('1690344879000'),
+            { type: 'text', text: '.' }
+          ]
+        },
+        {
+          type: 'paragraph',
+          content: [
+            date('0'),
+            { type: 'text', text: ' / ' },
+            date('-86400000'),
+            { type: 'text', text: ' /' },
+            date('9'.repeat(20))
+          ]
+        }
+      ]
+    })
+  ).toBe('Ship on 2023-07-26.\n\n1970-01-01 / 1969-12-31 /')
+})
+
 it('retains reference destinations used by inert source fallbacks', async () => {
   const doc = await markdownToAdf(
     '[local][doc] ![plot][img]\n\n[doc]: ../readme.md\n[img]: ../plot.png'
@@ -256,6 +285,15 @@ it('preserves existing parenthesized and www links and split literal entities', 
 it('preserves prose-separated URLs, IPv6 authorities and surrounding literal delimiters', () => {
   const values = [
     ['https://a.com。https://b.com', '<https://a.com>。<https://b.com>'],
+    [
+      '文字 https://a.com中文https://b.com/y中文 suffix',
+      '文字 <https://a.com>中文<https://b.com/y>中文 suffix'
+    ],
+    [
+      'https://a.com中文www.b.com/y中文',
+      '<https://a.com>中文[www.b.com/y](http://www.b.com/y)中文'
+    ],
+    ['wordhttps://a.com/x 中文https://b.com/y', 'wordhttps://a.com/x 中文https://b.com/y'],
     [
       'http://[::1]。next http://user@[::1]:8080/path',
       '<http://[::1]>。next <http://user@[::1]:8080/path>'
@@ -668,4 +706,123 @@ it('keeps ambiguous URL authorities active through real Markdown read-back', asy
       ]
     })
   }
+})
+
+it('keeps expand titles ahead of their bodies, including nestedExpand inside a table', () => {
+  const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+  const doc = {
+    type: 'doc',
+    content: [
+      { type: 'expand', attrs: { title: ' Linux *only* ' }, content: [paragraph('Reproduce.')] },
+      { type: 'expand', attrs: { title: '' }, content: [paragraph('Untitled body.')] },
+      {
+        type: 'table',
+        content: [
+          {
+            type: 'tableRow',
+            content: [
+              {
+                type: 'tableCell',
+                content: [
+                  {
+                    type: 'nestedExpand',
+                    attrs: { title: 'Expected result' },
+                    content: [paragraph('Keep the session.')]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe(
+    '**Linux \\*only\\***\n\nReproduce.\n\nUntitled body.\n\n**Expected result**\n\nKeep the session.'
+  )
+})
+
+it('renders Jira task lists as GFM checkboxes, including nested, multi-node and empty items', () => {
+  const text = (value: string, marks?: unknown[]) => ({ type: 'text', text: value, marks })
+  const task = (state: string, ...content: unknown[]) => ({
+    type: 'taskItem',
+    attrs: { localId: state, state },
+    content
+  })
+  const taskList = (...content: unknown[]) => ({
+    type: 'taskList',
+    attrs: { localId: 'l' },
+    content
+  })
+  const doc = {
+    type: 'doc',
+    content: [
+      taskList(
+        task('DONE', text('Write '), text('migration', [{ type: 'strong' }])),
+        task('TODO', text('Run'), { type: 'hardBreak' }, text('load test')),
+        taskList(task('DONE', text('nested'))),
+        task('TODO')
+      ),
+      {
+        type: 'bulletList',
+        content: [
+          {
+            type: 'listItem',
+            content: [
+              { type: 'paragraph', content: [text('plan')] },
+              taskList(task('DONE', text('inside bullet')))
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe(
+    '* [x] Write **migration**\n* [ ] Run\n  load test\n  * [x] nested\n\n- plan\n  * [x] inside bullet'
+  )
+})
+
+it('keeps a Jira decision with marks on one line', () => {
+  const text = (value: string, marks?: unknown[]) => ({ type: 'text', text: value, marks })
+  const decision = (...content: unknown[]) => ({
+    type: 'decisionItem',
+    attrs: { localId: 'd', state: 'DECIDED' },
+    content
+  })
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'decisionList',
+        attrs: { localId: 'l' },
+        content: [
+          decision(text('We will '), text('ship', [{ type: 'strong' }]), text(' on Friday')),
+          decision(text('Keep the flag'))
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe('We will **ship** on Friday\n\nKeep the flag')
+})
+
+it('keeps a media caption with marks on one line', () => {
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'mediaSingle',
+        content: [
+          { type: 'media', attrs: { type: 'external', url: 'https://example.com/a.png' } },
+          {
+            type: 'caption',
+            content: [
+              { type: 'text', text: 'Figure ' },
+              { type: 'text', text: 'one', marks: [{ type: 'em' }] }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe('![Image](https://example.com/a.png)\n\nFigure _one_')
 })

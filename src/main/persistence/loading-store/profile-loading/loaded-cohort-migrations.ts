@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import {
+  isTelemetryInstallId,
+  parseOnboardingAgentSurfaceCohort,
+  type OnboardingAgentSurfaceCohort
+} from '../../../../shared/telemetry/telemetry-settings-types'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
+  NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
 } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
@@ -8,15 +14,29 @@ import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/sett
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
+import {
+  EXISTING_PROFILE_ON_COHORT_KEYS,
+  isTelemetryOnlyProfile,
+  NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_UI_SEEDS,
+  ONE_SHOT_MIGRATION_MARKERS,
+  withSidebarSectionsIntro
+} from './new-profile-cohort-seeds'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-type LoadedCohortMigrationOperationsRuntime = Pick<StoreRuntimeState, 'loadNeedsSave'>
+const APP_RAIL_ROLLOUT_KEYS = [
+  'experimentalAppRail',
+  'experimentalActivityCenter',
+  'showPluginsButton'
+] as const
 
 export class LoadedCohortMigrationOperations {
-  constructor(private readonly runtime: LoadedCohortMigrationOperationsRuntime) {}
+  constructor(private readonly runtime: Pick<StoreRuntimeState, 'loadNeedsSave'>) {}
 
   /** Freezes each rollout's new-or-existing cohort on first load, before a save makes a fresh install look existing. */
   migrateCohortSeeds(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
     const existingProfile = fileExistedOnLoad && !isTelemetryOnlyProfile(state)
+    state = withSidebarSectionsIntro(state, existingProfile, this.runtime)
     for (const key of [
       'tabSwitchKeybindingSeed',
       'searchKeybindingSeed',
@@ -32,8 +52,26 @@ export class LoadedCohortMigrationOperations {
         ...state,
         settings: {
           ...state.settings,
-          [key]: existing === 'pending' || existingProfile ? 'legacy' : 'done'
+          [key]:
+            existing === 'pending' || existingProfile ? 'legacy' : NEW_PROFILE_COHORT_SEEDS[key]
         }
+      }
+    }
+    // Not defaults: a writer that spreads defaults into saved settings would turn existing profiles off.
+    for (const key of EXISTING_PROFILE_ON_COHORT_KEYS) {
+      if (typeof state.settings?.[key] !== 'boolean') {
+        this.runtime.loadNeedsSave = true
+        state = {
+          ...state,
+          settings: { ...state.settings, [key]: existingProfile || NEW_PROFILE_COHORT_SEEDS[key] }
+        }
+      }
+    }
+    if (!fileExistedOnLoad) {
+      state = {
+        ...state,
+        settings: { ...state.settings, ...ONE_SHOT_MIGRATION_MARKERS.settings },
+        ui: { ...state.ui, ...ONE_SHOT_MIGRATION_MARKERS.ui }
       }
     }
     if (state.settings?.claudeCodeThemeSyncOffer === undefined) {
@@ -43,8 +81,8 @@ export class LoadedCohortMigrationOperations {
         ...state,
         settings: {
           ...state.settings,
-          claudeCodeThemeSync: false,
-          claudeCodeThemeSyncOffer: 'pending'
+          claudeCodeThemeSync: NEW_PROFILE_COHORT_SEEDS.claudeCodeThemeSync,
+          claudeCodeThemeSyncOffer: NEW_PROFILE_COHORT_SEEDS.claudeCodeThemeSyncOffer
         }
       }
     }
@@ -53,21 +91,21 @@ export class LoadedCohortMigrationOperations {
 
   /** Reads the retired Chat UI switch from the raw profile, before load strips it. */
   captureChatUiLaunchTipAudience(savedProfile: unknown): ChatUiLaunchTipAudience {
-    const saved = isRecord(savedProfile) ? savedProfile.chatUiLaunchTipAudience : undefined
+    const saved = isPlainRecord(savedProfile) ? savedProfile.chatUiLaunchTipAudience : undefined
     const kept = saved === undefined ? null : parseChatUiLaunchTipAudience(saved)
     if (kept) {
       return kept
     }
     // Persist this decision before later settings changes can alter the apparent audience.
     this.runtime.loadNeedsSave = true
-    if (!isRecord(savedProfile)) {
-      return { version: 1, membership: 'excluded', basis: 'new-profile' }
+    if (!isPlainRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE
     }
     if (saved !== undefined) {
       // Never rederive a damaged audience record from current settings.
       return { version: 1, membership: 'excluded', basis: 'unreadable-record' }
     }
-    const settings = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const settings = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined
     // Opt-ins saved with new tabs opening in the terminal were kept on the terminal, so they count as off.
     const chatUiOn =
       settings?.experimentalNativeChat === true && !savedChatUiWithTerminalDefaultView(settings)
@@ -81,13 +119,13 @@ export class LoadedCohortMigrationOperations {
     audience: ChatUiLaunchTipAudience
   ): PersistedState {
     if (
-      !isRecord(savedProfile) ||
+      !isPlainRecord(savedProfile) ||
       savedProfile.chatUiLaunchTipAudience !== undefined ||
       (audience.basis !== 'chat-ui-on' && audience.basis !== 'chat-ui-off')
     ) {
       return state
     }
-    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const saved = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined
     const launchSettings = carriedChatUiLaunchSettings(
       saved?.nativeChatProviders,
       audience.basis === 'chat-ui-on'
@@ -101,10 +139,10 @@ export class LoadedCohortMigrationOperations {
     state: PersistedState,
     savedProfile: unknown
   ): PersistedState {
-    if (!isRecord(savedProfile)) {
+    if (!isPlainRecord(savedProfile)) {
       return state
     }
-    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const saved = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined
     if (typeof saved?.nativeChatResumeWorkOnRestart === 'boolean') {
       return state
     }
@@ -112,40 +150,109 @@ export class LoadedCohortMigrationOperations {
     return { ...state, settings: { ...state.settings, nativeChatResumeWorkOnRestart: false } }
   }
 
-  /** New cards are the default for new profiles; profiles saved before without a choice keep Classic. */
+  /** New profiles start on Minimal (v2); existing profiles keep Classic or PR focused (v1) until they opt in. */
   seedWorktreeCardStyle(state: PersistedState, savedProfile: unknown): PersistedState {
-    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
-      // Why: a new profile starts on the new cards, so there is nothing to try or announce.
+    if (!isPlainRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      // Why: a new profile starts on Minimal (v2) with no card-style choice, so there is nothing to try or announce.
       this.runtime.loadNeedsSave = true
       return {
         ...state,
-        ui: { ...state.ui, worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: true }
+        ui: { ...state.ui, ...NEW_PROFILE_UI_SEEDS }
       }
     }
-    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
-    if (typeof saved?.experimentalNewWorktreeCardStyle === 'boolean') {
+    const saved = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const missingStyle = typeof saved?.experimentalNewWorktreeCardStyle !== 'boolean'
+    const missingV2 = typeof saved?.experimentalWorktreeCardV2 !== 'boolean'
+    if (!missingStyle && !missingV2) {
       return state
     }
     this.runtime.loadNeedsSave = true
-    return { ...state, settings: { ...state.settings, experimentalNewWorktreeCardStyle: false } }
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        ...(missingStyle ? { experimentalNewWorktreeCardStyle: false } : {}),
+        ...(missingV2 ? { experimentalWorktreeCardV2: false } : {})
+      }
+    }
   }
 
-  /** App rail defaults on for new profiles; profiles saved before without a choice keep it off. */
-  keepAppRailOffForExistingProfiles(state: PersistedState, savedProfile: unknown): PersistedState {
-    if (!isRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+  /** New profiles start with the rail, Activity Center and Plugins on. Keep missing choices off for existing profiles. */
+  keepAppRailAndActivityCenterOffForExistingProfiles(
+    state: PersistedState,
+    savedProfile: unknown
+  ): PersistedState {
+    if (!isPlainRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
       return state
     }
-    const saved = isRecord(savedProfile.settings) ? savedProfile.settings : undefined
-    if (typeof saved?.experimentalAppRail === 'boolean') {
+    const saved = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    const keptOff = APP_RAIL_ROLLOUT_KEYS.filter((key) => typeof saved?.[key] !== 'boolean')
+    if (keptOff.length === 0) {
       return state
     }
     this.runtime.loadNeedsSave = true
-    return { ...state, settings: { ...state.settings, experimentalAppRail: false } }
+    const off = Object.fromEntries(keptOff.map((key) => [key, false]))
+    return { ...state, settings: { ...state.settings, ...off } }
   }
 
-  migrateTelemetry(state: PersistedState, fileExistedOnLoad: boolean): PersistedState {
+  /** The sidebar Mobile item starts hidden for new profiles; profiles saved before without a choice keep it shown. */
+  keepMobileButtonForExistingProfiles(
+    state: PersistedState,
+    savedProfile: unknown
+  ): PersistedState {
+    if (!isPlainRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+      return state
+    }
+    const saved = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined
+    if (typeof saved?.showMobileButton === 'boolean') {
+      return state
+    }
+    this.runtime.loadNeedsSave = true
+    return { ...state, settings: { ...state.settings, showMobileButton: true } }
+  }
+
+  /** Orca chats follow a deleted workspace on new profiles; saved ones keep the older combined switch's choice. */
+  seedDeleteOrcaChatsWithWorkspace(state: PersistedState, savedProfile: unknown): PersistedState {
+    const settings = isPlainRecord(savedProfile) ? savedProfile.settings : undefined
+    const saved = isPlainRecord(settings) ? settings : undefined
+    const combined = saved?.deleteChatHistoryWithWorkspace === true
+    if (typeof saved?.deleteOrcaChatsWithWorkspace === 'boolean') {
+      const both =
+        saved.deleteOrcaChatsWithWorkspace && saved.deleteAgentTranscriptsWithWorkspace === true
+      // A combined switch that no longer says "both on" was changed by an older build since.
+      if (combined === both) {
+        return state
+      }
+      this.runtime.loadNeedsSave = true
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          deleteOrcaChatsWithWorkspace: combined,
+          deleteAgentTranscriptsWithWorkspace: combined
+        }
+      }
+    }
+    const fresh = !isPlainRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)
+    this.runtime.loadNeedsSave = true
+    return {
+      ...state,
+      settings: {
+        ...state.settings,
+        deleteOrcaChatsWithWorkspace: fresh || combined,
+        deleteAgentTranscriptsWithWorkspace: combined,
+        deleteChatHistoryWithWorkspace: combined
+      }
+    }
+  }
+
+  migrateTelemetry(
+    state: PersistedState,
+    fileExistedOnLoad: boolean,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
+  ): PersistedState {
     return this.seedMilestoneInstallCohort(
-      this.migrateTelemetryIdentity(state, fileExistedOnLoad),
+      this.migrateTelemetryIdentity(state, fileExistedOnLoad, assignOnboardingAgentSurfaceCohort),
       fileExistedOnLoad
     )
   }
@@ -177,14 +284,18 @@ export class LoadedCohortMigrationOperations {
 
   private migrateTelemetryIdentity(
     state: PersistedState,
-    fileExistedOnLoad: boolean
+    fileExistedOnLoad: boolean,
+    assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
   ): PersistedState {
     const existing = state.settings?.telemetry
+    const installId = existing?.installId
+    const validId = isTelemetryInstallId(installId)
+    const inherited = parseOnboardingAgentSurfaceCohort(existing?.onboardingAgentSurfaceCohort)
     // Partial telemetry blocks still require migration unless all invariants hold.
     if (
       typeof existing?.existedBeforeTelemetryRelease === 'boolean' &&
-      typeof existing.installId === 'string' &&
-      existing.installId.length > 0 &&
+      validId &&
+      existing.onboardingAgentSurfaceCohort === inherited &&
       (existing.optedIn === true || existing.optedIn === false || existing.optedIn === null)
     ) {
       return state
@@ -208,28 +319,14 @@ export class LoadedCohortMigrationOperations {
               : resolvedExistedBefore
                 ? null
                 : true,
-          installId:
-            typeof existing?.installId === 'string' && existing.installId.length > 0
-              ? existing.installId
-              : randomUUID()
+          installId: validId ? installId : randomUUID(),
+          onboardingAgentSurfaceCohort: validId
+            ? inherited
+            : fileExistedOnLoad
+              ? undefined
+              : assignOnboardingAgentSurfaceCohort?.()
         }
       }
     }
   }
-}
-
-/** Secondary profiles start with only the install's telemetry consent, before their first load. */
-function isTelemetryOnlyProfile(profile: unknown): boolean {
-  const settings = isRecord(profile) ? profile.settings : undefined
-  return (
-    isRecord(profile) &&
-    Object.keys(profile).length === 1 &&
-    isRecord(settings) &&
-    Object.keys(settings).length === 1 &&
-    isRecord(settings.telemetry)
-  )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

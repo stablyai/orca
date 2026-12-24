@@ -12,6 +12,7 @@ import {
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import {
   DEFAULT_DA1_RESPONSE,
+  replyTerminalPixelSizeQuery,
   sendTerminalOscColorQueryReplies
 } from '../../emulation/terminal-capability-replies'
 import { recordHiddenRendererSkip } from '../instrumentation/e2e-terminal-pty-harness'
@@ -56,6 +57,25 @@ export function salvageDiscardedDeliveryQueries(
       : ''
   const tail = session.salvageRendererQueriesFromDiscardedRestoreData(data, pending)
   session.skippedQueryCarry = ptyId && tail ? { ptyId, endSeq: seq, pending: tail } : null
+}
+
+export type HiddenStartupRendererQueryWrite = {
+  hiddenStartupRendererQueryPending: string
+  takeHiddenStartupRendererQueryPendingForForeground: (data: string) => {
+    statelessQueryData: string
+    statefulQueryData: string
+    oscColorQueryData: string
+    remainingData: string
+    consumedCurrentChars: number
+  }
+  metaAfterConsumingCurrentChars: (
+    meta: PtyDataMeta | undefined,
+    consumedCurrentChars: number
+  ) => PtyDataMeta | undefined
+  skipHiddenRendererOutput: (data: string) => void
+  salvageRendererQueriesFromDiscardedRestoreData: (data: string, pending?: string) => string
+  shouldSkipHiddenRendererOutput: (foreground: boolean, data: string) => boolean
+  writeHiddenStartupRendererQueries: (data: string) => void
 }
 
 /** Hidden-pane startup renderer query extraction, output skipping, and salvage from discarded restore data. */
@@ -179,7 +199,13 @@ export function bindHiddenStartupRendererQueryWrite(session: ConnectPanePtySessi
         session.sendDesktopQueryReplyImmediate(`\x1b[${row};${col}R`)
       } else if (isPrimaryDeviceAttributesQuerySequence(sequence)) {
         session.sendDesktopQueryReplyImmediate(DEFAULT_DA1_RESPONSE)
-      } else {
+      } else if (
+        !replyTerminalPixelSizeQuery(
+          session.pane.terminal,
+          session.sendDesktopQueryReplyImmediate,
+          sequence
+        )
+      ) {
         unansweredQueryData += sequence
       }
     }

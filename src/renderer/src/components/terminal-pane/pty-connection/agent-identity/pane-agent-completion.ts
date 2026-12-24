@@ -6,6 +6,7 @@ import {
 import { isFreshNonDoneAgentStatus } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { createAgentCompletionCoordinator } from '../../agent-completion/agent-completion-coordinator'
 import { dispatchAgentHookTerminalLifecycle } from '../../agent-completion/agent-hook-terminal-lifecycle'
+import { subscribePaneAgentStatus } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import {
   hookLaneOwnsAgentTurnEnds,
   hookLaneTitleTurnEndEvidence
@@ -17,6 +18,11 @@ import { isAgentProcessInspectionCostly } from '../../agent-completion/process-i
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 import { retireLiveAgentRowOnConfirmedProcessExit } from './confirmed-process-exit-row-retire'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { AgentCompletionCoordinator } from '../../agent-completion/agent-completion-coordinator-types'
+
+export type PaneAgentCompletion = {
+  agentCompletionCoordinator: AgentCompletionCoordinator
+}
 
 export function installPaneAgentCompletion(session: ConnectPanePtySession): void {
   session.agentCompletionCoordinator = createAgentCompletionCoordinator({
@@ -102,6 +108,8 @@ export function installPaneAgentCompletion(session: ConnectPanePtySession): void
       session.scheduleAgentTaskCompleteNotification(title, {
         agentStatusSnapshot: meta.agentStatus
       }),
+    readCurrentAgentStatus: () => useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey),
+    subscribeCurrentAgentStatus: (onChange) => subscribePaneAgentStatus(session.cacheKey, onChange),
     shouldPollProcessCadence: () => {
       const ptyId = session.transport.getPtyId()
       if (isRemoteExecutionHostPtyId(ptyId)) {

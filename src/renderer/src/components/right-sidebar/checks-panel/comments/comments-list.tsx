@@ -1,30 +1,21 @@
 import React from 'react'
-import { MessageSquare, Plus, SendHorizontal, SlidersHorizontal, Sparkles, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import {
-  getPRCommentAudienceEmptyLabel,
-  getPrCommentAudienceFilters
-} from '@/lib/source-control/review/comments/pr-comment-audience-labels'
+  SendNotesButton,
+  SendNotesSlot
+} from '@/components/editor/review-note-delivery/SendNotesButton'
+import { getPRCommentAudienceEmptyLabel } from '@/lib/source-control/review/comments/pr-comment-audience-labels'
 import { useTranslate } from '@/i18n/use-translate'
 import { ResolvedCommentGroupsSection } from './comment-group'
 import { CommentsAudienceLoading, CommentsListLoading } from './comments-list-loading'
 import {
-  getPRCommentsListDisplayModeLabel,
-  PR_COMMENT_LIST_DISPLAY_MODES,
-  type PRCommentsListDisplayMode,
-  type PRCommentsListProps,
-  useCommentsListState
-} from './use-comments-list-state'
+  AddCommentButton,
+  CommentAudienceTabs,
+  CommentsDisplayMenu,
+  CommentsSendToAiActions
+} from './comments-list-header-controls'
+import { type PRCommentsListProps, useCommentsListState } from './use-comments-list-state'
 
 export function PRCommentsList(
   props: PRCommentsListProps & {
@@ -66,7 +57,7 @@ export function PRCommentsList(
     botAuthorOverrides,
     commentCounts,
     isSelectingForAI,
-    selectableGroups,
+    sendAllGroups,
     selectedGroups,
     selectedCommentQueueCount,
     clearSelection,
@@ -98,214 +89,54 @@ export function PRCommentsList(
           {comments.length > 0 && (
             <span className={presentation.sectionCount}>{comments.length}</span>
           )}
+          {canShowResolveWithAI && isSelectingForAI ? (
+            <SendNotesSlot>
+              {selectedCommentQueueCount > 0 ? (
+                <SendNotesButton
+                  count={selectedCommentQueueCount}
+                  noun="comments"
+                  chevron={false}
+                  flush
+                  disabled={commentsLoading || resolveCommentsWithAIDisabled}
+                  disabledReason={
+                    resolveCommentsWithAIDisabled ? resolveCommentsWithAIDisabledReason : undefined
+                  }
+                  onClick={() => onResolveSelectedCommentsWithAI?.(selectedGroups)}
+                />
+              ) : null}
+            </SendNotesSlot>
+          ) : null}
           <div className="-mr-1 ml-auto flex items-center gap-0.5">
             {canShowResolveWithAI && (
-              <>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-muted-foreground hover:text-foreground"
-                      aria-label={t(
-                        'auto.components.right.sidebar.checks.panel.content.d7a2f9c401',
-                        'Send unresolved {{value0}} comments',
-                        { value0: reviewKind }
-                      )}
-                      disabled={commentsLoading || resolveCommentsWithAIDisabled}
-                      title={
-                        resolveCommentsWithAIDisabled
-                          ? resolveCommentsWithAIDisabledReason
-                          : undefined
-                      }
-                      onClick={() => onResolveSelectedCommentsWithAI?.(selectableGroups)}
-                    >
-                      <Sparkles className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={4}>
-                    {resolveCommentsWithAIDisabled && resolveCommentsWithAIDisabledReason
-                      ? resolveCommentsWithAIDisabledReason
-                      : t(
-                          'auto.components.right.sidebar.checks.panel.content.d7a2f9c401',
-                          'Send unresolved {{value0}} comments',
-                          { value0: reviewKind }
-                        )}
-                  </TooltipContent>
-                </Tooltip>
-                {isSelectingForAI && (
-                  <>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="default"
-                          size="icon-xs"
-                          className="relative"
-                          aria-label={t(
-                            'auto.components.right.sidebar.checks.panel.content.sendQueuedCommentsToAi',
-                            'Send {{count}} queued comments to AI',
-                            {
-                              count: selectedCommentQueueCount,
-                              defaultValue_one: 'Send {{count}} queued comment to AI'
-                            }
-                          )}
-                          disabled={
-                            selectedCommentQueueCount === 0 ||
-                            commentsLoading ||
-                            resolveCommentsWithAIDisabled
-                          }
-                          title={
-                            resolveCommentsWithAIDisabled
-                              ? resolveCommentsWithAIDisabledReason
-                              : undefined
-                          }
-                          onClick={() => onResolveSelectedCommentsWithAI?.(selectedGroups)}
-                        >
-                          <SendHorizontal className="size-3" />
-                          <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full border border-border bg-background px-0.5 text-[9px] leading-none text-foreground tabular-nums">
-                            {selectedCommentQueueCount}
-                          </span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent side="top" sideOffset={4}>
-                        {resolveCommentsWithAIDisabled && resolveCommentsWithAIDisabledReason
-                          ? resolveCommentsWithAIDisabledReason
-                          : t(
-                              'auto.components.right.sidebar.checks.panel.content.sendQueuedCommentsToAi',
-                              'Send {{count}} queued comments to AI',
-                              {
-                                count: selectedCommentQueueCount,
-                                defaultValue_one: 'Send {{count}} queued comment to AI'
-                              }
-                            )}
-                      </TooltipContent>
-                    </Tooltip>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          className="text-muted-foreground hover:text-foreground"
-                          aria-label={t(
-                            'auto.components.right.sidebar.checks.panel.content.a6de3e5a20',
-                            'Clear queued comments'
-                          )}
-                          onClick={clearSelection}
-                        >
-                          <X className="size-3" />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent side="top" sideOffset={4}>
-                        {t(
-                          'auto.components.right.sidebar.checks.panel.content.a6de3e5a20',
-                          'Clear queued comments'
-                        )}
-                      </TooltipContent>
-                    </Tooltip>
-                  </>
-                )}
-              </>
+              <CommentsSendToAiActions
+                reviewKind={reviewKind}
+                loading={commentsLoading}
+                disabled={resolveCommentsWithAIDisabled || sendAllGroups.length === 0}
+                disabledReason={resolveCommentsWithAIDisabledReason}
+                onSend={() => onResolveSelectedCommentsWithAI?.(sendAllGroups)}
+                onClearQueue={isSelectingForAI ? clearSelection : undefined}
+              />
             )}
             {comments.length > 0 && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={t(
-                      'auto.components.right.sidebar.checks.panel.content.f5cf324efa',
-                      'Comment display options'
-                    )}
-                  >
-                    <SlidersHorizontal className="size-3" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" side="bottom" sideOffset={6}>
-                  <DropdownMenuLabel>
-                    {t('auto.components.right.sidebar.checks.panel.content.5e6e5a13fa', 'View')}
-                  </DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={displayMode}
-                    onValueChange={(value) => setDisplayMode(value as PRCommentsListDisplayMode)}
-                  >
-                    {PR_COMMENT_LIST_DISPLAY_MODES.map((mode) => (
-                      <DropdownMenuRadioItem key={mode} value={mode}>
-                        {getPRCommentsListDisplayModeLabel(mode, t)}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <CommentsDisplayMenu displayMode={displayMode} onDisplayModeChange={setDisplayMode} />
             )}
             {onAddComment && !isAddingComment && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={
-                      comments.length === 0
-                        ? t(
-                            'auto.components.right.sidebar.checks.panel.content.7440d09d2c',
-                            'Start conversation'
-                          )
-                        : t(
-                            'auto.components.right.sidebar.checks.panel.content.2b2be92919',
-                            'Add comment'
-                          )
-                    }
-                    disabled={commentsDisabled}
-                    title={commentsDisabled ? commentsDisabledReason : undefined}
-                    className="text-muted-foreground hover:text-foreground"
-                    onClick={startAddComment}
-                  >
-                    <Plus className="size-3" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {commentsDisabled && commentsDisabledReason
-                    ? commentsDisabledReason
-                    : comments.length === 0
-                      ? t(
-                          'auto.components.right.sidebar.checks.panel.content.7440d09d2c',
-                          'Start conversation'
-                        )
-                      : t(
-                          'auto.components.right.sidebar.checks.panel.content.2b2be92919',
-                          'Add comment'
-                        )}
-                </TooltipContent>
-              </Tooltip>
+              <AddCommentButton
+                startsConversation={comments.length === 0}
+                disabled={commentsDisabled}
+                disabledReason={commentsDisabledReason}
+                onClick={startAddComment}
+              />
             )}
           </div>
         </div>
         {comments.length > 0 && (
-          <div className={presentation.audienceTabs}>
-            {getPrCommentAudienceFilters().map((filter) => {
-              const isActive = commentFilter === filter.value
-              return (
-                <button
-                  key={filter.value}
-                  type="button"
-                  className={cn(
-                    presentation.audienceTab,
-                    isActive && presentation.audienceTabActive
-                  )}
-                  aria-pressed={isActive}
-                  onClick={() => setCommentFilter(filter.value)}
-                >
-                  <span>{filter.label}</span>
-                  <span className="tabular-nums">{commentCounts[filter.value]}</span>
-                </button>
-              )
-            })}
-          </div>
+          <CommentAudienceTabs
+            presentation={presentation}
+            selected={commentFilter}
+            counts={commentCounts}
+            onSelect={setCommentFilter}
+          />
         )}
         {showLoading && <CommentsAudienceLoading presentation={presentation} />}
         {comments.length >= 100 && (
@@ -323,9 +154,7 @@ export function PRCommentsList(
           {emptyReadError}
         </div>
       )}
-      {comments.length === 0 && isAddingComment && onAddComment ? (
-        renderAddCommentComposer(true)
-      ) : showLoading ? (
+      {showLoading ? (
         <CommentsListLoading presentation={presentation} />
       ) : comments.length === 0 ? (
         !emptyReadError &&
@@ -383,7 +212,8 @@ export function PRCommentsList(
           )}
         </div>
       )}
-      {onAddComment && comments.length > 0 && isAddingComment && renderAddCommentComposer(false)}
+      {/* One place, so a list that empties or fills keeps the typed text. */}
+      {onAddComment && isAddingComment && renderAddCommentComposer(comments.length === 0)}
     </div>
   )
 }

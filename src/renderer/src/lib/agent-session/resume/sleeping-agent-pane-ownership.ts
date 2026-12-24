@@ -2,7 +2,6 @@ import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent
 import { getFirstTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { useAppStore } from '@/store/index'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentTurnEndedUncleanly } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
@@ -15,23 +14,16 @@ import {
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import {
+  activationTreatsNoteAsFinished,
+  isWorkspaceSleepRecord
+} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import {
   isPaneResumingInPlace,
   isPaneSpawnDeferred
 } from '../../../components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
-
-// Why live+done counts (#16308): workspace activation must not resume a finished turn's idle anchor.
-// Quit asks to keep work resumable and a live stopped or failed turn is unfinished.
-export function activationTreatsNoteAsFinished(record: SleepingAgentSessionRecord): boolean {
-  return (
-    record.origin !== 'quit' &&
-    !(record.origin === 'live' && agentTurnEndedUncleanly(record)) &&
-    record.state === 'done'
-  )
-}
 
 function getLegacyPaneTabId(record: SleepingAgentSessionRecord): string | null {
   const legacy = parseLegacyNumericPaneKey(record.paneKey)
@@ -147,19 +139,22 @@ function findPreservedTabOwner(
 /** A workspace sleep's record whose tab is gone: main has no pane to resume it in, so the window reopens it in a fresh tab (#22657). */
 export function isStrandedWorkspaceSleepRecord(
   record: SleepingAgentSessionRecord,
-  state: AppStoreState
+  state: AppStoreState,
+  getWorktreeTabIds?: () => ReadonlySet<string>
 ): boolean {
   const tabId = record.tabId ?? parsePaneKey(record.paneKey)?.tabId
   return (
     isWorkspaceSleepRecord(record) &&
     tabId !== undefined &&
+    !getWorktreeTabIds?.().has(tabId) &&
     !findPreservedTabOwner(state, record.worktreeId, tabId)
   )
 }
 
 export function recordPaneIsOwnedByPreservedPane(
   record: SleepingAgentSessionRecord,
-  state: AppStoreState
+  state: AppStoreState,
+  getWorktreeTabIds?: () => ReadonlySet<string>
 ): boolean {
   const worktreeTabs = state.tabsByWorktree[record.worktreeId] ?? []
   const stable = parsePaneKey(record.paneKey)
@@ -168,6 +163,9 @@ export function recordPaneIsOwnedByPreservedPane(
       return false
     }
     const tabId = record.tabId ?? stable.tabId
+    if (activationTreatsNoteAsFinished(record) && getWorktreeTabIds?.().has(tabId)) {
+      return hasMatchingStablePaneLayout(tabId, stable.leafId, state.terminalLayoutsByTabId)
+    }
     const owner = findPreservedTabOwner(state, record.worktreeId, tabId)
     if (
       !owner ||
@@ -203,7 +201,7 @@ export function recordPaneIsOwnedByPreservedPane(
     if (sshPty && state.sshConnectionStates.get(sshPty.connectionId)?.status !== 'connected') {
       return true
     }
-    // In-place restart clears bindings with either layout owner; its active start still owns the session.
+    // In-place restart clears bindings; its active start still owns the session.
     if (isPaneResumingInPlace(record.paneKey)) {
       return true
     }
@@ -223,8 +221,14 @@ export function recordPaneIsOwnedByPreservedPane(
   if (!tabId) {
     return false
   }
+  if (
+    (activationTreatsNoteAsFinished(record) || isPaneSpawnDeferred(record.paneKey)) &&
+    getWorktreeTabIds?.().has(tabId)
+  ) {
+    return true
+  }
   const tab = worktreeTabs.find((candidate) => candidate.id === tabId) ?? null
-  if (tab && isPaneSpawnDeferred(record.paneKey)) {
+  if (tab && (activationTreatsNoteAsFinished(record) || isPaneSpawnDeferred(record.paneKey))) {
     return true
   }
   const providerKeys = getLegacyProviderSessionKeysForTab(state, record.worktreeId, tabId)

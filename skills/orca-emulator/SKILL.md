@@ -3,10 +3,10 @@ name: orca-emulator
 description: >-
   iOS Simulator control from inside Orca, with the live device view in Orca's
   emulator pane. Use when driving a booted Apple Simulator on macOS: taps,
-  gestures, typing, hardware buttons, rotation, and the accessibility tree, or
-  when an iOS change needs simulator evidence. For an Android device or emulator
-  use the Android emulator skill; build and install the app with xcodebuild or
-  simctl first.
+  gestures, typing, hardware buttons, rotation, app install and launch, and the
+  accessibility tree, or when an iOS change needs simulator evidence. For an
+  Android device or emulator use the Android emulator skill; build the app with
+  xcodebuild first.
 license: Apache-2.0
 ---
 
@@ -56,7 +56,7 @@ few seconds and retry the command. Before retrying a command that changes someth
 whether it already took effect, and reuse any request ID the error names. `ORCA open` can
 bring Orca's window to the front over the user's work, so never run it to retry a failed
 command. Run it only when the user asks, or when Orca is really not running:
-`ORCA status --json` reports `result.app.running: false`, or every command, `ORCA status`
+`ORCA status --json` reports `result.app.running: false` and no `result.app.restarting`, or every command, `ORCA status`
 included, still cannot connect after about 30 seconds of retries. If a command fails with
 `runtime_access_denied`, your sandbox blocked the connection: re-run it with escalated
 permissions, and do not run `ORCA open` or restart Orca. If `skills get` is unknown, explain

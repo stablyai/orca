@@ -6,11 +6,22 @@ import {
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
-import { showDeleteWorktreeFailureToast } from './delete-worktree-failure-toast'
-import type { WorktreeDeleteWithToastOptions } from './worktree-delete-request'
+import {
+  isSameWorktreeInstance,
+  type WorktreeDeleteWithToastOptions
+} from './worktree-delete-request'
+import { showLazyDeleteWorktreeFailureToast } from './load-delete-worktree-failure-toast'
+import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
 import { blockRemovalForUnsavedFiles } from './removal-unsaved-files'
+import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
+import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
   worktreeId: string,
@@ -32,7 +43,10 @@ export function runWorktreeDeleteWithToast(
   options: WorktreeDeleteWithToastOptions = {}
 ): Promise<boolean> {
   const worktreeId = target.id
+  const deleteTarget = { id: worktreeId, hostId: target.executionHostId ?? undefined }
   const removeWorktree = useAppStore.getState().removeWorktree
+  const deleteState = () =>
+    getDeleteStateForWorktreeHost(deleteTarget, useAppStore.getState().deleteStateByWorktreeId)
 
   const removeOptions = {
     ...(options.suppressPreservedBranchToast ? { suppressPreservedBranchToast: true } : {}),
@@ -40,18 +54,53 @@ export function runWorktreeDeleteWithToast(
     ...(options.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
     ...(options.assertBeforeDispatch ? { assertBeforeDispatch: options.assertBeforeDispatch } : {})
   }
+  const currentRow = (): Worktree | undefined =>
+    getWorktreeOnHostFromState(
+      useAppStore.getState(),
+      worktreeId,
+      target.executionHostId ?? undefined
+    )
+  const refusedInstanceId = currentRow()?.instanceId
+  // A toast can outlive its workspace; its buttons must never act on a replacement at the same path.
+  const refuseReplacedWorkspace = (): boolean => {
+    if (isSameWorktreeInstance(currentRow()?.instanceId, refusedInstanceId)) {
+      return false
+    }
+    showWorkspaceListChangedToast()
+    return true
+  }
+  const openOfflineForget = (distro: string): void => {
+    const row = currentRow()
+    if (row && !refuseReplacedWorkspace()) {
+      openWslOfflineWorkspaceForget(useAppStore.getState(), row, distro)
+    }
+  }
   const showFailureToast = (
     error: string,
     state: ReturnType<typeof getDeleteStateForWorktreeHost>
-  ): void => {
+  ): Promise<void> => {
     const currentState = useAppStore.getState()
     const route = target.executionHostId
       ? resolveWorktreeOperationRouteForHost(currentState, worktreeId, target.executionHostId)
       : resolveWorktreeOperationRoute(currentState, worktreeId)
     const hasKnownChanges =
       (useAppStore.getState().gitStatusByWorktree[worktreeId]?.length ?? 0) > 0
-    showDeleteWorktreeFailureToast({
-      error,
+    // Only this computer's own rows can be forgotten here; paired clients have no forget on their host.
+    const removableHere =
+      !isPairedWebClientWindow() &&
+      (!target.executionHostId || target.executionHostId === LOCAL_EXECUTION_HOST_ID)
+    const offlineDistro = state?.wslOfflineDistro
+    // Without the button, point at the host computer that can remove it.
+    const shownError =
+      offlineDistro && !removableHere
+        ? translate(
+            'wslMove.offline.hostRefusal',
+            "Orca on the host computer can't open this workspace while {{distro}} is offline there. Remove it from Orca on that computer.",
+            { distro: offlineDistro }
+          )
+        : error
+    return showLazyDeleteWorktreeFailureToast({
+      error: shownError,
       canForceDelete: state?.canForceDelete ?? false,
       canWaiveArchiveHook: state?.canWaiveArchiveHook === true,
       forceDeleteReason: state?.forceDeleteReason ?? null,
@@ -76,9 +125,14 @@ export function runWorktreeDeleteWithToast(
         }),
       worktreeId,
       executionHostId: target.executionHostId,
+      dismissWhenRowRemoved: true,
+      instanceId: refusedInstanceId,
       worktreeName,
       nestedRemovalTarget: route ? target : undefined,
-      onNestedDeleted: () => options.onForceDeleted?.(target)
+      onNestedDeleted: () => options.onForceDeleted?.(target),
+      ...(offlineDistro && removableHere
+        ? { onRemoveFromOrca: () => openOfflineForget(offlineDistro) }
+        : {})
     })
   }
 
@@ -90,6 +144,9 @@ export function runWorktreeDeleteWithToast(
     failedTitle?: string
     withViewAction?: boolean
   }): void => {
+    if (refuseReplacedWorkspace()) {
+      return
+    }
     const viewAction = retry.withViewAction
       ? {
           action: {
@@ -100,12 +157,9 @@ export function runWorktreeDeleteWithToast(
       : {}
     // Retries may fail at a different gate; show its actionable toast so another refusal is not a dead end.
     const failed = (description: string): void => {
-      const retryState = getDeleteStateForWorktreeHost(
-        { id: worktreeId, hostId: target.executionHostId ?? undefined },
-        useAppStore.getState().deleteStateByWorktreeId
-      )
+      const retryState = deleteState()
       if (retryState?.canForceDelete === true || retryState?.canWaiveArchiveHook === true) {
-        showFailureToast(description, retryState)
+        void showFailureToast(description, retryState)
         return
       }
       toast.error(
@@ -118,33 +172,32 @@ export function runWorktreeDeleteWithToast(
       )
     }
     // Why: edits made since the first attempt would close unlisted; refuse until saved or closed.
-    if (
-      blockRemovalForUnsavedFiles(
-        useAppStore.getState,
-        [{ id: worktreeId, hostId: target.executionHostId ?? undefined }],
-        worktreeName
-      )
-    ) {
+    if (blockRemovalForUnsavedFiles(useAppStore.getState, [deleteTarget], worktreeName)) {
       return
     }
-    useAppStore
-      .getState()
-      .removeWorktree(target, retry.force, {
-        ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
-        ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
-        ...(options.assertBeforeDispatch
-          ? { assertBeforeDispatch: options.assertBeforeDispatch }
-          : {})
-      })
+    const retryRemoval = useAppStore.getState().removeWorktree(target, retry.force, {
+      ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
+      ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
+      ...(options.assertBeforeDispatch
+        ? { assertBeforeDispatch: options.assertBeforeDispatch }
+        : {})
+    })
+    leaveActiveWorktreeBeingDeleted([deleteTarget])
+    retryRemoval
       .then((result) => {
         if (!result.ok) {
-          failed(result.error)
+          if (!result.superseded || !deleteState()) {
+            failed(result.error)
+          }
+          return
+        }
+        if (result.replacementCheckoutAtPath) {
           return
         }
         // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
         options.onForceDeleted?.(target)
       })
-      .catch((err: unknown) => failed(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => failed(errorMessage(err)))
   }
 
   const removal =
@@ -154,27 +207,24 @@ export function runWorktreeDeleteWithToast(
   return removal
     .then((result) => {
       if (result.ok) {
+        if (result.replacementCheckoutAtPath) {
+          return false
+        }
         if (result.preservedBranch) {
-          options.onPreservedBranch?.({
-            worktreeId,
-            branchName: result.preservedBranch.branchName,
-            expectedHead: result.preservedBranch.head,
-            ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-            ...(result.preservedBranch.runtimeEnvironmentId
-              ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-              : {})
-          })
+          options.onPreservedBranch?.(result.preservedBranch.cleanup)
         }
         return true
       }
-      showFailureToast(
-        result.error,
-        getDeleteStateForWorktreeHost(
-          { id: worktreeId, hostId: target.executionHostId ?? undefined },
-          useAppStore.getState().deleteStateByWorktreeId
-        )
-      )
-      return false
+      const state = deleteState()
+      if (result.superseded) {
+        if (state) {
+          return false
+        }
+        // A confirmation can clear the mark. Use the plain error fallback without guessing retry actions.
+        throw new Error(result.error)
+      }
+      // Settle only after the failure toast shows, as callers report completion on resolve.
+      return showFailureToast(result.error, state).then(() => false)
     })
     .catch((err: unknown) => {
       toast.error(
@@ -182,7 +232,7 @@ export function runWorktreeDeleteWithToast(
           'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
           'Failed to delete workspace'
         ),
-        { description: err instanceof Error ? err.message : String(err) }
+        { description: errorMessage(err) }
       )
       return false
     })

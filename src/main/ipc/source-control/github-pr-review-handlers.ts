@@ -1,6 +1,7 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import { ipcMain } from 'electron'
+import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { GitHubPRReviewChannel } from '../../../shared/github/github-ipc-channels'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import {
@@ -14,12 +15,14 @@ import {
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId
 } from './github-repo-routing'
-import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
+import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
-export function registerGitHubPRReviewHandlers(store: Store): void {
-  ipcMain.handle(
-    'gh:setPRFileViewed',
-    async (
+export function registerGitHubPRReviewHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar<GitHubPRReviewChannel>
+): void {
+  registerIpcHandlers(ipc, {
+    'gh:setPRFileViewed': async (
       event,
       args: {
         repoPath: string
@@ -61,12 +64,8 @@ export function registerGitHubPRReviewHandlers(store: Store): void {
         )
       }
       return ok
-    }
-  )
-
-  ipcMain.handle(
-    'gh:addPRReviewCommentReply',
-    async (
+    },
+    'gh:addPRReviewCommentReply': async (
       event,
       args: {
         repoPath: string
@@ -118,12 +117,8 @@ export function registerGitHubPRReviewHandlers(store: Store): void {
         )
       }
       return result
-    }
-  )
-
-  ipcMain.handle(
-    'gh:addPRReviewComment',
-    async (
+    },
+    'gh:addPRReviewComment': async (
       event,
       args: {
         repoPath: string
@@ -185,5 +180,5 @@ export function registerGitHubPRReviewHandlers(store: Store): void {
       }
       return result
     }
-  )
+  })
 }

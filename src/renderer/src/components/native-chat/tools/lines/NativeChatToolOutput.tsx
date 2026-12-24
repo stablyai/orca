@@ -12,6 +12,7 @@ import {
   isNativeChatToolOutputClipped,
   NATIVE_CHAT_TOOL_OUTPUT_COPY,
   nativeChatToolFullPayload,
+  nativeChatToolOutputText,
   nativeChatToolOutputPartialSizes
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
 import { useNativeChatVisualOwner } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
@@ -42,7 +43,12 @@ export function NativeChatToolOutput({
   const full = current?.full
   const loading = current?.loading === true
   const failed = current?.failed === true
-  const clipped = isNativeChatToolOutputClipped(body, { expanded, fullLoaded: Boolean(full) })
+  const source = full?.head ?? body.output
+  const output = useMemo(() => nativeChatToolOutputText(source), [source])
+  const clipped = isNativeChatToolOutputClipped(
+    { ...body, output },
+    { expanded, fullLoaded: Boolean(full) }
+  )
   const partial = useMemo(() => (full ? nativeChatToolOutputPartialSizes(full) : null), [full])
 
   const showFull = async (): Promise<void> => {
@@ -66,7 +72,8 @@ export function NativeChatToolOutput({
       const item = await readStructuredAgentSessionItem(owner.target, owner.sessionId, itemId)
       const payload = item?.itemId === itemId ? nativeChatToolFullPayload(item.body) : null
       if (!payload) {
-        throw new Error('Output is unavailable')
+        finish({ failed: true })
+        return
       }
       finish({ full: payload })
     } catch {
@@ -83,7 +90,7 @@ export function NativeChatToolOutput({
           body.isError ? 'text-destructive' : 'text-chat-foreground'
         )}
       >
-        {full ? full.head : expanded ? body.output : truncateToolDetail(body.output)}
+        {full || expanded ? output : truncateToolDetail(output)}
       </pre>
       {partial ? (
         <p className="text-xs text-chat-foreground-faint">

@@ -7,6 +7,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRoadmapBar from './ProjectRoadmapBar'
 import { ProjectTitleCell } from '../cells/ProjectCellIdentity'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { formatRoadmapTick } from './roadmap-tick-format'
 import { loadRoadmapZoom, saveRoadmapZoom } from './roadmap-zoom-preference'
@@ -14,6 +15,7 @@ import { groupRows, sortRows } from '../../../../../shared/github/projects/proje
 import {
   buildRoadmapTicks,
   getRoadmapSpan,
+  localTodayAsUtcMidnightMs,
   resolveRoadmapDateSource,
   roadmapOffsetPx,
   roadmapSourceFieldNames,
@@ -21,23 +23,15 @@ import {
   type RoadmapTick,
   type RoadmapZoom
 } from '../../../../../shared/github/projects/project-roadmap-timeline'
-import type {
-  GitHubProjectRow,
-  GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
 
 const LABEL_WIDTH_PX = 280
 const LANE_HEIGHT_PX = 36
 const TICK_WIDTH_PX: Record<RoadmapZoom, number> = { month: 148, quarter: 128, year: 160 }
 const ZOOMS: RoadmapZoom[] = ['month', 'quarter', 'year']
 
-function localTodayAsUtcMidnightMs(): number {
-  const now = new Date()
-  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-}
-
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   /** Rendered instead of the timeline when the view has no field to place
    *  items on — the caller supplies the table list so the items stay usable. */
@@ -54,7 +48,6 @@ export default function ProjectRoadmap({
   const view = table.selectedView
   const prefersReducedMotion = usePrefersReducedMotion()
   const locale = intlLocale
-  // Map the viewer’s local calendar date to UTC midnight to match the grid’s UTC-day coordinates.
   const [todayMs, setTodayMs] = useState(localTodayAsUtcMidnightMs)
   // Refresh at each local midnight so long-lived panes keep today’s marker current.
   useEffect(() => {
@@ -145,7 +138,7 @@ export default function ProjectRoadmap({
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={view.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
 
   const undatedCount = table.rows.length - spans.size

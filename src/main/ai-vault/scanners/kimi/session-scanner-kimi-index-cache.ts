@@ -4,20 +4,20 @@ export type KimiSessionIndexIdentity = {
   sizeBytes: number
 }
 
-type KimiSessionIndexCacheEntry = {
+type KimiSessionIndexCacheEntry<T> = {
   expiresAt: number
   generation: number
   identity: KimiSessionIndexIdentity
   timer: NodeJS.Timeout | null
-  value: Promise<Map<string, string>>
+  value: Promise<T>
 }
 
 export const KIMI_WORK_DIR_CACHE_MAX_INDEX_PATHS = 64
 // Active scans refresh expiry; idle surfaces release parsed index maps.
 export const KIMI_WORK_DIR_CACHE_TTL_MS = 5 * 60_000
 
-export class KimiSessionIndexCache {
-  private readonly entries = new Map<string, KimiSessionIndexCacheEntry>()
+export class KimiSessionIndexCache<T> {
+  private readonly entries = new Map<string, KimiSessionIndexCacheEntry<T>>()
   private minimumCacheGeneration = 0
   private nextGeneration = 0
 
@@ -48,8 +48,8 @@ export class KimiSessionIndexCache {
     indexPath: string,
     identity: KimiSessionIndexIdentity,
     generation: number,
-    load: () => Promise<Map<string, string>>
-  ): Promise<Map<string, string>> {
+    load: () => Promise<T>
+  ): Promise<T> {
     if (generation < this.minimumCacheGeneration) {
       return load()
     }
@@ -64,7 +64,7 @@ export class KimiSessionIndexCache {
       return load()
     }
 
-    const entry: KimiSessionIndexCacheEntry = {
+    const entry: KimiSessionIndexCacheEntry<T> = {
       expiresAt: now + KIMI_WORK_DIR_CACHE_TTL_MS,
       generation,
       identity,
@@ -83,7 +83,7 @@ export class KimiSessionIndexCache {
     return this.entries.size
   }
 
-  private forget(indexPath: string, entry: KimiSessionIndexCacheEntry): void {
+  private forget(indexPath: string, entry: KimiSessionIndexCacheEntry<T>): void {
     if (this.entries.get(indexPath) !== entry) {
       return
     }
@@ -93,7 +93,7 @@ export class KimiSessionIndexCache {
     this.entries.delete(indexPath)
   }
 
-  private remember(indexPath: string, entry: KimiSessionIndexCacheEntry, now: number): void {
+  private remember(indexPath: string, entry: KimiSessionIndexCacheEntry<T>, now: number): void {
     const replaced = this.entries.get(indexPath)
     if (replaced?.timer && replaced !== entry) {
       clearTimeout(replaced.timer)

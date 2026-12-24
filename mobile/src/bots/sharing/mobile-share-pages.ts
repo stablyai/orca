@@ -5,7 +5,7 @@ import { automationEventKind } from '../../../../src/shared/automation-event-tri
 import { formatAutomationSchedule } from '../../automations/automation-schedule-label'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { eventLabel } from '../mobile-bot-sheet-copy'
+import { eventLabel } from '../core/mobile-bot-sheet-copy'
 import type { PhoneShareCandidate, PhoneShareSelection } from './bot-share-operations'
 
 export type ShareList =
@@ -70,12 +70,20 @@ export function shareFlagPage(
   }
 }
 
-export function scheduleWhen(rrule: string): string {
-  return formatAutomationSchedule(rrule)
+export function scheduleWhen(
+  rrule: string,
+  t: ReturnType<typeof useMobileTranslation>,
+  locale: string
+): string {
+  return formatAutomationSchedule(rrule, t, locale)
 }
 
-export function eventWhen(source: string, event: string): string {
-  return automationEventKind(source, event) ? eventLabel({ source, event }) : event
+export function eventWhen(
+  source: string,
+  event: string,
+  t: ReturnType<typeof useMobileTranslation>
+): string {
+  return automationEventKind(source, event) ? eventLabel({ source, event }, t) : event
 }
 
 /** One automation can start on several events; it is ticked and shown once. */

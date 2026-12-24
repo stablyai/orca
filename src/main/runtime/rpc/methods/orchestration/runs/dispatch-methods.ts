@@ -2,8 +2,17 @@ import { defineOrchestrationMethod } from '../access/orchestration-method-access
 import { dispatchAccess } from '../access/run-access-rules'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
+import {
+  buildWindowsDispatchBriefPointerForTarget,
+  shouldUseWindowsDispatchBriefPointer
+} from '../../../../orchestration/workers/launch/dispatch-brief-delivery'
+import { ORCHESTRATION_BRIEF_METHOD } from './dispatch-brief-method'
+import {
+  localOrchestrationCliCommand,
+  resolveDispatchCliTarget
+} from '../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../orchestration/turn-delivery/send-agent-turn'
-import { resolveDispatchCreator } from './dispatch-creator'
+import { resolveDispatchCreator, startingDispatchCreator } from './dispatch-creator'
 import {
   injectRejectedError,
   taskNotStartableError
@@ -24,11 +33,14 @@ import {
 } from '../chat-assignee-admission'
 import { sendChatTask } from '../chat-task-delivery'
 import { dispatchTaskSource } from '../../../../orchestration/coordinator/dispatch/dispatch-task-source'
+import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatch',
     permission: 'workspace',
+    share: 'not-shared',
     params: DispatchParams,
     access: {
       kind: 'writes',
@@ -38,7 +50,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
     },
     handler: async (
       params,
-      { orchestrationCaller, runtime, revalidateLegacyCoordinator, orchestrationMutation },
+      {
+        orchestrationCaller,
+        runtime,
+        revalidateLegacyCoordinator,
+        orchestrationMutation,
+        callerScope
+      },
       { task }
     ) => {
       const db = runtime.getOrchestrationDb()
@@ -65,7 +83,9 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
           workerHandle: assignee ? orcaSessionIdOrHandle(assignee, db) : 'worker',
           devMode: params.devMode,
-          ...(assignee ? runtime.getTerminalOrchestrationCliTarget(assignee) : {})
+          ...(assignee
+            ? runtime.getTerminalOrchestrationCliTarget(assignee)
+            : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: null, injected: false, dryRun: true, preamble }
       }
@@ -120,8 +140,13 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
       }
 
       // Require a detected agent before injection so a bare shell cannot execute the preamble.
+      let observedAgent: TerminalAgent | null = null
       if (params.inject && !chatAssignee) {
-        const hasAgent = await runtime.isTerminalRunningAgent(to)
+        const hasAgent = await runtime.isTerminalRunningAgent(to, {
+          onObservedAgent: (agent) => {
+            observedAgent = agent
+          }
+        })
         if (!hasAgent) {
           throw injectRejectedError(to, 'no_agent_detected')
         }
@@ -144,11 +169,15 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: resolveDispatchCreator(runtime, params.from, orchestrationCaller),
+        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
         maxDepth: runtime.getNestedWorkerMaxDepth()
       })
 
       // Build after ctx so worker_done carries this Dispatch's real id.
+      const cliTarget = resolveDispatchCliTarget(
+        runtime.getTerminalOrchestrationCliTarget(to),
+        observedAgent
+      )
       const preamble = buildDispatchPreamble({
         taskId: task.id,
         dispatchId: ctx.id,
@@ -157,7 +186,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         coordinatorHandle: orcaSessionIdOrHandle(params.from ?? 'coordinator', db),
         workerHandle: orcaSessionIdOrHandle(to, db),
         devMode: params.devMode,
-        ...runtime.getTerminalOrchestrationCliTarget(to)
+        ...cliTarget
       })
 
       let injected = false
@@ -174,22 +203,43 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
             })
             await sendChatTask({ db, dispatch: ctx, from, preamble })
           } else {
+            const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
+              runsOnNativeWindows: cliTarget.runsOnNativeWindows
+            })
+            if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
+              db.recordDispatchBriefContext(ctx.id, {
+                runsInAntigravity: cliTarget.runsInAntigravity
+              })
+            }
+            const turn = usesBriefPointer
+              ? {
+                  purpose: 'dispatch-brief-pointer' as const,
+                  body: buildWindowsDispatchBriefPointerForTarget(
+                    ctx.id,
+                    cliTarget,
+                    params.devMode,
+                    runtime
+                  ),
+                  operationId: orchestrationMutation?.requestId ?? ctx.id
+                }
+              : {
+                  purpose: 'dispatch-preamble' as const,
+                  body: preamble,
+                  operationId: orchestrationMutation?.requestId ?? ctx.id
+                }
             prompt = await sendAgentTurn({
               kind: 'terminal',
               runtime,
               handle: to,
-              turn: {
-                purpose: 'dispatch-preamble',
-                body: preamble,
-                operationId: orchestrationMutation?.requestId ?? ctx.id
-              }
+              refuseComposerDraft: true,
+              turn
             })
           }
           injected = true
         } catch (err) {
           // Unknown delivery may still be running; keep Dispatch open for its report or explicit abandon.
           if (!(err instanceof OrchestrationError && err.code === 'operation_unknown')) {
-            db.failDispatch(ctx.id, err instanceof Error ? err.message : String(err))
+            db.failDispatch(ctx.id, errorMessage(err))
           }
           throw err
         }
@@ -211,6 +261,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
   defineOrchestrationMethod({
     name: 'orchestration.dispatchShow',
     permission: 'workspace',
+    share: 'not-shared',
     params: DispatchShowParams,
     access: { kind: 'reads', targets: { task: 'task' } },
     handler: (params, { runtime }) => {
@@ -240,12 +291,16 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
           coordinatorHandle,
           workerHandle: orcaSessionIdOrHandle(workerHandle, db),
           devMode: params.devMode,
-          ...(ctx ? runtime.getTerminalOrchestrationCliTarget(workerHandle) : {})
+          ...(ctx
+            ? runtime.getTerminalOrchestrationCliTarget(workerHandle)
+            : { cliCommand: localOrchestrationCliCommand() })
         })
         return { dispatch: ctx ?? null, preamble }
       }
 
       return { dispatch: ctx ?? null }
     }
-  })
+  }),
+
+  ORCHESTRATION_BRIEF_METHOD
 ]
