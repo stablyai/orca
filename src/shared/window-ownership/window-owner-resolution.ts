@@ -73,38 +73,94 @@ export function desiredOwners(
   workspaces: Iterable<OwnershipWorkspaceRow>,
   membershipRoots: WorkspaceMembershipRoots
 ): Map<WorkspaceIdentity, string> {
+  return resolveWorkspaceOwners(windowClaims, workspaces, membershipRoots, (key) => key)
+}
+
+/** Each claimed item's window, first one winning. */
+export type ClaimOwnerIndex<T extends string = string> = {
+  readonly workspaceClaimsByIdentity: ReadonlyMap<
+    WorkspaceIdentity,
+    { readonly owner: T; readonly claim: WorkspaceWindowClaim }
+  >
+  readonly botOwnerByHome: ReadonlyMap<WorkspaceIdentity, T>
+  readonly projectOwnerByIdentity: ReadonlyMap<ProjectIdentity, T>
+}
+
+export function indexClaimOwners(windowClaims: readonly WindowClaims[]): ClaimOwnerIndex {
+  return indexClaimOwnersBy(windowClaims, (key) => key)
+}
+
+function indexClaimOwnersBy<T extends string>(
+  windowClaims: readonly WindowClaims[],
+  keyOf: (windowKey: string, claim: WindowClaim) => T
+): ClaimOwnerIndex<T> {
   const workspaceClaimsByIdentity = new Map<
     WorkspaceIdentity,
-    { readonly windowKey: string; readonly claim: WorkspaceWindowClaim }
+    { readonly owner: T; readonly claim: WorkspaceWindowClaim }
   >()
-  const botOwnerByHome = new Map<WorkspaceIdentity, string>()
-  const projectOwnerByIdentity = new Map<ProjectIdentity, string>()
+  const botOwnerByHome = new Map<WorkspaceIdentity, T>()
+  const projectOwnerByIdentity = new Map<ProjectIdentity, T>()
 
   for (const entry of windowClaims) {
     if (!entry.windowKey || entry.windowKey === MAIN_WINDOW_KEY) {
       continue
     }
     for (const claim of entry.claims) {
+      const owner = keyOf(entry.windowKey, claim)
       if (claim.kind === 'workspace') {
         const identity = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
         if (!workspaceClaimsByIdentity.has(identity)) {
-          workspaceClaimsByIdentity.set(identity, { windowKey: entry.windowKey, claim })
+          workspaceClaimsByIdentity.set(identity, { owner, claim })
         }
       } else if (claim.kind === 'bot') {
         const homeIdentity = workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey)
         if (!botOwnerByHome.has(homeIdentity)) {
-          botOwnerByHome.set(homeIdentity, entry.windowKey)
+          botOwnerByHome.set(homeIdentity, owner)
         }
       } else if (claim.kind === 'project') {
         const projectId = projectIdentityOf(claim.hostId, claim.repoId)
         if (!projectOwnerByIdentity.has(projectId)) {
-          projectOwnerByIdentity.set(projectId, entry.windowKey)
+          projectOwnerByIdentity.set(projectId, owner)
         }
       }
     }
   }
+  return { workspaceClaimsByIdentity, botOwnerByHome, projectOwnerByIdentity }
+}
 
-  const desired = new Map<WorkspaceIdentity, string>()
+/** Who holds what encloses a workspace, leaving aside its own claims and those of window `except`. */
+export function ownerAbove<T extends string>(
+  identity: WorkspaceIdentity,
+  { workspaceClaimsByIdentity, botOwnerByHome, projectOwnerByIdentity }: ClaimOwnerIndex<T>,
+  membershipRoots: WorkspaceMembershipRoots,
+  options: { readonly followsProject: boolean; readonly except?: string }
+): T | undefined {
+  const allowed = (owner: T | undefined): T | undefined =>
+    owner === options.except ? undefined : owner
+  const anchor = membershipRoots.enclosingClaimAnchorByIdentity?.get(identity)
+  const botHome = anchor ?? membershipRoots.botHomeByIdentity.get(identity)
+  // K1: a bot claim on the anchor itself beats any conflicting workspace claim on that home.
+  const nestedOwner =
+    (botHome && botHome !== identity ? allowed(botOwnerByHome.get(botHome)) : undefined) ??
+    (anchor ? allowed(workspaceClaimsByIdentity.get(anchor)?.owner) : undefined)
+  const project = options.followsProject && membershipRoots.projectByIdentity.get(identity)
+  return (
+    nestedOwner ??
+    (project
+      ? allowed(projectOwnerByIdentity.get(projectIdentityOf(project.hostId, project.repoId)))
+      : undefined)
+  )
+}
+
+export function resolveWorkspaceOwners<T extends string>(
+  windowClaims: readonly WindowClaims[],
+  workspaces: Iterable<OwnershipWorkspaceRow>,
+  membershipRoots: WorkspaceMembershipRoots,
+  keyOf: (windowKey: string, claim: WindowClaim) => T
+): Map<WorkspaceIdentity, T> {
+  const index = indexClaimOwnersBy(windowClaims, keyOf)
+  const { workspaceClaimsByIdentity, botOwnerByHome, projectOwnerByIdentity } = index
+  const desired = new Map<WorkspaceIdentity, T>()
   if (
     workspaceClaimsByIdentity.size === 0 &&
     botOwnerByHome.size === 0 &&
@@ -113,7 +169,6 @@ export function desiredOwners(
     return desired
   }
 
-  const { projectByIdentity, botHomeByIdentity, enclosingClaimAnchorByIdentity } = membershipRoots
   const seenIdentities = new Set<WorkspaceIdentity>()
 
   for (const row of workspaces) {
@@ -141,57 +196,26 @@ export function desiredOwners(
         row.instanceId === undefined ||
         wsClaim.claim.instanceId === row.instanceId)
     ) {
-      desired.set(identity, wsClaim.windowKey)
+      desired.set(identity, wsClaim.owner)
       continue
     }
 
-    const enclosingAnchor = enclosingClaimAnchorByIdentity?.get(identity)
-    if (enclosingAnchor !== undefined) {
-      // K1: a bot claim on the anchor itself beats any conflicting workspace claim on that home.
-      const ancestorBotOwner = botOwnerByHome.get(enclosingAnchor)
-      if (ancestorBotOwner !== undefined) {
-        desired.set(identity, ancestorBotOwner)
-        continue
-      }
-      const ancestorWsOwner = workspaceClaimsByIdentity.get(enclosingAnchor)?.windowKey
-      if (ancestorWsOwner !== undefined) {
-        desired.set(identity, ancestorWsOwner)
-        continue
-      }
-    } else if (botOwnerByHome.size > 0) {
-      const botHome = botHomeByIdentity.get(identity)
-      const botOwner = botHome !== undefined ? botOwnerByHome.get(botHome) : undefined
-      if (botOwner !== undefined) {
-        desired.set(identity, botOwner)
-        continue
-      }
-    }
-
-    if (projectOwnerByIdentity.size === 0 || isNonProjectWorkspaceRow(row)) {
-      continue
-    }
-
-    const rootProject = projectByIdentity.get(identity) ?? null
-    if (!rootProject) {
-      continue
-    }
-    const projectOwner = projectOwnerByIdentity.get(
-      projectIdentityOf(rootProject.hostId, rootProject.repoId)
-    )
-    if (projectOwner !== undefined) {
-      desired.set(identity, projectOwner)
+    const followsProject = !isNonProjectWorkspaceRow(row)
+    const owner = ownerAbove(identity, index, membershipRoots, { followsProject })
+    if (owner !== undefined) {
+      desired.set(identity, owner)
     }
   }
 
   // Keep claims for workspaces not present in the current listing (restore reserve, offline paired hosts, floating terminal).
-  for (const [identity, { windowKey }] of workspaceClaimsByIdentity) {
+  for (const [identity, { owner }] of workspaceClaimsByIdentity) {
     if (!seenIdentities.has(identity) && !botOwnerByHome.has(identity)) {
-      desired.set(identity, windowKey)
+      desired.set(identity, owner)
     }
   }
-  for (const [homeIdentity, windowKey] of botOwnerByHome) {
+  for (const [homeIdentity, owner] of botOwnerByHome) {
     if (!seenIdentities.has(homeIdentity)) {
-      desired.set(homeIdentity, windowKey)
+      desired.set(homeIdentity, owner)
     }
   }
 
@@ -201,80 +225,19 @@ export function desiredOwners(
 /** Ordering hint for P4 persistence: the enclosing workspace, bot, or project window of a nested workspace claim, else undefined. */
 export function parentWindowKeyOfClaim(
   claim: WindowClaim,
-  windowClaims: readonly WindowClaims[],
+  windowClaims: readonly WindowClaims[] | ClaimOwnerIndex,
   membershipRoots: WorkspaceMembershipRoots,
   selfWindowKey?: string
 ): string | undefined {
   if (claim.kind !== 'workspace') {
     return undefined
   }
-  const wsIdentity = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
-  const { projectByIdentity, botHomeByIdentity, enclosingClaimAnchorByIdentity } = membershipRoots
-
-  const enclosingAnchor = enclosingClaimAnchorByIdentity?.get(wsIdentity)
-  if (enclosingAnchor !== undefined) {
-    let fallbackWsOwner: string | undefined
-    for (const entry of windowClaims) {
-      if (entry.windowKey === MAIN_WINDOW_KEY || entry.windowKey === selfWindowKey) {
-        continue
-      }
-      for (const candidate of entry.claims) {
-        if (
-          candidate.kind === 'bot' &&
-          workspaceIdentityOf(candidate.hostId, candidate.homeWorkspaceKey) === enclosingAnchor
-        ) {
-          return entry.windowKey
-        }
-        if (
-          fallbackWsOwner === undefined &&
-          candidate.kind === 'workspace' &&
-          workspaceIdentityOf(candidate.hostId, candidate.workspaceKey) === enclosingAnchor
-        ) {
-          fallbackWsOwner = entry.windowKey
-        }
-      }
-    }
-    if (fallbackWsOwner !== undefined) {
-      return fallbackWsOwner
-    }
-  } else {
-    const targetBotHome = botHomeByIdentity.get(wsIdentity)
-    if (targetBotHome !== undefined) {
-      for (const entry of windowClaims) {
-        if (entry.windowKey === MAIN_WINDOW_KEY || entry.windowKey === selfWindowKey) {
-          continue
-        }
-        for (const candidate of entry.claims) {
-          if (
-            candidate.kind === 'bot' &&
-            workspaceIdentityOf(candidate.hostId, candidate.homeWorkspaceKey) === targetBotHome
-          ) {
-            return entry.windowKey
-          }
-        }
-      }
-    }
-  }
-
-  const rootProject = projectByIdentity.get(wsIdentity) ?? null
-  if (!rootProject) {
-    return undefined
-  }
-  const targetProjectId = projectIdentityOf(rootProject.hostId, rootProject.repoId)
-  for (const entry of windowClaims) {
-    if (entry.windowKey === MAIN_WINDOW_KEY || entry.windowKey === selfWindowKey) {
-      continue
-    }
-    for (const candidate of entry.claims) {
-      if (
-        candidate.kind === 'project' &&
-        projectIdentityOf(candidate.hostId, candidate.repoId) === targetProjectId
-      ) {
-        return entry.windowKey
-      }
-    }
-  }
-  return undefined
+  return ownerAbove(
+    workspaceIdentityOf(claim.hostId, claim.workspaceKey),
+    'botOwnerByHome' in windowClaims ? windowClaims : indexClaimOwners(windowClaims),
+    membershipRoots,
+    { followsProject: true, except: selfWindowKey }
+  )
 }
 
 /** Diff applied vs desired ownership into flat changes and (from, to) transfer batches for the reconciler. */
@@ -301,29 +264,25 @@ export function diffWorkspaceOwners(
     }
   }
 
-  const batchMap = new Map<string, { from: string; to: string; workspaces: WorkspaceIdentity[] }>()
-  for (const change of changes) {
-    const key = `${change.fromWindowKey}\0${change.toWindowKey}`
-    const existing = batchMap.get(key)
+  return { changes, batches: transferBatchesOf(changes) }
+}
+
+/** Group owner changes into one batch per source and destination window pair. */
+export function transferBatchesOf(
+  changes: readonly WorkspaceOwnerChange[]
+): WorkspaceOwnerTransferBatch[] {
+  const byEdge = new Map<
+    string,
+    { fromWindowKey: string; toWindowKey: string; workspaces: WorkspaceIdentity[] }
+  >()
+  for (const { workspace, fromWindowKey, toWindowKey } of changes) {
+    const key = `${fromWindowKey}\0${toWindowKey}`
+    const existing = byEdge.get(key)
     if (existing) {
-      existing.workspaces.push(change.workspace)
+      existing.workspaces.push(workspace)
     } else {
-      batchMap.set(key, {
-        from: change.fromWindowKey,
-        to: change.toWindowKey,
-        workspaces: [change.workspace]
-      })
+      byEdge.set(key, { fromWindowKey, toWindowKey, workspaces: [workspace] })
     }
   }
-
-  const batches: WorkspaceOwnerTransferBatch[] = []
-  for (const entry of batchMap.values()) {
-    batches.push({
-      fromWindowKey: entry.from,
-      toWindowKey: entry.to,
-      workspaces: entry.workspaces
-    })
-  }
-
-  return { changes, batches }
+  return [...byEdge.values()]
 }

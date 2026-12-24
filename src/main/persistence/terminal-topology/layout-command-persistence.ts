@@ -5,6 +5,7 @@ import type {
   CommandOf,
   LayoutApplyOutcome,
   LayoutCommand,
+  LayoutCommandResult,
   LayoutEffects,
   LayoutRefusalCode
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -78,6 +79,7 @@ type LayoutCommandRuntime = Pick<
   | 'writesFrozen'
   | 'ptyBindingGenerations'
   | 'heldLayouts'
+  | 'loadProvedReposUnmoved'
 >
 
 const layoutCommandPersistenceContext = Symbol('LayoutCommandPersistence')
@@ -110,7 +112,7 @@ export class LayoutCommandPersistence {
       live?: LayoutLiveContext
       visibility?: LayoutClientVisibility
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
-      onEffects?: (effects: LayoutEffects) => void
+      onEffects?: (effects: LayoutEffects, result: LayoutCommandResult) => void
       onApplied?: LayoutCommandRun['onApplied']
       /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
       durable?: boolean
@@ -160,7 +162,7 @@ export class LayoutCommandPersistence {
     }
     return applied.then((outcome) => {
       if (outcome.ok && effects) {
-        run.onEffects?.(effects)
+        run.onEffects?.(effects, outcome.result)
       }
       return outcome
     })
@@ -202,10 +204,10 @@ export class LayoutCommandPersistence {
     )
   }
 
-  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos). */
-  getLoadValidRepoIds(): ReadonlySet<string> {
-    const { state } = this[layoutCommandPersistenceContext].runtime
-    return loadValidRepoIds(state.repos, state)
+  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos); null: all. */
+  getLoadValidRepoIds(): ReadonlySet<string> | null {
+    const { state, loadProvedReposUnmoved } = this[layoutCommandPersistenceContext].runtime
+    return loadValidRepoIds(state.repos, state, loadProvedReposUnmoved)
   }
 
   /** Persist many chat-tab opens/closes across partitions in one durable write. */

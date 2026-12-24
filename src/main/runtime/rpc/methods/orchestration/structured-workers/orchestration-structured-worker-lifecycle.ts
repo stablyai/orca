@@ -66,9 +66,12 @@ export type StructuredWorkerStopOutcome = {
  * Re-resolve /clear successors after each close. Unverifiable sessions remain untouched and retained. */
 export async function stopStructuredWorker(
   identity: StructuredWorkerIdentity,
-  runtime?: StructuredSessionSurfaceRuntime &
+  runtime: StructuredSessionSurfaceRuntime &
     Pick<OrcaRuntimeService, 'forgetStructuredSessionMail'>,
-  closeOptions?: Pick<StructuredAgentSessionCloseOptions, 'admitClose' | 'closesHeldTab'>
+  closeOptions: Pick<
+    StructuredAgentSessionCloseOptions,
+    'evictedBy' | 'admitClose' | 'closesHeldTab'
+  >
 ): Promise<StructuredWorkerStopOutcome> {
   const closed = new Set<string>()
   // Any close this stop issued, so a later session's failure cannot erase an earlier close.
@@ -89,7 +92,7 @@ export async function stopStructuredWorker(
     }
     closed.add(sessionId)
     const outcome = await closeStructuredAgentSessionChild(sessionId, {
-      ...(runtime ? { runtime } : {}),
+      runtime,
       ...closeOptions,
       // Release redrive after close but before proof; an unsettled close returns early, leaving an unowned subscription otherwise.
       afterClose: () => releaseStructuredWorkerSession(identity.sessionId, runtime)
@@ -280,7 +283,7 @@ export function readArchivedStructuredJournal(args: {
     start: cursor?.position,
     limit: args.limit,
     archived: true,
-    // Archives precede close and prove no exit; only settled release can certify death (docs/reference/ssh-execution-boundary.md).
+    // Archives precede close and prove no exit; only settled release can certify death (docs/agents-md-refs/ssh-execution-boundary.md).
     liveness: args.releaseState === 'released' ? 'exited' : 'unverifiable'
   })
 }

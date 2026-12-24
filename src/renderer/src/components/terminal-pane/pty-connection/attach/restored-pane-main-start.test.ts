@@ -65,12 +65,14 @@ const mocks = vi.hoisted(() => {
     routedOrigin: boolean
     deferApply: boolean
     noopStartPane: boolean
+    applyResult: Record<string, unknown>
     pendingApply: (() => void) | null
     flushPendingApply: () => void
   } = {
     routedOrigin: false,
     deferApply: false,
     noopStartPane: false,
+    applyResult: {},
     pendingApply: null,
     flushPendingApply() {
       const fn = this.pendingApply
@@ -140,7 +142,7 @@ vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
         mocks.storeState.terminalPaneStartsByPaneKey[command.paneKey] = { status: 'starting' }
       }
       handlers.apply?.(
-        {},
+        mocks.routing.applyResult,
         mocks.routing.routedOrigin
           ? { framesKey: 'env-paired-1', routed: true }
           : { framesKey: 'local', routed: false }
@@ -197,10 +199,13 @@ vi.mock('@/hooks/ipc-events/agent-status/agent-status-startup-snapshot', () => (
 }))
 
 import { runDeferredSessionAttach } from '../deferred-session-attach'
+import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
+import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { restartMainStartedPane, ROUTED_RESTART_BIND_TIMEOUT_MS } from './main-pane-attach'
 import {
   defersToMainPaneStart,
-  ROUTED_START_WAIT_TIMEOUT_MS
+  ROUTED_START_WAIT_TIMEOUT_MS,
+  startPaneThroughMainThenAttach
 } from '../spawn/main-pane-start-request'
 import { waitsForMainPaneStart } from '../spawn/main-pane-start-wait'
 import { attachToMainResumedSleepPane } from '../spawn/main-resumed-sleep-pane'
@@ -268,10 +273,10 @@ function makeSession(overrides: Partial<ConnectPanePtySession> = {}): ConnectPan
     },
     getSleepingRecordForPane: () => undefined,
     buildColdRestoreAgentResumeStartup: () => null,
-    captureTransportOutputCallbacks: () => ({
+    captureTransportOutputCallbacks: (onError: (message: string) => void) => ({
       generation: 1,
       launchContext: null,
-      callbacks: {}
+      callbacks: { onError }
     }),
     beginReattachLiveDataDeferral: () => {},
     finishReattachLiveDataDeferral: () => {},
@@ -342,6 +347,8 @@ describe('restored panes and initial activation tabs start in main, never throug
     mocks.runtimeRpcCalls.length = 0
     mocks.reportedErrors.length = 0
     mocks.storeSubscribers.clear()
+    mocks.routing.noopStartPane = false
+    mocks.routing.applyResult = {}
     mocks.storeState.tabsByWorktree = {
       [WORKTREE_ID]: [{ id: TAB_ID, ptyId: null, generation: 0 }]
     }
@@ -781,6 +788,49 @@ describe('restored panes and initial activation tabs start in main, never throug
       mocks.routing.pendingApply = null
       vi.useRealTimers()
     }
+  })
+
+  it('shows a restored pane whose start main spent as exited with a Restart, never re-attaching its dead terminal (#70790)', async () => {
+    // Main rules the start spent: it publishes no start and replies that nothing started.
+    mocks.routing.noopStartPane = true
+    mocks.routing.applyResult = { exited: true }
+    // The attach-only view finds main holds no live terminal for the pane, and asks main to start it.
+    const exitedPaneSession = (): ConnectPanePtySession => {
+      const session = makeSession()
+      session.deps.onPaneProcessDied = vi.fn()
+      session.startFreshColdRestoreAgentResume = () =>
+        startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
+      vi.mocked(session.transport.connect).mockImplementation((options) =>
+        Promise.resolve(options.callbacks.onError?.(PANE_NOT_LIVE_ERROR))
+      )
+      return session
+    }
+    const session = exitedPaneSession()
+    session.deps.restoredPtyIdByLeafId = { [LEAF_ID]: 'pty-exited' }
+
+    startDeferredSessionReattach(session, 'pty-exited')
+    await flushAsync()
+
+    expect(mocks.layoutApplyCalls.map(({ command }) => command)).toEqual([
+      { type: 'startPane', tabId: TAB_ID, paneKey: PANE_KEY }
+    ])
+    expect(session.transport.connect).toHaveBeenCalledTimes(1)
+    expect(mocks.reportedErrors).toEqual([])
+    expect(session.startFreshSpawn).not.toHaveBeenCalled()
+    expect(session.deps.onPaneProcessDied).toHaveBeenCalledTimes(1)
+
+    // A reloaded saved-shell tab main does not restart: its Restart goes straight to a window fresh spawn.
+    mocks.storeState.tabsByWorktree[WORKTREE_ID] = [
+      { id: TAB_ID, ptyId: 'pty-exited', shellOverride: 'powershell.exe' }
+    ]
+    const restarted = exitedPaneSession()
+    restarted.deps.restartsPane = true
+
+    runDeferredSessionAttach(restarted)
+    await flushAsync()
+
+    expect(restarted.startFreshSpawn).toHaveBeenCalledTimes(1)
+    expect(restarted.deps.onPaneProcessDied).not.toHaveBeenCalled()
   })
 
   it('does not loop startPane when main replies ok without clearing sleeping status (#69268)', async () => {

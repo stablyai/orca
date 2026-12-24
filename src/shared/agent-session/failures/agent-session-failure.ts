@@ -26,6 +26,7 @@ import {
   type AgentSessionRefusalReference
 } from './agent-session-wire-refusals'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../validation/plain-record'
 // Write typed facts with legacy text/reason sentences that released clients print directly. Set provider detail only at composition; later strings cannot prove authorship.
 
 /** One per situation with its own honest next step; a new one needs copy before it compiles. */
@@ -235,12 +236,13 @@ export function providerDiagnostic(
 
 export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   kind: TKind,
-  extra: Omit<AgentSessionFailureFact, 'kind'> = {}
+  extra: Omit<AgentSessionFailureFact, 'kind' | 'usageLimit'> & { usageLimit?: unknown } = {}
 ): AgentSessionFailureFact & { kind: TKind } {
   // Re-bounded here, so no writer can store more than the cap however it built the detail.
   const detail = extra.detail
     ? providerDiagnostic(extra.detail.text, extra.detail.audience)
     : undefined
+  const usageLimit = readAgentSessionUsageLimit(extra.usageLimit)
   return {
     kind,
     ...(extra.account ? { account: extra.account } : {}),
@@ -248,7 +250,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.refusal ? { refusal: extra.refusal } : {}),
     ...(extra.attachment ? { attachment: extra.attachment } : {}),
     ...(extra.retry ? { retry: extra.retry } : {}),
-    ...(extra.usageLimit ? { usageLimit: extra.usageLimit } : {}),
+    ...(usageLimit ? { usageLimit } : {}),
     ...(extra.argumentProblem ? { argumentProblem: extra.argumentProblem } : {}),
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
     ...(extra.startFinal ? { startFinal: true as const } : {}),
@@ -267,13 +269,9 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.text === 'string' &&
     (value.audience === 'person' || value.audience === 'log')
   )
@@ -281,7 +279,7 @@ export function isProviderDiagnostic(value: unknown): value is ProviderDiagnosti
 
 /** A retry as a reader meets it; undefined when it names no field. */
 export function readProviderRetry(value: unknown): AgentSessionProviderRetry | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const error =
@@ -310,13 +308,12 @@ function positiveInteger(value: unknown): number | undefined {
 
 /** Return undefined for unplaceable/newer facts so readers use their no-fact fallback. */
 export function readAgentSessionFailureFact(value: unknown): AgentSessionFailureFact | undefined {
-  if (!isRecord(value) || !isAgentSessionFailureKind(value.kind)) {
+  if (!isPlainRecord(value) || !isAgentSessionFailureKind(value.kind)) {
     return undefined
   }
   const refusal = readAgentSessionRefusalReference(value.refusal)
   const attachment = readAttachmentProblem(value.attachment)
   const retry = readProviderRetry(value.retry)
-  const usageLimit = readAgentSessionUsageLimit(value.usageLimit)
   const argumentProblem = readAgentSessionArgumentProblem(value.argumentProblem)
   const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
@@ -328,7 +325,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(refusal ? { refusal } : {}),
     ...(attachment ? { attachment } : {}),
     ...(retry ? { retry } : {}),
-    ...(usageLimit ? { usageLimit } : {}),
+    usageLimit: value.usageLimit,
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
     ...(value.startFinal === true ? { startFinal: true as const } : {}),

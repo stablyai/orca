@@ -114,32 +114,15 @@ export type BridgeRead<TMessage> =
   | { ok: false; refusal: BridgeRefusal }
 
 const NON_ASCII_UNIT = /[\u0080-\uffff]/
+const UTF8_ENCODER = new TextEncoder()
 
-// Find the ASCII prefix natively: Hermes interprets the per-unit loop, which dominated the cost of a large reply.
+// Count natively: Hermes interprets a per-unit loop, which froze the shell on large replies with accented text.
 export function utf8ByteLength(value: string): number {
   const firstNonAscii = value.search(NON_ASCII_UNIT)
   if (firstNonAscii < 0) {
     return value.length
   }
-  let bytes = firstNonAscii
-  for (let index = firstNonAscii; index < value.length; index += 1) {
-    const unit = value.charCodeAt(index)
-    if (unit < 0x80) {
-      bytes += 1
-    } else if (unit < 0x800) {
-      bytes += 2
-    } else if (
-      unit >= 0xd800 &&
-      unit <= 0xdbff &&
-      (value.charCodeAt(index + 1) & 0xfc00) === 0xdc00
-    ) {
-      bytes += 4
-      index += 1
-    } else {
-      bytes += 3
-    }
-  }
-  return bytes
+  return firstNonAscii + UTF8_ENCODER.encode(value.slice(firstNonAscii)).length
 }
 
 type DocumentRefusal = Extract<BridgeRefusal, 'too-deep' | 'too-many-nodes'>

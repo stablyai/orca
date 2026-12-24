@@ -167,7 +167,12 @@ export function writeJournalDomainCurrentItem(
   const extractedItem = extractJournalItemOwner(item)
   const extractedNext = next === item ? extractedItem : extractJournalItemOwner(next)
   const payload = JSON.stringify(extractedItem.item)
-  const columns = journalDomainItemColumns(extractedItem.item, payload, extractedNext.item)
+  const columns = journalDomainItemColumns(
+    extractedItem.item,
+    payload,
+    extractedNext.item,
+    'serializedItem'
+  )
   const { metadata } = columns
   const row = journalStoredItemRow(db, prefix, extractedItem.item, payload, columns.values)
   const launchAccountJson = input.previous
