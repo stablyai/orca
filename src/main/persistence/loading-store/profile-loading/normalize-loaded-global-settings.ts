@@ -1,3 +1,4 @@
+import { normalizeNativeChatPinnedPrompts } from '../../../../shared/native-chat/settings/native-chat-pinned-prompts'
 import { normalizeAgentDefaultSurface } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -209,6 +210,9 @@ export function normalizeLoadedGlobalSettings(
     nativeChatInheritShellEnvironment: parsed.settings?.nativeChatInheritShellEnvironment !== false,
     nativeChatShellEnvironmentVariables: normalizeNativeChatShellEnvironmentVariables(
       parsed.settings?.nativeChatShellEnvironmentVariables
+    ),
+    nativeChatPinnedPrompts: normalizeNativeChatPinnedPrompts(
+      parsed.settings?.nativeChatPinnedPrompts
     ),
     // Old clients identify hosts with per-chat permissions through this valid value.
     nativeChatPermissionMode: publishedLegacyChatPermissionMode({
