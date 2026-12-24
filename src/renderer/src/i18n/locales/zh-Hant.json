@@ -2069,6 +2069,7 @@
         "chatFrom": "{{chat}} · 來自 {{source}}",
         "kept": "Orca · {{chat}} 已覆寫",
         "owner": "你，在設定中",
+        "cli": "來自 Orca CLI",
         "bot": "忘記 · 來自 {{chat}}",
         "undo": "復原",
         "tidyUp": "整理 · 復原會還原它對 MEMORY.md 的所有變更",
@@ -30280,6 +30281,7 @@
       "blockedOtherRepo": "{{path}}（資料夾內現在是另一個存放庫的工作樹）",
       "blockedWindowsGit": "所有工作樹都必須能修復。以下工作樹無法修復：{{list}}。若工作樹的資料夾已不存在，請在專案目錄中使用 Git for Windows 執行 git worktree remove --force，並在指令後加上該工作樹的路徑。其他情況請在同一目錄查看 git worktree list 的輸出。接著再次選取「修復」。",
       "blockedWslGit": "所有工作樹都必須能修復。以下工作樹無法修復：{{list}}。若工作樹的資料夾已不存在，請在 WSL 的專案目錄中執行 git worktree remove --force，並在指令後加上該工作樹的路徑。其他情況請在同一目錄查看 git worktree list 的輸出。接著再次選取「修復」。",
+      "partial": "部分工作樹連結已修復，但以下連結尚未修復：{{paths}}。請再次選取「修復」。",
       "done": "已修復工作樹連結。",
       "failed": "Orca 無法修復這些工作樹。未刪除任何內容。請使用 git worktree list 檢查後再試一次。"
     },
