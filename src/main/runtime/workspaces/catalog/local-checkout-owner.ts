@@ -34,6 +34,7 @@ import {
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
 import { parseExactWorktreeIdSelector } from './runtime-worktree-selection'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
 
 // A miss answers an interactive lookup, so a hung drive may delay it only briefly.
 const CHECKOUT_OWNER_READ_BUDGET_MS = 500
@@ -238,7 +239,7 @@ async function linkedCheckoutProject(
         project = candidate
       }
     } catch (error) {
-      if (!isDefinitiveAbsence(error) && (error as NodeJS.ErrnoException).code !== 'EINVAL') {
+      if (!isDefinitiveAbsence(error) && !hasErrorCode(error, 'EINVAL')) {
         throw error
       }
     }
