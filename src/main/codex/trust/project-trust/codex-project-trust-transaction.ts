@@ -1,3 +1,4 @@
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   readRawTomlConfig as readRawConfig,
   writeTomlConfigAtomically
@@ -185,7 +186,10 @@ export function removeOrcaCreatedProjectTrust(
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
     const raw = readRawConfig(configPath)
     if (raw === null) {
-      ledger.forget(configPath, projectPath)
+      // A temporarily unreachable WSL share can look like a missing file.
+      if (!isWslUncPath(configPath)) {
+        ledger.forget(configPath, projectPath)
+      }
       return
     }
     const content = stripLeadingBom(raw)

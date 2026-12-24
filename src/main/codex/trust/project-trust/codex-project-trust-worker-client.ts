@@ -145,12 +145,17 @@ async function removeIfCurrent(
   stillRemoved: (() => Promise<boolean>) | undefined,
   build: Parameters<typeof request>[0]
 ): Promise<void> {
+  // Only the extra cleanup after a failed removal needs a background WSL probe.
+  if (!stillRemoved) {
+    await request(build)
+    return
+  }
   const blocked = await outsideWslUserAct(() => blockedWslDistroForPath(path, null, { leaseMs: 0 }))
   if (blocked) {
     return
   }
   const check = wslStopTripwireForPath(path)
-  if (stillRemoved && !(await stillRemoved())) {
+  if (!(await stillRemoved())) {
     return
   }
   await request((id, ledgerPath) => {
