@@ -77,11 +77,6 @@ export function getLiveTabIdToWorktreeId(
   return tabIdToWorktreeId
 }
 
-const liveOutputs = new WeakMap<
-  WorktreeAgentRowsState['agentStatusByPaneKey']['projection'],
-  Map<string, { revision: number; entries: AgentStatusEntry[] }>
->()
-
 function getMigrationUnsupportedByWorktree(
   state: WorktreeAgentRowsState
 ): Map<string, MigrationUnsupportedPtyEntry[]> {
@@ -128,19 +123,7 @@ export function selectLiveAgentStatusEntriesForWorktree(
   state: WorktreeAgentRowsState,
   worktreeId: string
 ): AgentStatusEntry[] {
-  const projection = state.agentStatusByPaneKey.projection
-  let outputs = liveOutputs.get(projection)
-  if (!outputs) {
-    liveOutputs.set(projection, (outputs = new Map()))
-  }
-  const revision = projection.revision(worktreeId),
-    previous = outputs.get(worktreeId)
-  if (previous?.revision === revision) {
-    return previous.entries
-  }
-  const entries = projection.entries(worktreeId, state.agentStatusByPaneKey)
-  outputs.set(worktreeId, { revision, entries })
-  return entries
+  return state.agentStatusByPaneKey.projection.entries(worktreeId, state.agentStatusByPaneKey)
 }
 
 export function selectMigrationUnsupportedEntriesForWorktree(
