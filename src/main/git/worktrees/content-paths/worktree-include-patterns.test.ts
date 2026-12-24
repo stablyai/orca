@@ -94,6 +94,18 @@ it('reads one leading slash on a literal line as the repo root', async () => {
   ).toEqual(['.envrc'])
 })
 
+// Git's refusal of paths below a Windows junction is unverified, and real symlinks need privilege there.
+it.skipIf(process.platform === 'win32')(
+  'keeps the other literal lines when one points below a symlinked folder',
+  async () => {
+    symlinkSync(join(repo, '.agent'), join(repo, 'link.log'))
+    expect(await resolveLines('.envrc', 'link.log', '/link.log/settings.json')).toEqual([
+      '.envrc',
+      'link.log'
+    ])
+  }
+)
+
 it('copies the rest of a matched folder when a literal line names a file inside it', async () => {
   write('.agent/deep/one.json')
   write('.agent/deep/two.json')
