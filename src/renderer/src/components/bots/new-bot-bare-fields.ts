@@ -25,4 +25,4 @@ const BARE =
 export const BARE_HEADING_CLASS = `${BARE} truncate rounded-sm p-0 text-xl leading-[26px] font-semibold tracking-[-0.018em]`
 
 /** A template's Watches / Does / Reports line. */
-export const BARE_LINE_CLASS = `${BARE} block rounded-sm p-0 text-sm leading-5 [field-sizing:content]`
+export const BARE_LINE_CLASS = `${BARE} -mx-0.5 block w-[calc(100%+0.25rem)] rounded-sm px-0.5 py-0 text-sm leading-5 [field-sizing:content]`
