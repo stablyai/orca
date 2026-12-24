@@ -12,6 +12,7 @@ import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-te
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import { requestTerminalTabRename } from '@/components/tab-bar/terminal-tabs/terminal-tab-rename-request'
 import { resolveTerminalAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import { launchFloatingWorkspaceAgentShortcut } from '@/components/terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
@@ -161,7 +162,10 @@ export function useFloatingTerminalPanelShortcuts({
         return 'handled'
       }
       if (resolution.action === 'tab.rename') {
-        if (!activeTabId) {
+        // Only terminal and chat tabs listen for this; editors and fields keep their own F2.
+        const renamable =
+          activeTabContentType === 'terminal' || activeTabContentType === 'agent-session'
+        if (!activeTabId || !renamable || textFieldClaimsActionKey(input, 'tab.rename')) {
           return 'unmatched'
         }
         consume()
@@ -176,7 +180,7 @@ export function useFloatingTerminalPanelShortcuts({
       }
       return 'handled'
     },
-    [activeTabId, onOpenChange, toggleMaximized]
+    [activeTabContentType, activeTabId, onOpenChange, toggleMaximized]
   )
 
   const handleFloatingPanelShortcutAction = useCallback(

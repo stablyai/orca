@@ -168,12 +168,10 @@ export const KEYBINDING_DEFINITION_CORE_2: readonly KeybindingDefinition[] = [
     scope: 'tabs',
     conflictGroup: 'workspace-shell',
     searchKeywords: ['shortcut', 'tab', 'rename', 'title', 'label'],
-    // Why: macOS only — Cmd+R is free in app/terminal focus; on Windows/Linux Ctrl+R is shell reverse-search, so left unbound.
-    defaultBindings: {
-      darwin: ['Mod+R'],
-      linux: [],
-      win32: []
-    }
+    // Why: Cmd+R is macOS only, because Ctrl+R is shell reverse-search on Windows/Linux.
+    defaultBindings: { darwin: ['Mod+R', 'F2'], linux: ['F2'], win32: ['F2'] },
+    allowBareKeybindings: true,
+    bareKeysYieldToTerminal: true
   },
   {
     id: 'tab.reopenClosed',
