@@ -45,13 +45,16 @@ export async function applyAgentViewport(
       if (attempt) {
         assertRemoteCliBrowserAccess(guest.id)
         attempt.touch = beginViewportSetting(guest, 'touch')
-        attempt.mouse = beginViewportSetting(guest, 'mouse')
       }
       const mobile = override?.mobile === true
       const touch = 'Emulation.setTouchEmulationEnabled'
       await runDebuggerCommandWithTimeout(touch, () =>
         cdp.sendGuestCdpCommand(guest, touch, touchEmulationParams(mobile))
       )
+      if (attempt) {
+        assertRemoteCliBrowserAccess(guest.id)
+        attempt.mouse = beginViewportSetting(guest, 'mouse')
+      }
       const emitTouch = 'Emulation.setEmitTouchEventsForMouse'
       await runDebuggerCommandWithTimeout(emitTouch, () =>
         cdp.sendGuestCdpCommand(guest, emitTouch, emitTouchEventsForMouseParams(mobile))

@@ -18,7 +18,20 @@ export async function sendTouchEmulation<T>(
   send: (target: T, method: string, params: Record<string, unknown>) => Promise<unknown>
 ): Promise<void> {
   await send(target, 'Emulation.setTouchEmulationEnabled', touchEmulationParams(mobile))
-  await send(target, 'Emulation.setEmitTouchEventsForMouse', emitTouchEventsForMouseParams(mobile))
+  try {
+    await send(
+      target,
+      'Emulation.setEmitTouchEventsForMouse',
+      emitTouchEventsForMouseParams(mobile)
+    )
+  } catch (error) {
+    if (mobile) {
+      await send(target, 'Emulation.setTouchEmulationEnabled', TOUCH_EMULATION_DISABLED).catch(
+        () => {}
+      )
+    }
+    throw error
+  }
 }
 
 export async function applyViewportTouchSettings(
