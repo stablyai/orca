@@ -1,6 +1,7 @@
 import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { createDirectE2EEFramingPolicy } from '../encryption/direct-e2ee-framing-policy'
 import { publicKeyFromBase64 } from '../encryption/e2ee'
+import type { AuthRejectionSource } from './rpc-client-authentication-retry'
 import { RpcClientSocketSession } from './rpc-client-socket-session'
 import { redactSocketEndpoint } from '../../diagnostics/connection/socket-event-debug'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
@@ -22,7 +23,7 @@ type SocketFactoryOptions = {
   emitLog: ConnectionLogEmitter
   onHandshakeStarted: () => void
   onAuthenticated: (session: RpcClientSocketSession) => void
-  onAuthRejected: (reason: string) => void
+  onAuthRejected: (source: AuthRejectionSource) => void
   onRpcResponse: (session: RpcClientSocketSession, response: RpcResponse) => void
   onBinary: (bytes: Uint8Array) => void
   onAuthenticatedInbound: (session: RpcClientSocketSession) => void

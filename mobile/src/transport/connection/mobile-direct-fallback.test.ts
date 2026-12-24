@@ -37,7 +37,9 @@ describe('ordered direct routes on one paired host', () => {
       await vi.advanceTimersByTimeAsync(0)
       remote.publishState('disconnected')
       await vi.advanceTimersByTimeAsync(0)
-      remote = new FakeSession('handshaking')
+      remote = Object.assign(new FakeSession('handshaking'), {
+        hasVerifiedPairingRejection: () => true
+      })
       await vi.advanceTimersToNextTimerAsync()
       remote.publishState('reconnecting')
       remote.publishState('handshaking')

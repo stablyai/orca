@@ -25,9 +25,12 @@ vi.mock('../connection/mobile-runtime-capability-negotiation', () => ({
 }))
 
 import { watchHostRevocation } from '../connection/host-revocation-watch'
+import { MobileDirectFallback } from '../connection/mobile-direct-fallback'
 import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
+import { createUndialableDirectClient } from '../connection/undialable-direct-endpoint'
 import {
   hydrateE2EEV2HostLatch,
+  latchHostToE2EEV2,
   resetE2EEV2HostLatchForTests
 } from '../encryption/e2ee-v2-host-latch'
 import { connect } from './direct-rpc-connect'
@@ -89,6 +92,13 @@ function createHostSession(socket: MockWebSocket, secretKey = desktopKeys.secret
   })
   expect(host).not.toBeNull()
   return host!
+}
+
+async function sendEncryptedRefusal(socket: MockWebSocket): Promise<void> {
+  const host = createHostSession(socket)
+  socket.receive(JSON.stringify(host.ready))
+  await flush()
+  socket.receive(host.sealText(JSON.stringify({ type: 'e2ee_error', message: 'revoked' })))
 }
 
 describe('direct E2EE v2 handshake error routing', () => {
@@ -162,11 +172,7 @@ describe('direct E2EE v2 handshake error routing', () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       const socket = attempt === 0 ? sockets[0]! : await nextSocket()
       socket.open()
-      const host = createHostSession(socket)
-      socket.receive(JSON.stringify(host.ready))
-      await flush()
-
-      socket.receive(host.sealText(JSON.stringify({ type: 'e2ee_error', message: 'revoked' })))
+      await sendEncryptedRefusal(socket)
       await flush()
     }
 
@@ -176,6 +182,46 @@ describe('direct E2EE v2 handshake error routing', () => {
     stopWatch()
     logical.close()
   })
+
+  it.each([
+    { bareCloses: 3, revoked: false },
+    { bareCloses: 1, revoked: false },
+    { bareCloses: 0, revoked: true }
+  ])(
+    'requires verified refusals to revoke during Relay recovery ($bareCloses bare closes)',
+    async ({ bareCloses, revoked }) => {
+      latchHostToE2EEV2(desktopPublicKeyB64)
+      const logical = createStableLogicalRpcClient(createUndialableDirectClient(), 'relay')
+      const states: string[] = []
+      const fallback = new MobileDirectFallback(
+        logical,
+        null,
+        () => 'wss://gateway.invalid',
+        (endpoint) =>
+          connect(endpoint, 'device-token', desktopPublicKeyB64, (state) => states.push(state))
+      )
+      try {
+        const pending = fallback.openBestDirect(new AbortController().signal)
+        await flush()
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const socket = attempt === 0 ? sockets[0]! : await nextSocket()
+          socket.open()
+          if (attempt < bareCloses) {
+            socket.onclose?.({ code: 4001 })
+          } else {
+            await sendEncryptedRefusal(socket)
+          }
+          await flush()
+        }
+        expect(await pending).toBeNull()
+        expect(states).toContain('auth-failed')
+        expect(logical.isPairingRejected()).toBe(revoked)
+      } finally {
+        fallback.stop()
+        logical.close()
+      }
+    }
+  )
 
   it('keeps v2 after a bare 4001 before ready on an unverified LAN address', async () => {
     const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {

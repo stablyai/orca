@@ -1,4 +1,4 @@
-import { AUTH_REJECTED, type RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
+import type { RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
 import type { RpcClientConnectionState } from './rpc-client-connection-state'
 import type { RpcClientReconnectSchedule } from './rpc-client-reconnect-schedule'
 import type { RpcClientRequestTracker } from './rpc-client-request-tracker'
@@ -56,7 +56,7 @@ export class RpcClientSocketCloseController {
           UNAUTHORIZED_CLOSE_CODE
         )
       ) {
-        this.options.authenticationRetry.reject(AUTH_REJECTED, true)
+        this.options.authenticationRetry.reject('socket-close', true)
         return
       }
       console.log('[net] handleSocketClosed STALE — ignoring (ws already swapped)', {
@@ -81,7 +81,7 @@ export class RpcClientSocketCloseController {
       console.log('[net] handleSocketClosed — unauthorized close code', {
         attempt: this.options.reconnect.getAttempt()
       })
-      this.options.authenticationRetry.reject(AUTH_REJECTED)
+      this.options.authenticationRetry.reject('socket-close')
       return
     }
     console.log('[net] handleSocketClosed → reconnect', {

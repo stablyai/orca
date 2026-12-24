@@ -4,7 +4,7 @@ import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runt
 import { createDirectSocketFraming, type DirectSocketFraming } from './direct-socket-framing'
 import type { PrepareMobileDeviceKeyAuth } from '../encryption/mobile-device-key-auth-contract'
 import { isRpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
-import { AUTH_REJECTED } from './rpc-client-authentication-retry'
+import type { AuthRejectionSource } from './rpc-client-authentication-retry'
 import { isStaleRpcSocketEvent, logRpcSocketClose } from './rpc-socket-close-evidence'
 import {
   describeSocketEvent,
@@ -36,7 +36,7 @@ type SocketSessionOptions = {
   emitLog: ConnectionLogEmitter
   onHandshakeStarted: () => void
   onAuthenticated: (session: RpcClientSocketSession) => void
-  onAuthRejected: (reason: string) => void
+  onAuthRejected: (source: AuthRejectionSource) => void
   onRpcResponse: (session: RpcClientSocketSession, response: RpcResponse) => void
   onBinary: (bytes: Uint8Array) => void
   onAnyInbound: (receivedAt: number) => void
@@ -245,7 +245,7 @@ export class RpcClientSocketSession {
             this.options.onBinary(plaintext)
           }
         },
-        onAuthRejected: (error) => {
+        onAuthRejected: (source, error) => {
           if (!isCurrent()) {
             return
           }
@@ -264,7 +264,7 @@ export class RpcClientSocketSession {
             this.options.onForcedClose(this)
             return
           }
-          this.options.onAuthRejected(AUTH_REJECTED)
+          this.options.onAuthRejected(source)
         },
         onProtocolError: (error) => {
           if (isCurrent()) {

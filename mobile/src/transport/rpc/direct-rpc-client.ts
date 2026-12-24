@@ -2,7 +2,7 @@ import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remot
 import type { ConnectOptions } from './direct-rpc-connect'
 import type { RpcClient } from './rpc-client-contract'
 import { DirectConnectionLog } from '../../diagnostics/connection/direct-connection-log'
-import { AUTH_REJECTED, RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
+import { RpcClientAuthenticationRetry } from './rpc-client-authentication-retry'
 import { RpcClientConnectionState } from './rpc-client-connection-state'
 import {
   RpcClientReconnectSchedule,
@@ -110,7 +110,7 @@ export class DirectRpcClient implements RpcClient {
       emitLog: this.connectionLog.emit,
       onHandshakeStarted: () => this.connectionState.publish('handshaking'),
       onAuthenticated: (session) => this.handleAuthenticated(session),
-      onAuthRejected: (reason) => this.authenticationRetry.reject(reason),
+      onAuthRejected: (source) => this.authenticationRetry.reject(source),
       onRpcResponse: (session, response) => this.handleRpcResponse(session, response),
       onBinary: (bytes) => this.streams.handleBinary(bytes),
       onAuthenticatedInbound: (session) => this.liveness.noteAuthenticatedInbound(session),
@@ -151,6 +151,9 @@ export class DirectRpcClient implements RpcClient {
     this.streams.updateTerminalViewport(...args)
 
   getState = (): ConnectionState => this.connectionState.get()
+
+  hasVerifiedPairingRejection = (): boolean =>
+    this.authenticationRetry.hasVerifiedPairingRejection()
 
   getActiveEndpoint = (): string | null => (this.getState() === 'connected' ? this.endpoint : null)
 
@@ -274,7 +277,7 @@ export class DirectRpcClient implements RpcClient {
     if (!response.ok && response.error.code === 'unauthorized') {
       // Settle this correlated refusal before marking other written requests unknown.
       this.requests.resolve(response)
-      return this.authenticationRetry.reject(AUTH_REJECTED)
+      return this.authenticationRetry.reject('encrypted-reply')
     }
     if (!this.streams.handleResponse(response)) {
       this.requests.resolve(response)

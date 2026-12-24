@@ -20,6 +20,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
     viewport: { cols: number; rows: number }
   ) => void
   getState: () => ConnectionState
+  hasVerifiedPairingRejection?: () => boolean
   getReconnectAttempt: () => number
   getLastConnectedAt: () => number | null
   getLastInboundAt?: () => number | null

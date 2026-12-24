@@ -86,7 +86,7 @@ export async function openAuthenticatedDirectEndpoint(
   openDirect: () => RpcClient,
   timeoutMs: number,
   signal?: AbortSignal,
-  options: { redial?: RedialPolicy; onAuthFailed?: () => void } = {}
+  options: { redial?: RedialPolicy; onPairingRejected?: () => void } = {}
 ): Promise<RpcClient | null> {
   if (signal?.aborted) {
     return null
@@ -100,10 +100,11 @@ export async function openAuthenticatedDirectEndpoint(
   try {
     await waitForAuthenticatedSession(client, timeoutMs, signal, options.redial ?? 'once')
   } catch {
-    const authFailed = client.getState() === 'auth-failed'
+    const pairingRejected =
+      client.getState() === 'auth-failed' && client.hasVerifiedPairingRejection?.()
     client.close()
-    if (authFailed && !signal?.aborted) {
-      options.onAuthFailed?.()
+    if (pairingRejected && !signal?.aborted) {
+      options.onPairingRejected?.()
     }
     return null
   }

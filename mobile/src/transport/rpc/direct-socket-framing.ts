@@ -11,6 +11,7 @@ import {
 } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { inflateMobileCompressedFrame } from '../encryption/compressed-frame-inflate'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
+import type { AuthRejectionSource } from './rpc-client-authentication-retry'
 import {
   websocketPayloadToUint8,
   websocketPayloadToUint8SyncOrAsync
@@ -21,7 +22,7 @@ export type DirectSocketFramingEvents = {
   onAuthenticated: () => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
-  onAuthRejected: (error?: PairedE2EEAuthenticationError) => void
+  onAuthRejected: (source: AuthRejectionSource, error?: PairedE2EEAuthenticationError) => void
   onProtocolError: (error: Error) => void
 }
 
@@ -82,9 +83,9 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     // Pre-ready errors (re-keyed host, legacy ready) count against auth retries; post-ready decrypt/framing errors reconnect.
     onError: (error) => {
       if (error instanceof PairedE2EEAuthenticationError) {
-        events.onAuthRejected(error)
+        events.onAuthRejected('encrypted-reply', error)
       } else if (!readyAccepted) {
-        events.onAuthRejected()
+        events.onAuthRejected('handshake-error')
       } else {
         events.onProtocolError(error)
       }
@@ -171,7 +172,7 @@ function createLegacyFraming(args: Parameters<typeof createDirectSocketFraming>[
       (reply.type === 'e2ee_error' || reply.errorCode === 'unauthorized')
     ) {
       console.log('[net] e2ee auth FAILED', { msgType: reply.type, code: reply.errorCode })
-      events.onAuthRejected()
+      events.onAuthRejected('encrypted-reply')
     }
   }
 

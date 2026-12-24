@@ -216,7 +216,7 @@ export class MobileDirectFallback {
     const open = () => this.open(endpoint)
     const client = await openAuthenticatedDirectEndpoint(open, timeout, signal, {
       redial: pairedRecovery ? 'until-timeout' : 'once',
-      onAuthFailed: () => {
+      onPairingRejected: () => {
         if (
           pairedRecovery &&
           !this.stopped &&
