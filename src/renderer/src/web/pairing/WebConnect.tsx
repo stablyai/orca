@@ -1,5 +1,5 @@
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from 'react'
 import { Cable, Loader2, Server, ShieldAlert, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,10 +8,11 @@ import {
   clearStoredWebRuntimeEnvironment,
   createStoredWebRuntimeEnvironment,
   isMixedContentWebSocket,
+  isStoredPairingDamaged,
   readStoredWebRuntimeEnvironment,
   saveStoredWebRuntimeEnvironment
 } from './web-runtime-environment'
-import { parseWebPairingInput } from './web-pairing'
+import { decodeWebPairingInput, parseWebPairingInput } from './web-pairing'
 import { WebRuntimeClient } from '../runtime/client/web-runtime-client'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,6 +32,7 @@ export default function WebConnect({
   onConnected
 }: WebConnectProps): React.JSX.Element {
   const t = useTranslate()
+  const [, refreshExistingEnvironment] = useReducer((count: number) => count + 1, 0)
   const existingEnvironment = readStoredWebRuntimeEnvironment()
   const [name, setName] = useState(
     (!confirmReplacingSavedServer && existingEnvironment?.name) || 'Orca Server'
@@ -39,28 +41,32 @@ export default function WebConnect({
   const [error, setError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(false)
   const parsedOffer = useMemo(() => parseWebPairingInput(pairingCode), [pairingCode])
+  const refusedOffer = parsedOffer ? null : decodeWebPairingInput(pairingCode)
+  const invalidPairingMessage = t(
+    'auto.web.WebConnect.invalidPairingInput',
+    'Enter a valid Orca pairing URL or pairing code.'
+  )
+  const mobileScopeMessage = t(
+    'auto.web.WebConnect.mobileScopeRejected',
+    'This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Orca server → New Link.'
+  )
+  const refusedOfferMessage =
+    refusedOffer?.scope === 'mobile' ? mobileScopeMessage : invalidPairingMessage
+  const visibleError = refusedOffer ? refusedOfferMessage : error
   const autoConnectAttempted = useRef(false)
   const sessionGuidance = webSessionPairingGuidance(readWebDeviceKeySupport(), t)
+  const damagedEnvironment =
+    existingEnvironment && isStoredPairingDamaged(existingEnvironment) ? existingEnvironment : null
   const replacedEnvironment = confirmReplacingSavedServer ? existingEnvironment : null
 
   const connect = async (): Promise<void> => {
     setError(null)
     if (!parsedOffer) {
-      setError(
-        t(
-          'auto.web.WebConnect.invalidPairingInput',
-          'Enter a valid Orca pairing URL or pairing code.'
-        )
-      )
+      setError(refusedOfferMessage)
       return
     }
     if (parsedOffer.scope === 'mobile') {
-      setError(
-        t(
-          'auto.web.WebConnect.mobileScopeRejected',
-          'This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Orca server → New Link.'
-        )
-      )
+      setError(mobileScopeMessage)
       return
     }
     if (isMixedContentWebSocket(parsedOffer.endpoint)) {
@@ -87,12 +93,7 @@ export default function WebConnect({
       // Why: older pairing offers may not carry scope metadata. The server
       // stamps it onto status.get so those links still fail before app entry.
       if ((response.result as RuntimeStatus | null)?.deviceScope === 'mobile') {
-        setError(
-          t(
-            'auto.web.WebConnect.mobileScopeRejected',
-            'This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Orca server → New Link.'
-          )
-        )
+        setError(mobileScopeMessage)
         return
       }
       saveStoredWebRuntimeEnvironment({
@@ -111,24 +112,24 @@ export default function WebConnect({
 
   // Why: a deep-linked offer that reaches this screen either has mobile scope
   // or unknown legacy scope; run the same connect path to reject/probe it.
-  const autoConnect = useEffectEvent(() => void connect())
+  const autoConnect = useEffectEvent(() => {
+    if (parsedOffer || refusedOffer?.scope === 'mobile') {
+      void connect()
+    }
+  })
   useEffect(() => {
-    if (
-      autoConnectAttempted.current ||
-      confirmReplacingSavedServer ||
-      !initialPairingInput ||
-      !parsedOffer
-    ) {
+    if (autoConnectAttempted.current || confirmReplacingSavedServer || !initialPairingInput) {
       return
     }
     autoConnectAttempted.current = true
     autoConnect()
-  }, [confirmReplacingSavedServer, initialPairingInput, parsedOffer])
+  }, [confirmReplacingSavedServer, initialPairingInput])
 
   const clear = (): void => {
     clearStoredWebRuntimeEnvironment()
     setPairingCode('')
     setError(null)
+    refreshExistingEnvironment()
   }
 
   return (
@@ -177,7 +178,20 @@ export default function WebConnect({
           />
         </div>
 
-        {replacedEnvironment && (
+        {damagedEnvironment && (
+          <div className="flex items-start gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs leading-5 text-foreground">
+            <ShieldAlert size={15} className="mt-0.5 shrink-0" aria-hidden />
+            <p className="min-w-0 break-words">
+              {t(
+                'auto.web.WebConnect.savedPairingDamaged',
+                'The saved pairing for "{{name}}" is damaged. Pair again with a new pairing URL from that server.',
+                { name: damagedEnvironment.name }
+              )}
+            </p>
+          </div>
+        )}
+
+        {replacedEnvironment && !refusedOffer && (
           <div className="flex items-start gap-2 rounded-md border border-border bg-muted px-3 py-2 text-xs leading-5 text-foreground">
             <ShieldAlert size={15} className="mt-0.5 shrink-0" aria-hidden />
             <p className="min-w-0 break-words">
@@ -206,14 +220,14 @@ export default function WebConnect({
           </div>
         )}
 
-        {error && (
+        {visibleError && (
           <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-            {error}
+            {visibleError}
           </div>
         )}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-          {replacedEnvironment ? (
+          {replacedEnvironment && !damagedEnvironment ? (
             <Button type="button" variant="outline" onClick={onConnected}>
               {t('auto.web.WebConnect.keepSavedServer', 'Keep saved server')}
             </Button>

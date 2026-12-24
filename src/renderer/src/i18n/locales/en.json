@@ -3739,6 +3739,7 @@
         "mobileScopeRejected": "This QR code grants limited (mobile) access. To use the full web app, open the browser access link from Settings → Runtime Environments → Share this Orca server → New Link.",
         "replaceSavedServer": "This link connects to a different server than \"{{name}}\" ({{endpoint}}). Connect only if you trust the endpoint below.",
         "keepSavedServer": "Keep saved server",
+        "savedPairingDamaged": "The saved pairing for \"{{name}}\" is damaged. Pair again with a new pairing URL from that server.",
         "invalidPairingInput": "Enter a valid Orca pairing URL or pairing code.",
         "mixedContentWebSocket": "This HTTPS page cannot connect to a plain ws:// Orca server. Open the web client over HTTP or pair with a wss:// endpoint."
       },

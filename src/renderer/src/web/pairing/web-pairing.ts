@@ -7,6 +7,7 @@ import { PAIRING_INPUT_MAX_CHARACTERS } from '../../../../shared/remote-runtime/
 import type { DeviceScope } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { classifyRuntimeHostRePair } from '../../../../shared/remote-runtime/host-status/runtime-host-pairing-identity'
 import type { StoredWebRuntimeEnvironment } from './web-runtime-environment'
+import { isPublicKeyBase64 } from '../runtime/security/web-e2ee'
 
 type SavedServerIdentity = Pick<StoredWebRuntimeEnvironment, 'hostDescriptor'> & {
   endpoints: readonly Pick<
@@ -34,6 +35,11 @@ export type WebPairingStartupDecision =
   | { kind: 'use-stored-environment' }
 
 export function parseWebPairingInput(input: string): WebPairingOffer | null {
+  const offer = decodeWebPairingInput(input)
+  return offer && isPublicKeyBase64(offer.publicKeyB64) ? offer : null
+}
+
+export function decodeWebPairingInput(input: string): WebPairingOffer | null {
   if (input.length > PAIRING_INPUT_MAX_CHARACTERS) {
     return null
   }
@@ -89,7 +95,7 @@ export function decideWebPairingStartup(args: {
   storedEnvironment: SavedServerIdentity | null
 }): WebPairingStartupDecision {
   const { initialPairingInput, storedEnvironment } = args
-  const offer = initialPairingInput ? parseWebPairingInput(initialPairingInput) : null
+  const offer = initialPairingInput ? decodeWebPairingInput(initialPairingInput) : null
   // Why: a link must not silently repoint a browser that is already paired to another server.
   if (
     offer &&
@@ -99,7 +105,7 @@ export function decideWebPairingStartup(args: {
   ) {
     return { kind: 'confirm-replace-saved-server', initialPairingInput }
   }
-  if (offer?.scope === 'runtime') {
+  if (offer?.scope === 'runtime' && isPublicKeyBase64(offer.publicKeyB64)) {
     return { kind: 'auto-save-runtime-offer', offer }
   }
   if (offer) {

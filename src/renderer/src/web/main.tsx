@@ -12,6 +12,7 @@ import {
 } from './pairing/web-pairing'
 import {
   createStoredWebRuntimeEnvironment,
+  isStoredPairingDamaged,
   readStoredWebRuntimeEnvironment,
   saveStoredWebRuntimeEnvironment
 } from './pairing/web-runtime-environment'
@@ -71,6 +72,7 @@ function WebRoot({ keylessPairingRevision }: WebRootProps): React.JSX.Element {
     return (
       startupDecision.kind === 'use-stored-environment' &&
       stored !== null &&
+      !isStoredPairingDamaged(stored) &&
       pairingRevisionOf(stored) !== keylessPairingRevision
     )
   })

@@ -11,6 +11,7 @@ import {
 import { classifyRuntimeHostRePair } from '../../../../shared/remote-runtime/host-status/runtime-host-pairing-identity'
 import type { WebPairingOffer } from './web-pairing'
 import { readWebDeviceKeySupport } from '../runtime/security/web-device-key-support'
+import { isPublicKeyBase64 } from '../runtime/security/web-e2ee'
 import { MIGRATED_DEVICE_TOKEN_PREFIX } from '../runtime/security/web-runtime-credential-source'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { translate } from '@/i18n/i18n'
@@ -51,7 +52,7 @@ export function readStoredWebRuntimeEnvironment(): StoredWebRuntimeEnvironment |
       !parsed.id ||
       !parsed.name ||
       !Array.isArray(parsed.endpoints) ||
-      parsed.endpoints.length === 0
+      !parsed.endpoints.some(Boolean)
     ) {
       return null
     }
@@ -73,6 +74,7 @@ export function readStoredWebRuntimeEnvironment(): StoredWebRuntimeEnvironment |
     } = parsed
     return {
       ...environment,
+      endpoints: environment.endpoints.filter(Boolean),
       ...(pairedDeviceId ? { pairedDeviceId } : {}),
       ...(compatibleEnvironmentIds.length > 0 ? { compatibleEnvironmentIds } : {}),
       ...(hostDescriptor ? { hostDescriptor } : {})
@@ -215,6 +217,10 @@ export function getPreferredWebRuntimeConnection(
     publicKeyB64: endpoint.publicKeyB64,
     pairedDeviceId: environment.pairedDeviceId
   })
+}
+
+export function isStoredPairingDamaged(environment: StoredWebRuntimeEnvironment): boolean {
+  return !isPublicKeyBase64(getPreferredWebRuntimeConnection(environment).hostPublicKeyB64)
 }
 
 export function updateStoredEnvironmentRuntimeId(

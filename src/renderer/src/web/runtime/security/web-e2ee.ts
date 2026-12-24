@@ -16,11 +16,25 @@ export function deriveSharedKey(ourSecretKey: Uint8Array, peerPublicKey: Uint8Ar
 }
 
 export function publicKeyFromBase64(b64: string): Uint8Array {
-  const key = decodeBase64Bytes(b64)
+  let key: Uint8Array
+  try {
+    key = decodeBase64Bytes(b64)
+  } catch {
+    throw new Error('Invalid public key: not valid base64')
+  }
   if (key.length !== 32) {
     throw new Error(`Invalid public key: expected 32 bytes, got ${key.length}`)
   }
   return key
+}
+
+export function isPublicKeyBase64(b64: string): boolean {
+  try {
+    publicKeyFromBase64(b64)
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function publicKeyToBase64(key: Uint8Array): string {
