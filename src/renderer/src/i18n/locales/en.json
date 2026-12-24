@@ -24955,6 +24955,7 @@
         "host": {
           "copying": "Copying chat to {{host}}… {{percent}}%",
           "started": "Forked into {{workspace}} on {{host}}",
+          "copiedNotOpened": "The chat was copied to {{host}}. Open it from Session History there.",
           "failed": "Couldn’t fork this chat to {{host}}",
           "noWorkspace": "That workspace isn’t available on {{host}}. Choose another.",
           "tooLarge": "This chat is too large to copy to another host (limit {{limit}}).",

@@ -127,6 +127,25 @@ describe('relayChatForkTranscript', () => {
     expect(calls).not.toContain('target aiVault.cancelChatForkImport')
   })
 
+  it('finishes a sent commit when the caller aborts mid-commit, and never cancels it', async () => {
+    const { calls, sourceCall, targetCall } = hosts({ dropCommitReply: true })
+    const abort = new AbortController()
+    const result = await relayChatForkTranscript({
+      source: { terminal: { sessionId: SOURCE_SESSION, throughEntryId: 'entry-1' } },
+      targetWorktree: 'id:wt-target',
+      sourceCall,
+      targetCall: (method, params) => {
+        if (method === 'aiVault.commitChatForkImport') {
+          abort.abort()
+        }
+        return targetCall(method, params)
+      },
+      signal: abort.signal
+    })
+    expect(result.placed.sessionId).toBe(PLACED_SESSION)
+    expect(calls).not.toContain('target aiVault.cancelChatForkImport')
+  })
+
   it('names the copy with the chosen title instead of the source chat’s', async () => {
     const { sourceCall, targetCall } = hosts()
     const begun: Record<string, unknown>[] = []

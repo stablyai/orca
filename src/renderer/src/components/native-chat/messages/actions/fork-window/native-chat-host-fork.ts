@@ -43,7 +43,9 @@ function megabytes(bytes: number): string {
 }
 
 // Cleanup must reach the host after a cancel, or the transfer's slot and staging files wait out their expiry.
-const RELAY_CLEANUP_METHODS = new Set([
+// A sent commit runs to its answer: the host refuses to cancel it mid-way, and it may still place the copy.
+const RELAY_UNABORTABLE_METHODS = new Set([
+  'aiVault.commitChatForkImport',
   'aiVault.releaseChatForkExport',
   'aiVault.cancelChatForkImport'
 ])
@@ -52,7 +54,7 @@ function relayCall(target: RuntimeClientTarget, signal?: AbortSignal) {
   return (method: string, params: Record<string, unknown>): Promise<unknown> =>
     callRuntimeRpc<unknown>(target, method, params, {
       timeoutMs: HOST_FORK_CALL_TIMEOUT_MS,
-      ...(signal && !RELAY_CLEANUP_METHODS.has(method) ? { signal } : {})
+      ...(signal && !RELAY_UNABORTABLE_METHODS.has(method) ? { signal } : {})
     })
 }
 
@@ -190,9 +192,16 @@ export async function runNativeChatHostFork(input: HostForkInput): Promise<boole
     toast.error(failedTitle, { id: toastId, description: relayFailureText(error) })
     return false
   }
-  // The copy exists, but a source that left while cleanup finished must not open it.
+  // The copy exists, but a source that left while the commit finished must not open it.
   if (input.signal?.aborted) {
-    toast.dismiss(toastId)
+    toast.success(
+      translate(
+        'components.native-chat.fork.host.copiedNotOpened',
+        'The chat was copied to {{host}}. Open it from Session History there.',
+        { host: input.hostLabel }
+      ),
+      { id: toastId }
+    )
     return true
   }
   try {

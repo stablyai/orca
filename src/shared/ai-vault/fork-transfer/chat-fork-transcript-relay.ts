@@ -42,7 +42,8 @@ export type ChatForkTranscriptRelayResult = {
 /** Copies a chat's cut transcript from the source host to the target host through this client,
  *  holding one chunk at a time. The export is always released; a failed import is cancelled.
  *  An append or commit whose reply is lost is sent once more: the target acknowledges a chunk it
- *  already holds and replays a commit it already placed, so a retry never duplicates. */
+ *  already holds and replays a commit it already placed, so a retry never duplicates. The caller's
+ *  call must not abort the commit; an abort after it is sent leaves the placed copy to the caller. */
 export async function relayChatForkTranscript(
   input: ChatForkTranscriptRelayInput
 ): Promise<ChatForkTranscriptRelayResult> {
@@ -101,8 +102,9 @@ export async function relayChatForkTranscript(
       input.onProgress?.(offset, total)
     }
     signal?.throwIfAborted()
+    // Once sent, a commit is not abandoned: a cancel would meet a busy import that may still place the copy.
     const placed = AiVaultCommitChatForkImportResultSchema.parse(
-      await retryOnce(signal, () => targetCall('aiVault.commitChatForkImport', { importId }))
+      await retryOnce(undefined, () => targetCall('aiVault.commitChatForkImport', { importId }))
     )
     committed = true
     return { exported, importId, placed }
