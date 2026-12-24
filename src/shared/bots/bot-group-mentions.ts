@@ -51,7 +51,8 @@ const withFileReferences = (unaddressed: RegExp) =>
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
-const LEADING_QUOTE = /^(?:\s*>.*)*\s*/u
+// Only a blank line ends a quote: indented text right under one continues it.
+const LEADING_QUOTE = /^\s*(?:(?:>.*\r?\n[ \t]*)+\r?\n\s*)*/u
 const blank = (span: string) => ' '.repeat(span.length)
 
 /** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may

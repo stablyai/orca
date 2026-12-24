@@ -15,8 +15,9 @@ const opensBlock = (line: string) =>
  *  the draft nor words typed later complete that name. */
 export function addressBotReply(name: string, draft: string, room: readonly Named[]): string {
   // On the name's line the block would turn to prose, and names in its code or quote would address.
-  if (opensBlock(draft.slice(0, findMarkdownLineEnd(draft, 0)))) {
-    return `@${name}\n\n${draft}`
+  const words = draft.trimStart()
+  if (opensBlock(words.slice(0, findMarkdownLineEnd(words, 0)))) {
+    return `@${name}\n\n${words}`
   }
   const continues = (mark: string) => {
     const opening = `${name}${mark}`.toLocaleLowerCase()
