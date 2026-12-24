@@ -9,48 +9,109 @@ afterEach(async () => {
   rmSync(testState.dir, { recursive: true, force: true })
 })
 
+function inboxFixture() {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-inbox-rollback-'))
+  const store = createStore()
+  const group = store.createProjectGroup({ name: 'Group', createdFrom: 'manual' })
+  const repo = makeRepo({
+    projectGroupId: group.id,
+    externalWorktreeVisibility: 'show',
+    externalWorktreeInboxBaselinePaths: ['/wt/seen'],
+    forgottenWorktreePaths: ['/wt/task']
+  })
+  store.addRepo(repo)
+  const add = { importedExternalWorktreePathsBase: [], importedExternalWorktreePaths: ['/wt/task'] }
+  const remove = {
+    importedExternalWorktreePathsBase: ['/wt/task'],
+    importedExternalWorktreePaths: []
+  }
+  return {
+    start: (id: string) => store.updateRepo(repo, { ...add, externalWorktreeImportId: id }),
+    confirm: (id: string) => store.updateRepo(repo, { externalWorktreeImportId: id }),
+    fail: (id: string) =>
+      store.updateRepo(repo, {
+        ...remove,
+        externalWorktreeImportId: id,
+        forgottenWorktreePathsRestore: []
+      }),
+    plugin: (imported: boolean) =>
+      store.updateRepo(repo, {
+        ...(imported ? add : remove),
+        preserveForgottenWorktreePaths: true
+      }),
+    ungroup: () => store.deleteProjectGroup(group.id),
+    read: () => store.getRepo(repo.id)
+  }
+}
+
+const original = {
+  importedExternalWorktreePaths: [],
+  forgottenWorktreePaths: ['/wt/task'],
+  externalWorktreeInboxBaselinePaths: ['/wt/seen']
+}
+
 it.each(['group deletion', 'plugin removal'])(
   'restores hidden and discovery state when an inbox import fails after %s',
   (change) => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-inbox-rollback-'))
-    const store = createStore()
-    const group = store.createProjectGroup({ name: 'Group', createdFrom: 'manual' })
-    const repo = makeRepo({
-      projectGroupId: group.id,
-      externalWorktreeVisibility: 'show',
-      externalWorktreeInboxBaselinePaths: ['/wt/seen'],
-      forgottenWorktreePaths: ['/wt/task']
-    })
-    store.addRepo(repo)
-    const batch = { externalWorktreeImportId: 'batch' }
-    const remove = {
-      importedExternalWorktreePathsBase: ['/wt/task'],
-      importedExternalWorktreePaths: []
-    }
-    expect(
-      store.updateRepo(repo, {
-        ...batch,
-        importedExternalWorktreePathsBase: [],
-        importedExternalWorktreePaths: ['/wt/task']
-      })
-    ).toMatchObject({
+    const inbox = inboxFixture()
+    expect(inbox.start('first')).toMatchObject({
       importedExternalWorktreePaths: ['/wt/task'],
       forgottenWorktreePaths: [],
       externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
     })
     if (change === 'group deletion') {
-      expect(store.deleteProjectGroup(group.id)).toBe(true)
-      expect(store.getRepo(repo.id)?.projectGroupId).toBeNull()
+      expect(inbox.ungroup()).toBe(true)
+      expect(inbox.read()?.projectGroupId).toBeNull()
     } else {
-      expect(
-        store.updateRepo(repo, { ...remove, preserveForgottenWorktreePaths: true })
-      ).toMatchObject({ importedExternalWorktreePaths: [] })
+      expect(inbox.plugin(false)).toMatchObject({ importedExternalWorktreePaths: [] })
     }
-    store.updateRepo(repo, { ...batch, ...remove, forgottenWorktreePathsRestore: ['/wt/task'] })
-    expect(store.getRepo(repo.id)).toMatchObject({
-      importedExternalWorktreePaths: [],
-      forgottenWorktreePaths: ['/wt/task'],
-      externalWorktreeInboxBaselinePaths: ['/wt/seen']
-    })
+    inbox.fail('first')
+    expect(inbox.read()).toMatchObject(original)
   }
 )
+
+it.each([
+  ['first', 'second'],
+  ['second', 'first']
+])(
+  'restores the original checkout state when the %s import fails before the %s',
+  (earlier, later) => {
+    const inbox = inboxFixture()
+    inbox.start('first')
+    inbox.plugin(false)
+    inbox.start('second')
+    inbox.fail(earlier)
+    expect(inbox.read()?.importedExternalWorktreePaths).toEqual(
+      earlier === 'first' ? ['/wt/task'] : []
+    )
+    inbox.fail(later)
+    expect(inbox.read()).toMatchObject(original)
+  }
+)
+
+it('keeps a worker-confirmed import but rolls back the failed sidebar changes', () => {
+  const inbox = inboxFixture()
+  inbox.start('first')
+  inbox.plugin(true)
+  inbox.fail('first')
+  expect(inbox.read()).toMatchObject({
+    ...original,
+    importedExternalWorktreePaths: ['/wt/task']
+  })
+  inbox.plugin(false)
+  expect(inbox.read()).toMatchObject(original)
+})
+
+it.each(['first', 'second'])('keeps the successful %s batch when the other fails', (successful) => {
+  const inbox = inboxFixture()
+  inbox.start('first')
+  inbox.plugin(false)
+  inbox.start('second')
+  inbox.confirm(successful)
+  inbox.fail(successful === 'first' ? 'second' : 'first')
+  expect(inbox.read()).toMatchObject({
+    importedExternalWorktreePaths: successful === 'first' ? [] : ['/wt/task'],
+    forgottenWorktreePaths: [],
+    externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
+  })
+})

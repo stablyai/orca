@@ -19,7 +19,10 @@ import type {
   DetectedWorktree,
   DetectedWorktreeListResult
 } from '../../../../shared/worktree/types'
-import { isExplicitlyImportedExternalWorktreePath } from '../../../../shared/worktree/visibility/external-worktree-inbox'
+import {
+  areExternalWorktreeInboxPathsEqual,
+  isExplicitlyImportedExternalWorktreePath
+} from '../../../../shared/worktree/visibility/external-worktree-inbox'
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
 import { resolveCustomWorktreeVisibilitySources } from '../../../../shared/worktree/visibility/visibility-sources'
 import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
@@ -60,8 +63,21 @@ function localProject(source: PluginExternalWorktrees, { projectId, hostId }: Pr
 type Catalog = {
   source: PluginExternalWorktrees
   repo: Repo
-  rows: DetectedWorktree[]
+  rows: DetectedWorktreeListResult['worktrees']
   defaults: WorktreeVisibilityDefaults | undefined
+}
+
+function eligible(row: DetectedWorktree, repo: Repo): boolean {
+  return (
+    row.repoId === repo.id &&
+    !row.selectedCheckout &&
+    !row.isBare &&
+    !row.removing &&
+    !row.removalError &&
+    row.ownership !== 'orca-managed' &&
+    (!row.hostId || row.hostId === 'local') &&
+    (!row.identity || row.identity.executionHostId === 'local')
+  )
 }
 
 async function withCatalog<T>(
@@ -98,18 +114,7 @@ async function withCatalog<T>(
         'could not confirm the current worktrees; refresh the project'
       )
     }
-    const rows = result.worktrees.filter(
-      (row) =>
-        row.repoId === repo.id &&
-        !row.selectedCheckout &&
-        !row.isBare &&
-        !row.removing &&
-        !row.removalError &&
-        row.ownership !== 'orca-managed' &&
-        (!row.hostId || row.hostId === 'local') &&
-        (!row.identity || row.identity.executionHostId === 'local')
-    )
-    return apply({ source, repo, rows, defaults })
+    return apply({ source, repo, rows: result.worktrees, defaults })
   } catch (error) {
     throw pluginRuntimeFailure(error)
   }
@@ -147,7 +152,8 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
     (params, ctx) =>
       withCatalog(params, ctx, 'list', ({ repo, rows, defaults }) => {
         const worktrees: PluginHostResult<'workspace.listExternalWorktrees'>['worktrees'] = []
-        for (const row of rows) {
+        const external = rows.filter((row) => eligible(row, repo))
+        for (const row of external) {
           if (worktrees.length === PLUGIN_WORKSPACE_LIST_LIMIT) {
             break
           }
@@ -167,14 +173,16 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
             ...visibility(repo, row, defaults)
           })
         }
-        return { worktrees, truncated: worktrees.length < rows.length }
+        return { worktrees, truncated: worktrees.length < external.length }
       })
   ),
   'workspace.setExternalWorktreeImported': bind(
     PLUGIN_HOST_API['workspace.setExternalWorktreeImported'],
     (params, ctx) =>
       withCatalog(params, ctx, 'write', ({ source, repo, rows, defaults }) => {
-        const matches = rows.filter((row) => idFor(row) === params.worktreeId)
+        const matches = rows.filter(
+          (row) => eligible(row, repo) && idFor(row) === params.worktreeId
+        )
         if (matches.length !== 1) {
           throw new PluginHostCallError(
             'conflict',
@@ -182,8 +190,18 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
           )
         }
         const [row] = matches
+        // The store compares import paths more broadly than Git, even for rows omitted from the list.
+        if (
+          rows.some(
+            (other) => other !== row && areExternalWorktreeInboxPathsEqual(other.path, row.path)
+          )
+        ) {
+          throw new PluginHostCallError('conflict', 'multiple checkouts share this import path')
+        }
         const changed = isExplicitlyImportedExternalWorktreePath(row.path, repo) !== params.imported
-        const saved = changed ? source.setImported(repo, row.path, params.imported) : repo
+        // Confirming an import protects it from an earlier sidebar batch's rollback.
+        const saved =
+          changed || params.imported ? source.setImported(repo, row.path, params.imported) : repo
         const { imported, visible } = visibility(saved, row, defaults)
         return { changed, imported, visible }
       })

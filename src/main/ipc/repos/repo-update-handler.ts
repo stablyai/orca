@@ -4,6 +4,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { isInboxImportConfirmation } from '../../../shared/worktree/visibility/external-worktree-inbox'
 
 import {
   type ExecutionHostId,
@@ -293,7 +294,7 @@ export function registerRepoUpdateHandler(
       } else {
         updated = write({})
       }
-      if (updated) {
+      if (updated && !isInboxImportConfirmation(updates)) {
         if ('worktreeBasePath' in updates) {
           void prepareLocalWorktreeRootForRepo(store, updated)
           invalidateAuthorizedRootsCache()

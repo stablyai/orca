@@ -10,6 +10,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 export type DetectedWorktreeQueryOptions = {
   defaultsSupported?: boolean
   acceptRepoCatalogKind?: boolean
+  observationOnly?: boolean
   verifyNow?: boolean
 }
 

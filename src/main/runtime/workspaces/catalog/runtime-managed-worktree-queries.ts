@@ -44,10 +44,8 @@ import { getWorkspaceAttachments } from '../../../../shared/workspace-attachment
 import { scanRuntimeWorktreesUntilNotOvertaken } from './runtime-witnessed-worktree-scan'
 import { listDetectedRuntimeFolderWorkspaces } from './runtime-worktree-filesystem'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
-import {
-  projectPendingWorktreeRemovals,
-  snapshotPendingWorktreeRemovals
-} from '../../../workspaces/removal/worktree-removal-listing'
+import { projectPendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-listing'
+import { pendingWorktreeRemovals } from '../../../workspaces/removal/worktree-removal-table'
 import {
   getRetiredNameRegistryForRepo,
   hasRetiredNameRegistryStore
@@ -131,7 +129,7 @@ export class RuntimeManagedWorktreeQueries {
     repo: Repo,
     options: DetectedWorktreeQueryOptions = {}
   ): Promise<DetectedWorktreeListResult> {
-    const { defaultsSupported = true, acceptRepoCatalogKind = true, verifyNow = false } = options
+    const { defaultsSupported = true, acceptRepoCatalogKind = true } = options
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -149,14 +147,15 @@ export class RuntimeManagedWorktreeQueries {
           this.toDetected(repo, worktree, matcher, defaultsSupported, visibilitySettings, meta)
       )
     }
-    const pending = verifyNow ? snapshotPendingWorktreeRemovals() : undefined
-    // A detected listing may prune metadata, so capture the hygiene claim before scanning.
-    const scan = await scanRuntimeWorktreesUntilNotOvertaken(store, repo, (owner) =>
-      this.deps.scanRepo(owner, { claimsHygiene: true, verifyNow })
+    const { observationOnly = false, verifyNow = false } = options
+    const pending = observationOnly ? pendingWorktreeRemovals.snapshotForRepo(repo.id) : undefined
+    // Observers share Git results but leave cleanup claims to the host.
+    const maintenanceStore = observationOnly ? undefined : store
+    const scanOptions = { claimsHygiene: !observationOnly, observationOnly, verifyNow }
+    const scan = await scanRuntimeWorktreesUntilNotOvertaken(maintenanceStore, repo, (owner) =>
+      this.deps.scanRepo(owner, scanOptions)
     )
-    // Publish overtaken scans as non-authoritative: throwing would drop client rows. Prune nothing; the overtaking mutation's event requests a fresh listing.
-    if (scan.ok && !scan.superseded && scan.authorityCurrent()) {
-      // Headless hosts lack ipcMain listings; runtime must sweep its own metadata too (#17776).
+    if (!observationOnly && scan.ok && !scan.superseded && scan.authorityCurrent()) {
       if (scan.metadataPruneExpectation && canPruneAuthoritativeLocalMetadata(store)) {
         await pruneMetadataMissingFromAuthoritativeLocalScan({
           store,
@@ -177,14 +176,13 @@ export class RuntimeManagedWorktreeQueries {
       resolveConfiguredWorktreeBasePaths(repo)
     )
     const expectedHostId = getRepoExecutionHostId(repo)
-    const listed = readRuntimeListingMetadata(store, repo, scan)
-    const repoOwnerCount = listed.repoOwnerCount
+    const listed = readRuntimeListingMetadata(store, repo, observationOnly ? undefined : scan)
     const detected = scan.worktrees.map((gitWorktree) => {
       const id = `${repo.id}::${gitWorktree.path}`
       const meta = readWorktreeMetaForHost(store, id, expectedHostId) ?? listed.ownedMeta(id)
       const worktree = {
         ...mergeWorktree(repo.id, gitWorktree, meta, repo.displayName),
-        hostId: repoOwnerCount === 1 ? (meta?.hostId ?? expectedHostId) : expectedHostId
+        hostId: listed.repoOwnerCount === 1 ? (meta?.hostId ?? expectedHostId) : expectedHostId
       }
       const result = this.toDetected(
         repo,
@@ -196,10 +194,6 @@ export class RuntimeManagedWorktreeQueries {
       )
       return scan.ok ? result : applyMetadataFallbackVisibility(result)
     })
-    // A listing can include unregistered leftovers for retrying a removal. They cannot authorize a write.
-    const rows = pending
-      ? projectPendingWorktreeRemovals(detected, (row) => row.id, false, pending)
-      : detected
     return {
       repoId: repo.id,
       repoKind: 'git',
@@ -208,7 +202,9 @@ export class RuntimeManagedWorktreeQueries {
       workspaceMetadata: listed.workspaceMetadata,
       // Stamp the scan's starting generation: that is the catalog its rows describe.
       catalogVersion: localWorktreeCatalogVersionAt(scan.scanGeneration),
-      worktrees: projectWorktreeLineageWithHostPeers(store, repo, rows)
+      worktrees: pending
+        ? projectPendingWorktreeRemovals(detected, (row) => row.id, true, pending)
+        : projectWorktreeLineageWithHostPeers(store, repo, detected)
     }
   }
 

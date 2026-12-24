@@ -30,11 +30,15 @@ export function runtimeResultForObservation(
 
 export function rememberRuntimeWorktreeListing(
   result: RuntimeWorktreeScanResult,
-  listing: RuntimeWorktreeScanResult
+  listing: RuntimeWorktreeScanResult,
+  publish = true
 ): void {
   const observation = observationByResult.get(result)
   if (observation) {
-    listingByResult.set(result, listing)
+    // A read-only projection omits removal leftovers and must not replace the host's listing.
+    if (publish) {
+      listingByResult.set(result, listing)
+    }
     observationByResult.set(listing, observation)
   }
 }

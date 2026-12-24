@@ -1,4 +1,5 @@
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { isInboxImportConfirmation } from '../../../shared/worktree/visibility/external-worktree-inbox'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -174,6 +175,9 @@ export class RuntimeRepositorySettingsController {
         : write({})
     if (!updated) {
       throw new Error('repo_not_found')
+    }
+    if (isInboxImportConfirmation(sanitizedUpdates)) {
+      return updated
     }
     if ('worktreeBasePath' in updates) {
       const { prepareLocalWorktreeRootForRepo } =

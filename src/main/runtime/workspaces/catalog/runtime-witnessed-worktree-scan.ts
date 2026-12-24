@@ -47,7 +47,7 @@ function captureLocalMetadataPruneExpectation(
 
 // Desktop and headless invalidators share this generation and clear the runtime scan cache, so retries list afresh.
 async function scanRuntimeWorktreesWithMutationWitness(
-  store: RuntimeStore,
+  maintenanceStore: RuntimeStore | undefined,
   repo: Repo,
   scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>
 ): Promise<WitnessedRuntimeWorktreeScan> {
@@ -67,15 +67,17 @@ async function scanRuntimeWorktreesWithMutationWitness(
     // Shared observations carry their own pre-scan witness; older rows never get today's expectations.
     scanGeneration = observation.generation
     authorityCurrent = () => isCurrentWorktreeCatalogObservation(observation)
-    const claim =
-      isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) && authorityCurrent()
-        ? claimWorktreeCatalogHygiene(observation)
-        : null
-    metadataPruneExpectation = claim?.expectation
-    lineagePrune = claimRuntimeLineagePrune(scan)
-  } else {
+    if (
+      maintenanceStore &&
+      isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) &&
+      authorityCurrent()
+    ) {
+      metadataPruneExpectation = claimWorktreeCatalogHygiene(observation)?.expectation
+      lineagePrune = claimRuntimeLineagePrune(scan)
+    }
+  } else if (maintenanceStore) {
     // Only injected scanners land here: production `ok` rows always carry an owner observation.
-    metadataPruneExpectation = captureLocalMetadataPruneExpectation(store, repo)
+    metadataPruneExpectation = captureLocalMetadataPruneExpectation(maintenanceStore, repo)
     lineagePrune = { scanGeneration }
   }
   return {
@@ -93,13 +95,13 @@ async function scanRuntimeWorktreesWithMutationWitness(
 
 /** Rerun overtaken scans within the shared retry bound. */
 export function scanRuntimeWorktreesUntilNotOvertaken(
-  store: RuntimeStore,
+  maintenanceStore: RuntimeStore | undefined,
   repo: Repo,
   scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>
 ): Promise<WitnessedRuntimeWorktreeScan> {
   return scanUntilNotOvertaken(
     repo.id,
-    () => scanRuntimeWorktreesWithMutationWitness(store, repo, scanRepo),
+    () => scanRuntimeWorktreesWithMutationWitness(maintenanceStore, repo, scanRepo),
     () => true
   )
 }

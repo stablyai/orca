@@ -87,6 +87,10 @@ async function refreshAfterRepoInboxUpdate(
     })
     return false
   }
+  // An ID alone retires the pending rollback without writing the repo again.
+  await args.updateRepo(args.projectId, {
+    externalWorktreeImportId: updates.externalWorktreeImportId
+  })
   args.setInboxState(args.projectId, null)
   return true
 }

@@ -12,6 +12,7 @@ import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects
 import { stopMissingWorktreeTerminals } from './removal/missing-worktree-terminal-reconciliation'
 import { isLocalWorktreeProvenRemoved } from './removal/removed-local-worktree-proof'
 import type { WorktreeVisibilitySourceMatcher } from '../../../shared/worktree/visibility/visibility-sources'
+import { isExplicitlyImportedExternalWorktreePath } from '../../../shared/worktree/visibility/external-worktree-inbox'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { getWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
 import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -71,6 +72,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
   setExternalWorktreeImported(repo: Repo, path: string, imported: boolean): Repo {
     const store = this.requireStore()
     assertWslMoveRepoWritable(store, repo)
+    const wasImported = isExplicitlyImportedExternalWorktreePath(path, repo)
     const updated = store.updateRepo(repo, {
       importedExternalWorktreePathsBase: imported ? [] : [path],
       importedExternalWorktreePaths: imported ? [path] : [],
@@ -78,6 +80,9 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     })
     if (!updated) {
       throw new Error('repo_not_found')
+    }
+    if (wasImported === imported) {
+      return updated
     }
     this.invalidateResolvedWorktreeCache()
     this.notifyReposChanged()

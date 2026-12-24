@@ -4,6 +4,7 @@ import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/executi
 
 export type RuntimeWorktreeScanOptions = {
   claimsHygiene?: boolean
+  observationOnly?: boolean
   /** Require a fresh probe or Git listing before acting on a registration. */
   verifyNow?: boolean
 }

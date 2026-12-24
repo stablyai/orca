@@ -18,7 +18,7 @@ const project = lazyZodSchema(() =>
 export const PLUGIN_EXTERNAL_WORKTREE_API = {
   'workspace.listExternalWorktrees': spec({
     summary:
-      'Lists external checkouts of a local Git project, including hidden ones. Pass the id from `project.list` and hostId "local" if the id occurs on multiple hosts. Excludes the selected checkout and Orca-managed worktrees. Each row reports effective visibility, explicit import and visibility without that import. The id names a checkout instance when known. Otherwise `idScope: "path"` targets the current checkout at that project path, including a replacement.',
+      'Lists external checkouts of a local Git project, including hidden ones, without cleaning up saved state. Pass the id from `project.list` and hostId "local" if the id occurs on multiple hosts. Excludes the selected checkout, Orca-managed worktrees and pending removals. Each row reports effective visibility, explicit import and visibility without that import. The id names a checkout instance when known. Otherwise `idScope: "path"` targets the current checkout at that project path, including a replacement.',
     since: 11,
     scope: 'any-workspace',
     capability: 'worktree:read',
@@ -47,7 +47,7 @@ export const PLUGIN_EXTERNAL_WORKTREE_API = {
   }),
   'workspace.setExternalWorktreeImported': spec({
     summary:
-      'Sets one explicit import on user action. Requires worktree:read and worktree:import. Use a current id from `workspace.listExternalWorktrees`. Refresh on conflict. Removing the import restores any previous hidden marker or follows source rules, so a checkout may stay visible. Repeating a request returns changed: false. Leaves discovery prompts and checkout files alone.',
+      'Sets one explicit import on user action. Requires worktree:read and worktree:import. Use a current id from `workspace.listExternalWorktrees`. Returns conflict for stale ids or paths that share an import key. Repeating imported: true confirms the import against a pending sidebar rollback and returns changed: false. Removing an import restores a prior hidden marker or follows source rules, so the checkout may stay visible. Leaves discovery prompts and checkout files alone.',
     since: 11,
     scope: 'any-workspace',
     capability: 'worktree:import',

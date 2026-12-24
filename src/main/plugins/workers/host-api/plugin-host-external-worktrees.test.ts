@@ -60,7 +60,11 @@ function fixture(onScan?: () => void) {
       externalWorktrees: {
         repos: () => store.getRepos(),
         defaults: () => undefined,
-        detect: runtime.listDetectedWorktreesForResolvedRepo.bind(runtime),
+        detect: (target, options) =>
+          runtime.listDetectedWorktreesForResolvedRepo(target, {
+            ...options,
+            observationOnly: true
+          }),
         setImported: (target, path, imported) =>
           runtime.setExternalWorktreeImported(target, path, imported)
       }
@@ -157,6 +161,52 @@ it('refuses a checkout removed outside Orca even when the listing is cached', as
   expect(await executePluginHostCall(call)).toMatchObject({
     ok: false,
     code: 'conflict'
+  })
+  expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
+})
+
+it('rejects changes when two Git paths share one saved import key', async () => {
+  const { call, store, git, main } = fixture()
+  const paths = ['/wt/caf\u00e9', '/wt/cafe\u0301']
+  git.mockResolvedValue({
+    ok: true,
+    worktrees: [main, ...paths.map((path) => ({ ...main, path, isMainWorktree: false }))]
+  })
+  const list = { ...call, method: 'workspace.listExternalWorktrees', params: { projectId: 'r1' } }
+  expect(await executePluginHostCall(list)).toMatchObject({
+    ok: true,
+    value: { worktrees: paths.map((path) => ({ id: `r1::${path}`, path })) }
+  })
+  for (const path of paths) {
+    const params = { projectId: 'r1', worktreeId: `r1::${path}`, imported: true }
+    expect(await executePluginHostCall({ ...call, params })).toMatchObject({
+      ok: false,
+      code: 'conflict'
+    })
+  }
+  expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
+})
+
+it('keeps an import a worker confirmed while a sidebar refresh was pending', async () => {
+  const { call, store, repo } = fixture()
+  const before = ['/wt/other']
+  store.updateRepo(repo, { importedExternalWorktreePaths: before })
+  const after = ['/wt/other', '/wt/task', '/wt/sibling']
+  store.updateRepo(repo, {
+    externalWorktreeImportId: 'sidebar',
+    importedExternalWorktreePathsBase: before,
+    importedExternalWorktreePaths: after
+  })
+  const params = { projectId: 'r1', worktreeId: 'r1::/wt/task', imported: true }
+  expect(await executePluginHostCall({ ...call, params })).toEqual({
+    ok: true,
+    value: { changed: false, imported: true, visible: true }
+  })
+  store.updateRepo(repo, {
+    externalWorktreeImportId: 'sidebar',
+    importedExternalWorktreePathsBase: after,
+    importedExternalWorktreePaths: before,
+    forgottenWorktreePathsRestore: []
   })
   expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
 })

@@ -297,7 +297,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     // Last-good or stored rows from a failed scan can name a checkout still being created, too.
     const listing: RuntimeWorktreeScanResult = !local
       ? scan
-      : scan.ok
+      : scan.ok && !options.observationOnly
         ? {
             ok: true,
             worktrees: await withUnregisteredRemovalCheckouts(
@@ -306,7 +306,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
             )
           }
         : { ...scan, worktrees: withoutInFlightWorktreeCreates(repo.id, scan.worktrees) }
-    rememberRuntimeWorktreeListing(cached, listing)
+    rememberRuntimeWorktreeListing(cached, listing, !options.observationOnly)
     return listing
   }
 
