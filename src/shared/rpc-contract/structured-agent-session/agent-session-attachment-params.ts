@@ -3,7 +3,8 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../file-content/file-range-read'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BASE64_CHARS,
-  AGENT_SESSION_ATTACHMENT_MAX_BYTES
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  chatAttachmentUploadLimit
 } from '../../agent-session/agent-session-attachments'
 import { isValidBase64 } from '../clipboard/clipboard-params'
 import { Identifier, SessionId } from './structured-agent-session-identifiers'
@@ -12,22 +13,29 @@ const UploadId = lazyZodSchema(() => Identifier('Invalid upload id', 128))
 
 const attachmentUploadFile = () => ({
   name: z.string().min(1).max(1024),
-  byteLength: z
-    .number()
-    .int()
-    .nonnegative()
-    .max(AGENT_SESSION_ATTACHMENT_MAX_BYTES, 'Attachment is too large')
+  byteLength: z.number().int().nonnegative()
 })
 
 export const AttachmentUploadStartParams = lazyZodSchema(() =>
-  z.union([
-    z.strictObject({
-      sessionId: SessionId,
-      pasteId: z.uuid().optional(),
-      ...attachmentUploadFile()
-    }),
-    z.strictObject({ item: z.uuid(), ...attachmentUploadFile() })
-  ])
+  z
+    .union([
+      z.strictObject({
+        sessionId: SessionId,
+        pasteId: z.uuid().optional(),
+        ...attachmentUploadFile()
+      }),
+      z.strictObject({ item: z.uuid(), ...attachmentUploadFile() })
+    ])
+    .refine(
+      (file) => {
+        const limit =
+          'sessionId' in file && !file.pasteId
+            ? chatAttachmentUploadLimit(file.name, file.sessionId)
+            : AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        return file.byteLength <= limit
+      },
+      { message: 'Attachment is too large', path: ['byteLength'] }
+    )
 )
 
 export const AttachmentUploadAppendParams = lazyZodSchema(() =>

@@ -10,9 +10,10 @@ import { readAttachmentPreview } from './agent-session-attachment-preview-read'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
 import { attachmentContentUploadId } from './agent-session-attachment-content-id'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
-import { appendFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, rm, statfs, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadStartResult
@@ -102,6 +103,12 @@ export class AgentSessionAttachmentStore {
     try {
       await createUploadFolder(this.rootDir, upload.uploadDir)
       upload.owned = true
+      if (args.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        const space = await statfs(upload.uploadDir, { bigint: true }).catch(() => null)
+        if (space && space.blocks > 0n && BigInt(args.byteLength) > space.bavail * space.bsize) {
+          throw new Error('Not enough free disk space on the attachment host')
+        }
+      }
       const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
       await writeFile(partPath, '', { flag: 'wx' })
       upload.part = true

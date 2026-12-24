@@ -1,11 +1,24 @@
 // The execution host owns chat attachments; paired clients upload bytes, local pastes write in place, and agents receive only host paths.
 
+import { filePreviewForPath } from '../file-preview/file-preview-kind'
+import { isAgentConvertibleImagePath } from '../native-chat/input/composer/agent-inline-image-types'
 import type { ImportSkipReason } from '../file-import/filesystem-import-result'
 
 /** Host userData store name; clients recognize stored paths without a round trip. */
 export const AGENT_SESSION_ATTACHMENTS_DIR_NAME = 'agent-session-attachments'
 
 export const AGENT_SESSION_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024
+
+// Only streamed chat files have a larger budget. Whole-file readers keep their own ceiling.
+export function chatAttachmentUploadLimit(name: string, sessionId: string): number {
+  if (sessionId.startsWith('item:')) {
+    return AGENT_SESSION_ATTACHMENT_MAX_BYTES
+  }
+  const storedName = sanitizeAgentSessionAttachmentName(name)
+  return filePreviewForPath(storedName)?.kind === 'image' || isAgentConvertibleImagePath(storedName)
+    ? AGENT_SESSION_ATTACHMENT_MAX_BYTES
+    : 512 * 1024 * 1024
+}
 
 // Agents shrink images before their APIs see them, so these bound host memory, not API limits.
 export const AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT = 20

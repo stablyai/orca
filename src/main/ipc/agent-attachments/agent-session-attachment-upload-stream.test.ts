@@ -208,14 +208,14 @@ it('localizes streamed attachment upload and over-limit errors via main UI langu
   await stalledMessage
   vi.useRealTimers()
 
-  const oversized = join(path, 'large.bin')
+  const oversized = join(path, 'large.png')
   await writeFile(oversized, '')
   await truncate(oversized, AGENT_SESSION_ATTACHMENT_MAX_BYTES + 1)
   const overLimitJa = await uploadExternalPathsToAgentSessionAttachments(localizedTarget, [
     oversized
   ])
   expect(overLimitJa.failed[0]?.reason).toBe(
-    '「large.bin」は 50.1 MB で、チャット添付の上限（50 MB）を超えています'
+    '「large.png」は 50.1 MB で、チャット添付の上限（50 MB）を超えています'
   )
 
   // Callers without an injected translator (headless runtime) fall back to English.
@@ -224,7 +224,7 @@ it('localizes streamed attachment upload and over-limit errors via main UI langu
   )
   const overLimitDefault = await uploadExternalPathsToAgentSessionAttachments(target, [oversized])
   expect(overLimitDefault.failed[0]?.reason).toBe(
-    "'large.bin' is 50.1 MB, over the 50 MB chat attachment limit"
+    "'large.png' is 50.1 MB, over the 50 MB chat attachment limit"
   )
 
   await setMainUiLanguage('en')
@@ -235,6 +235,6 @@ it('localizes streamed attachment upload and over-limit errors via main UI langu
     oversized
   ])
   expect(overLimitEn.failed[0]?.reason).toBe(
-    "'large.bin' is 50.1 MB, over the 50 MB chat attachment limit"
+    "'large.png' is 50.1 MB, over the 50 MB chat attachment limit"
   )
 })
