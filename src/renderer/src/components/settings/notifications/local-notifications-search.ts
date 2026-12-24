@@ -1,7 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import type { Translate } from '@/i18n/use-translate'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-support'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
@@ -169,12 +170,18 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
   }
 ])
 
+export function getUnreadBadgeLabel(t: Translate): string {
+  return getRendererAppPlatform() === 'linux'
+    ? t('settings.notifications.dockUnreadBadge.taskbarLabel', 'Unread count on taskbar icon')
+    : t('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon')
+}
+
 const getDockBadgeCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
-    title: translate('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon'),
+    title: getUnreadBadgeLabel(translate),
     description: translate(
       'settings.notifications.dockUnreadBadge.description',
-      'Count unread workspaces and Needs you items on the Dock icon. Off by default.'
+      'Count unread workspaces and Needs you items that are not snoozed. Off by default.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.dock', 'dock'),
@@ -185,8 +192,7 @@ const getDockBadgeCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => 
 ])
 
 export function getLocalNotificationsPaneSearchEntries(): SettingsSearchEntry[] {
-  // Only the macOS desktop app shows the Dock row.
-  return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
+  return supportsUnreadIconBadge()
     ? [...getLocalNotificationsCatalog(), ...getDockBadgeCatalog()]
     : getLocalNotificationsCatalog()
 }

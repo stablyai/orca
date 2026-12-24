@@ -1,5 +1,6 @@
 import * as usageLimit from '../recovery/structured-agent-session-host-background'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
+import { createStructuredAgentSessionHostContexts } from './structured-agent-session-host-contexts'
 import { continuationContextReader as contextReader } from '../recovery/structured-agent-session-continuation-context'
 import { structuredAgentStartJournal } from '../acquisition/structured-agent-start-journal'
 import { StructuredConversationCommandController as CommandController } from '../operations/structured-conversation-command-controller'
@@ -24,6 +25,7 @@ import * as conversation from '../delivery/structured-agent-session-host-deliver
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
+import { assessUpdateChats } from '../termination/structured-agent-session-update'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 export class StructuredAgentSessionHost {
@@ -33,7 +35,7 @@ export class StructuredAgentSessionHost {
     delivery: () => this.conversationDelivery,
     opened: (id) => usageLimit.opened(this.usageLimitContinue, this.queued, id),
     workChanged: (id) => this.runtimeState.refreshActivity(id),
-    logger: () => this.deps.logger,
+    deps: () => this.deps,
     now: () => this.now(),
     observeRows: () =>
       this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
@@ -46,7 +48,15 @@ export class StructuredAgentSessionHost {
     () => this.deps,
     this.queued,
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
-    (sessionId) => this.background.publish(sessionId),
+    (sessionId) => {
+      this.background.publish(sessionId)
+      if (
+        this.conversationDelivery?.hasPendingOffAccount(sessionId) &&
+        !this.clientDelivery.childWorkOpen(sessionId)
+      ) {
+        this.conversationDelivery.retryOffAccount(sessionId)
+      }
+    },
     (sessionId) => this.background.read(sessionId),
     (sessionId) => this.runtimeState?.startFlights.projectsStarting(sessionId) ?? false,
     this.sessions,
@@ -86,7 +96,8 @@ export class StructuredAgentSessionHost {
       (id, e) => this.eventRecovery.recoverAfterSinkFailure(id, e),
       (expired) => this.lifetime.expireStartup(expired),
       (id) => this.conversationDelivery?.loop.isRunning(id) ?? false,
-      this.clientDelivery
+      this.clientDelivery,
+      (id) => this.conversationDelivery?.retryOffAccount(id)
     )
     this.conversationDelivery = conversation.createStructuredAgentSessionConversationDelivery({
       deps,
@@ -95,7 +106,8 @@ export class StructuredAgentSessionHost {
       serialize: (sessionId, task) => this.serialize(sessionId, task),
       // Quit drains tracked starts before eviction so their children are stopped.
       trackStart: (start) => this.tasks.trackAttach(start),
-      startProviderChild: (id, startedFor) => claimAgent(this.attachContext(), id, startedFor),
+      startProviderChild: (id, submission) =>
+        claimAgent(this.attachContext(), id, submission.clientMessageId),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       clientDelivery: this.clientDelivery,
@@ -128,7 +140,7 @@ export class StructuredAgentSessionHost {
       open: (id) => this.conversationDelivery.open(id, { signal: this.lifetime.signal }),
       // In-flight starts count as execution before a child is indexed.
       deliveryActive: (id) => this.runtimeState.hasDeliveryWork(id),
-      closeStatus: usageLimit.closeStatus(() => this.usageLimitContinue, this.clientDelivery),
+      closeStatus: usageLimit.closeStatus(() => this.usageLimitContinue, this.tabs),
       childWorkOpen: this.clientDelivery.childWorkOpen,
       viewed: (sessionId) => this.clientDelivery.subscribers.subscriberCount(sessionId) > 0
     })
@@ -142,14 +154,28 @@ export class StructuredAgentSessionHost {
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
+  startingSessionIds = (): string[] => [
+    ...new Set([
+      ...this.runtimeState.startFlights.startingSessionIds(),
+      ...this.runtimeState.acquireAborts.activeSessionIds()
+    ])
+  ]
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
-  readonly reads = createStructuredAgentSessionConversationReads(() => ({
-    ...this.lifetimeContext(),
-    serialize: this.serialize,
-    seal: (id) => this.runtimeState.sealEventSink(id),
+  assessUpdateChats = (stillFenced?: () => boolean, allowRestartResume?: boolean) =>
+    assessUpdateChats(this.collaborators(), stillFenced, allowRestartResume)
+  private readonly contexts = createStructuredAgentSessionHostContexts(() => ({
+    deps: this.deps,
+    tasks: this.tasks,
+    lifetime: this.lifetime,
+    sessions: this.sessions,
+    conversationDelivery: this.conversationDelivery,
+    runtimeState: this.runtimeState,
     clientDelivery: this.clientDelivery,
-    conversation: (sessionId) => this.lifetime.conversation(sessionId)
+    eventRecovery: this.eventRecovery,
+    serialize: this.serialize,
+    now: () => this.now()
   }))
+  readonly reads = createStructuredAgentSessionConversationReads(this.contexts.readsContext)
   sessionAgent = this.reads.sessionAgent
   attentionReads = this.reads.attentionReads
   readModelCatalog = this.reads.readModelCatalog
@@ -159,29 +185,8 @@ export class StructuredAgentSessionHost {
 
   handleAdapterEvent = (e: Parameters<EventRecovery['handle']>[0]) => this.eventRecovery.handle(e)
 
-  // Keep inference so publishStatus stays required in the attach-context spread.
-  private lifetimeContext = () =>
-    ({
-      deps: this.deps,
-      runtimeState: this.runtimeState,
-      sessions: this.sessions,
-      now: () => this.now(),
-      publishStatus: this.clientDelivery.publishStatus,
-      generationEnded: this.clientDelivery.publishGenerationEnded,
-      wakeDelivery: (sessionId: string) => this.conversationDelivery.loop.wake(sessionId),
-      endExitedChild: this.eventRecovery.endExitedChildUnderSerialize
-    }) satisfies HostTypes.StructuredAgentSessionLifetimeContext
-
-  private attachContext = (): HostTypes.StructuredAgentSessionAttachContext => ({
-    ...this.lifetimeContext(),
-    subscribers: this.clientDelivery.subscribers,
-    tasks: this.tasks,
-    reconcileLeases: (sessionId) => this.runtimeState.reconcileLeases(sessionId),
-    serialize: (sessionId, task) => this.serialize(sessionId, task),
-    openProviderChild: this.eventRecovery.openProviderChild,
-    openConversation: this.conversationDelivery.open,
-    trackPendingGoneRunRepair: this.conversationDelivery.pendingGoneRunRepairs.track
-  })
+  private lifetimeContext = this.contexts.lifetimeContext
+  private attachContext = this.contexts.attachContext
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
   close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
 
@@ -203,6 +208,7 @@ export class StructuredAgentSessionHost {
   isSessionTabVisible = this.tabs.isSessionTabVisible
   getPersistedVisibleSessionTabIndex = this.tabs.getPersistedVisibleSessionTabIndex
   getSessionTabId = this.tabs.getSessionTabId
+  finishHiddenSessionTabs = this.tabs.finishHiddenSessionTabs
   showSessionTabs = this.tabs.showSessionTabs
   setSessionTabVisibility = this.tabs.setSessionTabVisibility
   notifySessionTabHidden = this.tabs.notifySessionTabHidden
@@ -326,6 +332,9 @@ export class StructuredAgentSessionHost {
   commandDetail: Background['commandDetail'] = (...a) => this.background.commandDetail(...a)
 
   publishChildWorkEvidence = this.clientDelivery.publishChildWork
+  hasChildWorkOpen = this.clientDelivery.childWorkOpen
+  publishPromptSuggestion: StructuredAgentSessionClientDelivery['subscribers']['promptSuggestions']['publish'] =
+    (id, s) => this.clientDelivery.subscribers.promptSuggestions.publish(id, s)
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)
 
   subscribeStatus = this.clientDelivery.subscribeStatus
@@ -342,17 +351,6 @@ export class StructuredAgentSessionHost {
     this.usageLimitContinue.readState(id, await this.clientDelivery.readUsageLimitCut(id, true))
   publishedWork = this.clientDelivery.readPublishedWork
 
-  private collaborators = () => ({
-    deps: this.deps,
-    tasks: this.tasks,
-    lifetime: this.lifetime,
-    sessions: this.sessions,
-    conversationDelivery: this.conversationDelivery,
-    runtimeState: this.runtimeState,
-    clientDelivery: this.clientDelivery,
-    subscribers: this.clientDelivery.subscribers,
-    serialize: this.serialize,
-    now: () => this.now()
-  })
+  private collaborators = this.contexts.collaborators
   collaboratorsForTests = this.collaborators
 }

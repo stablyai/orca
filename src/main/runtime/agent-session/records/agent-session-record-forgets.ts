@@ -3,6 +3,10 @@
 import { setImmediate } from 'node:timers/promises'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
+import type {
+  AutomationQueuedCard,
+  AutomationQueuedPrompts
+} from '../../../native-chat/agent-session-journal/journal-message-chats'
 import { DeletedChats, type DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
 import type { AgentSessionChatForget, AgentSessionIdleForget } from './agent-session-record-forget'
 import {
@@ -40,6 +44,15 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
     this.loadedLocalFolderWorkspaceIds = new Set(loadedLocalFolderWorkspaceIds)
   }
 
+  async hideSessionTabs(admit: () => string[]): Promise<void> {
+    await this.transactions.commandIfNeeded(() => {
+      const sessionIds = admit()
+      return sessionIds.length
+        ? { kind: 'tabs-hide', sessionIds, legacyTabIds: this.transactions.legacySessionTabIds }
+        : null
+    })
+  }
+
   hasLoadedLocalFolderWorkspaces = (): boolean => this.loadedLocalFolderWorkspaceIds.size > 0
 
   hasLoadedLocalFolderWorkspace = (workspaceId: string): boolean =>
@@ -52,6 +65,20 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
       throw new Error('journal reader returned no chats')
     }
     return read.sessionIds
+  }
+
+  /** The automation's prompts still queued, found without opening a chat. */
+  cardsQueuedByAutomation = async (
+    prompts: AutomationQueuedPrompts
+  ): Promise<AutomationQueuedCard[]> => {
+    const read = await this.journalDatabase.readers.database({
+      kind: 'automation-queue-cards',
+      ...prompts
+    })
+    if (read.kind !== 'automation-queue-cards') {
+      throw new Error('journal reader returned no cards')
+    }
+    return read.cards
   }
 
   chatBytes = async (

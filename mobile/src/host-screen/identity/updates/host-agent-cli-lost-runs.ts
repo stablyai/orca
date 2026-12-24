@@ -12,7 +12,23 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 // Window to pair a phone-started run's RPC reply with its matching `agentCliUpdateFinished` event.
 const OWN_RUN_FINISH_COALESCE_MS = 5_000
 
-export type CheckAttempt = { failed: boolean }
+export type CheckAttempt = {
+  phase: 'queued' | 'reading' | 'succeeded' | 'failed'
+  retryOnFailure?: boolean
+  retry?: CheckAttempt
+}
+
+// Only a second signal sharing an unfinished check earns a retry. The retry starts unpaired.
+function shareCheck(check: CheckAttempt, forceCheck: () => CheckAttempt): void {
+  if (check.retryOnFailure) {
+    return
+  }
+  if (check.phase === 'failed') {
+    forceCheck()
+  } else if (check.phase !== 'succeeded') {
+    check.retryOnFailure = true
+  }
+}
 
 export type UnansweredRun = {
   row: AgentCliUpdateRun
@@ -22,7 +38,9 @@ export type UnansweredRun = {
 }
 
 export type ActiveOwnRun = {
-  /** Check already started by `agentCliUpdateFinished` while this run's RPC was in flight. */
+  finishSeen: boolean
+  waitingForAnswer: boolean
+  /** A timed-out update still needs its finish read while waiting for a late answer. */
   finishEventCheck: CheckAttempt | null
 }
 
@@ -81,7 +99,11 @@ export function startActiveOwnRun(
       pending.superseded = true
     }
   }
-  const activeRun: ActiveOwnRun = { finishEventCheck: null }
+  const activeRun: ActiveOwnRun = {
+    finishSeen: false,
+    waitingForAnswer: true,
+    finishEventCheck: null
+  }
   state.activeOwnRuns.set(agent, activeRun)
   return activeRun
 }
@@ -108,6 +130,23 @@ export function reattachLostRuns(
     return
   }
   followLostRuns(state, client, forceCheck, isCurrent)
+}
+
+export function checkUnansweredRun(
+  state: HostUpdateEventState,
+  agent: AgentCliUpdateAgent,
+  row: AgentCliUpdateRun,
+  active: ActiveOwnRun,
+  recheck: () => CheckAttempt
+): CheckAttempt {
+  active.waitingForAnswer = false
+  state.unanswered.set(agent, { row, markedAt: Date.now(), finished: active.finishSeen })
+  const initial = recheck()
+  if (active.finishSeen) {
+    active.finishEventCheck = initial
+    initial.retryOnFailure = true
+  }
+  return initial
 }
 
 /** Follows a computer's event stream for its unanswered runs until none remains. */
@@ -143,7 +182,7 @@ export function followLostRuns(
     if (event.type === 'ready' && !('joined' in event)) {
       const initial = pendingInitialCheck
       pendingInitialCheck = null
-      if (initial && !('replayed' in event) && !initial.failed) {
+      if (initial && !('replayed' in event) && initial.phase !== 'failed') {
         return
       }
       forceCheck()
@@ -207,10 +246,7 @@ function handleAgentCliUpdateFinished(
     if (pending) {
       state.pendingOwnFinish.delete(agent)
       if (Date.now() <= pending.expiresAt) {
-        if (pending.check.failed) {
-          // Retry the failed check for the previous run without binding it to a newer active run.
-          forceCheck()
-        }
+        shareCheck(pending.check, forceCheck)
         return
       }
       if (pending.superseded) {
@@ -220,13 +256,17 @@ function handleAgentCliUpdateFinished(
       }
     }
   }
-  const attempt = forceCheck()
-  if (agent) {
-    const active = state.activeOwnRuns.get(agent)
-    if (active) {
-      active.finishEventCheck = attempt
+  const active = agent && state.activeOwnRuns.get(agent)
+  if (active) {
+    active.finishSeen = true
+    // An older same-agent finish can arrive mid-install. Read after the answer or on loss.
+    if (active.waitingForAnswer) {
+      return
     }
+    active.finishEventCheck = forceCheck()
+    return
   }
+  forceCheck()
 }
 
 /** Triggers one post-answer check unless the host's finish event already started a healthy one. */
@@ -237,13 +277,13 @@ export function recheckAfterOwnRunAnswer(
   forceCheck: () => CheckAttempt
 ): void {
   if (activeRun.finishEventCheck) {
-    if (activeRun.finishEventCheck.failed) {
-      forceCheck()
-    }
+    shareCheck(activeRun.finishEventCheck, forceCheck)
     return
   }
   const attempt = forceCheck()
-  if (state.eventListeners > 0) {
+  if (activeRun.finishSeen) {
+    attempt.retryOnFailure = true
+  } else if (state.eventListeners > 0) {
     state.pendingOwnFinish.set(agent, {
       expiresAt: Date.now() + OWN_RUN_FINISH_COALESCE_MS,
       check: attempt,

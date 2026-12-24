@@ -1,5 +1,4 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { BotFoldMove } from '../../../shared/ui-chrome/bot-fold-carryover'
 import type {
   ProjectMembershipInput,
   WorkspaceMembershipRoots
@@ -56,13 +55,23 @@ export type WindowOwnershipWindowPort = {
   getRendererId?(windowKey: string): number | null
   isReady(windowKey: string): boolean
   isFocused?(windowKey: string): boolean
-  openMainWindow?(): Promise<boolean> | boolean
+  openMainWindow?(options?: { readonly inBackground?: boolean }): Promise<boolean> | boolean
   translateLabel?(key: 'mainWindow' | 'floatingTerminal'): string
+  formatClaimsOverflow?(count: number): string
   openWindow(request: OpenOwnedWindowRequest): Promise<boolean> | boolean
   waitUntilReady(windowKey: string, timeoutMs: number): Promise<boolean>
   destroyWindow(windowKey: string): void
   closeWindow(windowKey: string): void
   focusWindow(windowKey: string, mode: 'focus' | 'show-inactive'): boolean
+  selectWorkspace?(
+    windowKey: string,
+    ref: WindowWorkspaceRef,
+    options?: {
+      readonly providesInitialSurface?: boolean
+      readonly tabId?: string
+      readonly leafId?: string
+    }
+  ): void
   requestRelease(
     windowKey: string,
     request: OwnershipReleaseRequest,
@@ -70,14 +79,12 @@ export type WindowOwnershipWindowPort = {
   ): Promise<MainOwnershipReleaseResponse | null>
   notifyReleaseAborted(windowKey: string, transferId: string): void
   broadcastChanged(snapshot: WindowOwnershipSnapshot): void
+  /** Every workspace a running move holds; only a host in another process needs telling. */
+  sendTransfersChanged?(workspaces: readonly WorkspaceIdentity[]): void
   sendMoved(windowKey: string, notice: OwnershipMovedNotice): void
   sendMoveFailed(windowKey: string, notice: OwnershipMoveFailedNotice): void
-  /** Carry per-bot sidebar fold state across windows before closing sources or broadcasting claims. */
-  onBotMovesCommitted?(moves: readonly BotFoldMove[]): void
   getBounds(windowKey: string): WindowBoundsRect | null
   getWindowId?(windowKey: string): number | null
-  hasProtectedClientPages?(windowKey: string): Promise<boolean>
-  hasSyncProtectedClientPages?(windowKey: string): boolean
   listRegisteredWindowKeys(): readonly string[]
 }
 
@@ -102,8 +109,12 @@ export type WindowOwnershipLayoutPort = {
   readWorkspace?(ws: WorkspaceIdentity): WorkspaceLayout | undefined
   /** Whether a paired server is too old for main to read or move its layouts. */
   isOutdatedHost?(hostId: ExecutionHostId): boolean
+  /** The group in front in the window that owns the workspace, as it last saved it. */
+  activeGroupOfOwner?(ws: WorkspaceIdentity): string | null | undefined
   /** The tab a group shows, as its window last saved it. */
   activeTabOfGroup?(ws: WorkspaceIdentity, groupId: string): string | null | undefined
+  /** The pane with the caret in a terminal tab, as its window last saved it. */
+  activePaneOfTab?(ws: WorkspaceIdentity, entityId: string): string | null | undefined
   /** A tab's label as main's layout knows it (its custom title, else its content's). */
   tabLabel?(ws: WorkspaceIdentity, tabId: string): string | null
   /** Every tab of one split workspace for Cmd+J's cross-window overview. */
@@ -139,14 +150,18 @@ export type WindowOwnershipPersistencePort = {
   setWindowPayload(
     windowKey: string,
     payload: WindowOwnershipPayload,
-    options?: { parentWindowKey?: string }
+    options?: { parentWindowKey?: string; kind?: 'project' | 'bot' | 'workspace' | 'tab' }
   ): void
   clearWindowPayload(windowKey: string): void
 }
 
 /** Catalog and membership facts supplied by OrcaRuntimeService. */
+export type WindowMembershipInput = ProjectMembershipInput & {
+  readonly unavailableWorktrees?: ReadonlySet<WorkspaceIdentity>
+}
+
 export type WindowOwnershipCatalogPort = {
-  getMembershipInput(): ProjectMembershipInput
+  getMembershipInput(): WindowMembershipInput
   getRestoreCatalogSnapshot(): RestoreCatalogSnapshot
   hasProject(hostId: ExecutionHostId, repoId: string): boolean
   hasBot?(hostId: ExecutionHostId, homeWorkspaceKey: string, botId: string): boolean

@@ -4,11 +4,15 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
   type GroupWindowClaim,
   type WindowClaims,
   type WindowOwnershipView,
+  type WindowWorkspaceRef,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { ownerOfGroup } from '../../../shared/window-ownership/window-group-claims'
+import { landingCommand } from '../../../shared/window-ownership/window-group-layout-moves'
 import type { TransferReason } from '../../../shared/window-ownership/window-ownership-contracts'
 import { EDITOR_KINDS } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-workspace-move'
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
@@ -18,13 +22,12 @@ import type {
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import { commitOwnershipTransferSync } from './window-ownership-commit'
-import { pruneMissingGroupClaims } from './window-group-ownership'
+import { ownershipLevelsOf, pruneMissingGroupClaims } from './window-group-ownership'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { WindowOwnershipState } from './window-ownership-state'
 import type { GroupTransferContext, HeldInput } from './window-group-quiesce'
 
 export {
-  createClosingBrowserPageCommitGuard,
   finishHeld,
   quiesceTabs,
   reportQuiesceTabsFailure,
@@ -49,8 +52,6 @@ export type CommitExtra = {
   readonly liveTarget?: string
   /** Optional revalidation run right before committing (e.g. crash recovery aborts if renderer recovered). */
   readonly beforeCommit?: () => boolean
-  /** Optional synchronous veto on the exact windows about to close before commit mutates state. */
-  readonly canCloseWindows?: (windowsToClose: readonly string[]) => boolean
 }
 
 export function noClaimChange(windows: readonly WindowClaims[]): WindowClaimMutationResult {
@@ -59,6 +60,50 @@ export function noClaimChange(windows: readonly WindowClaims[]): WindowClaimMuta
 
 export function ownerOfWorkspace(state: WindowOwnershipState, ws: WorkspaceIdentity): string {
   return state.applied.get(ws) ?? MAIN_WINDOW_KEY
+}
+
+/** The landing rule for `tabIds` in a window as it is now. */
+export function landingIn(
+  { state, ports }: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  windowKey: string,
+  layout: WorkspaceLayout,
+  tabIds: readonly string[],
+  returnTo?: GroupWindowClaim['returnTo']
+) {
+  const levels = ownershipLevelsOf(state)
+  return landingCommand(
+    layout,
+    tabIds,
+    {
+      draws: (groupId) => ownerOfGroup(levels, ws, groupId) === windowKey,
+      activeGroupId:
+        windowKey === ownerOfWorkspace(state, ws)
+          ? ports.layout.activeGroupOfOwner?.(ws)
+          : state.viewsByWindow.get(windowKey)?.split?.activeGroupId
+    },
+    returnTo
+  )
+}
+
+/**
+ * Where a strip moved as a whole goes back to. One already out keeps its address. Else it is a split of its
+ * own, named by its own id, if a strip beside it is still in its window or left as a split of its own.
+ */
+export function returnToOf(
+  state: WindowOwnershipState,
+  ws: WorkspaceIdentity,
+  layout: WorkspaceLayout,
+  groupId: string
+): GroupWindowClaim['returnTo'] {
+  const windowOf = (id: string) => ownerOfGroup(ownershipLevelsOf(state), ws, id)
+  const addressOf = (id: string) =>
+    claimedGroupsOf(state, windowOf(id)).find((claim) => claim.groupId === id)?.returnTo
+  const isSplit = layout.groups.some(
+    ({ id }) =>
+      id !== groupId && (windowOf(id) === windowOf(groupId) || addressOf(id)?.groupId === id)
+  )
+  return addressOf(groupId) ?? (isSplit ? { groupId, beforeTabId: null } : undefined)
 }
 
 export function claimedGroupsOf(
@@ -70,7 +115,7 @@ export function claimedGroupsOf(
   )
 }
 
-/** The group a move into a tab window lands in: its active group, else its first held group. */
+/** The group a tab window shows: its active group, else its first held group. */
 export function activeGroupOf(
   state: WindowOwnershipState,
   windowKey: string,
@@ -130,8 +175,7 @@ function commitGroups(
       insideLayoutWrite: extra.insideLayoutWrite,
       forceHolderSync: [ws],
       ...(extra.liveTarget ? { requiredLiveTargetWindowKey: extra.liveTarget } : {}),
-      ...(extra.targetView ? { resolveTargetView: extra.targetView } : {}),
-      ...(extra.canCloseWindows ? { canCloseWindows: extra.canCloseWindows } : {})
+      ...(extra.targetView ? { resolveTargetView: extra.targetView } : {})
     })
     if (result.ok) {
       return { ok: true }
@@ -168,15 +212,13 @@ export async function runCommit(
   if (!apply) {
     return { ok: false, code: 'commit_failed' }
   }
-  // Re-validated after every wait: a target that died during quiesce gets nothing written.
-  if (extra.liveTarget && !ctx.ports.windows.isLive(extra.liveTarget)) {
+  // Re-validated after every wait: a target that died or started closing during quiesce gets nothing written.
+  if (
+    extra.liveTarget &&
+    (!ctx.ports.windows.isLive(extra.liveTarget) || ctx.state.closingWindows.has(extra.liveTarget))
+  ) {
     return { ok: false, code: 'target_failed' }
   }
-  // Check closing protected pages synchronously BEFORE apply so remote layouts never commit when refused.
-  if (extra.canCloseWindows && !extra.canCloseWindows([])) {
-    return { ok: false, code: 'commit_failed' }
-  }
-  const { canCloseWindows: _checkedBeforeApply, ...applyExtra } = extra
   let committed: Committed | undefined
   const reply = await apply(
     ws,
@@ -191,7 +233,7 @@ export async function runCommit(
         held,
         reason,
         {
-          ...applyExtra,
+          ...extra,
           insideLayoutWrite: true
         }
       )
@@ -212,7 +254,7 @@ export async function runCommit(
     held,
     reason,
     {
-      ...applyExtra,
+      ...extra,
       insideLayoutWrite: false
     }
   )
@@ -231,6 +273,28 @@ export function groupClaim(
     workspaceKey,
     groupId,
     ...(returnTo ? { returnTo } : {})
+  }
+}
+
+/** The window a user's move ends in shows the tab, or the one it already had on the same file (S10). */
+export function showInFront(
+  ctx: GroupTransferContext,
+  ref: WindowWorkspaceRef,
+  windowKey: string,
+  tab: WorkspaceLayout['tabs'][number] | undefined
+): void {
+  const ws = workspaceIdentityOf(ref.hostId, ref.workspaceKey)
+  const tabs = ctx.ports.layout.readWorkspace?.(ws)?.tabs
+  const shown =
+    tab &&
+    (tabs?.find(({ id }) => id === tab.id) ??
+      tabs?.find(({ kind, entityId }) => kind === tab.kind && entityId === tab.entityId))
+  if (shown) {
+    const leafId = ctx.ports.layout.activePaneOfTab?.(ws, shown.entityId)
+    ctx.ports.windows.selectWorkspace?.(windowKey, ref, {
+      tabId: shown.id,
+      ...(leafId ? { leafId } : {})
+    })
   }
 }
 

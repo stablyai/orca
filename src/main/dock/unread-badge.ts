@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { stopDockNeedsYouBadge } from './dock-needs-you-badge-handle'
 import { createDefaultLinuxLauncherBadge, type LinuxLauncherBadge } from './linux-launcher-badge'
 
 let unreadCount = 0
@@ -42,6 +43,9 @@ export function setUnreadDockBadgeCount(count: number): void {
 
 /** Quit path: lets the Linux helper hide the badge and exit instead of being orphaned. */
 export function disposeUnreadDockBadge(): void {
+  // Stop the reader first so a late snooze wake cannot restore the badge.
+  stopDockNeedsYouBadge()
+  setUnreadDockBadgeCount(0)
   linuxLauncherBadge?.dispose()
   linuxLauncherBadge = null
 }

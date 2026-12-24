@@ -1,4 +1,10 @@
 // Syncs a bot's default agent and launch options when the owner's Home Chat switches harness.
+import type { ConfiguredChatPermission } from '../../shared/agent-launch/permissions/agent-chat-switch-permission'
+import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  hasTypedAgentPermission,
+  resolveAgentPermission
+} from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isBotAgent, type Bot } from '../../shared/bot-types'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../shared/bots/bot-launch'
@@ -10,6 +16,10 @@ import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
+import {
+  configuredChatPermissionMode,
+  type NewChatPermissionSettings
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
@@ -74,6 +84,17 @@ export function createBotProviderSwitchSync(
   }
 }
 
+export function botDefaultTarget(
+  bot: Pick<Bot, 'agent' | 'launch'>,
+  settings: Parameters<typeof botEffectiveLaunchOptions>[0]
+): StructuredAgentSessionTargetSelection {
+  const options = botEffectiveLaunchOptions(settings, bot)
+  return {
+    agent: bot.agent,
+    ...(Object.keys(options).length > 0 ? { options } : {})
+  }
+}
+
 export function createBotDefaultTargetResolver(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
@@ -86,7 +107,8 @@ export function createBotDefaultTargetResolver(
       !bot ||
       bot.chatAgent === undefined ||
       bot.chatAgent !== record.provider ||
-      bot.chatAgent === bot.agent
+      bot.chatAgent === bot.agent ||
+      record.defaultSwitchDismissedAt !== undefined
     ) {
       return undefined
     }
@@ -94,10 +116,25 @@ export function createBotDefaultTargetResolver(
     if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
       return undefined
     }
-    const options = botEffectiveLaunchOptions(deps.getSettings(), bot)
+    return botDefaultTarget(bot, deps.getSettings())
+  }
+}
+
+/** As a new chat of this bot or app starts: the bot's pinned Permissions, else the Settings default. */
+export function createConfiguredPermissionMode(deps: {
+  botOfRecord: (record: AgentSessionRecord) => Bot | null
+  getSettings: () => NewChatPermissionSettings
+}) {
+  return (agent: string, record: AgentSessionRecord): ConfiguredChatPermission => {
+    const settings = deps.getSettings()
+    const pinned = deps.botOfRecord(record)?.permissionMode
     return {
-      agent: bot.agent,
-      ...(Object.keys(options).length > 0 ? { options } : {})
+      mode: configuredChatPermissionMode(agent, pinned, settings),
+      agentOverride:
+        !pinned &&
+        isTuiAgent(agent) &&
+        hasTypedAgentPermission(settings) &&
+        resolveAgentPermission(agent, settings).source === 'agent'
     }
   }
 }
@@ -106,12 +143,13 @@ export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
-    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
     onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
   return {
     onProviderSwitched: createBotProviderSwitchSync(deps),
-    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps)
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
+    configuredPermissionMode: createConfiguredPermissionMode(deps)
   }
 }
