@@ -2502,6 +2502,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.setRunAgents': QuiboSetAutoStartParams,
   'quibo.setSecret': QuiboSetSecretParams,
   'quibo.startEvaluation': QuiboStartEvaluationParams,
+  'quibo.watchOrg': QuiboGetOrgSnapshotParams,
   'quibo.withdrawForgottenSecrets': null,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,

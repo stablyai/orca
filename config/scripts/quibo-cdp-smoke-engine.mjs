@@ -12,6 +12,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
+import { WebSocketServer } from 'ws'
 import { startSmokeComputer } from './quibo-cdp-smoke-computer.mjs'
 
 export const SMOKE_ENGINE_TOKEN = 'smoke-token'
@@ -152,6 +153,9 @@ const ACTIONS = {
   }
 }
 
+// Every other action is a change that the live events announce.
+const READS = new Set(['tickets.history', 'autoStart.get'])
+
 function readSmokeEngineData(state) {
   const data = buildSmokeEngineData()
   const patch = (records, changes) => records.map((r) => ({ ...r, ...changes.get(r.id) }))
@@ -203,12 +207,27 @@ export function startSmokeEngine(port) {
         const { method, args = [] } = JSON.parse(raw || '{}')
         const done = ACTIONS[method]?.(state, args)
         const data = readSmokeEngineData(state)
+        if (method in ACTIONS && !READS.has(method)) {
+          live.clients.forEach((client) => client.send(JSON.stringify({ type: 'event' })))
+        }
         send(200, { result: method in data ? data[method] : (done ?? { ok: true }) })
       })
       return
     }
     send(404, { error: { message: 'not found' } })
   })
+  const live = new WebSocketServer({ noServer: true })
+  server.on('upgrade', (req, socket, head) => {
+    if (req.url !== '/events' || req.headers.authorization !== `Bearer ${SMOKE_ENGINE_TOKEN}`) {
+      return socket.destroy()
+    }
+    live.handleUpgrade(req, socket, head, (client) => {
+      client.send(JSON.stringify({ type: 'ready', sequence: 0 }))
+      const ping = setInterval(() => client.ping(), 5_000)
+      client.on('close', () => clearInterval(ping))
+    })
+  })
+  server.on('close', () => live.clients.forEach((client) => client.terminate()))
   return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)))
 }
 

@@ -111,14 +111,25 @@ function readMachines(readings: readonly HealthReading[]): HealthMachine[] {
 
 const hostKey = (name: string): string => name.toLowerCase().replace(/\.local$/, '')
 
-/** An engine registers its computer under the hostname, which is all that links the two. */
+/** A computer and its machine in the engine: the same name, else the machine its own token is for. */
 export function healthRows(readings: readonly HealthReading[]): HealthRow[] {
   const machines = readMachines(readings)
   const matched = new Set<string>()
+  const hostNames = new Set(
+    readings.flatMap(({ name, computer }) => [name, computer.label]).map(hostKey)
+  )
+  // A copied token must not turn one computer into another that is here under its own name.
+  const own = ({ snapshot, state }: HealthReading): HealthMachine | null => {
+    const machine =
+      state === 'ready' ? machines.find(({ id }) => id === snapshot?.actorMachineId) : undefined
+    return machine && !matched.has(machine.id) && !hostNames.has(hostKey(machine.name))
+      ? machine
+      : null
+  }
   const rows: HealthRow[] = readings.map((reading) => {
     const names = [reading.name, reading.computer.label].map(hostKey)
     const same = machines.filter(({ name }) => names.includes(hostKey(name)))
-    const machine = same.length === 1 ? same[0] : null
+    const machine = same.length === 1 ? same[0] : own(reading)
     if (machine) {
       matched.add(machine.id)
     }

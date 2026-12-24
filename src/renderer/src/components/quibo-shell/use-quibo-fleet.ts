@@ -52,7 +52,10 @@ export function useQuiboFleet(
 ): {
   fleet: readonly QuiboMachineOverview[]
   refreshFleet: () => Promise<void>
+  /** Reads every organisation of the computer again. */
   refreshFleetComputer: (computerId: string) => Promise<void>
+  /** Like one round of the poll, on one computer. */
+  readFleetComputer: (computerId: string) => Promise<void>
 } {
   const [readings, setReadings] = useState<Readonly<Record<string, MachineReadings>>>({})
   const preferredOrgRef = useRef(preferredOrgName)
@@ -155,15 +158,17 @@ export function useQuiboFleet(
   )
   const refreshFleet = useCallback(() => readFleet(true), [readFleet])
 
-  const refreshFleetComputer = useCallback(
-    async (computerId: string) => {
+  const readOne = useCallback(
+    async (computerId: string, rereadAll: boolean) => {
       const computer = physicalComputers.find((c) => c.id === computerId)
       if (computer) {
-        await readComputer(computer, true)
+        await readComputer(computer, rereadAll)
       }
     },
     [physicalComputers, readComputer]
   )
+  const refreshFleetComputer = useCallback((id: string) => readOne(id, true), [readOne])
+  const readFleetComputer = useCallback((id: string) => readOne(id, false), [readOne])
 
   useEffect(() => {
     void readFleet(false)
@@ -197,7 +202,7 @@ export function useQuiboFleet(
     [physicalComputers, readings]
   )
 
-  return { fleet, refreshFleet, refreshFleetComputer }
+  return { fleet, refreshFleet, refreshFleetComputer, readFleetComputer }
 }
 
 export function buildAllMachinesOption(

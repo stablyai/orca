@@ -119,6 +119,8 @@ export const QuiboOrgSnapshotSchema = lazyZodSchema(() =>
     actorKind: z.string().nullable(),
     // Older hosts do not send it.
     actorRole: z.string().nullish(),
+    /** This computer in the engine's list, whatever name it has there. Older hosts do not send it. */
+    actorMachineId: z.string().nullish(),
     notionConnected: z.boolean(),
     notionDataSourceName: z.string().nullable(),
     tickets: z.array(QuiboEngineTicketSchema),

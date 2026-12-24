@@ -81,7 +81,7 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
     await test.step('The organisation header counts machines, and its menu invites a person', async () => {
       const machines = page.getByTestId('quibo-org-hosts-chip')
       const settings = page.getByTestId('quibo-settings-window')
-      await expect(machines).toHaveText('3/4 machines online')
+      await expect(machines).toHaveText('3/3 machines online')
       await machines.click()
       await expect(settings.getByTestId('quibo-org-page')).toContainText('build box 1')
       await page.keyboard.press('Escape')
@@ -335,6 +335,17 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await page.keyboard.press('Escape')
       await expect(drawer).toBeHidden()
       await expect(taskGroup('Internal')).toContainText('Cancelled')
+    })
+
+    await test.step('A ticket added elsewhere shows up without waiting for the poll', async () => {
+      const title = 'Added from another computer'
+      await fetch(`http://127.0.0.1:${address.port}/rpc`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${SMOKE_ENGINE_TOKEN}` },
+        body: JSON.stringify({ method: 'tickets.create', args: [{ title }] })
+      })
+      // The poll reads every 10 seconds at best.
+      await expect(tasks.getByRole('button', { name: title })).toBeVisible({ timeout: 4_000 })
     })
 
     await test.step('Approving the pending approval empties Needs you', async () => {

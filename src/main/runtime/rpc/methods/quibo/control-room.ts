@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   QuiboCancelTicketParams,
   QuiboCreateTicketParams,
@@ -47,9 +48,35 @@ import {
   postQuiboTicketDiagrams
 } from '../../../../quibo-control-room/ticket-changes/ticket-changes-service'
 import { getQuiboTicketSteps } from '../../../../quibo-control-room/ticket-steps'
-import { defineMethod, InvalidArgumentError } from '../../core'
+import { watchQuiboOrgChanges } from '../../../../quibo-control-room/watch-org-changes'
+import {
+  defineMethod,
+  defineStreamingMethod,
+  InvalidArgumentError,
+  type RpcContext
+} from '../../core'
+import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { QUIBO_GITHUB_METHODS } from './github'
 import { QUIBO_SECRET_METHODS } from './secrets'
+
+/** Open until the app stops listening or its connection ends. */
+async function watchOrg(
+  orgName: string,
+  context: RpcContext,
+  emit: (result: unknown) => void
+): Promise<void> {
+  const stop = new AbortController()
+  const { close } = bindStructuredAgentSessionStream(
+    context,
+    `quibo-watch-org:${randomUUID()}`,
+    () => stop.abort()
+  )
+  try {
+    await watchQuiboOrgChanges(orgName, () => emit({ type: 'changed' }), stop.signal)
+  } finally {
+    close()
+  }
+}
 
 export const QUIBO_CONTROL_ROOM_METHODS = [
   defineMethod({
@@ -58,6 +85,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: null,
     handler: async () => listQuiboOrgs()
+  }),
+  defineStreamingMethod({
+    name: 'quibo.watchOrg',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboGetOrgSnapshotParams,
+    handler: ({ orgName }, context, emit) => watchOrg(orgName, context, emit)
   }),
   defineMethod({
     name: 'quibo.getOrgSnapshot',

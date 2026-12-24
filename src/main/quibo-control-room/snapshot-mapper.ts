@@ -51,6 +51,7 @@ export function mapOnlineSnapshot(input: {
   org: ConfiguredQuiboOrg
   actorKind: string | null
   actorRole: string | null
+  actorMachineId: string | null
   schemaVersion: number | null
   notionConnected: boolean
   rawTickets: RawEngineTicket[]
@@ -173,6 +174,7 @@ export function mapOnlineSnapshot(input: {
     error: null,
     actorKind: input.actorKind,
     actorRole: input.actorRole,
+    actorMachineId: input.actorMachineId,
     notionConnected: input.notionConnected,
     notionDataSourceName: null,
     tickets,

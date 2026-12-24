@@ -14,6 +14,7 @@ import { formatComputerName } from './QuiboTopBar'
 import { buildAllMachinesOption, useQuiboFleet } from './use-quibo-fleet'
 import { useQuiboPhysicalComputers } from './use-quibo-physical-computers'
 import { useQuiboItemRefresh } from './use-quibo-item-refresh'
+import { useQuiboLiveChanges } from './use-quibo-live-changes'
 import { useQuiboMachineDetails } from './use-quibo-machine-details'
 import { useQuiboShellActions } from './use-quibo-shell-actions'
 import { useQuiboShownOrganisation } from './use-quibo-shown-organisation'
@@ -42,7 +43,7 @@ export function useQuiboShellState() {
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
 
   const physicalComputers = useQuiboPhysicalComputers()
-  const { fleet, refreshFleet, refreshFleetComputer } = useQuiboFleet(
+  const { fleet, refreshFleet, refreshFleetComputer, readFleetComputer } = useQuiboFleet(
     physicalComputers,
     selectedOrgName
   )
@@ -212,6 +213,12 @@ export function useQuiboShellState() {
     loadedComputerId: loaded?.computerId ?? null,
     refreshFleetComputer,
     refreshLoaded: refreshSelected
+  })
+  useQuiboLiveChanges(fleet, fleetView.orgName, async (computerId) => {
+    await Promise.all([
+      readFleetComputer(computerId),
+      computerId === targetId ? refreshSelected() : undefined
+    ])
   })
   const { busyActionId, actionNotice, decideApproval, launchTicket, cancelTicket } =
     useQuiboShellActions(refreshItem)

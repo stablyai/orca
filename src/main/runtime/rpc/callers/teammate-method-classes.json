@@ -1293,6 +1293,7 @@
     "quibo.setRunAgents",
     "quibo.setSecret",
     "quibo.startEvaluation",
+    "quibo.watchOrg",
     "quibo.withdrawForgottenSecrets",
     "reference.find",
     "reference.list",

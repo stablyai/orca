@@ -23,7 +23,7 @@ export class EngineClientError extends Error {
   }
 }
 
-function buildHeaders(token: string): Record<string, string> {
+export function engineHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,
     'Content-Type': 'application/json',
@@ -39,7 +39,7 @@ export async function engineConnect(
   const url = `${baseUrl.replace(/\/+$/, '')}/connect`
   const response = await fetch(url, {
     method: 'GET',
-    headers: buildHeaders(token),
+    headers: engineHeaders(token),
     signal: AbortSignal.timeout(timeoutMs)
   })
   if (response.status === 401 || response.status === 403) {
@@ -62,7 +62,7 @@ export async function engineRpc<TResult>(
   const url = `${baseUrl.replace(/\/+$/, '')}/rpc`
   const response = await fetch(url, {
     method: 'POST',
-    headers: buildHeaders(token),
+    headers: engineHeaders(token),
     body: JSON.stringify({ method, args }),
     signal: AbortSignal.timeout(timeoutMs)
   })

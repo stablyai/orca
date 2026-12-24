@@ -210,6 +210,7 @@ export async function getQuiboOrgSnapshot(
       org,
       actorKind: connectInfo.actor?.kind ?? null,
       actorRole: connectInfo.actor?.role ?? null,
+      actorMachineId: connectInfo.actor?.machineId ?? null,
       schemaVersion: connectInfo.schemaVersion ?? null,
       notionConnected,
       rawTickets,
