@@ -10,6 +10,7 @@ import {
   loadWorkspaceEmojiShortcodeDataset,
   useWorkspaceEmojiShortcodeDataset
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
+import { useCompleteShortcodesOnLoad } from '@/components/workspace-emoji/emoji-replacement-input'
 import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
 import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
@@ -54,7 +55,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   const { mode: sourceMode } = search
   // Why: the composer's value handler changes identity per keystroke; a stable wrapper lets the memoized emoji button skip re-renders.
   const handleEmojiPickerValueChange = useLatestHandler(props.onValueChange)
-  const { emojiCursor, emojiCommandValue } = focus
+  const { emojiCursor, emojiCommandValue, localInputRef } = focus
   const activeEmojiShortcode = useMemo(
     () => getActiveWorkspaceEmojiShortcode(value, emojiCursor),
     [emojiCursor, value]
@@ -115,8 +116,12 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   }
   const actions = useSmartWorkspaceNameFieldActions(foundation, { ...search, activeEmojiShortcode })
   const { applyEmojiReplacement } = actions
-  // An edit made before the dataset resolved skipped completion; re-run it once when the dataset lands.
-  const skippedEmojiCompletionRef = useRef(false)
+  const skippedEmojiCompletionRef = useCompleteShortcodesOnLoad({
+    applyReplacement: applyEmojiReplacement,
+    datasetReady: emojiDatasetReady,
+    inputRef: localInputRef,
+    value
+  })
   const completeEmojiShortcode = useCallback(
     (nextValue: string, nextCursor: number | null): WorkspaceEmojiReplacement | null => {
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
@@ -125,18 +130,8 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       }
       return replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
     },
-    []
+    [skippedEmojiCompletionRef]
   )
-  useEffect(() => {
-    if (!emojiDatasetReady || !skippedEmojiCompletionRef.current) {
-      return
-    }
-    skippedEmojiCompletionRef.current = false
-    const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(value, emojiCursor)
-    if (completedEmoji) {
-      applyEmojiReplacement(completedEmoji)
-    }
-  }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, value])
   useJiraUrlAutoSelect({
     value,
     completedValue,

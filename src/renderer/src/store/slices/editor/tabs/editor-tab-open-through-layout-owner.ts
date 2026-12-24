@@ -117,7 +117,7 @@ export function openEditorTabThroughLayoutOwner(
     ...editorTabContent(file, worktreeId),
     ...(groupId ? { groupId, ...newGroupSplitOf(state, worktreeId, groupId, tabId) } : {}),
     ...(open.index !== undefined ? { index: open.index } : {}),
-    // Main stamps the tab's time (ledger L186); the frame draws it.
+    // Main stamps the tab's time; the frame draws it.
     ...(open.isPreview ? { preview: true } : {}),
     ...(dirtyTabIds.length > 0 ? { dirtyTabIds } : {})
   }
