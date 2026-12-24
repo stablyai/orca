@@ -3,7 +3,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
-import type { WorkerDockRowView } from './dock/WorkerDockRow'
+import { WorkerDockHostClockContext, type WorkerDockRowView } from './dock/WorkerDockRow'
 import type {
   WorkerDockElsewhereEntry,
   WorkerDockSnapshot
@@ -212,51 +212,54 @@ export function NativeChatStructuredSessionStatus(props: {
       failureFocus.release()
     }
   }, [attemptOpen, failureFocus])
+  const hostClockOffsetMs = typeof feed.hostClockOffsetMs === 'number' ? feed.hostClockOffsetMs : 0
   return (
     <WorkerDockFeedLossesContext.Provider value={feed.readLosses}>
-      <NativeChatBackgroundTasksStatus
-        isVisible={props.isVisible}
-        sessionId={props.sessionId}
-        workerRows={controlledWorkerRows}
-        workerIdentities={controlledWorkerIdentities}
-        onOpenWorker={expandedDetail.openOrToggle}
-        expandedWorkerDetail={expandedDetail.active}
-        onWorkerAction={owner.action}
-        onClearAll={owner.clearAll}
-        loadWindow={feed.loadWindow}
-        elsewhere={elsewhere}
-        onOpenElsewhere={elsewhereOpen}
-        incomplete={backgroundTasks.incomplete}
-        unavailable={!feed.available}
-        tasks={backgroundTasks.tasks}
-        settledTasks={backgroundTasks.settledTasks}
-        {...(backgroundTasks.children
-          ? { childViews: backgroundTasks.children, childRowContext }
-          : {})}
-        indicatorActive={backgroundTasks.isMonitoring}
-        supportsTaskStop={backgroundTasks.supportsStop}
-        offersStopAll={backgroundTasks.offersStopAll}
-        stoppingTaskIds={new Set([...stop.stoppingTaskIds, ...owner.pending])}
-        stoppingAll={stop.stoppingAll}
-        expanded={expandedHere}
-        onExpandedChange={(value) => {
-          if (!value) {
-            expandedDetail.clear()
+      <WorkerDockHostClockContext.Provider value={hostClockOffsetMs}>
+        <NativeChatBackgroundTasksStatus
+          isVisible={props.isVisible}
+          sessionId={props.sessionId}
+          workerRows={controlledWorkerRows}
+          workerIdentities={controlledWorkerIdentities}
+          onOpenWorker={expandedDetail.openOrToggle}
+          expandedWorkerDetail={expandedDetail.active}
+          onWorkerAction={owner.action}
+          onClearAll={owner.clearAll}
+          loadWindow={feed.loadWindow}
+          elsewhere={elsewhere}
+          onOpenElsewhere={elsewhereOpen}
+          incomplete={backgroundTasks.incomplete}
+          unavailable={!feed.available}
+          tasks={backgroundTasks.tasks}
+          settledTasks={backgroundTasks.settledTasks}
+          {...(backgroundTasks.children
+            ? { childViews: backgroundTasks.children, childRowContext }
+            : {})}
+          indicatorActive={backgroundTasks.isMonitoring}
+          supportsTaskStop={backgroundTasks.supportsStop}
+          offersStopAll={backgroundTasks.offersStopAll}
+          stoppingTaskIds={new Set([...stop.stoppingTaskIds, ...owner.pending])}
+          stoppingAll={stop.stoppingAll}
+          expanded={expandedHere}
+          onExpandedChange={(value) => {
+            if (!value) {
+              expandedDetail.clear()
+            }
+            setExpanded({ sessionId: props.sessionId, expanded: value })
+          }}
+          onStop={stop.onStop}
+          currentAgentId={props.currentAgentId ?? null}
+          onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
+          onShowProviderDetails={(row, opener) =>
+            setProviderDetails({
+              row,
+              opener,
+              owner: detailsOwner,
+              pane: workerDockOpenerPane(opener)
+            })
           }
-          setExpanded({ sessionId: props.sessionId, expanded: value })
-        }}
-        onStop={stop.onStop}
-        currentAgentId={props.currentAgentId ?? null}
-        onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
-        onShowProviderDetails={(row, opener) =>
-          setProviderDetails({
-            row,
-            opener,
-            owner: detailsOwner,
-            pane: workerDockOpenerPane(opener)
-          })
-        }
-      />
+        />
+      </WorkerDockHostClockContext.Provider>
       {shownDetails ? (
         <Suspense fallback={null}>
           <WorkerDockProviderDetailsDialog

@@ -13,6 +13,9 @@ export function structuredStatusLegacyEvent(
     connectionId: row.connectionId,
     receivedAt: row.receivedAt,
     stateStartedAt: row.stateStartedAt,
+    ...(row.visibleStateStartedAt !== undefined
+      ? { visibleStateStartedAt: row.visibleStateStartedAt }
+      : {}),
     evidenceObservedAt: row.evidenceObservedAt,
     structuredHost: row.structuredHost,
     launchToken: row.launchToken,

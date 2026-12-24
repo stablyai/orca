@@ -18,7 +18,8 @@ export type TmuxAgentHookOwnerOptions = {
     event: AgentHookEventPayload,
     observedAt: number,
     subject: AgentStatusPtySubject,
-    stateStartedAt: number
+    stateStartedAt: number,
+    visibleStateStartedAt?: number
   ) => void
   unavailable: (
     paneKey: string,

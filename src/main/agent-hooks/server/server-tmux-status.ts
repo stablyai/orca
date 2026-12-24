@@ -39,8 +39,14 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       isRetired: (paneKey) => this.getAgentStatusDisposition(paneKey) === 'suppress',
       canPublish: (event) =>
         !event.source || this.allowLocalHook?.(event.source, event.paneKey) !== false,
-      publish: (event, observedAt, subject, stateStartedAt) =>
-        this.publishTmuxSelectedStatus(event, observedAt, subject, stateStartedAt),
+      publish: (event, observedAt, subject, stateStartedAt, visibleStateStartedAt) =>
+        this.publishTmuxSelectedStatus(
+          event,
+          observedAt,
+          subject,
+          stateStartedAt,
+          visibleStateStartedAt
+        ),
       unavailable: (paneKey, subject) => {
         if (this.getAgentStatusDisposition(paneKey) === 'suppress') {
           return
@@ -64,7 +70,8 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
     event: AgentHookEventPayload,
     observedAt: number,
     subject: AgentStatusPtySubject,
-    stateStartedAt: number | undefined
+    stateStartedAt: number | undefined,
+    visibleStateStartedAt?: number
   ): void {
     if (this.getAgentStatusDisposition(event.paneKey, event) === 'suppress') {
       return
@@ -76,7 +83,9 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       subject,
       event,
       observedAt,
-      stateStartedAt
+      stateStartedAt,
+      undefined,
+      visibleStateStartedAt
     )
     if (!status) {
       return

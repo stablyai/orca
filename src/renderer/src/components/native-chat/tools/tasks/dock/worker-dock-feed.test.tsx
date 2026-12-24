@@ -279,3 +279,71 @@ it('releases a warm feed subscription when the window parks and reacquires on sh
   expect(rpc.unsubscribes).toBe(3)
   expect(windowPark.listeners.size).toBe(0)
 })
+
+it('computes paired-host clock offset from snapshot.hostNow and keeps local or legacy hosts at 0', async () => {
+  const clientNow = Date.parse('2026-12-24T11:55:10.300Z')
+  vi.useFakeTimers({ now: clientNow, toFake: ['Date'] })
+  const remoteTarget = { kind: 'environment', environmentId: 'srv-clock-skew' } as const
+  const presence = { revision: 'feed-clock:1', open: true }
+
+  const remote = renderHook(() =>
+    useWorkerDockFeed(remoteTarget, '88888888-8888-4888-8888-888888888888', true, presence)
+  )
+  // Older host omits hostNow -> offset remains 0.
+  await act(async () => {
+    rpc.event({
+      revision: 1,
+      currentOnly: true,
+      expired: false,
+      identities: [],
+      rows: [],
+      anchor: null
+    })
+  })
+  expect(remote.result.current.hostClockOffsetMs).toBe(0)
+
+  // Paired host clock is 2 minutes behind client (+120_000 ms offset) with 300ms network jitter.
+  await act(async () => {
+    rpc.event({
+      revision: 2,
+      hostNow: clientNow - 120_300,
+      currentOnly: true,
+      expired: false,
+      identities: [],
+      rows: [],
+      anchor: null
+    })
+  })
+  expect(remote.result.current.hostClockOffsetMs).toBe(120_000)
+
+  // Paired host clock is 90 seconds ahead of client (-90_000 ms offset).
+  await act(async () => {
+    rpc.event({
+      revision: 3,
+      hostNow: clientNow + 89_800,
+      currentOnly: true,
+      expired: false,
+      identities: [],
+      rows: [],
+      anchor: null
+    })
+  })
+  expect(remote.result.current.hostClockOffsetMs).toBe(-90_000)
+
+  // Local target always reports 0 offset even if hostNow differs slightly.
+  const local = renderHook(() =>
+    useWorkerDockFeed({ kind: 'local' }, '99999999-9999-4999-8999-999999999999', true, presence)
+  )
+  await act(async () => {
+    rpc.event({
+      revision: 1,
+      hostNow: clientNow - 120_000,
+      currentOnly: true,
+      expired: false,
+      identities: [],
+      rows: [],
+      anchor: null
+    })
+  })
+  expect(local.result.current.hostClockOffsetMs).toBe(0)
+})

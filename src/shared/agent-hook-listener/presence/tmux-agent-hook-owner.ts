@@ -3,6 +3,7 @@ import { normalizeHookPayload } from '../normalization/normalize-hook-payload'
 import { createHookListenerState, type HookListenerState } from '../listener-state'
 import type { AgentHookSource } from '../transport/agent-hook-relay'
 import { continueMainAgentStatus } from '../../agent-status/lifecycle/agent-lead-status-fold'
+import { resolveVisibleStateStartedAt } from '../../agent-status/lifecycle/agent-visible-state-started-at'
 import { tmuxCanonicalStatusEvent, tmuxInnerSubject } from './tmux-selected-status'
 import type { AgentStatusPtySubject } from '../../agent-status/contracts/agent-status-subject'
 import {
@@ -102,21 +103,28 @@ export class TmuxAgentHookOwner {
       previous?.state === event.payload.state && previous.workingMode === event.payload.workingMode
         ? previous.stateStartedAt
         : observedAt
+    const mainAgent = event.payload.mainAgent
+      ? continueMainAgentStatus(previous?.mainAgent, event.payload.mainAgent, observedAt)
+      : undefined
+    const visibleStateStartedAt = resolveVisibleStateStartedAt({
+      previous: previous
+        ? {
+            payload: previous,
+            stateStartedAt: previous.stateStartedAt,
+            visibleStateStartedAt: previous.visibleStateStartedAt
+          }
+        : undefined,
+      next: { ...event.payload, ...(mainAgent ? { mainAgent } : {}) },
+      stateStartedAt,
+      transitionAt: observedAt
+    })
     store.applyMutation({
       parent: {
         subject: inner.subject,
         firstObservedAt: previousParent?.firstObservedAt ?? observedAt,
         status: {
           ...event.payload,
-          ...(event.payload.mainAgent
-            ? {
-                mainAgent: continueMainAgentStatus(
-                  previous?.mainAgent,
-                  event.payload.mainAgent,
-                  observedAt
-                )
-              }
-            : {}),
+          ...(mainAgent ? { mainAgent } : {}),
           paneKey: inner.subject.paneKey,
           tabId: event.tabId,
           worktreeId: root.scope.workspaceId,
@@ -124,6 +132,7 @@ export class TmuxAgentHookOwner {
           receivedAt: observedAt,
           evidenceObservedAt: observedAt,
           stateStartedAt,
+          visibleStateStartedAt,
           providerSession: event.providerSession,
           promptInteractionKey: event.promptInteractionKey,
           launchToken: event.launchToken
@@ -262,7 +271,8 @@ export class TmuxAgentHookOwner {
       event,
       status.evidenceObservedAt ?? status.receivedAt,
       { ...outer.root.scope, kind: 'pty', paneKey: outer.paneKey },
-      status.stateStartedAt
+      status.stateStartedAt,
+      status.visibleStateStartedAt
     )
   }
 

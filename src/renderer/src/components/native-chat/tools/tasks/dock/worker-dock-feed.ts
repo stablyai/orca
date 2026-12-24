@@ -9,6 +9,7 @@ import {
 } from '@/lib/window-activity/window-park-visibility'
 import {
   WorkerDockSnapshot,
+  workerDockHostClockOffsetMs,
   type WorkerDockEntry
 } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { currentOnOlderHosts } from './worker-dock-older-host-roster'
@@ -21,11 +22,19 @@ type State = {
   snapshot: WorkerDockSnapshot | null
   available: boolean
   rows: ReadonlyMap<string, WorkerDockEntry>
+  /** Client clock minus host clock (ms), rounded to 1s so delivery jitter keeps memoized rows. */
+  hostClockOffsetMs: number
   /** Counts every publication that lost the feed. It is read live, so a loss and a recovery
    *  published before React renders still show as a change. */
   losses: number
 }
-const EMPTY: State = { snapshot: null, available: true, rows: new Map(), losses: 0 }
+const EMPTY: State = {
+  snapshot: null,
+  available: true,
+  rows: new Map(),
+  hostClockOffsetMs: 0,
+  losses: 0
+}
 
 class WorkerDockFeed {
   state = EMPTY
@@ -46,7 +55,11 @@ class WorkerDockFeed {
     readonly target: RuntimeClientTarget,
     readonly party: string
   ) {}
-  private publish(snapshot: WorkerDockSnapshot | null, available: boolean): void {
+  private publish(
+    snapshot: WorkerDockSnapshot | null,
+    available: boolean,
+    refreshHostClock = true
+  ): void {
     if (snapshot && this.state.snapshot && snapshot.revision < this.state.snapshot.revision) {
       return
     }
@@ -68,7 +81,7 @@ class WorkerDockFeed {
           ? undefined
           : setTimeout(() => {
               if (this.listeners.size && this.state.snapshot) {
-                this.publish(this.state.snapshot, this.state.available)
+                this.publish(this.state.snapshot, this.state.available, false)
               }
             }, nextExpiry - now)
     } else if (snapshot) {
@@ -99,6 +112,12 @@ class WorkerDockFeed {
       snapshot: snapshot ?? this.state.snapshot,
       available,
       rows,
+      hostClockOffsetMs:
+        this.target.kind === 'local'
+          ? 0
+          : refreshHostClock
+            ? workerDockHostClockOffsetMs(snapshot?.hostNow, this.state.hostClockOffsetMs)
+            : this.state.hostClockOffsetMs,
       losses: this.state.losses + (available ? 0 : 1)
     }
     for (const listener of this.listeners) {

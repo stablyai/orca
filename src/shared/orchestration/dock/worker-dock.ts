@@ -88,6 +88,8 @@ export type WorkerDockElsewhereEntry = z.infer<typeof WorkerDockElsewhereEntry>
 export const WorkerDockSnapshot = lazyZodSchema(() =>
   z.object({
     revision: z.number(),
+    /** Host wall clock (ms epoch) when the snapshot was sent, for paired-host clock skew compensation. Absent from older hosts. */
+    hostNow: z.number().optional(),
     currentOnly: z.literal(true).optional(),
     nextExpiry: z.number().optional(),
     hasUnverifiedWorkers: z.boolean().optional(),
@@ -174,3 +176,20 @@ export const WorkerDockStop = lazyZodSchema(() =>
     requestId: z.string().min(1).optional()
   })
 )
+
+const WORKER_DOCK_HOST_CLOCK_GRAIN_MS = 1_000
+
+/** Client clock minus host clock (ms), rounded to 1s so delivery jitter keeps memoized rows. */
+export function workerDockHostClockOffsetMs(
+  hostNow: number | undefined,
+  previous: number,
+  receivedAt = Date.now()
+): number {
+  if (hostNow === undefined || !Number.isFinite(hostNow)) {
+    return previous
+  }
+  const rounded =
+    Math.round((receivedAt - hostNow) / WORKER_DOCK_HOST_CLOCK_GRAIN_MS) *
+    WORKER_DOCK_HOST_CLOCK_GRAIN_MS
+  return rounded === 0 ? 0 : rounded
+}

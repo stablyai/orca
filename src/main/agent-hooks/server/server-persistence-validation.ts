@@ -152,6 +152,7 @@ export function sanitizeHydratedEntry(
     source === 'claude' && (record.compactTrigger === 'manual' || record.compactTrigger === 'auto')
       ? record.compactTrigger
       : undefined
+  const visibleStateStartedAt = record.visibleStateStartedAt
   const turnStartedAt = record.turnStartedAt
   const turnEndedAt = record.turnEndedAt
   const hostTurn = readHostTurnRecord(record.hostTurn)
@@ -184,6 +185,11 @@ export function sanitizeHydratedEntry(
     payload,
     receivedAt,
     stateStartedAt,
+    ...(typeof visibleStateStartedAt === 'number' &&
+    Number.isFinite(visibleStateStartedAt) &&
+    visibleStateStartedAt > 0
+      ? { visibleStateStartedAt }
+      : {}),
     ...(typeof turnStartedAt === 'number' && Number.isFinite(turnStartedAt) && turnStartedAt > 0
       ? { turnStartedAt }
       : {}),

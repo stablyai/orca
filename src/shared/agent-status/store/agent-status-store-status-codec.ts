@@ -167,6 +167,7 @@ export function parseAgentStatusIpcPayloadCopy(value: unknown): AgentStatusIpcPa
     (copied.connectionId !== null && !isBoundedString(copied.connectionId)) ||
     !isTimestamp(copied.receivedAt) ||
     !isTimestamp(copied.stateStartedAt) ||
+    (copied.visibleStateStartedAt !== undefined && !isTimestamp(copied.visibleStateStartedAt)) ||
     (copied.evidenceObservedAt !== undefined && !isTimestamp(copied.evidenceObservedAt))
   ) {
     return null
@@ -207,6 +208,9 @@ export function parseAgentStatusIpcPayloadCopy(value: unknown): AgentStatusIpcPa
       return null
     }
     parsed.providerAlias = providerAlias
+  }
+  if (isTimestamp(copied.visibleStateStartedAt)) {
+    parsed.visibleStateStartedAt = copied.visibleStateStartedAt
   }
   if (isTimestamp(copied.evidenceObservedAt)) {
     parsed.evidenceObservedAt = copied.evidenceObservedAt

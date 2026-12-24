@@ -5,7 +5,7 @@ import {
   workerDockSpokenTitle,
   workerDockStateLabel
 } from './worker-dock-labels'
-import { memo, useId, useState } from 'react'
+import { createContext, memo, useContext, useId, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockRowDetail } from './WorkerDockRowDetail'
@@ -28,6 +28,9 @@ import {
   workerActivityBadgeLabel,
   workerDockActivityBadge
 } from '../../../../../../../shared/orchestration/workers/worker-activity-badge'
+
+/** Client minus host clock (ms) for dock row ages on paired hosts; 0 locally or on older hosts. */
+export const WorkerDockHostClockContext = createContext(0)
 
 export type WorkerDockRowView = WorkerDockEntry & {
   retired?: boolean
@@ -64,15 +67,24 @@ function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate)
   return formatAgentTypeLabel(agent, t('components.native-chat.workerDock.unknownAgent', 'Agent'))
 }
 
-function Age({ at, visible }: { at: number | null; visible: boolean }) {
+function Age({
+  at,
+  hostClockOffsetMs = 0,
+  visible
+}: {
+  at: number | null
+  hostClockOffsetMs?: number
+  visible: boolean
+}) {
   const locale = useIntlLocale()
+  const localAt = at === null ? null : at + hostClockOffsetMs
   const label = useNowSnapshot(
     30_000,
-    (now) => (at === null ? '' : formatUiShortTimeAgo(at, locale, now)),
-    visible && at !== null
+    (now) => (localAt === null ? '' : formatUiShortTimeAgo(localAt, locale, now)),
+    visible && localAt !== null
   )
-  return at === null ? null : (
-    <span className="tabular-nums" title={new Date(at).toLocaleString(locale)}>
+  return localAt === null ? null : (
+    <span className="tabular-nums" title={new Date(localAt).toLocaleString(locale)}>
       {label}
     </span>
   )
@@ -86,6 +98,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   row,
   mixed,
   visible,
+  hostClockOffsetMs,
   pending,
   expandedDetail,
   onOpen,
@@ -96,6 +109,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   row: WorkerDockRowView | undefined
   mixed: boolean
   visible: boolean
+  hostClockOffsetMs?: number
   pending: boolean
   expandedDetail?: WorkerDockExpandedDetail | null
   onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
@@ -103,6 +117,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
 }) {
   const t = useTranslate()
   const detailId = useId()
+  const contextClockOffsetMs = useContext(WorkerDockHostClockContext)
+  const clockOffsetMs = hostClockOffsetMs ?? contextClockOffsetMs
   const [wasExpanded, setWasExpanded] = useState(false)
   if (expandedDetail && !wasExpanded) {
     setWasExpanded(true)
@@ -133,7 +149,11 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row.progressNote
       ? row.progressNote
       : ''
-  const progressAge = useProgressNoteAge(row?.progressUpdatedAt)
+  const progressAge = useProgressNoteAge(
+    row?.progressUpdatedAt !== undefined && row.progressUpdatedAt > 0
+      ? row.progressUpdatedAt + clockOffsetMs
+      : row?.progressUpdatedAt
+  )
   const progress = progressNote ? `${progressNote} ${progressAge}` : ''
   const label = [
     mixed && row ? workerDockKindLabel(t, row.kind) : '',
@@ -204,7 +224,9 @@ export const WorkerDockRow = memo(function WorkerDockRow({
             </span>
           }
           meta={
-            row && row.changedAt !== null ? <Age at={row.changedAt} visible={visible} /> : undefined
+            row && row.changedAt !== null ? (
+              <Age at={row.changedAt} hostClockOffsetMs={clockOffsetMs} visible={visible} />
+            ) : undefined
           }
           // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
           metaClassName={

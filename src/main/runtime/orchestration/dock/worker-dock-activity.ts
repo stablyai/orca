@@ -84,16 +84,30 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
   return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
+function statusVisibleStartedAt(
+  status: AgentStatusIpcPayload,
+  backgroundWait = agentBackgroundWait(status)
+): number {
+  return (
+    status.visibleStateStartedAt ??
+    (status.connectionId === null ? backgroundWait?.since : undefined) ??
+    status.stateStartedAt
+  )
+}
+
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
 export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
-    rows.map((row) => [
-      row.state,
-      row.stateStartedAt,
-      row.structuredHost,
-      statusFresh(row, now),
-      Boolean(agentBackgroundWait(row))
-    ])
+    rows.map((row) => {
+      const backgroundWait = agentBackgroundWait(row)
+      return [
+        row.state,
+        statusVisibleStartedAt(row, backgroundWait),
+        row.structuredHost,
+        statusFresh(row, now),
+        Boolean(backgroundWait)
+      ]
+    })
   )
 }
 
@@ -214,11 +228,12 @@ export function deriveActivity(
       }
     }
     // A session the host proved exited (e.g. Orca quit mid-turn) stopped; it is not unavailable.
+    const backgroundWait = fresh ? agentBackgroundWait(status) : null
     const badge = fresh
       ? sessionWorkerActivityBadge({
           state: 'working',
           activity: status.state,
-          backgroundWait: agentBackgroundWait(status) ?? undefined
+          backgroundWait: backgroundWait ?? undefined
         })
       : null
     const evictedIdle = !fresh && session?.status === 'exited' && session.evictedIdle === true
@@ -231,14 +246,22 @@ export function deriveActivity(
       : badge === 'working'
         ? 'running'
         : (badge ?? 'coordinator')
+    const statusStartedAt = fresh ? statusVisibleStartedAt(status, backgroundWait) : undefined
     const episode = fresh
-      ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
+      ? JSON.stringify([row.process_incarnation, statusStartedAt, state])
       : state
     const kept = previous?.get(id)
     if (kept?.episode === episode) {
       next.set(id, kept)
     } else {
-      next.set(id, { episode, state, changedAt: now, ...(evictedIdle ? { exited: true } : {}) })
+      const changedAt =
+        fresh &&
+        typeof statusStartedAt === 'number' &&
+        Number.isFinite(statusStartedAt) &&
+        statusStartedAt > 0
+          ? Math.min(statusStartedAt, now)
+          : now
+      next.set(id, { episode, state, changedAt, ...(evictedIdle ? { exited: true } : {}) })
       changed = true
     }
   }

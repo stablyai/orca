@@ -14,6 +14,8 @@ const hoisted = vi.hoisted(() => {
   return {
     rpc: vi.fn<(target: unknown, method: string, params: unknown) => Promise<unknown>>(),
     workers,
+    hostClockOffsetMs: 0,
+    childRowHostClockOffsetMs: 0,
     pairedDockOwner: false,
     clientCapabilities: [PERSON]
   }
@@ -29,6 +31,17 @@ vi.mock('@/runtime/rpc/targets/paired-host-client-capabilities', () => ({
 vi.mock('../../worker-approvals/native-chat-worker-approval-feed', () => ({
   useNativeChatPinnedWorkerApprovals: () => []
 }))
+vi.mock('./use-structured-session-child-row-context', () => ({
+  useStructuredSessionChildRowContext: () =>
+    hoisted.childRowHostClockOffsetMs === 0
+      ? undefined
+      : {
+          parentEvidenceFresh: true,
+          transportObservation: 'live' as const,
+          parentObservedAt: Date.now(),
+          hostClockOffsetMs: hoisted.childRowHostClockOffsetMs
+        }
+}))
 vi.mock('./dock/worker-dock-feed', () => ({
   useWorkerDockFeed: () => {
     const rows = hoisted.workers
@@ -37,6 +50,7 @@ vi.mock('./dock/worker-dock-feed', () => ({
       available: true,
       rows: new Map(rows.map((row) => [row.id, row])),
       snapshot: { identities: rows },
+      hostClockOffsetMs: hoisted.hostClockOffsetMs,
       loadWindow: async () => {},
       readLosses: () => 0
     }
@@ -95,10 +109,15 @@ beforeEach(() => {
   hoisted.rpc.mockReset()
   hoisted.rpc.mockResolvedValue({})
   hoisted.workers = []
+  hoisted.hostClockOffsetMs = 0
+  hoisted.childRowHostClockOffsetMs = 0
   hoisted.pairedDockOwner = false
   hoisted.clientCapabilities = ['orchestration.person-approvals.v1']
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 it.each([
   ['remote', REMOTE],
@@ -172,4 +191,24 @@ it.each([
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(screen.queryByRole('button', { name: /^Clear Cleaner/ })).toBeNull()
   expect(open).toHaveAccessibleName(/from the computer it runs on/)
+})
+
+it('uses feed hostClockOffsetMs for worker ages and never falls back to childRowContext idle offset', () => {
+  const hostNow = Date.parse('2026-12-24T11:53:10Z')
+  const hostStart = Date.parse('2026-12-24T11:48:09Z') // 5m 1s elapsed on host
+  vi.useFakeTimers({ now: hostNow, toFake: ['Date'] })
+  // Legacy host omits hostNow (feed offset 0) while a 15m-idle mirrored parent reports +900s childRowContext offset.
+  hoisted.hostClockOffsetMs = 0
+  hoisted.childRowHostClockOffsetMs = 900_000
+  hoisted.workers = [{ ...worker, changedAt: hostStart }]
+  renderStrip(REMOTE)
+  expect(screen.getByText('5m')).toBeInTheDocument()
+
+  cleanup()
+  // Paired host sending hostNow with client 2m ahead (+120s offset): still displays 5m, not 7m.
+  vi.setSystemTime(hostNow + 120_000)
+  hoisted.hostClockOffsetMs = 120_000
+  hoisted.childRowHostClockOffsetMs = 900_000
+  renderStrip(REMOTE)
+  expect(screen.getByText('5m')).toBeInTheDocument()
 })

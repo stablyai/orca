@@ -70,6 +70,8 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   /** Persisted evidence age survives replay; absent values fall back to receivedAt, which tracks delivery order. */
   evidenceObservedAt?: number
   stateStartedAt: number
+  /** Host-local timestamp when the current visible activity state began. */
+  visibleStateStartedAt?: number
   /** Server-stamped main-agent turn start; absent until a live boundary establishes it. */
   turnStartedAt?: number
   /** Runtime provenance and ordering, including hook/OSC precedence. */

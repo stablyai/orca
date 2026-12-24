@@ -81,6 +81,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   evidenceObservedAt?: number
   /** Timestamp (ms) when the current state first appeared for this pane. */
   stateStartedAt: number
+  /** Host-local timestamp (ms) when the current visible activity state (including monitoring/background-wait transitions) began. Absent from older hosts/rows. */
+  visibleStateStartedAt?: number
   /** Host-stamped lead turn opening; older hosts/unseen openings fall back to stateStartedAt. */
   turnStartedAt?: number
   /** Host-stamped lead turn end, retained across restatements; omitted by old hosts/unclassified agents. */

@@ -23,13 +23,15 @@ export function createRelayTmuxHookOwner(options: {
     store: options.store,
     getRoot: options.getRoot,
     isRetired: options.isRetired,
-    publish: (event, observedAt, subject, stateStartedAt) => {
+    publish: (event, observedAt, subject, stateStartedAt, visibleStateStartedAt) => {
       const status = commitTmuxSelectedStatus(
         options.store(),
         subject,
         event,
         observedAt,
-        stateStartedAt
+        stateStartedAt,
+        undefined,
+        visibleStateStartedAt
       )
       if (!status) {
         return

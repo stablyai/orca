@@ -61,11 +61,14 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
       // Other chats' counted ready workers are refreshed on every read, seeds included; the copy
       // is kept only while an open island of this chat watches them.
       try {
-        return readWorkerDock(db, request, {
-          refreshElsewhere: (ready) => {
-            refreshWorkerDockElsewhereActivity(db, source, ready, runtime)
-          }
-        })
+        return {
+          ...readWorkerDock(db, request, {
+            refreshElsewhere: (ready) => {
+              refreshWorkerDockElsewhereActivity(db, source, ready, runtime)
+            }
+          }),
+          hostNow: Date.now()
+        }
       } finally {
         releaseWorkerDockElsewhereActivity(db, source)
       }
@@ -145,7 +148,7 @@ export const ORCHESTRATION_WORKER_DOCK_METHODS = [
         const stop = subscribeWorkerDock(
           db,
           party,
-          emit,
+          (snapshot) => emit({ ...snapshot, hostNow: Date.now() }),
           workerDockActivitySource(db, party, runtime),
           includeRows !== false,
           currentOnly,

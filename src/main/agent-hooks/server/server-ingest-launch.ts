@@ -62,6 +62,9 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
         providerSession: event.providerSession,
         receivedAt: status.receivedAt,
         stateStartedAt: status.stateStartedAt,
+        ...(status.visibleStateStartedAt !== undefined
+          ? { visibleStateStartedAt: status.visibleStateStartedAt }
+          : {}),
         evidenceObservedAt: Date.now(),
         payload: pickParsedAgentStatusPayload(status)
       }

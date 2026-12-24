@@ -22,6 +22,7 @@ import {
 } from '../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
 import { childWorkBackgroundCommands } from '../../../shared/agent-status/lifecycle/agent-background-wait'
+import { resolveVisibleStateStartedAt } from '../../../shared/agent-status/lifecycle/agent-visible-state-started-at'
 import { AgentHookServerIngestTerminal } from './server-ingest-terminal'
 
 export abstract class AgentHookServerIngestStructured extends AgentHookServerIngestTerminal {
@@ -117,6 +118,31 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
     }
     const snapshot = this.canonicalStatusStore.getRevision()
     const observedAt = Math.max(Date.now(), priorStatus?.receivedAt ?? 0)
+    const childHeld = isAgentStatusHeldOpenByChildWork({ state, mainAgent })
+    const backgroundCommands =
+      workingMode === 'monitoring' ? childWorkBackgroundCommands(childWork) : undefined
+    const stateStartedAt =
+      structuredAgentSessionRowStateStartedAt({ state, mainAgent }, summary) ??
+      (priorStatus?.state === state && priorStatus.workingMode === workingMode
+        ? priorStatus.stateStartedAt
+        : summary.updatedAt)
+    // Child-held summary.updatedAt stays frozen at the stopped lead's last journal entry across child endings.
+    const transitionAt =
+      priorStatus && (childHeld || isAgentStatusHeldOpenByChildWork(priorStatus))
+        ? observedAt
+        : summary.updatedAt
+    const visibleStateStartedAt = resolveVisibleStateStartedAt({
+      previous: priorStatus
+        ? {
+            payload: priorStatus,
+            stateStartedAt: priorStatus.stateStartedAt,
+            visibleStateStartedAt: priorStatus.visibleStateStartedAt
+          }
+        : undefined,
+      next: { state, workingMode, mainAgent, backgroundCommands },
+      stateStartedAt,
+      transitionAt
+    })
     const status: AgentStatusIpcPayload = {
       paneKey,
       tabId,
@@ -126,9 +152,7 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
       ...(summary.providerSession ? { providerSession: summary.providerSession } : {}),
       state,
       ...(workingMode ? { workingMode } : {}),
-      ...(workingMode === 'monitoring'
-        ? { backgroundCommands: childWorkBackgroundCommands(childWork) }
-        : {}),
+      ...(backgroundCommands ? { backgroundCommands } : {}),
       mainAgent,
       // Older readers use interrupted instead of mainAgent.
       interrupted: mainAgentTurnInterrupted(mainAgent),
@@ -142,15 +166,10 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
         : {}),
       receivedAt: observedAt,
       // Child-held work needs a live observation clock; the stopped main-agent journal would make it expire.
-      evidenceObservedAt: isAgentStatusHeldOpenByChildWork({ state, mainAgent })
-        ? observedAt
-        : summary.updatedAt,
+      evidenceObservedAt: childHeld ? observedAt : summary.updatedAt,
       // Monitoring becoming a real turn must restart the clock even if state remains working.
-      stateStartedAt:
-        structuredAgentSessionRowStateStartedAt({ state, mainAgent }, summary) ??
-        (priorStatus?.state === state && priorStatus.workingMode === workingMode
-          ? priorStatus.stateStartedAt
-          : summary.updatedAt),
+      stateStartedAt,
+      visibleStateStartedAt,
       observation: {
         origin: 'structured',
         kind: 'transition',

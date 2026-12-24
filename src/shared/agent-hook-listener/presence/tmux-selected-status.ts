@@ -18,7 +18,8 @@ export function commitTmuxSelectedStatus(
   event: AgentHookEventPayload,
   observedAt: number,
   stateStartedAt = observedAt,
-  now = Date.now()
+  now = Date.now(),
+  visibleStateStartedAt = stateStartedAt
 ) {
   const previous = store.getParent(subject)
   const status = {
@@ -32,7 +33,8 @@ export function commitTmuxSelectedStatus(
     promptInteractionKey: event.promptInteractionKey,
     receivedAt: Math.max(now, (previous?.status?.receivedAt ?? -1) + 1),
     evidenceObservedAt: observedAt,
-    stateStartedAt
+    stateStartedAt,
+    visibleStateStartedAt
   }
   const mutation = store.applyMutation({
     removeFacts: ['tmux.unavailable', 'tmux.source', 'tmux.tabId', 'tmux.launchToken'].map(

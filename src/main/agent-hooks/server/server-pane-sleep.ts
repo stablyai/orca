@@ -122,6 +122,9 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
             connectionId: identity.status.connectionId,
             receivedAt: identity.status.receivedAt,
             stateStartedAt: identity.status.stateStartedAt,
+            ...(identity.status.visibleStateStartedAt !== undefined
+              ? { visibleStateStartedAt: identity.status.visibleStateStartedAt }
+              : {}),
             providerSession: identity.status.providerSession,
             payload: pickParsedAgentStatusPayload(identity.status)
           }
@@ -164,7 +167,7 @@ export abstract class AgentHookServerPaneSleep extends AgentHookServerAuthorityF
     const midTurn = previous.payload.state !== 'done' && previous.providerSessionOnly !== true
     const row: EnrichedAgentHookEventPayload = {
       ...accepted,
-      ...(midTurn ? { stateStartedAt: now } : {}),
+      ...(midTurn ? { stateStartedAt: now, visibleStateStartedAt: now } : {}),
       payload: agentPaneSleepStatus(
         {
           ...payload,
