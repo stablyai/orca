@@ -159,7 +159,7 @@ function readHomeStatus(
       return status('not_installed', false, reason)
     }
     if (timeoutProblem) {
-      return status('partial', true, timeoutProblem)
+      return status('partial', true, `${timeoutProblem} (${reason})`)
     }
     // Known or local approvals may stand until Codex answers.
     const known = readKnownOrcaHashes(home, command)
