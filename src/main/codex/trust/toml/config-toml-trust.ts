@@ -46,6 +46,9 @@ export type CodexTrustEntry = {
   handlerIndex: number
   /** The exact `command` string written to hooks.json; empty for commandless `mcp_tool` handlers. */
   command: string
+  /** Commandless `mcp_tool` identity: two handlers on one event differ only here. */
+  server?: string
+  tool?: string
   /** Seconds: Interrupt defaults to 1 and clamps to 1–3; other events default to 600, minimum 1. */
   timeoutSec?: number
   /** Whether the handler is async. Defaults to false. */

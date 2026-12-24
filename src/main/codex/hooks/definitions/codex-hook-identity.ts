@@ -64,6 +64,10 @@ export function createCodexHookTrustEntry(
     groupIndex,
     handlerIndex,
     command: hook.command ?? '',
+    ...(isCommandlessCodexHook(hook) && typeof hook.server === 'string'
+      ? { server: hook.server }
+      : {}),
+    ...(isCommandlessCodexHook(hook) && typeof hook.tool === 'string' ? { tool: hook.tool } : {}),
     ...(typeof hook.timeout === 'number' ? { timeoutSec: hook.timeout } : {}),
     ...(typeof hook.async === 'boolean' ? { async: hook.async } : {}),
     ...(typeof definition.matcher === 'string' ? { matcher: definition.matcher } : {}),
@@ -74,10 +78,13 @@ export function createCodexHookTrustEntry(
 // Match content across homes despite position shifts from deduplication and prepended managed hooks.
 export function getCodexHookTrustSignature(entry: CodexTrustEntry): string {
   // Commandless mcp_tool hooks: Codex hashes content Orca cannot rebuild, so identity stops at the empty command.
+  // server/tool still separate handlers on the same event; without them two mcp_tool hooks share one signature.
   if (entry.command === '') {
     return JSON.stringify({
       eventLabel: entry.eventLabel,
       mcpTool: true,
+      server: entry.server ?? null,
+      tool: entry.tool ?? null,
       timeoutSec: normalizeCodexHookTimeoutSec(entry.eventLabel, entry.timeoutSec),
       async: entry.async ?? false,
       matcher: entry.matcher ?? null,

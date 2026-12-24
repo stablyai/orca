@@ -30,9 +30,16 @@ const { writeCodexRuntimeUserHookRefreshEffects } =
   await import('../../hooks/installation/codex-hook-refresh-effects')
 
 const MCP_HASH = `sha256:${'ab'.repeat(32)}`
+const LOG_HASH = `sha256:${'11'.repeat(32)}`
+const AUDIT_HASH = `sha256:${'22'.repeat(32)}`
 
 const commandHook = { type: 'command' as const, command: 'echo hi' }
 const mcpHook = { type: 'mcp_tool' as const, server: 'demo', tool: 'log' }
+const mcpLogHook = { type: 'mcp_tool' as const, server: 'demo', tool: 'log' }
+const mcpAuditHook = { type: 'mcp_tool' as const, server: 'demo', tool: 'audit' }
+const twoMcpHooksJson = JSON.stringify({
+  hooks: { PostToolUse: [{ hooks: [mcpLogHook] }, { hooks: [mcpAuditHook] }] }
+})
 const hooksJson = JSON.stringify({
   hooks: { PostToolUse: [{ hooks: [commandHook] }, { hooks: [mcpHook] }] }
 })
@@ -146,6 +153,46 @@ describe('commandless hook trust identity', () => {
       mcpHook
     )!
     expect(getCodexHookTrustSignature(otherEvent)).not.toBe(getCodexHookTrustSignature(mcp))
+  })
+
+  it('signs two mcp_tool handlers on one event separately by server and tool', () => {
+    const log = entryAt('/home/dev/.codex/hooks.json', 0, mcpLogHook)
+    const audit = entryAt('/home/dev/.codex/hooks.json', 1, mcpAuditHook)
+    expect(getCodexHookTrustSignature(log)).toContain('"tool":"log"')
+    expect(getCodexHookTrustSignature(audit)).toContain('"tool":"audit"')
+    expect(getCodexHookTrustSignature(log)).not.toBe(getCodexHookTrustSignature(audit))
+  })
+
+  it('promotes each mcp_tool handler of an event to its own system hash and holds it across passes', () => {
+    writeFileSync(systemHooksPath(), twoMcpHooksJson, 'utf-8')
+    writeFileSync(runtimeHooksPath(), twoMcpHooksJson, 'utf-8')
+    const logEntry = entryAt(runtimeHooksPath(), 0, mcpLogHook)
+    const auditEntry = entryAt(runtimeHooksPath(), 1, mcpAuditHook)
+    upsertHookTrustEntries(runtimeToml(), [
+      { ...logEntry, trustedHash: LOG_HASH },
+      { ...auditEntry, trustedHash: AUDIT_HASH }
+    ])
+
+    const first = writeCodexRuntimeUserHookRefreshEffects(runtimeHome())
+    expect(first).toEqual({ kind: 'written', complete: true })
+
+    const systemTrust = readHookTrustEntries(systemToml())
+    expect(
+      systemTrust.get(computeCodexTrustKey(entryAt(systemHooksPath(), 0, mcpLogHook)))
+    ).toEqual({ enabled: true, trustedHash: LOG_HASH })
+    expect(
+      systemTrust.get(computeCodexTrustKey(entryAt(systemHooksPath(), 1, mcpAuditHook)))
+    ).toEqual({ enabled: true, trustedHash: AUDIT_HASH })
+
+    const second = writeCodexRuntimeUserHookRefreshEffects(runtimeHome())
+    expect(second).toEqual({ kind: 'written', complete: true })
+    const systemTrustAfter = readHookTrustEntries(systemToml())
+    expect(
+      systemTrustAfter.get(computeCodexTrustKey(entryAt(systemHooksPath(), 0, mcpLogHook)))
+    ).toEqual({ enabled: true, trustedHash: LOG_HASH })
+    expect(
+      systemTrustAfter.get(computeCodexTrustKey(entryAt(systemHooksPath(), 1, mcpAuditHook)))
+    ).toEqual({ enabled: true, trustedHash: AUDIT_HASH })
   })
 
   it('refuses to invent a hash when Codex recorded none', () => {
