@@ -9,35 +9,9 @@ import type {
   RuntimeTerminalOrphanAdoptionRequest,
   RuntimeTerminalOrphanAdoptionResult
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { WorkerTerminalProcessExitProof } from '../../orchestration/terminal-authority/release/worker-terminal-process-exit-proof'
-import { WorkerAgentLaunchers } from '../../orchestration/workers/launch/worker-agent-launchers'
-import type { AgentLaunchScope } from '../../session-tabs/chat/structured-session-tab-restoration'
-import { ActiveWorkspaceContextResolver } from '../wait/active-workspace-context'
-import type { ActiveWorkspaceContext } from '../wait/active-worktree-context-fallback'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 
 export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRuntimeWithApplyMobileDisplayMode {
-  private readonly workerExitProof = new WorkerTerminalProcessExitProof({
-    getOrchestrationDb: () => this.getOrchestrationDbIfAvailable(),
-    getController: () => this.ptyController
-  })
-
-  private readonly workerAgentLaunchers = new WorkerAgentLaunchers({
-    getStore: () => this.store,
-    requireStore: () => this.requireStore(),
-    resolveRepoSelector: (selector) => this.resolveRepoSelector(selector),
-    resolveLaunchScope: (selector) => this.resolveTerminalWorkspaceLaunchScope(selector),
-    getLaunchPlatform: (scope) => this.getAgentLaunchPlatformForWorkspace(scope),
-    getRuntimeId: () => this.getRuntimeId()
-  })
-
-  readonly activeWorkspaceContext = new ActiveWorkspaceContextResolver({
-    getStore: () => this.store,
-    resolveWorkspaceSelector: (selector, scope) => this.resolveWorkspaceSelector(selector, scope)
-  })
-
-  protected abstract getAgentLaunchPlatformForWorkspace(scope: AgentLaunchScope): NodeJS.Platform
-
   subscribeToTerminalResize(
     ptyId: string,
     listener: (event: {
@@ -74,44 +48,6 @@ export abstract class OrcaRuntimeWithSubscribeToTerminalResize extends OrcaRunti
     } = {}
   ): Promise<RuntimeTerminalListResult> {
     return this.terminalList.list(worktreeSelector, limit, opts)
-  }
-
-  inspectTerminalProcessIncarnationLiveness(
-    ...args: Parameters<WorkerTerminalProcessExitProof['inspectLiveness']>
-  ): ReturnType<WorkerTerminalProcessExitProof['inspectLiveness']> {
-    return this.workerExitProof.inspectLiveness(...args)
-  }
-
-  resolveOrchestrationAgentLauncher(
-    ...args: Parameters<WorkerAgentLaunchers['resolve']>
-  ): ReturnType<WorkerAgentLaunchers['resolve']> {
-    return this.workerAgentLaunchers.resolve(...args)
-  }
-
-  resolveOrchestrationAgentLauncherForTarget(
-    ...args: Parameters<WorkerAgentLaunchers['resolveForTarget']>
-  ): ReturnType<WorkerAgentLaunchers['resolveForTarget']> {
-    return this.workerAgentLaunchers.resolveForTarget(...args)
-  }
-
-  probeOrchestrationOpenCodeModelLaunchSupport(
-    ...args: Parameters<WorkerAgentLaunchers['probeOpenCodeModelSupport']>
-  ): Promise<boolean> {
-    return this.workerAgentLaunchers.probeOpenCodeModelSupport(...args)
-  }
-
-  validateOrchestrationAgentLauncher(
-    ...args: Parameters<WorkerAgentLaunchers['assertEnabled']>
-  ): void {
-    this.workerAgentLaunchers.assertEnabled(...args)
-  }
-
-  resolveActiveWorktreeContext(): Promise<ActiveWorkspaceContext | null> {
-    return this.activeWorkspaceContext.resolve()
-  }
-
-  recordInProcessPtyExit(processIncarnation: string): void {
-    this.workerExitProof.recordInProcessExit(processIncarnation)
   }
 
   protected getTerminalTopologyRevision(worktreeId: string): number {

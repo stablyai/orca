@@ -27,7 +27,7 @@ import type { RuntimeAccountController } from '../environment/runtime-account-co
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { StructuredAgentAccountHomes } from '../../session-tabs/chat/structured-session-account-home'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import { OrcaRuntimeWithCreateAgentPromptRenderGate } from '../../terminal/input/terminal-agent-prompt-render'
+import { RuntimeAgentLaunchServices } from '../../orchestration/workers/launch/runtime-agent-launch-services'
 import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
@@ -56,7 +56,7 @@ import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-window
 
 type TabGroupLayout = OrcaRuntimeWithPruneMobileSessionTabGroupLayout
 
-export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithCreateAgentPromptRenderGate {
+export abstract class RuntimeStructuredAgentHost extends RuntimeAgentLaunchServices {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
   private cachedAutomaticSwitch?: ReturnType<
     RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']

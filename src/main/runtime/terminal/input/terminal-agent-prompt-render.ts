@@ -4,7 +4,6 @@ import {
   type AgentPromptRenderGate,
   type AgentPromptRenderGateHost
 } from './agent-prompt-render-gate'
-import { SetupTerminalCompletion } from '../wait/setup-terminal-completion'
 import type { TerminalWaiter } from '../wait/terminal-waiter'
 import { TuiIdleVisibleReadProbe } from '../wait/tui-idle-visible-read-probe'
 import {
@@ -38,14 +37,6 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     getPty: (ptyId) => this.ptysById.get(ptyId),
     waiters: this.terminalWaiters,
     evidence: this.tuiIdleEvidenceSource
-  })
-
-  private readonly setupTerminals = new SetupTerminalCompletion({
-    getPtyIdForHandle: (handle) => this.getTerminalPtyIdForHandle(handle),
-    completionTokens: this.setupCompletionTokenByPtyId,
-    readRecentOutput: (ptyId) => this.recentPtyOutputById.get(ptyId)?.read(),
-    subscribeToTerminalData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
-    waitForTerminal: (handle, options) => this.waitForTerminal(handle, options)
   })
 
   /** A wait on an Agent-slept pane, answered as for an idle agent; null when the handle isn't slept. */
@@ -163,16 +154,5 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     return blockedReason
       ? buildPtyTerminalWaitBlockedResult(handle, 'tui-idle', pty, blockedReason)
       : buildPtyTerminalWaitResult(handle, 'tui-idle', pty)
-  }
-
-  isSetupTerminalRunning(handle: string): boolean {
-    return this.setupTerminals.isRunning(handle)
-  }
-
-  waitForSetupTerminalCompletion(
-    handle: string,
-    signal?: AbortSignal
-  ): Promise<{ exitCode: number | null }> {
-    return this.setupTerminals.waitForCompletion(handle, signal)
   }
 }
