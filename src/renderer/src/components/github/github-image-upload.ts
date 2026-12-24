@@ -50,13 +50,23 @@ export function captureGitHubImageUpload(
   return async (file, signal) => {
     signal?.throwIfAborted()
     assertGitHubImage(file.type, file.size)
-    supported ??= call<RuntimeStatus>('status.get', undefined, signal).then((status) => {
-      if (!status.capabilities?.includes(GITHUB_IMAGE_ATTACHMENT_CAPABILITY)) {
-        throw new Error(
-          'This Orca server cannot upload images yet. Update it, or use an image URL.'
-        )
-      }
-    })
+    if (!supported) {
+      const probe = call<RuntimeStatus>('status.get', undefined, signal)
+        .then((status) => {
+          if (!status.capabilities?.includes(GITHUB_IMAGE_ATTACHMENT_CAPABILITY)) {
+            throw new Error(
+              'This Orca server cannot upload images yet. Update it, or use an image URL.'
+            )
+          }
+        })
+        .catch((error) => {
+          if (supported === probe) {
+            supported = undefined
+          }
+          throw error
+        })
+      supported = probe
+    }
     await supported
     const contentBase64 = await blobToBase64(file, signal)
     signal?.throwIfAborted()
