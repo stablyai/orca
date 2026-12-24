@@ -1,3 +1,4 @@
+import type { EmulatorBackendKind } from '../../emulator/emulator-types'
 import { emulatorDevicePreference } from '../../emulator/emulator-opening-preference'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
@@ -59,4 +60,21 @@ export async function listHostEmulatorDevices(
       ? { ...device, lastUsedAt: remembered.lastUsedAt }
       : device
   })
+}
+
+/** A device's id, or an Android AVD's name, which Android attaches also accept. */
+export function namesDevice(item: EmulatorDevice, device: string): boolean {
+  return (
+    item.id === device ||
+    (item.backend === 'android' &&
+      ['avd', 'emulator'].includes(item.detail ?? '') &&
+      item.name === device)
+  )
+}
+
+export function otherBackendError(backend: EmulatorBackendKind | undefined): EmulatorError {
+  return new EmulatorError(
+    'emulator_backend_unsupported',
+    `This emulator is ${backend === 'android' ? 'an Android' : 'an iOS'} device, which this window can't show.`
+  )
 }

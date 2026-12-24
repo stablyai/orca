@@ -25475,6 +25475,9 @@
           "noWorkspaces": "Aucun espace de travail trouvé.",
           "fallbackRepository": "un dépôt",
           "gitListFailed": "Git n'a pas pu lister les worktrees",
+          "sharedReasonWithMore_one": "Impossible de vérifier {{count}} dépôt ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
+          "sharedReasonWithMore_other": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
+          "sharedReasonWithMore_many": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus) : {{reason}}. Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_one": "Impossible de vérifier {{count}} dépôt ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_other": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
           "multipleErrorsWithMore_many": "Impossible de vérifier {{count}} dépôts ({{names}}, +{{moreCount}} de plus). Certains espaces de travail peuvent manquer. Actualisez pour réessayer.",
@@ -29877,7 +29880,7 @@
     "wslMoveInstallHeld": "Un projet est en cours de déplacement vers son hôte WSL. Installez la mise à jour une fois le déplacement terminé.",
     "wslMoveUndoInstallHeld": "Un projet est en train de revenir de son hôte WSL. Installez la mise à jour une fois l'opération terminée.",
     "failure": {
-      "automaticInstallTerminalBusy": "Certains terminaux seraient fermés au redémarrage. Orca réessaiera lors d’une prochaine vérification des mises à jour.",
+      "automaticInstallTerminalBusy": "Un redémarrage interromprait le travail en cours. Orca réessaiera lors d’une prochaine recherche de mises à jour.",
       "macStagingTimeout": "macOS prépare toujours la mise à jour. Si cela persiste, quittez Orca et rouvrez-le.",
       "automaticInstallCheckpointFailed": "Orca n’a pas pu enregistrer la fenêtre actuelle avant le redémarrage. Réessayez d’installer la mise à jour.",
       "releaseNotReady": "Aucune version plus récente n'est encore disponible pour cet appareil. Vérifiez à nouveau plus tard.",
@@ -31510,6 +31513,9 @@
       "firstUse": "Choisissez votre premier appareil. Orca mémorisera les sélections réussies sur cet ordinateur.",
       "missingOnServer": "L’appareil enregistré n’est plus sur {{host}}. Choisissez un autre appareil.",
       "firstUseOnServer": "Choisissez votre premier appareil. Orca mémorisera les sélections réussies sur {{host}}."
+    },
+    "menu": {
+      "chooseDevice": "Choisir un appareil d’émulateur…"
     },
     "picker": {
       "choose": "Choisir un émulateur",
@@ -35613,6 +35619,7 @@
         "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application.",
         "manualGeneric": "Impossible de se connecter à {{service}}. Réessayez.",
         "apiRefused": "{{service}} a refusé la connexion : {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Corrigez ou supprimez cette variable d’environnement sur {{host}}, puis redémarrez Orca.",
         "platformPolicy": "{{service}} a bloqué cette application (politique de la plateforme).",
         "botFeatureDisabled": "Activez la fonctionnalité de bot pour cette application dans la console développeur {{service}}.",
         "network": "Impossible de joindre {{service}} (réseau ou proxy)."

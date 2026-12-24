@@ -1,6 +1,7 @@
 import { platform } from 'node:os'
 import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorSessionInfo } from '../emulator-types'
 import {
   listSimulatorDevices,
@@ -32,12 +33,14 @@ import {
 import type { EmulatorBridgeOptions } from '../emulator-bridge-types'
 import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
+import type { AxOrientation } from '../serve-sim-ax-normalization'
+import { deviceTapPointForAxPoint } from '../serve-sim-ax-tap-point'
 import { requestServeSimAccessibilityTree } from '../serve-sim-accessibility-tree'
 import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
 import { syncServeSimOrientation } from '../simulator-orientation'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
-import { typeSimulatorText } from '../simulator-text-input'
+import { pressSimulatorKey, typeSimulatorText } from '../simulator-text-input'
 import { checkIosToolsAvailability } from './ios-emulator-availability'
 import { toEmulatorDevice } from './ios-emulator-device'
 import type {
@@ -121,11 +124,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
     return checkIosToolsAvailability(this)
   }
 
-  async tap(deviceId: string, x: number, y: number): Promise<void> {
+  async tap(deviceId: string, x: number, y: number, axOrientation?: AxOrientation): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
     // Why: like gestures, taps are in the native portrait frame; serve-sim 0.1.49+ remaps landscape without --raw.
-    await this.execServeSim(['tap', x.toString(), y.toString(), '--raw', '-d', udid])
+    const point = axOrientation
+      ? await deviceTapPointForAxPoint({ x, y }, axOrientation, udid)
+      : { x, y }
+    await this.execServeSim(['tap', `${point.x}`, `${point.y}`, '--raw', '-d', udid])
   }
 
   async gesture(
@@ -156,6 +162,12 @@ export class IosEmulatorBackend implements EmulatorBackend {
       typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
     })
+  }
+
+  async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
+    const udid = await this.resolveDeviceId(deviceId)
+    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    await pressSimulatorKey(udid, key, this.helperWsUrl(udid))
   }
 
   restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>

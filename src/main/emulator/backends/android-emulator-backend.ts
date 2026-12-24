@@ -2,6 +2,7 @@ import { setTimeout as defaultSleep } from 'node:timers/promises'
 import type { AndroidReverseParams } from '../../../shared/rpc-contract/emulator/android-reverse-params'
 import { androidReversePort } from '../android/android-reverse-port'
 import { EmulatorError, emulatorErrorCodedMessage } from '../emulator-errors'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import {
   emulatorCodedMessage,
   emulatorFailureText
@@ -17,6 +18,7 @@ import type {
 import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
 import { AndroidSdkState } from '../android/android-sdk-state'
 import { androidExec, androidRotate } from '../android/android-input-commands'
+import { androidButtonNameForKey } from '../android/android-input-mapping'
 import { AndroidDeviceInput } from '../android/android-device-input'
 import {
   execFileAndroidCommandRunner,
@@ -233,6 +235,10 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     await this.input.type(deviceId, text, paste)
   }
 
+  async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
+    await this.input.button(deviceId, androidButtonNameForKey(key))
+  }
+
   async button(deviceId: string, name: string): Promise<void> {
     if (name === 'shake') {
       await this.withSerial(deviceId, (sdk, serial) =>
@@ -249,11 +255,8 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async exec(deviceId: string, command: string): Promise<unknown> {
-    return androidExec(
-      this.runner,
-      this.requireSdk(),
-      await this.resolveDeviceId(deviceId),
-      command
+    return this.withSerial(deviceId, (sdk, serial) =>
+      androidExec(this.runner, sdk, serial, command)
     )
   }
 

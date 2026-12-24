@@ -22,6 +22,10 @@ type Props = {
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
   onOpenPicker?: () => Promise<void> | void
+  /** Opens, with every group of usable devices expanded, once the devices are listed. */
+  openOnMount?: boolean
+  /** False while the pane is hidden behind another tab, which a popover would cover. */
+  isActive?: boolean
   onSelectDevice: (id: string) => void
 }
 
@@ -31,14 +35,35 @@ export function EmulatorDevicePicker({
   disabled,
   serverLabel,
   onOpenPicker,
+  openOnMount = false,
+  isActive = true,
   onSelectDevice
 }: Props) {
   const t = useTranslate()
-  const [open, setOpen] = useState(false)
+  const [wantsOpen, setOpen] = useState(openOnMount)
+  const open = wantsOpen && isActive && devices.length > 0
+  const waitingForDevices = wantsOpen && devices.length === 0
+  useEffect(() => {
+    if (!waitingForDevices) {
+      return
+    }
+    // Opening takes focus, so someone who has moved on to another pane keeps it.
+    const onInput = (event: Event): void => {
+      if (!(event.target instanceof Element && event.target.closest('[data-emulator-pane]'))) {
+        setOpen(false)
+      }
+    }
+    window.addEventListener('pointerdown', onInput, true)
+    window.addEventListener('keydown', onInput, true)
+    return () => {
+      window.removeEventListener('pointerdown', onInput, true)
+      window.removeEventListener('keydown', onInput, true)
+    }
+  }, [waitingForDevices])
   const [search, setSearch] = useState('')
-  const [otherOpen, setOtherOpen] = useState(false)
+  const [otherOpen, setOtherOpen] = useState(openOnMount)
   const [unavailableOpen, setUnavailableOpen] = useState(true)
-  const [sharedOpen, setSharedOpen] = useState(false)
+  const [sharedOpen, setSharedOpen] = useState(openOnMount)
   const refresh = useEffectEvent(async () => {
     await onOpenPicker?.()
   })

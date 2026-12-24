@@ -3,6 +3,7 @@ import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnProcess } from '@orca/process-host'
 import { connect, type Socket } from 'node:net'
 import { RelayFrameBuffer } from '../../../shared/remote-runtime/relay/relay-frame-buffer'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ensureAdbOk } from './android-adb-result'
@@ -266,7 +267,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     try {
       frames = parseScrcpyVideoFrames(buffer)
     } catch (error) {
-      this.fail(error instanceof Error ? error.message : String(error))
+      this.fail(errorMessage(error))
       return
     }
     if (shouldResolveReady) {

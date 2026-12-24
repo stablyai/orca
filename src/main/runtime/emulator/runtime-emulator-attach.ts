@@ -8,7 +8,9 @@ import {
   resolveEmulatorOpeningPreference
 } from '../../emulator/emulator-opening-preference'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
-import { assertEmulatorEnabled } from './runtime-emulator-inventory'
+import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import { resolveEmulatorTabSplit, type EmulatorSplitRequest } from './emulator-tabs'
+import { assertEmulatorEnabled, namesDevice, otherBackendError } from './runtime-emulator-inventory'
 import type { EmulatorBackendKind, EmulatorSessionInfo } from '../../emulator/emulator-types'
 import {
   getEmulatorOpeningMode,
@@ -27,6 +29,7 @@ export type RuntimeEmulatorAttachParams = {
   worktree?: string
   focus?: boolean
   userInitiated?: boolean
+  split?: EmulatorSplitRequest
 }
 type Result = {
   access?: AndroidViewerAccess
@@ -36,23 +39,6 @@ type Result = {
 }
 
 type ListedDevice = Awaited<ReturnType<EmulatorBridge['listAllDevices']>>[number]
-
-/** A device's id, or an Android AVD's name, which Android attaches also accept. */
-function namesDevice(item: ListedDevice, device: string): boolean {
-  return (
-    item.id === device ||
-    (item.backend === 'android' &&
-      ['avd', 'emulator'].includes(item.detail ?? '') &&
-      item.name === device)
-  )
-}
-
-function otherBackendError(backend: EmulatorBackendKind | undefined): EmulatorError {
-  return new EmulatorError(
-    'emulator_backend_unsupported',
-    `This emulator is ${backend === 'android' ? 'an Android' : 'an iOS'} device, which this window can't show.`
-  )
-}
 
 export class RuntimeEmulatorAttach {
   private readonly matchingStarts = new Map<
@@ -70,7 +56,8 @@ export class RuntimeEmulatorAttach {
       worktreeId: string,
       info: EmulatorSessionInfo,
       focus?: boolean,
-      openTab?: boolean
+      openTab?: boolean,
+      split?: EmulatorTabSplit
     ) => void
   ) {}
 
@@ -88,6 +75,7 @@ export class RuntimeEmulatorAttach {
       params.device,
       params.backend,
       params.focus,
+      params.split,
       showsHostWindow,
       params.androidAudience?.peer
     ])
@@ -110,9 +98,10 @@ export class RuntimeEmulatorAttach {
     params: RuntimeEmulatorAttachParams,
     showsHostWindow: boolean
   ): Promise<Result> {
+    let split: EmulatorTabSplit | undefined
     const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
       showsHostWindow
-        ? this.notify(worktreeId, info, focus)
+        ? this.notify(worktreeId, info, focus, true, split)
         : this.notify(worktreeId, info, false, false)
     const settings = this.host.getSettings()
     assertEmulatorEnabled(settings)
@@ -181,6 +170,11 @@ export class RuntimeEmulatorAttach {
           )
         }
         return access
+      }
+      const tabs = this.host.getEmulatorTabs?.()
+      if (params.split && worktreeId && showsHostWindow && tabs) {
+        split = await resolveEmulatorTabSplit(tabs, worktreeId, params.split)
+        assertCurrent()
       }
       let device = params.device
       if (!device && worktreeId) {

@@ -37,6 +37,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     loading,
     error,
     selectionRequired,
+    asksForDevice,
     attach,
     markStreamLost,
     shutdown,
@@ -112,6 +113,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onOpenPicker={async () => {
           await Promise.all([refreshDevices(), paired.refresh()])
         }}
+        openPickerOnMount={asksForDevice}
+        isActive={isActive}
         onSelectDevice={(udid) => {
           void attach(udid)
         }}

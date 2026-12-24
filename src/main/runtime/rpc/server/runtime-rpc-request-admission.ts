@@ -9,6 +9,7 @@ import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rp
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 import { isLocalChatAppSource } from '../../../../shared/connectors/chat-app-registry'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // Short calls that stop on disconnect without long-poll keepalives or admission slots.
 const DISCONNECT_FORWARDED_METHODS = new Set([
@@ -38,7 +39,7 @@ function stopsOnDisconnect({ method, params }: RpcRequest): boolean {
 }
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
-  // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
+  // One-shot Unix requests use shared tokens from mode-0600 metadata.
   protected async handleMessage(
     rawMessage: string,
     context?: RpcMessageContext
@@ -57,7 +58,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     }
     const { request, callerScope } = parsed
 
-    // Only long polls consume admission slots; short RPCs bypass (design §7).
+    // Only long polls consume admission slots; short RPCs bypass.
     const longPoll = classifyRuntimeLongPoll(request)
     const rejection = this.admitLongPoll(longPoll)
     if (rejection) {
@@ -129,7 +130,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     context?: RpcMessageContext
   ): void | Promise<void> {
     const fail = (error: unknown): void => {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       let id = 'unknown'
       try {
         const parsed = JSON.parse(msg) as { id?: unknown }

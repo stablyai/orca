@@ -19,6 +19,8 @@ type EmulatorPaneToolbarProps = {
   selectedUdid: string | null
   serverLabel: string | null
   onOpenPicker?: () => Promise<void> | void
+  openPickerOnMount?: boolean
+  isActive: boolean
   onSelectDevice: (udid: string) => void
   onAttach: () => void
   onShutdown: () => void
@@ -36,6 +38,8 @@ export function EmulatorPaneToolbar({
   selectedUdid,
   serverLabel,
   onOpenPicker,
+  openPickerOnMount,
+  isActive,
   onSelectDevice,
   onAttach,
   onShutdown,
@@ -79,6 +83,8 @@ export function EmulatorPaneToolbar({
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
         onOpenPicker={onOpenPicker}
+        openOnMount={openPickerOnMount}
+        isActive={isActive}
         onSelectDevice={onSelectDevice}
       />
       {actions && platform === 'android' && (
