@@ -8,7 +8,7 @@ import { agyCredentialPresence } from './agy-credential-presence'
 import { agyLoginStores, readAgyLoginStoreSnapshot } from './agy-login-store-snapshot'
 import { credential } from './native-account-test-fixtures'
 import { encodeAntigravityKeychainValue } from './native-credential-codec'
-import { createAntigravityHostCredentialBackend } from './native-host-credential-backend'
+import { createAntigravityHostCredentialBackend } from './native-credential-backend'
 
 vi.mock('@orca/process-host', () => ({ runProcess: vi.fn() }))
 

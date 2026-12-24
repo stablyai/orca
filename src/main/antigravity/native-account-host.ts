@@ -8,7 +8,7 @@ import {
 } from './native-account-store'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import { credentialFileExists } from '../credentials/credential-file-io'
-import { createAntigravityHostCredentialBackend } from './native-host-credential-backend'
+import { createAntigravityHostCredentialBackend } from './native-credential-backend'
 import { createAntigravityWslCredentialBackend } from './native-wsl-credentials'
 import { resolveWslDefaultDistro } from '../wsl/discovery/wsl-default-distro'
 import {
