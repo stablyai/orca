@@ -8,7 +8,6 @@ import { Paperclip } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
 import { RichMarkdownToolbar } from '@/components/editor/rich-markdown/commands/RichMarkdownToolbar'
 import {
   getLinkBubblePosition,
@@ -26,6 +25,7 @@ import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBu
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
+import { createGitHubComposerExtensions } from '@/components/github/github-composer-extensions'
 import { useGitHubMarkdownPaste } from '@/components/github/github-composer-markdown-paste'
 import {
   GitHubMarkdownComposerTabbar,
@@ -127,7 +127,7 @@ function GitHubRichMarkdownComposer({
 
   const extensions = useMemo(
     () => [
-      ...createRichMarkdownExtensions({ codec, allowBase64Images: false, imageErrorLink: true }),
+      ...createGitHubComposerExtensions(codec),
       images.extension,
       Placeholder.configure({
         includeChildren: true,

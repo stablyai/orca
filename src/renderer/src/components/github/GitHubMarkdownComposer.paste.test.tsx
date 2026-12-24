@@ -102,6 +102,21 @@ it.each([
     '| Field | Type |\n| --- | --- |\n| a | `string | null` |\n## Next section',
     '| Field | Type |\n\n| --- | --- |\n\n| a | `string | null` |\n\n\\## Next section'
   ],
+  [
+    'the ++ of C++ and of code',
+    '- C++20 needs `g++-13` and `make`',
+    '- C++20 needs `g++-13` and `make`'
+  ],
+  [
+    'numbered steps inside a bullet of a numbered list',
+    '1. a\n   - b\n     1. c\n     2. d\n   - e\n2. f',
+    '1. a\n   - b\n     1. c\n     2. d\n   - e\n2. f'
+  ],
+  [
+    'numbered lines of a code block in a numbered list',
+    '1. a\n   ```\n   1. x\n   ```\n2. b',
+    '1. a\n   ```\n   1. x\n   ```\n2. b'
+  ],
   ['a quote that starts with a list', '> - a\n> - b\n\nmy reply', '> - a\n> - b\n\nmy reply']
 ])('loses no text when pasting %s', async (_name, text, expected) => {
   expect(await pasteText(text, false)).toBe(expected)

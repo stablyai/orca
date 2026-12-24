@@ -104,11 +104,11 @@ describe('blocks inside ordered list items', () => {
       [
         `${item}paragraph: a`,
         `${item}bulletList>listItem>paragraph: b`,
-        `${item}${item}paragraph: c`,
-        `${item}${item}codeBlock: x`,
-        `${item}${item}bulletList>listItem>paragraph: d`,
-        `${item}${item}bulletList>listItem>paragraph: e`,
-        `${item}${item}bulletList>listItem>paragraph: f`,
+        `${item}bulletList>listItem>${item}paragraph: c`,
+        `${item}bulletList>listItem>${item}codeBlock: x`,
+        `${item}bulletList>listItem>paragraph: d`,
+        `${item}bulletList>listItem>paragraph: e`,
+        `${item}bulletList>listItem>paragraph: f`,
         `${item}paragraph: g`
       ]
     ],
@@ -247,6 +247,11 @@ describe('blocks inside ordered list items', () => {
       'a fence on the marker line',
       '1. ```py\n   def f():\n       return 1\n   ```\n2. a',
       [`${item}paragraph: `, `${item}codeBlock: def f():\n    return 1`, `${item}paragraph: a`]
+    ],
+    [
+      'a numbered code line of a fence on the marker line',
+      '1. ```\n   1. x\n   ```\n2. a',
+      [`${item}paragraph: `, `${item}codeBlock: 1. x`, `${item}paragraph: a`]
     ],
     [
       'a fence after a marker and a tab',
