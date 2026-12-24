@@ -4,7 +4,7 @@ import {
 } from '@/lib/agent-row-conversation-reference'
 import { referenceConversationInFocusedChat } from '@/components/native-chat/conversation-reference-insertion'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, MessageSquareQuote, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Bell, BellOff, Folder, MessageSquareQuote, SquareArrowOutUpRight, X } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -156,6 +156,12 @@ function AgentRowMenuItems({
             }
           }}
         />
+      ) : null}
+      {target.dismiss ? (
+        <DropdownMenuItem onSelect={target.dismiss}>
+          <X className="size-3.5" />
+          {t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')}
+        </DropdownMenuItem>
       ) : null}
     </>
   )

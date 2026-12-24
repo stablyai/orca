@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalProjection } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalTitleTracker } from '../../../../shared/terminal/output/terminal-output-side-effects'
@@ -203,7 +203,7 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   titleUpdatedAt: number | null
   /** Wall clock for the recorded title; absent on older or unobserved records. */
   titleObservedAtEpochMs?: number | null
-  /** The name a rename gave this terminal: display only, never title evidence (#20626). */
+  /** The name a launch or a rename gave this terminal: display only, never title evidence (#20626). */
   manualTitle?: string | null
   lastOutputAt: number | null
   /** When main began receiving a stream that had printed nothing yet; silence since then is measured quiet. */
@@ -260,10 +260,7 @@ export type RuntimeHeadlessTerminal = {
   }
 }
 
-export type RuntimeVisibleTerminalState = {
-  lines: string[]
-  tailRows?: RuntimeTerminalRowMetadata[]
-  draft?: string
+export type RuntimeVisibleTerminalState = RuntimeTerminalProjection & {
   isAlternateScreen: boolean
   sequence: number
   generation: number

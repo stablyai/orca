@@ -62,7 +62,11 @@ import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
-import { useBotItemWalk } from './items/use-bot-item-walk'
+import {
+  loadedBotItemWalkList,
+  useBotItemWalk,
+  type BotItemWalkList
+} from './items/use-bot-item-walk'
 import { useBotItemBackFocus } from './items/use-bot-item-back-focus'
 import {
   botItemsShownReadState,
@@ -206,19 +210,13 @@ function BotActivityTab({
     enabled: canSearch,
     onOpen: offline ? undefined : (item) => openItem(item.uid)
   })
-  const walkList = useMemo(
-    () =>
-      search.result
-        ? {
-            ...list,
-            groups: search.result.groups,
-            closedTotal: search.result.groups.closed.length,
-            loadMoreClosed: null,
-            closedEnded: true
-          }
-        : list,
-    [list, search.result]
-  )
+  // Held, a person's own read is closed; the bot's stays open.
+  const walkList: BotItemWalkList =
+    search.result || (isHeld && list.scoped)
+      ? loadedBotItemWalkList((search.result ?? list).groups)
+      : isHeld
+        ? { ...list, held: true }
+        : list
   const ownerFallback = t('bots.items.filter.owner', 'Owner')
   const personMark = useMemo(
     () =>

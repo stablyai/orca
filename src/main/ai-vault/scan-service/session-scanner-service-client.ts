@@ -2,6 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import * as state from './session-scanner-service-client-state'
 import type { AiVaultServiceScanListener } from './session-scanner-service-request-deadline'
+import type { AiVaultServiceReadyWaiter } from './session-scanner-service-ready-waiter'
 import { AiVaultServiceRestartPolicy } from './session-scanner-service-restart-policy'
 import type {
   AiVaultSessionSearchInit,
@@ -17,7 +18,7 @@ import * as lifecycle from './session-scanner-service-child-lifecycle'
 
 export class AiVaultScannerServiceClient {
   private child: ChildProcess | null = null
-  private readyWaiter: state.AiVaultServiceReadyWaiter | null = null
+  private readyWaiter: AiVaultServiceReadyWaiter | null = null
   private readonly active = new Map<
     state.AiVaultServicePendingCall['lane'],
     state.AiVaultServicePendingCall

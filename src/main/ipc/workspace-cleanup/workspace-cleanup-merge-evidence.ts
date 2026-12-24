@@ -208,6 +208,16 @@ async function readMergeEvidence(
   }
 }
 
+// Only GitHub PR state is cached in main today; non-GitHub providers have no persisted main cache.
+export function hasOpenCachedGitHubPR(
+  worktree: Worktree,
+  repo: Repo,
+  prCache: PRCacheView<PRInfo>
+): boolean {
+  const state = readWorkspaceReviewPR(worktree, repo, prCache)?.state
+  return state === 'open' || state === 'draft'
+}
+
 /** First resolvable of worktree base, project base, repo default; a pinned OID is not a branch the work could land in. */
 export async function resolveWorkspaceCleanupBaseOid(
   worktree: Worktree,
