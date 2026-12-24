@@ -21,6 +21,7 @@ import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { ComposerDecisions } from '../composer-decisions'
+import type { BaseBranchStartPoint } from './target-store-model'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectAllKnownWorkspaceStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -39,6 +40,7 @@ export type ComposerStateInput = {
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus?: WorkspaceStatus
   initialBaseBranch?: string
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   persistDraft: boolean
   onCreated?: () => void
@@ -78,6 +80,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialWorkspaceTarget = null,
     initialWorkspaceStatus,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
     persistDraft,
     onCreated,
@@ -212,6 +215,7 @@ export function useComposerTargetStore(options: ComposerStateInput, decisions: C
     initialWorkspaceTarget: resolvedInitialWorkspaceTarget,
     initialWorkspaceStatus,
     initialBaseBranch,
+    initialBaseBranchStartPoint,
     initialParentWorktreeId,
     persistDraft,
     onCreated,
