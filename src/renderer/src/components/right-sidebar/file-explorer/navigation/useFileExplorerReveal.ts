@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { dirname, getRelativePathInsideRoot } from '@/lib/path'
@@ -6,9 +6,8 @@ import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explo
 import { getExplorerDisplayDepth } from './file-explorer-display-root'
 import { FILE_EXPLORER_FULL_ROOT } from '../../../../../../shared/file-listing/file-explorer-display-root'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { getRevealTarget } from './file-explorer-paths'
+import { useListedRevealTarget, useNewlyListedAncestors } from './use-listed-reveal-target'
 import { expandRevealAncestors, isRevealBehindHiddenFolder } from './file-explorer-reveal-ancestors'
 import type { DirCache } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
@@ -71,6 +70,7 @@ export function useFileExplorerReveal({
   }, [])
 
   const [gens] = useState(createRevealGenerations)
+  const takeNewlyListedAncestors = useNewlyListedAncestors(gens)
   const ensureTargetRead = useRevealTargetRead(gens, { dirCache, loadDir, worktreePath })
   // Layout effects run before the passive effects below, so a new context or request bumps first.
   useLayoutEffect(() => {
@@ -94,26 +94,14 @@ export function useFileExplorerReveal({
     }
   }, [cancelRevealScroll, flashTimeoutRef])
 
-  const showGitIgnoredFiles = useAppStoreKey('settings', (s) => s?.showGitIgnoredFiles ?? true)
-  const pendingRevealTarget = useMemo(() => {
-    if (
-      !pendingExplorerReveal ||
-      !activeWorktreeId ||
-      pendingExplorerReveal.worktreeId !== activeWorktreeId ||
-      !worktreePath
-    ) {
-      return null
-    }
-
-    if (getRelativePathInsideRoot(pendingExplorerReveal.filePath, worktreePath) === null) {
-      return null
-    }
-    return getRevealTarget(
-      displayRootPath ?? worktreePath,
-      pendingExplorerReveal.filePath,
-      showGitIgnoredFiles
-    )
-  }, [activeWorktreeId, pendingExplorerReveal, worktreePath, displayRootPath, showGitIgnoredFiles])
+  const pendingRevealTarget = useListedRevealTarget({
+    pendingExplorerReveal,
+    activeWorktreeId,
+    worktreePath,
+    displayRootPath,
+    dirCache,
+    loadingDirPaths
+  })
 
   useEffect(() => {
     if (!pendingExplorerReveal || !activeWorktreeId || !worktreePath) {
@@ -140,11 +128,15 @@ export function useFileExplorerReveal({
       clearPendingExplorerReveal(pendingExplorerReveal)
       return
     }
-    const { ancestorDirs } = pendingRevealTarget
+    const expandToken = gens.expandToken()
+    const ancestorDirs = takeNewlyListedAncestors(pendingRevealTarget, activeWorktreeId)
+    if (!ancestorDirs) {
+      clearPendingExplorerReveal(pendingExplorerReveal)
+      return
+    }
 
     expandRevealAncestors(activeWorktreeId, ancestorDirs)
 
-    const expandToken = gens.expandToken()
     void (async () => {
       const rootLoaded = await loadDir(
         displayRootPath ?? worktreePath,
@@ -171,13 +163,15 @@ export function useFileExplorerReveal({
     loadDir,
     pendingExplorerReveal,
     pendingRevealTarget,
+    takeNewlyListedAncestors,
     onRevealOutsideRoot,
     worktreePath,
     displayRootPath
   ])
 
+  // Ancestors still waiting for a listing are not expanded yet, so they cannot decide this.
   const isRevealHidden = isRevealBehindHiddenFolder(
-    pendingRevealTarget?.ancestorDirs ?? [],
+    pendingRevealTarget?.ancestorDirs.slice(0, pendingRevealTarget.listedAncestorCount) ?? [],
     expanded,
     dirCache,
     loadingDirPaths,
