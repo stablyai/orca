@@ -10,8 +10,8 @@ import type { WorkerEffect, WorkerSetupReceipt } from '../placement/worker-place
 import { handOverWhenReady } from './placed-worker-readiness'
 
 // The wrapper's wait line and `sleep` loop read as an agent at rest, so readiness alone says ready.
-vi.mock('../../../../../../terminal/wait/launched-agent-composer-readiness', () => ({
-  freshLaunchPtyId: () => null,
+vi.mock('../../../../../../terminal/wait/launched-agent-composer-readiness', async (original) => ({
+  ...(await original<object>()),
   waitForWorkerAgentReady: vi.fn(async () => ({ satisfied: true, status: 'idle' }))
 }))
 
@@ -110,16 +110,22 @@ function structuredStart() {
 /** A terminal worker whose launch waits behind a running wait-for-setup Setup; `print` is its pane.
  *  `reload`: the window reloads at once, ending every exit wait bound to the renderer. */
 function terminalStart({ reload = false } = {}) {
-  let print: (data: string) => void = () => {}
+  const listeners = new Set<(data: string) => void>()
+  let output = `\x1b]133;C\x07${SETUP_WAIT_MESSAGE}\r\n`
+  const print = (data: string): void => {
+    output += data
+    for (const listener of listeners) {
+      listener(data)
+    }
+  }
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
     subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
-      print = listener
-      return () => {
-        print = () => {}
-      }
+      listeners.add(listener)
+      return () => listeners.delete(listener)
     },
-    readRecentTerminalOutput: () => `${SETUP_WAIT_MESSAGE}\r\n`,
+    readRecentTerminalOutput: () => output,
+    readLaunchedAgentForeground: async () => 'shell',
     waitForTerminal: (
       _handle: string,
       options: { signal?: AbortSignal; outlivesRenderer?: boolean }
@@ -150,6 +156,7 @@ function terminalStart({ reload = false } = {}) {
   const handOver = vi.fn(async (_deliveryDeadline?: number) => 'brief delivered')
   const onHandedOver = vi.fn()
   const onSetupFailed = vi.fn()
+  const fail = vi.fn(async (error: unknown) => ({ failed: String(error) }))
   const start = handOverWhenReady({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the terminal methods faked above.
     runtime: runtime as unknown as OrcaRuntimeService,
@@ -164,7 +171,11 @@ function terminalStart({ reload = false } = {}) {
       setup,
       effects: [{ kind: 'setup', action: 'run', state: 'running', terminalId: 'term_setup' }]
     },
-    readiness: { agent: 'omp', reusesTerminal: false },
+    readiness: {
+      agent: 'omp',
+      reusesTerminal: false,
+      creation: { handle: 'term_worker', ptyId: 'pty-1' }
+    },
     timeoutMs: BUDGET_MS,
     readinessDeadline: Date.now() + BUDGET_MS,
     launchedAt: Date.now(),
@@ -180,13 +191,14 @@ function terminalStart({ reload = false } = {}) {
     handOver,
     bindTerminal: () => {},
     onHandedOver,
-    fail: vi.fn(async (error: unknown) => ({ failed: String(error) }))
+    fail
   })
   return {
     start,
-    print: (data: string) => print(data),
+    print,
     setup,
     handOver,
+    fail,
     onHandedOver,
     onSetupFailed
   }
@@ -226,11 +238,44 @@ describe('a terminal worker start behind wait-for-setup', () => {
   it('fails the start, typing nothing, when Setup fails', async () => {
     vi.useFakeTimers()
     const worker = terminalStart()
-    worker.print(`${SETUP_FAILED_MESSAGE_PREFIX}1); skipping agent startup.\r\n`)
+    worker.print(`${SETUP_FAILED_MESSAGE_PREFIX}1); skipping agent startup.\r\n\x1b]133;D;1\x07$ `)
     await expect(worker.start).rejects.toThrow('Setup failed, so its agent never started.')
     expect(worker.setup.state).toBe('failed')
     expect(worker.onSetupFailed).toHaveBeenCalled()
     expect(worker.handOver).not.toHaveBeenCalled()
+  })
+
+  it.each(['within the budget', 'past the budget'])(
+    'fails the start, typing nothing, when the wrapper is interrupted %s',
+    async (when) => {
+      vi.useFakeTimers()
+      const worker = terminalStart()
+      const exited = "The agent's launch command exited before the agent was ready."
+      if (when === 'past the budget') {
+        await vi.advanceTimersByTimeAsync(BUDGET_MS)
+        expect(await worker.start).toMatchObject({ stage: 'awaiting_agent' })
+        worker.print('^C\x1b]133;D;130\x07$ ')
+        await vi.advanceTimersByTimeAsync(5_000)
+        expect(worker.fail).toHaveBeenCalledWith(
+          expect.objectContaining({ message: expect.stringContaining(exited) }),
+          'agent_readiness'
+        )
+      } else {
+        const failed = expect(worker.start).rejects.toThrow(exited)
+        worker.print('^C\x1b]133;D;130\x07$ ')
+        await vi.advanceTimersByTimeAsync(5_000)
+        await failed
+      }
+      expect(worker.handOver).not.toHaveBeenCalled()
+    }
+  )
+
+  it('hands over when the first agent paint ends in a long run of blanks', async () => {
+    vi.useFakeTimers()
+    const worker = terminalStart()
+    worker.print(`${SETUP_COMPLETE_MESSAGE}\r\n`)
+    worker.print(`> hello${' '.repeat(5_000)}`)
+    expect(await worker.start).toBe('brief delivered')
   })
 
   it('types nothing when the window reloads while Setup runs', async () => {

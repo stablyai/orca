@@ -5,6 +5,11 @@ import {
 } from '../../../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { stripAnsiEscapeSequences } from '../../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import {
+  waitWatchingForAgentExit,
+  type LaunchedAgentReadinessRuntime
+} from '../../../../../../terminal/wait/launched-agent-composer-readiness'
+import type { WorkerReadinessWaitArgs } from './worker-start-background-readiness'
 
 export type SetupEnd = { at: number; failed: boolean }
 
@@ -77,8 +82,9 @@ export function watchSetupEnd(
       chunk = window.slice(found.at + found.line.length)
     }
     // The wrapper's own lines paint too, so only output after its last line is the agent's.
-    afterEnd = (afterEnd + chunk).slice(-AGENT_PAINT_CARRY)
-    if (VISIBLE_CHARACTER_RE.test(stripAnsiEscapeSequences(afterEnd))) {
+    const painted = afterEnd + chunk
+    afterEnd = painted.slice(-AGENT_PAINT_CARRY)
+    if (VISIBLE_CHARACTER_RE.test(stripAnsiEscapeSequences(painted))) {
       handOff()
     }
   }
@@ -112,10 +118,12 @@ export function watchSetupEnd(
 /** Holds a wait-for-setup launch's readiness wait until its wrapper hands the pane to the agent, the
  *  pane exits, or `signal` aborts. Until then the wrapper is the pane's only program, and its wait
  *  line and `sleep` loop read as an agent at rest, so a readiness wait begun earlier types the brief
- *  into the wrapper. True when the readiness wait may start (handed off or exited), false on abort. */
+ *  into the wrapper. True when the readiness wait may start (handed off or exited), false on abort;
+ *  rejects when the wrapper's command ends before the hand-off. */
 export function awaitSetupHandOff(
-  runtime: Pick<OrcaRuntimeService, 'waitForTerminal'>,
+  runtime: LaunchedAgentReadinessRuntime,
   terminalHandle: string,
+  { agent, creation }: Pick<WorkerReadinessWaitArgs, 'agent' | 'creation'>,
   watch: SetupEndWatch,
   signal: AbortSignal
 ): Promise<boolean> {
@@ -125,6 +133,19 @@ export function awaitSetupHandOff(
   if (signal.aborted) {
     return Promise.resolve(false)
   }
+  const hold = (held = signal): Promise<boolean> =>
+    holdUntilHandOff(runtime, terminalHandle, watch, held)
+  return agent
+    ? waitWatchingForAgentExit(runtime, terminalHandle, agent, creation, signal, hold)
+    : hold()
+}
+
+function holdUntilHandOff(
+  runtime: LaunchedAgentReadinessRuntime,
+  terminalHandle: string,
+  watch: SetupEndWatch,
+  signal: AbortSignal
+): Promise<boolean> {
   const stop = new AbortController()
   const { promise, resolve } = Promise.withResolvers<boolean>()
   const offHandOff = watch.onHandOff(() => resolve(true))

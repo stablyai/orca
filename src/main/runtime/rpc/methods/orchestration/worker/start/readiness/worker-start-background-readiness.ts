@@ -151,17 +151,21 @@ async function watch(
       : failNeverReady(start))
   }
   try {
-    if (
-      setupEnd &&
-      !(await awaitSetupHandOff(
-        runtime,
-        terminalHandle,
-        setupEnd,
-        AbortSignal.any([signal, clock.expired])
-      )) &&
-      !clock.expired.aborted
-    ) {
-      return
+    if (setupEnd) {
+      try {
+        await awaitSetupHandOff(
+          runtime,
+          terminalHandle,
+          start.readiness,
+          setupEnd,
+          AbortSignal.any([signal, clock.expired])
+        )
+      } catch (error) {
+        if (awaiting()) {
+          await start.fail(error, 'agent_readiness')
+        }
+        return
+      }
     }
     let blocked = start.blockedReason
     if (blocked) {

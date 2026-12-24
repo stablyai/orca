@@ -174,7 +174,13 @@ async function awaitPlacedSetupHandOff(
   const { terminalHandle } = args.setupStage
   let handedOff: boolean
   try {
-    handedOff = await awaitSetupHandOff(args.runtime, terminalHandle, setupEnd, budget.signal)
+    handedOff = await awaitSetupHandOff(
+      args.runtime,
+      terminalHandle,
+      args.readiness,
+      setupEnd,
+      budget.signal
+    )
   } finally {
     clearTimeout(timer)
   }
