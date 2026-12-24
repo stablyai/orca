@@ -25,6 +25,7 @@ import '../../../../../../shared/rpc-contract/structured-agent-session/structure
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { ContinuationContextParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-identifiers'
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { blockedWslDistroForPath } from '../../../../../wsl/filesystem/wsl-path-blocked-distro'
 import { optionCatalogAgent } from '../../../../../../shared/agent-session/options/option-catalog-agent'
 import {
   clientRequestsCommands,
@@ -173,6 +174,9 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           launchDirectory || worktree === undefined
             ? undefined
             : ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(worktree)
+        // Showing a chat's models must not boot its stopped distro; null reads as uninspectable.
+        const readable = async (folder: string | null): Promise<string | null> =>
+          record && folder && (await blockedWslDistroForPath(folder)) ? null : folder
         const later = !waits && isFloatingWorkspaceSelector(worktree)
         const request = {
           ...params,
@@ -184,7 +188,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
               true,
           ...(waits && resolving ? { deadline } : {}),
           ...(launchDirectory
-            ? { workspacePath: launchDirectory }
+            ? { workspacePath: await readable(launchDirectory) }
             : !resolving
               ? {}
               : {
@@ -192,7 +196,9 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
                   // can't inspect: no default and no exact listing.
                   workspacePath: later
                     ? null
-                    : await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
+                    : await readable(
+                        await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
+                      )
                 })
         }
         const follows = later && resolving && !params.savedOnly
