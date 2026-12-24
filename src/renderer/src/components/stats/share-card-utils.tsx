@@ -56,11 +56,13 @@ export const RANGE_LABELS: Record<string, string> = {
   all: 'All time'
 }
 
-export function getDailyTotal(entry: ClaudeUsageDailyPoint | CodexUsageDailyPoint): number {
-  if ('cacheReadTokens' in entry) {
-    return entry.inputTokens + entry.outputTokens + entry.cacheReadTokens + entry.cacheWriteTokens
+export function getTotalTokens(
+  usage: Omit<ClaudeUsageDailyPoint, 'day'> | Pick<CodexUsageDailyPoint, 'totalTokens'>
+): number {
+  if ('cacheReadTokens' in usage) {
+    return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
   }
-  return entry.totalTokens
+  return usage.totalTokens
 }
 
 export type DailySegment = { key: string; value: number; color: string }

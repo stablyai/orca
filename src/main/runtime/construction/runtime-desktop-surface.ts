@@ -65,6 +65,9 @@ export type RuntimeDesktopSurface = {
   rendererIdOfWindow?(windowId: number): number | null
   /** Whether the window holding this renderer is shown; absent on Node hosts, which have no resource view. */
   isResourceViewVisible?(rendererId: number): boolean
+  /** Browser guest compositor density; offscreen hosts default to 1. */
+  browserGuestDeviceScaleFactor?(guestId: number): number
+  watchBrowserGuestDeviceScaleFactor?(guestId: number, listener: () => void): () => void
   /** Re-encodes as a PNG fitting `maxEdge`; null if undecodable. Absent on Node hosts. */
   encodeRepoIconPng?(bytes: Uint8Array, maxEdge: number): Uint8Array | null
   /** A GET on the page's own browser session, so the icon leaves by the page's route; null without a live guest here. */

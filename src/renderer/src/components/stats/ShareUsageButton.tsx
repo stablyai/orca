@@ -5,6 +5,7 @@ import { Button } from '../ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
+import { getTotalTokens } from './share-card-utils'
 import { formatTokens } from './usage-formatters'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -103,10 +104,7 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
             ? 'last 90 days'
             : 'all-time'
 
-    const totalTokens =
-      provider === 'claude'
-        ? summary.inputTokens + summary.outputTokens
-        : (summary as unknown as { totalTokens: number }).totalTokens
+    const totalTokens = getTotalTokens(summary)
 
     const cost = summary.estimatedCostUsd
     const costStr =

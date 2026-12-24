@@ -39,6 +39,11 @@ import {
   readCodexAutoReviewDenialFrame,
   type CodexAutoReviewDenial
 } from '../../../agent-session/requests/approvals/codex-auto-review-denial'
+import {
+  PI_GOAL_EVENT_PRESENTATION,
+  readPiGoalEventFrame,
+  type PiGoalEventDetails
+} from './pi-goal-event'
 
 export const NATIVE_CHAT_NOTICE_COPY = {
   compaction: 'Context compacted',
@@ -93,6 +98,15 @@ export type NativeChatNoticeLook =
     }
   /** An action the agent's automatic review denied, which the person may approve one retry of. */
   | { kind: 'auto-review-denied'; agent: 'Codex'; denial: CodexAutoReviewDenial }
+  /** A pi-goal extension lifecycle/continuation update, collapsed to one line with full goal details. */
+  | { kind: 'pi-goal-event'; event: PiGoalEventDetails | null }
+  /** Codex's own configuration or deprecation notice, collapsed behind a summary. */
+  | {
+      kind: 'codex-notice'
+      label: 'configuration' | 'deprecation'
+      agent: 'Codex'
+      tone: NativeChatNoticeTone
+    }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
@@ -160,6 +174,9 @@ export function nativeChatNoticeLook(
   if (presentation === 'plan-document') {
     return { kind: 'plan' }
   }
+  if (presentation === PI_GOAL_EVENT_PRESENTATION) {
+    return { kind: 'pi-goal-event', event: readPiGoalEventFrame(block.providerFrame) }
+  }
   if (
     presentation === NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION ||
     presentation === LOOK_AROUND_OFF_NOTE_PRESENTATION
@@ -208,6 +225,12 @@ export function nativeChatNoticeLook(
     const denial = readCodexAutoReviewDenialFrame(frame)
     if (denial) {
       return { kind: 'auto-review-denied', agent: 'Codex', denial }
+    }
+    if (frame?.provider === 'codex' && frame.kind === 'notification:configWarning') {
+      return { kind: 'codex-notice', label: 'configuration', agent: 'Codex', tone: 'warning' }
+    }
+    if (frame?.provider === 'codex' && frame.kind === 'notification:deprecationNotice') {
+      return { kind: 'codex-notice', label: 'deprecation', agent: 'Codex', tone: 'notice' }
     }
     if (frame?.provider === 'codex' && frame.kind === 'notification:guardianWarning') {
       // Codex also reports approvals here; its own TUI hides them by this prefix.

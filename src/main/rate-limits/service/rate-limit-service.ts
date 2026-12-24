@@ -48,16 +48,19 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
   private usageLastGood: UsageLastGoodStore | null = null
+  private usageLastGoodReady: Promise<void> | undefined
 
   /** Shows each provider's persisted last windows until a poll replaces them. Loads well inside
    *  the deferred startup poll; a provider already read by then keeps its own reading. */
   setUsageLastGoodStore(store: UsageLastGoodStore): Promise<void> {
     this.usageLastGood = store
-    return store.loaded.then((restored) => {
+    const ready = store.loaded.then((restored) => {
       const seeded = { ...this.state }
       USAGE_PROVIDER_KEYS.forEach((key) => (seeded[key] ??= restored[key] ?? null))
       this.updateState(seeded)
     })
+    this.usageLastGoodReady = ready
+    return ready
   }
 
   protected override updateState(next: InternalRateLimitState): void {
@@ -288,7 +291,11 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.detachWindowListeners?.()
     this.detachWindowListeners = this.mainWindow = null
     this.readingsStore?.stop()
-    await Promise.all([this.usageHistory?.flush(), this.usageLastGood?.whenSaved()])
+    try {
+      await this.usageLastGoodReady
+    } finally {
+      await Promise.all([this.usageHistory?.flush(), this.usageLastGood?.whenSaved()])
+    }
   }
 
   async getState(): Promise<RateLimitState> {

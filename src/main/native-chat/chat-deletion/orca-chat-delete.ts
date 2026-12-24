@@ -31,7 +31,7 @@ import {
 import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
 import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
-import { unsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
+import { withdrawUnsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -127,21 +127,10 @@ function codexRootThreadIds(record: AgentSessionRecord): string[] {
 }
 
 /** Purges queued follow-ups before stopping the provider so stopping a turn cannot dispatch them. */
-function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
-  return host.serialize(sessionId, async () => {
-    if (!host.hasSession(sessionId)) {
-      return
-    }
-    const { journal } = await host.conversation(sessionId)
-    await holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' })
-    const queued = await unsettledQueuedMessages(journal)
-    if (queued.length > 0) {
-      await journal.queuedMessages.withdraw(
-        queued.map((row) => row.messageId),
-        undefined,
-        true
-      )
-    }
+async function dropQueuedFollowUpsForDelete(host: ChatHost, sessionId: string): Promise<void> {
+  await withdrawUnsettledQueuedMessages(host, sessionId, {
+    before: (journal) =>
+      holdClosedStructuredAgentSessionSends(host.deps, sessionId, journal, { mark: 'always' })
   })
 }
 
@@ -171,6 +160,7 @@ async function stopChat(
         })
       }
       const closed = await closeStructuredAgentSessionChild(sessionId, {
+        evictedBy: 'chat-delete',
         runtime,
         chatGone: true,
         skipBotHandover: true
@@ -260,6 +250,9 @@ export async function deleteOrcaChat(
   }
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
+  }
+  for (const record of chat.records) {
+    runtime.reconcileStructuredQuestionAttention(record.location, record.sessionId, null)
   }
   // Share one lookup only within synchronous cleanup. Handover can change Run bindings.
   let db: ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']> | undefined

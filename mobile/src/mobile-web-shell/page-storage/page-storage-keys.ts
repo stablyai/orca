@@ -103,7 +103,9 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   /** Recently `@`-mentioned bots on this device, shared by chat and item comment boxes. */
   'orca:nativeChat:recentMentions',
   /** Hold delay in ms (or 'off') for the Duo rail Back-button quick-switcher. */
-  'orca:duoRailBackHoldMs'
+  'orca:duoRailBackHoldMs',
+  /** Task sources turned off in the Tasks filter. */
+  'orca:hiddenTaskSources'
 ] as const
 
 /**
@@ -130,6 +132,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:browserViewModes',
   'orca:nativeChat:recentMentions',
   'orca:duoRailBackHoldMs',
+  'orca:hiddenTaskSources',
   CLOSED_BOT_GROUP_THREADS_PREFIX
 ] as const
 

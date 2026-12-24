@@ -78,6 +78,28 @@ describe('subscribeAccountsSnapshot', () => {
     expect(fake.unsubscribe).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps the newer list snapshot when retries finish out of order', async () => {
+    const fake = fakeClient()
+    let finishEarlier: (response: RpcResponse) => void = () => {}
+    fake.sendRequest
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishEarlier = resolve
+          })
+      )
+      .mockResolvedValueOnce({ id: 'later', ok: true, result: CLAUDE_SNAPSHOT })
+    const stop = subscribeAccountsSnapshot(fake.client, () => undefined)
+
+    fake.push({ type: 'error' })
+    await Promise.resolve()
+    finishEarlier({ id: 'earlier', ok: true, result: SNAPSHOT })
+    await Promise.resolve()
+
+    expect(readAccountsSnapshot(fake.client)?.rateLimits.claude?.session?.usedPercent).toBe(12)
+    stop()
+  })
+
   it('refreshes via accounts.list on stream error without dropping the last good snapshot', async () => {
     const fake = fakeClient(CLAUDE_SNAPSHOT)
     const listener = vi.fn()

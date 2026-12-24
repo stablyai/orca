@@ -55,13 +55,14 @@ function formatInlineMarkdown(raw: string): string {
 }
 
 function formatInlineEmphasis(raw: string): string {
-  let out = escapeTelegramHtml(raw)
+  // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
+  let out = escapeTelegramHtml(raw.replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
   out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  return out
+  return out.replaceAll('\v', '\n')
 }
 
 function parseTableRow(line: string): string[] {
@@ -83,7 +84,9 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
 }
 
 function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
-  const headers = parseTableRow(headerLine)
+  const headers = parseTableRow(headerLine).map((header) =>
+    formatInlineMarkdown(header).replaceAll('\n', ' ')
+  )
   const cards: string[] = []
   for (const rowLine of bodyLines) {
     const cells = parseTableRow(rowLine)
@@ -94,13 +97,9 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
         continue
       }
       const key = headers[i] ?? ''
-      const formatted = formatInlineMarkdown(value)
+      const formatted = formatInlineMarkdown(value).replaceAll('\n', '\n  ')
       lines.push(
-        i === 0
-          ? `• <b>${formatted}</b>`
-          : key
-            ? `  ${escapeTelegramHtml(key)}: ${formatted}`
-            : `  ${formatted}`
+        i === 0 ? `• <b>${formatted}</b>` : key ? `  ${key}: ${formatted}` : `  ${formatted}`
       )
     }
     if (lines.length > 0) {
