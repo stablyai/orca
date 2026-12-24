@@ -177,6 +177,65 @@ describe('RateLimitService provider refresh races', () => {
     vi.useRealTimers()
   })
 
+  it('keeps hidden Cursor credentials untouched until an explicit refresh', async () => {
+    const service = new RateLimitService()
+    const settings: PolicyHarnessState = { disabledTuiAgents: ['cursor'], statusBarItems: [] }
+    wirePolicy(service, settings)
+    vi.mocked(readCursorAuthSession).mockRejectedValue(new Error('Unexpected credential access'))
+    expect(await service.getCursorAccountStatus()).toBeNull()
+
+    vi.mocked(readCursorAuthSession).mockResolvedValueOnce({ status: 'error', error: 'denied' })
+    await service.refreshCursor()
+    expect(await service.getCursorAccountStatus()).toMatchObject({
+      signedIn: false,
+      error: 'denied'
+    })
+
+    settings.statusBarItems = ['cursor']
+    vi.mocked(readCursorAuthSession).mockResolvedValue({ status: 'missing' })
+    await service.refresh()
+    expect(await service.getCursorAccountStatus()).toMatchObject({ signedIn: false, error: null })
+  })
+
+  it('shares the new Cursor status across windows without reopening credentials for a stale reading', async () => {
+    const service = new RateLimitService()
+    wirePolicy(service, { disabledTuiAgents: [], statusBarItems: ['cursor'] })
+    const session = {
+      source: 'desktop' as const,
+      token: { raw: 'test', subject: 'A', expiresAtMs: START_MS + 500 },
+      email: null,
+      displayName: null,
+      membershipType: null,
+      subscriptionStatus: null
+    }
+    vi.mocked(readCursorAuthSession)
+      .mockRejectedValue(new Error('Unexpected credential access'))
+      .mockResolvedValueOnce({ status: 'ok', session })
+      .mockResolvedValueOnce({ status: 'ok', session })
+    const first = await service.refreshCursor()
+    expect(await service.getCursorAccountStatus()).toMatchObject({ tokenFresh: true })
+
+    vi.setSystemTime(START_MS + 1000)
+    vi.mocked(fetchCursorRateLimits).mockResolvedValueOnce({
+      ...okReading('cursor'),
+      status: 'error',
+      error: 'expired',
+      session: null,
+      usageMetadata: { failureKind: 'stale-token' }
+    })
+    const next = await service.refreshCursor()
+    expect(next.cursor?.updatedAt).toBe(first.cursor?.updatedAt)
+    expect(next.cursor?.session?.usedPercent).toBe(77)
+    expect(next.cursorStatusRevision).not.toBe(first.cursorStatusRevision)
+    const other = await service.getStateForAccountStream()
+    expect(other.rateLimits.cursorStatusRevision).toBe(next.cursorStatusRevision)
+    const panels = await Promise.all([
+      service.getCursorAccountStatus(),
+      service.getCursorAccountStatus()
+    ])
+    expect(panels).toMatchObject([{ tokenFresh: false }, { tokenFresh: false }])
+  })
+
   it.each(['B', 'signed out'])(
     'selects the current account after Cursor consent while switching to %s',
     async (target) => {
@@ -401,6 +460,31 @@ describe('RateLimitService provider refresh races', () => {
     await service.fetchInactiveClaudeAccountsOnOpen()
     await vi.waitFor(() => expect(savedUsage).toBe(47))
     unsubscribe()
+  })
+
+  it('refreshes the newly inactive Codex account while the previous selection is still resolving', async () => {
+    const service = new RateLimitService()
+    const home = Promise.withResolvers<{ kind: 'ready'; managedHomePath: string }>()
+    let inactive = 'a'
+    service.setInactiveCodexAccountsResolver(() => [
+      {
+        id: inactive,
+        resolveHome: () =>
+          inactive === 'a' ? home.promise : { kind: 'ready' as const, managedHomePath: 'b' }
+      }
+    ])
+
+    const preview = service.fetchInactiveCodexAccountsOnOpen()
+    inactive = 'b'
+    await service.refreshForCodexAccountChange('b')
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(okReading('codex', 63))
+    const refresh = service.fetchInactiveCodexAccountsOnOpen(true)
+    home.resolve({ kind: 'ready', managedHomePath: 'a' })
+    await Promise.all([preview, refresh])
+
+    expect((await service.getState()).inactiveCodexAccounts).toMatchObject([
+      { accountId: 'b', rateLimits: { session: { usedPercent: 63 } } }
+    ])
   })
 
   it('does not resolve saved Codex homes from the Usage header after the cooldown', async () => {

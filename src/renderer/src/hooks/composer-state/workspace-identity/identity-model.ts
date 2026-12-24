@@ -3,6 +3,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { SmartNameMode } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import type { CreateWorktreeArgs } from '../../../../../shared/worktree/create-types'
+import type { ParentBranchPrefill } from '../workspace-start-point/parent-branch-start-point'
 
 export type ComposerIdentityModel = {
   linkedIssue: string
@@ -14,7 +15,8 @@ export type ComposerIdentityModel = {
   linkedGitLabMR: number | null
   setLinkedGitLabMR: React.Dispatch<React.SetStateAction<number | null>>
   baseBranch: string | undefined
-  setBaseBranch: React.Dispatch<React.SetStateAction<string | undefined>>
+  setBaseBranch: (baseBranch: string | undefined) => void
+  parentBranchPrefill: ParentBranchPrefill | undefined
   baseBranchNamesWorkspace: boolean
   setBaseBranchNamesWorkspace: React.Dispatch<React.SetStateAction<boolean>>
   compareBaseRef: string | undefined

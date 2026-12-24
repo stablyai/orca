@@ -1,9 +1,7 @@
 import * as z from 'zod'
 import {
   BotActivityViewSchema,
-  type BotActivityView,
-  type BotActivityViewOrigin,
-  type BotActivityViewRow
+  type BotActivityView
 } from '../../../src/shared/bots/bot-activity-schema'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
@@ -99,9 +97,6 @@ export const botRunSendAgain = bindDeferredRpcOperation(
 )
 
 export type SheetActivity = BotActivityView
-export type SheetActivityRow = BotActivityViewRow
-export type SheetActivityOrigin = BotActivityViewOrigin
-
 export const botActivityRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.activity-or-skip',

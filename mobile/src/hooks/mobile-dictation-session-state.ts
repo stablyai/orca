@@ -46,14 +46,6 @@ export type UseMobileDictationResult = {
   meter: MobileDictationMeter
 }
 
-// An interrupted user tap needs a renderable error; only explicit user cancellation may end silently.
-export const MOBILE_DICTATION_INPUT_CLOSED_ERROR_MESSAGE =
-  'Voice dictation stopped because this session is no longer accepting input. Try again.'
-
-// Calls, Siri and mic dropouts end capture before anything was transcribed.
-export const MOBILE_DICTATION_INTERRUPTED_ERROR_MESSAGE =
-  'Voice dictation stopped because the microphone was interrupted. Try again.'
-
 export function createMobileDictationId(): string {
   return `mobile-dictation-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
