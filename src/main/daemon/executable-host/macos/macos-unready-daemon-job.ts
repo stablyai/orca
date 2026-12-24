@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { copyFile, readFile, rename, rm } from 'node:fs/promises'
 import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-parse'
-import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
 import { getDaemonArtifactHoldClaimPath } from '../../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { MacDaemonLaunchOptions } from './macos-daemon-launch-job'
