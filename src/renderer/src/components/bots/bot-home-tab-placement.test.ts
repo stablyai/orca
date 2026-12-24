@@ -65,31 +65,38 @@ it("leaves a local bot's user-pinned side chat pinned beside its pinned Home", (
   ])
 })
 
-it.each([
-  ['shows the new Home where the old one was', 'side', 'new'],
-  ['leaves a tab picked while there was no Home', 'other', 'other']
-])('%s, without moving focus', async (_name, picked, expected) => {
+type Shown = { left?: string; right?: string; inRight?: string }
+
+/** A split with Home shown on the left and focus on the right; `show` publishes the next layout,
+ *  with `home` (a tab named for its session) listed on the left unless `inRight` holds it. */
+function homeSplit() {
   const tab = (id: string, entityId: string, groupId: string) => ({
     ...chat(id, entityId, false),
     groupId
   })
-  const group = (id: string, activeTabId: string, tabOrder: string[]) => ({
-    id,
-    worktreeId: WS,
-    activeTabId,
-    tabOrder
-  })
-  const side = tab('side', 'side-session', 'left')
-  const other = tab('other', 'other-session', 'left')
-  const right = tab('right', 'right-session', 'right')
+  const show = ({ left = 'side', right = 'right', inRight }: Shown, home?: string): void => {
+    const homeTab = home ? [tab(home, `${home}-session`, inRight ? 'right' : 'left')] : []
+    const lead = home && !inRight ? [home, 'side', 'other'] : ['side', 'other']
+    const second = home && inRight ? ['right', home] : ['right']
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        [WS]: [
+          ...homeTab,
+          tab('side', 'side-session', 'left'),
+          tab('other', 'other-session', 'left'),
+          tab('right', 'right-session', 'right')
+        ]
+      },
+      groupsByWorktree: {
+        [WS]: [
+          { id: 'left', worktreeId: WS, activeTabId: left, tabOrder: lead },
+          { id: 'right', worktreeId: WS, activeTabId: right, tabOrder: second }
+        ]
+      }
+    })
+  }
   useAppStore.setState({
     workspaceSessionReady: true,
-    unifiedTabsByWorktree: {
-      [WS]: [tab('home', 'home-session', 'left'), side, other, right]
-    },
-    groupsByWorktree: {
-      [WS]: [group('left', 'home', ['home', 'side', 'other']), group('right', 'right', ['right'])]
-    },
     activeGroupIdByWorktree: { [WS]: 'right' },
     layoutByWorktree: {
       [WS]: {
@@ -100,39 +107,64 @@ it.each([
       }
     }
   })
+  show({ left: 'home' }, 'home')
   stop = installBotHomeTabPlacement()
+  return show
+}
 
-  useAppStore.setState({
-    unifiedTabsByWorktree: { [WS]: [side, other, right] },
-    groupsByWorktree: {
-      [WS]: [group('left', 'side', ['side', 'other']), group('right', 'right', ['right'])]
-    }
-  })
+const leftShows = () => useAppStore.getState().groupsByWorktree[WS]?.[0]?.activeTabId
+
+async function replaced(run: (show: ReturnType<typeof homeSplit>) => void | Promise<void>) {
+  const show = homeSplit()
+  show({})
   BOT.chatSessionId = 'new-session'
   try {
-    useAppStore.setState({
-      unifiedTabsByWorktree: { [WS]: [side, other, right, tab('new', 'new-session', 'right')] },
-      groupsByWorktree: {
-        [WS]: [group('left', picked, ['side', 'other']), group('right', 'right', ['right', 'new'])]
-      }
-    })
-
+    await run(show)
     await Promise.resolve()
-    // Main's next layout can list the new tab in the focused group again.
-    useAppStore.setState({
-      groupsByWorktree: {
-        [WS]: [
-          group('left', picked === 'side' ? 'side' : picked, ['side', 'other']),
-          group('right', 'right', ['right', 'new'])
-        ]
-      },
-      unifiedTabsByWorktree: { [WS]: [side, other, right, tab('new', 'new-session', 'right')] }
-    })
-    await Promise.resolve()
-    const state = useAppStore.getState()
-    expect(state.groupsByWorktree[WS]?.map((item) => item.activeTabId)).toEqual([expected, 'right'])
-    expect(state.activeGroupIdByWorktree[WS]).toBe('right')
   } finally {
     BOT.chatSessionId = 'home-session'
   }
+}
+
+it('shows the new Home where the old one was, without moving focus', () =>
+  replaced(async (show) => {
+    show({ inRight: 'new' }, 'new')
+    await Promise.resolve()
+    expect(leftShows()).toBe('new')
+    // Main's next layout can list the new tab in the focused group again.
+    show({ inRight: 'new' }, 'new')
+    await Promise.resolve()
+    expect(leftShows()).toBe('new')
+    expect(useAppStore.getState().activeGroupIdByWorktree[WS]).toBe('right')
+  }))
+
+it('leaves a group whose selection changed while there was no Home, even back again', () =>
+  replaced(async (show) => {
+    show({ left: 'other' })
+    show({ left: 'side' })
+    show({ inRight: 'new' }, 'new')
+    await Promise.resolve()
+    expect(leftShows()).toBe('side')
+  }))
+
+it('keeps a tab picked between the new Home arriving and being selected', () =>
+  replaced((show) => {
+    show({ inRight: 'new' }, 'new')
+    show({ left: 'other' }, 'new')
+  }).then(() => expect(leftShows()).toBe('other')))
+
+it('changes no group when the same Home is closed and opened again', async () => {
+  const show = homeSplit()
+  show({})
+  show({}, 'home')
+  await Promise.resolve()
+  expect(leftShows()).toBe('side')
+})
+
+it('changes no group when Home was moved to another split and comes back', async () => {
+  const show = homeSplit()
+  show({ right: 'home', inRight: 'home' }, 'home')
+  show({}, 'home')
+  await Promise.resolve()
+  expect(leftShows()).toBe('side')
 })

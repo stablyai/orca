@@ -151,7 +151,8 @@ export function botChatSessions(deps: BotChatDependencies) {
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const replaceHome = () => replace(host, bot, of, requestedBy)
+      const show = (saved: Bot, sessionId: string) => shown(host, saved, of, sessionId)
+      const replaceHome = () => replace(host, bot, of, requestedBy, show)
       return shown(host, bot, of, await runKeyedSerializedOperation(queues, key, replaceHome))
     })
 

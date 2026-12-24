@@ -73,7 +73,8 @@ export function botHomeLifecycle(
     host: BotChatHost,
     bot: Bot,
     of: BotHomeOf,
-    requestedBy?: string
+    requestedBy?: string,
+    show?: (saved: Bot, sessionId: string) => Promise<unknown>
   ): Promise<string> => {
     // A removed or declined teammate never gets a chat made for them.
     if (!botHomeOpenable(bot, of)) {
@@ -132,7 +133,11 @@ export function botHomeLifecycle(
           console.warn('[bots] the new Home tab was not brought to the front:', error)
         )
     }
-    showInPlace?.(sessionId)
+    if (showInPlace) {
+      // The move needs the tab listed, and an unconfirmed one is listed only by being shown.
+      await show?.(saved, sessionId).catch(() => undefined)
+      showInPlace(sessionId)
+    }
     await deps.handOverRuns?.(saved, of, replaced, sessionId)
     await carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat)
     await deps.dropUnreadMail(bot, replaced)
