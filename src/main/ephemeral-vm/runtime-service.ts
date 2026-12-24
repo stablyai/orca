@@ -9,7 +9,8 @@ import type {
   EphemeralVmRecipeStartFailure,
   EphemeralVmRecipeStartSuccess
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner'
-import { ShellRecipeDriver } from '../environment-providers/shell-recipe-driver'
+import { resolveRecipeStepDriver } from '../environment-providers/recipe-step-driver'
+import type { OpenShellSettings } from '../../shared/remote-runtime/openshell/openshell-recipe'
 import {
   beginEphemeralVmProvisioning,
   endEphemeralVmProvisioning,
@@ -40,6 +41,8 @@ export type ProvisionEphemeralVmRuntimeArgs = {
   expectedRefHead?: string
   orcaVersion?: string
   extraEnv?: Record<string, string>
+  /** Read only when the recipe is the built-in OpenShell environment. */
+  openShellSettings?: OpenShellSettings
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -98,9 +101,12 @@ export type ResumeEphemeralVmRuntimeResult = SuspendEphemeralVmRuntimeResult
 export async function provisionEphemeralVmRuntime(
   args: ProvisionEphemeralVmRuntimeArgs
 ): Promise<ProvisionEphemeralVmRuntimeResult> {
-  const writeAhead = beginEphemeralVmProvisioning(args)
+  const driver = resolveRecipeStepDriver(args.recipe, args.repoPath, args.openShellSettings)
+  // Lands in the provisioning row's first write, so even a create that crashes can be destroyed.
+  const provisionUserData = await driver.prepareCreate?.(args.signal)
+  const writeAhead = beginEphemeralVmProvisioning(args, provisionUserData)
   try {
-    const start = await new ShellRecipeDriver(args.recipe, args.repoPath).runCreate({
+    const start = await driver.runCreate({
       context: {
         projectId: args.projectId,
         workspaceId: args.workspaceId,
@@ -176,10 +182,11 @@ async function cleanupEphemeralVmRuntimeOnce(
     cleanupLastError: null,
     updatedAt: now
   })
-  const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath)
+  const cleanup = await resolveRecipeStepDriver(args.recipe, args.repoPath)
     .runDestroy({
       context: contextFromRuntime(args.repoPath, running),
       recipeResult: running.recipeResult,
+      provisionUserData: running.provisionUserData,
       signal: args.signal,
       onStdout: args.onStdout,
       onStderr: args.onStderr
@@ -220,7 +227,7 @@ export async function suspendEphemeralVmRuntime(
   if (!existing.recipeResult) {
     throw new Error(`Ephemeral VM runtime never finished provisioning: ${args.runtimeId}`)
   }
-  const suspend = await new ShellRecipeDriver(args.recipe, args.repoPath).runSuspend({
+  const suspend = await resolveRecipeStepDriver(args.recipe, args.repoPath).runSuspend({
     context: contextFromRuntime(args.repoPath, existing),
     recipeResult: existing.recipeResult,
     signal: args.signal,
@@ -256,7 +263,7 @@ export async function resumeEphemeralVmRuntime(
   if (!existing.recipeResult) {
     throw new Error(`Ephemeral VM runtime never finished provisioning: ${args.runtimeId}`)
   }
-  const resume = await new ShellRecipeDriver(args.recipe, args.repoPath).runResume({
+  const resume = await resolveRecipeStepDriver(args.recipe, args.repoPath).runResume({
     context: contextFromRuntime(args.repoPath, existing),
     recipeResult: existing.recipeResult,
     signal: args.signal,

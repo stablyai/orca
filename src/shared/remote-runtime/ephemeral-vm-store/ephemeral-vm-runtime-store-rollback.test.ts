@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { removeTempDirs } from '../../testing/remove-temp-dirs.test-support'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus,
   upsertEphemeralVmRuntime
 } from './ephemeral-vm-runtime-store'
@@ -74,5 +75,22 @@ describe('ephemeral VM runtime store rollback projection', () => {
       upsertEphemeralVmRuntime(userDataPath, { ...writeAhead, status: 'provisioning' })
     ).toThrow()
     expect(readFileSync(sidecarPath, 'utf8')).toBe(unreadable)
+  })
+
+  it('keeps what the driver saved before create on a result-less record', () => {
+    const userDataPath = makeUserDataPath()
+    const { recipeResult: _recipeResult, ...writeAhead } = runtimeRecord({ id: 'crashed-runtime' })
+    upsertEphemeralVmRuntime(userDataPath, {
+      ...writeAhead,
+      status: 'provisioning',
+      provisionUserData: { gateway: 'remote-gw' }
+    })
+
+    // What startup recovery does to a create that never returned.
+    updateEphemeralVmRuntimeStatus(userDataPath, 'crashed-runtime', { status: 'failed' })
+
+    expect(listEphemeralVmRuntimes(userDataPath)[0]?.provisionUserData).toEqual({
+      gateway: 'remote-gw'
+    })
   })
 })

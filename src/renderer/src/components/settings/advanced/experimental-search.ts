@@ -5,8 +5,10 @@ import { translate } from '@/i18n/i18n'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getActivityCenterSearchEntry } from '../../activity/settings/activity-center-search-entry'
 import { getEphemeralVmsSearchEntry } from '../virtual-machines/recipes/ephemeral-vms-search'
+import { getOpenShellSearchEntry } from '../virtual-machines/openshell/openshell-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { openShellAvailable } from '@/runtime/ephemeral-vm/openshell-availability'
 
 /** Only a desktop's own chats read the switch: a web client's chats run on a host the switch
  *  never reaches. */
@@ -99,6 +101,7 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
       },
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry(),
+      openShell: getOpenShellSearchEntry(),
       bunAotRuntime: {
         title: translate('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime'),
         description: translate(
@@ -187,7 +190,8 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
       ([key]) =>
         (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
         (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable()) &&
-        (key !== 'macTerminalHostIdentity' || macTerminalHostIdentitySettingAvailable())
+        (key !== 'macTerminalHostIdentity' || macTerminalHostIdentitySettingAvailable()) &&
+        (key !== 'openShell' || openShellAvailable())
     )
 )
 
