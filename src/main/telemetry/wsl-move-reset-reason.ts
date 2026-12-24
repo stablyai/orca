@@ -37,7 +37,7 @@ const RESET_REASON_PATTERNS: readonly [RegExp, ResetReason][] = [
   [/^pause:/u, 'pause_failed']
 ]
 
-const OVER_LIMIT = /_(too_many|too_large|too_long|capacity_exceeded)$/u
+const OVER_LIMIT = /_(too_many|too_large|too_long|over_limit|capacity_exceeded)$/u
 const CODE_IN_DETAIL = /(orcad_migration|wsl_move)_([A-Za-z0-9_]+)/gu
 
 // By the code after its `orcad_migration_` prefix; the first prefix that fits names the reason.
