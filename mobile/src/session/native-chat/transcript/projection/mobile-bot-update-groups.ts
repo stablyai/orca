@@ -1,6 +1,9 @@
 import { workerDockActivityBadge } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import {
+  nativeChatBotChatRowKind,
+  nativeChatSavedAutomationDrawsWebhookCard
+} from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { isAgentOwnItemStatusNote } from '../../../../../../src/shared/bots/bot-item-note'
 import { mailNoticeMessageIds } from '../../../../../../src/shared/bots/bot-request-card-view'
@@ -67,6 +70,21 @@ export function mobileBotRowRole(
     return 'hidden'
   }
   return isMobileBotUpdate(row) ? 'update' : 'kept'
+}
+
+/** A row's part in the update times. A webhook's setup card ends a fold but still arrives on its own
+ *  and says no time itself, so it counts as an update here. */
+export function mobileBotStampRole(
+  row: NativeChatMessage,
+  receipts: ReadonlyMap<string, unknown> | null,
+  foldedMail: ReadonlySet<string> | undefined
+): MobileBotRowRole {
+  const role = mobileBotRowRole(row, receipts, foldedMail)
+  return role === 'kept' &&
+    !receipts?.has(row.id) &&
+    nativeChatSavedAutomationDrawsWebhookCard(row.automationSaved)
+    ? 'update'
+    : role
 }
 
 export function mobileBotUpdateGroups(
