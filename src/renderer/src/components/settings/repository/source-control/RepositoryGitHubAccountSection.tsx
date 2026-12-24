@@ -183,26 +183,11 @@ export function RepositoryGitHubAccountSection({
       keywords={searchKeywords(
         [
           repo.displayName,
-          {
-            key: 'auto.components.settings.repository.search.9dc60d7f6d',
-            fallback: 'github'
-          },
-          {
-            key: 'auto.components.settings.repository.search.ghAccount',
-            fallback: 'gh account'
-          },
-          {
-            key: 'auto.components.settings.repository.search.githubAccountKeyword',
-            fallback: 'github account'
-          },
-          {
-            key: 'auto.components.settings.repository.search.login',
-            fallback: 'login'
-          },
-          {
-            key: 'auto.components.settings.repository.search.token',
-            fallback: 'token'
-          }
+          ['auto.components.settings.repository.search.9dc60d7f6d', 'github'],
+          ['auto.components.settings.repository.search.ghAccount', 'gh account'],
+          ['auto.components.settings.repository.search.githubAccountKeyword', 'github account'],
+          ['auto.components.settings.repository.search.login', 'login'],
+          ['auto.components.settings.repository.search.token', 'token']
         ],
         t
       )}

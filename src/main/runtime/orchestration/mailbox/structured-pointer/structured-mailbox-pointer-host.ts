@@ -158,15 +158,15 @@ export function createStructuredMailboxPointerHost(
       }
       return { epoch: '', state: { kind: 'unreadable' }, body: null, withdrawal: 'unknown' }
     },
-    observe(sessionId, operationId) {
-      return observeMailSend(sessionId, operationId)
-    },
+    observe: observeMailSend,
 
     wakeQueue(sessionId, mailboxHandle) {
       return wakeStructuredMailQueue(getStructuredAgentSessionHost(), sessionId, mailboxHandle)
     },
 
     waitingCard: waitingMailCard,
+
+    writingAnswer: (id) => getStructuredAgentSessionHost()?.reads.writingAnswer(id) === true,
 
     async withdraw(sessionId, operationId) {
       const host = getStructuredAgentSessionHost()

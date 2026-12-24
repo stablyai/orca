@@ -25,7 +25,6 @@ type IpcPtySessionHandlersOptions = {
   outputProcessor: ReturnType<typeof createPtyOutputProcessor>
   getPtyId: () => string | null
   getCallbacks: () => PtyCallbacks
-  getSuppressAttentionEvents: () => boolean
   markExited: () => void
   onPtyExit?: IpcPtyTransportOptions['onPtyExit']
 }
@@ -42,7 +41,6 @@ export function createIpcPtySessionHandlers({
   outputProcessor,
   getPtyId,
   getCallbacks,
-  getSuppressAttentionEvents,
   markExited,
   onPtyExit
 }: IpcPtySessionHandlersOptions): IpcPtySessionHandlers {
@@ -113,12 +111,7 @@ export function createIpcPtySessionHandlers({
       if (getPtyId() !== id) {
         return
       }
-      outputProcessor.processData(
-        chunk,
-        getCallbacks(),
-        { suppressAttentionEvents: getSuppressAttentionEvents() },
-        meta
-      )
+      outputProcessor.processData(chunk, getCallbacks(), undefined, meta)
     }
     const writeUnavailable = (): void => {
       if (getPtyId() === id) {
