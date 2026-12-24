@@ -204,7 +204,6 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     hostedRepos,
     invalidateTaskStreams,
     linearTeams,
-    loadTasks,
     createSource,
     taskStateHydrated,
     tasksSupported,
