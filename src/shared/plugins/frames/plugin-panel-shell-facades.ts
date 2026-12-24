@@ -40,9 +40,11 @@ export const PLUGIN_FRAME_FACADES_SCRIPT = `
   var revealListeners = new Set()
   var heldReveal = null
   var heldReplay = null
-  function receiveReveal(payload) {
-    if (revealListeners.size === 0) { heldReveal = { payload: payload, at: Date.now() }; return }
+  function receiveReveal(payload, at) {
+    // A newer reveal always wins over a replay still waiting, listeners or not.
     clearTimeout(heldReplay)
+    heldReplay = null
+    if (revealListeners.size === 0) { heldReveal = { payload: payload, at: at || Date.now() }; return }
     Array.from(revealListeners).forEach(function (fn) {
       try { Promise.resolve(fn(payload)).catch(function (e) { console.error(e) }) } catch (e) { console.error(e) }
     })
@@ -54,7 +56,7 @@ export const PLUGIN_FRAME_FACADES_SCRIPT = `
       revealListeners.add(fn)
       var held = heldReveal
       heldReveal = null
-      if (held && Date.now() - held.at < 15000) heldReplay = setTimeout(function () { receiveReveal(held.payload) }, 0)
+      if (held && Date.now() - held.at < 15000) heldReplay = setTimeout(function () { receiveReveal(held.payload, held.at) }, 0)
       return Object.freeze({ dispose: function () { revealListeners.delete(fn) } })
     }
   })
