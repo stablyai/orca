@@ -23,9 +23,25 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       args: '<device>',
       summary: 'Attach/start helper and make active for the worktree'
     },
-    usage: 'orca emulator attach [device] [--worktree <selector>] [--focus] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'focus', 'device'],
-    positionalArgs: ['device']
+    usage:
+      'orca emulator attach [device] [--worktree <selector>] [--share] [--focus] [--split [--direction horizontal|vertical] [--terminal <handle>]] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'worktree',
+      'share',
+      'focus',
+      'device',
+      'split',
+      'direction',
+      'terminal'
+    ],
+    booleanFlags: ['share', 'split'],
+    positionalArgs: ['device'],
+    notes: [
+      'Fails with emulator_device_in_use when another worktree is using the device; --share attaches to it anyway.',
+      '--split opens the emulator tab in its own split beside --terminal, else beside your terminal; a tab that is already open stays where it is.',
+      '--direction vertical puts them side by side (the default); --direction horizontal stacks them.'
+    ]
   },
   {
     path: ['emulator', 'tap'],
@@ -99,18 +115,54 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'kill'],
     destructive: true,
-    summary: 'Stop helper for device',
-    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)' },
-    usage: 'orca emulator kill [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
+    summary: 'Stop helper for device, leaving the device booted',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      summary: 'Stop helper for device, leaving it booted'
+    },
+    usage: 'orca emulator kill [--device <id>] [--worktree <selector>] [--close-tab] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
+    booleanFlags: ['close-tab']
   },
   {
     path: ['emulator', 'shutdown'],
     destructive: true,
     summary: 'Stop helper and shut down the simulator device',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      summary: 'Stop helper and shut the device down'
+    },
     usage:
-      'orca emulator shutdown [--device <id>] [--emulator <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
+      'orca emulator shutdown [--device <id>] [--emulator <id>] [--worktree <selector>] [--close-tab] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
+    booleanFlags: ['close-tab']
+  },
+  {
+    path: ['emulator', 'tabs'],
+    summary: 'List open emulator tabs, including those whose device is gone',
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      summary: 'List open emulator tabs'
+    },
+    usage: 'orca emulator tabs [--worktree <selector>|all] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+  },
+  {
+    path: ['emulator', 'close-tab'],
+    destructive: true,
+    summary: "Close a worktree's emulator tab, or one tab by id",
+    rootHelp: {
+      section: 'Mobile Emulator (iOS Simulator / Android)',
+      summary: 'Close the emulator tab'
+    },
+    usage: 'orca emulator close-tab [<tabId>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'tab', 'worktree'],
+    valueFlags: ['tab'],
+    positionalArgs: ['tab'],
+    notes: [
+      'Works like closing the tab in Orca: unless someone else still watches the session, it ends and any Android emulator, or a simulator Orca booted, shuts down.',
+      'A pinned tab is refused with tab_pinned.'
+    ]
   },
   {
     path: ['emulator', 'install'],

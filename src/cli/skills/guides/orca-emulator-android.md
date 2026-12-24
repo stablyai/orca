@@ -71,6 +71,9 @@ device.
 | Raw adb shell        | `ORCA emulator exec --command "getprop ro.build.version.sdk" --json`            | Runs `adb -s <serial> shell <command>`.                                                                                   |
 | Stop the helper      | `ORCA emulator kill --json`                                                     | Leaves the device booted.                                                                                                 |
 | Stop and power off   | `ORCA emulator shutdown --json`                                                 | Stops the helper and shuts the device down.                                                                               |
+| List emulator tabs   | `ORCA emulator tabs --worktree all --json`                                      | Every open emulator tab; one without a `deviceUdid` has no session.                                                       |
+| Close the tab        | `ORCA emulator close-tab --json`                                                | Closes this worktree's emulator tab as the user would. `kill` and `shutdown` take `--close-tab`.                          |
+| Show it in a split   | `ORCA emulator attach <device> --split --json`                                  | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                          |
 
 ## Targeting
 
@@ -89,6 +92,11 @@ commands target it. Pass a selector only to override that or reach a second devi
 - `ORCA emulator devices` is global and lists every backend; the other verbs route to the
   backend that owns the resolved device.
 
+`attach` fails with `emulator_device_in_use` when another worktree is using the device. Attach a
+different device, or pass `--share` only when both are meant to drive the same one. This is
+checked when you attach and is not a lock: a user can still open the device in another
+worktree's emulator pane.
+
 ## Constraints
 
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. Orca scales them
@@ -106,6 +114,8 @@ commands target it. Pass a selector only to override that or reach a second devi
   delay or duration field. With a stream Orca follows every point; without one, adb swipes
   straight from the first point to the last. Either way it is one finger, not multi-touch.
 - Run `kill` when you are done. A helper left running holds the device until Orca quits.
+- Do not run `kill` or `shutdown` on a device you attached with `--share`: both stop it for the
+  other worktree too. Use `ORCA emulator close-tab`.
 
 ## Examples
 

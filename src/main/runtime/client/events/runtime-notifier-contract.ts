@@ -1,3 +1,4 @@
+import type { EmulatorTabSplit } from '../../../../shared/emulator/emulator-tab-contracts'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
@@ -238,7 +239,8 @@ export type RuntimeNotifier = {
   emulatorAutoAttach?(
     worktreeId: string,
     info: EmulatorSessionInfo,
-    openTab?: boolean
+    openTab?: boolean,
+    split?: EmulatorTabSplit
   ): boolean | void
   emulatorPaneFocus?(worktreeId: string): boolean | void
   emulatorSessionEnded?(

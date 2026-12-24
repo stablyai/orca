@@ -7,6 +7,7 @@ import {
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { toEmulatorDevice } from './ios-emulator-device'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
   assertServeSimHostSupported,
@@ -94,6 +95,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
   async listDevices(): Promise<EmulatorDevice[]> {
     const devices = await listSimulatorDevices()
     return devices.map((device) => toEmulatorDevice(device))
+  }
+
+  /** Null when simctl fails: that proves nothing about which simulators stopped. */
+  async listRunningDeviceIds(): Promise<string[] | null> {
+    const devices = await listSimulatorDevices().catch(() => null)
+    return (
+      devices?.filter((device) => device.state !== 'Shutdown').map((device) => device.udid) ?? null
+    )
   }
 
   async listSimulators(): Promise<SimulatorDevice[]> {
@@ -320,19 +329,5 @@ export class IosEmulatorBackend implements EmulatorBackend {
     options?: { json?: boolean; timeoutMs?: number }
   ): Promise<unknown> {
     return execServeSimCommand(this.serveSimExecutable, args, options)
-  }
-}
-
-function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
-  return {
-    backend: 'ios',
-    id: device.udid,
-    name: device.name,
-    state:
-      device.state === 'Booted' ? 'booted' : device.state === 'Booting' ? 'booting' : 'shutdown',
-    detail: device.runtime,
-    lastUsedAt: device.lastUsedAt,
-    availabilityError: device.availabilityError,
-    isAvailable: device.isAvailable !== false
   }
 }

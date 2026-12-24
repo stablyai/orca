@@ -19,6 +19,7 @@ export type EmulatorErrorCode =
   | 'emulator_attach_superseded'
   | 'emulator_no_active'
   | 'emulator_device_not_found'
+  | 'emulator_device_in_use'
   | 'emulator_helper_failed'
   | 'emulator_input_blocked'
   | 'emulator_simctl_unavailable'

@@ -59,6 +59,9 @@ device.
 | Raw passthrough          | `ORCA emulator exec --command "ca-debug blended on" --json` | serve-sim subcommand string, without a `serve-sim` prefix.                                                                                                            |
 | Stop the helper          | `ORCA emulator kill --json`                                 | Leaves the device booted.                                                                                                                                             |
 | Stop and power off       | `ORCA emulator shutdown --json`                             | Stops the helper and shuts the simulator device down.                                                                                                                 |
+| List emulator tabs       | `ORCA emulator tabs --worktree all --json`                  | Every open emulator tab; one without a `deviceUdid` has no session.                                                                                                   |
+| Close the tab            | `ORCA emulator close-tab --json`                            | Closes this worktree's emulator tab as the user would. `kill` and `shutdown` take `--close-tab`.                                                                      |
+| Show it in a split       | `ORCA emulator attach <device> --split --json`              | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                                                                      |
 
 ## Targeting
 
@@ -76,6 +79,11 @@ and retry.
   valid here.
 - `--worktree all` drops worktree scoping on every verb, not only on listing, so a mutating
   command passed `all` runs unscoped. Use it only for listing.
+
+`attach` fails with `emulator_device_in_use` when another worktree is using the device. Attach a
+different device, or pass `--share` only when both are meant to drive the same one. This is
+checked when you attach and is not a lock: a user can still open the device in another
+worktree's emulator pane.
 
 ## Constraints
 
@@ -96,6 +104,8 @@ and retry.
 - The pane and the CLI share one stream and one helper, so closing the pane can stop the
   stream.
 - Run `kill` when you are done. A helper left running holds the device until Orca quits.
+- Do not run `kill` or `shutdown` on a device you attached with `--share`: both stop it for the
+  other worktree too. Use `ORCA emulator close-tab`.
 - The iOS backend drives private simulator APIs, so an Xcode update can change its behavior.
 - While Xcode's Device Hub is running, the simulator drops Orca's touch and keyboard input, so
   `tap`, `type`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which shuts

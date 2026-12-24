@@ -9,6 +9,7 @@ import {
   getRequiredFiniteNumber,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { EMULATOR_TAB_HANDLERS, getAttachPlacementParams, getCloseTabParam } from './emulator-tabs'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
@@ -115,6 +116,7 @@ function parseEmulatorGesturePoints(raw: string): EmulatorGesturePoint[] {
 }
 
 export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
+  ...EMULATOR_TAB_HANDLERS,
   'emulator list': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const res = await client.call('emulator.list', { worktree: target.worktree })
@@ -131,7 +133,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
       'emulator.attach',
-      { device, worktree, focus },
+      { device, worktree, focus, ...(await getAttachPlacementParams(flags, client)) },
       { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
     )
     printResult(res, json, (r: unknown) => {
@@ -215,6 +217,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   'emulator kill': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const res = await client.call('emulator.kill', {
+      ...(await getCloseTabParam(flags, client)),
       device: target.device,
       emulator: target.emulator,
       worktree: target.worktree
@@ -227,6 +230,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   'emulator shutdown': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const res = await client.call('emulator.shutdown', {
+      ...(await getCloseTabParam(flags, client)),
       device: target.device,
       emulator: target.emulator,
       worktree: target.worktree

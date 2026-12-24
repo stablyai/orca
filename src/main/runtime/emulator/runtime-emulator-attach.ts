@@ -1,4 +1,10 @@
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import {
+  EmulatorAttachClaims,
+  requireFreeDevice,
+  deviceInUseError,
+  isDeviceInUseError
+} from '../../emulator/emulator-device-occupancy'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
@@ -7,6 +13,8 @@ import {
   resolveEmulatorOpeningPreference
 } from '../../emulator/emulator-opening-preference'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
+import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import { resolveEmulatorTabSplit, type EmulatorSplitRequest } from './emulator-tabs'
 import { assertEmulatorEnabled } from './runtime-emulator-inventory'
 import type { EmulatorBackendKind, EmulatorSessionInfo } from '../../emulator/emulator-types'
 import {
@@ -21,6 +29,9 @@ export type RuntimeEmulatorAttachParams = {
   worktree?: string
   focus?: boolean
   userInitiated?: boolean
+  /** Refuse a device another workspace is using instead of sharing it. */
+  exclusive?: boolean
+  split?: EmulatorSplitRequest
 }
 type Result = {
   attached: boolean
@@ -50,6 +61,7 @@ function otherBackendError(backend: EmulatorBackendKind | undefined): EmulatorEr
 export class RuntimeEmulatorAttach {
   private choiceGeneration = 0
   private readonly pendingByWorkspace = new Map<string | undefined, symbol>()
+  private readonly claims = new EmulatorAttachClaims()
   constructor(
     private readonly host: RuntimeEmulatorCommandHost,
     private readonly requireBridge: () => EmulatorBridge,
@@ -59,7 +71,8 @@ export class RuntimeEmulatorAttach {
       worktreeId: string,
       info: EmulatorSessionInfo,
       focus?: boolean,
-      openTab?: boolean
+      openTab?: boolean,
+      split?: EmulatorTabSplit
     ) => void
   ) {}
 
@@ -69,9 +82,10 @@ export class RuntimeEmulatorAttach {
     params: RuntimeEmulatorAttachParams,
     { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
   ): Promise<Result> {
+    let split: EmulatorTabSplit | undefined
     const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
       showsHostWindow
-        ? this.notify(worktreeId, info, focus)
+        ? this.notify(worktreeId, info, focus, true, split)
         : this.notify(worktreeId, info, false, false)
     const settings = this.host.getSettings()
     assertEmulatorEnabled(settings)
@@ -93,6 +107,7 @@ export class RuntimeEmulatorAttach {
       }
     }
     let selectedDevice: ListedDevice | undefined
+    let releaseClaim: (() => void) | undefined
     const remember = () => {
       if (
         choiceGeneration === undefined ||
@@ -115,6 +130,11 @@ export class RuntimeEmulatorAttach {
         ? await this.host.resolveEmulatorWorkspaceId(params.worktree)
         : undefined
       assertCurrent()
+      const tabs = this.host.getEmulatorTabs?.()
+      if (params.split && worktreeId && showsHostWindow && tabs) {
+        split = await resolveEmulatorTabSplit(tabs, worktreeId, params.split)
+        assertCurrent()
+      }
       let device = params.device
       if (!device && worktreeId) {
         // Another backend's session is someone else's (an agent's attach, say), streaming or not;
@@ -198,6 +218,14 @@ export class RuntimeEmulatorAttach {
           notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable }
         }
+      }
+      if (params.exclusive) {
+        device = await requireFreeDevice(bridge, worktreeId, device)
+        assertCurrent()
+      }
+      // Claimed before the caller's current session stops, so a refusal costs it nothing.
+      releaseClaim = this.claims.claim(device, worktreeId, params.exclusive === true)
+      if (worktreeId) {
         // An agent may have attached another backend since the check above; never switch it away.
         const switching = bridge.getActiveForWorktree(worktreeId)
         if (!params.device && switching && !ofBackend(switching)) {
@@ -218,8 +246,14 @@ export class RuntimeEmulatorAttach {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
         assertCurrent()
+        // Another workspace may have attached the device while it was booting.
+        if (params.exclusive && bridge.isDeviceOccupiedByOther(worktreeId, info.deviceUdid)) {
+          throw deviceInUseError(info.deviceUdid)
+        }
       } catch (error) {
-        await lease.release({ cleanupIfUnused: true }).catch(() => {})
+        // A device refused here belongs to its holder, so this attach must not request its shutdown.
+        const cleanupIfUnused = !isDeviceInUseError(error)
+        await lease.release({ cleanupIfUnused }).catch(() => {})
         if (error instanceof Error && error.message === 'selector_not_found') {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
@@ -236,6 +270,7 @@ export class RuntimeEmulatorAttach {
       }
       return { attached: true, info }
     } finally {
+      releaseClaim?.()
       if (ticket && this.pendingByWorkspace.get(params.worktree) === ticket) {
         this.pendingByWorkspace.delete(params.worktree)
       }

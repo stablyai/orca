@@ -43,6 +43,10 @@ export class EmulatorBridge {
     this.backends = [this.iosBackend, this.androidBackend]
   }
 
+  onSessionGone(listener: (ended: EmulatorEndedSession) => void): void {
+    this.sessionRegistry.onSessionGone = listener
+  }
+
   listBackends(): EmulatorBackend[] {
     return this.backends
   }
@@ -309,7 +313,7 @@ export class EmulatorBridge {
     )
   }
 
-  private async resolveTargetUdid(
+  async resolveTargetUdid(
     opts?: EmulatorTargetOpts
   ): Promise<{ backend: EmulatorBackend; udid: string }> {
     const { backend, device } = await this.resolveTarget(opts)
