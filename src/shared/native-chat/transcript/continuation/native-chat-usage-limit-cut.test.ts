@@ -5,6 +5,7 @@ import type { AgentJournalRenderItem } from '../../../agent-session/journal/agen
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import type { AgentJournalCardSubmission } from '../../../agent-session/requests/agent-session-queued-submission'
 import { structuredAgentSessionCommandTurn } from '../../../agent-session/view/structured-agent-session-command-turn-identity'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { latestNativeChatOrcaStopCut } from './native-chat-orca-stop-cut'
 import {
   latestNativeChatTurnItemIdSinceSend,
@@ -83,7 +84,7 @@ describe('cuts of a turn whose turn row predates the loaded tail', () => {
   it('reads the usage-limit cut and current turn from the host latestTurn', () => {
     const items = tail(usageLimitRow)
     const turn = latestTurn('failure')
-    const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500 }
+    const cut = { turnItemId: TURN, resetsAt: 9000, window: 'session', turnEndedAt: 1500 }
     expect(latestNativeChatUsageLimitCut(items, [], undefined, turn)).toEqual(cut)
     expect(latestUnresolvedNativeChatUsageLimitCut(items, [], undefined, turn)).toEqual(cut)
     expect(latestNativeChatTurnItemIdSinceSend(items, [], turn)).toBe(TURN)
@@ -136,4 +137,79 @@ describe('cuts of a turn whose turn row predates the loaded tail', () => {
       latestUnresolvedNativeChatUsageLimitCut(items, pending, undefined, turn)?.turnItemId
     ).toBe(TURN)
   })
+
+  it('clears cuts once a harness-switched divider follows the stopped turn', () => {
+    const switchedRow: AgentJournalRenderItem = {
+      itemId: 'harness-switch-1',
+      revision: 1,
+      sequence: 201,
+      observedAt: 2000,
+      body: {
+        kind: 'status',
+        tone: 'neutral',
+        text: 'Switched from Claude to Pi',
+        presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
+      }
+    }
+    const turn = latestTurn('failure')
+    expect(
+      latestNativeChatUsageLimitCut([...tail(usageLimitRow), switchedRow], [], undefined, turn)
+    ).toBeNull()
+    expect(
+      latestUnresolvedNativeChatUsageLimitCut(
+        [...tail(usageLimitRow), switchedRow],
+        [],
+        undefined,
+        turn
+      )
+    ).toBeNull()
+    expect(
+      latestNativeChatOrcaStopCut(
+        [...tail(orcaStopRow), switchedRow],
+        [],
+        undefined,
+        latestTurn('interruption')
+      )
+    ).toBeNull()
+  })
+})
+
+it('keeps the usage-limit cut through a wake turn that holds only its task notice', () => {
+  const limitedTurn: AgentJournalRenderItem = {
+    itemId: TURN,
+    revision: 1,
+    sequence: 197,
+    observedAt: 1000,
+    body: { kind: 'turn', ...latestTurn('failure').turn }
+  }
+  const wakeTurn: AgentJournalRenderItem = {
+    itemId: 'wake',
+    revision: 1,
+    sequence: 201,
+    observedAt: 2000,
+    body: {
+      kind: 'turn',
+      turnId: 'wake',
+      state: 'completed',
+      outcome: 'success',
+      completedAt: 2014,
+      userItemId: 'wake'
+    }
+  }
+  const inWake = (role: 'system' | 'assistant', sequence: number): AgentJournalRenderItem => ({
+    itemId: `wake-${role}`,
+    revision: 1,
+    sequence,
+    observedAt: 2000 + sequence,
+    turnScope: { kind: 'turn', turnItemId: 'wake' },
+    body: { kind: 'message', role, blocks: [{ type: 'text', text: 'task finished' }] }
+  })
+  const items = [limitedTurn, ...tail(usageLimitRow), wakeTurn, inWake('system', 202)]
+  const cut = { turnItemId: TURN, resetsAt: 9000, turnEndedAt: 1500, window: 'session' }
+  expect(latestNativeChatUsageLimitCut(items, [])).toEqual(cut)
+  expect(latestUnresolvedNativeChatUsageLimitCut(items, [])).toEqual(cut)
+  expect(latestNativeChatTurnItemIdSinceSend(items, [])).toBe(TURN)
+  const answered = [...items, inWake('assistant', 203)]
+  expect(latestNativeChatUsageLimitCut(answered, [])).toBeNull()
+  expect(latestNativeChatTurnItemIdSinceSend(answered, [])).toBe('wake')
 })

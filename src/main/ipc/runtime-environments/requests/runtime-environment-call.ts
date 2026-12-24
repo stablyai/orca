@@ -9,6 +9,7 @@ export type RuntimeEnvironmentCall = {
   method: string
   params: unknown
   timeoutMs: number
+  responseTimeoutMs?: number
   envelope?: RuntimeOrchestrationEnvelope
   signal?: AbortSignal
   prepareRequest?: RuntimeRequestPreparation

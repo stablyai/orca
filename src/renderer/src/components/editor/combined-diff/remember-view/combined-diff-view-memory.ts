@@ -12,7 +12,7 @@ export const combinedDiffViewPreferences: {
 
 function handleCombinedDiffExternalFileChange(event: Event): void {
   const detail = (event as CustomEvent<EditorPathMutationTarget>).detail
-  if (detail?.relativePath) {
+  if (detail?.relativePath && !detail.documentPath) {
     // Inactive tabs are unmounted; invalidate their cached bodies before a remount can replay stale content.
     forgetCombinedDiffViewsShowingPath(detail.relativePath)
   }

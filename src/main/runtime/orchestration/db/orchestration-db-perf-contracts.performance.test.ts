@@ -7,12 +7,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { createCoreTablesSql } from './schema/create-core-tables-sql'
 import { OrchestrationDb } from './orchestration-db'
+import { selectUndeliveredUnreadMessageIds } from './messages/undelivered-inbox-query'
 import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
 import { completionTable } from './dispatch-context/presentation-completion-schema'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
 import { evaluateDagConvergence } from '../coordinator/coordinator-dag-convergence'
 import { installProjectionInvalidations } from '../crew/orchestration-projection-invalidations'
 import { readProjectionDebt } from '../crew/orchestration-projection-debt'
+import { readCrewApprovals } from '../crew/crew-query'
 import {
   approvalReportId,
   recentOpenApprovalReports
@@ -33,7 +35,7 @@ function captureSelectPlans<T>(
   const originalPrepare = db.db.prepare.bind(db.db)
   const capturedSql: string[] = []
   const spy = vi.spyOn(db.db, 'prepare').mockImplementation((sql: string) => {
-    if (/^\s*SELECT\b/i.test(sql) && !/^\s*EXPLAIN\b/i.test(sql)) {
+    if (/^\s*(?:SELECT|WITH)\b/i.test(sql) && !/^\s*EXPLAIN\b/i.test(sql)) {
       capturedSql.push(sql)
     }
     return originalPrepare(sql)
@@ -72,7 +74,7 @@ describe('orchestration db perf contracts', () => {
     expect(queries[0]?.sql).toContain('orchestration_cache_revisions')
   })
 
-  it('configures a 32 MiB SQLite page cache and drops the superseded handle index without recreating it', () => {
+  it('configures a 32 MiB SQLite page cache and drops the superseded handle indexes without recreating them', () => {
     expect(createCoreTablesSql()).not.toContain('idx_worker_terminal_resources_handle')
     const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-reopen-'))
     tempDirs.push(dir)
@@ -80,9 +82,11 @@ describe('orchestration db perf contracts', () => {
 
     const first = new OrchestrationDb(filename)
     expect(Number(first.db.pragma('cache_size', { simple: true }))).toBe(-32768)
-    // Simulate a legacy DB that still has the old index, then reopen to confirm upgrade drops it.
+    // Simulate a legacy DB that still has the old indexes, then reopen to confirm upgrade drops them.
     first.db.exec(
-      'CREATE INDEX idx_worker_terminal_resources_handle ON worker_terminal_resources(terminal_handle);'
+      `CREATE INDEX idx_worker_terminal_resources_handle ON worker_terminal_resources(terminal_handle);
+       CREATE INDEX idx_worker_terminal_resources_handle_updated
+         ON worker_terminal_resources(terminal_handle, updated_at DESC);`
     )
     first.close()
 
@@ -95,8 +99,9 @@ describe('orchestration db perf contracts', () => {
       )
       .all()
       .map((row) => String(row.name))
-    expect(indexes).toContain('idx_worker_terminal_resources_handle_updated')
+    expect(indexes).toContain('idx_worker_terminal_resources_handle_current')
     expect(indexes).not.toContain('idx_worker_terminal_resources_handle')
+    expect(indexes).not.toContain('idx_worker_terminal_resources_handle_updated')
   })
 
   it('reads recent open approval reports via idx_messages_stop_reports_type_seq without TEMP B-TREE', () => {
@@ -165,6 +170,70 @@ describe('orchestration db perf contracts', () => {
     expect(approvalQuery!.plan.some((line) => line.includes('TEMP B-TREE'))).toBe(false)
   })
 
+  // Stale sqlite_stat1 must not nest the grouped scan per report (#72351).
+  it('reads crew approvals grouped first, then each newest report by rowid', () => {
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+
+    const run = db.createRun({
+      objective: 'crew approvals plan check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, status, created_at)
+         VALUES ('ctx_open', ?, 'task_open', 'dispatched', '2026-12-01T00:00:00.000Z')`
+      )
+      .run(run.id)
+    const insertMessage = db.db.prepare(
+      `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, payload)
+       VALUES (?, ?, 'worker_1', ?, 'approval', '', 'escalation', ?)`
+    )
+    const payload = (approvalId: string): WorkerApprovalPayload => ({
+      v: 1,
+      approvalId,
+      state: 'open',
+      worker: { handle: 'worker_1', dispatchId: 'ctx_open', taskId: 'task_open' },
+      summary: { title: 'Run command', detail: null, reason: null },
+      allowedActions: ['allow', 'deny']
+    })
+    db.db.exec('BEGIN')
+    for (let i = 0; i < 120; i += 1) {
+      if (i === 20) {
+        db.db.exec('COMMIT; ANALYZE; BEGIN')
+      }
+      const open = payload(`apr_${i}`)
+      insertMessage.run(
+        approvalReportId('ctx_open', open.approvalId, 'open'),
+        run.id,
+        `run:${run.id}`,
+        JSON.stringify({ approval: open })
+      )
+      insertMessage.run(
+        approvalReportId('ctx_open', open.approvalId, 'closed'),
+        run.id,
+        `run:${run.id}`,
+        JSON.stringify({
+          approval: closedApproval(open, {
+            by: 'person',
+            decision: 'allow',
+            reason: null,
+            reasonDelivered: false
+          })
+        })
+      )
+    }
+    db.db.exec('COMMIT')
+
+    const call = captureSelectPlans(db, () => readCrewApprovals(db, [`run:${run.id}`]))
+    expect(call.result).toHaveLength(100)
+    expect(call.queries).toHaveLength(1)
+    expect(
+      call.queries[0]!.plan.filter((line) => /^(SEARCH|SCAN) (newest|reports)\b/.test(line))
+    ).toEqual(['SCAN newest', 'SEARCH reports USING INTEGER PRIMARY KEY (rowid=?)'])
+  })
+
   it('bounds presentation completion rebuild using idx_dispatch_crew_recent across timestamp formats', () => {
     const db = new OrchestrationDb(':memory:')
     dbs.push(db)
@@ -230,18 +299,41 @@ describe('orchestration db perf contracts', () => {
       waitedMailboxes: () => []
     })
     const pragmaSpy = vi.spyOn(db.db, 'pragma')
-    maintenance.start()
-    try {
-      // Advance past the 10s startup shrink and clear the spy before testing 60s maintenance passes.
-      await vi.advanceTimersByTimeAsync(15_000)
-      pragmaSpy.mockClear()
-
-      // Four consecutive non-prune 60s passes (within the 5m write-idle window) must not flush cache.
-      await vi.advanceTimersByTimeAsync(4 * 60_000)
-      const nonPruneShrinks = pragmaSpy.mock.calls.filter(
+    const countShrinks = (): number =>
+      pragmaSpy.mock.calls.filter(
         ([sql]) => typeof sql === 'string' && sql.includes('shrink_memory')
       ).length
-      expect(nonPruneShrinks).toBe(0)
+    maintenance.start()
+    try {
+      // Advance past the 10s startup shrink only, then cover the first minute and four non-prune 60s passes while reads stay active.
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(countShrinks()).toBe(1)
+      pragmaSpy.mockClear()
+
+      // Active primary-connection reads across the first minute and 65s-spaced writes must keep SQLite pages warm.
+      for (let tick = 0; tick < 10; tick += 1) {
+        await vi.advanceTimersByTimeAsync(30_000)
+        db.getDispatchContextById('active-reader-probe')
+        if (tick % 2 === 1) {
+          db.withoutWorkerStatusNotice(() => {})
+        }
+      }
+      expect(countShrinks()).toBe(0)
+
+      // Once reads and writes stop for 60s, the idle shrink timer releases the page cache once.
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(countShrinks()).toBe(1)
+
+      // Background non-prune maintenance probes alone must not rearm idle shrinking.
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
+      expect(countShrinks()).toBe(1)
+
+      // A subsequent read-only burst after idle must rearm the timer and shrink once quiet again.
+      db.getDispatchContextById('post-idle-read-burst')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(countShrinks()).toBe(1)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(countShrinks()).toBe(2)
     } finally {
       await maintenance.stop()
     }
@@ -421,5 +513,82 @@ describe('orchestration db perf contracts', () => {
     expect(dispatchQuery!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
 
     expect(structuredWorkerOwesWork(reopened, { sessionId: 'sess_0', location })).toBe(true)
+  })
+
+  it('serves hasOpenChildBotRequest and listOpenBotHandoffs from open_bot_requests without scanning settled history', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-open-child-plan-'))
+    tempDirs.push(dir)
+    const db = new OrchestrationDb(join(dir, 'orchestration.db'))
+    dbs.push(db)
+    const run = db.createRun({
+      objective: 'open child and open handoff plan check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const insertMessage = db.db.prepare(
+      `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, read)
+       VALUES (?, ?, ?, ?, 'ask', '', 'handoff', 1)`
+    )
+    const insertRequest = db.db.prepare(
+      `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record)
+       VALUES (?, 'root_1', ?, ?, 'handoff', 1, ?)`
+    )
+    const insertOutcome = db.db.prepare(
+      `INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')`
+    )
+    db.db.exec('BEGIN IMMEDIATE')
+    for (let i = 0; i < 2_000; i += 1) {
+      const id = `msg_settled_${i}`
+      insertMessage.run(id, run.id, 'orca_session_id:chat_hot', 'orca_session_id:chat_target')
+      insertRequest.run(id, 'bot_hot', 'bot_target', JSON.stringify({ answersRequest: 'parent_x' }))
+      insertOutcome.run(id)
+    }
+    db.db.exec('COMMIT')
+
+    const childCall = captureSelectPlans(db, () =>
+      db.hasOpenChildBotRequest({
+        fromBotId: 'bot_hot',
+        fromHandles: ['orca_session_id:chat_hot'],
+        parentId: 'parent_x'
+      })
+    )
+    expect(childCall.result).toBe(false)
+    const childQuery = childCall.queries.find((q) => q.sql.includes('FROM open_bot_requests obr'))
+    expect(childQuery).toBeDefined()
+    const obrIndex = childQuery!.plan.findIndex((line) =>
+      line.includes('SEARCH obr USING PRIMARY KEY (from_handle=?)')
+    )
+    const brIndex = childQuery!.plan.findIndex((line) => line.includes('SEARCH br '))
+    expect(obrIndex).toBeGreaterThan(-1)
+    expect(brIndex).toBeGreaterThan(obrIndex)
+    expect(childQuery!.plan.some((line) => line.includes('idx_bot_requests_pair'))).toBe(false)
+
+    const dropCall = captureSelectPlans(db, () => db.listOpenBotHandoffs('bot_target'))
+    expect(dropCall.result).toEqual([])
+    const dropQuery = dropCall.queries.find((q) => q.sql.includes('FROM open_bot_requests obr'))
+    expect(dropQuery).toBeDefined()
+    const dropObrIndex = dropQuery!.plan.findIndex((line) => line.includes('obr'))
+    const dropRIndex = dropQuery!.plan.findIndex((line) => line.includes('SEARCH r '))
+    expect(dropObrIndex).toBeGreaterThan(-1)
+    expect(dropRIndex).toBeGreaterThan(dropObrIndex)
+    expect(dropQuery!.plan[dropRIndex]).toContain('message_id=?')
+
+    // Verify ID-only mail selection selects only `id` without hydrating message bodies.
+    db.insertMessage({
+      from: 'orca_session_id:other',
+      to: 'orca_session_id:chat_hot',
+      subject: 'reply',
+      body: 'x'.repeat(8192),
+      type: 'status',
+      runId: run.id
+    })
+    const idsCall = captureSelectPlans(db, () =>
+      selectUndeliveredUnreadMessageIds(db, 'orca_session_id:chat_hot', {
+        excludeTypes: ['heartbeat'],
+        limit: 50
+      })
+    )
+    expect(idsCall.result).toHaveLength(1)
+    expect(idsCall.queries.every((q) => !q.sql.includes('SELECT *'))).toBe(true)
   })
 })

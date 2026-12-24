@@ -13,7 +13,7 @@ import { getActiveCodexAccountIdForRateLimitTarget } from '../../accounts/usage/
 import { getCodexAccountDisplayDetail } from '../../../../src/shared/agent-accounts/codex-account-display-label'
 import {
   getUsageWindowSections,
-  hasUsageData
+  hasWindowsOrPrepaidBalance
 } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 
 export type HomeUsageCard = {
@@ -152,7 +152,7 @@ export function selectHomeUsageSections(snapshot: AccountsSnapshot): HomeUsageSe
       id: 'other',
       updatedAt: null,
       cards: otherProviders.map((limits) => {
-        const metered = hasUsageData(limits)
+        const metered = hasWindowsOrPrepaidBalance(limits)
         return {
           provider: limits.provider,
           key: limits.provider,

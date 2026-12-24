@@ -1,3 +1,4 @@
+import { forgetPendingBrowserMute } from '../../browser/audio/browser-audio-actions'
 import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import type { AppState } from '../../../types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -101,6 +102,7 @@ export function collectSurfacePurgeDoomedIds(
   forgetAgentPaneAuthorityAliasesByTabIds(doomedTabIds)
   // Bulk reconcile skips closeBrowserTab, so collect all doomed workspace page IDs for eviction.
   for (const workspaceId of doomedBrowserWorkspaceIds) {
+    forgetPendingBrowserMute(workspaceId)
     for (const page of s.browserPagesByWorkspace[workspaceId] ?? []) {
       doomedPageIds.add(page.id)
       discardKagiPrivateInitialNavigation(page.id)

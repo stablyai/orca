@@ -1,8 +1,53 @@
 import { ARTIFACT_CLI_REQUEST_TIMEOUT_MS } from '../../../shared/artifacts/artifacts'
+import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import {
   WORKTREE_CREATE_TIMEOUT_MS,
   WORKTREE_SET_TIMEOUT_MS
 } from '../../../shared/worktree/creation/worktree-create-timeout'
+import {
+  isWorkerStartTimeoutWithinTimerLimit,
+  resolveWorkerStartClientTimeoutMs,
+  resolveWorkerStartReadinessTimeoutMs
+} from '../../../shared/orchestration/orchestration-timing-budgets'
+import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
+import { RuntimeClientError } from './types'
+
+const LONG_POLL_CLIENT_GRACE_MS = 10_000
+
+/** Give server-side waits time to finish before the client transport times out. */
+export function resolveRuntimeMethodTimeoutMs(
+  method: string,
+  params: unknown,
+  requestTimeoutMs: number
+): number {
+  if (method === 'orchestration.workerStart') {
+    const requestedValue = getTimeoutMsParam(params)
+    const requested = typeof requestedValue === 'number' ? requestedValue : Number(requestedValue)
+    if (!isWorkerStartTimeoutWithinTimerLimit(requested)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `--timeout-ms is too large for worker-start transport grace; the derived timeout must be <= ${MAX_TIMER_DELAY_MS}ms.`
+      )
+    }
+    const readiness = resolveWorkerStartReadinessTimeoutMs(requested)
+    return Math.max(resolveWorkerStartClientTimeoutMs(readiness), requestTimeoutMs)
+  }
+  if (method === 'orchestration.send') {
+    return Math.max(resolveWorkerStartClientTimeoutMs(), requestTimeoutMs)
+  }
+  if ((method === 'orchestration.check' && isWaitingCheck(params)) || method === 'terminal.wait') {
+    const inner = Number(getTimeoutMsParam(params))
+    if (Number.isFinite(inner) && inner > 0) {
+      return Math.max(inner + LONG_POLL_CLIENT_GRACE_MS, requestTimeoutMs)
+    }
+  }
+  return Math.max(
+    artifactMethodTimeoutMs(method),
+    botUpdateTimeoutMs(method, params),
+    workspaceMutationTimeoutMs(method, params),
+    requestTimeoutMs
+  )
+}
 
 export function isWaitingCheck(params: unknown): boolean {
   return (
@@ -23,6 +68,22 @@ export function getTimeoutMsParam(params: unknown): unknown {
 /** The desktop may wait once on an artifact API rate limit before replaying, so allow for it. */
 export function artifactMethodTimeoutMs(method: string): number {
   return method.startsWith('artifacts.') ? ARTIFACT_CLI_REQUEST_TIMEOUT_MS : 0
+}
+
+/** Bots setup updates may probe cold remote/paired host model catalogs before saving. */
+export function botUpdateTimeoutMs(method: string, params: unknown): number {
+  const updates =
+    method === 'bots.update' && typeof params === 'object' && params !== null && 'updates' in params
+      ? params.updates
+      : null
+  if (typeof updates !== 'object' || updates === null) {
+    return 0
+  }
+  return ('setupEdit' in updates && updates.setupEdit !== undefined) ||
+    ('agent' in updates && updates.agent !== undefined) ||
+    ('launch' in updates && updates.launch !== undefined && updates.launch !== null)
+    ? AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS
+    : 0
 }
 
 /** Worktree creation and metadata writes over WSL2/SSH can exceed 60s under load. */

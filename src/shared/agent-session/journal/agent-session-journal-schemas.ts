@@ -23,18 +23,13 @@ import {
   AGENT_JOURNAL_PROMPT_INTENTS,
   type AgentJournalItemBody,
   type AgentJournalMessageItem,
-  type AgentJournalResolution,
   type AgentJournalRenderItem
 } from './agent-session-journal-types'
+import { AgentJournalResolutionSchema } from './agent-session-journal-resolution-schema'
+import { unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
-
-const ToolMetadata = {
-  mcpIdentity: z.object({ server: z.string(), tool: z.string() }).optional(),
-  exitCode: z.number().int().optional(),
-  durationMs: z.number().nonnegative().optional(),
-  webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
-  outputImagePaths: z.array(z.string()).optional()
-}
+import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
+import { toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
 const ProviderCallId = z
@@ -57,7 +52,8 @@ const Block = openDiscriminatedUnion(
       name: z.string(),
       input: z.unknown().optional(),
       callId: ProviderCallId.optional(),
-      ...ToolMetadata
+      ...toolMetadataFields(),
+      mcpApp: BlockMcpApp.optional()
     }),
     z.object({
       type: z.literal('tool-result'),
@@ -107,7 +103,8 @@ const PromptOption = z.object({
   label: z.string(),
   description: z.string().optional(),
   preview: z.string().optional(),
-  intent: z.enum(AGENT_JOURNAL_PROMPT_INTENTS).optional()
+  intent: z.enum(AGENT_JOURNAL_PROMPT_INTENTS).optional(),
+  sessionOnly: z.literal(true).optional()
 })
 
 const Question = z.object({
@@ -121,29 +118,7 @@ const Question = z.object({
   skippable: z.literal(true).optional()
 })
 
-const Resolution = z.object({
-  state: z.string().min(1),
-  selectedOptionId: z.string().nullable(),
-  answers: z
-    .array(
-      z.object({
-        questionId: z.string(),
-        optionIds: z.array(z.string()),
-        other: z.string().optional(),
-        attachments: z.array(z.string()).optional()
-      })
-    )
-    .optional(),
-  feedback: z.string().optional(),
-  resolvedBy: z.string().nullable(),
-  resolvedByDevice: z
-    .discriminatedUnion('kind', [
-      z.object({ kind: z.literal('current') }),
-      z.object({ kind: z.literal('named'), name: z.string() })
-    ])
-    .optional(),
-  resolvedAt: z.number().nullable()
-})
+const Resolution = unwrapLazyZodSchema(AgentJournalResolutionSchema)
 
 const MessageBody = z.object({
   kind: z.literal('message'),
@@ -187,7 +162,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('tool-call'),
-    ...ToolMetadata,
+    ...toolMetadataFields(),
     name: z.string(),
     // See the tool-call block: the key itself is lost when `input` is undefined.
     input: z.unknown().optional(),
@@ -195,7 +170,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     state: z.string().min(1),
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
-    output: BoundedPayload.optional()
+    output: BoundedPayload.optional(),
+    mcpApp: JournalMcpApp.optional()
   }),
   z.object({
     kind: z.literal('diff'),
@@ -301,10 +277,6 @@ export const AgentJournalRenderItemSchema = z.object({
   shortened: z.literal(true).optional(),
   ...AgentJournalProducerLinkageFields
 })
-
-export function isAgentJournalResolution(value: unknown): value is AgentJournalResolution {
-  return Resolution.safeParse(value).success
-}
 
 export function isAdmissibleAgentJournalItemBody(value: unknown): value is AgentJournalItemBody {
   return AgentJournalItemBodySchema.safeParse(value).success

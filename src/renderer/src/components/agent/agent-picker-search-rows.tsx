@@ -1,11 +1,13 @@
 import { useEffect, type ReactNode, type Ref } from 'react'
 import { Check } from 'lucide-react'
 import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
-import { CommandItem } from '@/components/ui/command'
+import { CommandEmpty, CommandItem } from '@/components/ui/command'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { translateClaudeBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
+import { translateGrokBuiltinModelDescription } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-grok'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
-import { entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
+import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import {
   agentPickerSearchPattern,
@@ -15,6 +17,7 @@ import {
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
 export type AgentPickerChoice = {
@@ -60,7 +63,7 @@ export function useAgentPickerSearch(search: AgentLaunchSetupSearch | undefined,
   const agentResults =
     searching && search && !search.modelsOnly
       ? filterAgentPickerEntries(search.entries, query).filter(
-          (candidate) => candidate.surfaces.length > 0
+          (candidate) => candidate.surfaces.length > 0 || candidate.rows.some(agentMenuRowTooOld)
         )
       : []
   useReportAgentSearchMatches(results, agentResults, search?.onMatches)
@@ -112,7 +115,7 @@ export function AgentPickerSearchResults({
   current,
   disabled,
   query,
-  showLegacyTag = false,
+  showLegacyTag = true,
   onPick,
   onPickAgent
 }: {
@@ -131,7 +134,7 @@ export function AgentPickerSearchResults({
   const highlight = (text: string) => (
     <HighlightedText text={text} matchRanges={matchRanges(text, pattern)} />
   )
-  const details = duplicateResultDetails(results)
+  const details = duplicateResultDetails(results, t)
   return (
     <>
       {agents.map((candidate) => (
@@ -139,14 +142,18 @@ export function AgentPickerSearchResults({
           key={`agent\u0000${candidate.agent}`}
           value={`agent\u0000${candidate.agent}`}
           selection="palette"
-          disabled={disabled}
+          disabled={disabled || !candidate.surfaces.length}
           // Why: a click keeps focus in the search field when the pick leaves the picker open.
           onMouseDown={(event) => event.preventDefault()}
           onSelect={() => onPickAgent(candidate)}
         >
           <AgentVariantIcon agent={candidate.agent} size={14} className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
-          {candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
+          {candidate.rows.some(agentMenuRowTooOld) ? (
+            <span className="text-xs text-muted-foreground">
+              {chatUnavailableLabel('too-old', t)}
+            </span>
+          ) : candidate.defaultSurface === 'chat' && entrySetupLabel(candidate) ? (
             <span className="text-xs text-muted-foreground">{entrySetupLabel(candidate)}</span>
           ) : null}
         </CommandItem>
@@ -218,7 +225,8 @@ const matchRanges = (text: string, pattern: RegExp | null): MatchRange[] =>
 
 /** One agent's results that share a visible name (one model from two providers) show their source. */
 function duplicateResultDetails(
-  results: readonly AgentPickerSetup[]
+  results: readonly AgentPickerSetup[],
+  t: Translate
 ): ReadonlyMap<AgentPickerSetup, string> {
   const key = (setup: AgentPickerSetup) =>
     `${setup.entry.agent}\u0000${setup.model.label}\u0000${setup.choices.options?.effort ?? ''}`
@@ -229,7 +237,16 @@ function duplicateResultDetails(
   return new Map(
     results
       .filter((setup) => (counts.get(key(setup)) ?? 0) > 1)
-      .map((setup) => [setup, setup.model.description?.trim() || setup.model.id])
+      .map((setup) => {
+        const rawDescription = setup.model.description?.trim()
+        const description =
+          setup.entry.agent === 'claude'
+            ? translateClaudeBuiltinModelDescription(setup.model.id, rawDescription, t)
+            : setup.entry.agent === 'grok'
+              ? translateGrokBuiltinModelDescription(setup.model.id, rawDescription, t)
+              : rawDescription
+        return [setup, description || setup.model.id]
+      })
   )
 }
 
@@ -292,6 +309,29 @@ export function AgentPickerChoiceRows({
     </div>
   )
 }
+
+export const AgentPickerEmptySearch = ({
+  mode,
+  switcher,
+  label
+}: {
+  mode: 'none' | 'search' | 'command'
+  switcher: boolean
+  label: string
+}) =>
+  mode === 'none' ? null : mode === 'command' ? (
+    <CommandEmpty>{label}</CommandEmpty>
+  ) : (
+    <div
+      className={
+        switcher
+          ? 'px-3 py-6 text-center text-[13px] leading-5 text-muted-foreground'
+          : 'flex h-9 items-center px-2.5 text-xs text-muted-foreground'
+      }
+    >
+      {label}
+    </div>
+  )
 
 /** Back to the setup's search: its own, else the picker's shared one above the rail. */
 export function focusSetupSearch(list: HTMLElement | null): void {

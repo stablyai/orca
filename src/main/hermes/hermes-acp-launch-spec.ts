@@ -4,9 +4,9 @@ import { HERMES_ACP_DIALECT } from '../acp/acp-dialects/hermes-dialect'
 import { directoryAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import {
-  resumeInvocationFromOptions,
-  type StructuredAgentSessionHistory
+import type {
+  StructuredAgentResumeInvocation,
+  StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import {
   getHermesHome,
@@ -21,17 +21,118 @@ import {
   warnHermesProfileOnce
 } from './hermes-arguments-profile'
 import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
-import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
-// Chats and terminals share the profile's session store; `--resume` also takes a session title.
+// UUID, CLI/gateway/compression `YYYYMMDD_HHMMSS_<hex>`, canonical `local-<64 hex>`, cron `cron_<job>_YYYYMMDD_HHMMSS`.
+const HERMES_SESSION_ID =
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{8}_\d{6}_[0-9a-f]+|local-[0-9a-f]{64}|cron_[a-z0-9][a-z0-9._-]*_\d{8}_\d{6})$/i
+
+const HERMES_SHORT_RESUME_OR_CONTINUE = /^-[wQvV]*(c|r)/
+
+function readFollowingHermesResumeTarget(
+  args: readonly string[],
+  start: number,
+  beforeTerminator: boolean
+): { target: string | null; nextIndex: number } {
+  let end = start
+  let words = 0
+  let first: string | null = null
+  while (end + 1 < args.length) {
+    const next = args[end + 1]!
+    // Hermes strips `-p`/`--profile` before `--` prior to coalescing unquoted title words.
+    if (beforeTerminator && (next === '-p' || next === '--profile')) {
+      end += end + 2 < args.length ? 2 : 1
+      continue
+    }
+    if (
+      beforeTerminator &&
+      (next.startsWith('--profile=') || (next.startsWith('-p') && next.length > 2))
+    ) {
+      end += 1
+      continue
+    }
+    if (next.startsWith('-') || next === 'chat') {
+      break
+    }
+    end += 1
+    words += 1
+    first ??= next
+  }
+  return { target: words === 1 ? first : null, nextIndex: end }
+}
+
+// Hermes resolves non-ID `-r`/`-c` values as titles, `latest`, or short `local-` prefixes.
+function parseHermesResumeArgs(args: readonly string[]): StructuredAgentResumeInvocation | null {
+  let sawContinue = false
+  let resumeTarget: string | null | undefined
+  let sawTerminator = false
+
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!
+    if (token === '--') {
+      // Python 3.12+ argparse hands `-- chat <flags>` to the chat subparser; any other `--` ends options.
+      if (!sawTerminator && args[i + 1] === 'chat') {
+        sawTerminator = true
+        i += 1
+        continue
+      }
+      break
+    }
+    const eq = token.indexOf('=')
+    const name = eq === -1 ? token : token.slice(0, eq)
+    if (name.length >= 4 && '--continue'.startsWith(name)) {
+      sawContinue = true
+      continue
+    }
+    if (name.length >= 5 && '--resume'.startsWith(name)) {
+      if (eq !== -1) {
+        const value = token.slice(eq + 1)
+        resumeTarget = value.length > 0 ? value : null
+      } else {
+        const read = readFollowingHermesResumeTarget(args, i, !sawTerminator)
+        resumeTarget = read.target
+        i = read.nextIndex
+      }
+      continue
+    }
+    const short = HERMES_SHORT_RESUME_OR_CONTINUE.exec(token)
+    if (!short) {
+      continue
+    }
+    if (short[1] === 'c') {
+      sawContinue = true
+      continue
+    }
+    const rest = token.slice(short[0].length)
+    if (rest.length > 0) {
+      if (rest.startsWith('=') && short[0] !== '-r') {
+        resumeTarget = null
+      } else {
+        const value = rest.startsWith('=') ? rest.slice(1) : rest
+        resumeTarget = value.length > 0 ? value : null
+      }
+    } else {
+      const read = readFollowingHermesResumeTarget(args, i, !sawTerminator)
+      resumeTarget = read.target
+      i = read.nextIndex
+    }
+  }
+
+  if (sawContinue) {
+    return { target: null }
+  }
+  if (resumeTarget === undefined) {
+    return null
+  }
+  return resumeTarget && HERMES_SESSION_ID.test(resumeTarget)
+    ? { target: resumeTarget }
+    : { target: null }
+}
+
 const HERMES_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: ['hermes'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: (args) =>
-    resumeInvocationFromOptions(args, {
-      targetless: ['-c', '--continue'],
-      markers: ['-r', '--resume']
-    })
+  parseResumeArgs: parseHermesResumeArgs,
+  parseResumeAfterTerminator: true
 }
 
 const hermesHome = (homePath: string, env: NodeJS.ProcessEnv) =>
@@ -107,7 +208,7 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   // own CLI deletes the listing session once the process exits.
   modelDiscovery: {
     kind: 'session',
-    listingNamesConfiguredModel: false,
+    listingNamesConfiguredModel: true,
     inPrivateFolder: true,
     listsOnDemand: true,
     discardSession: async ({ sessionId, runAgent }) => {
@@ -128,5 +229,12 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: HERMES_SESSION_HISTORY,
   keepsEverySession: true,
   // Tools run in the profile's gateway, which outlives the chat that started it and serves the rest.
-  sharedToolProcess: { publishSessionEnv: publishHermesSessionToolEnv }
+  sharedToolProcess: {
+    // Loaded with the first Hermes chat; the boot-time launch registry only holds the spec.
+    publishSessionEnv: async (input) =>
+      (await import('./hermes-session-tool-env')).publishHermesSessionToolEnv(input),
+    sessionEnvGap: async (input) =>
+      (await import('./hermes-session-tool-env')).hermesSessionEnvGap(input),
+    deliverVisuals: true
+  }
 }

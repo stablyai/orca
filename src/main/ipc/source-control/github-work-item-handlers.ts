@@ -1,6 +1,5 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubPRFile } from '../../../shared/github/pull-requests/pull-request-types'
@@ -22,15 +21,12 @@ import {
   readGitHubRepoUnlessWslStopped,
   type GitHubRepoScopedArgs
 } from './github-repo-routing'
-import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
+import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 // A sidebar card's issue retry is a background read too, so the refusal can't promise one.
 const NO_WAKING_RETRY = { retryStartsIt: false }
 
-export function registerGitHubWorkItemHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle(
     'gh:issue',
     (
@@ -151,9 +147,11 @@ export function registerGitHubWorkItemHandlers(
     }
   )
 
-  ipc.handle('gh:workItem', (_event, args: WorkItemArgs) => {
+  ipc.handle('gh:workItem', (_event, args: WorkItemArgs & { wakeWslDistro?: boolean }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
-    return dispatchWorkItem(args, repo, getWorkItem, getGitHubLocalGitOptionArgs(store, repo)[0])
+    const read = async () =>
+      dispatchWorkItem(args, repo, getWorkItem, getGitHubLocalGitOptionArgs(store, repo)[0])
+    return readGitHubRepoUnlessWslStopped(store, repo, read, { wake: args.wakeWslDistro === true })
   })
 
   ipc.handle(
@@ -168,18 +166,24 @@ export function registerGitHubWorkItemHandlers(
         number: number
         type: 'issue' | 'pr'
         preview?: boolean
+        /** A submit, pasted link or Refresh may start a stopped WSL distro (E9). */
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      return getWorkItemByOwnerRepo(
-        repo.path,
-        { owner: args.owner, repo: args.repo, ...(args.host ? { host: args.host } : {}) },
-        args.number,
-        args.type,
-        getGitHubRepoConnectionId(repo),
-        getGitHubLocalGitOptionArgs(store, repo)[0],
-        { preview: args.preview === true }
-      )
+      const read = () =>
+        getWorkItemByOwnerRepo(
+          repo.path,
+          { owner: args.owner, repo: args.repo, ...(args.host ? { host: args.host } : {}) },
+          args.number,
+          args.type,
+          getGitHubRepoConnectionId(repo),
+          getGitHubLocalGitOptionArgs(store, repo)[0],
+          { preview: args.preview === true }
+        )
+      return readGitHubRepoUnlessWslStopped(store, repo, read, {
+        wake: args.wakeWslDistro === true
+      })
     }
   )
 
@@ -191,26 +195,33 @@ export function registerGitHubWorkItemHandlers(
         ownerRepo?: GitHubOwnerRepo
         canonical?: boolean
         expectedGhAccount?: GhAccountBinding | null
+        /** A dialog opened by a click, Retry or Refresh may start a stopped WSL distro (E9). */
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
-      return dispatchWorkItem(
-        args,
-        repo,
-        expectedGhAccount !== undefined
-          ? (...params) =>
-              getWorkItemDetails(
-                ...params,
-                args.ownerRepo,
-                args.ownerRepo ? args.canonical === true : false,
-                expectedGhAccount
-              )
-          : args.ownerRepo
-            ? (...params) => getWorkItemDetails(...params, args.ownerRepo, args.canonical === true)
-            : getWorkItemDetails,
-        getGitHubLocalGitOptionArgs(store, repo)[0]
-      )
+      const read = async () =>
+        dispatchWorkItem(
+          args,
+          repo,
+          expectedGhAccount !== undefined
+            ? (...params) =>
+                getWorkItemDetails(
+                  ...params,
+                  args.ownerRepo,
+                  args.ownerRepo ? args.canonical === true : false,
+                  expectedGhAccount
+                )
+            : args.ownerRepo
+              ? (...params) =>
+                  getWorkItemDetails(...params, args.ownerRepo, args.canonical === true)
+              : getWorkItemDetails,
+          getGitHubLocalGitOptionArgs(store, repo)[0]
+        )
+      return readGitHubRepoUnlessWslStopped(store, repo, read, {
+        wake: args.wakeWslDistro === true
+      })
     }
   )
 
@@ -252,20 +263,26 @@ export function registerGitHubWorkItemHandlers(
         status: GitHubPRFile['status']
         headSha: string
         baseSha: string
+        /** A Reload or expand click may start a stopped WSL distro; a section scrolled in may not (E9). */
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredGitHubRepo(args, store)
-      return getPRFileContents({
-        repoPath: repo.path,
-        connectionId: getGitHubRepoConnectionId(repo),
-        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
-        prRepo: args.prRepo ?? null,
-        prNumber: args.prNumber,
-        path: args.path,
-        oldPath: args.oldPath,
-        status: args.status,
-        headSha: args.headSha,
-        baseSha: args.baseSha
+      const read = (): ReturnType<typeof getPRFileContents> =>
+        getPRFileContents({
+          repoPath: repo.path,
+          connectionId: getGitHubRepoConnectionId(repo),
+          localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
+          prRepo: args.prRepo ?? null,
+          prNumber: args.prNumber,
+          path: args.path,
+          oldPath: args.oldPath,
+          status: args.status,
+          headSha: args.headSha,
+          baseSha: args.baseSha
+        })
+      return readGitHubRepoUnlessWslStopped(store, repo, read, {
+        wake: args.wakeWslDistro === true
       })
     }
   )

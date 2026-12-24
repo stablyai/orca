@@ -17,6 +17,8 @@ import { buildDocJsonLd, serializeJsonLd, type BreadcrumbItem } from '@/lib/docs
 
 const siteUrl = 'https://orca.dev'
 
+export const dynamicParams = false
+
 export function generateStaticParams() {
   return source.generateParams()
 }

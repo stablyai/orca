@@ -6,9 +6,10 @@ import type {
   GoogleSetupAction,
   GoogleSetupBlocker
 } from '../../../../../../src/shared/google/google-setup-blocker'
-import type {
-  GoogleSetupCard,
-  GoogleSetupRun
+import {
+  googleSetupAnswerCopy,
+  type GoogleSetupCard,
+  type GoogleSetupRun
 } from '../../../../../../src/shared/google/google-setup-run'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -232,13 +233,21 @@ export async function answerMobileGoogleSetup(
   hostKey: string,
   botId: string,
   card: GoogleSetupCard,
-  values: string[]
+  values: string[],
+  source: GoogleSetupRun | string
 ): Promise<void> {
   const key = keyOf(hostKey, botId)
   const entry = entries.get(key)
   const ticket = entry ? ++entry.asked : 0
   const reading = googleSetupAnswer.interpret(
-    await googleSetupAnswer.request(client, { botId, card, values })
+    await googleSetupAnswer.request(client, {
+      botId,
+      card,
+      values,
+      // Sign-in completes for this run even if its card was reissued during OAuth.
+      runId: typeof source === 'string' ? source : source.id,
+      copy: typeof source === 'string' ? undefined : googleSetupAnswerCopy(source, card, values)
+    })
   )
   if (entry) {
     apply(key, entry, ticket, reading)

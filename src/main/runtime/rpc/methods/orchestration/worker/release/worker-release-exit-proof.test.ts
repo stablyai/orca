@@ -24,6 +24,8 @@ import { exitListeners } from '../../../../../../providers/local-pty/local-pty-p
 import type { IPtyProvider } from '../../../../../../providers/pty/provider-contract'
 import { listLocalProcessesForExitProofFromRuntimeController } from '../../../../../../ipc/pty/runtime/inventory-operations'
 import { observeInProcessWorkerExits } from '../../../../../../ipc/pty/runtime/in-process-exit-observer'
+import { readSystemBootId } from '../../../../../../system/system-boot'
+import { formatWorkerTerminalProcessBootStamp } from '../../../../../orchestration/terminal-authority/release/worker-terminal-boot-exit-proof'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../../../../terminal/lifecycle/pty-controller-inventory-budget'
 import { DaemonSessionOwnerResolver } from '../../../../../../daemon/providers/routing/daemon-session-owner-resolution'
 import { sweepStoppedWorkerTerminals } from '../../../../../orchestration/terminal-authority/release/stopped-worker-terminal-release'
@@ -92,6 +94,7 @@ describe('worker release once the exact process is proven exited', () => {
   const loseWorkerTerminal: WorkerReleaseFixture['loseWorkerTerminal'] = (listing) =>
     fixture.loseWorkerTerminal(listing)
   const goneAfterSettle = () => fixture.goneAfterSettle()
+  const workerBoot = (dispatchId: string) => fixture.workerBoot(dispatchId)
   const saveSession = (resourceId: string, sessionId: string) =>
     fixture.saveSession(resourceId, sessionId)
 
@@ -295,6 +298,79 @@ describe('worker release once the exact process is proven exited', () => {
         JSON.stringify({ kind: 'local', hostId: 'local' })
       )
     ).resolves.toBe('unverifiable')
+  })
+
+  it('proves a local worker started in another boot exited, though no listing can vouch', async () => {
+    // Writers and the exit proof read the id primed at startup.
+    const thisBoot = await readSystemBootId()
+    expect(thisBoot).not.toBeNull()
+    setup()
+    loseWorkerTerminal(async () => {
+      throw new Error('A daemon outside the inventory may still run local terminals.')
+    })
+    const { dispatchId } = await startSettledWorker()
+    const boot = workerBoot(dispatchId)
+    const inspect = (scope: object) =>
+      runtime.inspectTerminalProcessIncarnationLiveness(workerIncarnation, JSON.stringify(scope))
+    const local = { kind: 'local', hostId: 'local' }
+
+    // Started in this boot, or with no valid boot stamp: absence still proves nothing.
+    expect(boot.read()).toBe(formatWorkerTerminalProcessBootStamp(thisBoot!, workerIncarnation))
+    await expect(inspect(local)).resolves.toBe('unverifiable')
+    for (const invalidStamp of [
+      null,
+      '',
+      'another-boot',
+      // Simulates a v55 downgrade rewriting process_incarnation without updating process_boot_id.
+      formatWorkerTerminalProcessBootStamp(
+        'another-boot',
+        'pty-other:22222222-2222-4222-8222-222222222222'
+      )
+    ]) {
+      boot.set(invalidStamp)
+      await expect(inspect(local)).resolves.toBe('unverifiable')
+    }
+
+    boot.set(formatWorkerTerminalProcessBootStamp('another-boot', workerIncarnation))
+    await expect(inspect(local)).resolves.toBe('exited')
+    // A remote host may not have rebooted with this one.
+    await expect(inspect({ kind: 'ssh', targetId: 'host-1' })).resolves.toBe('unverifiable')
+    // A live exact listing still wins over a stale boot stamp, without querying SQLite for boot evidence.
+    const [ptyId, incarnationId] = workerIncarnation.split(':')
+    loseWorkerTerminal(async () => ({
+      processes: [{ id: ptyId, incarnationId, cwd: '', title: '' }],
+      inProcessOwner: true
+    }))
+    const prepareSpy = vi.spyOn(db.db, 'prepare')
+    await expect(inspect(local)).resolves.toBe('live')
+    expect(
+      prepareSpy.mock.calls.filter(([sql]) => String(sql).includes('process_boot_id'))
+    ).toHaveLength(0)
+    prepareSpy.mockRestore()
+  })
+
+  it('releases a kept-open worker whose terminal another boot ran, though release admission touches its row', async () => {
+    // Writers and the exit proof read the id primed at startup.
+    await readSystemBootId()
+    setup()
+    loseWorkerTerminal(async () => {
+      throw new Error('A daemon outside the inventory may still run local terminals.')
+    })
+    const { dispatchId } = await startSettledWorker('succeeded')
+    await call('orchestration.workerRetain', { dispatch: dispatchId })
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+      release_state: 'retained',
+      retained_reason: 'user_requested'
+    })
+    workerBoot(dispatchId).set(
+      formatWorkerTerminalProcessBootStamp('another-boot', workerIncarnation)
+    )
+    goneAfterSettle()
+
+    await expect(
+      call('orchestration.workerRelease', { dispatch: dispatchId })
+    ).resolves.toMatchObject({ state: 'released', processAction: 'none' })
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
   })
 
   it("reports the keep-open that landed while a stopped worker's exit proof was pending", async () => {

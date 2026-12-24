@@ -1,6 +1,6 @@
 // A repo's MCP config files on its host: read, opened in the editor, or a starter created. The
 // Repository settings sections that list them (MCP configs, MCP servers) share it.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
@@ -17,6 +17,7 @@ import {
   MCP_STARTER_CONFIG
 } from '../../../../../../shared/mcp/configuration/mcp-config'
 import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '../../../../store/slices/runtime-status/views/use-runtime-status-view'
 import { selectRuntimeAwareSshStatus } from '../../../../store/slices/ssh/runtime-environment-ssh-selectors'
 import {
@@ -41,17 +42,18 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { appStoreActions } from '@/store/actions'
 
 const EMPTY_WORKTREES: Worktree[] = []
 
 export function useRepoMcpConfigs(repo: Repo) {
   const t = useTranslate()
-  const openFile = useAppStore((state) => state.openFile)
-  const setActiveView = useAppStore((state) => state.setActiveView)
-  const setActiveWorktree = useAppStore((state) => state.setActiveWorktree)
-  const ensureWorktreeRootGroup = useAppStore((state) => state.ensureWorktreeRootGroup)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
-  const repos = useAppStore((state) => state.repos)
+  const openFile = appStoreActions.openFile
+  const setActiveView = appStoreActions.setActiveView
+  const setActiveWorktree = appStoreActions.setActiveWorktree
+  const ensureWorktreeRootGroup = appStoreActions.ensureWorktreeRootGroup
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const repos = useAppStoreKey('repos')
   const allWorktreesForRepo = useAppStore(
     (state) => selectWorktreesByRepo(state)[repo.id] ?? EMPTY_WORKTREES
   )
@@ -211,16 +213,16 @@ export function useRepoMcpConfigs(repo: Repo) {
   ])
 
   const clearCreateConfirmResetTimer = useCallback((): void => {
-    if (createConfirmResetTimerRef.current !== null) {
-      window.clearTimeout(createConfirmResetTimerRef.current)
-      createConfirmResetTimerRef.current = null
-    }
+    window.clearTimeout(createConfirmResetTimerRef.current ?? undefined)
+    createConfirmResetTimerRef.current = null
   }, [])
 
-  useEffect(() => {
-    void loadConfigs()
+  useEffect(() => void loadConfigs(), [loadConfigs])
+
+  useLayoutEffect(() => {
+    setCreateConfirm(false)
     return clearCreateConfirmResetTimer
-  }, [clearCreateConfirmResetTimer, loadConfigs])
+  }, [clearCreateConfirmResetTimer, targetHostId, targetWorktreeId, targetRootPath])
 
   const openConfigFile = (filePath: string, relativePath: string): void => {
     setActiveWorktree(targetWorktreeId, targetHostId)

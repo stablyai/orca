@@ -140,7 +140,24 @@ describe('hasPercentageUsageMeter', () => {
     ).toBe(true)
   })
 
-  it('excludes error-only and prepaid-balance-only readings', () => {
+  it('excludes error-only, prepaid-balance-only and spend-only readings', () => {
+    const spendOnly: ProviderRateLimits = {
+      ...empty,
+      extraUsage: {
+        unit: 'currency',
+        enabled: true,
+        disabledReason: null,
+        balance: null,
+        currencyCode: 'USD',
+        spent: 42,
+        spendLimit: null,
+        spentPercent: null,
+        resetsAt: null
+      }
+    }
+    expect(hasPercentageUsageMeter(sections(spendOnly))).toBe(false)
+    expect(hasPercentageUsageMeter(sections(spendOnly, { managed: false }))).toBe(false)
+    expect(hasPercentageUsageMeter(sections({ ...spendOnly, session: window }))).toBe(true)
     expect(
       hasPercentageUsageMeter(
         sections(
