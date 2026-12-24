@@ -22,6 +22,7 @@ import {
   type SecretRequestsFrame
 } from '../../../../../shared/secret-requests/secret-request-contract'
 import { isAllowedProjectSecretEnvName } from '../../../../credentials/project-secrets/project-runtime-secret-env'
+import { requireEncryptedSecretStore } from '../../../../credentials/project-secrets/project-secret-sealing'
 import {
   SECRET_REQUESTS_OPEN_PER_REQUESTER,
   SecretRequestRegistry,
@@ -107,7 +108,19 @@ function projectOf(
 }
 
 function targetOf(params: SecretRequestCreateParams, ctx: RpcContext): SecretRequestTarget {
-  if (params.scope === 'verify' || params.scope === 'set' || params.scope === 'once') {
+  if (params.scope === 'once') {
+    return { scope: 'once' }
+  }
+  // Every other scope seals on this host, so a missing keyring refuses before the card opens.
+  try {
+    requireEncryptedSecretStore()
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new InvalidArgumentError(
+      `${reason.replace(/\.$/, '')}. Use --scope once to hand it over without keeping it.`
+    )
+  }
+  if (params.scope === 'verify' || params.scope === 'set') {
     return { scope: params.scope }
   }
   if (!isAllowedProjectSecretEnvName(params.name)) {
