@@ -25938,7 +25938,7 @@
         "markNewMessagesSearchUnread": "non lu",
         "followUpBehaviorShortcutCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. {{shortcut}} inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
         "sendShortcutTitle": "Envoyer les messages avec",
-        "sendShortcutCopy": "Choisissez {{shortcut}} pour ajouter des lignes avec Entrée.",
+        "sendShortcutCopy": "Choisissez {{shortcut}} ou {{shiftShortcut}} pour ajouter des lignes avec Entrée.",
         "sendShortcutSearchNewLine": "nouvelle ligne",
         "sendShortcutSearchShortcut": "raccourci clavier",
         "followUpBehaviorCopy": "Gardez les messages et images en attente jusqu’à la fin du tour. Cmd/Ctrl+Entrée inverse ce comportement pour un message. Si la zone est vide, cela envoie immédiatement le premier message en attente.",
@@ -35262,7 +35262,7 @@
       "errors": {
         "capacityReached": "Orca ne peut pas être ajouté à d’autres serveurs Discord pour le moment. Réessayez plus tard.",
         "off": "Discord n’est pas encore disponible.",
-        "notAllowed": "Discord n’est pas encore activé pour ce compte Orca.",
+        "notAllowed": "Discord n’est pas disponible pour ce compte.",
         "notLinked": "Associez d’abord votre compte Discord, puis réessayez.",
         "notInstalled": "Orca n’est pas installé sur ce serveur Discord.",
         "notConnected": "Ce serveur Discord est déjà déconnecté.",
