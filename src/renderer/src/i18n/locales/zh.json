@@ -1077,6 +1077,7 @@
       },
       "dockUnreadBadge": {
         "label": "程序坞图标上的未读数",
+        "taskbarLabel": "任务栏图标上的未读数",
         "description": "统计有未读活动的工作区数量。默认关闭。",
         "search": {
           "dock": "程序坞",
@@ -1773,6 +1774,7 @@
         "restartIdle_one": "重启 {{count}} 个空闲会话"
       },
       "fileAgent": {
+        "terminalsWait": "尚无法在 {{agent}} 终端中使用，需允许 Orca 编辑其 MCP 文件",
         "title": "允许 Orca 编辑 {{agent}} 的 MCP 文件？",
         "line": "Orca 在 {{agent}} 的设置（{{file}}）中管理自己的服务器，并保留你原有的条目。",
         "allow": "允许"
@@ -14018,7 +14020,7 @@
           "description": "在 Orca 中打开网页链接。登录页面和 {{shortcut}} 使用系统浏览器。",
           "descriptionBase": "在 Orca 中打开网页链接。登录页面仍使用系统浏览器。",
           "shortcutMac": "⇧⌘+点击",
-          "shortcutOther": "Shift+Ctrl+点击"
+          "shortcutOther": "⇧+Ctrl+点击"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "按住 Shift 在系统浏览器中打开",
@@ -25171,6 +25173,7 @@
         "orcaYamlApprovalDescription": "批准共享的仓库脚本，使其无需再次确认即可运行。",
         "orcaYamlApprovalTitle": "orca.yaml 脚本",
         "orcaYamlApproved": "已批准",
+        "orcaYamlApprovalUnavailable": "无法获取服务器批准状态",
         "orcaYamlNeedsApproval": "需要批准",
         "revokeOrcaYamlApproval": "撤销批准",
         "revokeOrcaYamlApprovalAria": "撤销批准：orca.yaml 脚本",
@@ -27081,6 +27084,7 @@
       "moveToWindow": "移至窗口",
       "showWindow": "显示窗口",
       "mainWindow": "主窗口",
+      "andMore_other": "及另外 {{count}} 项",
       "moveBackToMainWindow": "移至主窗口",
       "moveAllBackToMainWindow": "将全部 {{count}} 项移至主窗口",
       "moveCountBackToMainWindow": "将 {{count}} 项移至主窗口",
@@ -28818,6 +28822,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "因仓库范围限制隐藏了 {{count}} 项",
+    "empty": {
+      "unmatchedRepos_other": "有 {{count}} 个事项被隐藏，因为对应的仓库尚未添加到 Orca，或无法与 GitHub 远程仓库匹配。",
+      "unselectedRepos_other": "有 {{count}} 个事项被隐藏，因为未在 Orca 中选中对应的仓库。"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",
@@ -30231,6 +30240,16 @@
       "exportIncompletePreview": "这些项目中的部分已保存状态暂时无法移动：",
       "tooLarge": "这些项目的已保存状态过多，无法一次移动。请每次少移动一些项目",
       "pauseFailed": "Orca 无法暂停这些项目中的终端，因此未移动任何内容。已暂停的终端会在你打开时重新启动。请重试",
+      "terminalsStillOpen": "未移动任何内容，因为这些终端仍在项目文件夹中打开：{{names}}。请关闭它们，然后重试。",
+      "unknownTerminalsNamed": "未移动任何内容，因为 Orca 无法确定这些终端位于哪个文件夹：{{names}}。请关闭它们，然后重试。",
+      "unknownTerminals": "未移动任何内容，因为 Orca 无法确定某些已打开的终端位于哪个文件夹。请关闭所有浮动终端、设置终端和登录终端，然后重试。",
+      "outsideTerminalsNamed": "未移动任何内容，因为 Orca 无法确定这些终端位于哪个文件夹：{{names}}。请关闭它们，或重启 Orca 以关闭它们，然后重试。",
+      "outsideTerminals": "未移动任何内容，因为 Orca 无法确定某些已打开的终端位于哪个文件夹。请重启 Orca 以关闭它们，然后重试。",
+      "terminalServiceSilent": "未移动任何内容，因为 Orca 的终端服务没有响应。请一分钟后重试。如果问题持续出现，请重启 Orca。",
+      "newerTerminalService": "未移动任何内容，因为较新版本 Orca 的终端仍在运行。请从标明在较新版本中打开的终端里重新打开它们，或更新 Orca，然后重试。",
+      "newerTerminalServiceChats": "未移动任何内容，因为较新版本的 Orca 仍在运行终端和聊天。请更新 Orca 或结束这些聊天，然后重试。",
+      "olderTerminalService": "未移动任何内容，因为较旧版本 Orca 的终端仍在运行。请重启 Orca 以重新连接它们，然后重试。",
+      "unknownTerminalService": "未移动任何内容，因为 Orca 无法确定其终端服务的另一个版本是否仍在运行。请一分钟后重试。如果问题持续出现，请重启电脑。",
       "scopeChanged": "移动准备期间有项目发生了更改，因此未移动任何内容。请检查项目后重试",
       "cancelled": "移动已取消。未移动任何内容",
       "finishedEarlierMove": "Orca 先完成了之前一次移到 {{distro}} 的操作。请重新加载窗口，然后重新开始此次移动",
@@ -34950,6 +34969,7 @@
       "notFound": "bot 已不可用。",
       "failed": "无法在新窗口中打开 bot。",
       "moveBackFailed": "无法将 bot 移回主窗口。",
+      "openItemsInNewWindow": "在新窗口中打开 {{count}} 项",
       "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
       "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
     },
@@ -35859,6 +35879,8 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
+    "looseFilesAcrossDrives": "由于驱动器不同，Orca 无法为部分未由 Git 管理的文件创建链接。请在项目文件夹中打开这些文件，或在项目所在的驱动器上创建工作区。",
+    "looseFilesUnavailable": "Orca 无法在此工作区中为部分未由 Git 管理的文件创建链接。请在项目文件夹中打开这些文件。",
     "memberOnOtherFilesystem": "“{{member}}”位于 {{memberPlace}}，但此工作区的文件夹位于 {{rootPlace}}，其检出在那里无法正常工作。请在此项目的设置中选择 {{memberPlace}} 上的工作区文件夹，或不包含“{{member}}”，然后重试。"
   },
   "orchestration": {
