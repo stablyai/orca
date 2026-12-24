@@ -1,12 +1,13 @@
 import { encodePosixPrintfRecords } from '../../../shared/shell/launch/posix-printf-encoding'
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { afterAll, describe, expect, it } from 'vitest'
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
+  prepareRemoteCommandForPosixShell,
   REMOTE_COMMAND_DECODER_UNAVAILABLE,
   REMOTE_COMMAND_DECODER_UNAVAILABLE_EXIT,
   wrapRemoteCommandForPosixShell
@@ -125,3 +126,47 @@ function runThroughShell(shell: string, command: string, input?: string) {
     }
   })
 }
+
+describe('prepareRemoteCommandForPosixShell', () => {
+  const command = [
+    `# ${randomBytes(16_384).toString('base64')}`,
+    String.raw`printf '%s\n' 'quoted "$HOME\雪'`,
+    'printf "stdin=%d\\n" "$(cat | wc -c)"',
+    'printf diagnostic >&2',
+    'exit 17\n\n'
+  ].join('\n')
+
+  it.skipIf(process.platform === 'win32')(
+    'delivers a long UTF-8 script intact with empty stdin',
+    () => {
+      const prepared = prepareRemoteCommandForPosixShell(command, {
+        closeStdin: true,
+        commandOverStdin: true
+      })
+      expect(Buffer.byteLength(prepared.remoteCommand)).toBeLessThan(500)
+      const result = spawnSync('/bin/sh', ['-c', prepared.remoteCommand], {
+        input: prepared.stdinPayload,
+        encoding: 'utf8'
+      })
+      expect(result.stdout).toBe('quoted "$HOME\\雪\nstdin=0\n')
+      expect(result.stderr).toBe('diagnostic')
+      expect(result.status).toBe(17)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses to execute even when only the last newline is missing',
+    () => {
+      const prepared = prepareRemoteCommandForPosixShell(command, {
+        closeStdin: true,
+        commandOverStdin: true
+      })
+      const result = spawnSync('/bin/sh', ['-c', prepared.remoteCommand], {
+        input: prepared.stdinPayload?.slice(0, -1),
+        encoding: 'utf8'
+      })
+      expect(result.status).toBe(99)
+      expect(result.stdout).toBe('')
+    }
+  )
+})

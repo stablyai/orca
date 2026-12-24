@@ -1,11 +1,21 @@
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
+import { getPublicForgeProviderForHost } from '../../../../shared/git/remotes/public-forge-host'
+import {
+  getGlabHostSubfolder,
+  isCachedGlabHost,
+  type LocalGitExecOptions
+} from '../../../gitlab/projects/gitlab-known-host-probe'
 import { parseAzureDevOpsRepoRef } from '../../../azure-devops/repository-ref'
 
 function normalizeRepoPath(rawPath: string): string {
   return rawPath.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '')
 }
 
-export function buildComparePrUrl(remoteUrl: string, branch: string): string | null {
+export function buildComparePrUrl(
+  remoteUrl: string,
+  branch: string,
+  gitOptions: LocalGitExecOptions = {}
+): string | null {
   const trimmed = remoteUrl.trim().replace(/^git\+/i, '')
   let protocol: 'http:' | 'https:' = 'https:'
   let host: string | undefined
@@ -38,8 +48,24 @@ export function buildComparePrUrl(remoteUrl: string, branch: string): string | n
   }
   const encodedBranch = encodeURIComponent(branch)
   let candidate: string
-  if (host.includes('gitlab')) {
-    candidate = `${protocol}//${host}/${repoPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
+  if (
+    host.includes('gitlab') ||
+    (!getPublicForgeProviderForHost(host) && isCachedGlabHost(host, gitOptions))
+  ) {
+    // SSH clone paths start at the namespace. HTTP paths already include the installation root.
+    const mount = /^https?:/i.test(trimmed)
+      ? undefined
+      : getGlabHostSubfolder(host, undefined, gitOptions)
+    if (
+      mount &&
+      mount
+        .split('/')
+        .some((part) => !/^[a-z0-9._~-]+$/i.test(part) || part === '.' || part === '..')
+    ) {
+      return null
+    }
+    const projectPath = mount ? `${mount}/${repoPath}` : repoPath
+    candidate = `${protocol}//${host}/${projectPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
   } else if (host.includes('bitbucket')) {
     candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
   } else {

@@ -1,4 +1,5 @@
 import { useQueries } from '@tanstack/react-query'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostProfile } from '../host-catalog/host-profile'
 import * as z from 'zod'
 import { defineRpcOperation, runRpcOperation } from '../transport/rpc/rpc-operation'
@@ -13,11 +14,30 @@ const availability = defineRpcOperation({
   read: rpcResultVariant('artifact-availability', z.boolean())
 })
 
-export function useArtifactHosts(hosts: HostProfile[], open: boolean) {
+export async function checkArtifactAvailability(client: RpcClient) {
+  const connectedAt = client.getLastConnectedAt()
+  const generation = client.getGeneration?.()
+  const reply = await runRpcOperation(client, availability, undefined, {
+    failWhenDisconnected: true,
+    timeoutMs: 5000
+  })
+  return reply.accepted ? { connectedAt, generation, enabled: reply.value } : null
+}
+
+export type ArtifactOffer = {
+  hosts: HostProfile[]
+  allCurrent: () => boolean
+  isCurrent: (id: string, expected?: RpcClient) => boolean
+}
+
+export function useArtifactHosts(
+  hosts: HostProfile[],
+  open: boolean
+): { offer: ArtifactOffer; refresh: () => Promise<ArtifactOffer> } {
   const context = useRpcClientContext()
-  const clients = open
-    ? new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
-    : null
+  const getClients = () =>
+    new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
+  let clients: ReturnType<typeof getClients> | undefined
   const results = useQueries({
     queries: hosts.map(({ id }) => ({
       queryKey: [
@@ -31,21 +51,54 @@ export function useArtifactHosts(hosts: HostProfile[], open: boolean) {
       staleTime: 0,
       retry: false,
       queryFn: async () => {
-        const client = clients?.get(id)
+        clients ??= getClients()
+        const client = clients.get(id)
         if (!client) {
-          return false
+          return null
         }
-        const reply = await runRpcOperation(client, availability, undefined, {
-          failWhenDisconnected: true,
-          timeoutMs: 5000
-        })
-        return reply.accepted && reply.value
+        const clientId = context.getClientId(id)
+        const session = await checkArtifactAvailability(client)
+        return session && { clientId, ...session }
       }
     }))
   })
-  // Don't choose the first computer to reply while the others are still checking.
-  if (open && results.some((result) => result.isFetching)) {
-    return []
+  const available = (replies: typeof results): ArtifactOffer => {
+    if (!replies.some((reply) => reply.data?.enabled)) {
+      return { hosts: [], allCurrent: () => true, isCurrent: () => false }
+    }
+    const sessions = new Map(
+      hosts.map(({ id }, index) => [id, replies[index]?.isSuccess ? replies[index].data : null])
+    )
+    const matches = (id: string, client: RpcClient | undefined) => {
+      const session = sessions.get(id)
+      return (
+        session?.enabled === true &&
+        client?.getState() === 'connected' &&
+        session.clientId === context.getClientId(id) &&
+        session.connectedAt === client.getLastConnectedAt() &&
+        session.generation === client.getGeneration?.()
+      )
+    }
+    const live = getClients()
+    const eligible = hosts.filter(({ id }) => matches(id, live.get(id)))
+    return {
+      hosts: eligible,
+      allCurrent: () => {
+        const latest = getClients()
+        return eligible.every(({ id }) => matches(id, latest.get(id)))
+      },
+      isCurrent: (id, expected) => {
+        const client = getClients().get(id)
+        return (!expected || expected === client) && matches(id, client)
+      }
+    }
   }
-  return hosts.filter((_, index) => results[index].isSuccess && results[index].data === true)
+  return {
+    // Wait for all computers before choosing one.
+    offer: available(!open || results.some((result) => result.isFetching) ? [] : results),
+    refresh: async () =>
+      available(
+        await Promise.all(results.map((result) => result.refetch({ cancelRefetch: false })))
+      )
+  }
 }

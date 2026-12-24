@@ -1,3 +1,8 @@
+import { allowedAgentPermission } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
+import { checkNamedEnvironment } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
@@ -29,7 +34,8 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
-  verifyCodexLaunchAccountBinding,
+  resolvePreparedAccount,
+  wantedCodexTarget,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
 export {
@@ -47,7 +53,7 @@ import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
@@ -58,6 +64,7 @@ import {
   nothingExchangedOn,
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 
 export type CodexStructuredLaunchPartDeps = {
   isBotChatWorkspace?: (workspaceId: string) => boolean
@@ -66,7 +73,9 @@ export type CodexStructuredLaunchPartDeps = {
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    accountFence?: AgentSessionAccountHome,
+    targetAccount?: TargetAccount
   ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
   resolveCommand?: (options?: {
     pathEnv?: string | null
@@ -130,7 +139,10 @@ async function readCodexStructuredInvocation(
   )
   assertStructuredAgentResolutionCurrent(deps.operation)
   signal?.throwIfAborted()
-  const pathEnv = pathEnvRelativeTo(environment?.PATH ?? environment?.Path, cwd ?? process.cwd())
+  const pathEnv = pathEnvRelativeTo(
+    readWindowsDiscoveryPath(environment) ?? environment?.PATH ?? environment?.Path,
+    cwd ?? process.cwd()
+  )
   const homePath = environment?.HOME ?? environment?.USERPROFILE
   const options = {
     pathEnv,
@@ -161,33 +173,35 @@ export function codexStructuredLaunchPart(
   return async (basis) => {
     const { record } = basis
     const recordHome = requireLegacyAgentSessionAccountHome(record.accountHome)
-    const { command, prefixArgs, configuredProgram } = await resolveCodexStructuredInvocation({
+    const inv = await resolveCodexStructuredInvocation({
       ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
       resolveEnvironment: basis.environment
     })
+    const { command, prefixArgs: resolvedPrefixArgs, configuredProgram } = inv
     const environment = await basis.environment()
+    if (basis.targetAccount) {
+      await checkNamedEnvironment(basis, environment)
+    }
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
-    // Match the first turn's model to avoid duplicate prompt injection on a model switch.
-    const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
-    const preparedAccount: CodexPreparedLaunchAccount | null =
-      preparedSelection && 'home' in preparedSelection ? preparedSelection : null
-    const selectedHome: AgentSessionAccountHome | null | undefined = preparedAccount
-      ? preparedAccount.home
-      : preparedSelection && !('home' in preparedSelection)
-        ? preparedSelection
-        : null
-    const accountHome = selectedHome
-      ? requireLegacyAgentSessionAccountHome(selectedHome)
-      : recordHome
-    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
-    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
+    const selection = await deps.prepareLaunchAccountHome?.(
+      record,
+      launchDirectory,
+      basis.accountFence,
+      wantedCodexTarget(basis)
+    )
+    const { accountHome, codexHome, launchAccount, checkNamed } = await resolvePreparedAccount(
+      basis,
+      selection,
+      environment
+    )
+    const current = () =>
+      basis.start?.current() !== false && basis.targetAccount?.current() !== false
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
       placed !== null &&
@@ -199,23 +213,19 @@ export function codexStructuredLaunchPart(
             resumeThreadId
           )
         : true)
-    if (basis.start?.current() === false) {
+    if (!current()) {
       throw new Error('Codex launch superseded')
     }
-    if (
-      !kept &&
-      !basis.start?.passive &&
-      resumeThreadId &&
-      selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
-    ) {
+    const moving = !agentSessionAccountHomesEqual(accountHome, recordHome)
+    if (!kept && !basis.start?.passive && resumeThreadId && moving) {
       if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
       }
-      if (basis.start?.current() === false) {
+      if (!current()) {
         throw new Error('Codex launch superseded')
       }
       await moveCodexThreadIntoAccountHome({
+        checkNamed,
         threadId: resumeThreadId,
         fromHome: recordHome.path,
         toHome: accountHome.path
@@ -228,7 +238,8 @@ export function codexStructuredLaunchPart(
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const offered = await basis.toolServers(!configuredProgram && !kept && !basis.start?.passive)
+    // A passive reattach asks too: without a front, a kept agent's tools read as ending with this app.
+    const offered = await basis.toolServers(!configuredProgram && !kept)
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
       ...(await agentOwnMcpServerNames(
         'codex',
@@ -246,7 +257,11 @@ export function codexStructuredLaunchPart(
       : tools.servers.length > 0
         ? await import('../../../bots/bot-tools-codex').then(
             async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
-              codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
+              codexBotToolsThreadConfig(
+                tools,
+                await readCodexStdioToolNames(codexHome),
+                record.sessionId
+              )
           )
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
@@ -262,6 +277,13 @@ export function codexStructuredLaunchPart(
           resumeThreadId,
           head.mintedAtFence
         )))
+    // Again after the waits: a team rule can arrive while the launch resolves.
+    const prefixArgs = withoutBlockedFullAccessWords('codex', resolvedPrefixArgs, configuredProgram)
+    const botChat = deps.isBotChatWorkspace?.(record.location.workspaceId) === true
+    const permissionPolicy =
+      basis.permissionMode === 'own'
+        ? undefined
+        : codexStructuredPermissionPolicy(allowedAgentPermission(basis.permissionMode ?? 'ask'))
     return {
       launch: {
         command,
@@ -274,16 +296,14 @@ export function codexStructuredLaunchPart(
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,
         launchAccount,
-        ...(deps.isBotChatWorkspace?.(record.location.workspaceId)
-          ? { botChat: true as const }
-          : {}),
+        ...(botChat ? { botChat: true as const } : {}),
+        ...(checkNamed ? { checkNamed } : {}),
         resumeThreadId,
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.
-        ...(basis.permissionMode === 'own'
-          ? {}
-          : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') }),
-        ...(model ? { model } : {}),
+        ...(permissionPolicy ? { permissionPolicy } : {}),
+        // Match the first turn's model to avoid duplicate prompt injection on a model switch.
+        ...(record.options?.model ? { model: record.options.model } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),
         // Refused even empty: a project linked later must then reach it as a list with paths.

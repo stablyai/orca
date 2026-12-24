@@ -23,6 +23,9 @@ import type { WorkspaceHostScope } from '../../../../../shared/ui-chrome/ui-chro
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 
+/** 'parent-branch' yields to the project default on the same branch; 'chosen' is kept as is. */
+export type BaseBranchStartPoint = 'parent-branch' | 'chosen'
+
 export type ComposerTargetStoreModel = {
   initialRepoId: string | undefined
   initialEphemeralVmRecipeId: string | undefined
@@ -35,6 +38,7 @@ export type ComposerTargetStoreModel = {
   initialWorkspaceTarget: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus: WorkspaceStatus | undefined
   initialBaseBranch: string | undefined
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   persistDraft: boolean
   onCreated: (() => void) | undefined

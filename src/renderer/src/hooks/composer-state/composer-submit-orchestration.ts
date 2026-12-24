@@ -93,6 +93,7 @@ export function useComposerSubmitOrchestration(
     loadHookCheckForRepo: target.providerRuntimeSync.loadHookCheckForRepo,
     name: target.sourceContextState.name,
     note: target.sourceContextState.note,
+    parentBranchPrefill: target.workspaceIdentityState.parentBranchPrefill,
     prepareQuickSubmitSource: quickSubmitSourcePreparation.prepareQuickSubmitSource,
     repoId: target.initialTargetState.repoId,
     resolvedSetupDecision: target.derivedComposerState.resolvedSetupDecision,
@@ -139,6 +140,7 @@ export function useComposerSubmitOrchestration(
     telemetrySource: target.composerTargetStore.telemetrySource
   })
   const quickSubmitAction = useQuickSubmitAction({
+    baseBranch: target.workspaceIdentityState.baseBranch,
     effectiveLinkedPR: target.derivedComposerState.effectiveLinkedPR,
     executeQuickCreation: quickCreationExecution.executeQuickCreation,
     fallbackCreatureName: target.derivedComposerState.fallbackCreatureName,
@@ -148,6 +150,8 @@ export function useComposerSubmitOrchestration(
     linkedWorkItem: target.sourceContextState.linkedWorkItem,
     name: target.sourceContextState.name,
     onCreated: target.composerTargetStore.onCreated,
+    parentBranchPrefill: target.workspaceIdentityState.parentBranchPrefill,
+    parentWorktreeId: target.workspaceIdentityState.parentWorktreeId,
     parsedLinkedIssueNumber: target.derivedComposerState.parsedLinkedIssueNumber,
     repoId: target.initialTargetState.repoId,
     requiresExplicitSetupChoice: target.derivedComposerState.requiresExplicitSetupChoice,

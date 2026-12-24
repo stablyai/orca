@@ -5,9 +5,9 @@ import type { CodexUsageAttributedEvent, CodexUsageParsedEvent } from './types'
 
 export type CodexUsageWorktreeRef = UsageScanWorktreeRef
 
-export async function attributeCodexUsageEvent(
+export function attributeCodexUsageEvent(
   event: CodexUsageParsedEvent,
   resolveWorktree: UsageWorktreeResolver
-): Promise<CodexUsageAttributedEvent | null> {
+): CodexUsageAttributedEvent | null {
   return attributeUsageEvent(event, resolveWorktree)
 }

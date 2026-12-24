@@ -22,6 +22,7 @@ import type { AgentSessionFastModeState } from '../../../shared/agent-session/ag
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
+import type { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
 import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
@@ -55,6 +56,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
   namingRecord?: (sessionId: string) => AgentSessionRecord | null | undefined
   atRestCommands?: ClaudeAtRestCommandCatalog
   resolveLaunch: (input: StructuredLaunchRequest) => Promise<ClaudeStructuredLaunch>
+  resolveLaunchEnv?: () => Promise<Record<string, string>> | Record<string, string>
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
   bindAccountRateLimits?: (
     home: string,
@@ -190,11 +192,14 @@ export type ClaudeSession = {
   capabilities: readonly string[]
   backgroundTasks: ClaudeBackgroundTaskTracker
   childWork: ClaudeChildWorkDecoder
+  schedules: ClaudeLiveSchedules
   /** Commands seeded by init and updated by later init or commands_changed frames. */
   commands: ClaudeSlashCommandCatalog
   mcpSkills?: ClaudeMcpSkills
   /** Monotonic fence advanced when a dispatch starts, including unresolved dispatches. */
   dispatchSequence: number
+  /** Latest dispatch Claude echoed or answered; stdin is ordered, so it has read every earlier one. */
+  latestReadDispatchSequence: number
   /** Fences overlapping option writes so a late completion cannot restore stale state. */
   settingsObservation?: { pending: boolean }
   optionMutationSequence: number
@@ -271,10 +276,7 @@ export type ClaudeAcquisitionAttempt = {
 export function createClaudeAcquisitionAttempt(
   prompts: ClaudePromptRegistry
 ): ClaudeAcquisitionAttempt {
-  let finish = (): void => {}
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  const { promise: finished, resolve } = Promise.withResolvers<void>()
   const attempt: ClaudeAcquisitionAttempt = {
     connection: null,
     prompts,
@@ -283,7 +285,7 @@ export function createClaudeAcquisitionAttempt(
     cancelled: false,
     exitProven: false,
     finished,
-    finish
+    finish: resolve
   }
   return attempt
 }
@@ -299,10 +301,7 @@ export class ClaudeAcquisitionRegistry {
   start(
     sessionId: string,
     prompts: ClaudePromptRegistry
-  ): {
-    previous: ClaudeAcquisitionAttempt | undefined
-    attempt: ClaudeAcquisitionAttempt
-  } {
+  ): { previous: ClaudeAcquisitionAttempt | undefined; attempt: ClaudeAcquisitionAttempt } {
     if (this.closing) {
       throw new Error('claude structured session adapter is closing')
     }

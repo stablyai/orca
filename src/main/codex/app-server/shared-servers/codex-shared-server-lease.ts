@@ -25,6 +25,7 @@ export const CODEX_SHARED_LEASE_MAX_QUEUED_FRAMES = 20_000
 
 /** One chat's view of a shared app-server: its threads' frames, its own backpressure and close. */
 export class CodexSharedServerLease implements CodexAppServerConnection {
+  skillGeneration = 0
   readonly threads = new Set<string>()
   /** Threads this server has loaded (opened, or sent a frame for); a helper named only in history
    *  never ran here, so a close sends it nothing. */
@@ -173,10 +174,9 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   notify(method: string, params?: Record<string, unknown>): void {
-    if (this.state !== 'open' || method === 'initialized') {
-      return
+    if (this.open && method !== 'initialized') {
+      this.host.connection.notify(method, params)
     }
-    this.host.connection.notify(method, params)
   }
 
   respond(id: number | string, result: unknown): boolean {
@@ -216,9 +216,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     )
   }
 
-  noteWaiting(): void {
-    this.host.backlog(this, 0)
-  }
+  noteWaiting = (): void => this.host.backlog(this, 0)
 
   deliver(frame: CodexSharedServerFrame): void {
     // A chat that is leaving can't answer; Codex gets a refusal instead of waiting forever.
@@ -253,7 +251,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
       this.host.refuse(frame)
       return
     }
-    dispatchCodexLeaseFrame(this.handlers, frame, (error) => this.fail(error, true))
+    dispatchCodexLeaseFrame(this, this.handlers, frame, (error) => this.fail(error, true))
   }
 
   /** The server is up and this chat may use it; a rejection from onSpawned ends the lease. */
@@ -264,8 +262,14 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     }
   }
 
+  get authRetired(): boolean {
+    return this.host.authRetired === true
+  }
   markOutdated = (): void => {
     this.host.draining = true
+  }
+  markAuthRetired = (): void => {
+    this.host.draining = this.host.authRetired = true
   }
 
   close(): Promise<boolean> {
@@ -313,9 +317,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   }
 
   /** The server can take no more requests; its exit, reported to every chat, follows. */
-  serverClosing(error: Error): void {
-    this.announceClose(error)
-  }
+  serverClosing = (error: Error): void => this.announceClose(error)
 
   private announceClose(error: Error): void {
     if (!this.closeAnnounced) {
@@ -375,9 +377,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.unregister()
     this.queue.drop()
     this.workload = typeof workload === 'function' ? workload : () => workload
-    for (const giveUp of this.outstanding) {
-      giveUp(new Error('codex app-server connection closed'))
-    }
+    this.outstanding.forEach((giveUp) => giveUp(new Error('codex app-server connection closed')))
     this.handlers.onExit?.(error, { expected })
   }
 }

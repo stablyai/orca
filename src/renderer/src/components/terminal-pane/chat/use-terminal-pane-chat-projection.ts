@@ -78,6 +78,15 @@ export function useTerminalPaneChatProjection({
     ? managedPanes.some((pane) => pane.leafId === chatLeafId)
     : false
   useEffect(() => {
+    // Wait for a chat in the incoming tree to mount before inferring an exit.
+    if (
+      isChatViewMode &&
+      chatLeafId &&
+      !chatLeafStillMounted &&
+      getNativeChatLeafIds().includes(chatLeafId)
+    ) {
+      return
+    }
     const activeLeafId = activePane?.leafId ?? null
     applyNativeChatLeafRoute(
       resolveNativeChatLeafRoute({
@@ -93,6 +102,7 @@ export function useTerminalPaneChatProjection({
     chatLeafId,
     activePane?.leafId,
     chatLeafStillMounted,
+    getNativeChatLeafIds,
     applyNativeChatLeafRoute,
     isChatEligibleForLeaf
   ])

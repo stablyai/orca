@@ -1,5 +1,8 @@
 import type { Bot } from '../../../../../shared/bot-types'
-import { createConnectorSetupMount, type SetupBrowserHandoff } from '../connector-setup-mount'
+import {
+  createConnectorSetupMount,
+  type SetupBrowserHandoff
+} from '../connectors/connector-setup-mount'
 
 export type DiscordBrowserHandoff = SetupBrowserHandoff
 

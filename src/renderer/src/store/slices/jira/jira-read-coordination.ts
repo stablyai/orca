@@ -18,7 +18,6 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import type { RowLessSource } from '@/runtime/hosts/selection/default-creation-host'
 
 const CACHE_TTL = 60_000
-const MAX_CACHE_ENTRIES = 150
 
 export type InflightJiraReadRequest<T> = {
   promise: Promise<T>
@@ -57,22 +56,6 @@ export const EMPTY_JIRA_READ_CACHES = {
 
 export function isFreshJiraCacheEntry<T>(entry: CacheEntry<T> | undefined): entry is CacheEntry<T> {
   return entry !== undefined && Date.now() - entry.fetchedAt < CACHE_TTL
-}
-
-export function evictStaleJiraCacheEntries<T>(
-  cache: Record<string, CacheEntry<T>>,
-  maxEntries = MAX_CACHE_ENTRIES
-): Record<string, CacheEntry<T>> {
-  const keys = Object.keys(cache)
-  if (keys.length <= maxEntries) {
-    return cache
-  }
-  const sorted = keys.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
-  const pruned: Record<string, CacheEntry<T>> = {}
-  for (const key of sorted.slice(sorted.length - maxEntries)) {
-    pruned[key] = cache[key]
-  }
-  return pruned
 }
 
 export function looksLikeJiraAuthError(error: unknown): boolean {
