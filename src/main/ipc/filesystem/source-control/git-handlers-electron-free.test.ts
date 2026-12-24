@@ -11,6 +11,7 @@ import {
   setAllWindowBroadcaster,
   setShownVisibleWindowChecker
 } from '../../../host/full-window-broadcast-port'
+import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { createSenderScopedRequestCancellations } from '../../renderer-requests/sender-scoped-request-cancellation'
 import { createFilesystemHandlerContext } from '../filesystem-handler-context'
 
@@ -41,6 +42,8 @@ const { broadcastWhenWslDistroRunning, resetRendererReasksForTests } =
 const { noteWslDistrosRunning } = await import('../../../wsl/discovery/wsl-background-distro-gate')
 const { disposeWslDeferredRunningRecheck } =
   await import('../../../wsl/discovery/wsl-deferred-running-recheck')
+
+installRealWorkerThreadChildProcesses()
 
 let tempDir: string | null = null
 
