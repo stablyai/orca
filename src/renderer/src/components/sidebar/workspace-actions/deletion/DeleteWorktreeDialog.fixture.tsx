@@ -328,6 +328,11 @@ export const dirtyAndIgnoredOpen = dialogFixture(
     document.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
   }
 )
+export const archiveHookOnlyInCheckout = dialogFixture({
+  target: shortWorktree,
+  entries: [],
+  localFiles: { ...cleanLocalFiles, archiveHookOnlyInCheckout: true }
+})
 export const alwaysDeleteMenu = dialogFixture(
   { entries: dirtyEntries, localFiles: cleanLocalFiles },
   () => {
