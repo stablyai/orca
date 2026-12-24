@@ -146,6 +146,9 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   ) {
     out.combinedDiffFileTreeWidth = clampCombinedDiffFileTreeWidth(raw.combinedDiffFileTreeWidth)
   }
+  if (typeof raw.showProjectGroups === 'boolean') {
+    out.showProjectGroups = raw.showProjectGroups
+  }
   const groupBy = parseGroupBy(raw.groupBy)
   if (groupBy !== undefined) {
     out.groupBy = groupBy

@@ -117,6 +117,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
             typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
           ...sanitizeActivityBarArrangement(ui, s),
+          showProjectGroups: ui.showProjectGroups !== false,
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
           sortBy,
           // Why: main-process getUI() already normalized this (defaulting to 'manual'); read it through without migrating.

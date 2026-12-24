@@ -1,4 +1,5 @@
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -21,32 +22,42 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceLaneKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
+import {
+  getFolderWorkspaceLaneKey,
+  withSidebarFolderHost
+} from '../../../../../../shared/sidebar-list/folders/folder-workspace-lanes'
 import type {
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import { occurrenceRevealKeys } from './worktree-reveal-group-keys'
 
 function findFolderWorkspaceByKey(
   worktreeId: string,
   folderWorkspaces: readonly FolderWorkspace[],
-  executionHostId?: ExecutionHostId | null
+  executionHostId?: ExecutionHostId | null,
+  projectGroups?: readonly ProjectGroup[]
 ): FolderWorkspace | null {
   const scope = parseWorkspaceKey(worktreeId)
   if (scope?.type !== 'folder') {
     return null
   }
-  return (
-    folderWorkspaces.find(
-      (workspace) =>
-        workspace.id === scope.folderWorkspaceId &&
-        (!executionHostId ||
-          getFolderWorkspaceHostIdentity(workspace) ===
-            composeWorktreeHostIdentity(executionHostId, worktreeId))
-    ) ?? null
-  )
+  for (const workspace of folderWorkspaces) {
+    if (workspace.id !== scope.folderWorkspaceId) {
+      continue
+    }
+    const folder = projectGroups ? withSidebarFolderHost(workspace, projectGroups) : workspace
+    if (
+      !executionHostId ||
+      getFolderWorkspaceHostIdentity(folder) ===
+        composeWorktreeHostIdentity(executionHostId, worktreeId)
+    ) {
+      return folder
+    }
+  }
+  return null
 }
 
 export function getKnownSidebarWorktreeById(
@@ -94,6 +105,7 @@ export function getFolderWorkspaceRevealGroupKeys(
   projectGroups: readonly ProjectGroup[],
   options?: {
     groupBy?: WorktreeGroupBy
+    occurrencePlan?: SidebarOccurrencePlan
     pinnedDisplayPolicy?: PinnedWorktreeDisplayPolicy
     workspaceStatuses?: readonly WorkspaceStatusDefinition[]
     defaultHostId?: ExecutionHostId
@@ -104,10 +116,17 @@ export function getFolderWorkspaceRevealGroupKeys(
   const folderWorkspace = findFolderWorkspaceByKey(
     worktreeId,
     folderWorkspaces,
-    options?.executionHostId
+    options?.executionHostId,
+    projectGroups
   )
   if (!folderWorkspace) {
     return []
+  }
+
+  const plan = options?.occurrencePlan
+  const occurrence = plan?.preferredByIdentity.get(getFolderWorkspaceHostIdentity(folderWorkspace))
+  if (plan && occurrence) {
+    return occurrenceRevealKeys(plan, occurrence, options?.hostScopedGroups === true)
   }
 
   const groupsById = new Map(

@@ -17,6 +17,7 @@ export type PersistedUIWriteBaseline = {
   activityBarPosition: ActivityBarPosition
   markdownTocPanelWidth: number
   combinedDiffFileTreeWidth: number
+  showProjectGroups: boolean
   groupBy: PersistedUIState['groupBy']
   sortBy: PersistedUIState['sortBy']
   projectOrderBy: PersistedUIState['projectOrderBy']
@@ -54,6 +55,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   activityBarHidden: true,
   markdownTocPanelWidth: true,
   combinedDiffFileTreeWidth: true,
+  showProjectGroups: true,
   groupBy: true,
   sortBy: true,
   projectOrderBy: true,

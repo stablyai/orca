@@ -17,6 +17,7 @@ import {
 import { OptionChoiceSubmenu } from './OptionChoiceSubmenu'
 import SidebarRepositoryFilterSection from './SidebarRepositoryFilterSection'
 import {
+  ShowProjectGroupsFilterRow,
   HidePoppedOutWorkspacesFilterRow,
   WorkspaceFilterOptionRow
 } from './workspace-filter-option-row'
@@ -121,9 +122,12 @@ function GroupByOptionItem(): JSX.Element {
   const groupBy = useAppStoreKey('groupBy')
   const { setGroupBy } = appStoreActions
   return (
-    <div className="px-2 pt-0.5 pb-1">
-      <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
-    </div>
+    <>
+      <div className="px-2 pt-0.5 pb-1">
+        <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
+      </div>
+      {(groupBy === 'repo' || groupBy === 'none') && <ShowProjectGroupsFilterRow />}
+    </>
   )
 }
 

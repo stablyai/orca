@@ -11,6 +11,7 @@ import {
   getMixedHostContextLabels,
   getProjectHeaderHostRepos
 } from '../hosts/host-labels'
+import { ALL_GROUP_KEY, getProjectGroupHeaderKey } from './group-keys'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import type { ProjectGroupingIndex } from './project-section-grouping'
@@ -225,5 +226,41 @@ export function appendOrderedGroups(
         folderPairByIdentity: ctx.folderPairByIdentity
       })
     }
+  }
+}
+
+export function appendWorkspaceLane(
+  ctx: SectionAppendContext,
+  key: string,
+  worktrees: readonly Worktree[],
+  folders: readonly RenderableFolderWorkspace[]
+): void {
+  const count = worktrees.length + folders.length
+  if (count === 0) {
+    return
+  }
+  const ungrouped = key === getProjectGroupHeaderKey(null)
+  ctx.result.push({
+    type: 'header',
+    key,
+    count,
+    icon: { kind: key === ALL_GROUP_KEY ? 'all' : 'project' },
+    ...(ungrouped
+      ? {
+          label: 'Ungrouped',
+          projectGroup: { id: null, name: 'Ungrouped' as const, tabOrder: Number.MAX_SAFE_INTEGER }
+        }
+      : {}),
+    ...getLaneHostWorktreeScope(worktrees, folders, ctx.repoOf, ctx.defaultHostId),
+    worktreeIds: worktrees.map((row) => row.id)
+  })
+  if (!ctx.collapsedGroups.has(key)) {
+    appendWorktreeRows(ctx.result, ctx.repoOf, ctx.occurrencePlan, {
+      collapsedGroups: ctx.collapsedGroups,
+      groupDepth: ungrouped ? 1 : 0,
+      sectionKey: key,
+      hostContextLabelByWorktreeIdentity: ctx.mixedWorktreeHostContextLabels,
+      folderPairByIdentity: ctx.folderPairByIdentity
+    })
   }
 }

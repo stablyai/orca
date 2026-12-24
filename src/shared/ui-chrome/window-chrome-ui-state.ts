@@ -33,6 +33,7 @@ export const WINDOW_CHROME_LAYOUT_KEYS = [
 
 /** Per-window sidebar sort, group, hide filter, and fold keys (seeded from main when a window opens). */
 export const WINDOW_SIDEBAR_VIEW_KEYS = [
+  'showProjectGroups',
   'groupBy',
   'sortBy',
   'projectOrderBy',
@@ -79,6 +80,7 @@ export function snapshotWindowChromeUIState(ui: PersistedUIState): WindowChromeU
   const picked = parseWindowChromeUIState(ui) ?? {}
   return {
     ...picked,
+    showProjectGroups: picked.showProjectGroups ?? true,
     groupBy: picked.groupBy ?? 'repo',
     sortBy: picked.sortBy ?? 'smart',
     projectOrderBy: picked.projectOrderBy ?? 'manual',

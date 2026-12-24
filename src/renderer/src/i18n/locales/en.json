@@ -9529,6 +9529,7 @@
           "visibleHosts_one": "{{count}} host"
         },
         "SidebarWorkspaceOptionsMenu": {
+          "showGroups": "Show groups",
           "hosts": "Hosts",
           "selectionSection": "Selection",
           "allHostsDetail": "Show every host",
@@ -10052,6 +10053,8 @@
           "list": {
             "groups": {
               "0ed04075b8": "All",
+              "ungrouped": "Ungrouped",
+              "folders": "Folders",
               "4aeefc5996": "Pinned",
               "682ed5d551": "Closed",
               "7c2f009786": "In progress",

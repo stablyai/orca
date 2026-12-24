@@ -2,6 +2,7 @@ import { getFolderWorkspaceWorktree } from '../../folder-workspaces/folder-works
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import { NO_HIDDEN_PROJECTS, type HiddenProjects } from '../../project/catalog/hidden-projects'
 import type { Worktree } from '../../worktree/types'
+import { FOLDERS_GROUP_KEY } from '../sections/group-keys'
 import type { OccurrenceSectionPath } from '../lineage/worktree-occurrence-plan'
 import { getVisibleLineagePlacement } from '../lineage/worktree-lineage-placement'
 import {
@@ -235,10 +236,25 @@ export function getNaturalFolderOccurrences(
 /** Project grouping: one natural section per project group's folders and their nested rows. */
 export function getFolderLaneSections(
   folderBound: { sectionItemsByGroupId: ReadonlyMap<string, Worktree[]> } | null,
-  projectGroupPaths: ReadonlyMap<string, OccurrenceSectionPath>
+  projectGroupPaths: ReadonlyMap<string, OccurrenceSectionPath>,
+  isFolder: (row: Worktree) => boolean
 ) {
   if (!folderBound || folderBound.sectionItemsByGroupId.size === 0) {
     return []
+  }
+  if (projectGroupPaths.size === 0) {
+    const items = [...folderBound.sectionItemsByGroupId.values()].flat()
+    return [
+      {
+        key: FOLDERS_GROUP_KEY,
+        group: {
+          label: '',
+          items: items.filter((row) => !isFolder(row)),
+          repoIds: new Set<string>()
+        },
+        items
+      }
+    ]
   }
   const sections: {
     key: string

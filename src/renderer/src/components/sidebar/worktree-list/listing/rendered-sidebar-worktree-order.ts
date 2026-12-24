@@ -207,6 +207,7 @@ export function computeRenderedSidebarRows(
   const hostScoped = visibleHostIdSet !== null
   const plan = planSidebarRows({
     groupBy,
+    showProjectGroups: state.showProjectGroups,
     sortBy,
     worktrees: [...visibleWorktrees],
     doneLaneOrder: rankDoneLane(

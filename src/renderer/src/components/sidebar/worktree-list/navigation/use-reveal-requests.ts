@@ -17,6 +17,7 @@ import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { hasRenderedSidebarRowKey } from '../listing/rendered-row-keys'
 import { getKnownSidebarWorktreeById } from './folder-reveal'
+import { projectHeaderRevealChange } from './reveal-ancestors'
 import { readSidebarRevealTarget } from '../../sidebar-reveal-target-state'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -69,6 +70,7 @@ export function useSidebarRevealRequests(args: {
   } = args
   const { setGroupBy, revealSidebarRow, revealWorktreeInSidebar } = appStoreActions
   const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
+  const showProjectGroups = useAppStoreKey('showProjectGroups')
   const confirm = useConfirmationDialog()
   const confirmationPending = useRef(false)
   const latestArgs = useRef(args)
@@ -84,11 +86,12 @@ export function useSidebarRevealRequests(args: {
       return
     }
     const rowKey = pendingRevealSidebarRow.rowKey
-    const isProjectHeaderTarget =
-      rowKey.startsWith('project-group:') ||
-      rowKey.startsWith('project:') ||
-      rowKey.startsWith('repo:')
-    if (isProjectHeaderTarget && groupBy !== 'repo') {
+    const change = projectHeaderRevealChange(rowKey, groupBy, showProjectGroups)
+    if (change === 'show-groups') {
+      appStoreActions.setShowProjectGroups(true)
+      return
+    }
+    if (change === 'repo') {
       setGroupBy('repo')
       return
     }
@@ -112,6 +115,7 @@ export function useSidebarRevealRequests(args: {
     pendingRevealSidebarRow,
     sectionRows,
     setGroupBy,
+    showProjectGroups,
     worktreeMap,
     worktrees,
     revealWorkspaceFilters

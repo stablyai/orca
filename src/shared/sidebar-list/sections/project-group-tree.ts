@@ -39,8 +39,8 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
   args: {
     entries: readonly [string, V][]
     projectGroups: readonly ProjectGroup[]
-    /** Folder workspaces per group; they count toward its header. */
-    folderCountByGroupId: ReadonlyMap<string, number>
+    /** Workspaces shown directly under each group, outside any project header. */
+    directWorkspaceCounts: ReadonlyMap<string, number>
     hideEmptyGroups?: boolean
     /** Groups left out while empty because every project in them is hidden. */
     hiddenGroupIds?: ReadonlySet<string>
@@ -52,7 +52,7 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
   const {
     entries,
     projectGroups,
-    folderCountByGroupId,
+    directWorkspaceCounts,
     hideEmptyGroups,
     hiddenGroupIds,
     projectOrderBy,
@@ -108,11 +108,11 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
     // Seed before recursing so a malformed parent cycle cannot loop forever.
     subtreeCountByGroupId.set(groupId, 0)
     const directCount = groupByProjectGroupId.get(groupId)?.length ?? 0
-    const folderWorkspaceCount = folderCountByGroupId.get(groupId) ?? 0
+    const workspaceCount = directWorkspaceCounts.get(groupId) ?? 0
     const children = childGroupsByParentId.get(groupId) ?? []
     const total = children.reduce(
       (count, child) => count + getProjectGroupSubtreeCount(child.id),
-      directCount + folderWorkspaceCount
+      directCount + workspaceCount
     )
     subtreeCountByGroupId.set(groupId, total)
     return total
