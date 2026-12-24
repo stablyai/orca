@@ -10,10 +10,8 @@ import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import {
-  CROSS_NS_NODE_SOCKET_PROBE,
-  posixCrossNamespaceDeadProbeCommand
-} from './orcad-cross-ns-probe'
+import { crossNsNodeSocketProbe, posixCrossNamespaceDeadProbeCommand } from './orcad-cross-ns-probe'
+import { portStillFreeShellFunction } from './orcad-loopback-owner-gone-script'
 
 const HEADER = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid\n'
 const row = (local: string, state: string): string =>
@@ -66,7 +64,7 @@ function stoppedServer(): Host {
   }
 }
 
-async function probe(host: Host): Promise<string> {
+async function probe(host: Host, wslHost = true): Promise<string> {
   const known = (file: string): boolean =>
     Object.keys(host.files).some((name) => name === file || name.startsWith(`${file}/`))
   const read = (table: Record<string, string>, file: string): string => {
@@ -110,7 +108,7 @@ async function probe(host: Host): Promise<string> {
     'node:net': { ...net, createConnection },
     'node:path': path.posix
   }
-  runInNewContext(CROSS_NS_NODE_SOCKET_PROBE, {
+  runInNewContext(crossNsNodeSocketProbe(wslHost), {
     require: (name: string) => modules[name],
     process: { argv: [META, LOCK, READINESS], env: host.env, getuid: () => 1000, exit: () => {} },
     console: { log: (answer: string) => answers.push(answer) },
@@ -132,7 +130,7 @@ describe('a dropped loopback connect to an earlier server', () => {
   })
 
   it('counts as refused once nothing holds the port', async () => {
-    expect(await probe(stoppedServer())).toBe('REFUSED')
+    expect(await probe(stoppedServer())).toBe('REFUSED@1A90')
   })
 
   it('is clean when only the readiness file is left', async () => {
@@ -140,19 +138,23 @@ describe('a dropped loopback connect to an earlier server', () => {
     delete host.files[META]
     host.files['/home/u/.orca/devices.json'] = '{}'
     host.files[READINESS] = '{"type":"orca_server_ready","boundEndpoint":"ws://127.0.0.1:6800"}\n'
-    expect(await probe(host)).toBe('CLEAN')
+    expect(await probe(host)).toBe('CLEAN@1A90')
   })
 
   it('still sends an orcad.lock to the holder check', async () => {
     const host = stoppedServer()
     host.files[LOCK] = '{}'
-    expect(await probe(host)).toBe('MISSING_SOCK')
+    expect(await probe(host)).toBe('MISSING_SOCK@1A90')
   })
 
   it('accepts a host with IPv6 off', async () => {
     const host = stoppedServer()
     delete host.files['/proc/net/tcp6']
-    expect(await probe(host)).toBe('REFUSED')
+    expect(await probe(host)).toBe('REFUSED@1A90')
+  })
+
+  it('stays unknown on an SSH host, even one inside WSL', async () => {
+    expect(await probe(stoppedServer(), false)).toBe('UNKNOWN')
   })
 
   const doubts: [string, (host: Host) => void][] = [
@@ -222,7 +224,7 @@ describe.skipIf(process.platform === 'win32')('a compiled server that answers UN
       dir,
       dir,
       '',
-      { useSlotRuntimeFn: 'pick' }
+      { useSlotRuntimeFn: 'pick', wslHost: true }
     )
     const { stdout } = spawnSync(
       '/bin/sh',
@@ -230,5 +232,26 @@ describe.skipIf(process.platform === 'win32')('a compiled server that answers UN
       { encoding: 'utf8' }
     )
     expect(stdout).toBe('REFUSED\n')
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('the port table read just before the spawn', () => {
+  const dirs: string[] = []
+  afterEach(async () => await removeTempDirs(dirs.splice(0)))
+
+  it.each([
+    [
+      'allows other ports and TIME_WAIT',
+      row('0100007F:1A91', '0A') + row('0100007F:1A90', '06'),
+      0
+    ],
+    ['stops for a new listener', row('00000000:1A90', '0A'), 1],
+    ['stops for an open connection', row('0100007F:1A90', '01'), 1]
+  ])('%s', (_label, rows, status) => {
+    const dir = nodeFs.mkdtempSync(path.join(tmpdir(), 'orcad-port-table-'))
+    dirs.push(dir)
+    nodeFs.writeFileSync(path.join(dir, 'tcp'), HEADER + rows)
+    const script = `${portStillFreeShellFunction(dir)} orcad_dport=1A90; orcad_port_still_free`
+    expect(spawnSync('/bin/sh', ['-c', script]).status).toBe(status)
   })
 })
