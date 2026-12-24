@@ -1,4 +1,4 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import { isRuntimeHostPairingRefused } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { UpdateCheckOptions } from '../../../../../shared/updater/update-status-types'
@@ -14,7 +14,6 @@ import { createTransport, ownsEntry, replaceOwnEntry } from './remote-server-upd
 import {
   runOwedRecheck,
   type RemoteServerUpdatesInFlight,
-  type RemoteServerUpdatesSet,
   type RemoteServerUpdatesSlice
 } from './remote-server-updates'
 
@@ -33,7 +32,7 @@ export type RemoteServerUpdateRuns = Pick<
 
 /** Check and update runs; remote-server-updates.ts loads them on first use, off the boot graph. */
 export function createRemoteServerUpdateRuns(
-  set: RemoteServerUpdatesSet,
+  set: AppStoreSet,
   get: () => AppState,
   inFlight: RemoteServerUpdatesInFlight
 ): RemoteServerUpdateRuns {
