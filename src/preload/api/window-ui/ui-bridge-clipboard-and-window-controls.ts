@@ -23,6 +23,7 @@ import type {
   AgentPaneActivityRequest
 } from '../../../shared/agent-status/presentation/agent-list-status'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type { PreloadApi } from '../../api-types'
 
 export const uiClipboardAndWindowControlsApi = {
@@ -152,7 +153,7 @@ export const uiClipboardAndWindowControlsApi = {
       mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
     })
   },
-  performNativeSelectionAction: async (action: 'copy' | 'select-all'): Promise<boolean> => {
+  performNativeSelectionAction: async (action: AppMenuSelectionAction): Promise<boolean> => {
     try {
       return (await ipcRenderer.invoke('ui:performNativeSelectionAction', action)) === true
     } catch {
@@ -236,6 +237,11 @@ export const uiClipboardAndWindowControlsApi = {
   onWindowActiveChanged: (callback: (active: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, active: boolean) => callback(active)
     return subscribeToIpc('window:active-changed', listener)
+  },
+  isWindowShown: (): Promise<boolean> => ipcRenderer.invoke('window:isShown'),
+  onWindowShownChanged: (callback: (shown: boolean) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, shown: boolean) => callback(shown)
+    return subscribeToIpc('window:shown-changed', listener)
   },
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')

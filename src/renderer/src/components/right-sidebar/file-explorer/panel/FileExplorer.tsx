@@ -1,5 +1,5 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -11,9 +11,9 @@ import {
   getExplorerDisplayRootOptions,
   resolveExplorerDisplayRootChoice,
   getExplorerDisplayRootPath,
-  getExplorerDisplayDepth,
-  getExplorerEffectiveExpanded
+  getExplorerDisplayDepth
 } from '../navigation/file-explorer-display-root'
+import { useExpandedDirectories } from '../navigation/use-expanded-directories'
 import { FileExplorerScopeNotice } from './FileExplorerScopeNotice'
 import { BotManagedFoldersSection } from './BotManagedFoldersSection'
 import { useFileExplorerRootNavigation } from '../navigation/use-file-explorer-root-navigation'
@@ -32,7 +32,9 @@ import { folderRelativePathToIncludeGlob } from '../content-search/file-search-i
 import { FileExplorerSearchPane } from '../combined-search/FileExplorerSearchPane'
 import { useFileExplorerSearchControls } from '../combined-search/use-file-explorer-search-controls'
 import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
+import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
+import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
@@ -42,17 +44,13 @@ import { useFileExplorerBackgroundMenu } from './use-file-explorer-background-me
 import { useFileExplorerTreePaneState } from '../tree/use-file-explorer-tree-pane-state'
 import { useWslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
-import { useTranslate } from '@/i18n/use-translate'
+import { EmptyFileExplorer } from './EmptyFileExplorer'
+import { translate } from '@/i18n/i18n'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
-function useExpandedDirectories(expanded: Set<string>, root: string | null): Set<string> {
-  return useMemo(() => getExplorerEffectiveExpanded(expanded, root), [expanded, root])
-}
-
 function FileExplorerFiles(): React.JSX.Element {
-  const t = useTranslate()
   useUiLanguageRevision()
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // An agent's folder shared with this account: browsed and opened here, never changed.
@@ -118,6 +116,7 @@ function FileExplorerFiles(): React.JSX.Element {
     searchToggleRef,
     searchControlRef,
     clearSearch,
+    refreshSearch,
     openSearch,
     closeSearch,
     toggleSearch
@@ -135,7 +134,8 @@ function FileExplorerFiles(): React.JSX.Element {
     isLocalHost
   })
   const repoName = botFolderScope.showsBotManagedFolders
-    ? (botFolderScope.managedFolderDisplayName ?? t('bots.files.botFilesTitle', 'Bot files'))
+    ? (botFolderScope.managedFolderDisplayName ??
+      translate('bots.files.botFilesTitle', 'Bot files'))
     : (activeRepo?.displayName ?? (worktreePath ? basename(worktreePath) : ''))
   const activeRepoSupportsGit =
     !botFolderScope.browsingManagedFolder && activeRepo ? isGitRepoKind(activeRepo) : false
@@ -144,26 +144,36 @@ function FileExplorerFiles(): React.JSX.Element {
 
   const expandedRoot =
     visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
-  const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
+  const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot, worktreePath)
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
-  const hasNameFilter = searchActive
 
+  const [compactFolders, handleCompactFoldersChange] = useCompactFolders()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const inlineInputState = useFileExplorerInlineInput({
+    activeWorktreeId,
+    displayRootPath,
+    worktreePath: visibleFilesWorktreePath,
+    expanded,
+    scrollRef,
+    refreshDir: tree.refreshDir
+  })
   const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
     useFileExplorerVisibleRowProjection(
       activeWorktreeId,
       visibleFilesWorktreePath,
-      tree.dirCache,
+      tree.shownDirCache,
       expanded,
       activeRepoSupportsGit,
       showDotfiles,
-      visibleFilesWorktreePath ? displayRootPath : null
+      visibleFilesWorktreePath ? displayRootPath : null,
+      compactFolders,
+      inlineInputState.inlineInput?.existingPath ?? inlineInputState.inlineInput?.parentPath
     )
-  const rowExpandedPaths = expanded
   const visibleRowCount = rowProjection.getVisibleCount()
-  const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree)
-  const canCollapseAll = !hasNameFilter && botFolderScope.hasExpandedInRoot(expanded)
+  const manualRefresh = useFileExplorerManualRefresh(tree.refreshTree, refreshSearch)
+  const canCollapseAll = !searchActive && botFolderScope.hasExpandedInRoot(expanded)
   const handleCollapseAll = useCallback(() => {
-    if (!activeWorktreeId || hasNameFilter) {
+    if (!activeWorktreeId || searchActive) {
       return
     }
     if (botFolderScope.showsBotManagedFolders && worktreePath) {
@@ -176,7 +186,7 @@ function FileExplorerFiles(): React.JSX.Element {
     botFolderScope.showsBotManagedFolders,
     collapseAllDirs,
     collapseDirSubtree,
-    hasNameFilter,
+    searchActive,
     worktreePath
   ])
   const handleToggleDotfiles = useCallback(() => {
@@ -191,6 +201,8 @@ function FileExplorerFiles(): React.JSX.Element {
     : null
   // Keep effects above the null-path return so transient missing ownership cannot reset cache guards or SSH generations.
   const paneState = useFileExplorerTreePaneState({
+    scrollRef,
+    inlineInputState,
     onRevealOutsideRoot: rootNavigation.revealOutsideRoot,
     activeWorktreeId,
     activeRepo,
@@ -208,11 +220,11 @@ function FileExplorerFiles(): React.JSX.Element {
     selection,
     selectedNode,
     rowProjection,
-    rowExpandedPaths,
+    rowExpandedPaths: expanded,
     visibleRowCount,
     pathOwner: openInOwner
   })
-  const { inlineInputState, rowScrolling } = paneState
+  const { setExplorerShellRef } = paneState.rowScrolling
   const {
     bgMenuOpen,
     setBgMenuOpen,
@@ -253,27 +265,21 @@ function FileExplorerFiles(): React.JSX.Element {
   })
 
   if (!worktreePath) {
-    return (
-      <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground px-4 text-center">
-        {t(
-          'auto.components.right.sidebar.FileExplorer.79b1537dd3',
-          'Select a workspace to browse files'
-        )}
-      </div>
-    )
+    return <EmptyFileExplorer />
   }
 
   return (
     <>
       <div
-        ref={rowScrolling.setExplorerShellRef}
+        ref={setExplorerShellRef}
+        tabIndex={-1}
         data-orca-explorer-shell
         data-selected-folder-include-glob={
           selectedNode?.isDirectory
             ? folderRelativePathToIncludeGlob(selectedNode.relativePath, worktreePath)
             : undefined
         }
-        className="flex min-h-0 flex-1 flex-col"
+        className="flex min-h-0 flex-1 flex-col outline-none"
       >
         {botFolderScope.showsBotManagedFolders && botFolderScope.activeBot ? (
           <BotManagedFoldersSection
@@ -290,12 +296,13 @@ function FileExplorerFiles(): React.JSX.Element {
           workspaceId={activeWorktreeId}
           hostOnly={readOnly}
           refresh={manualRefresh}
-          canRefresh={!searchActive}
           canCollapseAll={canCollapseAll}
           onCollapseAll={handleCollapseAll}
           showGitIgnoredFilesToggle={activeRepoSupportsGit}
           showGitIgnoredFiles={showGitIgnoredFiles}
           onToggleGitIgnoredFiles={toggleGitIgnoredFiles}
+          compactFolders={compactFolders}
+          onCompactFoldersChange={handleCompactFoldersChange}
           showDotfiles={showDotfiles}
           onToggleDotfiles={handleToggleDotfiles}
           searchOpen={searchOpen}
@@ -354,7 +361,7 @@ function FileExplorerFiles(): React.JSX.Element {
               paneState={paneState}
               rowProjection={rowProjection}
               ignoredByRelativePath={ignoredByRelativePath}
-              rowExpandedPaths={rowExpandedPaths}
+              rowExpandedPaths={expanded}
               visibleRowCount={visibleRowCount}
               handleExplorerBackgroundContextMenuCapture={
                 handleExplorerBackgroundContextMenuCapture
@@ -383,7 +390,8 @@ function FileExplorerFiles(): React.JSX.Element {
 
 const FileExplorerFilesMemo = React.memo(FileExplorerFiles)
 
-function FileExplorer(): React.JSX.Element {
+function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element {
+  React.useLayoutEffect(() => onMount?.(), [onMount])
   const ownerKey = useAppStore((state) =>
     JSON.stringify(getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
   )

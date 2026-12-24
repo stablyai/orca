@@ -15,6 +15,7 @@ import {
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { PartitionRefs } from './deferred-partition-merge'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const WORKSPACE_MAP_FIELDS: ReadonlySet<string> = new Set<string>(WORKSPACE_FIELDS)
 
@@ -37,10 +38,6 @@ const PURE_VIEW_FIELDS: ReadonlySet<string> = new Set<string>(
 )
 
 const MAX_DIFFED_WORKSPACES = 64
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function diffMapKeys(
   prevValue: unknown,

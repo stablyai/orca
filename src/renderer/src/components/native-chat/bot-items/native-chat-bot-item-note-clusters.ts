@@ -3,8 +3,8 @@
 // note (a turn's diff or PR card) ends it. A long run splits into slots of a few notes, so the window
 // mounts only the notes near the view (a busy bot's hidden quiet turns join its notes across turns);
 // how close those slots sit is `markNativeChatActivityJoins`'s.
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { botItemNoteIsQuiet } from '../../../../../shared/bots/bot-item-note-lines'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { botItemNoteIsQuiet } from '#shared/bots/bot-item-note-lines'
 import type { NativeChatRowTypography } from '../viewport/virtualization/native-chat-row-height-estimate'
 import { NATIVE_CHAT_ACTIVITY_ROW_GAP_PX } from '../conversation/slots/native-chat-activity-row-joins'
 import type {

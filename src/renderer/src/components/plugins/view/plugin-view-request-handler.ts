@@ -15,6 +15,8 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import {
   collectActivePluginCustomEditors,
@@ -39,6 +41,7 @@ import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
   openFolderWorkspace,
   openWorkspaceFile,
+  pluginEditorOpened,
   runBuiltInAction
 } from './plugin-view-host-actions'
 
@@ -65,7 +68,10 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
   const shown = useAppStore.getState()
   const pick =
     canShowRightSidebarForView(shown.activeView) && !shown.activeWorktreeId
-      ? pickWorkspaceToShow(selectWorktreesByRepo(shown), selectFolderWorkspaces(shown))
+      ? pickWorkspaceToShow(
+          withWorkspaceActivityStamps(getIndexedAllWorktrees(selectWorktreesByRepo(shown)), shown),
+          selectFolderWorkspaces(shown)
+        )
       : null
   if (pick) {
     // Renderer state only: the hidden window stays hidden, and no terminal is started.
@@ -208,7 +214,7 @@ async function openEditor(
     },
     { preview: false }
   )
-  if (!fileId) {
+  if (!fileId || (!capture && !(await pluginEditorOpened(workspace.worktreeId, fileId)))) {
     return fail(requestId, 'editor_unavailable', 'The editor did not open.')
   }
   useCustomEditorViewStore.getState().setChoice(fileId, editor.key)
@@ -238,7 +244,7 @@ export async function handlePluginViewRequest(
       case 'capture-chrome':
         return await captureChrome(request)
       case 'open-file':
-        return openWorkspaceFile(request)
+        return await openWorkspaceFile(request)
       case 'run-action':
         return runBuiltInAction(request)
       case 'open-folder-workspace':

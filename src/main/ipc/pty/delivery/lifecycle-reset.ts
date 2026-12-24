@@ -19,7 +19,8 @@ import {
   invalidatePendingPtyDrainPolicy,
   invalidatePendingPtyDrainPriority,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
+  visibleRendererPtys,
+  visibleRendererPtySince
 } from './visibility-state'
 
 export function clearDidFinishLoadHandler(): void {
@@ -120,6 +121,7 @@ export function resetWindowDeliveryForLifecycleReset(
   for (const id of visibleRendererPtys) {
     if (session.ptyWindowHolders.resolveSlot(id) === slot) {
       visibleRendererPtys.delete(id)
+      visibleRendererPtySince.delete(id)
     }
   }
   session.lastLifecycleResetClearedChars = slot.inFlightTotalChars
@@ -195,6 +197,7 @@ export function handleWindowSlotDestroyed(
   for (const id of affectedPtys) {
     activeRendererPtys.delete(id)
     visibleRendererPtys.delete(id)
+    visibleRendererPtySince.delete(id)
     rendererVisibilityKnownPtys.delete(id)
   }
   resetRendererScopedHiddenPtyDeliveryStateForPredicate(

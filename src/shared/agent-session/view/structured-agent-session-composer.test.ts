@@ -4,6 +4,7 @@ import type { AgentSessionConversationCommand } from '../conversation-context/ag
 import { nativeChatPickerCommands } from '../../native-chat/input/commands/native-chat-skill-visibility'
 import { buildNativeChatPickerItems } from '../../native-chat/input/composer/native-chat-picker-items'
 import { queuedMessageEditAcceptsText } from '../../native-chat/input/queued-messages/queued-message-edit-command'
+import type { SessionOptionDescriptor } from '../../native-chat/input/native-chat-session-options'
 import { createStructuredAgentSessionOptionState } from '../options/structured-agent-session-options'
 import { structuredAgentSessionOptionSnapshot } from '../options/view/structured-agent-session-option-snapshot'
 import {
@@ -15,6 +16,7 @@ import {
   isBareStructuredAgentSessionClearCommand,
   isBareStructuredAgentSessionCompactCommand,
   isStructuredAgentSessionComposerCommand,
+  isStructuredAgentSessionHostCommand,
   structuredAgentSessionCommandChangesConversation,
   type StructuredAgentSessionComposerOptions
 } from './structured-agent-session-composer'
@@ -177,6 +179,163 @@ describe('/new alias for clear', () => {
   })
 })
 
+describe('interaction mode commands', () => {
+  const INTERACTION_PILL: SessionOptionDescriptor = {
+    id: 'interactionMode',
+    label: 'Mode',
+    category: 'mode',
+    kind: { type: 'select', choices: [] },
+    valueSource: 'dispatched',
+    transport: 'agent-session',
+    settable: true
+  }
+
+  it('classifies /default for codex and OpenCode sessions only', () => {
+    for (const agent of ['codex', 'opencode', 'opencode2'] as const) {
+      expect(agentSessionInteractionCommand(agent, '/default')).toBe('default')
+      expect(agentSessionInteractionCommand(agent, '/default  ')).toBe('default')
+    }
+    expect(agentSessionInteractionCommand('claude', '/default')).toBeNull()
+    expect(agentSessionInteractionCommand('claude', '/plan')).toBe('plan')
+  })
+
+  it('lists Plan and Build mode rows where the pill exists and typing /default is classified', () => {
+    for (const agent of ['codex', 'opencode', 'opencode2'] as const) {
+      const commands = structuredSessionSlashCommands(agent, ['clear'], undefined, {
+        interactionModeSupported: true
+      })
+      expect(commands.filter((entry) => entry.name === 'plan' || entry.name === 'default')).toEqual(
+        [
+          { name: 'plan', description: 'Switch to Plan mode', orcaOwned: true },
+          { name: 'default', description: 'Switch to Build mode', orcaOwned: true }
+        ]
+      )
+      expect(
+        structuredSessionSlashCommands(agent, ['clear'], undefined).some(
+          (entry) => entry.name === 'plan' || entry.name === 'default'
+        )
+      ).toBe(false)
+    }
+    // Without the classifier gate the row would not answer a typed /default.
+    expect(
+      structuredSessionSlashCommands('claude', ['clear'], undefined, {
+        interactionModeSupported: true
+      }).some((entry) => entry.name === 'default')
+    ).toBe(false)
+  })
+
+  it('dispatches a typed /default to the mode option on codex and OpenCode sessions', async () => {
+    for (const agent of ['codex', 'opencode', 'opencode2'] as const) {
+      const picked: string[] = []
+      const { controller, ran } = makeController({
+        agent,
+        snapshot: [INTERACTION_PILL],
+        setOption: async (id, value) => {
+          picked.push(`${id}=${String(value)}`)
+          return true
+        }
+      })
+      expect(await dispatchStructuredAgentSessionComposerCommand('/default', controller)).toEqual({
+        handled: true,
+        accepted: true,
+        error: null
+      })
+      expect(picked).toEqual(['interactionMode=default'])
+      expect(ran).toEqual([])
+    }
+
+    const claude = makeController({ agent: 'claude', snapshot: [INTERACTION_PILL] })
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/default', claude.controller)
+    ).toEqual({ handled: false, accepted: false, error: null })
+  })
+})
+
+describe('agent-advertised /compact pass-through', () => {
+  // What an agent reports for its `/` menu; Orca adds the same rows for Claude and Codex.
+  const advertisedCommands = [
+    { name: 'clear', kind: 'command' as const, description: 'Clear context' },
+    { name: 'compact', kind: 'command' as const, description: 'Compact conversation context' }
+  ]
+
+  it('sends an advertised /compact, with or without instructions, as prompt text', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: advertisedCommands
+    })
+    for (const text of ['/compact', '/compact retain API decisions']) {
+      expect(isStructuredAgentSessionHostCommand(text, false, 'kiro', [], false, controller)).toBe(
+        false
+      )
+      expect(await dispatchStructuredAgentSessionComposerCommand(text, controller)).toEqual({
+        handled: false,
+        accepted: false,
+        error: null
+      })
+    }
+    expect(ran).toEqual([])
+  })
+
+  it('keeps /clear with the host even when the agent advertises it', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/clear', false, 'kiro', [], false, controller)
+    ).toBe(true)
+    await dispatchStructuredAgentSessionComposerCommand('/clear', controller)
+    expect(ran).toEqual([{ command: 'clear', instructions: undefined }])
+  })
+
+  it('does not pass through while the host has not reported its conversation commands', async () => {
+    const { controller, ran } = makeController({
+      agent: 'codex',
+      conversationCommands: undefined,
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/compact', false, 'codex', [], false, controller)
+    ).toBe(true)
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    ).toMatchObject({ handled: true, accepted: false, errorCode: 'commandUnsupportedByHost' })
+    expect(ran).toEqual([])
+  })
+
+  it('runs /compact on the host when the host reports it', async () => {
+    const { controller, ran } = makeController({
+      agent: 'codex',
+      conversationCommands: ['clear', 'compact'],
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/compact', false, 'codex', [], false, controller)
+    ).toBe(true)
+    await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    expect(ran).toEqual([{ command: 'compact', instructions: undefined }])
+  })
+
+  it('still refuses /compact the agent did not advertise', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: [{ name: 'goal', kind: 'command', description: 'Set a goal' }]
+    })
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    ).toMatchObject({
+      handled: true,
+      accepted: false,
+      errorCode: 'commandUnsupportedByHost',
+      errorParams: { name: 'compact' }
+    })
+    expect(ran).toEqual([])
+  })
+})
+
 describe('interaction mode prefix parsing', () => {
   const interactionSnapshot = structuredAgentSessionOptionSnapshot({
     ...createStructuredAgentSessionOptionState('claude', null),
@@ -194,6 +353,7 @@ describe('interaction mode prefix parsing', () => {
         { mode: 'plan', token: '/plan', prompt: '  line 1\n  line 2' }
       ],
       ['codex', '/DEFAULT ship it', { mode: 'default', token: '/default', prompt: 'ship it' }],
+      ['opencode', '/default ship it', { mode: 'default', token: '/default', prompt: 'ship it' }],
       ['claude', '/default ship it', null]
     ]
     for (const [agent, draft, expected] of cases) {
