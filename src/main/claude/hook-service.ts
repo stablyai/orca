@@ -295,9 +295,9 @@ export class ClaudeHookService {
     }
   }
 
-  remove(options: ClaudeHookTargetOptions = {}): AgentHookInstallStatus {
+  remove(): AgentHookInstallStatus {
     removeClaudeHookPlugin(this.options.agent)
-    const configPath = getConfigPath(this.options.settings, options.configDir)
+    const configPath = getConfigPath(this.options.settings)
     const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return this.unparsableSettings(configPath, unparsable)
@@ -327,7 +327,7 @@ export class ClaudeHookService {
         // Marker cleanup is best-effort.
       }
     }
-    return this.getStatus(options)
+    return this.getStatus()
   }
 }
 

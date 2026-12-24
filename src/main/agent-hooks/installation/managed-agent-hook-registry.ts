@@ -1,11 +1,7 @@
 import { errorStatus } from './managed-agent-hook-status-report'
 import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
-import {
-  qoderCnHookService,
-  qoderCnHookTargetOptions,
-  qoderHookService
-} from '../../qoder/hook-service'
+import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -75,10 +71,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],
   ['qoder', () => qoderHookService.install()],
-  [
-    'qoder-cn',
-    (options) => qoderCnHookService.install(qoderCnHookTargetOptions(options?.launchSettings))
-  ],
+  ['qoder-cn', () => qoderCnHookService.install()],
   ['qwen-code', () => qwenCodeHookService.install()],
   ['codebuddy', () => codebuddyHookService.install()],
   ['antigravity', (options) => antigravityHookService.install(options)],
@@ -129,10 +122,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['codex', () => codexHookService.remove()],
   ['gemini', () => geminiHookService.remove()],
   ['qoder', () => qoderHookService.remove()],
-  [
-    'qoder-cn',
-    (options) => qoderCnHookService.remove(qoderCnHookTargetOptions(options?.launchSettings))
-  ],
+  ['qoder-cn', () => qoderCnHookService.remove()],
   ['qwen-code', () => qwenCodeHookService.remove()],
   ['codebuddy', () => codebuddyHookService.remove()],
   ['antigravity', () => antigravityHookService.remove()],
