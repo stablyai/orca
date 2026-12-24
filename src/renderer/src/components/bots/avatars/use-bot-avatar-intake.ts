@@ -263,22 +263,3 @@ export function useBotAvatarIntakeHost(
   }, [rootRef, enabled])
   return outlinePicker
 }
-
-export function useBotAvatarIntake({
-  rootRef,
-  onPicture,
-  undoable
-}: {
-  /** The picker; paste and drop are taken from the dialog or popover around it. */
-  rootRef: React.RefObject<HTMLElement | null>
-  onPicture: (png: string) => void
-  /** The picture saves at once, so "Picture updated · Undo" follows it. */
-  undoable: boolean
-}): BotAvatarIntake & {
-  /** The intake's own target outline is drawn by the picker, not the popover around it. */
-  outlinePicker: boolean
-} {
-  const intake = useBotAvatarIntakeState({ onPicture, undoable })
-  const outlinePicker = useBotAvatarIntakeHost(rootRef, intake)
-  return { ...intake, outlinePicker }
-}

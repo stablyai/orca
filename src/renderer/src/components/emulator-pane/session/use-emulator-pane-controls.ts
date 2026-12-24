@@ -56,13 +56,16 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
         orientation,
         worktree: worktreeId
       })
-      if (view || visualOrientationEpochRef.current !== epoch) {
+      if (visualOrientationEpochRef.current !== epoch) {
+        return null
+      }
+      nextRotateOrientationRef.current =
+        orientation === 'landscape_left' ? 'portrait' : 'landscape_left'
+      if (view) {
         return null
       }
       const nextVisualOrientation = orientation === 'landscape_left' ? 'landscape' : 'portrait'
       setVisualOrientation(nextVisualOrientation)
-      nextRotateOrientationRef.current =
-        orientation === 'landscape_left' ? 'portrait' : 'landscape_left'
       onRotateSettled?.()
       return nextVisualOrientation
     },
