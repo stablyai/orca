@@ -18,6 +18,8 @@ export type CodexAppServerExit = {
   code?: number | null
   signal?: NodeJS.Signals | null
   ownerLost?: true
+  inputAtExit?: ProviderInputAtExit
+  inputFailed?: true
   relayStop?: ProviderRelayStopReason
 }
 
@@ -25,6 +27,8 @@ export type CodexAppServerConnectionHandlers = {
   onNotification?: (method: string, params: unknown) => void
   onServerRequest?: (request: CodexAppServerServerRequest) => void
   onUnhandledFrame?: (kind: string, payload: unknown) => void
+  /** Called from `notify('initialized')` on a live connection, before any kept-server return. */
+  onInitialized?: () => void
   /** Root exit, reported once; expected if close began, including after an unproven close. */
   onExit?: (error: Error, exit?: CodexAppServerExit) => void
   /** No later request can run; process exit proof may still be pending. */
@@ -120,6 +124,7 @@ export type CodexAppServerConnection = {
     settleReplayForOutgrown?: () => Promise<boolean>
   }
 }
+import type { ProviderInputAtExit } from '../../provider-process/provider-child'
 import type { ProviderRelayStopReason } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 

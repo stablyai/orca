@@ -27077,6 +27077,23 @@
       "web": {
         "pairFromTerminal": "Bu sunucuyla bir telefon eşleştirmek için bir terminal açın ve `orca pair --mobile` komutunu çalıştırın."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} yüklendi",
+        "addedToPhotos": "{{name}} Fotoğraflar'a eklendi",
+        "savedToDownloads": "{{name}} İndirilenler'e kaydedildi",
+        "adding": "{{device}} cihazına ekleniyor…",
+        "addingFile": "{{name}} ekleniyor…",
+        "addingFileOfMany": "{{name}} ekleniyor… ({{position}}/{{total}})",
+        "unknownSource": "Bu dosyaları eklemek için dosya gezgininden sürükleyin.",
+        "serverCannotReceive": "Dosyalar bu cihazı çalıştıran bilgisayara kopyalanamadı. SSH ana makinesindeki çalışma alanları desteklenmiyor.",
+        "otherComputer": "Bu dosyalar bu cihazdan farklı bir bilgisayarda olduğu için eklenemez.",
+        "addedCount": "{{count}} dosya eklendi",
+        "addedCount_one": "{{count}} dosya eklendi",
+        "addedCount_other": "{{count}} dosya eklendi",
+        "moreFailures": "…ve {{count}} tane daha"
+      }
     }
   },
   "dashboardPopout": {
@@ -30753,7 +30770,14 @@
       "scrcpyDownloadFailed": "scrcpy sunucusu indirilemedi: {{detail}}",
       "scrcpyServerInvalid": "İndirilen scrcpy sunucusu geçersizdi veya eksikti.",
       "simulatorNotResponding": "Simülatör yanıt vermeyi durdurdu (simctl {{command}} zaman aşımına uğradı). Simülatörü yeniden başlatıp tekrar deneyin.",
-      "noAppForUrl": "Bu cihazdaki hiçbir uygulama bu bağlantıyı açamıyor."
+      "noAppForUrl": "Bu cihazdaki hiçbir uygulama bu bağlantıyı açamıyor.",
+      "foldersUnsupported": "Klasörler bir cihaza eklenemez.",
+      "uninstallableFile": "{{extension}} dosyaları buraya yüklenemez.",
+      "androidAppOnIos": "Android uygulamaları iOS Simulator'da çalışmaz.",
+      "iosAppOnAndroid": "iOS uygulamaları Android emülatöründe çalışmaz.",
+      "droppedFileMissing": "Dosya bulunamadı.",
+      "noFilesStorage": "Bu simülatörde Dosyalar depolama alanı yok.",
+      "mediaScanFailed": "{{name}} kaydedildi ancak medya taraması başarısız olduğundan Fotoğraflar'da görünmeyebilir."
     },
     "pane": {
       "listDevicesFailed": "Emülatör cihazları listelenemedi.",
@@ -33679,7 +33703,8 @@
         "ask": "Yöneticinize sorun",
         "asked": "Slack yöneticiniz bilgilendirildi.",
         "check": "Yeniden kontrol et",
-        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
+        "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
       }
     },
     "whoCanAsk": {

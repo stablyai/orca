@@ -994,11 +994,6 @@
       "switchAccount": "切換帳戶",
       "accounts": "帳戶",
       "accountUnavailable": "此聊天無法移到其他帳戶。請改為交接給其他代理程式。",
-      "title": "用量上限",
-      "titleSession": "工作階段上限",
-      "titleWeekly": "每週上限",
-      "titleWeeklyModel": "模型每週上限",
-      "titleCredits": "額外用量上限",
       "metaReset": "已重設",
       "metaResets": "{{time}} 重設",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -9238,7 +9233,8 @@
         "ask": "請求管理員核准",
         "asked": "已通知你的 Slack 管理員。",
         "check": "重新檢查",
-        "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。"
+        "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。",
+        "noAnswer": "你的 Slack 管理員尚未答覆。"
       }
     },
     "cloudSignIn": {

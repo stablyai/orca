@@ -21,6 +21,7 @@ export type MobileApi = {
     /** Relay only: false mints a code without a direct address; the listener stays on loopback. */
     localPath?: boolean
     rotate?: boolean
+    rotateFromDeviceId?: string
   }) => Promise<
     | {
         available: false

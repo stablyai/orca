@@ -1,10 +1,10 @@
-import { EmulatorError, emulatorErrorCodedMessage } from '../emulator-errors'
+import { EmulatorError } from '../emulator-errors'
+import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { runDeviceAdd } from '../emulator-dropped-file'
 import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
-import {
-  emulatorCodedMessage,
-  emulatorFailureText
-} from '../../../shared/emulator/emulator-failure-copy'
 import type { EmulatorSessionInfo } from '../emulator-types'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
+import { addFileToAndroid } from '../android/android-file-add'
 import type {
   BackendAvailability,
   EmulatorBackend,
@@ -12,6 +12,7 @@ import type {
   EmulatorDevice,
   EmulatorShutdownOptions
 } from './emulator-backend'
+import { checkAndroidAvailability } from './android-emulator-availability'
 import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
 import { AndroidSdkState } from '../android/android-sdk-state'
 import { androidExec, androidRotate } from '../android/android-input-commands'
@@ -120,31 +121,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async checkAvailability(): Promise<BackendAvailability> {
-    const sdk = this.sdkState.resolve()
-    if (!sdk) {
-      return { available: false, devices: [], ...emulatorCodedMessage('androidSdkMissing') }
-    }
-    const sdkPath = sdk.sdkRoot ?? sdk.adb
-    let devices: EmulatorDevice[] = []
-    try {
-      devices = await this.listDevices()
-    } catch (error) {
-      return {
-        available: false,
-        devices: [],
-        ...emulatorErrorCodedMessage(error, 'adbUnavailable'),
-        sdkPath
-      }
-    }
-    if (devices.length === 0) {
-      return {
-        available: false,
-        devices,
-        ...emulatorCodedMessage('noAndroidDevices'),
-        sdkPath
-      }
-    }
-    return { available: true, devices, message: 'Ready', sdkPath }
+    return checkAndroidAvailability(this.sdkState.resolve(), () => this.listDevices())
   }
 
   async listDevices(): Promise<EmulatorDevice[]> {
@@ -250,6 +227,12 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   async exec(deviceId: string, command: string): Promise<unknown> {
     return this.withSerial(deviceId, (sdk, serial) =>
       androidExec(this.runner, sdk, serial, command)
+    )
+  }
+
+  async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
+    return this.withSerial(deviceId, (sdk, serial) =>
+      runDeviceAdd(serial, () => addFileToAndroid(this.runner, sdk, serial, filePath))
     )
   }
 

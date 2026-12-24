@@ -287,7 +287,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
         getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
       })
     }
-    // Resolve lazily: attachMainWindowServices replaces the initial provider with the daemon adapter later (§4.3).
+    // Resolve lazily: attachMainWindowServices replaces the initial provider with the daemon adapter later.
     this.getLocalProviderFn = deps?.getLocalProvider ?? null
     this.onPtyStopped = deps?.onPtyStopped ?? null
     this.onTerminalAgentStatus = deps?.onTerminalAgentStatus ?? null
