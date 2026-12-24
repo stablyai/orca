@@ -2,6 +2,7 @@
 
 import {
   abortedDispatch,
+  captureCompactionBaseline,
   dispatchSafely,
   effectiveHandoverExecutionOptions,
   runPreDispatchBaseline
@@ -67,6 +68,7 @@ export async function beginSubmissionHandover(
     return null
   }
   if (body.command) {
+    captureCompactionBaseline(ctx, clientMessageId, body.command.name)
     await whileStructuredAgentSessionHandingOver(
       ctx.journal,
       clientMessageId,

@@ -24187,7 +24187,13 @@
         "unavailableNoCheckpoint": "Aucun instantané de fichiers n’a été enregistré pour ce message.",
         "unavailableExpired": "L’instantané des fichiers de ce message n’est plus disponible.",
         "filesRestoreFailedAfterRewind": "Le chat a été ramené en arrière, mais les fichiers de l’espace de travail n’ont pas pu être restaurés. Les modifications sur le disque ont été conservées.",
-        "filesRestorePartialAfterRewind": "Le chat a été ramené en arrière, mais la restauration et l’annulation des fichiers de l’espace de travail ne se sont pas terminées proprement. Une sauvegarde de vos fichiers précédents a été conservée sur le disque."
+        "filesRestorePartialAfterRewind": "Le chat a été ramené en arrière, mais la restauration et l’annulation des fichiers de l’espace de travail ne se sont pas terminées proprement. Une sauvegarde de vos fichiers précédents a été conservée sur le disque.",
+        "compaction": {
+          "action": "Revenir avant la compaction",
+          "title": "Revenir avant la compaction ?",
+          "description": "Supprime la compaction et tout ce qui la suit. La discussion reprend avec la conversation complète d’avant.",
+          "restoreFilesDescription": "Désactivé par défaut. Annule toutes les modifications de fichiers, de l’agent comme manuelles, faites depuis la compaction."
+        }
       },
       "visualUnavailable": "Visualisation indisponible",
       "visualImageNotFound": "Image introuvable",

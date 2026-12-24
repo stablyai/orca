@@ -8,7 +8,13 @@ import type { AgentSessionRewindReason } from '../../../../../../shared/agent-se
 export type NativeChatRewindSurface = {
   disabledReason: string | null
   eligibleItemIds?: ReadonlySet<string>
-  request: (itemId: string, confirm: ConfirmationDialogContextValue) => Promise<void>
+  /** Compaction row id to the command message whose rewind undoes it. */
+  compactionTargets?: ReadonlyMap<string, string>
+  request: (
+    itemId: string,
+    confirm: ConfirmationDialogContextValue,
+    beforeCompaction?: boolean
+  ) => Promise<void>
 }
 
 export type NativeChatRewindHost = {

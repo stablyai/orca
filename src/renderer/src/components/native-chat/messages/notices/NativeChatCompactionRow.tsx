@@ -10,7 +10,8 @@ export function NativeChatCompactionRow({
   label,
   sizes,
   detail,
-  state = 'compacted'
+  state = 'compacted',
+  action
 }: {
   label: string
   /** The context sizes the provider reported, such as "152k → 9.8k tokens". */
@@ -18,13 +19,16 @@ export function NativeChatCompactionRow({
   /** A failure's whole provider detail, which the sentence may cut. */
   detail?: string
   state?: NativeChatCompactionRowState
+  /** A control beside the label. */
+  action?: React.ReactNode
 }): React.JSX.Element {
   const failed = state === 'failed'
   const rule = failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
   const Icon = failed ? AlertCircle : Minimize2
   return (
     <div
-      role="separator"
+      // A separator hides its children from assistive technology, so one with a control is a group.
+      role={action ? 'group' : 'separator'}
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
@@ -48,6 +52,7 @@ export function NativeChatCompactionRow({
           {sizes ? <span className="tabular-nums"> · {sizes}</span> : null}
         </span>
       </span>
+      {action ? <span className="-my-1 flex shrink-0">{action}</span> : null}
       <span
         aria-hidden
         className={cn('h-px w-7 shrink-0 bg-linear-to-l from-transparent rtl:bg-linear-to-r', rule)}

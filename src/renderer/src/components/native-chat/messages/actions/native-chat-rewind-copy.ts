@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { nativeChatRewindOutcomeUnknownCopy } from './native-chat-rewind-outcome-unknown-copy'
 import type { AgentSessionRewindCheckpointUnavailableReason } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
@@ -140,4 +141,30 @@ export function sayNativeChatRewindCheckpointUnavailable(
         'The file snapshot for this message is no longer available.'
       )
   }
+}
+
+/** What the confirmation asks: taking a message back, or undoing a compaction. */
+export function nativeChatRewindPromptCopy(
+  beforeCompaction: boolean | undefined,
+  /** The dialog's reactive `t`, so its title follows the language. */
+  t: Translate = translate
+): {
+  title: string
+  description: string
+} {
+  return beforeCompaction
+    ? {
+        title: t('components.native-chat.rewind.compaction.title', 'Rewind to before compaction?'),
+        description: t(
+          'components.native-chat.rewind.compaction.description',
+          'Discard the compaction and everything after it. The chat continues with the full conversation from before it.'
+        )
+      }
+    : {
+        title: t('components.native-chat.rewind.title', 'Rewind to here?'),
+        description: t(
+          'components.native-chat.rewind.confirmationBase',
+          'Discard this message and everything after it. The message returns to the composer so you can edit and resend it.'
+        )
+      }
 }

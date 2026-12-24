@@ -172,6 +172,19 @@ export function effectiveHandoverExecutionOptions(
   return switched && (!submission.targetSelection || ext) ? undefined : submission.options
 }
 
+/** Rewinding to before a compaction offers a message's file restore. A portable agent has no such
+ *  rewind. Not awaited: compacting writes no files, and a snapshot must never hold it back. */
+export function captureCompactionBaseline(
+  ctx: Pick<AgentSessionHandoverContext, 'agents' | 'captureTurnBaseline' | 'record'>,
+  clientMessageId: string,
+  command: string
+): void {
+  const provider = ctx.record()?.provider
+  if (command === 'compact' && !(provider && ctx.agents.capabilities(provider)?.portableRewind)) {
+    void ctx.captureTurnBaseline?.(clientMessageId)?.catch(() => undefined)
+  }
+}
+
 /** Run pre-dispatch baseline capture/restore-fence wait; fail closed with a rejected outcome on fence timeout. */
 export async function runPreDispatchBaseline(
   ctx: Pick<AgentSessionHandoverContext, 'captureTurnBaseline' | 'failureTextContext'>,

@@ -10,7 +10,7 @@ import {
   createAgentSessionRewindHook,
   type AgentSessionRewindInput
 } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
-import { sayNativeChatRewind } from './native-chat-rewind-copy'
+import { nativeChatRewindPromptCopy, sayNativeChatRewind } from './native-chat-rewind-copy'
 import {
   createNativeChatRewindDialogController,
   type NativeChatRewindDialogController
@@ -90,18 +90,21 @@ export function useNativeChatRewind(input: RewindInput) {
   }, [input.checkCheckpoint])
   const sharedRequest = rewind.request
   const request = useCallback(
-    (itemId: string, confirm: ConfirmationDialogContextValue) =>
+    (itemId: string, confirm: ConfirmationDialogContextValue, beforeCompaction?: boolean) =>
       sharedRequest(itemId, () => {
         const checkCheckpoint = checkCheckpointRef.current
         if (checkCheckpoint && dialogController.hasHost()) {
-          return dialogController.open(itemId, checkCheckpoint)
+          return dialogController.open(itemId, checkCheckpoint, beforeCompaction)
         }
+        const prompt = nativeChatRewindPromptCopy(beforeCompaction)
         return confirm({
-          title: translate('components.native-chat.rewind.title', 'Rewind to here?'),
-          description: translate(
-            'components.native-chat.rewind.confirmation',
-            'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
-          ),
+          title: prompt.title,
+          description: beforeCompaction
+            ? prompt.description
+            : translate(
+                'components.native-chat.rewind.confirmation',
+                'Discard this message and everything after it? The message returns to the composer so you can edit and resend it. File changes on disk are kept.'
+              ),
           confirmLabel: translate('components.native-chat.rewind.confirm', 'Rewind'),
           cancelLabel: translate('components.native-chat.rewind.cancel', 'Cancel'),
           confirmVariant: 'destructive'

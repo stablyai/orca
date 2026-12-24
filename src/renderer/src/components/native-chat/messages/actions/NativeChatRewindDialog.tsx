@@ -15,7 +15,10 @@ import { cn } from '@/lib/class-names'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useNativeChatSlackMirrorContext } from '../../slack-mirror/native-chat-slack-mirror'
-import { sayNativeChatRewindCheckpointUnavailable } from './native-chat-rewind-copy'
+import {
+  nativeChatRewindPromptCopy,
+  sayNativeChatRewindCheckpointUnavailable
+} from './native-chat-rewind-copy'
 
 type PendingRewindPrompt = {
   id: number
@@ -24,6 +27,7 @@ type PendingRewindPrompt = {
     itemId: string,
     signal?: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability>
+  beforeCompaction?: boolean
   resolve: (answer: AgentSessionRewindConfirmAnswer) => void
 }
 
@@ -34,7 +38,8 @@ export type NativeChatRewindDialogController = {
     checkCheckpoint: (
       itemId: string,
       signal?: AbortSignal
-    ) => Promise<AgentSessionRewindCheckpointAvailability>
+    ) => Promise<AgentSessionRewindCheckpointAvailability>,
+    beforeCompaction?: boolean
   ) => Promise<AgentSessionRewindConfirmAnswer>
   subscribe: (listener: (prompt: PendingRewindPrompt | null) => void) => () => void
   settle: (promptId: number, answer: AgentSessionRewindConfirmAnswer) => void
@@ -52,12 +57,12 @@ export function createNativeChatRewindDialogController(): NativeChatRewindDialog
   }
   return {
     hasHost: () => listeners.size > 0,
-    open: (itemId, checkCheckpoint) =>
+    open: (itemId, checkCheckpoint, beforeCompaction) =>
       new Promise<AgentSessionRewindConfirmAnswer>((resolve) => {
         if (current) {
           current.resolve({ confirmed: false })
         }
-        current = { id: nextId++, itemId, checkCheckpoint, resolve }
+        current = { id: nextId++, itemId, checkCheckpoint, beforeCompaction, resolve }
         emit()
       }),
     subscribe: (listener) => {
@@ -113,7 +118,8 @@ function NativeChatRewindDialog({
   const checkboxId = useId()
   const slackPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
   const [availability, setAvailability] = useState<CheckpointCheckState>('checking')
-  const [restoreFiles, setRestoreFiles] = useState(true)
+  // A compaction can be hours old and is undone to get context back, so its files stay by default.
+  const [restoreFiles, setRestoreFiles] = useState(!prompt.beforeCompaction)
 
   useEffect(() => {
     const abortController = new AbortController()
@@ -137,14 +143,20 @@ function NativeChatRewindDialog({
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles
   const willRestoreFiles = canRestoreFiles && restoreFiles
+  const copy = nativeChatRewindPromptCopy(prompt.beforeCompaction, t)
   const toggleNote = isChecking
     ? t('components.native-chat.rewind.checkingSnapshot', 'Checking file snapshot...')
-    : canRestoreFiles
-      ? t(
-          'components.native-chat.rewind.restoreFilesDescription',
-          'Undoes both agent and manual file edits made since this turn.'
-        )
-      : sayNativeChatRewindCheckpointUnavailable(availability.reason)
+    : !canRestoreFiles
+      ? sayNativeChatRewindCheckpointUnavailable(availability.reason)
+      : prompt.beforeCompaction
+        ? t(
+            'components.native-chat.rewind.compaction.restoreFilesDescription',
+            'Off by default. Undoes all agent and manual file edits made since the compaction.'
+          )
+        : t(
+            'components.native-chat.rewind.restoreFilesDescription',
+            'Undoes both agent and manual file edits made since this turn.'
+          )
 
   return (
     <Dialog
@@ -157,13 +169,8 @@ function NativeChatRewindDialog({
     >
       <DialogContent size="confirm" initialFocus="cancel">
         <DialogHeader>
-          <DialogTitle>{t('components.native-chat.rewind.title', 'Rewind to here?')}</DialogTitle>
-          <DialogDescription>
-            {t(
-              'components.native-chat.rewind.confirmationBase',
-              'Discard this message and everything after it. The message returns to the composer so you can edit and resend it.'
-            )}
-          </DialogDescription>
+          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
         <label
           htmlFor={checkboxId}

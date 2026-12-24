@@ -66,6 +66,8 @@ export type AgentSessionRewindInput = {
   onMessageReturned?: () => void
   /** Whether the view is shown, and so reading; absent means shown. */
   isVisible?: boolean
+  /** The host cuts before a compaction (rewind-compaction.v1); older hosts would keep it. */
+  rewindsCompaction?: boolean
   state: StructuredAgentSessionState
   contextFloor?: AgentJournalCursor
   /** Undefined until the host has answered for the current runtime. */
@@ -94,6 +96,8 @@ export type AgentSessionRewindConfirmAnswer =
 export type AgentSessionRewindSurface = {
   disabledReason: string | null
   eligibleItemIds: ReadonlySet<string>
+  /** Compaction row id to the command message whose rewind undoes it. */
+  compactionTargets?: ReadonlyMap<string, string>
   checkCheckpoint?: (
     itemId: string,
     signal?: AbortSignal
@@ -102,4 +106,15 @@ export type AgentSessionRewindSurface = {
     itemId: string,
     confirm: () => Promise<AgentSessionRewindConfirmAnswer>
   ) => Promise<void>
+}
+
+/** Whether the message went back; read from the state the user confirmed against. */
+export function returnTargetToComposer(input: AgentSessionRewindInput, itemId: string): boolean {
+  const target = input.state.items.find((item) => item.itemId === itemId)
+  // A command is not a draft: undoing a compaction puts nothing back.
+  if (!input.returnToComposer || target?.body.kind !== 'message' || target.body.command) {
+    return false
+  }
+  input.returnToComposer(itemId, target.body)
+  return true
 }

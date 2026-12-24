@@ -25419,7 +25419,13 @@
         "unavailableNoCheckpoint": "Nenhum snapshot de arquivos foi salvo para esta mensagem.",
         "unavailableExpired": "O snapshot de arquivos desta mensagem não está mais disponível.",
         "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",
-        "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco."
+        "filesRestorePartialAfterRewind": "O chat foi revertido, mas a restauração e o rollback dos arquivos do espaço de trabalho não foram concluídos corretamente. Um backup dos seus arquivos anteriores foi mantido em disco.",
+        "compaction": {
+          "action": "Voltar para antes da compactação",
+          "title": "Voltar para antes da compactação?",
+          "description": "Descarta a compactação e tudo o que veio depois dela. O chat continua com a conversa completa de antes.",
+          "restoreFilesDescription": "Desativado por padrão. Desfaz todas as edições de arquivos feitas pelo agente e manualmente desde a compactação."
+        }
       },
       "wrapLines": "Quebrar linhas",
       "disableLineWrap": "Desativar quebra de linha",

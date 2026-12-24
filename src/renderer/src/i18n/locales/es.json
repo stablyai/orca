@@ -23531,7 +23531,13 @@
         "unavailableNoCheckpoint": "No se guardó ninguna instantánea de archivos para este mensaje.",
         "unavailableExpired": "La instantánea de archivos de este mensaje ya no está disponible.",
         "filesRestoreFailedAfterRewind": "El chat se rebobinó, pero no se pudieron restaurar los archivos del espacio de trabajo. Se conservaron los cambios en el disco.",
-        "filesRestorePartialAfterRewind": "El chat se rebobinó, pero la restauración y reversión de los archivos del espacio de trabajo no terminaron limpiamente. Se conservó una copia de seguridad de tus archivos anteriores en el disco."
+        "filesRestorePartialAfterRewind": "El chat se rebobinó, pero la restauración y reversión de los archivos del espacio de trabajo no terminaron limpiamente. Se conservó una copia de seguridad de tus archivos anteriores en el disco.",
+        "compaction": {
+          "action": "Rebobinar a antes de compactar",
+          "title": "¿Rebobinar a antes de compactar?",
+          "description": "Descarta la compactación y todo lo que le sigue. El chat continúa con la conversación completa anterior a ella.",
+          "restoreFilesDescription": "Desmarcado por defecto. Deshace todos los cambios de archivos del agente y manuales hechos desde la compactación."
+        }
       },
       "visualUnavailable": "Visualización no disponible",
       "visualImageNotFound": "Imagen no encontrada",

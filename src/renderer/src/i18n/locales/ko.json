@@ -23229,7 +23229,13 @@
         "unavailableNoCheckpoint": "이 메시지에 저장된 파일 스냅샷이 없습니다.",
         "unavailableExpired": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다.",
         "filesRestoreFailedAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일을 복원하지 못했습니다. 디스크의 파일 변경 사항은 유지되었습니다.",
-        "filesRestorePartialAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일 복원 및 롤백이 완전히 끝나지 않았습니다. 이전 파일의 백업이 디스크에 보관되었습니다."
+        "filesRestorePartialAfterRewind": "채팅은 되돌렸지만 워크스페이스 파일 복원 및 롤백이 완전히 끝나지 않았습니다. 이전 파일의 백업이 디스크에 보관되었습니다.",
+        "compaction": {
+          "action": "압축 전으로 되감기",
+          "title": "압축 전으로 되감을까요?",
+          "description": "압축과 이후의 모든 내용을 삭제합니다. 채팅은 압축 전의 전체 대화로 이어집니다.",
+          "restoreFilesDescription": "기본적으로 꺼져 있습니다. 압축 이후 에이전트와 사용자가 직접 수정한 모든 파일 변경 사항을 되돌립니다."
+        }
       },
       "visualUnavailable": "시각화를 사용할 수 없습니다",
       "visualImageNotFound": "이미지를 찾을 수 없습니다",
