@@ -13,10 +13,17 @@ import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
 import { writeBotSidebarPinnedKeys } from './bot-sidebar-pinned-keys-write'
+import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
 import { withActivityMarkSeeds } from '../../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 
 /** The bot sidebar's persisted preferences: its height, view, chat folds and hidden bot workspaces. */
 export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+  const reconcilePinnedKeys = (persisted: readonly string[]): void => {
+    set((state) => {
+      const next = preserveStringArrayIdentity(state.botSidebarPinnedKeys, persisted)
+      return next === state.botSidebarPinnedKeys ? state : { botSidebarPinnedKeys: next }
+    })
+  }
   return {
     hideBotCreatedWorkspaces: true,
     setHideBotCreatedWorkspaces: (v) => {
@@ -37,7 +44,7 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
         return
       }
       set({ botSidebarPinnedKeys })
-      writeBotSidebarPinnedKeys(botSidebarPinnedKeys)
+      writeBotSidebarPinnedKeys(botSidebarPinnedKeys, reconcilePinnedKeys)
     },
     toggleBotSidebarPinned: (key) => {
       const current = get().botSidebarPinnedKeys
@@ -46,7 +53,7 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
         return
       }
       set({ botSidebarPinnedKeys })
-      writeBotSidebarPinnedKeys(botSidebarPinnedKeys)
+      writeBotSidebarPinnedKeys(botSidebarPinnedKeys, reconcilePinnedKeys)
     },
     botsVisibleHostIds: null,
     setBotsVisibleHostIds: (ids) => {

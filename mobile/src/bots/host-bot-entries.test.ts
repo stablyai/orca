@@ -392,5 +392,57 @@ describe('drawHostBotEntries', () => {
     // Searching a pinned paused bot counts it as a paused match that Show paused can reveal.
     const pinnedSearch = run(pinnedOnlyAndHidePaused, { search: 'Alpha' })
     expect(pinnedSearch.pausedMatches).toBe(1)
+
+    // With Pinned only + Hide paused and only paused bots (including a pinned one), keep generic
+    // filter-empty feedback without offering a no-op Show all bots, and keep it after ignorePinnedOnly.
+    const pinnedPausedEmpty = run(pinnedOnlyAndHidePaused)
+    expect(pinnedPausedEmpty.sections[0]?.data).toEqual([])
+    expect(pinnedPausedEmpty.sections[0]?.endLines).toEqual([
+      {
+        key: 'filtered-empty',
+        text: 'No bots match these filters.'
+      }
+    ])
+    const pinnedPausedAfterOverride = run(pinnedOnlyAndHidePaused, { ignorePinnedOnly: true })
+    expect(pinnedPausedAfterOverride.sections[0]?.data).toEqual([])
+    expect(pinnedPausedAfterOverride.sections[0]?.endLines).toEqual([
+      {
+        key: 'filtered-empty',
+        text: 'No bots match these filters.'
+      }
+    ])
+
+    // With 0 pins + Hide paused and all bots paused, keep No pinned bots recovery first, then keep
+    // generic filter-empty feedback after Show all bots instead of leaving a blank section.
+    const noPinsAllPaused = makeListing([], { pinnedOnly: true, hidePausedBots: true })
+    expect(run(noPinsAllPaused).sections[0]?.endLines).toEqual([
+      {
+        key: 'pinned-only-empty',
+        text: 'No pinned bots.',
+        action: { kind: 'show-all-bots', label: 'Show all bots' }
+      }
+    ])
+    expect(run(noPinsAllPaused, { ignorePinnedOnly: true }).sections[0]?.endLines).toEqual([
+      {
+        key: 'filtered-empty',
+        text: 'No bots match these filters.'
+      }
+    ])
+
+    // When an unpinned active bot passes other filters, Show all bots is offered and reveals it.
+    const pinnedPausedWithActiveUnpinned: HostBotListing = {
+      ...pinnedOnlyAndHidePaused,
+      bots: [pinnedOnlyAndHidePaused.bots[0], { ...pinnedOnlyAndHidePaused.bots[1], paused: false }]
+    }
+    expect(run(pinnedPausedWithActiveUnpinned).sections[0]?.endLines).toEqual([
+      {
+        key: 'pinned-only-empty',
+        text: 'No bots match these filters.',
+        action: { kind: 'show-all-bots', label: 'Show all bots' }
+      }
+    ])
+    const revealedActive = run(pinnedPausedWithActiveUnpinned, { ignorePinnedOnly: true })
+    expect(revealedActive.sections[0]?.count).toBe(1)
+    expect(revealedActive.sections[0]?.endLines).toBeUndefined()
   })
 })

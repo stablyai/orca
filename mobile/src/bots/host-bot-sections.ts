@@ -1,5 +1,10 @@
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import { arrangeMobileHostBots } from './host-bot-section-arrange'
+import {
+  arrangeMobileHostBots,
+  pausedHeader,
+  pausedMatchesLine,
+  withBotDividers
+} from './host-bot-section-arrange'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -9,7 +14,6 @@ import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-q
 import type {
   BotsListEndLine,
   Section,
-  WorkspaceListItem,
   Worktree
 } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
@@ -262,41 +266,6 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   }
 }
 
-/** Each bot or group after the first draws the divider above it. */
-function withBotDividers(
-  entries: readonly DrawnBotEntry[]
-): { entry: DrawnBotEntry; items: WorkspaceListItem[] }[] {
-  return entries.map((entry, index) => ({
-    entry,
-    items: entry.items.map((item, at) =>
-      index > 0 && at === 0
-        ? { row: item.row, view: { ...item.view, botDivider: true as const } }
-        : item
-    )
-  }))
-}
-
-/** The Paused section's header: how many, the first few faces, and what they need. */
-function pausedHeader(paused: readonly DrawnBotEntry[], open: boolean): WorkspaceListItem {
-  const first = paused[0].items[0]
-  return {
-    // The row it borrows is never drawn; not active, so the list's scroll never targets it.
-    row: { ...first.row, isActive: false },
-    view: {
-      sectionListKey: 'bots-paused',
-      botsPaused: {
-        count: paused.length,
-        open,
-        faces: paused.slice(0, 3).flatMap(({ items }) => {
-          const facts = items[0]?.view.botFacts
-          return facts ? [{ id: facts.botId, avatar: facts.avatar }] : []
-        }),
-        needs: paused.flatMap(({ preview }) => (preview ? [preview.needs] : []))
-      }
-    }
-  }
-}
-
 function botsSection(
   t: Translate,
   parts: {
@@ -317,12 +286,6 @@ function botsSection(
     ...(lines.length > 0 ? { endLines: lines } : {}),
     botPreview
   }
-}
-
-function pausedMatchesLine(count: number, t: Translate): string {
-  return count === 1
-    ? t('bots.search.pausedMatches_one', '{{count}} paused match', { count })
-    : t('bots.search.pausedMatches_other', '{{count}} paused matches', { count })
 }
 
 /** Whether a row stays in the project list: not one the Bots section lists. */
