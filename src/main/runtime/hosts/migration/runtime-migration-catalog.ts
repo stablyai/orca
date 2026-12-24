@@ -26,6 +26,8 @@ import { RuntimeClientScrollback } from '../../terminal/output/runtime-client-sc
 import type { HostTerminalScrollbackReadRequest } from '../../terminal/output/host-terminal-scrollback-read'
 import type { SessionReadTerminalScrollbackResult } from '../../../../shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { WslMoveLiveTerminal } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
+import { RuntimeWslMoveTerminalFacts } from '../../workspaces/metadata/runtime-wsl-move-terminal-facts'
 
 type MigrationStoreKey =
   | 'stageOrcadMigrationCatalog'
@@ -44,10 +46,37 @@ export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithTer
     getWorkspaceSession: (worktreeId) => this.workspaceSessions.get(worktreeId)
   })
 
+  private readonly wslMoveTerminals = new RuntimeWslMoveTerminalFacts({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    paneKeyOf: (pty) => this.paneOfPty(pty).paneKey,
+    getResolvedWorktrees: () => this.getResolvedWorktreeMap(),
+    refreshPtyRecords: (worktrees, deadline) =>
+      this.refreshPtyWorktreeRecordsFromController(worktrees, null, deadline),
+    // Local only: a same-id SSH twin's terminals are another host's.
+    getLiveLocalPtyIds: (workspaceId) =>
+      this.getLivePtyIdsForWorktree(workspaceId, 'every', undefined, { resolvedConnectionId: null })
+  })
+
   readTerminalScrollbackForClient(
     request: HostTerminalScrollbackReadRequest
   ): Promise<SessionReadTerminalScrollbackResult> {
     return this.clientScrollback.read(request)
+  }
+
+  wslMovePaneKeyForPty(ptyId: string): string | null {
+    return this.wslMoveTerminals.paneKeyForPty(ptyId)
+  }
+
+  refreshWslMoveLiveTerminals(): Promise<boolean> {
+    return this.wslMoveTerminals.refresh()
+  }
+
+  refreshWslMoveLiveTerminalsAfterSleep(): Promise<boolean> {
+    return this.wslMoveTerminals.refreshAfterSleep()
+  }
+
+  listWslMoveLiveTerminals(workspaceIds: readonly string[]): WslMoveLiveTerminal[] {
+    return this.wslMoveTerminals.list(workspaceIds)
   }
 
   async stageOrcadMigrationCatalog(
