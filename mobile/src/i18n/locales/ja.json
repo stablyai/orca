@@ -5474,6 +5474,7 @@
       "discardButton": "破棄",
       "discardConfirmMessage": "「{{path}}」への変更を破棄しますか？この操作は取り消せません。",
       "discardTitle": "変更を破棄",
+      "loadBranchesFailed": "ブランチを読み込めませんでした",
       "openPrMessage": "ブラウザで開きますか？",
       "openPrWithWarning": "ブラウザで開きますか？\n\n{{warning}}",
       "prCreatedTitle": "PR を作成しました",

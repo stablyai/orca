@@ -5480,6 +5480,7 @@
       "discardButton": "버리기",
       "discardConfirmMessage": "\"{{path}}\"의 변경 사항을 버리시겠습니까? 이 작업은 되돌릴 수 없습니다.",
       "discardTitle": "변경 사항 버리기",
+      "loadBranchesFailed": "브랜치를 불러오지 못했습니다",
       "openPrMessage": "브라우저에서 여시겠습니까?",
       "openPrWithWarning": "브라우저에서 여시겠습니까?\n\n{{warning}}",
       "prCreatedTitle": "PR 생성 완료",

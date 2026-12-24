@@ -5594,6 +5594,7 @@
       "discardButton": "放棄",
       "discardConfirmMessage": "要放棄「{{path}}」的變更嗎？此操作無法復原。",
       "discardTitle": "放棄變更",
+      "loadBranchesFailed": "無法載入分支",
       "openPrMessage": "要在瀏覽器中開啟嗎？",
       "openPrWithWarning": "要在瀏覽器中開啟嗎？\n\n{{warning}}",
       "prCreatedTitle": "已建立 PR",
