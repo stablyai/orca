@@ -1459,7 +1459,7 @@
         "automations_one": "{{count}} 个自动化",
         "automations_other": "{{count}} 个自动化",
         "pausedTitle": "{{things}} 已暂停",
-        "pausedWhy": "关闭旧版 {{name}} 后即可重新开启",
+        "pausedWhy": "关闭原来的 {{name}} 后即可重新开启",
         "openAutomations": "打开自动化",
         "stayedUnchanged": "{{things}} 留在 {{app}} 中，未做任何更改"
       },
