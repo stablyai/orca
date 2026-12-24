@@ -63,16 +63,14 @@ const nodeRelayFilesystem: RelayFilesystem = {
   }
 }
 
+type DownloadChunk = { contentBase64: string; offset: number; final: boolean }
+
 /** Streams a finished staged download to its host; resolves where the host saved it. */
 export async function sendStagedDownload(
   stagingPath: string,
   // Cancellation can arrive between chunks; it is checked before every write.
   assertNotCanceled: () => void,
-  write: (chunk: {
-    contentBase64: string
-    offset: number
-    final: boolean
-  }) => Promise<string | null>,
+  write: (chunk: DownloadChunk) => Promise<string | null>,
   filesystem: Pick<RelayFilesystem, 'readChunks' | 'size'> = nodeRelayFilesystem
 ): Promise<string> {
   assertNotCanceled()
@@ -197,8 +195,8 @@ export class BrowserClientDownloadRelay {
         stagingPath,
         () => assertNotCanceled(transfer),
         (chunk) => {
-          transfer.confirming = chunk.final && transfer.confirmsSave
-          if (transfer.confirming) {
+          transfer.confirming = chunk.final
+          if (chunk.final && transfer.confirmsSave) {
             void this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
           }
           return this.write(authority, { transferId, filename, ...chunk })
@@ -207,10 +205,14 @@ export class BrowserClientDownloadRelay {
       )
       return { workspaceRelativePath, hostLabel: this.options.hostLabel }
     } catch (error) {
+      const canceled =
+        transfer.canceled &&
+        (hasRuntimeRpcErrorCode(error, 'browser_client_download_transfer_aborted') ||
+          hasRuntimeRpcErrorCode(error, 'browser_client_download_transfer_settled'))
       if (!(error instanceof HandoffPending)) {
         await this.abort(page, transfer)
       }
-      throw error
+      throw canceled ? new BrowserClientDownloadCanceled('Canceled.', { cause: error }) : error
     } finally {
       await this.filesystem.removeDirectory(transfer.directory).catch(() => undefined)
     }
@@ -218,13 +220,7 @@ export class BrowserClientDownloadRelay {
 
   private async write(
     authority: ReturnType<typeof fileChannelAuthority>,
-    chunk: {
-      transferId: string
-      filename: string
-      contentBase64: string
-      offset: number
-      final: boolean
-    },
+    chunk: DownloadChunk & { transferId: string; filename: string },
     checks = 0
   ): Promise<string | null> {
     let response: unknown

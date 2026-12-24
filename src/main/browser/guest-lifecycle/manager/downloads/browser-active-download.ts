@@ -12,6 +12,7 @@ export type ActiveDownload = {
   browserTabId: string | null
   rendererWebContentsId: number | null
   deferredRendererId?: number | null
+  lastViewerId?: number
   claimCommitting?: boolean
   origin: string
   filename: string

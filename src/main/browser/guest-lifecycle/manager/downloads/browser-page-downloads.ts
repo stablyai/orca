@@ -41,6 +41,8 @@ export class BrowserPageDownloads {
   // Keyed by browser page id; heard whether or not a window shows the page.
   private readonly viewers = new EventEmitter().setMaxListeners(0)
 
+  private lastViewerId = 0
+
   constructor(private readonly host: BrowserPageDownloadsHost) {}
 
   /** A page's download events, for the devices streaming a page no window here shows. */
@@ -48,8 +50,14 @@ export class BrowserPageDownloads {
     browserPageId: string,
     listener: (event: BrowserScreencastDownloadResult) => void
   ): () => void {
-    this.viewers.on(browserPageId, listener)
-    return () => this.viewers.off(browserPageId, listener)
+    const viewerId = ++this.lastViewerId
+    const forward = (event: BrowserScreencastDownloadResult, through = this.lastViewerId) => {
+      if (viewerId <= through) {
+        listener(event)
+      }
+    }
+    this.viewers.on(browserPageId, forward)
+    return () => this.viewers.off(browserPageId, forward)
   }
 
   track(download: ActiveDownload): void {
@@ -66,6 +74,7 @@ export class BrowserPageDownloads {
       if (download.browserTabId === browserTabId && !download.terminalEvent) {
         // A disposer may register a replacement tab before the final save completes.
         if (closing && download.deferredRendererId === undefined) {
+          download.lastViewerId = this.lastViewerId
           download.deferredRendererId =
             this.host.rendererIdByPageId.get(browserTabId) ?? download.rendererWebContentsId
         }
@@ -76,7 +85,8 @@ export class BrowserPageDownloads {
   }
 
   private tellViewers(browserPageId: string, event: BrowserScreencastDownloadResult): void {
-    this.viewers.emit(browserPageId, event)
+    const lastViewerId = this.downloadsById.get(event.download.downloadId)?.lastViewerId
+    this.viewers.emit(browserPageId, event, lastViewerId)
   }
 
   bindToTab(downloadId: string, browserTabId: string): void {
