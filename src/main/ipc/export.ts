@@ -56,14 +56,11 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
         lifetime.dispose()
         const written = await replaceLocalFileBytesIfUnchanged(
           filePath,
-          (tempPath) => writeFile(tempPath, pdfBuffer, { flag: 'wx', mode: 0o600 }),
+          (tempPath, options) => writeFile(tempPath, pdfBuffer, options),
           {}
         )
         if (!written.ok) {
-          return {
-            success: false,
-            error: 'The destination has too many symbolic links to resolve.'
-          }
+          return pdfExportFailure('failed')
         }
         return { success: true, filePath }
       } catch (error) {
