@@ -2,6 +2,7 @@
 // was answered draws as answered the moment its row comes back. One watch per bot, however many rows.
 import { AppState } from 'react-native'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import type { BotItemQuestionParseCache } from '../../../../../../src/shared/bots/bot-item-question-answers'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
 import { reuseEqualJson } from '../../../../../../src/shared/reuse-equal-json'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
@@ -23,7 +24,13 @@ type Published = (MobileBotQuestionRead & { ticket: number }) | 'gone'
 type ReadStamp = number | 'gone' | null
 const reads = new Map<string, Published>()
 const questionsByEvents: MobileBotQuestionCache = new WeakMap()
-const listeners = new Map<string, Set<() => void>>()
+const listeners = new Map<
+  string,
+  {
+    rows: Set<() => void>
+    parsed: BotItemQuestionParseCache
+  }
+>()
 const readKey = (hostKey: string, uid: string): string => `${hostKey}\0${uid}`
 
 function publish(key: string, read: Read, ticket: number): void {
@@ -37,7 +44,7 @@ function publish(key: string, read: Read, ticket: number): void {
       failed.delete(oldest)
     }
   }
-  listeners.get(key)?.forEach((listener) => listener())
+  listeners.get(key)?.rows.forEach((listener) => listener())
 }
 
 /** Raised per read, so a slow one never undoes a newer one. */
@@ -243,7 +250,12 @@ function makeQuestionSnapshot(key: string, questionId: string | undefined, initi
     if (current?.stamp === stamp) {
       return current.live
     }
-    const state = mobileBotQuestionState(questionId, read ?? null, questionsByEvents)
+    const state = mobileBotQuestionState(
+      questionId,
+      read ?? null,
+      questionsByEvents,
+      listeners.get(key)?.parsed
+    )
     const first = stamp === null || initial === null || stamp === initial
     const live = reuseEqualJson<MobileBotQuestionLive>(current?.live, {
       ...state,
@@ -272,12 +284,12 @@ export function useMobileBotQuestion({
   const key = readKey(hostKey, uid)
   const subscribe = useCallback(
     (listener: () => void) => {
-      const own = listeners.get(key) ?? new Set()
+      const own = listeners.get(key) ?? { rows: new Set<() => void>(), parsed: new WeakMap() }
       listeners.set(key, own)
-      own.add(listener)
+      own.rows.add(listener)
       return () => {
-        own.delete(listener)
-        if (own.size === 0 && listeners.get(key) === own) {
+        own.rows.delete(listener)
+        if (own.rows.size === 0 && listeners.get(key) === own) {
           listeners.delete(key)
           const current = reads.get(key)
           if (current && current !== 'gone') {

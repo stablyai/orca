@@ -3,7 +3,8 @@
 import {
   botItemHostWaitingAsk,
   botItemQuestionPairing,
-  type BotItemQuestionPairing
+  type BotItemQuestionPairing,
+  type BotItemQuestionParseCache
 } from '../../../../../../src/shared/bots/bot-item-question-answers'
 import { botItemNamedAnswers } from '../../../../../../src/shared/bots/bot-item-answer-lines'
 import type { BotItemDecision } from '../../../../../../src/shared/bots/bot-item-ask'
@@ -52,13 +53,17 @@ export type MobileBotQuestionCache = WeakMap<
   }
 >
 
-function pairedQuestions(read: MobileBotQuestionRead, cache?: MobileBotQuestionCache) {
+function pairedQuestions(
+  read: MobileBotQuestionRead,
+  cache?: MobileBotQuestionCache,
+  parsed?: BotItemQuestionParseCache
+) {
   const { item, events } = read
   const cached = cache?.get(events)
   if (cached?.status === item.status) {
     return cached.questions
   }
-  const { questions } = botItemQuestionPairing(item, events)
+  const { questions } = botItemQuestionPairing(item, events, parsed)
   cache?.set(events, { status: item.status, questions })
   return questions
 }
@@ -67,7 +72,8 @@ export function mobileBotQuestionState(
   /** Absent on an older note, which names no question: its item says whether one still waits. */
   questionId: string | undefined,
   read: MobileBotQuestionRead | 'gone' | null,
-  cache?: MobileBotQuestionCache
+  cache?: MobileBotQuestionCache,
+  parsed?: BotItemQuestionParseCache
 ): MobileBotQuestionState {
   if (!read) {
     return OPEN_UNREAD
@@ -85,7 +91,7 @@ export function mobileBotQuestionState(
   if (asked !== null && newest !== null && newest < asked) {
     return OPEN_UNREAD
   }
-  const entry = pairedQuestions(read, cache).get(questionId)
+  const entry = pairedQuestions(read, cache, parsed).get(questionId)
   if (entry?.waiting || botItemHostWaitingAsk(item) === questionId) {
     const own = item.question?.eventId === questionId ? item.question.decisions : undefined
     return {
