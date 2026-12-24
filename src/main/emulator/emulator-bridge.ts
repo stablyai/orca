@@ -95,11 +95,8 @@ export class EmulatorBridge {
     device?: string
   ): Promise<EmulatorSessionInfo | null> {
     const active = this.getActiveForWorktree(worktreeId)
-    if (!active) {
-      return null
-    }
     const backend = this.backendForActiveWorktree(worktreeId)
-    if (!backend) {
+    if (!active || !backend) {
       return null
     }
     if (device) {
@@ -309,6 +306,12 @@ export class EmulatorBridge {
       'emulator_no_active',
       'No active emulator for this worktree — use orca emulator attach or open the pane'
     )
+  }
+
+  /** The worktrees whose session `kill` or `shutdown` on this target would end. */
+  async worktreesUsing(opts: EmulatorTargetOpts): Promise<string[]> {
+    const { udid } = await this.resolveTargetUdid(opts)
+    return this.sessionRegistry.worktreesOf(udid)
   }
 
   private async resolveTargetUdid(
