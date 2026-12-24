@@ -19,10 +19,15 @@ export const ORCAD_TERMINAL_HOST_FILENAME = 'bin/orca-terminal-host'
 export const ORCAD_TERMINAL_HOST_SLOT_FILE = 'terminal-host/orca-terminal-host'
 export const orcadTargetShipsTerminalHost = (target: string): boolean =>
   target.startsWith('linux-') && target.endsWith('-glibc')
+/** native/worktree-cow-clone: reflinks a new worktree; without it every create is a full checkout. */
+export const ORCAD_WORKTREE_COW_CLONE_FILENAME = 'bin/orca-worktree-cow-clone'
+export const ORCAD_WORKTREE_COW_CLONE_SLOT_FILE = 'worktree-cow-clone/orca-worktree-cow-clone'
+export const orcadTargetShipsWorktreeCowClone = (target: string): boolean =>
+  target.startsWith('linux-') && target.endsWith('-glibc')
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export const isOrcadExecutableArtifact = (filename: string): boolean =>
-  /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar)$/.test(
+  /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar|orca-worktree-cow-clone)$/.test(
     filename
   )
 
@@ -355,7 +360,8 @@ export function orcadArtifactFilenames(
       ]
     : [
         ORCAD_PROVIDER_EXEC_FILENAME,
-        ...(orcadTargetShipsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_FILENAME] : [])
+        ...(orcadTargetShipsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_FILENAME] : []),
+        ...(orcadTargetShipsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_FILENAME] : [])
       ]
   return [
     ...ORCAD_ARTIFACTS.filter((artifact) => !artifact.optional).map((a) => a.filename),

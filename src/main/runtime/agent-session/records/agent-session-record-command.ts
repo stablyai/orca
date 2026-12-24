@@ -38,7 +38,7 @@ import { releaseAgentSessionOwnerAfterSurfaceClose } from '../ownership/agent-se
 import {
   recordAgentSessionBotContextKeys,
   recordAgentSessionInstructionsKey,
-  withoutAgentSessionBotContextKeys,
+  withCompactedAgentSessionContext,
   withOpenedAgentSessionInstructionsKey,
   type AgentSessionInstructionsReceipt,
   type AgentSessionLaunchedInstructions
@@ -106,7 +106,7 @@ export type AgentSessionRecordCommand =
       launched?: AgentSessionLaunchedInstructions | null
     }
   | { kind: 'instructions-key'; receipt: AgentSessionInstructionsReceipt }
-  | { kind: 'clear-bot-context-keys'; fence?: number }
+  | { kind: 'context-compacted'; fence?: number }
   | { kind: 'bot-context-keys'; keys: AgentSessionBotContextKeys }
   | { kind: 'resume-point'; args: WithoutRecord<typeof reviseAgentSessionProviderResumePoint> }
   | {
@@ -218,8 +218,8 @@ export function applyAgentSessionRecordCommand(
     case 'instructions-key':
       next = recordAgentSessionInstructionsKey(record, command.receipt)
       break
-    case 'clear-bot-context-keys':
-      next = withoutAgentSessionBotContextKeys(record, command.fence)
+    case 'context-compacted':
+      next = withCompactedAgentSessionContext(record, command.fence)
       break
     case 'bot-context-keys':
       next = recordAgentSessionBotContextKeys(record, command.keys)

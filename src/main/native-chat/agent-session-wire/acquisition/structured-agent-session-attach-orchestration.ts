@@ -265,9 +265,9 @@ async function runAttachUnderAbort(
           onCompacted: () => {
             context.deps.turnContext?.compacted?.(sessionId)
             void context.deps.store
-              .updateRecord(sessionId, { kind: 'clear-bot-context-keys', fence })
+              .updateRecord(sessionId, { kind: 'context-compacted', fence })
               .catch((error) =>
-                context.deps.logger.warn('failed to clear bot context keys after compaction', {
+                context.deps.logger.warn('failed to update the context receipt after compaction', {
                   scope: 'compaction-clear',
                   sessionId,
                   error
