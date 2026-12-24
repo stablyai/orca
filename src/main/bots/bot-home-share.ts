@@ -1,22 +1,12 @@
 // The owner's choice at creation: a new bot starts with its own copies of another bot's SOUL.md and
 // memory. Copies, never the same files: each bot's MEMORY.md is tracked on its own, and two bots
 // writing one file would put back what the other removed.
+import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
 import { InvalidArgumentError } from '../runtime/rpc/rpc-argument-errors'
-import { botHomeFolder, type BotHomeFilesystem } from './bot-home'
-
-type ShareFilesystem = Pick<
-  BotHomeFilesystem,
-  | 'readText'
-  | 'readBytes'
-  | 'listNames'
-  | 'writeText'
-  | 'writeBytes'
-  | 'makeDirectory'
-  | 'isDirectory'
->
+import { type Home, ownPath } from './sharing/bot-share-own-path'
 
 /** `from`: the other bot's home folder. `to`: the new bot's, already seeded. */
 export type BotHomeShare = { from: string; soul: boolean; memory: boolean }
@@ -35,45 +25,73 @@ export function botHomeShareOf(
   if (!source) {
     throw new InvalidArgumentError('The bot to share from is gone.')
   }
-  return { from: botHomeFolder(source, botsRoot), soul: chosen.soul, memory: chosen.memory }
+  return { from: join(botsRoot, source.folder), soul: chosen.soul, memory: chosen.memory }
 }
 
-async function copyText(fs: ShareFilesystem, from: string, to: string): Promise<void> {
-  const text = await fs.readText(from)
-  if (text === null) {
-    throw new InvalidArgumentError(`Could not read ${from} to share it.`)
+/** The other bot's own file or folder, as the export reads it: never through a link, which could
+ *  carry content from anywhere on the computer into a bot that may later be exported. */
+async function ownOrRefuse(home: Home, segments: readonly string[]): Promise<string> {
+  const path = await ownPath(home, ...segments)
+  if (path !== null && path !== 'linked') {
+    return path.own
   }
-  await fs.writeText(to, text)
+  throw new InvalidArgumentError(
+    path === 'linked'
+      ? `Could not share ${join(home.path, ...segments)}: it is a link.`
+      : `Could not read ${join(home.path, ...segments)} to share it.`
+  )
 }
 
-async function copyTree(fs: ShareFilesystem, from: string, to: string): Promise<void> {
-  await fs.makeDirectory(to)
-  for (const name of await fs.listNames(from)) {
-    const source = join(from, name)
-    const target = join(to, name)
-    if (await fs.isDirectory(source)) {
-      await copyTree(fs, source, target)
+/** A failed read is never an empty copy: the caller removes the new home and creates no bot. */
+function unreadable(home: Home, segments: readonly string[]): InvalidArgumentError {
+  return new InvalidArgumentError(`Could not read ${join(home.path, ...segments)} to share it.`)
+}
+
+async function copyText(home: Home, name: string, to: string): Promise<void> {
+  const text = await readFile(await ownOrRefuse(home, [name]), 'utf8').catch(() => null)
+  if (text === null) {
+    throw unreadable(home, [name])
+  }
+  await writeFile(join(to, name), text)
+}
+
+async function copyTree(home: Home, segments: readonly string[], to: string): Promise<void> {
+  const entries = await readdir(await ownOrRefuse(home, segments), {
+    withFileTypes: true
+  }).catch(() => null)
+  if (entries === null) {
+    throw unreadable(home, segments)
+  }
+  await mkdir(to, { recursive: true })
+  for (const entry of entries) {
+    const next = [...segments, entry.name]
+    // Resolved again on the way down, so a path swapped for a link since the listing is refused.
+    const own = await ownOrRefuse(home, next)
+    if (entry.isDirectory()) {
+      await copyTree(home, next, join(to, entry.name))
       continue
     }
-    const bytes = await fs.readBytes(source)
+    const bytes = entry.isFile() ? await readFile(own).catch(() => null) : null
     if (bytes === null) {
-      throw new InvalidArgumentError(`Could not read ${source} to share it.`)
+      throw unreadable(home, next)
     }
-    await fs.writeBytes(target, bytes)
+    await writeFile(join(to, entry.name), bytes)
   }
 }
 
-/** Throws, leaving the new home as it was seeded, when something to share can't be read. */
-export async function shareBotSoulAndMemory(
-  fs: ShareFilesystem,
-  share: BotHomeShare,
-  to: string
-): Promise<void> {
+/** Throws, leaving the new home as it was seeded, when something to share is missing, unreadable
+ *  or a link. */
+export async function shareBotSoulAndMemory(share: BotHomeShare, to: string): Promise<void> {
+  const real = await realpath(share.from).catch(() => null)
+  if (real === null) {
+    throw new InvalidArgumentError(`Could not read ${share.from} to share it.`)
+  }
+  const home: Home = { path: share.from, real }
   if (share.soul) {
-    await copyText(fs, join(share.from, 'SOUL.md'), join(to, 'SOUL.md'))
+    await copyText(home, 'SOUL.md', to)
   }
   if (share.memory) {
-    await copyText(fs, join(share.from, 'MEMORY.md'), join(to, 'MEMORY.md'))
-    await copyTree(fs, join(share.from, 'memory'), join(to, 'memory'))
+    await copyText(home, 'MEMORY.md', to)
+    await copyTree(home, ['memory'], join(to, 'memory'))
   }
 }

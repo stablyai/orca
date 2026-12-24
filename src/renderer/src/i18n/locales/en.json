@@ -31262,6 +31262,8 @@
       "agentClaude": "Claude Code",
       "shareFrom": "Start from another bot",
       "shareNone": "Starts blank",
+      "shareGone": "No longer there",
+      "shareGoneHint": "That bot is gone: pick another, or start blank.",
       "hostUnreachable": "Can’t reach {{host}}",
       "hostUpdate": "Update Orca on {{host}}",
       "hostNoBots": "Orca on {{host}} can’t run bots yet",

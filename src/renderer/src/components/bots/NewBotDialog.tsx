@@ -102,7 +102,7 @@ export function NewBotDialogBody({
   const shown = shownDraft(proposal, draft, t)
   const keepDraft = (next: typeof draft): void => setDraft(canonicalDraft(proposal, next, t))
   const offer = useBotOfferHostChoice(open, hosts, offerHostId, offerAcceptance, proposal)
-  const { hostChoice, create, sharePicker, hostBots } = offer
+  const { hostChoice, create, sharePicker, shareDirty, hostBots } = offer
   const { hostId, blocked, label } = hostChoice.host
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
   const menu = useNewBotAgentMenu(hostId, open)
@@ -152,6 +152,7 @@ export function NewBotDialogBody({
         agentSetup.dirty ||
         projectField.dirty ||
         Boolean(hostChoice.dirty) ||
+        shareDirty ||
         intake.reading,
       skills: kept
     },

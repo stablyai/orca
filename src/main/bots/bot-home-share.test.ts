@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -32,6 +32,7 @@ function makeBot(overrides: Partial<Bot> = {}): Bot {
 const SOUL = '# Atlas\n\nReviews pull requests.\n'
 const MEMORY = '# Memory\n\n- 2026-11-01 owner prefers small PRs\n'
 const SEED_SOUL = '# Reviewer\n\nReviews docs.\n'
+const OUTSIDE = 'Private client roster: Ada, Bo.\n'
 
 describe('sharing a bot home into a new one', () => {
   let root: string
@@ -61,7 +62,7 @@ describe('sharing a bot home into a new one', () => {
 
   it('gives the new bot its own copies of the soul and memory, and nothing else', async () => {
     const to = await seedNewHome()
-    await shareBotSoulAndMemory(fs, { from, soul: true, memory: true }, to)
+    await shareBotSoulAndMemory({ from, soul: true, memory: true }, to)
 
     expect(await readFile(join(to, 'SOUL.md'), 'utf8')).toBe(SOUL)
     expect(await readFile(join(to, 'MEMORY.md'), 'utf8')).toBe(MEMORY)
@@ -77,7 +78,7 @@ describe('sharing a bot home into a new one', () => {
 
   it('copies only the soul when only the soul is shared', async () => {
     const to = await seedNewHome()
-    await shareBotSoulAndMemory(fs, { from, soul: true, memory: false }, to)
+    await shareBotSoulAndMemory({ from, soul: true, memory: false }, to)
 
     expect(await readFile(join(to, 'SOUL.md'), 'utf8')).toBe(SOUL)
     expect(await readFile(join(to, 'MEMORY.md'), 'utf8')).toBe(BOT_MEMORY_SEED)
@@ -86,7 +87,7 @@ describe('sharing a bot home into a new one', () => {
 
   it('copies only the memory when only the memory is shared', async () => {
     const to = await seedNewHome()
-    await shareBotSoulAndMemory(fs, { from, soul: false, memory: true }, to)
+    await shareBotSoulAndMemory({ from, soul: false, memory: true }, to)
 
     expect(await readFile(join(to, 'SOUL.md'), 'utf8')).toBe(SEED_SOUL)
     expect(await readFile(join(to, 'MEMORY.md'), 'utf8')).toBe(MEMORY)
@@ -96,12 +97,68 @@ describe('sharing a bot home into a new one', () => {
   it('refuses, seeding left as it was, when the other bot has nothing to share', async () => {
     const to = await seedNewHome()
     await rm(join(from, 'SOUL.md'))
-    await expect(shareBotSoulAndMemory(fs, { from, soul: true, memory: true }, to)).rejects.toThrow(
+    await expect(shareBotSoulAndMemory({ from, soul: true, memory: true }, to)).rejects.toThrow(
       'to share it'
     )
     expect(await readFile(join(to, 'SOUL.md'), 'utf8')).toBe(SEED_SOUL)
     expect(await readFile(join(to, 'MEMORY.md'), 'utf8')).toBe(BOT_MEMORY_SEED)
   })
+
+  // File links need the Windows symlink privilege, which stock hosts lack.
+  it.skipIf(process.platform === 'win32')('refuses a SOUL.md that is a link', async () => {
+    const to = await seedNewHome()
+    const outside = join(root, 'outside.md')
+    await writeFile(outside, OUTSIDE)
+    await rm(join(from, 'SOUL.md'))
+    await symlink(outside, join(from, 'SOUL.md'))
+
+    await expect(shareBotSoulAndMemory({ from, soul: true, memory: false }, to)).rejects.toThrow(
+      'it is a link'
+    )
+    expect(await readFile(join(to, 'SOUL.md'), 'utf8')).toBe(SEED_SOUL)
+  })
+
+  it('refuses a folder under memory that is a link', async () => {
+    const to = await seedNewHome()
+    const outside = join(root, 'outside')
+    await mkdir(outside)
+    await writeFile(join(outside, 'roster.md'), OUTSIDE)
+    await symlink(
+      outside,
+      join(from, 'memory', 'linked'),
+      process.platform === 'win32' ? 'junction' : 'dir'
+    )
+
+    await expect(shareBotSoulAndMemory({ from, soul: false, memory: true }, to)).rejects.toThrow(
+      'it is a link'
+    )
+  })
+
+  it('refuses when memory is not a folder', async () => {
+    const to = await seedNewHome()
+    await rm(join(from, 'memory'), { recursive: true })
+    await writeFile(join(from, 'memory'), OUTSIDE)
+
+    await expect(shareBotSoulAndMemory({ from, soul: false, memory: true }, to)).rejects.toThrow(
+      'to share it'
+    )
+  })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'refuses a memory folder it cannot list',
+    async () => {
+      const to = await seedNewHome()
+      const journal = join(from, 'memory', 'journal')
+      await chmod(journal, 0o000)
+      try {
+        await expect(
+          shareBotSoulAndMemory({ from, soul: false, memory: true }, to)
+        ).rejects.toThrow('to share it')
+      } finally {
+        await chmod(journal, 0o700)
+      }
+    }
+  )
 })
 
 describe('what a create is asked to share', () => {

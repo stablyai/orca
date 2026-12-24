@@ -34,7 +34,9 @@ export function useBotOfferHostChoice(
   const initial = offer?.initial
   const raw = useBotCreateHost(open, hosts, initial?.hostId ?? offerHostId, initial)
   const hostBots = useHostBots(raw.host.hostId)
-  const share = useNewBotShare(open, raw.host.hostId, hostBots, offer?.share)
+  // The offer's source reserves the create too, so it must take the choice as well as the computer
+  // making the bot.
+  const share = useNewBotShare(open, raw.host.hostId, hostBots, offer?.share, offer?.sourceHostId)
   const withShare = (params: BotCreateParams): BotCreateParams =>
     share.shareFrom ? { ...params, shareFrom: share.shareFrom } : params
   const [pinned, setPinned] = useState(initial?.installationId)
@@ -61,6 +63,7 @@ export function useBotOfferHostChoice(
     worktrees: omitted ? undefined : worktrees,
     hostBots,
     sharePicker: share.picker,
+    shareDirty: share.dirty,
     create: (hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot | null> =>
       offer ? offer.submit(route, withShare(params)) : createBot(hostId, withShare(params)),
     reveal: (bot: Bot) =>

@@ -32,7 +32,7 @@ export async function allocateBotHome(
   const fill = async (path: string, folder: string): Promise<void> => {
     await writeBotHome(deps.filesystem, path, { ...draft, folder, folderWorkspaceId: '' }, soul)
     if (share) {
-      await shareBotSoulAndMemory(deps.filesystem, share, path)
+      await shareBotSoulAndMemory(share, path)
     }
   }
   return makeBotsHome(deps, store, folder, name, agent, fill, Boolean(checkpoint))
