@@ -41,6 +41,8 @@ export type NotificationSettings = {
   notifyHiddenWorkspaces: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
+  /** macOS menu bar unread-workspace count next to the status item icon. Local only. */
+  menuBarUnreadCount: boolean
 }
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */

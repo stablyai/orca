@@ -18,6 +18,7 @@ import {
   setMacMenuBarIconVisible,
   type SystemTrayOptions
 } from '../../tray/system-tray'
+import { triggerMenuBarActivityTarget } from '../../tray/system-tray-activity-navigation'
 import {
   focusExistingMainWindow,
   safelyRevealWindow
@@ -276,6 +277,8 @@ export function getSystemTrayOptions(): SystemTrayOptions | null {
     installId: store.getSettings().telemetry?.installId ?? null,
     onOpen: showMainWindowFromTray,
     onOpenSettings: openSettingsFromSystemMenu,
+    onOpenActivityInbox: () => void openAppViewInMainWindow({ view: 'activity' }),
+    onSelectActivityItem: (target) => triggerMenuBarActivityTarget(target, isWindowRevealBlocked),
     onCheckForUpdates: () => {
       if (isWindowRevealBlocked()) {
         return

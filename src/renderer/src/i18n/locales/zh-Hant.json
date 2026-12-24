@@ -2550,6 +2550,14 @@
           "badge": "標記",
           "unread": "未讀"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "選單列中的未讀數量",
+        "description": "在 macOS 選單列中顯示未讀數量，以及未讀與進行中項目的快速跳轉清單。預設關閉。",
+        "search": {
+          "menuBar": "選單列",
+          "tray": "系統匣"
+        }
       }
     },
     "automaticUpdates": {
@@ -3567,7 +3575,19 @@
       "body": "Orca 仍在系統匣中執行"
     },
     "activityWaiting": "Orca - 活動等待中",
-    "activityWaitingSuffix": "活動等待中"
+    "activityWaitingSuffix": "活動等待中",
+    "menuBarCountsTooltip": "{{working}} 進行中 · {{unread}} 未讀已完成",
+    "unreadSectionHeader": "未讀 ({{count}})",
+    "workingSectionHeader": "工作中 ({{count}})",
+    "openActivityInbox": "開啟活動收件匣",
+    "moreItems": "還有 {{count}} 項…",
+    "activityStatus": {
+      "needsYou": "需要你",
+      "failed": "失敗",
+      "done": "已完成",
+      "unread": "未讀",
+      "working": "正在工作"
+    }
   },
   "worktreeJumpPalette": {
     "goToWebsite": "前往 {{value0}}",
@@ -17214,11 +17234,11 @@
             "a1f2c8d901": "檢視"
           },
           "SourceControl": {
+            "1406954883": "清除所有備註...",
             "memberPushSkipped": "已在本機提交。另一項操作正在進行中，請在操作完成後推送。",
             "memberReviewChanged": "存放庫已變更。請重新整理並檢查變更後再試一次。",
             "incompleteTaskIndex": "原始碼控制無法顯示所有變更。請縮小變更範圍並重新整理，再進行提交。",
             "createPrIntentReviewStaged": "請檢查已暫存的變更，然後再按一次「建立 PR」。",
-            "1406954883": "清除所有備註...",
             "conflictsSection": "衝突",
             "cc05b2d088": "在檔案總管中開啟",
             "03194cfff4": "本機工作階段狀態源自你在此處開啟的衝突。",

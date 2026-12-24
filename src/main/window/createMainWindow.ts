@@ -48,6 +48,8 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
 import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-listener-budget'
 import { setUnreadDockBadgeCount } from '../dock/unread-badge'
+import { setTrayActivitySnapshot, setTrayUnreadCount } from '../tray/system-tray'
+import { EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT } from '../../shared/tray/menu-bar-activity-types'
 
 export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
   installRendererHangStackPolicy(
@@ -258,6 +260,8 @@ export function createMainWindow(
     // Only clear app-wide badge and dictation forwarding when no other full window remains open.
     if (!hasFullTrustWindow()) {
       setUnreadDockBadgeCount(0)
+      setTrayUnreadCount(0)
+      setTrayActivitySnapshot(EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT)
       cancelDictationForwarding()
       getLoadedBrowserHub()?.browserManager.setDictationShortcutForwardingPredicate(null)
     }

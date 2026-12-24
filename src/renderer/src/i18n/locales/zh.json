@@ -1068,6 +1068,14 @@
           "badge": "角标",
           "unread": "未读"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "菜单栏中的未读数",
+        "description": "在 macOS 菜单栏中显示未读数以及未读和正在工作项的快速跳转列表。默认关闭。",
+        "search": {
+          "menuBar": "菜单栏",
+          "tray": "托盘"
+        }
       }
     },
     "general": {
@@ -2460,7 +2468,19 @@
       "body": "Orca 仍在系统托盘中运行"
     },
     "activityWaiting": "Orca - 活动等待中",
-    "activityWaitingSuffix": "有待处理活动"
+    "activityWaitingSuffix": "有待处理活动",
+    "menuBarCountsTooltip": "{{working}} 进行中 · {{unread}} 未读已完成",
+    "unreadSectionHeader": "未读 ({{count}})",
+    "workingSectionHeader": "工作中 ({{count}})",
+    "openActivityInbox": "打开活动收件箱",
+    "moreItems": "还有 {{count}} 项…",
+    "activityStatus": {
+      "needsYou": "需要你",
+      "failed": "失败",
+      "done": "已完成",
+      "unread": "未读",
+      "working": "正在工作"
+    }
   },
   "worktreeJumpPalette": {
     "matchLabel": {
@@ -16098,11 +16118,11 @@
             "a1f2c8d901": "查看"
           },
           "SourceControl": {
+            "1406954883": "清除所有笔记...",
             "memberPushSkipped": "已在本地提交。另一项操作正在进行，请在操作完成后推送",
             "memberReviewChanged": "仓库已发生变化。请刷新并检查更改后重试",
             "incompleteTaskIndex": "源代码控制无法显示所有更改。请缩小更改范围并刷新，然后再提交",
             "createPrIntentReviewStaged": "请检查已暂存的更改，然后重试“创建 PR”",
-            "1406954883": "清除所有笔记...",
             "conflictsSection": "冲突",
             "cc05b2d088": "在文件资源管理器中打开",
             "03194cfff4": "本地会话状态源自你在此处打开的冲突",

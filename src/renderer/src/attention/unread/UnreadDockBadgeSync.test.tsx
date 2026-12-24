@@ -5,6 +5,7 @@ import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
+import { EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT } from '../../../../shared/tray/menu-bar-activity-types'
 import { UnreadDockBadgeSync } from './UnreadDockBadgeSync'
 
 const originalApi = window.api
@@ -21,14 +22,17 @@ afterEach(() => {
 
 it('defaults off with a single clearing IPC and no counting work until enabled, then clears when disabled', () => {
   expect(getDefaultNotificationSettings().dockUnreadBadge).toBe(false)
+  expect(getDefaultNotificationSettings().menuBarUnreadCount).toBe(false)
 
   const setUnreadDockBadgeCount = vi.fn().mockResolvedValue(undefined)
+  const setMenuBarActivitySnapshot = vi.fn().mockResolvedValue(undefined)
   Object.defineProperty(window, 'api', {
     value: {
       ...originalApi,
       app: {
         ...originalApi?.app,
-        setUnreadDockBadgeCount
+        setUnreadDockBadgeCount,
+        setMenuBarActivitySnapshot
       }
     },
     configurable: true,
@@ -60,6 +64,8 @@ it('defaults off with a single clearing IPC and no counting work until enabled, 
   // and zero row reads, even across store updates.
   expect(setUnreadDockBadgeCount).toHaveBeenCalledTimes(1)
   expect(setUnreadDockBadgeCount).toHaveBeenLastCalledWith(0)
+  expect(setMenuBarActivitySnapshot).toHaveBeenCalledTimes(1)
+  expect(setMenuBarActivitySnapshot).toHaveBeenLastCalledWith(EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT)
   expect(unreadReads).toBe(0)
 
   act(() => {
@@ -70,9 +76,10 @@ it('defaults off with a single clearing IPC and no counting work until enabled, 
     })
   })
   expect(setUnreadDockBadgeCount).toHaveBeenCalledTimes(1)
+  expect(setMenuBarActivitySnapshot).toHaveBeenCalledTimes(1)
   expect(unreadReads).toBe(0)
 
-  // Turning the setting on mounts the selector, counts, and publishes the badge.
+  // Turning Dock on mounts the selector, counts, and publishes only the Dock badge (menu bar stays off).
   act(() => {
     useAppStore.setState({
       settings: {
@@ -83,25 +90,51 @@ it('defaults off with a single clearing IPC and no counting work until enabled, 
   })
   expect(unreadReads).toBeGreaterThan(0)
   expect(setUnreadDockBadgeCount).toHaveBeenLastCalledWith(2)
+  expect(setMenuBarActivitySnapshot).toHaveBeenCalledTimes(1)
 
-  // Turning it back off clears the badge to 0 and drops the subscription so further writes do no work.
+  // Turning Dock off and menu bar on clears Dock and mounts Activity-driven menu bar sync (no workspace badge reads).
+  const readsBeforeMenuBarOnly = unreadReads
   act(() => {
     useAppStore.setState({
       settings: {
         ...defaultSettings,
-        notifications: { ...defaultSettings.notifications, dockUnreadBadge: false }
+        notifications: {
+          ...defaultSettings.notifications,
+          dockUnreadBadge: false,
+          menuBarUnreadCount: true
+        }
       }
     })
   })
   expect(setUnreadDockBadgeCount).toHaveBeenLastCalledWith(0)
+  expect(unreadReads).toBe(readsBeforeMenuBarOnly)
+  expect(setMenuBarActivitySnapshot).toHaveBeenLastCalledWith(EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT)
+
+  // Hiding the menu bar icon clears the menu bar activity snapshot to empty and drops subscriptions.
+  act(() => {
+    useAppStore.setState({
+      settings: {
+        ...defaultSettings,
+        showMenuBarIcon: false,
+        notifications: {
+          ...defaultSettings.notifications,
+          dockUnreadBadge: false,
+          menuBarUnreadCount: true
+        }
+      }
+    })
+  })
+  expect(setMenuBarActivitySnapshot).toHaveBeenLastCalledWith(EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT)
 
   const readsAfterOff = unreadReads
-  const callsAfterOff = setUnreadDockBadgeCount.mock.calls.length
+  const dockCallsAfterOff = setUnreadDockBadgeCount.mock.calls.length
+  const snapshotCallsAfterOff = setMenuBarActivitySnapshot.mock.calls.length
   act(() => {
     useAppStore.setState({
       worktreesByRepo: { 'repo-1': [trackedUnreadRow('repo-1::/c')] }
     })
   })
   expect(unreadReads).toBe(readsAfterOff)
-  expect(setUnreadDockBadgeCount.mock.calls.length).toBe(callsAfterOff)
+  expect(setUnreadDockBadgeCount.mock.calls.length).toBe(dockCallsAfterOff)
+  expect(setMenuBarActivitySnapshot.mock.calls.length).toBe(snapshotCallsAfterOff)
 })

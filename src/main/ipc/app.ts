@@ -13,6 +13,7 @@ import { routeAppRestartRequest } from './renderer-requests/app-restart-request'
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
 import { destroySystemTray, inspectSystemTrayForQA } from '../tray/system-tray'
+import { isMenuBarAction } from '../tray/mac-menu-bar-protocol'
 import { registerRendererShutdownCheckpointHandler } from './renderer-shutdown-checkpoint'
 import type { RendererShutdownCheckpointService } from '../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerNativeAppHandlers } from './native-app-handlers'
@@ -101,11 +102,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
       if (
         command.operation === 'invoke' &&
         'action' in command &&
-        (command.action === 'open' ||
-          command.action === 'settings' ||
-          command.action === 'updates' ||
-          command.action === 'quit-completely' ||
-          command.action === 'quit')
+        isMenuBarAction(command.action)
       ) {
         return inspectSystemTrayForQA({ operation: 'invoke', action: command.action })
       }

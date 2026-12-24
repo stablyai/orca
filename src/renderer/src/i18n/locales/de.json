@@ -2349,6 +2349,14 @@
           "badge": "Kennzeichen",
           "unread": "ungelesen"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "Ungelesene Anzahl in der Menüleiste",
+        "description": "Zeigt die Anzahl ungelesener Einträge und eine Schnellzugriffsliste für ungelesene und aktive Elemente in der macOS-Menüleiste an. Standardmäßig deaktiviert.",
+        "search": {
+          "menuBar": "Menüleiste",
+          "tray": "Tray"
+        }
       }
     },
     "bots": {
@@ -3551,7 +3559,19 @@
       "body": "Orca läuft weiterhin im Infobereich"
     },
     "activityWaiting": "Orca - Ausstehende Aktivität",
-    "activityWaitingSuffix": "ausstehende Aktivität"
+    "activityWaitingSuffix": "ausstehende Aktivität",
+    "menuBarCountsTooltip": "{{working}} in Arbeit · {{unread}} ungelesen",
+    "unreadSectionHeader": "Ungelesen ({{count}})",
+    "workingSectionHeader": "Aktiv ({{count}})",
+    "openActivityInbox": "Aktivitäts-Posteingang öffnen",
+    "moreItems": "+{{count}} weitere…",
+    "activityStatus": {
+      "needsYou": "Erfordert dich",
+      "failed": "Fehlgeschlagen",
+      "done": "Fertig",
+      "unread": "Ungelesen",
+      "working": "Aktiv"
+    }
   },
   "worktreeJumpPalette": {
     "goToWebsite": "{{value0}} aufrufen",
@@ -17172,11 +17192,11 @@
             "a1f2c8d901": "Anzeigen"
           },
           "SourceControl": {
+            "1406954883": "Alle Notizen löschen…",
             "memberPushSkipped": "Lokaler Commit erstellt. Ein anderer Vorgang läuft noch. Danach pushen.",
             "memberReviewChanged": "Das Repository hat sich geändert. Vor dem nächsten Versuch die Ansicht aktualisieren und die Änderungen prüfen.",
             "incompleteTaskIndex": "Die Quellcodeverwaltung kann nicht alle Änderungen anzeigen. Vor dem Commit den Umfang der Änderungen reduzieren und die Ansicht aktualisieren.",
             "createPrIntentReviewStaged": "Vorgemerkte Änderungen prüfen und anschließend „PR erstellen“ erneut versuchen.",
-            "1406954883": "Alle Notizen löschen…",
             "conflictsSection": "Konflikte",
             "cc05b2d088": "In File Explorer öffnen",
             "03194cfff4": "Lokaler Sitzungsstatus, abgeleitet von einem hier geöffneten Konflikt.",

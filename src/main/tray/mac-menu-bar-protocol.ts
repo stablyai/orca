@@ -1,6 +1,14 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { spawnProcess } from '@orca/process-host'
-export type MenuBarAction = 'open' | 'settings' | 'updates' | 'quit-completely' | 'quit'
+export type MenuBarStaticAction =
+  | 'open'
+  | 'open-activity'
+  | 'settings'
+  | 'updates'
+  | 'quit-completely'
+  | 'quit'
+export type MenuBarDynamicAction = `unread:${number}` | `working:${number}`
+export type MenuBarAction = MenuBarStaticAction | MenuBarDynamicAction
 export type MenuBarItem = {
   id?: MenuBarAction
   label?: string
@@ -15,6 +23,7 @@ export type MenuBarQACommand =
 export type MenuBarSnapshot = {
   images: { scale: number; png: string }[]
   template: boolean
+  title: string
   tooltip: string
   menu: MenuBarItem[]
 }
@@ -22,7 +31,21 @@ export type MenuBarSnapshot = {
 export type MenuBarState = { menu: MenuBarItem[]; build: () => MenuBarSnapshot }
 
 export const FRAME_LIMIT = 256 * 1024
-const ACTIONS = new Set(['open', 'settings', 'updates', 'quit-completely', 'quit'])
+const STATIC_ACTIONS = new Set<string>([
+  'open',
+  'open-activity',
+  'settings',
+  'updates',
+  'quit-completely',
+  'quit'
+])
+const DYNAMIC_ACTION_PATTERN = /^(?:unread|working):([0-9]|1[0-5])$/
+
+export function isMenuBarAction(value: unknown): value is MenuBarAction {
+  return (
+    typeof value === 'string' && (STATIC_ACTIONS.has(value) || DYNAMIC_ACTION_PATTERN.test(value))
+  )
+}
 type Message =
   | { type: 'ready' }
   | { type: 'applied' | 'applying' | 'deferred' | 'pong'; id: number }
@@ -58,7 +81,7 @@ export class MenuBarOutput {
           (message.type === 'action' &&
             Number.isSafeInteger(message.sequence) &&
             message.sequence > 0 &&
-            ACTIONS.has(message.action))
+            isMenuBarAction(message.action))
         )
       ) {
         throw new Error('Invalid menu bar output')

@@ -2130,6 +2130,14 @@
           "badge": "rozet",
           "unread": "okunmamış"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "Menü çubuğunda okunmamış sayısı",
+        "description": "macOS menü çubuğunda okunmamış sayısını ve okunmamış ile çalışan öğelere hızlı geçiş listesini gösterin. Varsayılan olarak kapalıdır.",
+        "search": {
+          "menuBar": "menü çubuğu",
+          "tray": "tepsi"
+        }
       }
     },
     "cloudConsole": {
@@ -3551,7 +3559,19 @@
       "body": "Orca sistem tepsisinde çalışmaya devam ediyor"
     },
     "activityWaiting": "Orca - etkinlik bekleniyor",
-    "activityWaitingSuffix": "etkinlik bekleniyor"
+    "activityWaitingSuffix": "etkinlik bekleniyor",
+    "menuBarCountsTooltip": "{{working}} devam ediyor · {{unread}} okunmamış",
+    "unreadSectionHeader": "Okunmamış ({{count}})",
+    "workingSectionHeader": "Çalışıyor ({{count}})",
+    "openActivityInbox": "Etkinlik Gelen Kutusunu Aç",
+    "moreItems": "+{{count}} daha…",
+    "activityStatus": {
+      "needsYou": "Sizi bekliyor",
+      "failed": "Başarısız",
+      "done": "Tamamlandı",
+      "unread": "Okunmamış",
+      "working": "Çalışıyor"
+    }
   },
   "worktreeJumpPalette": {
     "goToWebsite": "{{value0}} adresine git",
@@ -17175,11 +17195,11 @@
             "a1f2c8d901": "Görüntüle"
           },
           "SourceControl": {
+            "1406954883": "Tüm notları temizle...",
             "memberPushSkipped": "Yerel commit oluşturuldu. Başka bir işlem sürüyor. İşlem bitince push yapın.",
             "memberReviewChanged": "Repo değişti. Yeniden denemeden önce görünümü yenileyip değişiklikleri gözden geçirin.",
             "incompleteTaskIndex": "Kaynak Kontrolü tüm değişiklikleri gösteremiyor. Commit yapmadan önce değişikliklerin kapsamını daraltıp görünümü yenileyin.",
             "createPrIntentReviewStaged": "Stage edilen değişiklikleri gözden geçirin, ardından “PR Oluştur” seçeneğini yeniden deneyin.",
-            "1406954883": "Tüm notları temizle...",
             "conflictsSection": "Conflict'ler",
             "cc05b2d088": "Dosya Gezgini'nde Aç",
             "03194cfff4": "Burada açtığınız bir conflict'ten türetilen yerel oturum durumu.",

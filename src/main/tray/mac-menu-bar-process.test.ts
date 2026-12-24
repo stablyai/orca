@@ -30,6 +30,7 @@ class Helper extends EventEmitter {
 const snapshot: MenuBarSnapshot = {
   images: [{ scale: 1, png: 'aWNvbg==' }],
   template: true,
+  title: '',
   tooltip: 'instance A',
   menu: [
     { id: 'open', label: 'Open' },

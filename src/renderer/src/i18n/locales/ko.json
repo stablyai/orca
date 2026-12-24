@@ -1056,6 +1056,14 @@
           "badge": "배지",
           "unread": "읽지 않음"
         }
+      },
+      "menuBarUnreadCount": {
+        "label": "메뉴 막대에 읽지 않은 항목 수 표시",
+        "description": "macOS 메뉴 막대에 읽지 않은 항목 수와 읽지 않음 및 작업 중 항목 빠른 이동 목록을 표시합니다. 기본적으로 꺼져 있습니다.",
+        "search": {
+          "menuBar": "메뉴 막대",
+          "tray": "트레이"
+        }
       }
     },
     "bots": {
@@ -2459,7 +2467,19 @@
       "body": "Orca가 시스템 트레이에서 계속 실행 중입니다"
     },
     "activityWaiting": "Orca - 활동 대기 중",
-    "activityWaitingSuffix": "활동 대기 중"
+    "activityWaitingSuffix": "활동 대기 중",
+    "menuBarCountsTooltip": "{{working}} 진행 중 · {{unread}} 읽지 않은 완료",
+    "unreadSectionHeader": "읽지 않음 ({{count}})",
+    "workingSectionHeader": "작업 중 ({{count}})",
+    "openActivityInbox": "활동 받은편지함 열기",
+    "moreItems": "+{{count}}개 더 보기…",
+    "activityStatus": {
+      "needsYou": "확인 필요",
+      "failed": "실패",
+      "done": "완료",
+      "unread": "읽지 않음",
+      "working": "작업 중"
+    }
   },
   "worktreeJumpPalette": {
     "matchLabel": {
@@ -16067,11 +16087,11 @@
             "a1f2c8d901": "보기"
           },
           "SourceControl": {
+            "1406954883": "모든 메모 지우기...",
             "memberPushSkipped": "로컬에 커밋했습니다. 다른 작업이 진행 중입니다. 작업이 끝나면 푸시하세요.",
             "memberReviewChanged": "저장소가 변경되었습니다. 새로고침하고 변경 사항을 검토한 후 다시 시도하세요.",
             "incompleteTaskIndex": "소스 제어에서 모든 변경 사항을 표시할 수 없습니다. 변경 범위를 줄이고 새로고침한 후 커밋하세요.",
             "createPrIntentReviewStaged": "스테이징된 변경 사항을 검토한 후 PR 만들기를 다시 시도하세요.",
-            "1406954883": "모든 메모 지우기...",
             "conflictsSection": "충돌",
             "cc05b2d088": "파일 탐색기에서 열기",
             "03194cfff4": "여기에서 연 충돌에서 파생된 로컬 세션 상태입니다.",

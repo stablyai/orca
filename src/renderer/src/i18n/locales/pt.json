@@ -937,7 +937,19 @@
       "body": "O Orca continua em execução na bandeja do sistema"
     },
     "activityWaiting": "Orca - atividade em espera",
-    "activityWaitingSuffix": "atividade em espera"
+    "activityWaitingSuffix": "atividade em espera",
+    "menuBarCountsTooltip": "{{working}} em andamento · {{unread}} não lidos",
+    "unreadSectionHeader": "Não lidos ({{count}})",
+    "workingSectionHeader": "Em andamento ({{count}})",
+    "openActivityInbox": "Abrir caixa de atividade",
+    "moreItems": "+{{count}} mais…",
+    "activityStatus": {
+      "needsYou": "Precisa de você",
+      "failed": "Falhou",
+      "done": "Concluído",
+      "unread": "Não lido",
+      "working": "Em andamento"
+    }
   },
   "dashboard": {
     "sidebar": {
@@ -3403,6 +3415,14 @@
           "dock": "dock",
           "badge": "selo",
           "unread": "não lido"
+        }
+      },
+      "menuBarUnreadCount": {
+        "label": "Contagem de não lidos na barra de menus",
+        "description": "Exibe a contagem de não lidos e uma lista de acesso rápido para itens não lidos e em andamento na barra de menus do macOS. Desativado por padrão.",
+        "search": {
+          "menuBar": "barra de menus",
+          "tray": "bandeja"
         }
       }
     },
@@ -13382,11 +13402,11 @@
       "right": {
         "sidebar": {
           "SourceControl": {
+            "1406954883": "Limpar todas as notas...",
             "memberPushSkipped": "O commit foi criado localmente. Outra operação está em andamento. Faça push quando ela terminar.",
             "memberReviewChanged": "O repositório mudou. Atualize a visualização e revise as alterações antes de tentar novamente.",
             "incompleteTaskIndex": "O Controle de Código-Fonte não consegue mostrar todas as alterações. Reduza o conjunto de alterações e atualize a visualização antes de fazer o commit.",
             "createPrIntentReviewStaged": "Revise as alterações em staging e tente “Criar PR” novamente.",
-            "1406954883": "Limpar todas as notas...",
             "conflictsSection": "Conflitos",
             "cc05b2d088": "Abrir no Explorador de Arquivos",
             "03194cfff4": "Estado de sessão local derivado de um conflito que você abriu aqui.",

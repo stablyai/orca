@@ -39,6 +39,7 @@ vi.mock('./tray-attention-icon', () => ({
   tintTrayTemplateForAttention: () => image
 }))
 vi.mock('./mac-menu-bar-image', () => ({
+  createMacAttentionImage: () => image,
   createMacMenuBarImage: () => image,
   stampMacDevBadge: () => image
 }))
@@ -52,6 +53,7 @@ vi.mock('./mac-menu-bar-tray', () => ({
       mocks.helper = callbacks
     }
     setImage = vi.fn()
+    setTitle = vi.fn()
     setToolTip = vi.fn()
     setMenu = vi.fn()
     isDestroyed = () => false

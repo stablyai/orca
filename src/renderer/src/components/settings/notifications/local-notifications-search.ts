@@ -3,6 +3,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { Translate } from '@/i18n/use-translate'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-support'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
@@ -155,8 +156,32 @@ const getDockBadgeCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => 
   }
 ])
 
+const getMenuBarUnreadCountCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  {
+    title: translate('settings.notifications.menuBarUnreadCount.label', 'Unread count in menu bar'),
+    description: translate(
+      'settings.notifications.menuBarUnreadCount.description',
+      'Show the unread count and a quick-jump list of unread and working items in the macOS menu bar. Off by default.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'settings.notifications.menuBarUnreadCount.search.menuBar',
+        'menu bar'
+      ),
+      ...translateSearchKeyword('settings.notifications.menuBarUnreadCount.search.tray', 'tray'),
+      ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.badge', 'badge'),
+      ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.unread', 'unread')
+    ]
+  }
+])
+
 export function getLocalNotificationsPaneSearchEntries(): SettingsSearchEntry[] {
-  return supportsUnreadIconBadge()
-    ? [...getLocalNotificationsCatalog(), ...getDockBadgeCatalog()]
-    : getLocalNotificationsCatalog()
+  const entries = [...getLocalNotificationsCatalog()]
+  if (supportsUnreadIconBadge()) {
+    entries.push(...getDockBadgeCatalog())
+  }
+  if (getRendererAppPlatform() === 'darwin' && !isWebClientLocation()) {
+    entries.push(...getMenuBarUnreadCountCatalog())
+  }
+  return entries
 }

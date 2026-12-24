@@ -6,6 +6,10 @@ import { app, ipcMain } from 'electron'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { reportUnreadDockBadgeCount } from '../dock/unread-dock-badge-coordinator'
+import {
+  reportMenuBarActivitySnapshot,
+  reportUnreadMenuBarCount
+} from '../dock/unread-menu-bar-coordinator'
 import { setMainUiLanguage } from '../i18n/main-i18n'
 import { getSystemLanguageDetection } from '../i18n/system-language'
 import { rebuildAppMenu } from '../menu/register-app-menu'
@@ -53,6 +57,8 @@ const NATIVE_APP_IPC_CHANNELS = [
   'app:isInstalledBundleReplaced',
   'app:quit',
   'app:setUnreadDockBadgeCount',
+  'app:setUnreadMenuBarCount',
+  'app:setMenuBarActivitySnapshot',
   'app:getMacCapturedDigitRowChords'
 ] as const
 
@@ -201,6 +207,12 @@ export function registerNativeAppHandlers(
   registerMacSymbolicHotkeysProbeHandler(readCommandStdout)
   ipcMain.handle('app:setUnreadDockBadgeCount', (event, count: number) => {
     reportUnreadDockBadgeCount(event.sender.id, count)
+  })
+  ipcMain.handle('app:setUnreadMenuBarCount', (event, count: number) => {
+    reportUnreadMenuBarCount(event.sender.id, count)
+  })
+  ipcMain.handle('app:setMenuBarActivitySnapshot', (event, snapshot: unknown) => {
+    reportMenuBarActivitySnapshot(event.sender.id, snapshot)
   })
 
   return () => {

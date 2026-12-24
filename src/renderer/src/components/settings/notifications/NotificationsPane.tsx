@@ -3,7 +3,9 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
 import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-support'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import {
   MacNotificationPermissionCard,
@@ -234,6 +236,24 @@ export function NotificationsPane({
             onToggle={() =>
               void updateNotificationSettings({
                 dockUnreadBadge: !notificationSettings.dockUnreadBadge
+              })
+            }
+          />
+        ) : null}
+
+        {getRendererAppPlatform() === 'darwin' && !isWebClientLocation() ? (
+          <NotificationSettingToggle
+            icon={<CircleDot className="size-4" />}
+            label={t('settings.notifications.menuBarUnreadCount.label', 'Unread count in menu bar')}
+            description={t(
+              'settings.notifications.menuBarUnreadCount.description',
+              'Show the unread count and a quick-jump list of unread and working items in the macOS menu bar. Off by default.'
+            )}
+            checked={notificationSettings.menuBarUnreadCount}
+            disabled={settings.showMenuBarIcon === false}
+            onToggle={() =>
+              void updateNotificationSettings({
+                menuBarUnreadCount: !notificationSettings.menuBarUnreadCount
               })
             }
           />

@@ -2,12 +2,26 @@ import { Menu, Tray, nativeTheme, type NativeImage } from 'electron'
 import { isLinuxTrayHostRegistered } from './linux-tray-host'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
-import { translateMain } from '../i18n/main-i18n'
 import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import { buildTrayMenu, safeMenuAction } from './system-tray-menu'
-import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
-import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
+import { composeTrayAttentionIcon } from './tray-attention-icon'
+import {
+  createMacAttentionImage,
+  createMacMenuBarImage,
+  stampMacDevBadge
+} from './mac-menu-bar-image'
 import { MacMenuBarTray, waitForMacMenuBarRetirement } from './mac-menu-bar-tray'
+import { applyMacMenuBarActivityTitle, formatMacMenuBarTooltip } from './mac-menu-bar-unread-title'
+import {
+  getTrayActivitySnapshot,
+  getTrayTitleCounts,
+  updateTrayActivitySnapshot,
+  updateTrayUnreadCount
+} from './mac-menu-bar-activity-state'
+import type {
+  MenuBarActivitySnapshot,
+  MenuBarActivityTarget
+} from '../../shared/tray/menu-bar-activity-types'
 
 import type { MenuBarQACommand } from './mac-menu-bar-protocol'
 import {
@@ -22,23 +36,18 @@ import {
 export type SystemTray = Tray | MacMenuBarTray
 
 export type SystemTrayOptions = {
-  /** App icon id from settings; the tray reuses the app icon image. */
   appIcon: unknown
-  /** True for dev/unpackaged instances; shows a DEV marker on the tray. */
   isDevInstance: boolean
-  /** Worktree/branch label identifying the dev instance, when known. */
   devInstanceLabel: string | null
-  /** Restore + show + focus the main window (recreating it if needed). */
   onOpen: () => void
-  /** Restore the main window and open its Settings surface. */
   onOpenSettings: () => void
-  /** Run the existing user-initiated update check. */
+  onOpenActivityInbox?: () => void
+  onSelectActivityItem?: (target: MenuBarActivityTarget) => void
   onCheckForUpdates: () => void
   /** Caller must mark quit intent; serve-mode user Quit may close only desktop windows. */
   onQuit: () => void
-  /** Confirm, then quit with every terminal session stopped; omitted where the item must not show (serve mode). */
+  /** Omitted where the item must not show (serve mode). */
   onQuitAndStopAllSessions?: () => void
-  /** Buckets the macOS menu-bar helper rollout. */
   installId: string | null
   onCreated?: () => void
 }
@@ -73,45 +82,28 @@ function applyTrayImage(): void {
   if (!tray || tray.isDestroyed() || !baseTrayImage) {
     return
   }
-
   if (process.platform === 'darwin') {
+    const counts = getTrayTitleCounts()
+    const tooltip = (attention: boolean) =>
+      formatMacMenuBarTooltip(baseTooltip(), devIndicator !== null, attention, counts)
     if (attentionActive) {
       try {
         // Disabling template tint enables amber attention but requires theme-appropriate literal glyph pixels.
-        const useLightGlyph = nativeTheme.shouldUseDarkColors
-        const attentionImage = composeTrayAttentionIcon(
-          tintTrayTemplateForAttention(baseTrayImage, useLightGlyph)
-        )
-        if (baseTrayImage.getScaleFactors().includes(2)) {
-          // toBitmap reads 1x only; explicitly rebuild the 2x representation for Retina.
-          const retinaAttentionImage = composeTrayAttentionIcon(
-            tintTrayTemplateForAttention(baseTrayImage, useLightGlyph, 2)
-          )
-          attentionImage.addRepresentation({
-            scaleFactor: 2,
-            dataURL: retinaAttentionImage.toDataURL()
-          })
-        }
-        attentionImage.setTemplateImage(false)
-        tray.setImage(attentionImage)
-        tray.setToolTip(
-          devIndicator
-            ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
-            : translateMain('tray.activityWaiting', 'Orca - activity waiting')
-        )
+        tray.setImage(createMacAttentionImage(baseTrayImage, nativeTheme.shouldUseDarkColors))
+        tray.setToolTip(tooltip(true))
+        applyMacMenuBarActivityTitle(tray, counts)
         return
       } catch (error) {
         // Native theme/bell callbacks are not guarded; image failures must fall back rather than escape into main.
         console.warn('[system-tray] macOS attention icon failed; showing plain icon', error)
       }
     }
-
     baseTrayImage.setTemplateImage(true)
     tray.setImage(baseTrayImage)
-    tray.setToolTip(baseTooltip())
+    tray.setToolTip(tooltip(false))
+    applyMacMenuBarActivityTitle(tray, counts)
     return
   }
-
   tray.setImage(attentionActive ? composeTrayAttentionIcon(baseTrayImage) : baseTrayImage)
 }
 
@@ -259,7 +251,7 @@ function replaceFailedHelperTray(failed: MacMenuBarTray, reason: 'fallback' | 'o
 }
 
 function setTrayMenu(opts: SystemTrayOptions): void {
-  const menu = buildTrayMenu(opts, devIndicator ? baseTooltip() : null)
+  const menu = buildTrayMenu(opts, devIndicator ? baseTooltip() : null, getTrayActivitySnapshot())
   if (tray instanceof MacMenuBarTray) {
     tray.setMenu(menu)
   } else {
@@ -267,10 +259,17 @@ function setTrayMenu(opts: SystemTrayOptions): void {
   }
 }
 
-/** Refreshes translated labels without recreating the tray or its actions. */
+let trayMenuRebuildPending = false
+
+/** Refreshes translated labels and dynamic items without recreating the tray. */
 export function rebuildSystemTrayMenu(): void {
+  if (trayMenuRebuildPending) {
+    return
+  }
+  trayMenuRebuildPending = true
   // Native tray writes must run outside AppKit callbacks.
   deferAppKitSceneMutation(() => {
+    trayMenuRebuildPending = false
     if (!tray || tray.isDestroyed() || !trayOptions) {
       return
     }
@@ -304,10 +303,27 @@ export function setTrayAttention(active: boolean): void {
   scheduleTrayImage()
 }
 
-/** Linux only: elsewhere the dot means the main window is hidden, which focusing another window leaves true. */
 export function clearTrayAttentionOnFocus(): void {
   if (process.platform === 'linux') {
     setTrayAttention(false)
+  }
+}
+
+export function setTrayUnreadCount(count: number): void {
+  if (process.platform === 'darwin' && updateTrayUnreadCount(count)) {
+    scheduleTrayImage()
+  }
+}
+
+export function setTrayActivitySnapshot(snapshot: MenuBarActivitySnapshot): void {
+  if (process.platform !== 'darwin') {
+    return
+  }
+  const { menuChanged, countsChanged } = updateTrayActivitySnapshot(snapshot)
+  if (menuChanged) {
+    rebuildSystemTrayMenu()
+  } else if (countsChanged) {
+    scheduleTrayImage()
   }
 }
 

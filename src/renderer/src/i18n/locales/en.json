@@ -2730,6 +2730,14 @@
           "unread": "unread"
         }
       },
+      "menuBarUnreadCount": {
+        "label": "Unread count in menu bar",
+        "description": "Show the unread count and a quick-jump list of unread and working items in the macOS menu bar. Off by default.",
+        "search": {
+          "menuBar": "menu bar",
+          "tray": "tray"
+        }
+      },
       "perfNotices": {
         "disk": {
           "label": "Disk almost full",
@@ -3613,7 +3621,19 @@
       "body": "Orca is still running in the system tray"
     },
     "activityWaiting": "Orca - activity waiting",
-    "activityWaitingSuffix": "activity waiting"
+    "activityWaitingSuffix": "activity waiting",
+    "menuBarCountsTooltip": "{{working}} in progress · {{unread}} unread",
+    "unreadSectionHeader": "Unread ({{count}})",
+    "workingSectionHeader": "Working ({{count}})",
+    "openActivityInbox": "Open Activity Inbox",
+    "moreItems": "+{{count}} more…",
+    "activityStatus": {
+      "needsYou": "Needs you",
+      "failed": "Failed",
+      "done": "Done",
+      "unread": "Unread",
+      "working": "Working"
+    }
   },
   "worktreeJumpPalette": {
     "goToWebsite": "Go to {{value0}}",

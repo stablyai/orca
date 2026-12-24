@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
@@ -93,8 +94,14 @@ export async function openNotificationClickRoute(
     return
   }
   const { worktreeId, repoId, paneKey, paneTarget, isChat } = route
+  const targetIdentity = workspaceIdentity ?? workspaceIdentityFor(worktreeId)
+  const rawExecutionHostId = getExecutionHostIdFromWorktreeHostIdentity(targetIdentity)
+  const executionHostId =
+    rawExecutionHostId && rawExecutionHostId !== LOCAL_EXECUTION_HOST_ID
+      ? rawExecutionHostId
+      : undefined
   // Route by the tab without revealing it: a tab moved to its own window is drawn there, and afterSelect focuses the notified leaf.
-  await selectWorkspace(workspaceIdentity ?? workspaceIdentityFor(worktreeId), {
+  await selectWorkspace(targetIdentity, {
     focus: true,
     ...(repoId !== null ? { repoId } : {}),
     ...(paneTarget ? { ownerTabId: paneTarget.tabId } : {}),
@@ -107,6 +114,7 @@ export async function openNotificationClickRoute(
         win.webContents.send('ui:focusEditorTab', {
           tabId: paneTarget.tabId,
           worktreeId,
+          ...(executionHostId ? { executionHostId } : {}),
           paneKey,
           userInitiated: true
         })

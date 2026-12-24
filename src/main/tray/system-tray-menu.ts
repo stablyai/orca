@@ -1,8 +1,13 @@
 import { translateMain } from '../i18n/main-i18n'
 import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import { quitAndStopAllSessionsMenuText } from '../menu/app-menu-quit-item'
+import {
+  EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT,
+  type MenuBarActivitySnapshot
+} from '../../shared/tray/menu-bar-activity-types'
 import type { TrayMenuItem } from './mac-menu-bar-tray'
 import type { SystemTrayOptions } from './system-tray'
+import { buildMenuBarActivityMenuItems } from './system-tray-activity-menu'
 
 // Tray/menu listeners lack IPC promise guards; contain action failures rather than throw fatally into main.
 export function safeMenuAction(action: () => void): () => void {
@@ -15,7 +20,18 @@ export function safeMenuAction(action: () => void): () => void {
   }
 }
 
-export function buildTrayMenu(opts: SystemTrayOptions, devLabel: string | null): TrayMenuItem[] {
+export function buildTrayMenu(
+  opts: SystemTrayOptions,
+  devLabel: string | null,
+  activitySnapshot: MenuBarActivitySnapshot = EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT
+): TrayMenuItem[] {
+  const activityItems =
+    process.platform === 'darwin'
+      ? buildMenuBarActivityMenuItems(activitySnapshot, {
+          onOpenActivityInbox: opts.onOpenActivityInbox,
+          onSelectActivityItem: opts.onSelectActivityItem
+        })
+      : []
   return [
     ...(devLabel
       ? ([
@@ -24,6 +40,7 @@ export function buildTrayMenu(opts: SystemTrayOptions, devLabel: string | null):
           { type: 'separator' }
         ] satisfies TrayMenuItem[])
       : []),
+    ...activityItems,
     {
       id: 'open',
       label: translateMain('tray.openOrca', 'Open Orca'),
