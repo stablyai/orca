@@ -22756,6 +22756,8 @@
       "notices": {
         "contextCleared": "上下文已清除",
         "compaction": "上下文已压缩",
+        "configurationWarning": "{{agent}} 配置警告。查看详情",
+        "deprecationNotice": "{{agent}}：弃用通知。查看详情",
         "details": "详情",
         "plan": "计划",
         "historyRepaired": "此聊天的部分历史记录无法加载",
