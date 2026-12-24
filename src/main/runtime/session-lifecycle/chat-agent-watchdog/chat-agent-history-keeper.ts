@@ -38,10 +38,12 @@ export class ChatAgentHistoryKeeper {
       if (this.latestStop.get(paneKey) !== stop) {
         return
       }
-      this.latestStop.delete(paneKey)
-      if (text) {
+      // A failed save stays unsaved, so the stop's next verdict retries it.
+      if (text && (await this.store.put(paneKey, { sessionId, text, savedAt: Date.now() }))) {
         this.saved.add(savedKey)
-        await this.store.put(paneKey, { sessionId, text, savedAt: Date.now() })
+      }
+      if (this.latestStop.get(paneKey) === stop) {
+        this.latestStop.delete(paneKey)
       }
     })
   }

@@ -18,10 +18,11 @@ export class ChatAgentHistoryStore {
     return (await this.load().catch(() => null))?.get(paneKey) ?? null
   }
 
-  async put(paneKey: string, history: SavedHistory): Promise<void> {
+  /** Whether the excerpt reached the file. */
+  async put(paneKey: string, history: SavedHistory): Promise<boolean> {
     const entries = await this.load().catch(() => null)
     if (!entries) {
-      return
+      return false
     }
     entries.delete(paneKey)
     entries.set(paneKey, history)
@@ -31,7 +32,7 @@ export class ChatAgentHistoryStore {
       }
       entries.delete(key)
     }
-    await this.write(entries)
+    return this.write(entries)
   }
 
   /** Keeps only the open chats' entries saved since `savedSince`; writes only when one goes. */
@@ -52,19 +53,19 @@ export class ChatAgentHistoryStore {
     }
   }
 
-  private async write(entries: ReadonlyMap<string, SavedHistory>): Promise<void> {
+  private async write(entries: ReadonlyMap<string, SavedHistory>): Promise<boolean> {
     const contents = JSON.stringify(Object.fromEntries(entries))
     const target = join(this.userDataPath, STORE_FILE)
     const temp = `${target}.${process.pid}.tmp`
-    this.saving = this.saving
-      .then(async () => {
-        await writeFile(temp, contents, { mode: 0o600 })
-        await rename(temp, target)
-      })
-      .catch(() => {
-        // A full or read-only disk loses only the excerpt; the agent's own file may still be there.
-      })
-    await this.saving
+    const saved = this.saving.then(async () => {
+      await writeFile(temp, contents, { mode: 0o600 })
+      await rename(temp, target)
+      return true
+    })
+    // A full or read-only disk loses only the excerpt; the agent's own file may still be there.
+    const settled = saved.catch(() => false)
+    this.saving = settled.then(() => undefined)
+    return settled
   }
 
   private load(): Promise<Map<string, SavedHistory>> {
