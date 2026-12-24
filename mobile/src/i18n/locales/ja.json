@@ -5474,6 +5474,7 @@
       "discardButton": "破棄",
       "discardConfirmMessage": "「{{path}}」への変更を破棄しますか？この操作は取り消せません。",
       "discardTitle": "変更を破棄",
+      "loadBranchesFailed": "ブランチを読み込めませんでした",
       "openPrMessage": "ブラウザで開きますか？",
       "openPrWithWarning": "ブラウザで開きますか？\n\n{{warning}}",
       "prCreatedTitle": "PR を作成しました",
@@ -6393,6 +6394,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira への接続に失敗しました",
       "connectLinearFailed": "Linear への接続に失敗しました",
+      "createIssueUnconfirmed": "作成を確認できませんでした。再作成する前に Issue を確認してください。",
       "createLinearIssueFailed": "Linear Issue の作成に失敗しました",
       "createProviderIssueFailed": "{{provider}} Issue の作成に失敗しました",
       "createTaskFailed": "タスクの作成に失敗しました",

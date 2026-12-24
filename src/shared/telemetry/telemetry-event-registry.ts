@@ -1,9 +1,4 @@
-import {
-  automaticAccountSwitchAttemptSchema,
-  automaticAccountSwitchContinuedSchema,
-  automaticAccountSwitchLimitReachedSchema,
-  automaticAccountSwitchingSettingChangedSchema
-} from './schemas/telemetry-automatic-account-switch-event-schemas'
+import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
@@ -91,10 +86,7 @@ import {
   featureWallTileClickedSchema,
   featureWallTileFocusedSchema,
   mobileSessionOpenedSchema,
-  nativeChatMessageSentSchema,
-  nativeChatPickerItemAcceptedSchema,
-  nativeChatPickerAcceptsDailySchema,
-  nativeChatToggledSchema,
+  nativeChatEventSchemas,
   orcaCliFeatureTipSetupClickedSchema,
   orcaCliFeatureTipSetupResultSchema,
   orcaCliFeatureTipShownSchema,
@@ -225,12 +217,7 @@ export const eventSchemas = {
   app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
   app_rail_intro_action: appRailIntroActionSchema,
 
-  native_chat_toggled: nativeChatToggledSchema,
-  native_chat_message_sent: nativeChatMessageSentSchema,
-  // Main-owned provider-accepted prompts; legacy message_sent includes commands and queued writes.
-  native_chat_prompt_submitted: nativeChatMessageSentSchema,
-  native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
-  native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
+  ...nativeChatEventSchemas,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,
@@ -312,10 +299,6 @@ export const eventSchemas = {
   settings_file_status: settingsFileStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
-  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
-  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
-  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
-  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
-
+  ...automaticAccountSwitchEventSchemas,
   ...browserExtensionsEventSchemas
 } as const
