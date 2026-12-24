@@ -88,7 +88,7 @@ export function isProjectGroupJoinableFromCatalog(
   )
 }
 
-/** Owner of each Move to group entry, keyed by group id; empty when the project can join them all. */
+/** Host each Move to group entry is saved on, keyed by group id; empty when the project can join them all. */
 export function getProjectGroupMoveTargetHosts(
   projectGroups: readonly ProjectGroupOwnerRecord[],
   moveTargets: readonly ProjectGroupOwnerRecord[],
@@ -103,7 +103,10 @@ export function getProjectGroupMoveTargetHosts(
   for (const group of moveTargets) {
     const joinable = isProjectGroupJoinableFromCatalog(projectGroups, group.id, catalog)
     hasOtherHost ||= !joinable
-    hosts.set(group.id, joinable ? getRuntimeTargetHostId(catalog) : getRepoExecutionHostId(group))
+    // An SSH group is saved in this app's catalog, not on the SSH host it is stamped with.
+    const groupHostId = getRepoExecutionHostId(group)
+    const savedIn = joinable ? catalog : ipcOrRuntimeTargetForHostId(groupHostId)
+    hosts.set(group.id, savedIn ? getRuntimeTargetHostId(savedIn) : groupHostId)
   }
   return hasOtherHost ? hosts : new Map()
 }
