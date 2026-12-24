@@ -11,7 +11,7 @@ import type { BotTurnNote } from './bot-idle-items-note'
 export const UNANSWERED_QUESTION_NOTE_EVERY_TURNS = 5
 
 export const unansweredQuestionNoteText = (cli = BOT_ORCA_CLI): string =>
-  `[Orca: if you asked your owner a question in this chat that's clearly still unanswered and still matters, put it on an item as Needs you. Skip questions already on an item and items your owner snoozed. Read the item with ${cli} bot item show <n>, then use ${cli} bot item set <n> --expected-version <Version from show> --status needs-you --comment '<context>' --ask '<question>', adding --option '...' per choice when it has choices. Add an item if you need one.]`
+  `[Orca: if you asked your owner a question in this chat that's clearly still unanswered and still matters, put it on an item as Needs you. Skip questions already on an item and items your owner snoozed. Read the item with ${cli} bot item show <n>, then use ${cli} bot item set <n> --expected-version <Version from show> --status needs-you --comment '<context>' [--ask '<question?>' [--option '...']... [--recommended <n>] [--multi]]... (one decision per --ask; repeat --ask for multiple questions, each with its own --option values; use 1-based --recommended <n> instead of writing '(recommended)' in option text). Add an item if you need one.]`
 
 /** The id items name a chat by: its /clear root. */
 function chatRoot(sessionId: string): string {

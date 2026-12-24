@@ -482,11 +482,13 @@ import {
   ConnectorWakeReplyPlace
 } from './connectors/connector-params'
 import {
+  AddFileParams,
   AttachParams as AttachParamsOfEmulatorParams,
   AxParams,
   ButtonParams,
   CloseEmulatorTabParams,
   EmulatorAvailabilityParams,
+  EmulatorKeyboardParams,
   EmulatorListDevicesParams,
   EmulatorListSimulatorsParams,
   EmulatorUnregisterActiveParams,
@@ -1879,6 +1881,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
   'desktopBrowserBridge.setUnroutedStatus': DesktopBrowserBridgeSetUnroutedStatusParams,
   'diagnostics.memory': DiagnosticsMemoryParams,
+  'emulator.addFile': AddFileParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
   'emulator.availability': EmulatorAvailabilityParams,
   'emulator.ax': AxParams,
@@ -1888,6 +1891,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.exec': ExecParams,
   'emulator.gesture': GestureParams,
   'emulator.key': KeyParams,
+  'emulator.keyboard': EmulatorKeyboardParams,
   'emulator.kill': KillParams,
   'emulator.launch': LaunchParams,
   'emulator.list': ListParams,
@@ -2344,6 +2348,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.runShow': RunShowParams,
   'orchestration.runStop': RunStopParams,
   'orchestration.runUse': RunUseParams,
+  'orchestration.sessionActiveRuns': SessionAddressParams,
   'orchestration.sessionAddress': SessionAddressParams,
   'orchestration.sessionWorkers': SessionWorkersParams,
   'orchestration.taskCreate': TaskCreateParams,

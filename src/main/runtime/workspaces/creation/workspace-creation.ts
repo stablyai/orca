@@ -107,7 +107,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       draft: (...inputs) => this.buildStartupForDraft(repo, ...inputs)
     })
     const activationCallbacks = createdWorkspaceActivationCallbacks(
-      this.notifyActivateWorktree.bind(this),
+      this.workspaceNavigation.activate.bind(this.workspaceNavigation),
       args.navigation,
       {
         hostId: getRepoExecutionHostId(repo),
@@ -144,6 +144,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
           activate: activationCallbacks.folder,
           setup: {
             runtimeTarget: () => this.getLocalGitExecutionOptionArgs(repo)[0],
+            gitBashProbe: startup.gitBashProbe,
             shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup)
           }
         }
@@ -219,6 +220,7 @@ export abstract class OrcaRuntimeWithCreateManagedWorktree extends OrcaRuntimeWi
       settings: createSettings,
       store,
       runtimeTarget: this.getLocalGitExecutionOptionArgs(repo)[0],
+      gitBashProbe: startup.gitBashProbe,
       shouldUseSetupRunner: this.canUseSetupRunner(startup.effectiveStartup),
       warning:
         [localCreate.staleBaseWarning, localCreate.includeCopyWarning, addResult.upstreamWarning]

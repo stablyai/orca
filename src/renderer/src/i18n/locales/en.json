@@ -210,7 +210,28 @@
         "installLockWait_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minutes.",
         "installLockWaitGivesUp_one": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.",
         "installLockWaitGivesUp_other": "Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.",
-        "installLockWaitHolderGone": "The other Orca install in this distro stopped. Orca takes over in a few seconds."
+        "installLockWaitHolderGone": "The other Orca install in this distro stopped. Orca takes over in a few seconds.",
+        "setAsideServerRunning": "An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.",
+        "setAsidePortHere": "A program in {{distro}} is using port {{port}}. Close it, then try again.",
+        "setAsidePortOtherDistro": "A program in another WSL distro is using port {{port}}. Close it, then try again.",
+        "setAsidePortInUse": "A program in {{distro}} or another WSL distro is using port {{port}}. Close it, then try again.",
+        "setAsideHolderUnproven": "Orca can’t confirm that the last server using this data has stopped. Close Orca anywhere else it’s connected to {{distro}}, then try again.",
+        "setAsideOtherDisk": "Orca’s data for {{distro}} is on a separate disk that another distro may be using. Move {{folder}} to the distro’s own disk, then try again.",
+        "setAsideNoNetworkList": "Orca couldn’t check {{distro}}: its network connections couldn’t be read. Nothing was changed. If this keeps happening, try `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.",
+        "setAsideNoProcessList": "Orca couldn’t check {{distro}}: its running programs couldn’t be read. Nothing was changed. If this keeps happening, try `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.",
+        "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
+        "setAsideUnanswered": "Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.",
+        "setAsideMoveFailed": "Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.",
+        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again."
+      },
+      "setAside": {
+        "button": "Set aside old server files…",
+        "accessibleLabel": "Set aside old server files in {{distro}}…",
+        "needed": "Orca can’t tell whether an earlier server in {{distro}} has stopped.",
+        "title": "Set aside old server files?",
+        "description": "Orca can’t tell whether an earlier server in {{distro}} has stopped. If it has, Orca sets that server’s leftover files aside and connects. Nothing is deleted, and nothing running is stopped.",
+        "cancel": "Cancel",
+        "action": "Set aside and connect"
       }
     },
     "agentSummary": {
@@ -19199,6 +19220,7 @@
           "description": "It will be signed out of Orca and can’t open your computers anymore.",
           "remove": "Remove",
           "removedHere": "Removed from this computer",
+          "signOutUnsaved": "Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying, but only until you quit it.",
           "stillSignedIn": "Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying.",
           "pairedDescription": "It can’t connect until you pair it again.",
           "removed": "Phone removed",
@@ -23930,10 +23952,8 @@
         "retryReasonNetworkError": "Network error"
       },
       "backgroundTasks": {
-        "monitoring": "Monitoring background tasks",
         "stop": "Stop",
         "stopTask": "Stop {{value0}}",
-        "stopAll": "Stop background tasks",
         "agent": "Background agent",
         "workflow": "Background workflow",
         "command": "Background command",
@@ -23941,7 +23961,6 @@
         "task": "Background task",
         "outputFile": "Output: {{value0}}",
         "detailsUnavailable": "Task details are unavailable for this session.",
-        "countShellCommandOne": "1 shell command",
         "stateWorking": "working",
         "stateMonitoring": "monitoring",
         "stateWaiting": "waiting",
@@ -23956,40 +23975,6 @@
         "groupMonitors": "Monitors",
         "groupWorkflows": "Workflows",
         "groupTasks": "Tasks",
-        "countAgents_one": "{{count}} agent",
-        "countAgents_other": "{{count}} agents",
-        "countShell_one": "{{count}} shell",
-        "countShell_other": "{{count}} shells",
-        "countMonitors_one": "{{count}} monitor",
-        "countMonitors_other": "{{count}} monitors",
-        "countWorkflows_one": "{{count}} workflow",
-        "countWorkflows_other": "{{count}} workflows",
-        "countTasks_one": "{{count}} task",
-        "countTasks_other": "{{count}} tasks",
-        "headerTotal_one": "{{count}} background task",
-        "headerTotal_other": "{{count}} background tasks",
-        "stateWorkingCount_one": "{{value0}} working",
-        "stateWorkingCount_other": "{{value0}} working",
-        "stateMonitoringCount_one": "{{value0}} monitoring",
-        "stateMonitoringCount_other": "{{value0}} monitoring",
-        "stateWaitingCount_one": "{{value0}} waiting",
-        "stateWaitingCount_other": "{{value0}} waiting",
-        "stateBlockedCount_one": "{{value0}} blocked",
-        "stateBlockedCount_other": "{{value0}} blocked",
-        "stateDoneCount_one": "{{value0}} done",
-        "stateDoneCount_other": "{{value0}} done",
-        "stateIdleCount_one": "{{value0}} stopped",
-        "stateIdleCount_other": "{{value0}} stopped",
-        "stateUnverifiableCount_one": "{{value0}} with status unavailable",
-        "stateUnverifiableCount_other": "{{value0}} with status unavailable",
-        "headerTotal": "{{value0}} background tasks",
-        "stateBlockedCount": "{{value0}} blocked",
-        "stateDoneCount": "{{value0}} done",
-        "stateIdleCount": "{{value0}} stopped",
-        "stateMonitoringCount": "{{value0}} monitoring",
-        "stateUnverifiableCount": "{{value0}} with status unavailable",
-        "stateWaitingCount": "{{value0}} waiting",
-        "stateWorkingCount": "{{value0}} working",
         "openAgent": "Open {{value0}}"
       },
       "jumpToLatest": "Jump to latest",
@@ -24737,7 +24722,9 @@
         "comments": "{{count}} comments",
         "unavailable": "Preview unavailable.",
         "retry": "Retry",
-        "retryKeyHint": "Preview unavailable. Press {{key}} to retry."
+        "retryKeyHint": "Preview unavailable. Press {{key}} to retry.",
+        "bareReferencesStopped": "Orca won't link numbers like #123 anymore",
+        "stopLinkingBareReferences": "Stop showing this preview for numbers like #123"
       },
       "webPeek": {
         "unavailable": "No preview for this page."
@@ -24907,6 +24894,8 @@
         "tooltip": "Fork from this response. The new chat includes this whole response, up to the end of its turn.",
         "unconfirmed": "{{agent}} couldn't confirm the fork",
         "unconfirmedDetail": "It may have opened anyway. Check Session History before forking again.",
+        "sourceRuns": "Workers still report to the original chat",
+        "sourceRunsDetail": "Worker questions and reports for {{runs}} stay there. To coordinate from the fork instead, ask it to run {{command}}. The fork then releases any other Run it coordinates.",
         "failed": "{{agent}} couldn't fork this chat",
         "hostUnsupported": "This host runs an older Orca. Update Orca on the host, then try again.",
         "failedDetail": "Your chat is unchanged. Try again.",
@@ -25084,7 +25073,9 @@
       "cardKindHidden": {
         "description": "You can change this anytime in",
         "settingsLink": "Settings > Chat UI > Turn activity",
-        "failed": "Couldn't save that. You can turn it off in Settings > Chat UI > Turn activity."
+        "failed": "Couldn't save that. You can turn it off in Settings > Chat UI > Turn activity.",
+        "behaviorSettingsLink": "Settings > Chat UI > Behavior",
+        "behaviorFailed": "Couldn't save that. You can turn it off in Settings > Chat UI > Behavior."
       },
       "ciResultLine": {
         "failingLead": "CI failing on",
@@ -26157,7 +26148,12 @@
         "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
         "backgroundCompactionSearchCompact": "compact",
         "backgroundCompactionSearchBackground": "background",
-        "backgroundCompactionSearchContext": "context"
+        "backgroundCompactionSearchContext": "context",
+        "bareGitHubReferencesTitle": "Link #123 to GitHub in chat",
+        "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
+        "bareGitHubReferencesSearchNumber": "issue number",
+        "bareGitHubReferencesSearchAutolink": "autolink",
+        "bareGitHubReferencesSearchPreview": "preview"
       },
       "voice": {
         "dictationLanguage": {
@@ -27226,6 +27222,23 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "Installed {{name}}",
+        "addedToPhotos": "Added {{name}} to Photos",
+        "savedToDownloads": "Saved {{name}} to Downloads",
+        "adding": "Adding to {{device}}…",
+        "addingFile": "Adding {{name}}…",
+        "addingFileOfMany": "Adding {{name}}… ({{position}} of {{total}})",
+        "unknownSource": "Drag these files from the file explorer to add them.",
+        "serverCannotReceive": "Couldn't copy files to the computer running this device. Workspaces on an SSH host aren't supported.",
+        "otherComputer": "These files are on another computer than this device, so they can't be added.",
+        "addedCount": "Added {{count}} files",
+        "addedCount_one": "Added {{count}} file",
+        "moreFailures": "…and {{count}} more",
+        "addedCount_other": "Added {{count}} files"
+      }
     }
   },
   "dashboardPopout": {
@@ -28227,6 +28240,10 @@
       "copyUploadedPathsFailed": "Could not copy uploaded paths.",
       "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
       "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
+    },
+    "manualRecoveryBanner": {
+      "title": "This terminal stopped responding",
+      "body": "Orca already reconnected it several times in the last few minutes."
     },
     "newerDaemonBanner": {
       "failedTitle": "Couldn't reopen this terminal",
@@ -31113,6 +31130,12 @@
       "keywordCopy": "copy",
       "keywordAndroid": "android"
     },
+    "iosClipboard": {
+      "label": "Copy from iOS Simulator to this computer",
+      "description": "Sync copied simulator text to this computer for newly opened simulators.",
+      "searchDescription": "Put text copied on an iOS simulator on this computer's clipboard.",
+      "keywordIos": "ios simulator"
+    },
     "errors": {
       "disabled": "Mobile Emulator is disabled in Settings.",
       "notAvailable": "Mobile Emulator is not available.",
@@ -31139,7 +31162,15 @@
       "scrcpyDownloadFailed": "Could not download scrcpy server: {{detail}}",
       "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated.",
       "simulatorNotResponding": "The simulator stopped responding (simctl {{command}} timed out). Restart the simulator, then try again.",
-      "noAppForUrl": "No app on this device can open that link."
+      "simulatorChanged": "This workspace is no longer using that simulator, so nothing was changed. Try again on the current one.",
+      "noAppForUrl": "No app on this device can open that link.",
+      "foldersUnsupported": "Folders cannot be added to a device.",
+      "uninstallableFile": "{{extension}} files cannot be installed here.",
+      "androidAppOnIos": "Android apps cannot run on an iOS Simulator.",
+      "iosAppOnAndroid": "iOS apps cannot run on an Android emulator.",
+      "droppedFileMissing": "File not found.",
+      "noFilesStorage": "This simulator has no Files storage.",
+      "mediaScanFailed": "Saved {{name}}, but Photos may not show it: the media scan failed."
     },
     "pane": {
       "listDevicesFailed": "Could not list emulator devices.",
@@ -31165,6 +31196,16 @@
       "starting": "Starting",
       "stopped": "Stopped",
       "otherOnServer": "Other devices on {{host}}"
+    },
+    "boot": {
+      "androidGpu": "Android graphics",
+      "androidGpuDescription": "Renderer for Android virtual devices Orca starts. AVD setting always follows each device’s own graphics mode. Automatic does too, except on macOS, where it uses the host GPU for devices whose mode is automatic or not set.",
+      "gpuAuto": "Automatic",
+      "gpuHost": "Host GPU",
+      "gpuAvd": "AVD setting",
+      "androidGpuSearch": "Choose whether Android virtual devices render on the host GPU.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
     },
     "control": {
       "updateServer": "Update Orca on {{host}} to use this.",
@@ -31193,6 +31234,21 @@
       "recent": "Recent links",
       "clearRecent": "Clear",
       "invalid": "Enter a full link without spaces, such as https://example.com or myapp://path."
+    },
+    "keyboard": {
+      "menu": "Keyboard",
+      "failed": "Couldn't change the simulator's keyboard.",
+      "sendEscape": "Send Escape",
+      "toggleSoftware": "Toggle software keyboard",
+      "simulateHardware": "Simulate hardware keyboard",
+      "capture": "Keyboard capture"
+    },
+    "frame": {
+      "label": "Device frame",
+      "match": "Match device",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "No frame"
     }
   },
   "ephemeralVm": {
@@ -33565,6 +33621,7 @@
       "hideShared": "Hide shared agents",
       "hideSleepingBots": "Hide sleeping bots",
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
+      "workerDisplay": "Worker display",
       "hideSleepingWorkers": "Hide sleeping workers",
       "hideSleepingWorkersAria": "Hide a bot's worker workspaces that have nothing running",
       "noneMatch": "No bots match these filters."
@@ -34776,6 +34833,7 @@
         "unavailable": "Can’t reach this app. Check the address, then try again.",
         "noTool": "This bot no longer has that tool.",
         "desktopOnly": "Sign in from Orca on {{host}}.",
+        "noKeyring": "This computer has no system keyring, so Orca can’t save a sign-in here.",
         "denied": "Access wasn’t allowed.",
         "expired": "The sign-in expired. Try again.",
         "couldNotSignIn": "Couldn’t sign in. Try again."
@@ -36451,5 +36509,13 @@
   },
   "links": {
     "openRequestFailed": "Orca couldn't open that. Try again."
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "The clone runs non-interactively (BatchMode=yes) on the machine that will hold the repository, using the SSH keys and agent on that machine rather than the ones on this computer.",
+      "sshPassphrase": "A passphrase-protected key cannot prompt there, so load it into an agent on that machine (ssh-add) and retry.",
+      "untrustedHostKey": "It has not trusted this host key yet — connect once from a shell on that machine to record it in its known_hosts.",
+      "httpsSignIn": "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, sign in with gh auth login, then run gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

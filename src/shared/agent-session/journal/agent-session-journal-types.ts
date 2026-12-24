@@ -112,6 +112,12 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
   input: unknown
   /** Provider-supplied identity within this item stream; optional for mixed-version peers. */
   callId?: string
+  /** A helper's call ID can recur. Null marks a live completion with no known turn. */
+  codexHelperTurnId?: string | null
+  /** A completed history entry carried a running preview because its final output was absent. */
+  codexHelperPreview?: true
+  /** A snapshot can precede the helper's full history. */
+  codexHelperSnapshot?: true
   state: AgentJournalToolCallState
   /** Only beside `state: 'failed'`, which builds that predate it read as they always did. Read
    *  both through `agentJournalToolCallLifecycle`. */

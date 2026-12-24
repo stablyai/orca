@@ -4,7 +4,8 @@ import {
   type SpoolRecord
 } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
-import { AgentHookServerRuntimeEnv } from './server-runtime-env'
+import { HookServerRuntimeEnv } from './server-runtime-env'
+import { AgentHookServerIngestRemote } from './server-ingest-remote'
 import { ClaudeAgentViewBridge } from '../../claude/agent-view/agent-view-bridge'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
@@ -14,12 +15,28 @@ import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plug
 import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
 
-export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
+export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerIngestRemote {
+  protected readonly runtimeEnv = new HookServerRuntimeEnv({
+    transport: () => ({ port: this.port, token: this.token, env: this.env }),
+    statusHooksEnabled: () => this.statusHooksEnabled
+  })
   protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   readonly claudeAgentViews = this.createClaudeAgentViews()
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
   private statusHookInitialization: Promise<void> | null = null
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
+
+  buildPtyEnv(awaitingHookDecision = false): Record<string, string> {
+    return this.runtimeEnv.buildPtyEnv(awaitingHookDecision)
+  }
+
+  get endpointFilePath(): string | null {
+    return this.runtimeEnv.endpointFilePath
+  }
+
+  get lastStatusPath(): string | null {
+    return this.lastStatusFilePath
+  }
 
   protected stopStatusHookLifecycle(): void {
     this.claudeContinuations.requests.clear()
@@ -179,7 +196,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     if (enabled === this.statusHooksEnabled) {
       if (enabled && this.server && filterChanged) {
         this.activateClaudeHelperObservations()
-        this.startOpenCodeBinderLoop()
+        this.openCodeSessionBinding.start()
       }
       return
     }
@@ -189,7 +206,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       clearAgentToolCallInputs()
       this.claudeAgentViews.release()
       this.flushStatusPersistSync()
-      this.stopOpenCodeBinderLoop()
+      this.openCodeSessionBinding.stop()
       this.clearAllAssistantMessageRetries()
       this.clearAllTranscriptPolls()
     }
@@ -198,7 +215,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       void this.initializeStatusHookOwner().catch((error: unknown) => {
         console.error('[agent-hooks] status initialization failed', error)
       })
-      this.startOpenCodeBinderLoop()
+      this.openCodeSessionBinding.start()
     }
   }
 
@@ -230,12 +247,12 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         return
       }
       // Drain before binding so replay cannot race live hooks.
-      if (this.endpointDir) {
+      if (this.runtimeEnv.endpointDir) {
         const replayedPaneKeys = new Set<string>()
         // Why: records replay in order, so a per-record allowance would add up across panes.
         const answerBy = hookRootAnswerDeadline()
         await drainAgentHookSpoolAsync({
-          endpointDir: this.endpointDir,
+          endpointDir: this.runtimeEnv.endpointDir,
           getPersistedLaunchTokenHash: (paneKey) =>
             this.hydratedLaunchTokenHashByPaneKey.get(this.resolvePaneKeyAlias(paneKey)),
           ingest: async (record: SpoolRecord) => {
