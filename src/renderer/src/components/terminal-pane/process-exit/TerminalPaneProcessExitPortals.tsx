@@ -33,15 +33,8 @@ function PaneProcessExitPortalItem({
   const [dismissedExitedStart, setDismissedExitedStart] = useState<typeof paneStart>(undefined)
   const storeExitedHidden =
     paneStart !== undefined && paneStart.status === 'exited' && dismissedExitedStart === paneStart
-  const inputClosedPtyId = localProcessExit?.ptyId
-  const boundPtyId = useAppStoreEntry('terminalLayoutsByTabId', inputClosedPtyId ? tabId : null)
-    ?.ptyIdsByLeafId?.[pane.leafId]
-  const inputClosedPtyGone =
-    inputClosedPtyId !== undefined &&
-    (paneStart?.status === 'exited' ||
-      (boundPtyId !== undefined && boundPtyId !== inputClosedPtyId))
   const processExit: PaneProcessExit | undefined =
-    (inputClosedPtyGone ? undefined : localProcessExit) ??
+    (localProcessExit?.dismissed ? undefined : localProcessExit) ??
     (paneStart?.status === 'exited' && !storeExitedHidden
       ? {
           paneId: pane.id,
