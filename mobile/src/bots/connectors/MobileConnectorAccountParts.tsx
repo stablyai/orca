@@ -13,7 +13,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import { mobileBotAccessCopy } from '../access/mobile-bot-access-copy'
 import type { PhoneBot } from '../core/host-bots-operations'
-import { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
+import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
 import {
   MobileWhoCanAskOwnerFace,
   MobileWhoCanAskPersonRow,
