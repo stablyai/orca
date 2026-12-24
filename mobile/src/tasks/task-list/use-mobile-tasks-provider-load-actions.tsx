@@ -17,7 +17,7 @@ import {
 } from '../../../../src/shared/work-items/work-item-pagination'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../src/shared/github/work-items/work-item-ssh-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { GITHUB_REPO_CONCURRENCY } from './mobile-tasks-options'
 import type { LinearTeam, RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { mapWithConcurrency } from '../item-detail/mobile-tasks-item-mapping'
@@ -149,36 +149,81 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     ]
   )
 
-  const loadLinearContext = useCallback(async (): Promise<void> => {
-    if (!client || connState !== 'connected' || !tasksSupported) {
-      return
+  const linearContextRequestId = useRef(0)
+  const linearWorkspaceSwitch = useRef<{ pending: boolean } | null>(null)
+  useLayoutEffect(() => {
+    return () => {
+      linearContextRequestId.current += 1
+      linearWorkspaceSwitch.current = null
     }
-    // Untagged like the team and issue reads, so all of them follow the same host; account writes only
-    // go out once the bound host is confirmed as that same tracker host.
-    const statusReply = await linearAccountStatusRead.request(client)
-    const status = linearAccountStatusRead.interpret(statusReply)
-    setLinearConnected(status.connected === true)
-    if (status.connected !== true) {
-      setLinearWorkspaces([])
-      setLinearTeams([])
-      setSelectedLinearTeamIds(new Set())
-      setSelectedLinearWorkspaceId(null)
-      syncTaskHydrationLinearWorkspace(queryClient, hostId, null)
-      return
-    }
-    const workspaces = status.workspaces ?? []
-    const workspaceId = resolveLinearStatusWorkspaceId(status)
-    setLinearWorkspaces(workspaces)
-    setSelectedLinearWorkspaceId(workspaceId)
-    syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
+  }, [client, connState, hostId, tasksSupported])
 
-    const teamsReply = await linearWorkspaceTeamListRead.request(client, {
-      workspaceId: workspaceId ?? undefined
-    })
-    const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
-    setLinearTeams(teams)
-    setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
-  }, [client, connState, hostId, queryClient, tasksSupported])
+  const beginLinearWorkspaceSwitch = useCallback(() => {
+    // The picker changes before the host saves it, so a status read can still report the old workspace.
+    const selection = { pending: true }
+    linearWorkspaceSwitch.current = selection
+    linearContextRequestId.current += 1
+    return {
+      isCurrent: () => linearWorkspaceSwitch.current === selection,
+      finish: () => {
+        selection.pending = false
+      }
+    }
+  }, [])
+
+  const loadLinearContext = useCallback(async (): Promise<void> => {
+    if (
+      !client ||
+      clientRef.current !== client ||
+      connState !== 'connected' ||
+      !tasksSupported ||
+      linearWorkspaceSwitch.current?.pending
+    ) {
+      return
+    }
+    const requestId = ++linearContextRequestId.current
+    const generation = client.getGeneration?.()
+    const isCurrent = () =>
+      linearContextRequestId.current === requestId &&
+      clientRef.current === client &&
+      client.getGeneration?.() === generation
+    try {
+      // Untagged like the team and issue reads, so all follow the same host.
+      const statusReply = await linearAccountStatusRead.request(client)
+      if (!isCurrent()) {
+        return
+      }
+      const status = linearAccountStatusRead.interpret(statusReply)
+      setLinearConnected(status.connected === true)
+      if (status.connected !== true) {
+        setLinearWorkspaces([])
+        setLinearTeams([])
+        setSelectedLinearTeamIds(new Set())
+        setSelectedLinearWorkspaceId(null)
+        syncTaskHydrationLinearWorkspace(queryClient, hostId, null)
+        return
+      }
+      const workspaces = status.workspaces ?? []
+      const workspaceId = resolveLinearStatusWorkspaceId(status)
+      setLinearWorkspaces(workspaces)
+      setSelectedLinearWorkspaceId(workspaceId)
+      syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
+
+      const teamsReply = await linearWorkspaceTeamListRead.request(client, {
+        workspaceId: workspaceId ?? undefined
+      })
+      if (!isCurrent()) {
+        return
+      }
+      const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
+      setLinearTeams(teams)
+      setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
+    } catch (error) {
+      if (isCurrent()) {
+        throw error
+      }
+    }
+  }, [client, clientRef, connState, hostId, queryClient, tasksSupported])
 
   const persistLinearTeamSelection = useCallback(
     (teamIds: Set<string>, allTeams: LinearTeam[]) => {
@@ -286,6 +331,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     ...model,
     refreshJiraConnection,
     connectJiraAccount,
+    beginLinearWorkspaceSwitch,
     loadLinearContext,
     persistLinearTeamSelection,
     fetchGitHubItemsPage,

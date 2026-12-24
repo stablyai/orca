@@ -87,50 +87,62 @@ export function selectMobileTasksLinearWorkspace(model: TaskFilterModel, workspa
     hostCapabilities,
     hostId,
     linearAccountBindingRef,
+    beginLinearWorkspaceSwitch,
     loadLinearContext,
     setError
   } = model
   model.setSelectedLinearWorkspaceId(workspaceId)
+  model.setLinearTeams([])
   model.setSelectedLinearTeamIds(new Set())
   if (!client) {
     return
   }
+  const selection = beginLinearWorkspaceSwitch()
   const binding = linearAccountBindingRef.current
+  const generation = client.getGeneration?.()
   const isCurrent = () =>
-    linearAccountBindingRef.current === binding && (!clientRef || clientRef.current === client)
-  void trackerAccountWriteClient(linearAccountBindingRef, client, {
-    pairedHostId: hostId,
-    hostCapabilities
-  })
-    .then((target) => {
-      if (!isCurrent()) {
-        return
-      }
-      return linearWorkspaceSelect.request(target, { workspaceId }).then((reply) => {
-        if (isCurrent()) {
-          if (linearWorkspaceSelect.interpret(reply).accepted) {
-            model.keepLinearWorkspace?.(workspaceId)
-          }
-          return loadLinearContext()
-        }
+    selection.isCurrent() &&
+    linearAccountBindingRef.current === binding &&
+    clientRef.current === client &&
+    client.getGeneration?.() === generation
+  void (async () => {
+    try {
+      const target = await trackerAccountWriteClient(linearAccountBindingRef, client, {
+        pairedHostId: hostId,
+        hostCapabilities
       })
-    })
-    .catch((err) => {
       if (!isCurrent()) {
         return
       }
-      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
+      const reply = await linearWorkspaceSelect.request(target, { workspaceId })
+      if (!isCurrent()) {
+        return
+      }
+      if (linearWorkspaceSelect.interpret(reply).accepted) {
+        model.keepLinearWorkspace?.(workspaceId)
+      }
+      selection.finish()
+      await loadLinearContext()
+    } catch (error) {
+      if (!isCurrent()) {
+        return
+      }
+      if (error instanceof TrackerAccountDestinationError && error.requiresReopen) {
         linearAccountBindingRef.current = null
         model.setShowFilterSheet?.(false)
       }
       // Show the workspace the desktop kept, not the one picked here.
+      selection.finish()
       void loadLinearContext().catch(() => {})
       setError(
-        err instanceof Error
-          ? err.message
+        error instanceof Error
+          ? error.message
           : translate('tasks.filterPickers.switchWorkspaceFailed', 'Failed to switch workspace')
       )
-    })
+    } finally {
+      selection.finish()
+    }
+  })()
 }
 
 function reposNarrowed(model: TaskFilterModel): boolean {

@@ -289,7 +289,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   const settled =
     ready && streams.every((stream, index) => held.rows[index] !== undefined || failureOf(stream))
   const streamsSettled = useTabSettled({
-    tabKey: `${hostId}\n${tasksView}\n${taskState}\n${tasksView === 'for-you' ? '' : searchText}\n${effectiveRepoKey}`,
+    tabKey: `${hostId}\n${tasksView}\n${taskState}\n${tasksView === 'for-you' ? '' : searchText}\n${effectiveRepoKey}\n${shownSources.includes('github')}\n${streamsKey}`,
     live: taskStateHydrated,
     settled,
     hasRows: model.items.length > 0 || held.rows.some((rows) => rows && rows.length > 0)
