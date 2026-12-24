@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import {
   WORKSPACE_CLEANUP_CLASSIFIER_VERSION,
   type WorkspaceCleanupCandidate,
@@ -217,7 +217,7 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
 
 // Consent release stays here so it still runs when the lazy removal chunk fails to load.
 function createDeferredWorkspaceCleanupActions(
-  set: Parameters<StateCreator<AppState>>[0],
+  set: AppStoreSet,
   get: () => AppState
 ): Pick<
   WorkspaceCleanupSlice,

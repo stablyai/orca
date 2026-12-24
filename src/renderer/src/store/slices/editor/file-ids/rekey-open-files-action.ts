@@ -1,6 +1,5 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
 import { rekeyFileIdRecord } from './open-file-path-rekey'
 import { rekeyEditorBuffers } from '../buffers/editor-buffer-record'
@@ -11,7 +10,7 @@ import {
 import { renameEditorFilesThroughLayoutOwner } from '../tabs/editor-file-rename-through-layout-owner'
 import { editorFileWorkspaces } from '../tabs/workspace-editor-files'
 
-// The store change is pure, so a layout-owner build applies it in the frame that shows main's rename.
+// The store change is pure, so it can be applied in the frame that shows main's rename.
 export type RekeyOpenFilesPatch =
   | { ok: true; patch: Partial<AppState> }
   | Extract<RekeyOpenFilesResult, { ok: false }>
@@ -147,8 +146,8 @@ export function rekeyOpenFilesPatch(
 }
 
 export function createRekeyOpenFilesAction(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'rekeyOpenFilesForPathChange'> {
   return {
     rekeyOpenFilesForPathChange: ({ rekeys, moveOperationId }) => {

@@ -90,20 +90,6 @@ export function isPaneSleepRecord(record: Pick<SleepingAgentSessionRecord, 'orig
   return record.origin === undefined || record.origin === 'worktree-sleep'
 }
 
-/** Only host-wake sleep records count: live/quit panes restore themselves, and done or tab-open-only panes wait for their tab. */
-export function hasSleptAgentToWake(
-  records: Record<string, SleepingAgentSessionRecord> | undefined,
-  worktreeId: string
-): boolean {
-  return Object.values(records ?? {}).some(
-    (record) =>
-      record.worktreeId === worktreeId &&
-      isPaneSleepRecord(record) &&
-      record.state !== 'done' &&
-      record.restoreOnTabOpenOnly !== true
-  )
-}
-
 const RESUMABLE_TUI_AGENT_SET: ReadonlySet<string> = new Set(RESUMABLE_TUI_AGENTS)
 const PROVIDER_SESSION_ID_MAX_LENGTH = 512
 
