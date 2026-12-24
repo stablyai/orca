@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import Database from '../../../../sqlite/sync-database'
 import { OrchestrationDb } from '../orchestration-db'
+import { REMOTE_OWNED_SCHEMA_SQL } from './remote-owned-schema-sql'
 
 function hasIndex(db: OrchestrationDb, name: string): boolean {
   return (
@@ -25,30 +26,24 @@ describe('remote_placements and remote_dispatches migration', () => {
     dirs.push(dir)
     const path = join(dir, 'orchestration.db')
 
-    const initial = new OrchestrationDb(path)
-    const run = initial.createRun({
-      objective: 'Pre-migration run',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null
-    })
-    const task = initial.createTask({ runId: run.id, spec: 'Existing remote work' })
-    initial.db.exec(`
-      INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, server_name, state)
-      VALUES ('conv_pre', '${run.id}', 'env_studio', 'fp_peer', 'fp_home', 'Mac Studio', 'open');
-      INSERT INTO remote_placements (task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status, dispatch_id)
-      VALUES ('${task.id}', '${run.id}', 'env_studio', 'conv_pre', 'accepted', 'req_pre', 'ready', 'ctx_pre_1');
-      INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, agent)
-      VALUES ('ctx_pre_1', 'conv_pre', '${run.id}', 'env_studio', '${task.id}', 'dispatched', 'ready', 'codex');
-    `)
-    initial.close()
-
-    // Strip the new index and columns to reproduce a pre-migration database on disk.
     const raw = new Database(path)
-    raw.exec('DROP INDEX IF EXISTS idx_remote_dispatches_follow_up')
-    raw.exec('ALTER TABLE remote_placements DROP COLUMN origin_ref')
-    raw.exec('ALTER TABLE remote_dispatches DROP COLUMN origin_ref')
-    raw.exec('ALTER TABLE remote_dispatches DROP COLUMN follow_up_of_dispatch_id')
-    raw.close()
+    const preMigrationSchema = REMOTE_OWNED_SCHEMA_SQL.replace(/^\s*--[^\n]*$/gm, '')
+      .replace(/^  origin_ref\s+TEXT,?$/gm, '')
+      .replace(/^  follow_up_of_dispatch_id\s+TEXT$/gm, '')
+      .replace(/,\s*\);/g, '\n);')
+    try {
+      raw.exec(preMigrationSchema)
+      raw.exec(`
+        INSERT INTO remote_run_links (conversation_id, run_id, environment_id, peer_fingerprint, home_fingerprint, server_name, state)
+        VALUES ('conv_pre', 'run_pre', 'env_studio', 'fp_peer', 'fp_home', 'Mac Studio', 'open');
+        INSERT INTO remote_placements (task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status, dispatch_id)
+        VALUES ('task_pre', 'run_pre', 'env_studio', 'conv_pre', 'accepted', 'req_pre', 'ready', 'ctx_pre_1');
+        INSERT INTO remote_dispatches (dispatch_id, conversation_id, run_id, environment_id, task_id, status, worker_state, agent)
+        VALUES ('ctx_pre_1', 'conv_pre', 'run_pre', 'env_studio', 'task_pre', 'dispatched', 'ready', 'codex');
+      `)
+    } finally {
+      raw.close()
+    }
 
     for (let pass = 0; pass < 2; pass += 1) {
       const migrated = new OrchestrationDb(path)
