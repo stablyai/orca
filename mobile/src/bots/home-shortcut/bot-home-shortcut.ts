@@ -24,6 +24,7 @@ import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar
 import { decodeHostStatusReply, readHostStatusReply } from '../../query/host-status-query'
 import { paletteForScheme } from '../../theme/mobile-theme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import {
   relaysToServers,
   scopeRpcClientToExecutionHost
@@ -56,9 +57,13 @@ function bundled(source: ImageSourcePropType, place = WHOLE_FACE): HomeShortcutL
   return { uri, ...place }
 }
 
-async function readUploadedPicture(client: RpcClient, botId: string): Promise<string | null> {
+async function readUploadedPicture(
+  client: RpcClient,
+  botId: string,
+  options?: SendRequestOptions
+): Promise<string | null> {
   const read = readHostMethodReply(
-    await botAvatarRead.request(client, { botId }),
+    await botAvatarRead.request(client, { botId }, options),
     botAvatarRead.interpret
   )
   if (read.kind !== 'answered') {
@@ -104,7 +109,11 @@ export type BotShortcutHost = { pairedHostId: string; executionHost: ExecutionHo
 
 type HostBots = { client: RpcClient; bots: readonly PhoneBot[] }
 
-async function readBots(client: RpcClient, host: BotShortcutHost): Promise<HostBots | null> {
+async function readBots(
+  client: RpcClient,
+  host: BotShortcutHost,
+  options?: SendRequestOptions
+): Promise<HostBots | null> {
   const local = host.executionHost === LOCAL_EXECUTION_HOST_ID
   if (!local) {
     const status = decodeHostStatusReply(await readHostStatusReply(client))?.status
@@ -113,7 +122,11 @@ async function readBots(client: RpcClient, host: BotShortcutHost): Promise<HostB
     }
   }
   const scoped = local ? client : scopeRpcClientToExecutionHost(client, host.executionHost)
-  const read = await readHostBots(scoped, hostBotsKey(host.pairedHostId, host.executionHost))
+  const read = await readHostBots(
+    scoped,
+    hostBotsKey(host.pairedHostId, host.executionHost),
+    options
+  )
   return read.kind === 'bots' ? { client: scoped, bots: read.bots } : null
 }
 
@@ -135,9 +148,10 @@ const DRAWING = 'drawing'
 async function shortcutOf(
   client: RpcClient,
   host: BotShortcutHost,
-  bot: PhoneBot
+  bot: PhoneBot,
+  options?: SendRequestOptions
 ): Promise<HomeShortcut> {
-  const png = isUploadAvatar(bot.avatar) ? await readUploadedPicture(client, bot.id) : null
+  const png = isUploadAvatar(bot.avatar) ? await readUploadedPicture(client, bot.id, options) : null
   // An upload the computer couldn't read is drawn, and remembered, as none: the next refresh retries.
   const drawn = isUploadAvatar(bot.avatar) && !png ? { ...bot, avatar: null } : bot
   return {
@@ -195,7 +209,10 @@ async function redrawPinned(
       executionHost === host.executionHost &&
       (pairedHostId === host.pairedHostId || !paired.has(pairedHostId))
   )
-  const read = pinned.length > 0 ? await readBots(client, host) : null
+  // Nobody asked for this: it must not wake a server the desktop let sleep, or keep one in use.
+  const options =
+    host.executionHost === LOCAL_EXECUTION_HOST_ID ? undefined : { envelope: { idlePassive: true } }
+  const read = pinned.length > 0 ? await readBots(client, host, options) : null
   if (!read) {
     return
   }
@@ -207,7 +224,7 @@ async function redrawPinned(
       continue
     }
     try {
-      const next = await shortcutOf(read.client, host, bot)
+      const next = await shortcutOf(read.client, host, bot, options)
       if (!isCurrent(next.look)) {
         await inTurn(DRAWING, async () => {
           // A pin, or another computer that lists the bot, may have redrawn it meanwhile.

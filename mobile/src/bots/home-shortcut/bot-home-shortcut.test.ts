@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { HomeShortcut } from '../../../modules/orca-home-shortcuts/src/index'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { makeTestBot } from '../../../../src/shared/bots/bot.test-fixture'
 import {
   createFakeRpcClient,
@@ -39,10 +40,16 @@ function computer() {
   const held = new Map<string, Promise<void>>()
   const unreadable = new Set<string>()
   const asked: string[] = []
+  const relayed: string[] = []
   const client = createFakeRpcClient()
-  client.sendRequest = async (method) => {
+  client.sendRequest = async (method, _params, options) => {
+    if (options?.envelope?.executionHost) {
+      relayed.push(`${method} ${options.envelope.idlePassive ? 'passive' : 'asked'}`)
+    }
     if (method === 'status.get') {
-      return rpcSuccess('status', { capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY] })
+      return rpcSuccess('status', {
+        capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY, MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY]
+      })
     }
     if (method === 'bots.list') {
       return rpcSuccess('list', {
@@ -65,7 +72,7 @@ function computer() {
     return resolve
   }
   const isAsked = (picture: string) => vi.waitFor(() => expect(asked).toContain(picture))
-  return { bots, client, unreadable, hold, isAsked }
+  return { bots, client, unreadable, relayed, hold, isAsked }
 }
 
 const icons = () =>
@@ -195,4 +202,29 @@ it('keeps a pin from another computer that lists the same bot', async () => {
   await stuck
 
   expect(icons()).toEqual({ a: 'Laptop on laptop' })
+})
+
+it('marks a refresh’s relayed reads as nobody asking, but not a pin’s', async () => {
+  const desk = computer()
+  const server = { pairedHostId: 'desk', executionHost: 'runtime:server' } as const
+  desk.bots.set('a', { name: 'First', avatar: 'upload:1' })
+  await pinBotShortcut(desk.client, server, 'a')
+  await settle()
+  const [status, list, picture, ...refresh] = desk.relayed
+  expect([status, list, picture]).toEqual([
+    'status.get asked',
+    'bots.list asked',
+    'bots.avatar.read asked'
+  ])
+  expect(refresh).toEqual(['status.get passive', 'bots.list passive'])
+
+  desk.relayed.length = 0
+  desk.bots.set('a', { name: 'Second', avatar: 'upload:2' })
+  await refreshBotShortcuts(desk.client, 'desk')
+  expect(desk.relayed).toEqual([
+    'status.get passive',
+    'bots.list passive',
+    'bots.avatar.read passive'
+  ])
+  expect(icons()).toEqual({ a: 'Second on desk' })
 })
