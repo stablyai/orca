@@ -1,3 +1,4 @@
+import { assertThreadDirectory } from '../../../runtime/agent-session/launch/thread-directory'
 import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
 import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -111,10 +112,10 @@ export async function assertStructuredAgentSessionInputReady(input: {
   session: StructuredAgentSessionHostSession
   binding: StructuredAgentSessionProviderChild
   next: AgentJournalSubmission & { liveTurnId?: string }
-  disposed: boolean
+  isDisposed: () => boolean
   signal?: AbortSignal
 }): Promise<void> {
-  const { deps, sessionId, session, binding, next, disposed, signal } = input
+  const { deps, sessionId, session, binding, next, isDisposed, signal } = input
   const work = await deps.currentWork(sessionId)
   if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
     refuseLiveInput()
@@ -125,7 +126,7 @@ export async function assertStructuredAgentSessionInputReady(input: {
     const current = deps.sessions.get(sessionId) === session && session.child === binding
     if (
       signal?.aborted ||
-      disposed ||
+      isDisposed() ||
       deps.sessions.get(sessionId) !== session ||
       !structuredAgentSessionChildAcceptsInput({
         child: binding,
@@ -186,7 +187,15 @@ export async function assertStructuredAgentSessionInputReady(input: {
       )
     })
   }
-  if (waits) {
+  const record = deps.record(sessionId)
+  if (
+    waits ||
+    (record?.threadDirectory &&
+      !(await assertThreadDirectory(record, deps.resolveWorkspacePath).then(
+        () => true,
+        () => false
+      )))
+  ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
       ...agentSessionFailureWords(
@@ -194,5 +203,12 @@ export async function assertStructuredAgentSessionInputReady(input: {
         { surface: 'rejection' }
       )
     })
+  }
+  if (record?.threadDirectory) {
+    // 目录解析期间可能取消交接、移交会话或关闭子进程。
+    await assertChildReady(await deps.stopping(sessionId))
+    if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+      refuseLiveInput()
+    }
   }
 }

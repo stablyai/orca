@@ -219,17 +219,18 @@ export function admitJournalQueueBatch(
         }
         continue
       }
+      const splitId = `${clientMessageId}:split:${offset + 1}`
       for (const row of run.rows) {
         replaceJournalDomainQueueRow(db, target, row, {
           ...row.card,
           ...cleared,
-          state: 'withdrawn'
+          state: 'withdrawn',
+          consumedAs: splitId
         })
         changedIds.push(row.card.messageId)
       }
-      const id = `${clientMessageId}:split:${offset + 1}`
       insertJournalDomainQueueRow(db, target, {
-        messageId: id,
+        messageId: splitId,
         body,
         position: first.card.position,
         fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
@@ -245,7 +246,7 @@ export function admitJournalQueueBatch(
           : {}),
         ...(run.targetSelection ? { targetSelection: run.targetSelection } : {})
       })
-      changedIds.push(id)
+      changedIds.push(splitId)
     }
     const hold = queueSplitHold(
       pauses,

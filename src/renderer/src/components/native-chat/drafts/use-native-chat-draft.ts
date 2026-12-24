@@ -1,3 +1,5 @@
+import { resumeReopenedThread } from './recover-thread-transfer'
+import { leaseThreadEditor } from './thread-editor-lease'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
 
@@ -31,6 +33,13 @@ export function useNativeChatDraft(
   /** Shows text appended during an IME composition, which owns the field until it settles. */
   flushDraftAppends: () => void
 } {
+  useEffect(() => {
+    const release = leaseThreadEditor(scopeKey)
+    if (release) {
+      void resumeReopenedThread(scopeKey).catch(() => {})
+    }
+    return release
+  }, [scopeKey])
   const subscribe = useCallback(
     (listener: () => void) => subscribeToNativeChatComposerDraft(scopeKey, listener),
     [scopeKey]

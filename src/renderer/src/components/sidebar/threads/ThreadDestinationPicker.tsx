@@ -1,3 +1,4 @@
+import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { useRef, useState } from 'react'
@@ -118,10 +119,71 @@ function copyActivityStamps(): WorkspaceActivityStampSlots {
 
 export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
   const t = useTranslate()
-  // Set while open; taken once so background work can't move rows under the pointer.
-  const [stamps, setStamps] = useState<WorkspaceActivityStampSlots | null>(null)
-  const open = stamps !== null
+  const [open, setOpen] = useState(false)
   const label = t('threads.location', 'New thread in…')
+  function select(target: ThreadDestination) {
+    setOpen(false)
+    launch(target)
+  }
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy || !next) {
+          setOpen(next)
+        }
+      }}
+    >
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button variant="ghost-muted" size="icon-xs" aria-disabled={busy} aria-label={label}>
+              <ChevronDown className="size-3.5" />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      <PopoverContent
+        align="end"
+        className="w-80"
+        onCloseAutoFocus={(event) => {
+          const active = document.activeElement
+          if (
+            active &&
+            active !== document.body &&
+            event.target instanceof HTMLElement &&
+            !event.target.contains(active)
+          ) {
+            event.preventDefault()
+          }
+        }}
+      >
+        {open && (
+          <ThreadDestinationList store={store} label={label} isBot={isBot} select={select} />
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+// 只有打开时才读取目录和主机列表，侧栏保留原有跨主机行为。
+export function ThreadDestinationList({
+  store,
+  label,
+  isBot,
+  select,
+  chooseFolder
+}: Pick<Props, 'store' | 'isBot'> & {
+  label: string
+  select: Props['launch']
+  chooseFolder?: (known: Worktree[]) => void
+}) {
+  const t = useTranslate()
+  // 两个入口只在弹层打开时挂载列表，固定本次活动时间快照，避免后台更新挪动选项。
+  const [stamps] = useState(copyActivityStamps)
   const list = useRef<HTMLDivElement>(null)
   const current = useAppStoreKey('activeWorktreeId')
   const currentHost = useAppStoreKey('activeWorkspaceExecutionHostId')
@@ -135,7 +197,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
     title: string
     current: boolean
   }[] = []
-  if (stamps) {
+  {
     const worktrees = selectWorktreesByRepo(store)
     const folders = selectFolderWorkspaces(store).flatMap((folder) => {
       const group = findIndexedProjectGroupOwner(
@@ -170,7 +232,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
         continue
       }
       const host = parseRoutableExecutionHostId(hostId)
-      if (!host) {
+      if (!host || (chooseFolder && (host.kind !== 'local' || parseWslUncPath(workspace.path)))) {
         continue
       }
       const repo = findIndexedRepoOwnerForHost(store.repos, workspace.repoId, hostId)
@@ -199,109 +261,78 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
         b.workspace.lastActivityAt - a.workspace.lastActivityAt
     )
   }
-  function select(target: ThreadDestination) {
-    setStamps(null)
-    launch(target)
-  }
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (!busy || !next) {
-          setStamps(next ? copyActivityStamps() : null)
-        }
-      }}
-    >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <PopoverTrigger asChild>
-            <Button variant="ghost-muted" size="icon-xs" aria-disabled={busy} aria-label={label}>
-              <ChevronDown className="size-3.5" />
-            </Button>
-          </PopoverTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          {label}
-        </TooltipContent>
-      </Tooltip>
-      <PopoverContent
-        align="end"
-        className="w-80"
-        onCloseAutoFocus={(event) => {
-          const active = document.activeElement
-          if (
-            active &&
-            active !== document.body &&
-            event.target instanceof HTMLElement &&
-            !event.target.contains(active)
-          ) {
-            event.preventDefault()
-          }
+    <Command label={label} density="menu" filter={matchDestination}>
+      <CommandInput
+        variant="menu"
+        onValueChange={() => {
+          // cmdk can scroll the previous selection while it reorders results, especially on clear.
+          requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
         }}
-      >
-        <Command label={label} density="menu" filter={matchDestination}>
-          <CommandInput
-            variant="menu"
-            onValueChange={() => {
-              // cmdk can scroll the previous selection while it reorders results, especially on clear.
-              requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
-            }}
-            placeholder={t('threads.search', 'Search workspaces…')}
-          />
-          <CommandList ref={list} className="[overflow-anchor:none]">
-            <CommandEmpty>{t('threads.noMatch', 'No matching workspaces')}</CommandEmpty>
-            <CommandGroup heading={label} variant="menu">
-              {!isWebClientLocation() && (
-                <CommandItem
-                  value="home"
-                  keywords={[t('threads.home', 'Home')]}
-                  onSelect={() => select(null)}
-                >
-                  <House className="size-4" />
-                  {t('threads.home', 'Home')}
-                </CommandItem>
-              )}
-              {destinations.map(({ workspace, hostId, hostName, repo, title, current }) => {
-                const key = composeWorktreeHostIdentity(hostId, workspace.id)
-                return (
-                  <CommandItem
-                    key={key}
-                    value={key}
-                    keywords={[
-                      getActivityThreadWorkspaceTitle(workspace),
-                      title,
-                      workspace.path,
-                      workspace.branch,
-                      hostName ?? ''
-                    ]}
-                    onSelect={() => select({ id: workspace.id, hostId })}
-                  >
-                    {repo ? <RepoMark repo={repo} /> : <Folder className="size-4" />}
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate">{title}</span>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="block truncate text-3xs text-muted-foreground">
-                            {[hostName, workspace.path].filter(Boolean).join(' · ')}
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent side="right" className="max-w-80 wrap-anywhere">
-                          {workspace.path}
-                        </TooltipContent>
-                      </Tooltip>
-                    </span>
-                    {current && (
-                      <span className="text-3xs text-muted-foreground">
-                        {t('threads.currentLabel', 'Current')}
+        placeholder={t('threads.search', 'Search workspaces…')}
+      />
+      <CommandList ref={list} className="[overflow-anchor:none]">
+        <CommandEmpty>{t('threads.noMatch', 'No matching workspaces')}</CommandEmpty>
+        <CommandGroup heading={label} variant="menu">
+          {!chooseFolder && !isWebClientLocation() && (
+            <CommandItem
+              value="home"
+              keywords={[t('threads.home', 'Home')]}
+              onSelect={() => select(null)}
+            >
+              <House className="size-4" />
+              {t('threads.home', 'Home')}
+            </CommandItem>
+          )}
+          {destinations.map(({ workspace, hostId, hostName, repo, title, current }) => {
+            const key = composeWorktreeHostIdentity(hostId, workspace.id)
+            return (
+              <CommandItem
+                key={key}
+                value={key}
+                keywords={[
+                  getActivityThreadWorkspaceTitle(workspace),
+                  title,
+                  workspace.path,
+                  workspace.branch,
+                  hostName ?? ''
+                ]}
+                onSelect={() => select({ id: workspace.id, hostId })}
+              >
+                {repo ? <RepoMark repo={repo} /> : <Folder className="size-4" />}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{title}</span>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span className="block truncate text-3xs text-muted-foreground">
+                        {[hostName, workspace.path].filter(Boolean).join(' · ')}
                       </span>
-                    )}
-                  </CommandItem>
-                )
-              })}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
+                    </TooltipTrigger>
+                    <TooltipContent side="right" className="max-w-80 wrap-anywhere">
+                      {workspace.path}
+                    </TooltipContent>
+                  </Tooltip>
+                </span>
+                {current && (
+                  <span className="text-3xs text-muted-foreground">
+                    {t('threads.currentLabel', 'Current')}
+                  </span>
+                )}
+              </CommandItem>
+            )
+          })}
+        </CommandGroup>
+        {chooseFolder && (
+          <CommandItem
+            forceMount
+            value="choose-folder"
+            onSelect={() => chooseFolder(destinations.map((item) => item.workspace))}
+          >
+            <Folder className="size-4" />
+            {t('threads.otherFolder', 'Choose another folder…')}
+          </CommandItem>
+        )}
+      </CommandList>
+    </Command>
   )
 }

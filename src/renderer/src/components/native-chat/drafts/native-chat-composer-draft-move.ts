@@ -1,8 +1,3 @@
-import {
-  appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft
-} from './native-chat-composer-draft-store'
-import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   terminalLeafMovePaneKeys,
@@ -20,37 +15,23 @@ import {
   preparePaneDraftMove
 } from './native-chat-pane-draft-moves'
 import {
-  deferredRemovals,
   hasLocalChange,
   installNativeChatDraftRecord,
   load,
   notifyScope,
   reconcileRestoredImageChecks,
   records,
-  resolveNativeChatComposerDraftOwner,
-  type NativeChatDraftPosition
+  resolveNativeChatComposerDraftOwner
 } from './native-chat-composer-draft-memory'
-import type {
-  CopiedPaneDraft,
-  NativeChatComposerDraft,
-  NativeChatComposerDraftOwner
-} from './native-chat-composer-draft-storage'
-import {
-  moveNativeChatPendingAttachments,
-  nativeChatPendingAttachmentSnapshot
-} from '../attachments/chips/native-chat-pending-attachment-cache'
+import type { CopiedPaneDraft, NativeChatComposerDraft } from './native-chat-composer-draft-storage'
+import { nativeChatPendingAttachmentSnapshot } from '../attachments/chips/native-chat-pending-attachment-cache'
+import { movePendingInput } from './committed-draft-handoff'
 import {
   clearNativeChatReplyTarget,
   readNativeChatReplyTarget,
   setNativeChatReplyTarget
 } from '../composer/reply/native-chat-reply-target'
-import { moveDictationDraft } from '../../dictation/dictation-composer-registry'
-import { nativeChatPastedTextOperations } from '../paste/native-chat-pasted-text-reference'
-import {
-  hasNativeChatStagedFiles,
-  moveNativeChatStagedFiles,
-  reconcileNativeChatStagedDraft
-} from './native-chat-draft-attachment-staging'
+import { hasNativeChatStagedFiles } from './native-chat-draft-attachment-staging'
 
 function hasDraftOrAttachments(scope: string): boolean {
   return (
@@ -187,19 +168,6 @@ export function trackPaneDraftMove(
   return preparePaneDraftMove(from, worktreeId, ptyId, undefined, host)
 }
 
-function movePendingInput(from: string, to: string): void {
-  moveNativeChatStagedFiles(from, to)
-  if (nativeChatPendingAttachmentSnapshot(from).length) {
-    moveNativeChatPendingAttachments(from, to)
-  }
-  moveDictationDraft(from, to)
-  for (const operation of nativeChatPastedTextOperations.values()) {
-    if (operation.scopeKey === from) {
-      operation.scopeKey = to
-    }
-  }
-}
-
 export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest, host?: string): void {
   const { from, to } = terminalLeafMovePaneKeys(move)
   if (from === to) {
@@ -242,25 +210,5 @@ export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest, host?: st
   notifyScope(from)
 }
 
-/** Transfer the live draft synchronously; storage acknowledgement only governs source cleanup. */
-export function moveNativeChatComposerDraft(
-  sourceScope: string,
-  destinationScope: string,
-  owner?: NativeChatComposerDraftOwner,
-  position?: (draft: NativeChatComposerDraft) => NativeChatDraftPosition
-): void {
-  if (sourceScope === destinationScope) {
-    return
-  }
-  const source = readNativeChatComposerDraft(sourceScope)
-  movePendingInput(sourceScope, destinationScope)
-  if (source.text !== '' || source.images.length > 0) {
-    const durable = appendToNativeChatComposerDraft(destinationScope, source, owner, position)
-    const destination = records.get(destinationScope)
-    if (!durable && destination) {
-      deferredRemovals.set(sourceScope, { destinationScope, savedAt: destination.savedAt })
-    }
-  }
-  reconcileNativeChatStagedDraft(destinationScope, records.get(destinationScope))
-  deleteNativeChatComposerDraft(sourceScope)
-}
+// 供普通建聊复用同一个附件与听写交接入口。
+export { moveNativeChatComposerDraft } from './committed-draft-handoff'

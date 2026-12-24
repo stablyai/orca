@@ -20,6 +20,7 @@ import { warmBundledMobileWebBundle } from '../rpc/methods/mobile-delivery/bundl
 
 export abstract class OrcaRuntimeWithAdmitWindowPublisher extends OrcaRuntimeWithAttachWindow {
   protected abstract hasTerminalStatusListeners(): boolean
+  desktopDraftGuard?: () => Promise<() => boolean>
   private readHasPairedRemoteClients: (() => boolean | Promise<boolean>) | null = null
 
   shouldRelayTerminalBrowserOpens(): boolean {

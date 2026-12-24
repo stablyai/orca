@@ -89,12 +89,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   const { deps, sessions, runtimeState } = input
   const { acquireAborts, deliveryOrder, startFlights, reconcileLeases } = runtimeState
   const workHost = { store: deps.store, sessions }
-  const workSources = {
-    deps,
-    sessions,
-    readChildWork: input.clientDelivery.readChildWork,
-    childWorkOpen: input.clientDelivery.childWorkOpen
-  }
+  const { readChildWork, childWorkOpen } = input.clientDelivery
+  const workSources = { deps, sessions, readChildWork, childWorkOpen }
   const retainedWork = (id: string, continuingId?: string) =>
     retainedStructuredAgentSessionWork(workSources, id, continuingId)
   const owesWork = async (id: string, cId: string) =>
@@ -163,6 +159,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
         sessions.get(id)?.journal
       ),
     logger: deps.logger,
+    resolveWorkspacePath: deps.resolveWorkspacePath,
     record: (id) => deps.store.getRecord(id),
     holdClosedInput: async (sessionId, id, fence, cause) => {
       const session = sessions.get(sessionId)

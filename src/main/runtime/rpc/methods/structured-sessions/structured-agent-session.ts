@@ -1,3 +1,4 @@
+import { UNSENT_THREAD_METHOD } from './creation/unsent-thread'
 import {
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
@@ -76,6 +77,7 @@ import * as queuedImages from './attachments/structured-agent-session-queued-ima
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
 
 export const STRUCTURED_AGENT_SESSION_METHODS = [
+  UNSENT_THREAD_METHOD,
   defineMethod({
     name: 'agentSession.rewind',
     permission: 'workspace',

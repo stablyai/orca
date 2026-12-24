@@ -15,6 +15,20 @@ beforeAll(async () => {
       resolve('src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts')
     ],
     outdir: bundleRoot,
+    // 仅测试 worker 在真正进入 SQLite 写锁边界时发信号，避免用主进程入队推断。
+    banner: {
+      js: `{
+      const lock = require('node:worker_threads').getEnvironmentData('orca:writer-lock')
+      if (lock && !require('node:worker_threads').isMainThread) {
+        const prototype = require('node:sqlite').DatabaseSync.prototype
+        const run = prototype.exec
+        prototype.exec = function(sql) {
+          if (sql === 'BEGIN IMMEDIATE') Atomics.compareExchange(lock, 0, 1, 2)
+          return run.call(this, sql)
+        }
+      }
+    }`
+    },
     bundle: true,
     platform: 'node',
     format: 'cjs',

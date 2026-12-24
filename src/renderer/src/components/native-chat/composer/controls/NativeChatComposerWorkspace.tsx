@@ -1,3 +1,4 @@
+import { ThreadWorkspacePicker, type ThreadLocation } from './ThreadWorkspacePicker'
 import { useMemo } from 'react'
 import { Check, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
@@ -25,10 +26,12 @@ const FOOTER_TEXT =
 
 export function NativeChatComposerWorkspace({
   terminalTabId,
+  threadLocation,
   structuredTransport,
   pendingCreationId,
   isWorking = false
 }: {
+  threadLocation?: ThreadLocation
   terminalTabId: string
   pendingCreationId?: string
   structuredTransport?: NativeChatComposerWorkspaceTarget
@@ -141,37 +144,52 @@ export function NativeChatComposerWorkspace({
           )}
         </span>
       )}
-      {checkout && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className={
-                identity
-                  ? 'hidden h-5.5 min-w-0 max-w-56 shrink justify-start @sm:flex'
-                  : 'h-5.5 min-w-0 max-w-56 shrink justify-start'
-              }
-              aria-label={t(
-                'components.native-chat.composerWorkspace.copyIdentity',
-                'Copy {{value0}}',
-                { value0: checkout }
-              )}
-              onClick={() => void checkoutCopy.copyText()}
-            >
-              {checkoutCopy.status === 'copied' ? (
-                <Check className="size-3 text-status-success" aria-hidden />
-              ) : (
-                <Folder className="size-3" aria-hidden />
-              )}
-              <span className={FOOTER_TEXT}>{checkout}</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {path}
-          </TooltipContent>
-        </Tooltip>
+      {checkout &&
+      threadLocation &&
+      hostId === 'local' &&
+      rowWorktreeId === threadLocation.workspaceId &&
+      !creationId ? (
+        <ThreadWorkspacePicker
+          location={threadLocation}
+          checkout={checkout}
+          path={path}
+          copied={checkoutCopy.status === 'copied'}
+          copy={() => void checkoutCopy.copyText()}
+          textClassName={FOOTER_TEXT}
+        />
+      ) : (
+        checkout && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className={
+                  identity
+                    ? 'hidden h-5.5 min-w-0 max-w-56 shrink justify-start @sm:flex'
+                    : 'h-5.5 min-w-0 max-w-56 shrink justify-start'
+                }
+                aria-label={t(
+                  'components.native-chat.composerWorkspace.copyIdentity',
+                  'Copy {{value0}}',
+                  { value0: checkout }
+                )}
+                onClick={() => void checkoutCopy.copyText()}
+              >
+                {checkoutCopy.status === 'copied' ? (
+                  <Check className="size-3 text-status-success" aria-hidden />
+                ) : (
+                  <Folder className="size-3" aria-hidden />
+                )}
+                <span className={FOOTER_TEXT}>{checkout}</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {path}
+            </TooltipContent>
+          </Tooltip>
+        )
       )}
       <span role="status" className="sr-only">
         {checkoutCopy.status === 'copied' && copiedLabel}

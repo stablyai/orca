@@ -84,7 +84,13 @@ export async function recoverMissingConversation(
   const chatSessionId = (
     useAppStore.getState().unifiedTabsByWorktree[source.workspaceId] ?? []
   ).find((tab) => tab.id === chatTabId)?.entityId
-  if (await reopenNativeChatCliForkOrigin(source, chatSessionId, target)) {
+  const result = await reopenNativeChatCliForkOrigin(source, chatSessionId, target)
+  if (result === 'draft-blocked') {
+    // 原聊天已打开，保留临时页中的草稿，不能再按缺失记录重启。
+    toast.error(translate('components.terminalPane.draftCopyFailed', "Couldn't copy the draft"))
+    return true
+  }
+  if (result === 'opened') {
     dropChat()
     return true
   }

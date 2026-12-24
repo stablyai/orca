@@ -1,3 +1,4 @@
+import type { threadDraftTransactions } from './native-chat-thread-transfer'
 // Use IndexedDB so drafts do not compete with settings for localStorage quota.
 
 import type { JSONContent } from '@tiptap/react'
@@ -71,8 +72,12 @@ export type DeferredDraftRemoval = {
 
 /** Resolve writes/removals only after commit; reject refused persistence. */
 export type NativeChatComposerDraftStorage = {
-  loadAll(receipts?: Map<string, number>): Promise<ReadonlyMap<string, unknown>>
-  read(scopeKey: string): Promise<unknown>
+  thread?: ReturnType<typeof threadDraftTransactions>
+  loadAll(
+    receipts?: Map<string, number>,
+    adopt?: (key: string) => boolean
+  ): Promise<ReadonlyMap<string, unknown>>
+  read(scopeKey: string, adopt?: () => boolean): Promise<unknown>
   write(scopeKey: string, draft: StoredNativeChatComposerDraft, receipt?: string): Promise<void>
   remove(scopeKeys: readonly string[], receipts?: readonly string[]): Promise<void>
   /** Read all involved drafts, write the result and retire its sources in one transaction. */
@@ -84,7 +89,8 @@ export type NativeChatComposerDraftStorage = {
       committed: ReadonlySet<string>
     ) => StoredNativeChatComposerDraft | null | undefined,
     retire?: Iterable<string>,
-    receipts?: readonly string[]
+    receipts?: readonly string[],
+    handoff?: { copy: boolean; adopt: () => boolean }
   ): Promise<void>
 }
 
@@ -134,15 +140,13 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
         committed: ReadonlySet<string>
       ) => StoredNativeChatComposerDraft | null | undefined,
       retire?: Iterable<string>,
-      receipts: readonly string[] = []
+      receipts: readonly string[] = [],
+      handoff?: { copy: boolean; adopt: () => boolean }
     ) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
       }
-      const sources = new Map<string, unknown>()
-      for (const key of retire ?? []) {
-        sources.set(key, drafts.get(key))
-      }
+      const sources = new Map(Array.from(retire ?? [], (key) => [key, drafts.get(key)]))
       const next = apply(
         drafts.get(scopeKey),
         sources,
@@ -154,8 +158,8 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       for (const id of receipts) {
         committed.set(id, Date.now())
       }
-      for (const key of sources.keys()) {
-        drafts.delete(key)
+      if (!handoff?.copy) {
+        sources.forEach((_, key) => drafts.delete(key))
       }
       if (next) {
         drafts.set(scopeKey, next)

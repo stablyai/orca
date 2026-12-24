@@ -51,6 +51,9 @@ export function wireStructuredAgentSessionQueuedMessages(
     sessions,
     assertQueuedMessageAllowed: (sessionId, messageId) =>
       context().deps.assertQueuedMessageAllowed?.(sessionId, messageId),
+    resolveWorkspacePath: (id) =>
+      context().deps.resolveWorkspacePath?.(id) ??
+      Promise.reject(new Error('thread_workspace_unavailable')),
     getRecord: (sessionId) => context().deps.store.getRecord(sessionId),
     serialize: (sessionId, task) => context().serialize(sessionId, task),
     conversationFence: (sessionId) =>

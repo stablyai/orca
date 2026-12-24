@@ -1,10 +1,12 @@
+import {
+  parseEntry,
+  type DraftEntry,
+  type AdditionEntry,
+  type JournalEntry
+} from './draft-journal-entry'
 // Journal unconfirmed drafts synchronously on unload; journal returned additions immediately because crashes skip unload and their source is deleted.
 
-import {
-  compactPaneTransfer,
-  parsePaneTransfer,
-  type PaneTransfer
-} from './native-chat-pane-draft-revisions'
+import { compactPaneTransfer } from './native-chat-pane-draft-revisions'
 import { paneTransferToJournal, replayPaneTransfer } from './native-chat-pane-draft-journal'
 import { replayedPaneEdits } from './native-chat-pane-draft-edits'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
@@ -13,7 +15,7 @@ import {
   type NativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
 import {
-  parseStoredNativeChatComposerDraft,
+  nativeChatComposerDraftStorage,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 import {
@@ -21,7 +23,6 @@ import {
   readPaneJournal,
   writeDraftJournal
 } from './native-chat-pane-draft-quota'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 const JOURNAL_KEY = 'orca:nativeChatComposerDraftJournal:v1'
 // Cap whole drafts and additions separately to protect localStorage quota; always retain removals including the text a transfer cleared to prevent sent drafts returning.
@@ -30,14 +31,6 @@ export const MAX_JOURNAL_ADDITIONS_CHARS = 800_000
 
 // Replay only earlier runs’ entries; this run already holds its own changes in memory.
 const THIS_RUN = `${Date.now()}-${Math.random()}`
-
-type EntryBase = { readonly scopeKey: string; readonly at: number; readonly run?: string }
-type DraftEntry = EntryBase & {
-  readonly draft: StoredNativeChatComposerDraft | null
-  readonly transfer?: PaneTransfer
-}
-type AdditionEntry = EntryBase & { readonly addition: NativeChatComposerDraftAddition }
-type JournalEntry = DraftEntry | AdditionEntry
 
 function isAddition(entry: JournalEntry): entry is AdditionEntry {
   return 'addition' in entry
@@ -53,54 +46,6 @@ function draftCost(entry: JournalEntry): number {
   }
   // Charge the input once. Predecessor snapshots have their own budget.
   return JSON.stringify({ ...entry, transfer: undefined }).length + 1
-}
-
-function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
-  if (!isPlainRecord(entry)) {
-    return []
-  }
-  const { scopeKey, draft, at, addition } = entry
-  if (typeof scopeKey !== 'string' || typeof at !== 'number') {
-    return []
-  }
-  const run = typeof entry.run === 'string' ? entry.run : undefined
-  if (pane || !isPlainRecord(addition)) {
-    const parsed = parseStoredNativeChatComposerDraft(draft)
-    const transfer = pane ? parsePaneTransfer(scopeKey, entry.transfer) : undefined
-    if (pane && (!transfer || (!parsed && draft !== null))) {
-      return []
-    }
-    return [{ scopeKey, draft: parsed, at, run, transfer }]
-  }
-  const parsed = parseStoredNativeChatComposerDraft({
-    text: typeof addition.text === 'string' ? addition.text : '',
-    document: addition.document,
-    skillOrigin: addition.skillOrigin,
-    pastedTextFiles: addition.pastedTextFiles,
-    images: Array.isArray(addition.images) ? addition.images : [],
-    savedAt: at
-  })
-  return parsed
-    ? [
-        {
-          scopeKey,
-          at,
-          run,
-          addition: {
-            text: parsed.text,
-            images: parsed.images,
-            document: parsed.document,
-            ...(parsed.skillOrigin ? { skillOrigin: parsed.skillOrigin } : {}),
-            pastedTextFiles: parsed.pastedTextFiles,
-            ...(addition.fromUser === true ? { fromUser: true } : {}),
-            ...(typeof addition.before === 'string' ? { before: addition.before } : {}),
-            ...(Array.isArray(addition.fills)
-              ? { fills: addition.fills.filter((id) => typeof id === 'string') }
-              : {})
-          }
-        }
-      ]
-    : []
 }
 
 function readEntries(key: string): JournalEntry[] {
@@ -202,6 +147,7 @@ function selectCheckpoints(held: JournalEntry[], edits: DraftEntry[]): JournalEn
       .flatMap((scope) => scopes.get(scope) ?? [])
       .filter(
         (old) =>
+          (!old.scopeKey.startsWith('agent-session:') || old.run === THIS_RUN) &&
           kept.has(old) &&
           old.at <= entry.at &&
           (entry.transfer
@@ -244,7 +190,14 @@ export function journalNativeChatComposerDraftChanges(
     // A move checkpoint suffices for an unchanged saved draft. Replaying a copy could undo a clear.
     const transfer = paneTransferToJournal(scopeKey, change, MAX_JOURNAL_CHARS)
     if (transfer !== 'unchanged') {
-      edits.push({ scopeKey, draft, at, run: THIS_RUN, transfer })
+      edits.push({
+        scopeKey,
+        draft,
+        at,
+        run: THIS_RUN,
+        transfer,
+        revision: nativeChatComposerDraftStorage().thread?.versionOf(scopeKey)
+      })
     }
   }
   if (!edits.length) {
@@ -290,7 +243,13 @@ export function journalNativeChatComposerDraftAddition(
 ): boolean {
   const entries: JournalEntry[] = [
     ...readEntries(JOURNAL_KEY),
-    { scopeKey, at, run: THIS_RUN, addition }
+    {
+      scopeKey,
+      at,
+      run: THIS_RUN,
+      addition,
+      revision: nativeChatComposerDraftStorage().thread?.versionOf(scopeKey)
+    }
   ]
   const additions = JSON.stringify(entries.filter(isAddition)).length
   return additions <= MAX_JOURNAL_ADDITIONS_CHARS && writeDraftJournal(JOURNAL_KEY, entries)
@@ -305,6 +264,14 @@ export function pruneNativeChatComposerDraftJournal(
   for (const key of [JOURNAL_KEY, PANE_JOURNAL_KEY]) {
     const entries = readEntries(key)
     const kept = entries.filter((entry) => {
+      if (
+        entry.scopeKey.startsWith('agent-session:') &&
+        entry.run !== THIS_RUN &&
+        nativeChatComposerDraftStorage().thread?.journalSafe(entry.scopeKey, entry.revision) ===
+          false
+      ) {
+        return true
+      }
       if (!isAddition(entry) && entry.transfer) {
         const { id } = entry.transfer
         if (transferIds?.includes(id)) {
@@ -323,4 +290,13 @@ export function pruneNativeChatComposerDraftJournal(
       writeDraftJournal(key, kept)
     }
   }
+}
+
+// 用户明确取回的冲突版本只移除本条，保留其他窗口之后写入的内容。
+export function acknowledgeThreadConflict(entry: JournalEntry) {
+  const entries = readEntries(JOURNAL_KEY)
+  writeDraftJournal(
+    JOURNAL_KEY,
+    entries.filter((item) => JSON.stringify(item) !== JSON.stringify(entry))
+  )
 }

@@ -214,6 +214,7 @@ export function createStructuredAgentSessionTabSurface(
       /** Defer hidden notices while a failed close could restore visibility. */
       options?: {
         deferHiddenNotice?: boolean
+        onlyIfUnsent?: AgentSessionTabVisibilityOptions['onlyIfUnsent']
         check?: () => void
         writerFence?: Int32Array
         capture?: (tabId: string | null) => void
@@ -224,6 +225,7 @@ export function createStructuredAgentSessionTabSurface(
       let actualId: string | null = null
       await setStructuredAgentSessionTabVisibility(host, sessionId, visible, tabId, {
         check: options?.check,
+        onlyIfUnsent: options?.onlyIfUnsent,
         writerFence: options?.writerFence,
         capture: (id) => {
           actualId = id

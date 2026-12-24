@@ -102,6 +102,11 @@ export type RepositoryApi = {
       forgottenWorktreePathsRestore?: string[]
     }
   }) => Promise<Repo>
+  threadFolder?: (args: {
+    path: string
+    sessionId: string
+    confirmation?: string
+  }) => Promise<{ realPath: string; workspaceId?: string; repoId?: string; confirmation?: string }>
   pickFolder: () => Promise<string | null>
   pickFolders: () => Promise<string[]>
   pickDirectory: () => Promise<string | null>

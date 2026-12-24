@@ -1,3 +1,4 @@
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { OrcaRuntimeWithCloseMobileSessionTab } from '../../session-lifecycle/close/close-mobile-session-tab'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -174,6 +175,27 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
     this.windowNotifierFor(worktreeId)?.focusEditorTab?.(tabId, worktreeId, options)
   }
 
+  // 绑定发起窗口。可选 backend 没有 windowIdOfKey，首版只允许复制目录名。
+  threadRequestGeneration(windowKey: string) {
+    const id = getRuntimeDesktopSurface().windowIdOfKey?.(windowKey)
+    return id == null
+      ? null
+      : this.windowPublishers.requestingWindowGeneration(
+          id,
+          this.authoritativeWindowId,
+          this.rendererGeneration,
+          this.graphStatus === 'ready'
+        )
+  }
+  // 只认可当前窗口代次。
+  threadWindowGeneration(key: string) {
+    return this.windowPublishers.threadWindowGeneration(
+      key,
+      this.authoritativeWindowId,
+      this.rendererGeneration,
+      this.graphStatus === 'ready'
+    )
+  }
   currentLocalStructuredSessionPresentation(
     sessionId: string
   ): { worktreeId: string; tabId: string } | null {

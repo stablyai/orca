@@ -22,10 +22,29 @@ export async function addLocalRepoFromPath(
   requestedPath: string,
   kind: 'git' | 'folder' = 'git',
   displayName?: string,
-  options?: { preserveExistingKind?: boolean }
+  options?: { preserveExistingKind?: boolean; beforeRegister?: () => Promise<() => void> }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
   const path = withoutWin32Namespace(requestedPath)
   const repoKind = kind === 'folder' ? 'folder' : 'git'
+  // 切换只注册已确认的精确根。图标扫描后异步复探，紧邻写入同步核验清单代次。
+  if (options?.beforeRegister) {
+    const detected = await detectRepoLocalMetadata({
+      repoPath: path,
+      kind: repoKind,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const repo = createLocalProjectRecord({
+      path,
+      kind: repoKind,
+      displayName: getRepoName(path),
+      detected
+    })
+    const verify = await options.beforeRegister()
+    verify()
+    store.addRepo(repo)
+    await prepareLocalWorktreeRootForRepo(store, repo)
+    return { repo, alreadyExisted: false }
+  }
   if (repoKind === 'git') {
     await awaitWindowsHostGitEnvironmentReady({ cwd: path })
   }

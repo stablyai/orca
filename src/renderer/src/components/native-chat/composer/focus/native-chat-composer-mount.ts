@@ -62,11 +62,14 @@ export function useNativeChatComposerMount(
   }, [disabled, input, isComposing, scopeKey])
 }
 
+// 目录按钮取得键盘焦点后，仅在该作用域只有一处编辑器时沿用其选区。
 export function nativeChatComposerSelection(
-  scopeKey: string
+  scopeKey: string,
+  allowSingle = false
 ): { from: number; to: number } | undefined {
-  for (const { input } of inputs.get(scopeKey) ?? []) {
-    if (input.contains?.(document.activeElement)) {
+  const owners = inputs.get(scopeKey)
+  for (const { input } of owners ?? []) {
+    if (input.contains?.(document.activeElement) || (allowSingle && owners?.size === 1)) {
       return { from: input.selectionStart, to: input.selectionEnd }
     }
   }

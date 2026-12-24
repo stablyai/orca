@@ -40,9 +40,12 @@ export function journalDomainInputEligibility(
   }
 }
 
-function journalDomainInputRecord(scope: JournalSqlScope, context: JournalSqlStatusContext) {
+export function journalDomainInputRecord(
+  scope: JournalSqlScope,
+  context?: JournalSqlStatusContext
+) {
   const row =
-    context.inputHead ??
+    context?.inputHead ??
     scope.db
       .prepare('SELECT record_json FROM agent_session_records WHERE session_id=?')
       .get(scope.sessionId)

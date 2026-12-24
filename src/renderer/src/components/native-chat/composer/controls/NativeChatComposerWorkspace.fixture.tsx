@@ -10,6 +10,8 @@ function workspaceFixture({
   branch = 'master',
   width = 640,
   hostId = 'local',
+  switchable = false,
+  showList = false,
   folder = false,
   checkout = 'orca',
   expectedCheckout = checkout,
@@ -22,6 +24,8 @@ function workspaceFixture({
   branch?: string
   width?: number
   hostId?: 'local' | `runtime:${string}` | `ssh:${string}`
+  switchable?: boolean
+  showList?: boolean
   folder?: boolean
   checkout?: string
   expectedCheckout?: string
@@ -97,10 +101,31 @@ function workspaceFixture({
           fontSize ? nativeChatAppearanceStyle({ nativeChatAppearance: { fontSize } }) : undefined
         }
       >
-        <NativeChatComposerWorkspace terminalTabId="composer-preview-tab" />
+        {showList && <div className="h-64" />}
+        <NativeChatComposerWorkspace
+          terminalTabId="composer-preview-tab"
+          threadLocation={
+            switchable
+              ? { sessionId: 'composer-preview-session', workspaceId: workspace.id }
+              : undefined
+          }
+        />
       </div>
     ),
     interact: async (frame) => {
+      if (switchable) {
+        const trigger = frame.querySelector<HTMLButtonElement>(
+          '[aria-label="Change thread folder"]'
+        )
+        const copy = frame.querySelector<HTMLButtonElement>('[aria-label="Copy folder name"]')
+        if (!trigger || !copy || !trigger.offsetWidth || !copy.offsetWidth) {
+          throw new Error('Missing thread actions')
+        }
+        if (showList) {
+          trigger.click()
+        }
+        return
+      }
       if (machineName) {
         const machine = frame.querySelector<HTMLElement>(`[title="${machineName}"]`)
         if (!machine || machine.getBoundingClientRect().width === 0) {
@@ -280,4 +305,61 @@ export const narrowLongFolder = workspaceFixture({
   folder: true,
   width: 260,
   folderName: 'quarterly-planning-notes-and-research-for-the-design-team'
+})
+export const newThread320 = workspaceFixture({
+  width: 320,
+  folder: true,
+  folderName: 'Home',
+  switchable: true
+})
+export const destinations320 = workspaceFixture({
+  width: 320,
+  folder: true,
+  folderName: 'Home',
+  switchable: true,
+  showList: true
+})
+export const sentThread320 = workspaceFixture({
+  width: 320,
+  folder: true,
+  folderName: 'Home',
+  switchable: false
+})
+export const newThread390 = workspaceFixture({
+  width: 390,
+  folder: true,
+  folderName: 'Home',
+  switchable: true
+})
+export const destinations390 = workspaceFixture({
+  width: 390,
+  folder: true,
+  folderName: 'Home',
+  switchable: true,
+  showList: true
+})
+export const sentThread390 = workspaceFixture({
+  width: 390,
+  folder: true,
+  folderName: 'Home',
+  switchable: false
+})
+export const newThread720 = workspaceFixture({
+  width: 720,
+  folder: true,
+  folderName: 'Home',
+  switchable: true
+})
+export const destinations720 = workspaceFixture({
+  width: 720,
+  folder: true,
+  folderName: 'Home',
+  switchable: true,
+  showList: true
+})
+export const sentThread720 = workspaceFixture({
+  width: 720,
+  folder: true,
+  folderName: 'Home',
+  switchable: false
 })

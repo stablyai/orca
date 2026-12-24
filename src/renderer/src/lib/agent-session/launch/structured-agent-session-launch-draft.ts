@@ -20,14 +20,13 @@ export function moveStructuredAgentLaunchDraft(
   destination: DraftDestination,
   sourceScope: string,
   selection?: { from: number; to: number }
-): void {
+): Promise<boolean> {
   const scopeKey = structuredAgentSessionDraftScopeKey(destination.sessionId)
-  const source = readNativeChatComposerDraft(sourceScope)
-  moveNativeChatComposerDraft(
+  return moveNativeChatComposerDraft(
     sourceScope,
     scopeKey,
     { workspaceId: destination.worktreeId, executionHostId: destination.executionHostId },
-    (merged) => {
+    (merged, source) => {
       const offset = Math.max(0, merged.text.lastIndexOf(source.text))
       return {
         ...(selection
@@ -43,20 +42,24 @@ export function moveStructuredAgentLaunchDraft(
   )
 }
 
-export function seedStructuredAgentLaunchDraft(
+export async function seedStructuredAgentLaunchDraft(
   state: StructuredLaunchState,
   options: StructuredAgentLaunchOptions
-): void {
-  if (options.draftFromScope) {
-    moveStructuredAgentLaunchDraft(state.intent, options.draftFromScope)
+): Promise<boolean> {
+  if (
+    options.draftFromScope &&
+    !(await moveStructuredAgentLaunchDraft(state.intent, options.draftFromScope))
+  ) {
+    return false
   }
   if (options.promptDelivery !== 'draft' || !options.prompt) {
-    return
+    return true
   }
   seedEmptyLaunchDraft(state.intent, {
     text: options.prompt,
     document: promptTextContent(options.prompt)
   })
+  return true
 }
 
 function seedEmptyLaunchDraft(

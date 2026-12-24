@@ -588,6 +588,10 @@ describe('send-bound in-chat switching at handover', () => {
     const current = await createRig()
     const running = await current.workingSend()
     await queueClaudeThenCodex(current)
+    const initial = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    const ids = initial.ok
+      ? initial.page.queuedMessages!.slice(-2).map((item) => item.messageId)
+      : []
     expect(await current.stop()).toMatchObject({ ok: true })
     expect(running).toBeDefined()
 
@@ -612,9 +616,28 @@ describe('send-bound in-chat switching at handover', () => {
         )
       : undefined
     expect(waitingCodex).toBeDefined()
+    expect(ids).toHaveLength(2)
+    for (const id of ids) {
+      expect(await current.host.sendAnswer(SESSION, id)).toEqual({ kind: 'waiting' })
+    }
     expect(await card(current, waitingCodex!.messageId)).toMatchObject({
       state: 'waiting',
       targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    const retry = hostTestOperationId()
+    expect(await current.sendNow(waitingCodex!.messageId, retry)).toMatchObject({ ok: true })
+    await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+    await eventually(async () =>
+      expect(await card(current, waitingCodex!.messageId)).toMatchObject({
+        state: 'dispatched',
+        consumedAs: retry
+      })
+    )
+    await current.settleAccepted(retry, 'split-retry')
+    await eventually(async () => {
+      for (const id of ids) {
+        expect(await current.host.sendAnswer(SESSION, id)).toEqual({ kind: 'accepted' })
+      }
     })
   })
 

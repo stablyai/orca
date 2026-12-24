@@ -1,3 +1,8 @@
+import {
+  validThreadLocationFields,
+  type ThreadLocationFields,
+  type AgentSessionExecutionLocation
+} from './thread-location'
 import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
@@ -21,7 +26,6 @@ import {
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
-import type { ExecutionHostId } from '../../execution-host/execution-host'
 import {
   isAgentSessionConversationCommandRecord,
   type AgentSessionConversationCommandRecord
@@ -55,17 +59,7 @@ export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
 
-export type AgentSessionWorkspaceKind = 'git-worktree' | 'folder'
-
-/** WSL shares the local host id but has a distinct filesystem, account root and process namespace; isolate sessions from native twins. */
-export type AgentSessionExecutionLocation = {
-  executionHostId: ExecutionHostId
-  /** Distro name when the provider runs inside WSL; null for native and remote hosts. */
-  wslDistro: string | null
-  workspaceId: string
-  workspaceKind: AgentSessionWorkspaceKind
-}
-
+export type { AgentSessionWorkspaceKind, AgentSessionExecutionLocation } from './thread-location'
 /** Provider launch environment captured by the host when the session is created. */
 export type AgentSessionLaunchEnv = Record<string, string>
 
@@ -124,7 +118,8 @@ export type AgentSessionLease = {
 export type AgentSessionBotContextKeys = Partial<
   Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
 >
-export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
+type SessionFields = AgentSessionProviderSwitchFields & ThreadLocationFields
+export type AgentSessionRecord = SessionFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
   location: AgentSessionExecutionLocation
@@ -323,6 +318,7 @@ export function isPersistedAgentSessionObservationRecord(
   const record = value
   if (!(
     record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+    validThreadLocationFields(record) &&
     isAgentSessionId(record.sessionId) &&
     isAgentSessionExecutionLocation(record.location) &&
     isStructuredAgentId(record.provider) &&

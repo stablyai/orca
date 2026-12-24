@@ -192,6 +192,7 @@ const PROJECT_HOST_SETUP_CHANNELS = [
 const REPO_CREATION_CHANNELS = [
   'repos:isGitAvailable',
   'repos:getDefaultCreateProjectParent',
+  'repos:threadFolder',
   'repos:add',
   'repos:create'
 ] as const
@@ -236,7 +237,13 @@ export function registerCatalogHandlers(
   })
   registerLazy(REPO_CREATION_CHANNELS, async (ipc) => {
     const { registerRepoCreationHandlers } = await import('../ipc/repos/repo-creation-handlers')
-    registerRepoCreationHandlers(mainWindow, store, metadata.enqueueRepositoryMetadata, ipc)
+    registerRepoCreationHandlers(
+      mainWindow,
+      store,
+      metadata.enqueueRepositoryMetadata,
+      ipc,
+      runtime
+    )
   })
   registerLazy(NESTED_REPO_IMPORT_CHANNELS, async (ipc) => {
     const { registerNestedRepoImportHandler } =

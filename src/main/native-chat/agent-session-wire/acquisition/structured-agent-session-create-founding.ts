@@ -65,7 +65,6 @@ export async function foundConversation(
   params: AgentSessionAttachParams,
   options: StructuredAgentSessionCreateOptions
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
-  const { callerKey } = caller
   const { deps } = context
   const { store } = deps
   const sessionId = params.envelope.sessionId
@@ -110,7 +109,7 @@ export async function foundConversation(
     params,
     models: prior ? undefined : options.catalogModels,
     userConversationName: options.userConversationName,
-    callerKey,
+    callerKey: caller.callerKey,
     fingerprint: params.envelope.payloadFingerprint,
     now: context.now(),
     authority: {
@@ -125,6 +124,7 @@ export async function foundConversation(
       ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
     }
   })
+  request.thread = options.thread
   const candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {
     return {
@@ -219,7 +219,7 @@ export async function foundConversation(
               agents: deps.agents,
               agent: params.agent,
               logger: deps.logger,
-              resolvedBy: callerKey,
+              resolvedBy: caller.callerKey,
               persistedOptions: candidate.record.options,
               persistOptions: async () => {},
               publish: () => {},
@@ -232,7 +232,7 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              ...(callerKey.startsWith('bot:')
+              ...(caller.callerKey.startsWith('bot:')
                 ? { origin: 'host' as const }
                 : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined

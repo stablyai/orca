@@ -70,7 +70,10 @@ export type NativeChatStructuredComposerTransport = {
   worktreeId?: string
   /** Present only where the host can set this session's goal. */
   threadGoal?: {
-    setObjective: (objective: string) => Promise<AgentSessionThreadGoalOutcome>
+    setObjective: (
+      objective: string,
+      operationId?: string
+    ) => Promise<AgentSessionThreadGoalOutcome>
   }
   /** `/btw`; absent where Orca can't fork this chat, so the command stays the agent's. */
   sideChat?: NativeChatSideChat

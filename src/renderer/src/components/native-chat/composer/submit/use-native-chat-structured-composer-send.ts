@@ -1,3 +1,4 @@
+import { dispatchThreadText, type NativeChatStructuredComposerSend } from './dispatch-thread-text'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
   readNativeChatReplyTarget,
@@ -27,10 +28,8 @@ import {
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   classifyNativeChatStructuredSubmission,
-  dispatchNativeChatStructuredComposerText,
   nativeChatStructuredSendFailureNotice
 } from './native-chat-structured-composer-dispatch'
-import type { NativeChatComposerSendIntent } from './native-chat-composer-send-intent'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatComposerImageAttachment } from '../../attachments/chips/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
@@ -63,12 +62,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   setCaret: (caret: number) => void
 }
 
-export type NativeChatStructuredComposerSend = (
-  text: string,
-  attachments?: readonly NativeChatComposerImageAttachment[],
-  intent?: NativeChatComposerSendIntent
-) => Promise<boolean>
-
+export type { NativeChatStructuredComposerSend } from './dispatch-thread-text'
 /** Clear submitted composer content only after structured transport acceptance. */
 export function useNativeChatStructuredComposerSend({
   agent,
@@ -186,7 +180,7 @@ export function useNativeChatStructuredComposerSend({
           ? captureNativeChatStagedInput(draftScopeKey, { text, attachments })
           : undefined
       let transferred = false
-      const consume = () => {
+      const consume = (keepDraft = false) => {
         // A round trip may outlast edits in any composer for this conversation; remove only the submitted content.
         const submitted = submission.draft
         if (!submitted || consumed) {
@@ -197,6 +191,9 @@ export function useNativeChatStructuredComposerSend({
         // Custody only if this send really took its reply; one picked meanwhile stays the user's.
         if (settleNativeChatReplySend(draftScopeKey, reply?.id) && reply) {
           replyTakenAt = nativeChatReplyCustody(draftScopeKey)
+        }
+        if (keepDraft) {
+          return
         }
         const left = nativeChatComposerDraftLeftAfterSend(
           readNativeChatComposerDraft(draftScopeKey),
@@ -247,7 +244,9 @@ export function useNativeChatStructuredComposerSend({
       if (interactionPrefix) {
         pendingModeScopeRef.current = draftScopeKey
       }
-      return dispatchNativeChatStructuredComposerText(
+      return dispatchThreadText(
+        draftScopeKey,
+        hostCommand,
         structuredTransport,
         text,
         attachments,
@@ -266,7 +265,7 @@ export function useNativeChatStructuredComposerSend({
         },
         consume
       )
-        .then(({ accepted, error, refusedWhile, revealsTranscript }) => {
+        .then(({ accepted, error, refusedWhile, revealsTranscript, keepDraft }) => {
           if (!hostCommand || isCurrent()) {
             structuredTransport.onError(error, refusedWhile ? { refusedWhile } : undefined)
           }
@@ -281,7 +280,7 @@ export function useNativeChatStructuredComposerSend({
             structuredTransport,
             revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
           )
-          consume()
+          consume(keepDraft)
           return true
         })
         .catch((error) => {

@@ -83,20 +83,20 @@ export async function reopenNativeChatCliForkOrigin(
   },
   standInChatSessionId: string | undefined,
   target: RuntimeClientTarget
-): Promise<boolean> {
+): Promise<'missing' | 'opened' | 'draft-blocked'> {
   const origin = takeNativeChatCliForkOrigin(terminal.workspaceId, terminal.providerSessionId)
   if (!origin) {
-    return false
+    return 'missing'
   }
   const opened = await openDesktopStructuredSession(
     { kind: 'history', structuredSession: origin, agent: terminal.agent },
     { target, feedback: quietOpenFeedback }
   )
   if (opened.kind !== 'opened') {
-    return false
+    return 'missing'
   }
   if (standInChatSessionId) {
-    moveStructuredAgentLaunchDraft(
+    const moved = await moveStructuredAgentLaunchDraft(
       {
         sessionId: origin.sessionId,
         worktreeId: origin.workspaceId,
@@ -104,8 +104,16 @@ export async function reopenNativeChatCliForkOrigin(
       },
       structuredAgentSessionDraftScopeKey(standInChatSessionId)
     )
+    if (!moved) {
+      rememberBoundedNativeChatCliForkOrigin(
+        terminal.workspaceId,
+        terminal.providerSessionId,
+        origin
+      )
+      return 'draft-blocked'
+    }
   }
-  return true
+  return 'opened'
 }
 
 export async function runNativeChatCliFork(args: {
