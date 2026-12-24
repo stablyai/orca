@@ -28,22 +28,20 @@ const tooLarge = (error: unknown): boolean =>
  * order. `seed` stages what every commit needs first (the items the import's rows depend on).
  */
 export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
-  const batches: Batch[] = []
-  let seeded = 0
   const open = (): Batch => {
     const batch = createHistoryCatchUpBatch()
     seed(batch)
-    seeded = batch.bytes
-    batches.push(batch)
     return batch
   }
   let current = open()
+  const batches = [current]
+  let seeded = current.bytes
   // Bytes in the commits already full, and what the import had staged at the last turn.
   let closed = 0
   let turnAt = 0
   let staged = 0
   const total = (): number => closed + current.bytes
-  const stage = (put: (batch: Batch) => void, count: number): void => {
+  const stage = (put: (batch: Batch) => void, count: number, prepared = false): void => {
     try {
       put(current)
     } catch (error) {
@@ -51,9 +49,16 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
       if (!tooLarge(error) || current.bytes === seeded) {
         throw error
       }
+      const next = open()
+      const seedBytes = next.bytes
+      put(next)
+      if (prepared && total() + next.bytes > HISTORY_CATCH_UP_MAX_IMPORT_BYTES) {
+        throw new Error('history-import-full')
+      }
       closed += current.bytes
-      current = open()
-      put(current)
+      current = next
+      seeded = seedBytes
+      batches.push(current)
     }
     staged += count
     // Past it the import is skipped whole, as one past a single commit's bound was before.
@@ -73,15 +78,16 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
     ) => stage((batch) => batch.revise(mutation, expected), 1),
     pushGroup(entries: readonly HistoryCatchUpBatchEntry[] | HistoryCatchUpGroup) {
       const group = HistoryCatchUpGroup.prepare(entries)
+      const prepared = entries instanceof HistoryCatchUpGroup
       if (
-        entries instanceof HistoryCatchUpGroup &&
+        prepared &&
         (staged + group.entries.length > HISTORY_CATCH_UP_MAX_IMPORT_ROWS ||
           total() + group.bytes > HISTORY_CATCH_UP_MAX_IMPORT_BYTES)
       ) {
         throw new Error('history-import-full')
       }
       if (group.entries.length) {
-        stage((batch) => batch.pushGroup(group), group.entries.length)
+        stage((batch) => batch.pushGroup(group), group.entries.length, prepared)
       }
       return batches.length - 1
     },
