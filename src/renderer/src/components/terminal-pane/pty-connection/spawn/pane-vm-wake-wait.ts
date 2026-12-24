@@ -5,6 +5,7 @@ import {
   appRuntimeStatusSubscriptions,
   readRuntimeHostStatusEntry
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   appliedLayoutFrameEpoch,
@@ -16,8 +17,8 @@ import type { LayoutApplyHandlers } from '@/runtime/workspace-layout/commands/la
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 function resumeFailed(environmentId: string): boolean {
-  return Object.values(useAppStore.getState().ephemeralVmRuntimesByWorkspaceId).some(
-    (vm) => vm.runtimeEnvironmentId === environmentId && vm.status === 'resume_failed'
+  return selectEphemeralVmHostLifecycles(useAppStore.getState()).some(
+    (vm) => vm.runtimeEnvironmentId === environmentId && vm.status === 'resume_failed' && !vm.waking
   )
 }
 
@@ -32,7 +33,7 @@ function waitForPaneVm(
   // Both may still describe the server as it was before the sleep.
   const refusedHost = readRuntimeHostStatusEntry(environmentId)
   const refusedEpoch = appliedLayoutFrameEpoch(environmentId)
-  const hadFailed = resumeFailed(environmentId)
+  let failed = resumeFailed(environmentId)
   let ended = false
   const finish = (up: boolean): void => {
     if (ended) {
@@ -69,11 +70,16 @@ function waitForPaneVm(
   const stops = [
     appRuntimeStatusSubscriptions().subscribeEntry(environmentId, check),
     watchLayoutFrames(check, environmentId),
-    subscribeAppStoreKeys(['ephemeralVmRuntimesByWorkspaceId'], () => {
-      if (!hadFailed && resumeFailed(environmentId)) {
-        giveUp()
+    subscribeAppStoreKeys(
+      ['ephemeralVmRuntimesByWorkspaceId', 'wakingEphemeralVmWorkspaceIds'],
+      () => {
+        const hadFailed = failed
+        failed = resumeFailed(environmentId)
+        if (failed && !hadFailed) {
+          giveUp()
+        }
       }
-    })
+    )
   ]
   if (session.disposed) {
     giveUp()

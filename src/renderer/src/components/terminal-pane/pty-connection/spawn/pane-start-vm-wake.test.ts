@@ -258,6 +258,18 @@ describe.each(CALLERS)('$name', ({ start }) => {
     expect([...errors]).toEqual(['The terminal could not start: call_failed'])
   })
 
+  it('shows one message when a VM that already failed to wake fails again', async () => {
+    setVm('resume_failed')
+    await startRefused(start, WAKING)
+    useAppStore.getState().setEphemeralVmWorkspaceWaking(WORKSPACE, true)
+    await settle(5_000)
+    expect([...errors]).toEqual([])
+    useAppStore.getState().setEphemeralVmWorkspaceWaking(WORKSPACE, false)
+    await settle()
+    expect(commands).toHaveLength(1)
+    expect([...errors]).toEqual(['The terminal could not start: call_failed'])
+  })
+
   it('shows one message when nothing wakes the VM', async () => {
     await startRefused(start)
     await settle(VM_WAIT_MS - 1)
