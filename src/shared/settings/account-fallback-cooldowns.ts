@@ -50,9 +50,9 @@ const isRenewed = (p: MP, b: string | undefined, u: number, r: Reading, now: num
   if (b !== 'all') {
     return winOk(cooldownBucketWindow(r, b) ?? null, u, now)
   }
-  const ws = p === 'codex' && fin(r.updatedAt) ? [r.session, r.weekly, r.monthly] : []
+  const ws = p === 'codex' ? [r.session, r.weekly, r.monthly] : []
   const ps = ws.filter(
-    (w) => w && w.windowMinutes > 0 && r.updatedAt + w.windowMinutes * 60_000 + MARGIN_MS >= u
+    (w) => w && w.windowMinutes > 0 && now + w.windowMinutes * 60_000 + MARGIN_MS >= u
   )
   return ps.length > 0 && ps.every((w) => winOk(w, u, now))
 }
@@ -85,8 +85,8 @@ export const accountCooldownStands = (
   fb: number | undefined,
   r: Reading,
   now: number,
-  b?: string,
-  p?: P
+  p: P,
+  b?: string
 ) =>
   isActive(u, now) &&
   (fb === u
@@ -94,13 +94,32 @@ export const accountCooldownStands = (
     : (p !== 'claude' && p !== 'codex') || !isRenewed(p, b, u, r, now))
 export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) => {
   const [cd, fb] = [s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k]]
-  return accountCooldownStands(cd, fb, r, now, decodeKey(p, k)?.bucket, p)
+  return accountCooldownStands(cd, fb, r, now, p, decodeKey(p, k)?.bucket)
 }
 export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
   )
-type ObsArg = UsageObs | ((provider: MP) => UsageObs)
+type CM = Record<string, number>
+type FR = [ProviderRateLimits, number]
+type Svc = { cachedAccountUsage(p: MP, f?: boolean): UsageObs; cachedUsageRevision?(): number }
+type ObsPair = readonly [Svc, UsageObs | ((p: MP) => UsageObs)]
+type ObsArg = UsageObs | ((provider: MP) => UsageObs) | Svc | ObsPair | null
+type Eff = [CM, CM | undefined, number | undefined, number, number, CM, FR[]]
+const effCache = new WeakMap<object, Partial<Record<MP, Eff>>>()
+const isPair = (x: ObsArg): x is ObsPair => Array.isArray(x)
+const unpackObs = (arg: ObsArg, p: MP) => {
+  if (!arg || typeof arg === 'function') {
+    return [undefined, undefined, Boolean(arg), () => (arg ? arg(p) : undefined)] as const
+  }
+  if (isPair(arg) || 'cachedAccountUsage' in arg) {
+    const [svc, src] = isPair(arg) ? arg : [arg, () => arg.cachedAccountUsage(p, true)]
+    const rev = svc.cachedUsageRevision?.()
+    const rd = typeof src === 'function' ? () => src(p) : () => src
+    return [rev !== undefined ? svc : undefined, rev, true, rd] as const
+  }
+  return [arg, undefined, arg.size > 0, () => arg] as const
+}
 export const effectiveProviderCooldowns = (
   s: CS,
   p: P,
@@ -112,26 +131,38 @@ export const effectiveProviderCooldowns = (
   if (!raw || (p !== 'claude' && p !== 'codex')) {
     return raw
   }
-  const hasFb = hasActiveFallbackCooldown(s, p, now)
-  const mayRenew = typeof obsArg === 'function' || Boolean(obsArg?.size)
-  const obs =
-    hasFb || (mayRenew && Object.values(raw).some((u) => isActive(u, now)))
-      ? typeof obsArg === 'function'
-        ? obsArg(p)
-        : obsArg
-      : undefined
-  if (!hasFb && !obs?.size) {
-    return raw
+  const [fb, [key, rev, may, read]] = [s.accountFallbackCooldowns?.[p], unpackObs(obsArg, p)]
+  const hit = key ? effCache.get(key)?.[p] : undefined
+  const same = hit && hit[0] === raw && hit[1] === fb && hit[2] === rev
+  if (same && now >= hit[3] && now - hit[3] <= 10_000 && now < hit[4]) {
+    return (hit[6].forEach(([r, u]) => onFallbackReading?.(r, u)), hit[5])
   }
-  return Object.fromEntries(
-    Object.entries(raw).filter(([k, until]) => {
+  const put = (cd: CM, exp: number, fbs: FR[] = []) => {
+    const slot = key ? (effCache.get(key) ?? effCache.set(key, {}).get(key)!) : null
+    return (slot && (slot[p] = [raw, fb, rev, now, exp, cd, fbs]), cd)
+  }
+  const hasFb = hasActiveFallbackCooldown(s, p, now)
+  const entries = hasFb || may ? Object.entries(raw) : null
+  let exp = entries?.reduce((m, [, u]) => (isActive(u, now) && u < m ? u : m), Infinity) ?? Infinity
+  const obs = entries && (hasFb || exp < Infinity) ? read() : undefined
+  if (!entries || (!hasFb && !obs?.size)) {
+    return put(raw, exp)
+  }
+  const fbs: FR[] = []
+  const cd = Object.fromEntries(
+    entries.filter(([k, until]) => {
       const reading = obs?.size ? hostReading(obs, p, k) : undefined
-      if (reading && until > now && s.accountFallbackCooldowns?.[p]?.[k] === until) {
+      if (reading && until > now && fb?.[k] === until) {
+        fbs.push([reading, until])
         onFallbackReading?.(reading, until)
+        ;[reading.session, reading.weekly, reading.fableWeekly, reading.monthly].forEach(
+          (w) => (exp = fin(w?.resetsAt) && w.resetsAt > now ? Math.min(exp, w.resetsAt) : exp)
+        )
       }
       return cooldownHolds(s, p, k, reading, now)
     })
   )
+  return put(cd, exp, fbs)
 }
 export const activeCooldownKeys = (s: CS, p: P, obsArg: ObsArg, now: number) =>
   Object.entries(effectiveProviderCooldowns(s, p, obsArg, now) ?? {})

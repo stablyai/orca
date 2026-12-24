@@ -150,7 +150,6 @@ export type HostAutomaticAccountSwitchRequest = {
 export type AutomaticAccountSwitchSkip = {
   cut: AutomaticAccountSwitchCut
   reason: AutomaticAccountSwitchSkipReason
-  cooldownRoom?: AutomaticAccountSwitchCooldownRoom
   /** Present when an onward hop stopped on a signed-out account. */
   onwardFrom?: string
   onwardCause?: AutomaticSwitchOnwardCause
@@ -171,6 +170,7 @@ export type AutomaticAccountSwitchResult =
     })
   | {
       reasons: readonly AutomaticAccountSwitchSkip[]
+      cooldownRoom?: AutomaticAccountSwitchCooldownRoom
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
       deferred?: readonly AutomaticAccountSwitchCut[]
     }

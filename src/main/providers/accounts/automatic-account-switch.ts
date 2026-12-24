@@ -236,9 +236,7 @@ export async function switchAccountAfterLimit(
     )
     if ('reason' in next) {
       const res = reasonResult(next.reason)
-      return next.cooldownRoom
-        ? { ...res, reasons: res.reasons.map((e) => ({ ...e, cooldownRoom: next.cooldownRoom })) }
-        : res
+      return next.cooldownRoom ? { ...res, cooldownRoom: next.cooldownRoom } : res
     }
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {

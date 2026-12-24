@@ -326,6 +326,18 @@ describe('early-reset provider-dated cooldown derivation', () => {
       kept: true
     },
     {
+      name: 'pre-limit reading taken 25m before 5h hit keeps text-only all mark blocking',
+      provider: CX,
+      key: 'v1:m:acct-a:all',
+      until: NOW + 290 * MIN,
+      reading: {
+        session: w(0, NOW + 275 * MIN),
+        weekly: wk(8, NOW + 6 * DAY),
+        updatedAt: NOW - 25 * MIN
+      },
+      kept: true
+    },
+    {
       name: 'wrong model: Claude ordinaryWeekly mark has no meter and keeps blocking',
       provider: CL,
       key: 'v1:m:acct-a:c.ordinaryWeekly',

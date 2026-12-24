@@ -11,46 +11,54 @@ export type SkippedAccountCandidate = {
   reason: 'paused' | 'notSignedIn' | 'coolingDown' | 'couldNotCheck' | 'historyBlocked'
 }
 
-const ROOM_PRI = { other: 0, unnamed_mark: 1, later_cycle: 2 } as const
+export type CoolingDownCandidate = {
+  payers: readonly (codec.CooldownPayer | undefined)[]
+  reading: ProviderRateLimits | null
+}
 
-export function mergeCooldownSkipRoom(
-  cur: CooldownRoom | undefined,
-  p: OrderedAccountProvider,
-  d: order.AccountQuotaDemand,
-  ps: readonly (codec.CooldownPayer | undefined)[],
-  idx: codec.ProviderCooldownIndex,
-  fb: Readonly<Record<string, number>> | undefined,
-  r: ProviderRateLimits | null,
+const contradicts = (r: ProviderRateLimits, b: string, u: number, now: number) => {
+  const w = b === 'all' ? undefined : cooldownBucketWindow(r, b)
+  const at = w?.resetsAt ?? Number.NaN
+  return Boolean(w && w.usedPercent < 100 && Number.isFinite(at) && at > Math.max(now, u + 600_000))
+}
+
+export function classifyCooldownSkipRoom(
+  provider: OrderedAccountProvider,
+  demand: order.AccountQuotaDemand,
+  candidates: readonly CoolingDownCandidate[],
+  rawIndex: codec.ProviderCooldownIndex,
+  fallbackCooldowns: Readonly<Record<string, number>> | undefined,
   now: number
 ): CooldownRoom {
-  const okR = r?.status === 'ok' && r.provider === p && r.usageMetadata?.source !== 'live-session'
   let room: CooldownRoom = 'other'
-  for (const x of ps) {
-    for (const m of x ? (idx.get(codec.cooldownPayerMapKey(x)) ?? []) : []) {
-      if (
-        m.until <= now ||
-        fb?.[m.key] === m.until ||
-        !order.bucketAppliesToDemand(p, m.bucket, d)
-      ) {
-        continue
-      }
-      if (m.bucket === 'all') {
-        room = p === 'codex' && room === 'other' ? 'unnamed_mark' : room
-        continue
-      }
-      const w = okR ? cooldownBucketWindow(r, m.bucket) : undefined
-      if (
-        w &&
-        w.usedPercent < 100 &&
-        w.resetsAt !== null &&
-        Number.isFinite(w.resetsAt) &&
-        w.resetsAt > Math.max(now, m.until + 600_000)
-      ) {
-        return 'later_cycle'
-      }
+  for (const { payers, reading } of candidates) {
+    const md = reading?.usageMetadata
+    const ok =
+      reading?.status === 'ok' &&
+      reading.provider === provider &&
+      Boolean(md?.readingAccount) &&
+      md?.source !== 'live-session'
+    const status = ok
+      ? order.evaluatePayerDemand(demand, reading, now, { staleMs: Infinity }).status
+      : 'spent'
+    if (!ok || status === 'spent') {
+      continue
+    }
+    const raw = payers.flatMap((p) => (p ? (rawIndex.get(codec.cooldownPayerMapKey(p)) ?? []) : []))
+    const marks = raw.filter(
+      (m) =>
+        m.until > now &&
+        fallbackCooldowns?.[m.key] !== m.until &&
+        order.bucketAppliesToDemand(provider, m.bucket, demand)
+    )
+    if (marks.length && marks.every((m) => contradicts(reading, m.bucket, m.until, now))) {
+      return 'later_cycle'
+    }
+    if (provider === 'codex' && status === 'room' && marks.some((m) => m.bucket === 'all')) {
+      room = 'unnamed_mark'
     }
   }
-  return !cur || ROOM_PRI[room] > ROOM_PRI[cur] ? room : cur
+  return room
 }
 
 /** The last no-account result logged per provider, so a repeated pass logs it once. */

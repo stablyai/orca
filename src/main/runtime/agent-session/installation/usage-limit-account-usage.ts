@@ -214,7 +214,8 @@ export function earliestOtherCoolingDownAccountResetAt(
   const paused = readPausedAccountIds(s, p)
   const demand = demandEval.deriveAccountQuotaDemand({ provider: p, model })
   const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
-  const cd = cdCodec.indexProviderCooldowns(p, effectiveProviderCooldowns(s, p, obs, now))
+  const eff = effectiveProviderCooldowns(s, p, rl ? [rl, obs] : obs, now)
+  const cd = cdCodec.indexProviderCooldowns(p, eff)
   type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
   const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
     const payers = [cdCodec.hostCooldownPayer(p, id)]

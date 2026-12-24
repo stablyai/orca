@@ -110,7 +110,9 @@ export function switchTargetHold(
           }
         }
       }
-      const cd = obs ? effectiveProviderCooldowns(s, provider, obs, now, trackReset) : raw
+      const cd = obs
+        ? effectiveProviderCooldowns(s, provider, service ? [service, obs] : obs, now, trackReset)
+        : raw
       eff = { raw, fb, obs, cd, at: now, nextReset }
     }
     const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts

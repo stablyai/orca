@@ -257,14 +257,18 @@ describe('automatic account switch cooldown_room telemetry', () => {
           }
         }
       ])
-      const runResolve = (cooldowns: Record<string, number>) =>
+      const runResolve = (
+        cooldowns: Record<string, number>,
+        observations = obs,
+        order = ['alpha', 'bravo', 'charlie']
+      ) =>
         resolveNextHostAccount({
           provider: 'codex',
           settings: {
             codexManagedAccounts: accounts,
-            providerAccountOrder: { codex: ['alpha', 'bravo', 'charlie'] }
+            providerAccountOrder: { codex: order }
           },
-          observations: obs,
+          observations,
           cooldowns,
           launchEnv: {},
           activeAccount: { id: 'alpha', home: join(root, 'codex-accounts', 'alpha', 'home') },
@@ -273,19 +277,70 @@ describe('automatic account switch cooldown_room telemetry', () => {
           now: NOW
         })
 
-      // Rule disabled: bravo has an unnamed mark and charlie has a renewed named weekly mark -> later_cycle wins.
+      // Rule disabled: charlie has a renewed named weekly mark, bravo has full-week all mark -> later_cycle wins.
       const broken = await runResolve({
         'v1:m:bravo:all': NOW + 4 * DAY,
         'v1:m:charlie:x.w.10080': NOW + 2 * DAY
       })
       expect(broken).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'later_cycle' })
 
-      // Unnamed Codex mark without any later_cycle -> unnamed_mark.
-      const unnamed = await runResolve({
+      // Reviewer case 1: renewed weekly mark beside a still-valid 5h mark on the same account -> other.
+      const mixedValid = await runResolve({
+        'v1:m:bravo:x.w.10080': NOW + 4 * DAY,
+        'v1:m:charlie:x.w.10080': NOW + 2 * DAY,
+        'v1:m:charlie:x.w.300': NOW + 4 * 3_600_000
+      })
+      expect(mixedValid).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'other' })
+
+      // Reviewer case 2: unnamed Codex mark with usable no-spent-window reading -> unnamed_mark;
+      // full-week reading or usage sign-out with unnamed mark -> other.
+      const unnamedWithRoom = await runResolve({
+        'v1:m:bravo:all': NOW + 4 * DAY,
+        'v1:m:charlie:all': NOW + 2 * DAY
+      })
+      expect(unnamedWithRoom).toMatchObject({
+        reason: 'all-cooling-down',
+        cooldownRoom: 'unnamed_mark'
+      })
+
+      const unnamedFullWeek = await runResolve({
         'v1:m:bravo:all': NOW + 4 * DAY,
         'v1:m:charlie:x.w.10080': NOW + 6 * DAY
       })
-      expect(unnamed).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'unnamed_mark' })
+      expect(unnamedFullWeek).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'other' })
+
+      const signedOutObs = indexAccountUsageObservations<ProviderRateLimits>(null, [
+        {
+          accountId: 'charlie',
+          rateLimits: {
+            provider: 'codex',
+            updatedAt: NOW - 60_000,
+            status: 'error',
+            error: 'sign in required',
+            session: {
+              usedPercent: 0,
+              windowMinutes: 300,
+              resetsAt: NOW + 4 * 3_600_000,
+              resetDescription: null
+            },
+            weekly: {
+              usedPercent: 8,
+              windowMinutes: 10_080,
+              resetsAt: NOW + 6 * DAY,
+              resetDescription: null
+            },
+            usageMetadata: {
+              readingAccount: { accountId: 'charlie', runtime: 'host', wslDistro: null },
+              signedOutAt: NOW
+            }
+          }
+        }
+      ])
+      const unnamedSignedOut = await runResolve(
+        { 'v1:m:bravo:all': NOW + 4 * DAY, 'v1:m:charlie:all': NOW + 2 * DAY },
+        signedOutObs
+      )
+      expect(unnamedSignedOut).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'other' })
 
       // Same-cycle and credit marks only -> other.
       const other = await runResolve({
@@ -293,6 +348,14 @@ describe('automatic account switch cooldown_room telemetry', () => {
         'v1:m:charlie:x.w.10080': NOW + 6 * DAY
       })
       expect(other).toMatchObject({ reason: 'all-cooling-down', cooldownRoom: 'other' })
+
+      // Successful switch does no extra raw cooldown indexing or room classification.
+      const codec = await import('../../shared/agent-accounts/account-cooldown-codec')
+      const indexSpy = vi.spyOn(codec, 'indexProviderCooldowns')
+      const picked = await runResolve({ 'v1:m:bravo:all': NOW + 4 * DAY })
+      expect(picked).toMatchObject({ candidate: { id: 'charlie' } })
+      expect(indexSpy).toHaveBeenCalledTimes(1)
+      indexSpy.mockRestore()
 
       const fakeCut = {
         id: 'sess-1',
@@ -304,7 +367,8 @@ describe('automatic account switch cooldown_room telemetry', () => {
           provider: 'codex',
           surface: 'chat',
           result: {
-            reasons: [{ cut: fakeCut, reason: broken.reason, cooldownRoom: broken.cooldownRoom }]
+            reasons: [{ cut: fakeCut, reason: broken.reason }],
+            cooldownRoom: broken.cooldownRoom
           },
           onwardFallback: false,
           runtime: 'local'

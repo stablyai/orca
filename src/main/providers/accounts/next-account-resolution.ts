@@ -30,8 +30,9 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
 import {
+  classifyCooldownSkipRoom,
   logNoAccountOnce,
-  mergeCooldownSkipRoom,
+  type CoolingDownCandidate,
   type SkippedAccountCandidate
 } from './next-account-skip-log'
 import {
@@ -163,8 +164,7 @@ export async function resolveNextHostAccount(input: {
   }
   const effCd = cs && effectiveProviderCooldowns(cs, provider, observations, now)
   const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
-  let rawCd: codec.ProviderCooldownIndex | undefined
-  let cooldownRoom: CooldownRoom | undefined
+  const coolingDown: CoolingDownCandidate[] = []
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -262,24 +262,7 @@ export async function resolveNextHostAccount(input: {
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     if (usage === 'spent') {
       skip(account, 'coolingDown')
-      rawCd ??= codec.indexProviderCooldowns(provider, cooldowns)
-      const okR =
-        !usageRejectsLogin(latest, account) &&
-        order.evaluatePayerDemand(demand, latest, now, {
-          auth: account,
-          staleMs: STALE_THRESHOLD_MS
-        }).status !== 'spent'
-      const fb = settings.accountFallbackCooldowns?.[provider]
-      cooldownRoom = mergeCooldownSkipRoom(
-        cooldownRoom,
-        provider,
-        demand,
-        payers,
-        rawCd,
-        fb,
-        okR ? latest : null,
-        now
-      )
+      coolingDown.push({ payers, reading: latest })
       continue
     }
     if (usage === 'unknown') {
@@ -299,10 +282,21 @@ export async function resolveNextHostAccount(input: {
     }
   }
   const reason = pickAutomaticSwitchSkipReason(flags)
+  const cooldownRoom =
+    reason === 'all-cooling-down'
+      ? classifyCooldownSkipRoom(
+          provider,
+          demand,
+          coolingDown,
+          effCd === cooldowns ? cooldownIndex : codec.indexProviderCooldowns(provider, cooldowns),
+          settings.accountFallbackCooldowns?.[provider],
+          now
+        )
+      : undefined
   return {
     reason,
     ...(skipped.length ? { skipped } : {}),
-    ...(reason === 'all-cooling-down' && cooldownRoom ? { cooldownRoom } : {})
+    ...(cooldownRoom ? { cooldownRoom } : {})
   }
 }
 
