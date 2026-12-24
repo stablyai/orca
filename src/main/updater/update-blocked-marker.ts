@@ -1,21 +1,19 @@
 import { readFile, unlink } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, win32 } from 'node:path'
+import { windowsLocalAppDataRoot } from '../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
 
 /** Written by config/nsis/orca-process-check.nsh when a silent install gives up. */
-function updateBlockedMarkerPath(): string | undefined {
-  const localAppData = process.env.LOCALAPPDATA
-  return localAppData ? join(localAppData, 'Orca', 'update-blocked.txt') : undefined
+function updateBlockedMarkerPath(): string {
+  return join(windowsLocalAppDataRoot(homedir()), 'Orca', 'update-blocked.txt')
 }
 
 /** Reports once that a silent install gave up blocked, then clears its marker. */
 export async function reportUpdateBlockedMarker(
-  markerPath: string | undefined = updateBlockedMarkerPath(),
+  markerPath: string = updateBlockedMarkerPath(),
   record: typeof recordUpdaterLifecycle = recordUpdaterLifecycle
 ): Promise<void> {
-  if (!markerPath) {
-    return
-  }
   let marker: string
   try {
     marker = await readFile(markerPath, 'utf16le')
