@@ -185,18 +185,16 @@ it('reads a double-backtick span as code and names beside it as mentions', async
   ])
 })
 
-it('ignores mentions inside a fenced code block longer than three backticks', () => {
+it.each([
+  '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you',
+  '````md\n```js\ncode\n```\n@everyone takes this\n````\n@Alice over to you',
+  '````\n```\n@everyone\n`````\n@Alice over to you',
+  '@Alice\r````\r@everyone\r`x`\r`````',
+  'See ````one ``` @everyone ``` two```` and ```@everyone``` then @Alice check'
+])('ignores mentions inside backtick fences and spans: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
-  const reached = {
-    '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you': ['bot-alice'],
-    '````md\n```js\ncode\n```\n@everyone takes this\n````\n@Alice over to you': ['bot-alice'],
-    '````\n@everyone\n`````\n@Alice over to you': ['bot-alice'],
-    'See ```@everyone``` and @Alice check': ['bot-alice']
-  }
-  for (const [text, ids] of Object.entries(reached)) {
-    expect(botGroupAudience(text, room, bots), text).toEqual(ids)
-    expect(botGroupDraftAudience(text, room, bots), text).toEqual({ ids, addressed: true })
-  }
+  expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
+  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
 })
 
 describe('botGroupQuotedReplyDraft', () => {
