@@ -28,13 +28,10 @@ export function MobileGoogleSetupServices({
           <MobileNativeChatCardRow
             key={choice}
             icon={<MobileGoogleProductIcon product={choice} size={20} />}
-            title={
-              choice === 'files'
-                ? t('chat.botCards.google.choice.drive', 'Drive')
-                : googleChoiceLabel(t, choice)
-            }
+            title={googleChoiceLabel(t, choice)}
             checked={picked.includes(choice)}
             disabled={disabled}
+            wraps
             onPress={() =>
               onChange((now) =>
                 GOOGLE_SERVICE_CHOICES.filter((entry) => now.includes(entry) !== (entry === choice))
