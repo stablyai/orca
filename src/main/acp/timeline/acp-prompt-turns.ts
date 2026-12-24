@@ -2,7 +2,8 @@ import type { ProviderTimelineEvent } from '../../native-chat/agent-session-time
 import {
   absorbAcpCompactionFrame,
   acpCompactionEnd,
-  isAcpCompactionReplay,
+  consumeEarlierCompactionChunk,
+  prependAcpCompactionFailure,
   isAcpStatusOnly429,
   type AcpCompaction
 } from '../turns/acp-compaction-turn'
@@ -14,7 +15,10 @@ import {
   AcpProvisionalFailureNotices,
   type PendingAcpFailureNotice
 } from './acp-provisional-failure-notices'
-import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
+import {
+  acpStopReasonFailed,
+  mergeAcpTurnFailureEvidence
+} from '../turns/acp-turn-failure-evidence'
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
 type Notice = PendingAcpFailureNotice['extension']
@@ -28,8 +32,7 @@ export type AcpPromptTurn = {
   // A command can quote a session-loss notice. Its text informs the row, never session recovery.
   compaction?: AcpCompaction & {
     notices: AcpProvisionalFailureNotices
-    beforeStart?: { first?: Notice; onRejection?: Notice }
-    onRejection?: Notice
+    beforeStart?: { first?: Notice; onRejection?: AcpCompaction['onRejection'] }
   }
 }
 
@@ -143,10 +146,8 @@ export class AcpPromptTurns {
     const mapped = extension?.disposition === 'map' ? extension : undefined
     const { compaction } = prompt
     const { notices, completedId, onRejection } = compaction
-    const hardFailure = !mapped?.provisionalFailure && (mapped?.failure || mapped?.failureDetail)
     if (
-      (update?.sessionUpdate === 'agent_message_chunk' && this.dialect.providerRetry?.(update)) ||
-      (!hardFailure && isAcpCompactionReplay(compaction, update)) ||
+      consumeEarlierCompactionChunk(compaction, update, mapped, this.dialect) ||
       (mapped?.provisionalFailure && notices.repeats(prompt.turn, update))
     ) {
       return true
@@ -157,6 +158,7 @@ export class AcpPromptTurns {
     const { handled, held } = notices.resolve(
       { ...input, turn: prompt.turn },
       (entry) => {
+        compaction.noticeOrder = undefined
         const appended = this.appendCompactionNoticeText(prompt, entry)
         notices.observeEmitted(prompt.turn, entry.standard.update, appended)
         return []
@@ -168,8 +170,9 @@ export class AcpPromptTurns {
     )
     if (handled) {
       // Older OMP rejects with a status alone, even after streaming additional details.
-      if (held && mapped?.commitOnlyOnFailure) {
-        compaction.onRejection ??= mapped
+      if (held && mapped?.commitOnlyOnFailure && mapped.failure) {
+        const prior = onRejection ?? compaction.failure
+        compaction.onRejection = mergeAcpTurnFailureEvidence(prior, mapped.failure)
       }
       return true
     }
@@ -205,11 +208,8 @@ export class AcpPromptTurns {
     entry: PendingAcpFailureNotice
   ): boolean {
     const { compaction } = prompt
-    if (!compaction) {
-      return false
-    }
     // Skip a leading OMP diagnostic, but keep a continuation of the command reply.
-    if (entry.extension.commitOnlyOnFailure && !compaction.reply) {
+    if (!compaction || (entry.extension.commitOnlyOnFailure && !compaction.reply)) {
       return false
     }
     return absorbAcpCompactionFrame(prompt, undefined, entry.standard.update, this.dialect)
@@ -220,10 +220,14 @@ export class AcpPromptTurns {
     if (!compaction) {
       return
     }
-    const { beforeStart, startedId, statusOnly429 } = compaction
-    const prior = beforeStart?.first ?? (statusOnly429 ? beforeStart?.onRejection : undefined)
-    if (prior && startedId !== undefined && (failed || !prior.commitOnlyOnFailure)) {
-      absorbAcpCompactionFrame(prompt, prior, undefined, this.dialect)
+    compaction.noticeOrder = undefined
+    const { beforeStart, startedId, statusOnly429, onRejection } = compaction
+    compaction.failure = (statusOnly429 ? onRejection : undefined) ?? compaction.failure
+    const held = statusOnly429 ? beforeStart?.onRejection : undefined
+    const first = beforeStart?.first
+    const prior = held ?? (failed || !first?.commitOnlyOnFailure ? first?.failure : undefined)
+    if (prior && startedId !== undefined) {
+      prependAcpCompactionFailure(compaction, prior)
       compaction.beforeStart = undefined
     }
     for (const entry of compaction.notices.take(prompt.turn)) {
@@ -233,9 +237,6 @@ export class AcpPromptTurns {
         continue
       }
       absorbAcpCompactionFrame(prompt, extension, standard.update, this.dialect)
-    }
-    if (statusOnly429 && !compaction.failure && compaction.onRejection) {
-      absorbAcpCompactionFrame(prompt, compaction.onRejection, undefined, this.dialect)
     }
   }
 

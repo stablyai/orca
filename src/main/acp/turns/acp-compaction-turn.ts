@@ -13,7 +13,7 @@ import {
 } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { structuredCompactionOutcome } from '../../native-chat/agent-session-wire/operations/structured-conversation-command-outcome'
-import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpDialectNotification, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import {
   acpProviderFailed,
   acpStopReasonFailed,
@@ -38,9 +38,12 @@ export type AcpCompaction = {
   completedId?: string
   cancelledIds?: Set<string>
   statusOnly429?: true
+  onRejection?: AcpTurnFailureEvidence
   // null means the notice preceded the first completion.
   completionAtNotice?: string | null
-  completionByMessage?: Map<string, string | null>
+  messageOrder?: Map<string, number>
+  completedThrough?: number
+  noticeOrder?: number
   /** The agent restated context usage during the compaction. */
   usageReported?: true
 }
@@ -62,23 +65,69 @@ export function isAcpStatusOnly429(error: Error): boolean {
   )
 }
 
-/** A replay from before recovery cannot turn a newer refusal into a quotation. */
-export function isAcpCompactionReplay(compaction: AcpCompaction, update?: SessionUpdate): boolean {
+/** A late chunk can continue its original reply, but cannot quote a newer diagnostic. */
+export function consumeEarlierCompactionChunk(
+  compaction: AcpCompaction,
+  update: SessionUpdate | undefined,
+  mapped: Extract<AcpDialectNotification, { disposition: 'map' }> | undefined,
+  dialect: AcpDialect
+): boolean {
   if (
-    (update?.sessionUpdate !== 'agent_message_chunk' &&
-      update?.sessionUpdate !== 'agent_thought_chunk') ||
-    !update.messageId
+    update?.sessionUpdate !== 'agent_message_chunk' &&
+    update?.sessionUpdate !== 'agent_thought_chunk'
   ) {
     return false
   }
-  const messages = (compaction.completionByMessage ??= new Map())
-  const completion = compaction.completedId ?? null
-  const previous = messages.get(update.messageId)
-  if (previous !== undefined) {
-    return previous !== completion
+  if (update.sessionUpdate === 'agent_message_chunk' && dialect.providerRetry?.(update)) {
+    return true
   }
-  messages.set(update.messageId, completion)
+  if (!mapped?.provisionalFailure && (mapped?.failure || mapped?.failureDetail)) {
+    return false
+  }
+  const id = update.messageId
+  const messages = (compaction.messageOrder ??= new Map())
+  const order = id ? (messages.get(id) ?? messages.size) : messages.size
+  if (id && order === messages.size) {
+    messages.set(id, order)
+  }
+  if (order < (compaction.completedThrough ?? 0)) {
+    return true
+  }
+  if (order < (compaction.noticeOrder ?? 0)) {
+    return mapped?.provisionalFailure || readAcpCompactionUpdate(compaction, update, dialect)
+  }
+  if (mapped?.provisionalFailure) {
+    compaction.noticeOrder = order
+  }
   return false
+}
+
+/** The status-only 429 path sees the same later reports, in the same order. */
+function recordCompactionFailure(compaction: AcpCompaction, report: AcpTurnFailureReport): void {
+  if (compaction.onRejection && !compaction.statusOnly429) {
+    compaction.onRejection = mergeAcpTurnFailureEvidence(compaction.onRejection, report)
+  }
+  compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, report)
+}
+
+/** A later start can prove the first completion belonged to a different command. */
+export function prependAcpCompactionFailure(
+  compaction: AcpCompaction,
+  first?: AcpTurnFailureReport | AcpTurnFailureEvidence
+): void {
+  if (!first) {
+    return
+  }
+  const later = compaction.failure
+  const earlier = 'text' in first ? first : mergeAcpTurnFailureEvidence(undefined, first)
+  compaction.failure = later
+    ? mergeAcpTurnFailureEvidence(earlier, {
+        ...later,
+        stopReason: later.usageLimited ? 'rate_limit' : 'error',
+        failureDetail: later.text,
+        failureFrame: later.frame
+      })
+    : earlier
 }
 
 /** Returns true when the update belongs to the compaction. */
@@ -97,9 +146,12 @@ export function readAcpCompactionUpdate(
     const activeId = compaction.startedId ?? compaction.completedId
     if (
       report.status === 'completed' &&
+      compaction.completedId !== report.compactionId &&
       (activeId === undefined || activeId === report.compactionId)
     ) {
       compaction.completedId = report.compactionId
+      compaction.completedThrough = compaction.messageOrder?.size
+      compaction.noticeOrder = undefined
     }
     if (report.status === 'cancelled') {
       // A start can arrive after its cancellation or after a patch for another ID.
@@ -108,7 +160,7 @@ export function readAcpCompactionUpdate(
     }
     // Agents report a failed compaction here and still end the prompt normally.
     if (report.status === 'failed') {
-      compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
+      recordCompactionFailure(compaction, {
         stopReason: 'error',
         failureDetail: report.error ?? undefined
       })
@@ -145,7 +197,7 @@ export function absorbAcpCompactionFrame(
   const failure = extension?.failure ?? extension?.end
   const detail = extension?.failureDetail ?? failure?.failureDetail
   if (detail || (failure && acpStopReasonFailed(failure.stopReason))) {
-    compaction.failure = mergeAcpTurnFailureEvidence(compaction.failure, {
+    recordCompactionFailure(compaction, {
       ...failure,
       stopReason: failure?.stopReason ?? 'error',
       failureDetail: detail

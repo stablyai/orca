@@ -45,6 +45,7 @@ it('settles only the provisional refusals covered by a compaction recovery or ca
   expect(finish([start, warning, completed, warning]).at(-1)).toMatchObject(success)
   const next = { ...warning, messageId: 'step-6' }
   const replay = { ...prose, messageId: warning.messageId }
+  expect(finish([replay, next, replay])).toMatchObject(refusal)
   expect(
     finish([start, warning, prose, completed, next, replay, warning, completed])
   ).toMatchObject(refusal)
