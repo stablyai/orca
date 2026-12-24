@@ -101,12 +101,24 @@ export type ResolvedStoredWorkspaceTabs = {
 
 const EMPTY_SAVED_EDIT_PATHS: ReadonlySet<string> = new Set()
 
-function firstEntriesById(entries: readonly Tab[], excluded?: ReadonlySet<Tab>): Tab[] {
+function selectRetainableEntries(
+  entries: readonly Tab[],
+  rowByEntity: ReadonlyMap<string, TerminalTab> | null,
+  excluded?: ReadonlySet<Tab>
+): Tab[] {
   const seenIds = new Set<string>()
+  const mergedRows = new Set<string>()
   const kept: Tab[] = []
   for (const entry of entries) {
     if (excluded?.has(entry) || seenIds.has(entry.id)) {
       continue
+    }
+    if (entry.contentType === 'terminal' && rowByEntity) {
+      const row = rowByEntity.get(entry.entityId)
+      if (!row || mergedRows.has(row.id)) {
+        continue
+      }
+      mergedRows.add(row.id)
     }
     seenIds.add(entry.id)
     kept.push(entry)
@@ -117,8 +129,14 @@ function firstEntriesById(entries: readonly Tab[], excluded?: ReadonlySet<Tab>):
 /** What a load with main's views drops: transient tabs without a held view, then copies of a kept tab. */
 export function resolveViewedEditorTabs(
   entries: readonly Tab[],
-  views: Readonly<Record<string, LayoutEditorView>> | undefined
-): { pruned: ReadonlySet<Tab>; aliases: Map<string, string>; aliasedEntries: ReadonlySet<Tab> } {
+  views: Readonly<Record<string, LayoutEditorView>> | undefined,
+  rows?: readonly TerminalTab[]
+): {
+  pruned: ReadonlySet<Tab>
+  retained: Tab[]
+  aliases: Map<string, string>
+  aliasedEntries: ReadonlySet<Tab>
+} {
   const hasView = (tab: Tab): boolean => ownEntry(views, tab.id) !== undefined
   const pruned = new Set(
     entries.filter(
@@ -127,11 +145,10 @@ export function resolveViewedEditorTabs(
         !restoresSavedContentTab(entry, EMPTY_SAVED_EDIT_PATHS, () => hasView(entry))
     )
   )
-  const { aliases, aliasedEntries } = foldDuplicateEditorTabs(
-    firstEntriesById(entries, pruned),
-    hasView
-  )
-  return { pruned, aliases, aliasedEntries }
+  const rowByEntity = rows ? new Map(rows.map((row) => [row.id, row])) : null
+  const retained = selectRetainableEntries(entries, rowByEntity, pruned)
+  const { aliases, aliasedEntries } = foldDuplicateEditorTabs(retained, hasView)
+  return { pruned, retained, aliases, aliasedEntries }
 }
 
 /**
@@ -153,19 +170,27 @@ export function resolveStoredWorkspaceTabs(
 
   // Prune transient tabs only when loading with main’s views; loads without views retain all stored tabs.
   const viewsOf = options.editorViewsOf
-  const { pruned, aliases, aliasedEntries } = viewsOf
-    ? resolveViewedEditorTabs(unifiedEntries, viewsOf(key))
-    : { pruned: null, ...foldDuplicateEditorTabs(firstEntriesById(unifiedEntries)) }
+  let pruned: ReadonlySet<Tab> | null = null
+  let retained: Tab[]
+  let aliases: Map<string, string>
+  let aliasedEntries: ReadonlySet<Tab>
+  if (viewsOf) {
+    ;({ pruned, retained, aliases, aliasedEntries } = resolveViewedEditorTabs(
+      unifiedEntries,
+      viewsOf(key),
+      rows
+    ))
+  } else {
+    retained = selectRetainableEntries(unifiedEntries, rowByEntity)
+    ;({ aliases, aliasedEntries } = foldDuplicateEditorTabs(retained))
+  }
 
-  for (const entry of unifiedEntries) {
-    if (pruned?.has(entry) || tabIds.has(entry.id) || aliasedEntries.has(entry)) {
+  for (const entry of retained) {
+    if (aliasedEntries.has(entry)) {
       continue
     }
     if (entry.contentType === 'terminal') {
-      const row = rowByEntity.get(entry.entityId)
-      if (!row || merged.has(row.id)) {
-        continue
-      }
+      const row = rowByEntity.get(entry.entityId)!
       merged.add(row.id)
       tabIds.add(entry.id)
       unified.push({ kind: 'terminal', row, entry })

@@ -180,7 +180,11 @@ export function pruneTransientTabsInWorkspace(
   runtimeContext: () => WorkspaceLayoutLoadContext
 ): OverlayWorkspaceOutcome {
   const unifiedEntries = session.unifiedTabs?.[wsKey] ?? []
-  const { pruned, aliases } = resolveViewedEditorTabs(unifiedEntries, heldEntry?.views)
+  const { pruned, aliases } = resolveViewedEditorTabs(
+    unifiedEntries,
+    heldEntry?.views,
+    session.tabsByWorktree?.[wsKey] ?? []
+  )
   const dropped = new Set([...[...pruned].map((entry) => entry.id), ...aliases.keys()])
   const removedTabIds = new Set(baseWs.tabs.flatMap((tab) => (dropped.has(tab.id) ? [tab.id] : [])))
   if (removedTabIds.size === 0) {

@@ -224,4 +224,35 @@ describe('runtime overlay of duplicate editor-family tabs', () => {
     expect(patched.panes?.['term']?.activeLeafId).toBe(reloadedLeaf)
     expect(patched.panes?.['other']?.activeLeafId).toBe(leaf(1))
   })
+
+  it('ignores terminal entries with missing backing rows when choosing id winners and fold targets', () => {
+    const session = addWorkspace(emptySession(), GIT_KEY, [
+      {
+        id: 'g',
+        tabs: [
+          { id: 'x', kind: 'editor', entityId: 'notes.md' },
+          { id: 'y', kind: 'editor', entityId: 'notes.md' }
+        ]
+      }
+    ])
+    session.unifiedTabs![GIT_KEY] = [
+      {
+        id: 'x',
+        entityId: 'missing-row',
+        groupId: 'g',
+        worktreeId: GIT_KEY,
+        contentType: 'terminal',
+        label: 'Missing Terminal',
+        customLabel: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1
+      },
+      ...session.unifiedTabs![GIT_KEY]!
+    ]
+    expect(project(session, {})).toMatchObject({
+      tabs: [['x', 'editor']],
+      tabOrder: ['x']
+    })
+  })
 })
