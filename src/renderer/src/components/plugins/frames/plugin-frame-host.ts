@@ -25,6 +25,7 @@ import {
 } from '../../../../../shared/plugins/frames/plugin-panel-message-budget'
 import { translate } from '@/i18n/i18n'
 import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   createPluginFrameGestureGate,
   createPluginFrameLanes,
@@ -286,12 +287,7 @@ export function createPluginFrameEnvelopeHandler(
     callHostMethod({ sessionToken, action: request.method, params: request.params })
       .then((outcome) => respond(pluginOutcomeResponse(request.id, outcome)))
       .catch((error: unknown) =>
-        respond(
-          pluginFailure(
-            request.id,
-            pluginError('action_failed', error instanceof Error ? error.message : String(error))
-          )
-        )
+        respond(pluginFailure(request.id, pluginError('action_failed', errorMessage(error))))
       )
       .finally(() => settled?.())
   }
