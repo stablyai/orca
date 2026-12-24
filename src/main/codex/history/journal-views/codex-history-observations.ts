@@ -222,7 +222,9 @@ export function createCodexHistoryObservations(input: {
         if (!validTurn && chosen.saved && !previous && !historyItemFinality(observed)) {
           continue
         }
-        const constrained = native ? observed : constrainSavedHistoryItem(chosen.saved, observed)
+        const constrained = native
+          ? observed
+          : constrainSavedHistoryItem(chosen.saved, observed, turnId)
         const anchorOnly: CodexThreadItem = {
           ...historyInvocationFields(observed),
           type: observed.type,

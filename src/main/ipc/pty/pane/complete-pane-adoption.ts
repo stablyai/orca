@@ -35,7 +35,7 @@ import {
   resolveCommittedPtySize,
   reflowHeadlessTerminalToCommittedGrid
 } from '../delivery/attached-pty-size'
-import { rememberPaneKeyForPty } from './key-state'
+import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,
   pendingPtyIdBySerializerGeneration,
