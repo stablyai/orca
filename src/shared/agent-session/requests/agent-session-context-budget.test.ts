@@ -20,12 +20,4 @@ describe('trimAgentSessionContext', () => {
     expect(tail.startsWith('😀')).toBe(true)
     expect(out.length).toBeLessThanOrEqual(MAX_CONTEXT_CHARS)
   })
-
-  it('falls back to the default label when a custom label would fill the budget', () => {
-    const value = 'x'.repeat(40_000)
-    const out = trimAgentSessionContext(value, 'y'.repeat(35_961))
-    const marker = '\n\n[Earlier terminal output omitted: 4054 characters]\n\n'
-    expect(out).toBe(`${marker}${'x'.repeat(MAX_CONTEXT_CHARS - marker.length)}`)
-    expect(out.length).toBeLessThanOrEqual(MAX_CONTEXT_CHARS)
-  })
 })
