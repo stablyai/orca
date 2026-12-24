@@ -1,5 +1,4 @@
 import { getSelectedWorkspaceId } from '@/store/slices/linear/linear-cache'
-import '@/store/slices/linear/linear-issue-read'
 import {
   observeLinearIssueRead,
   mapLinearIssueRead,

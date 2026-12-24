@@ -8,6 +8,7 @@ import {
   slackOrcaStart,
   slackOrcaWorkspace,
   slackSetupTeamIds,
+  type SlackAdminPress,
   type SlackOrcaStep
 } from '../../../../src/shared/bots/slack-orca-setup'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -36,7 +37,7 @@ type SetUpOptions = {
   unasked?: true
   /** The waiting step whose Continue was pressed: its fresh link opens at once. */
   orca?: SlackOrcaStep
-  ask?: true
+  press?: SlackAdminPress
 }
 
 export function usePhoneSlackSetup(props: {
@@ -54,8 +55,7 @@ export function usePhoneSlackSetup(props: {
 }): {
   step: PhoneSlackSetupStep
   retry: () => void
-  /** `ask`: has Slack ask the admin. */
-  setUp: (teamId: string, ask?: true) => void
+  setUp: (teamId: string, press?: SlackAdminPress) => void
   /** Today's way for this bot alone. */
   connectOnly: (teamId: string) => void
   /** Opens Slack's page of Orca, with a fresh link after the first. */
@@ -92,7 +92,7 @@ export function usePhoneSlackSetup(props: {
 
   const setUp = useCallback(
     // `unasked`: Orca goes on by itself, so no page is asked for.
-    async (teamId: string, { only, unasked, orca, ask }: SetUpOptions = {}) => {
+    async (teamId: string, { only, unasked, orca, press }: SetUpOptions = {}) => {
       // A cancelled setup sends nothing more.
       if (!client || !alive.current) {
         return
@@ -103,7 +103,7 @@ export function usePhoneSlackSetup(props: {
       } else {
         show(orca ? { ...orca, busy: true } : { kind: 'setting-up' })
       }
-      const viaOrca = { viaOrca: true, adminRequest: ask ? 'send' : 'offer' } as const
+      const viaOrca = { viaOrca: true, adminRequest: press === 'ask' ? 'send' : 'offer' } as const
       const params = { botId, teamId, ...(only ? {} : viaOrca) }
       const result = await settleSlackSetup(
         teamId,
@@ -112,7 +112,7 @@ export function usePhoneSlackSetup(props: {
             () => slackSetUpApp.request(client, params, { failWhenDisconnected: true }),
             slackSetUpApp.interpret
           ),
-        { current: () => alive.current, onAdding: adding, unasked }
+        { current: () => alive.current, onAdding: adding, unasked, press }
       )
       if (result === null) {
         return
@@ -323,7 +323,7 @@ export function usePhoneSlackSetup(props: {
   return {
     step: shown,
     retry: () => void start(),
-    setUp: (teamId, ask) => void setUp(teamId, { ask }),
+    setUp: (teamId, press) => void setUp(teamId, { press }),
     connectOnly: (teamId) => void setUp(teamId, { only: true }),
     continueInSlack,
     pasteToken: () => show({ kind: 'token', reconnect: false, error: null }),

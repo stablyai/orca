@@ -6,7 +6,6 @@ import {
 } from '../../../native-chat/transcript-streaming/transcript-zstd-decompression'
 import {
   checkStillIdleInGoneFolder,
-  isStillIdleInGoneFolder,
   readLastRecordedCwd,
   type IdleInGoneFolderVerdict
 } from './transcript-last-cwd'
@@ -75,13 +74,4 @@ export function checkCodexRolloutStillIdleInGoneFolder(
   now: number
 ): Promise<IdleInGoneFolderVerdict> {
   return checkStillIdleInGoneFolder(filePath, folderKey, now, readLastRolloutCwd)
-}
-
-/** Re-read right before deletion: idle, and its last turn ran in the gone folder, not where it was resumed. */
-export function isCodexRolloutStillIdleInGoneFolder(
-  filePath: string,
-  folderKey: string,
-  now: number
-): Promise<boolean> {
-  return isStillIdleInGoneFolder(filePath, folderKey, now, readLastRolloutCwd)
 }

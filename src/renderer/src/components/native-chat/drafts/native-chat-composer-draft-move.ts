@@ -3,7 +3,9 @@ import {
   readNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parseDraftPane, pendingCreationId } from './native-chat-draft-scope'
+import { pendingLaunchReceipts } from './native-chat-launch-draft-checkpoint'
+import { preparePendingLaunchDraftMove } from './native-chat-launch-draft-recovery'
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
@@ -22,6 +24,7 @@ import {
 import {
   deferredRemovals,
   hasLocalChange,
+  isNativeChatMemoryOnlyDraft,
   installNativeChatDraftRecord,
   load,
   notifyScope,
@@ -65,7 +68,7 @@ function previousPaneDraft(to: string) {
   if (!previousPaneDrafts.size) {
     return
   }
-  const pane = parsePaneKey(to)
+  const pane = parseDraftPane(to)
   const owner = resolveNativeChatComposerDraftOwner(to)
   if (!pane || !owner?.panePtyId) {
     return
@@ -78,7 +81,7 @@ function previousPaneDraft(to: string) {
       }
     | undefined
   for (const [from, saved] of previousPaneDrafts) {
-    const source = parsePaneKey(from)
+    const source = parseDraftPane(from)
     if (source?.leafId !== pane.leafId || source.tabId === pane.tabId) {
       continue
     }
@@ -253,12 +256,32 @@ export function moveNativeChatComposerDraft(
     return
   }
   const source = readNativeChatComposerDraft(sourceScope)
+  const nonempty = source.text !== '' || source.images.length > 0 || source.targetSelection
+  const launch = nonempty && pendingCreationId(sourceScope)
+  if (launch) {
+    owner ??= resolveNativeChatComposerDraftOwner(destinationScope) ?? source.owner
+  }
+  const checkpoint = launch && preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
   movePendingInput(sourceScope, destinationScope)
-  if (source.text !== '' || source.images.length > 0) {
-    const durable = appendToNativeChatComposerDraft(destinationScope, source, owner, position)
+  if (nonempty) {
+    const durable = appendToNativeChatComposerDraft(
+      destinationScope,
+      checkpoint
+        ? { ...source, owner, launchSource: sourceScope, transferId: checkpoint.transferId }
+        : source,
+      owner,
+      position
+    )
     const destination = records.get(destinationScope)
-    if (!durable && destination) {
+    const waitForStorage = checkpoint
+      ? !isNativeChatMemoryOnlyDraft(sourceScope) &&
+        (hasLocalChange(destinationScope) || load.appendsBeforeLoad.has(destinationScope))
+      : !durable
+    if (destination && waitForStorage) {
       deferredRemovals.set(sourceScope, { destinationScope, savedAt: destination.savedAt })
+      if (checkpoint) {
+        pendingLaunchReceipts.set(destinationScope, checkpoint.transferId)
+      }
     }
   }
   reconcileNativeChatStagedDraft(destinationScope, records.get(destinationScope))
