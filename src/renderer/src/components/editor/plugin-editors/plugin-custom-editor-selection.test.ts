@@ -17,6 +17,7 @@ import {
 import { useAppStore } from '@/store/index'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type * as HiddenChars from '../../../../../shared/text/prompt-hidden-characters'
 import type * as PluginFrameElementModule from '../../plugins/frames/plugin-frame-element'
 import type { CustomEditorHostOptions } from './plugin-custom-editor-host-types'
 import { createCustomEditorHost } from './plugin-custom-editor-host'
@@ -37,6 +38,7 @@ const READY: MockEntry = {
 const INITIAL_OPEN_FILES = useAppStore.getState().openFiles
 let mockEntry: MockEntry = READY
 let onFramePost: ((message: unknown) => void) | null = null
+const probe: { scanned: string[] | null; prompt: string | null } = { scanned: null, prompt: null }
 const wrapped = new WeakSet<object>()
 
 vi.mock('@/i18n/use-translate', () => ({
@@ -51,6 +53,14 @@ vi.mock('../../plugins/frames/use-plugin-panel-theme-revision', () => ({
 }))
 vi.mock('../../plugins/frames/use-plugin-frame-entry', () => ({
   usePluginFrameEntry: () => ({ entry: mockEntry, markUnresponsive: vi.fn(), remountGone: vi.fn() })
+}))
+vi.mock('../../../../../shared/text/prompt-hidden-characters', async (orig) => {
+  const m = await orig<typeof HiddenChars>()
+  const fn = m.stripHiddenPromptCharacters
+  return { ...m, stripHiddenPromptCharacters: (s: string) => (probe.scanned?.push(s), fn(s)) }
+})
+vi.mock('@/components/editor/review-note-delivery/ReviewNotesSendMenuContent', () => ({
+  ReviewNotesSendMenuContent: ({ prompt }: { prompt: string }) => ((probe.prompt = prompt), null)
 }))
 vi.mock('../../plugins/frames/plugin-frame-element', async (importOriginal) => {
   const actual = await importOriginal<typeof PluginFrameElementModule>()
@@ -73,7 +83,7 @@ vi.mock('../../plugins/frames/plugin-frame-element', async (importOriginal) => {
 
 afterEach(() => {
   cleanup()
-  onFramePost = null
+  onFramePost = probe.scanned = probe.prompt = null
   mockEntry = READY
   useAppStore.setState({ openFiles: INITIAL_OPEN_FILES })
   vi.useRealTimers()
@@ -527,5 +537,25 @@ describe('selection performance regressions', () => {
     expect(visits).toBe(0)
     u.rerender(frameNode(unobserved, 'plain-b', 'b.txt'))
     expect(cleared()).toBe(0)
+  })
+
+  it.each([7_500, 75_000])('defers prompt work while closed (%i)', async (size) => {
+    const draft = `\u200B${'⚙️ check '.repeat(Math.ceil(size / 9)).slice(0, size - 1)}`
+    const { container } = render(frameNode(makeEditor(true), 'f1', 'part.step'))
+    const win = container.querySelector('iframe')!.contentWindow!
+    const input = screen.getByPlaceholderText('Describe a change...')
+    fireEvent.change(input, { target: { value: draft } })
+    probe.scanned = []
+    Array.from({ length: 29 }, (_, i) => dispatchSelection(win, p(`p${i}`, `Part ${i}`, `D${i}`)))
+    const bad = (s: string) => s.length >= size || s === 'part.step' || s[0] === 'D'
+    expect(probe.scanned.filter(bad)).toEqual([])
+    expect(probe.prompt).toBeNull()
+    await act(async () => void fireEvent.keyDown(input, { key: 'Enter' }))
+    const has = (t: string) => expect(probe.prompt).toContain(t)
+    await vi.waitFor(() => has('File: part.step\nSelected: Part 28\nD28\n\n'))
+    expect(screen.getByText(/hidden character/i)).toBeTruthy()
+    dispatchSelection(win, p('p29', 'Part 29', 'D29'))
+    has('Selected: Part 29\nD29\n\n')
+    expect(probe.scanned.filter((s) => s.length >= size)).toHaveLength(0)
   })
 })

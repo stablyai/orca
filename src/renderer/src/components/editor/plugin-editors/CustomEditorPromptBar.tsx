@@ -15,7 +15,7 @@ import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { hiddenCharacterRemovalNotice } from '../../../../../shared/text/prompt-hidden-characters'
 import type { CustomEditorHost } from './plugin-custom-editor-host-types'
-import { formatCustomEditorPrompt, shouldClearSubmittedDraft } from './custom-editor-prompt'
+import * as customPrompt from './custom-editor-prompt'
 
 const ReviewNotesSendMenuContent = lazy(() =>
   import('@/components/editor/review-note-delivery/ReviewNotesSendMenuContent').then((m) => ({
@@ -55,18 +55,23 @@ export function CustomEditorPromptBar({
     ['activeGroupIdByWorktree', 'groupsByWorktree'],
     (s) => s.activeGroupIdByWorktree[worktreeId] ?? s.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
-  const { prompt, selectionLabel, hasInstruction, hiddenCharactersRemoved } = useMemo(
-    () => formatCustomEditorPrompt({ relativePath, selection, instruction: draft.text }),
-    [relativePath, selection, draft.text]
+  const draftPart = useMemo(() => customPrompt.sanitizeDraft(draft.text), [draft.text])
+  const labelPart = useMemo(() => customPrompt.sanitizeSelectionLabel(selection), [selection])
+  const menuOpen = openMenu !== null
+  const assembled = useMemo(
+    () =>
+      menuOpen ? customPrompt.assemblePrompt(relativePath, selection, draftPart, labelPart) : null,
+    [menuOpen, relativePath, selection, draftPart, labelPart]
   )
-  const canSend = hasInstruction && prompt.length > 0
+  const selectionLabel = labelPart.text
+  const canSend = draftPart.text.length > 0
   const placeholder = t(
     'auto.components.editor.CustomEditorPromptBar.placeholder',
     'Describe a change...'
   )
   const clearSubmittedDraft = (): void =>
     setDraft((prev) =>
-      shouldClearSubmittedDraft(draft.revision, prev.revision)
+      customPrompt.shouldClearSubmittedDraft(draft.revision, prev.revision)
         ? { text: '', revision: prev.revision + 1 }
         : prev
     )
@@ -85,7 +90,7 @@ export function CustomEditorPromptBar({
             type="button"
             variant={isSend ? 'secondary' : 'ghost-muted'}
             size="toolbar"
-            disabled={isSend ? !canSend : !prompt}
+            disabled={isSend ? !canSend : !canSend && !selectionLabel}
           >
             {isSend ? <Send className="size-3.5" /> : <Quote className="size-3.5" />}
             {isSend
@@ -102,17 +107,17 @@ export function CustomEditorPromptBar({
             onInteractOutside={preventAgentSendTargetOutsideDismiss}
             onPointerDownOutside={preventAgentSendTargetOutsideDismiss}
           >
-            {hiddenCharactersRemoved ? (
+            {assembled?.hiddenCharactersRemoved ? (
               <p className="flex max-w-[320px] items-start gap-2 px-2 py-1.5 text-xs text-muted-foreground">
                 <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                {hiddenCharacterRemovalNotice(hiddenCharactersRemoved, t)}
+                {hiddenCharacterRemovalNotice(assembled.hiddenCharactersRemoved, t)}
               </p>
             ) : null}
             <Suspense fallback={null}>
               <ReviewNotesSendMenuContent
                 worktreeId={worktreeId}
                 groupId={groupId}
-                prompt={prompt}
+                prompt={assembled?.prompt ?? ''}
                 mode={mode}
                 promptDelivery={isSend ? 'submit-after-ready' : undefined}
                 launchSource="notes_send"

@@ -54,41 +54,51 @@ function sanitizeSingleLinePath(value: string): string {
   return out
 }
 
-/** Sanitizes frame-supplied selection text and prepends the host-owned relative path. */
-export function formatCustomEditorPrompt({
-  relativePath,
-  selection,
-  instruction
-}: CustomEditorPromptInput): FormattedCustomEditorPrompt {
-  const pathResult = stripHiddenPromptCharacters(relativePath)
-  const labelResult = selection ? stripHiddenPromptCharacters(selection.label) : null
-  const detailsResult = selection?.details ? stripHiddenPromptCharacters(selection.details) : null
-  const instructionResult = stripHiddenPromptCharacters(instruction)
+export type SanitizedPromptText = { text: string; removed: HiddenCharacterRemoval | null }
 
-  const cleanPath = sanitizeSingleLinePath(pathResult.text)
-  const cleanLabel = labelResult ? labelResult.text.replace(/\s+/g, ' ').trim() : ''
-  const cleanDetails = detailsResult ? detailsResult.text.trim() : ''
-  const cleanInstruction = instructionResult.text.trim()
+const sanitizeText = (raw: string, singleLine = false): SanitizedPromptText => {
+  const { text, removed } = stripHiddenPromptCharacters(raw)
+  return { text: (singleLine ? text.replace(/\s+/g, ' ') : text).trim(), removed }
+}
+
+export const sanitizeDraft = (instruction: string): SanitizedPromptText => sanitizeText(instruction)
+
+export const sanitizeSelectionLabel = (s: CustomEditorSelection | null): SanitizedPromptText =>
+  s ? sanitizeText(s.label, true) : { text: '', removed: null }
+
+/** Assembles a prompt from host path, selection, and pre-sanitized draft/label. */
+export function assemblePrompt(
+  relativePath: string,
+  selection: CustomEditorSelection | null,
+  draft: SanitizedPromptText,
+  label = sanitizeSelectionLabel(selection)
+): FormattedCustomEditorPrompt {
+  const path = stripHiddenPromptCharacters(relativePath)
+  const details = selection?.details ? stripHiddenPromptCharacters(selection.details) : null
   const hiddenCharactersRemoved = mergeHiddenRemovals([
-    pathResult.removed,
-    labelResult?.removed ?? null,
-    detailsResult?.removed ?? null,
-    instructionResult.removed
+    path.removed,
+    label.removed,
+    details?.removed ?? null,
+    draft.removed
   ])
-  if (!cleanLabel && !cleanInstruction) {
+  if (!label.text && !draft.text) {
     return { prompt: '', selectionLabel: '', hasInstruction: false, hiddenCharactersRemoved }
   }
+  const cleanPath = sanitizeSingleLinePath(path.text)
   const context = [
     cleanPath && `File: ${cleanPath}`,
-    cleanLabel && `Selected: ${cleanLabel}`,
-    cleanDetails
+    label.text && `Selected: ${label.text}`,
+    details?.text.trim()
   ]
     .filter(Boolean)
     .join('\n')
   return {
-    prompt: [context, cleanInstruction].filter(Boolean).join('\n\n'),
-    selectionLabel: cleanLabel,
-    hasInstruction: cleanInstruction.length > 0,
+    prompt: [context, draft.text].filter(Boolean).join('\n\n'),
+    selectionLabel: label.text,
+    hasInstruction: draft.text.length > 0,
     hiddenCharactersRemoved
   }
 }
+
+export const formatCustomEditorPrompt = (i: CustomEditorPromptInput): FormattedCustomEditorPrompt =>
+  assemblePrompt(i.relativePath, i.selection, sanitizeDraft(i.instruction))
