@@ -11,7 +11,8 @@ import {
   type WslMoveManifestExportRequest,
   WslMoveScopeChangedError
 } from '../manifest-scope/wsl-move-manifest-export'
-import type { WslMoveRowRef } from '../cutover-recovery/wsl-move-retained-source'
+import { wslMoveRowKey, type WslMoveRowRef } from '../cutover-recovery/wsl-move-retained-source'
+import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import type { WslMoveScope } from '../manifest-scope/wsl-move-scope'
 import {
   leaveOutBlockedWslMoveProjects,
@@ -159,10 +160,16 @@ function projectNames(
   deps: Pick<WslMoveDriverDeps, 'readCatalog'>
 ): (ref: WslMoveRowRef) => string {
   const { repos, folderWorkspaces } = deps.readCatalog()
-  return ({ kind, id }) =>
-    (kind === 'repo'
-      ? repos.find((repo) => repo.id === id)?.displayName
-      : folderWorkspaces.find((folder) => folder.id === id)?.name) ?? id
+  // Local rows only: the host's own row carries the same id.
+  const names = new Map([
+    ...repos
+      .filter(isLocalWslMoveRow)
+      .map((row) => [wslMoveRowKey({ kind: 'repo', id: row.id }), row.displayName] as const),
+    ...folderWorkspaces
+      .filter(isLocalWslMoveRow)
+      .map((row) => [wslMoveRowKey({ kind: 'folder', id: row.id }), row.name] as const)
+  ])
+  return (ref) => names.get(wslMoveRowKey(ref)) ?? ref.id
 }
 
 function namedReasons(
