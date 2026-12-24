@@ -1,3 +1,4 @@
+import { workspacePeerHref } from '../../navigation/workspace-peer-route'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
@@ -11,7 +12,7 @@ import {
   botLinkPublishGeneration,
   type PendingBotLink
 } from './pending-bot-link'
-import type { BotLinkComputerAnswer } from './bot-link-host-reads'
+import { withoutRelayedTwins, type BotLinkComputerAnswer } from './bot-link-host-reads'
 import { readWhileBotLinkConnected } from './bot-link-connection-read'
 import { locateBotSessionLink } from './bot-session-link-locate'
 import { botHomeWorktreeId, ensureBotHomeChat } from '../core/host-bots-read'
@@ -30,7 +31,7 @@ import {
   botLinkUpdatePress
 } from './bot-link-notice'
 import { botGroupRouteHref } from '../bot-group-room-host'
-import { openMobileStructuredSession } from '../../session/native-chat/agent-session/open-mobile-structured-session'
+import { openBotSessionLink } from './bot-session-link-open'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { waitForRpcClientReconnected } from '../../transport/rpc/rpc-client-reconnect-wait'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -150,7 +151,7 @@ export function BotSessionLinkResolver({
         if (!live || attempt.signal.aborted) {
           return
         }
-        const thread = !target.sessionId
+        const thread = !target.sessionId && !(found.kind === 'failed' && found.unverified)
         if (thread && !target.hostKey && (found.kind === 'missing' || found.kind === 'ambiguous')) {
           handedOff = true
           fallBack()
@@ -189,9 +190,13 @@ export function BotSessionLinkResolver({
             { signal: attempt.signal }
           )
           if (live && !attempt.signal.aborted && home.current()) {
+            if (opened.unverified) {
+              return unavailable(botLinkOpenFailureLine(t, nameOf(home.computer)))
+            }
             open({
               hostId: home.computer.pairedHostId,
               executionHost: home.computer.executionHost,
+              expectedPeerFingerprint: home.computer.peer,
               worktreeId: botHomeWorktreeId(home.bot),
               name: home.bot.name,
               ...(opened.sessionId ? { paneKey: chatPaneKey(opened.sessionId) } : {})
@@ -208,16 +213,15 @@ export function BotSessionLinkResolver({
         } else if (found.kind === 'failed') {
           unavailable(botLinkOpenFailureLine(t, nameOf(found.home.computer)))
         } else if (found.kind === 'open') {
-          const { computer, client, sessionId, worktreeId, itemId, current, authority } =
-            found.session
-          openingOn = computer
-          const opened = await openMobileStructuredSession({
-            signal: attempt.signal,
-            botLinkTarget: authority,
-            client,
-            current: () => live && current(),
-            source: { kind: 'notification', sessionId, worktreeId }
-          })
+          openingOn = found.session.computer
+          const { session, opened } = await openBotSessionLink(
+            found.session,
+            target,
+            asked,
+            readClients,
+            attempt.signal
+          )
+          const { computer, sessionId, itemId, current } = session
           if (!live || attempt.signal.aborted) {
             return
           }
@@ -225,18 +229,16 @@ export function BotSessionLinkResolver({
             open({
               hostId: computer.pairedHostId,
               executionHost: computer.executionHost,
+              expectedPeerFingerprint: computer.peer,
               worktreeId: opened.target.worktreeId,
               paneKey: chatPaneKey(sessionId),
               ...(itemId ? { botItem: JSON.stringify({ sessionId, itemId }) } : {})
             })
           } else if (opened.kind === 'room' && current()) {
+            const { pairedHostId: hostId, executionHost, peer } = computer
+            const href = botGroupRouteHref(hostId, opened.groupId, executionHost, opened.threadId)
             router.push(
-              botGroupRouteHref(
-                computer.pairedHostId,
-                opened.groupId,
-                computer.executionHost,
-                opened.threadId
-              )
+              workspacePeerHref(href, { hostId, executionHost, expectedPeerFingerprint: peer })
             )
           } else {
             unavailable(
@@ -250,14 +252,15 @@ export function BotSessionLinkResolver({
             )
           }
         } else {
-          const unreadable = asked.find((computer) => computer.answer.kind === 'unreadable')
+          const listed = withoutRelayedTwins(asked, target.botId)
+          const unreadable = listed.find((computer) => computer.answer.kind === 'unreadable')
           if (unreadable) {
             unavailable(botLinkOpenFailureLine(t, nameOf(unreadable)))
             return
           }
           const unresolved = resolveBotLink(
             target.botId,
-            asked.map((computer) => ({
+            listed.map((computer) => ({
               hostId: computer.key,
               answer:
                 readClients(computer.pairedHostId)?.getState() !== 'connected'

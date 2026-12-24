@@ -1,0 +1,96 @@
+name: PR linked issue
+
+# pull_request_target can comment on fork PRs. Never check out or run PR code here.
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, ready_for_review]
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: pr-linked-issue-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    name: Remind about linked issue
+    # GitHub ignores closing keywords on PRs that target a non-default branch.
+    if: >-
+      github.event.pull_request.state == 'open' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.base.ref == github.event.repository.default_branch
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const MARKER = '<!-- orca-linked-issue-reminder -->';
+            const { owner, repo } = context.repo;
+            const pr = context.payload.pull_request;
+            const prRef = { owner, repo, issue_number: pr.number };
+
+            // Not author_association: private org members can show up as CONTRIBUTOR.
+            const { data: access } = await github.rest.repos.getCollaboratorPermissionLevel({
+              owner, repo, username: pr.user.login,
+            });
+            if (['admin', 'write'].includes(access.permission)) {
+              core.info('Author is a maintainer; no linked issue needed.');
+              return;
+            }
+
+            const hasLinkedIssue = async () => {
+              const result = await github.graphql(
+                `query($owner: String!, $repo: String!, $number: Int!) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) { closingIssuesReferences(first: 1) { totalCount } }
+                  }
+                }`,
+                { owner, repo, number: pr.number },
+              );
+              return result.repository.pullRequest.closingIssuesReferences.totalCount > 0;
+            };
+
+            // GitHub can take a few seconds to resolve links after a body edit.
+            let linked = await hasLinkedIssue();
+            for (let retry = 0; !linked && retry < 3; retry += 1) {
+              await new Promise((resolve) => setTimeout(resolve, 10_000));
+              linked = await hasLinkedIssue();
+            }
+
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...prRef, per_page: 100,
+            });
+            // Maintainers also posted reminders by hand; only the PR author's own comments can't count.
+            const reminder = comments.find(
+              (comment) =>
+                comment.user?.login !== pr.user.login && comment.body?.startsWith(MARKER),
+            );
+
+            if (linked) {
+              if (reminder) {
+                await github.rest.issues.deleteComment({ owner, repo, comment_id: reminder.id });
+              }
+              core.info('Linked issue found.');
+              return;
+            }
+            if (reminder) {
+              core.info('Still no linked issue; the reminder is already posted.');
+              return;
+            }
+            await github.rest.issues.createComment({
+              ...prRef,
+              body: [
+                MARKER,
+                `Thanks for the PR, @${pr.user.login}! **It has no linked issue, so it won't be reviewed until you link one.**`,
+                '',
+                `1. Find the [existing issue](https://github.com/${owner}/${repo}/issues), or [open one](https://github.com/${owner}/${repo}/issues/new/choose).`,
+                '2. Edit this PR\'s description to include `Fixes #<issue number>`.',
+                '',
+                '`Refs #123` or a plain mention does not count. If this PR only fixes part of an issue, open a smaller issue for that part and link it.',
+                '',
+                'This comment disappears once an issue is linked.',
+              ].join('\n'),
+            });
