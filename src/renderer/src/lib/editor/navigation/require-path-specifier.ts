@@ -1,9 +1,11 @@
 import { isRelativeSpecifier } from './import-candidate-paths'
 
-// Group 1 is unused for Ruby; it keeps the path in group 3 for both patterns.
-const RUBY_REQUIRE_RELATIVE_LINE = /^\s*require_relative\s*\(?\s*()(['"])([^'"\n]{1,512})\2/g
+// Starts a statement or follows `;`/`=`, outside comments and strings. Empty group 1 keeps the path in group 3 for both patterns.
+const RUBY_REQUIRE_RELATIVE_PATH =
+  /(?<=^(?:(?:[^#'"\n]|'[^'\n]*'|"[^"\n]*")*[;=])?\s*)require_relative\s*\(?\s*()(['"])([^'"\n]{1,512})\2/g
+// A path joined further (`'/x.php' . '.dist'`) names another file.
 const PHP_REQUIRE_PATH =
-  /\b(?:require|include)(?:_once)?\s*\(?\s*(__DIR__\s*\.\s*)?(['"])([^'"\n]{1,512})\2/g
+  /\b(?:require|include)(?:_once)?\s*\(?\s*(__DIR__\s*\.\s*)?(['"])([^'"\n]{1,512})\2(?!\s*\.)/g
 
 /** Extracts a Ruby `require_relative` or PHP `require`/`include` path under the 1-based column as a file-relative specifier. */
 export function extractRequirePathAtColumn(
@@ -11,7 +13,7 @@ export function extractRequirePathAtColumn(
   column: number,
   family: 'ruby' | 'php'
 ): { specifier: string; startColumn: number; endColumn: number } | null {
-  const pattern = family === 'ruby' ? RUBY_REQUIRE_RELATIVE_LINE : PHP_REQUIRE_PATH
+  const pattern = family === 'ruby' ? RUBY_REQUIRE_RELATIVE_PATH : PHP_REQUIRE_PATH
   for (const match of lineText.matchAll(pattern)) {
     const raw = match[3]
     const startColumn = match.index + match[0].length - raw.length

@@ -31,7 +31,8 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   java: ['.java', ''],
   csharp: ['.cs', ''],
   ruby: ['.rb', ''],
-  php: ['.php', ''],
+  // PHP loads the exact name and never adds an extension.
+  php: [''],
   bash: ['.sh', '.bash', '']
 }
 

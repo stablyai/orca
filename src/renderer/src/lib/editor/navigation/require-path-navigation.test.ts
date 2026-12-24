@@ -91,6 +91,30 @@ describe('require path clicks', () => {
     expect(bare.map((t) => t.relativePath)).toEqual(['src/helpers.php'])
   })
 
+  it('opens only the exact file name PHP loads', async () => {
+    const line = `require __DIR__ . '/boot';`
+    const both = makeHost({ '/repo/src/boot': '<?php\n', '/repo/src/boot.php': '<?php\n' })
+    const exact = await clickPath(both, 'src/index.php', 'php', line, 'boot')
+    expect(exact.map((t) => t.relativePath)).toEqual(['src/boot'])
+
+    clearDefinitionResolutionCache()
+    const suffixOnly = makeHost({ '/repo/src/boot.php': '<?php\n' })
+    expect(await clickPath(suffixOnly, 'src/index.php', 'php', line, 'boot')).toEqual([])
+
+    const joined = `require __DIR__ . '/config.php' . '.dist';`
+    expect(extractImportSpecifierAtColumn(joined, joined.indexOf('config') + 1, 'php')).toBeNull()
+  })
+
+  it.each([
+    [`require_relative 'a'; require_relative 'b'`, './b'],
+    [`loaded = require_relative 'b'`, './b'],
+    [`# old; require_relative 'b'`, undefined],
+    [`puts "x; require_relative 'b'"`, undefined]
+  ])('reads a Ruby call only outside comments and strings in %s', (line, specifier) => {
+    const found = extractImportSpecifierAtColumn(line, line.lastIndexOf('b') + 1, 'ruby')
+    expect(found?.specifier).toBe(specifier)
+  })
+
   it('reports the quoted path range and ignores paths it cannot resolve from the file', () => {
     const ruby = `require_relative 'models/user'`
     expect(extractImportSpecifierAtColumn(ruby, ruby.indexOf('user') + 1, 'ruby')).toEqual({
