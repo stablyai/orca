@@ -144,13 +144,14 @@ it('uses the active duration notation in verbose chips, warning pools, expiry an
     </TranslationScopeProvider>
   )
 
-  expect(view.getByText('90% 47m')).toBeTruthy()
+  // Stacked layout: the bold percent and its window caption are separate spans.
+  expect(view.getByText('5h 47m')).toBeTruthy()
   expect(view.getByText('90% 5h (47m)')).toBeTruthy()
   expect(view.getByText('Next expires in 47m')).toBeTruthy()
   expect(view.getByText('5 hours — resets in 47m')).toBeTruthy()
 
   await selectLanguage('fr')
-  expect(view.getByText(/^90\s*% 47min$/)).toBeTruthy()
+  expect(view.getByText(/^5h 47min$/)).toBeTruthy()
   expect(view.getByText(/^90\s*% 5h \(47min\)$/)).toBeTruthy()
   expect(view.getByText('La prochaine expire dans 47min')).toBeTruthy()
   expect(view.getByText(/se réinitialise dans 47min$/)).toBeTruthy()
