@@ -38,6 +38,7 @@ import type {
 import { OpenFilesDraftChangeTracker } from './open-files-draft-change-tracker'
 
 export type { WindowLayoutSubscriptionOptions } from './window-layout-subscription-pool'
+export { remoteSources } from './workspace-layout-stream-reconcile'
 
 /** Partitions written by an operation or task; null when unscoped. */
 export type LayoutOperationCommit = { hostIds: readonly WorkspaceSessionPartitionId[] | null }
@@ -80,19 +81,24 @@ export class WorkspaceLayoutStream {
       store: deps.store,
       homeHostId: deps.homeHostId,
       remoteTerminalHandle: deps.remoteTerminalHandle,
+      remoteGroupIds: deps.remoteGroupIds,
       logFailure: this.logFailure
     })
     this.windowPool = pools.windowPool
     this.remotePool = pools.remotePool
   }
 
-  subscribe(listener: LayoutListener, options?: { remote?: boolean }): LayoutStreamSubscription {
+  subscribe(
+    listener: LayoutListener,
+    options?: { remote?: boolean; onInvalidated?: () => void }
+  ): LayoutStreamSubscription {
     this.startAndFlush()
     if (options?.remote && this.remotePool.active) {
       const sub = this.remotePool.subscribe(
         listener,
         () => this.seq,
-        () => this.stopIfEmpty()
+        () => this.stopIfEmpty(),
+        options.onInvalidated
       )
       this.watch()
       return sub
@@ -178,8 +184,12 @@ export class WorkspaceLayoutStream {
         workspaces,
         this.listeners,
         () => ++this.seq,
-        this.remotePool.listeners
+        this.remotePool.listeners,
+        (keys) => this.remotePool.projectOwnerChange(keys)
       )
+      if (this.remotePool.hasDirty) {
+        this.schedule()
+      }
     }
   }
 

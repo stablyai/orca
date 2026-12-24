@@ -1,11 +1,22 @@
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
-import type { LayoutTab, WorkspaceLayout } from '../workspace-layout-model'
+import type { LayoutTab, WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
+import type {
+  LayoutCommand,
+  LayoutCommandResult,
+  LayoutRefusalCode
+} from '../workspace-layout-command-types'
 
 /** What a client that sees part of a layout draws. `group` is set for a window that holds some groups of
  * a workspace: it hides that workspace's other groups, even empty ones a tab predicate cannot. */
 export type LayoutClientVisibility = {
   readonly tab: (tab: Pick<LayoutTab, 'id' | 'kind'>) => boolean
   readonly group?: (groupId: string) => boolean
+  /** Recheck ownership inside the serialized write, after transfer waits. */
+  readonly resolve?: (model: WorkspaceLayoutModel) => LayoutClientVisibility | undefined
+  readonly validate?: (
+    command: LayoutCommand,
+    result?: LayoutCommandResult
+  ) => LayoutRefusalCode | undefined
 }
 
 export const withoutGitGraph: LayoutClientVisibility = { tab: (tab) => tab.kind !== 'git-graph' }
