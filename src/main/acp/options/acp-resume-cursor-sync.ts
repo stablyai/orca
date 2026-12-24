@@ -3,7 +3,11 @@ import {
   providerDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import {
+  AgentSessionStartFailure,
+  type AgentSessionStartReplayKey
+} from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { agentSessionProviderHandleLinkId } from '../../runtime/agent-session/ownership/agent-session-provider-handle-link-id'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
@@ -34,20 +38,26 @@ type AcpResumeCursorSession = Pick<
   | 'syncResumeCursor'
 >
 
+export const ACP_EMPTY_MODEL_LIST_REPLAY =
+  'acp-empty-model-list' satisfies AgentSessionStartReplayKey
+
 export function assertAcpOpenModelList(
   spec: Pick<AcpStructuredLaunch['spec'], 'agent' | 'dialect'>,
   kept: boolean,
-  options: Pick<AcpStructuredOptions, 'read'>
+  options: Pick<AcpStructuredOptions, 'read'>,
+  sessionId?: string
 ): void {
   if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
+    const replayOnce = isBotGroupMemberSession(sessionId) ? ACP_EMPTY_MODEL_LIST_REPLAY : undefined
     throw new AgentSessionStartFailure(
       new Error(`${spec.agent} listed no models`),
-      'never',
+      replayOnce ? 'safe' : 'never',
       agentSessionFailureFact('startFailed', {
         detail: spec.dialect.emptyModelListMessage
           ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
           : undefined
-      })
+      }),
+      replayOnce
     )
   }
 }
@@ -57,7 +67,11 @@ export async function completeAcpHandshakeLink(
     launch: AcpStructuredLaunch
     connection: AcpStructuredConnection
     options: AcpStructuredOptions
-    acquire: { fence: number; options?: Readonly<Record<string, string>> }
+    acquire: {
+      fence: number
+      identity?: { sessionId: string }
+      options?: Readonly<Record<string, string>>
+    }
     deps: Pick<
       AcpStructuredSessionAdapterDeps,
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
@@ -74,7 +88,7 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  assertAcpOpenModelList(spec, kept, options)
+  assertAcpOpenModelList(spec, kept, options, acquire.identity?.sessionId)
   const bound = {
     agent: spec.agent,
     timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,
