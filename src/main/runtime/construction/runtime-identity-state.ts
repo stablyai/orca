@@ -171,10 +171,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected mobileSessionTabsChangeSequence = 0
 
-  protected sessionTabsInventoryPublicationEpoch: number | null = null
-
-  protected sessionTabsInventoryWaiters = new Set<() => void>()
-
   // Placeholder replies owe a real snapshot after graph publication.
   protected worktreesAwaitingSessionTabsPublication = new Set<string>()
 

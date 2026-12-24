@@ -175,13 +175,13 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
     }
     for (const { tab, scope } of this.listRendererRetiredTerminalTabs(incoming, existing)) {
       if (
-        !this.hasLiveRuntimeSessionOwnedPtyBinding(existing.worktree, tab) &&
+        !this.sessionPtyOwnership.hasLiveRuntimeSessionBinding(existing.worktree, tab) &&
         !this.ownsTerminalMainClosed(existing.worktree, tab)
       ) {
         continue
       }
       if (scope === 'tab') {
-        this.clearRuntimeSessionOwnershipForMobileTab(existing.worktree, existing, tab.parentTabId)
+        this.sessionPtyOwnership.releaseTab(existing.worktree, existing, tab.parentTabId)
         continue
       }
       for (const ptyId of getMobileTerminalLeafPtyIds(tab)) {

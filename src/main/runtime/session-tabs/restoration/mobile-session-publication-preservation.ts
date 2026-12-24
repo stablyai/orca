@@ -67,7 +67,7 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
       if (
         tab.type === 'terminal' &&
         retiredTabIds?.has(tab.id) &&
-        !this.hasLiveOrPersistedServeOrSshOwnedPtyBinding(existing.worktree, tab)
+        !this.sessionPtyOwnership.hasLiveOrPersistedServeOrSshBinding(existing.worktree, tab)
       ) {
         return false
       }
@@ -116,8 +116,8 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
     // Broad terminal preservation applies only to headless-built snapshots; renderer-based merges require live/durable serve/SSH evidence or closed renderer tabs resurrect.
     return (
       this.isHeadlessBuiltMobileSessionPublicationBase(snapshot.publicationEpoch) ||
-      this.hasLiveRuntimeSessionOwnedPtyBinding(snapshot.worktree, tab) ||
-      this.hasLiveOrPersistedServeOrSshOwnedPtyBinding(snapshot.worktree, tab)
+      this.sessionPtyOwnership.hasLiveRuntimeSessionBinding(snapshot.worktree, tab) ||
+      this.sessionPtyOwnership.hasLiveOrPersistedServeOrSshBinding(snapshot.worktree, tab)
     )
   }
 
@@ -322,7 +322,7 @@ export abstract class OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab ex
       bridge: this.agentBrowserBridge,
       getSnapshot: (id) => this.mobileSessionTabsByWorktree.get(id),
       hydrate: (id, opts) => this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(id, opts),
-      reconcile: (id, snapshot) => this.reconcileHeadlessMobileSessionBrowserTabs(id, snapshot)
+      reconcile: (id, snapshot) => this.headlessBrowserTabs.reconcile(id, snapshot)
     })
     // Publish structural changes immediately and cancel superseded coalesced notices.
     this.cancelScheduledMobileSessionTabsChanged(worktreeId)

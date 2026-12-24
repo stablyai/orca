@@ -189,7 +189,7 @@ export abstract class OrcaRuntimeWithSplitPtyBackedTerminal extends OrcaRuntimeW
         revalidateSourceAuthority()
       }
       if (createdPty) {
-        this.publishPtyBackedMobileSessionTerminal(list, createdPty, {
+        this.ptyBackedSessionTabs.publish(list, createdPty, {
           tabId: parentTabId,
           leafId,
           title: null,

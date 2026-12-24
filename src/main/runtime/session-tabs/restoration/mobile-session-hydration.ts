@@ -3,10 +3,9 @@ import {
   normalizeMobileSessionTabSelection,
   restoreLegacyMobileSessionNavigation
 } from '../layout/mobile-session-tab-selection'
-import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BrowserTabs } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as Preservation } from './mobile-session-publication-preservation'
-import type { OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs as ReconcileHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
-import { RuntimeSessionTabsInventoryPublication } from '../inventory/session-tabs-inventory-publication'
+import { hasServeOrSshOwnedBinding } from '../../session-lifecycle/projection/runtime-owned-pty-id'
+import { OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees } from '../inventory/session-tabs-inventory'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import {
@@ -32,54 +31,10 @@ import { buildHydratedMobileSessionTabGroups } from './headless-hydration-tab-gr
 import { headlessMobileSnapshotContentUnchanged } from '../publication/mobile-session-snapshot-equality'
 import { windowOwns } from '../person/person-workspace-target'
 
-export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession extends RuntimeSessionTabsInventoryPublication {
-  protected abstract buildHeadlessMobileSessionBrowserTabs(
-    ...args: Parameters<BrowserTabs['buildHeadlessMobileSessionBrowserTabs']>
-  ): ReturnType<BrowserTabs['buildHeadlessMobileSessionBrowserTabs']>
-
+export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession extends OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees {
   protected abstract getMergedMobileSessionPublicationEpoch(
     ...args: Parameters<Preservation['getMergedMobileSessionPublicationEpoch']>
   ): ReturnType<Preservation['getMergedMobileSessionPublicationEpoch']>
-
-  protected abstract hasRecentExpiredSshLeasePane(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['hasRecentExpiredSshLeasePane']
-    >
-  ): ReturnType<ReconcileHeadlessMobileSessionBrowserTabsMethods['hasRecentExpiredSshLeasePane']>
-
-  protected abstract hasServeOrSshOwnedBinding(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['hasServeOrSshOwnedBinding']
-    >
-  ): ReturnType<ReconcileHeadlessMobileSessionBrowserTabsMethods['hasServeOrSshOwnedBinding']>
-
-  protected abstract isHeadlessBuiltMobileSessionPublicationBase(
-    ...args: Parameters<Preservation['isHeadlessBuiltMobileSessionPublicationBase']>
-  ): ReturnType<Preservation['isHeadlessBuiltMobileSessionPublicationBase']>
-
-  protected abstract reconcileHeadlessMobileSessionBrowserTabs(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['reconcileHeadlessMobileSessionBrowserTabs']
-    >
-  ): ReturnType<
-    ReconcileHeadlessMobileSessionBrowserTabsMethods['reconcileHeadlessMobileSessionBrowserTabs']
-  >
-
-  protected abstract workspaceSessionHasRuntimeOwnedPtyCandidate(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionHasRuntimeOwnedPtyCandidate']
-    >
-  ): ReturnType<
-    ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionHasRuntimeOwnedPtyCandidate']
-  >
-
-  protected abstract workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
-    ...args: Parameters<
-      ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
-    >
-  ): ReturnType<
-    ReconcileHeadlessMobileSessionBrowserTabsMethods['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
-  >
 
   protected abstract hasAuthoritativeWindow(): boolean
 
@@ -135,12 +90,12 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
         ) &&
         options.runtimeOwnedTerminalCandidateKnown !== true &&
         !(worktreeId
-          ? this.workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate(
+          ? this.sessionPtyOwnership.worktreeHasCandidate(
               session,
               worktreeId,
               session.tabsByWorktree[worktreeId] ?? []
             )
-          : this.workspaceSessionHasRuntimeOwnedPtyCandidate(session))
+          : this.sessionPtyOwnership.sessionHasCandidate(session))
       ) {
         return reconciledWorktreeIds
       }
@@ -182,7 +137,7 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
           options.onlyRuntimeOwnedTerminals !== true
         ) {
           // Terminal rows are stable; refresh only live browser rows to capture creates/closes without rebuilding terminals.
-          this.reconcileHeadlessMobileSessionBrowserTabs(entryWorktreeId, stored)
+          this.headlessBrowserTabs.reconcile(entryWorktreeId, stored)
           reconciledWorktreeIds.add(entryWorktreeId)
           // Rebuild immediately after the last browser closes instead of serving one empty browser-only snapshot.
           if (this.readRebuildableMobileSessionSnapshot(entryWorktreeId)) {
@@ -204,11 +159,11 @@ export abstract class OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspa
         ).filter(
           (tab) =>
             !runtimeOwnedOnly ||
-            this.hasServeOrSshOwnedBinding(tab) ||
-            this.hasRecentExpiredSshLeasePane(entryWorktreeId, tab)
+            hasServeOrSshOwnedBinding(tab) ||
+            this.expiredSshPaneLeases.hasPane(entryWorktreeId, tab)
         )
         // Always include offscreen browsers; the runtime-only filter limits PTY ownership, not browser rows.
-        const browserTabs = this.buildHeadlessMobileSessionBrowserTabs(entryWorktreeId)
+        const browserTabs = this.headlessBrowserTabRows.build(entryWorktreeId)
         // Runtime-only merges inherit renderer editors instead of publishing their own.
         const editorTabs = runtimeOwnedOnly
           ? []

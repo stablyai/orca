@@ -1,3 +1,4 @@
+import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
 import { RuntimeTerminalWorkerModelWait } from './terminal-worker-model-wait'
 
@@ -78,7 +79,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     // Read before the transcript prune below empties it: a worker gone without reporting is told with it.
     const lastOutput = this.readPtyLastOutput(ptyId)
     const preservesAbnormalSshSurface =
-      this.isSshOwnedPtyId(ptyId) &&
+      isSshOwnedPtyId(ptyId) &&
       pty?.connectionId != null &&
       exitCode < 0 &&
       options.hostExitConfirmed !== true
@@ -279,7 +280,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
         // Why: permanent process exit is absence, not a starting/sleeping tab.
         // Retire before publishing so paired clients never persist a ghost.
         try {
-          retirement = this.retireMobileSessionSurfacesForPty(
+          retirement = this.terminalSurfaceRetirements.retireForPty(
             ptyId,
             incarnationId,
             [...exactSurfaceByKey.values()],

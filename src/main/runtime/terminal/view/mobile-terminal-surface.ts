@@ -203,7 +203,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
     if (!pty || !leafId) {
       return existing
     }
-    this.publishPtyBackedMobileSessionTerminal(worktreeId, pty, {
+    this.ptyBackedSessionTabs.publish(worktreeId, pty, {
       tabId,
       leafId,
       title: null,

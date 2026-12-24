@@ -64,7 +64,7 @@ export abstract class OrcaRuntimeWithRecoverTerminalPane extends OrcaRuntimeWith
       }
       throw new Error('terminal_not_recoverable')
     }
-    const expiredLease = this.getRecentExpiredSshLease(
+    const expiredLease = this.expiredSshPaneLeases.find(
       expectedWorktreeId,
       parsed.tabId,
       parsed.leafId,

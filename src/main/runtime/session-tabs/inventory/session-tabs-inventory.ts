@@ -1,5 +1,6 @@
 import { visibleGraphChangedWorktrees } from '../../session-graph/visible-graph-changed-worktrees'
-import type { RuntimeSessionTabsInventoryPublication as SessionTabsInventoryPublicationMethods } from './session-tabs-inventory-publication'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LocalTerminalCensus } from './local-terminal-census'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../../terminal/launch/terminal-workspace-scope'
 import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession as HydrateHeadlessMobileSessionTabsFromWorkspaceSessionMethods } from '../restoration/mobile-session-hydration'
@@ -15,13 +16,13 @@ import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pt
 import { OrcaRuntimeWithMainSurfaces } from '../../terminal/surface/main-surfaces-runtime'
 import { withRuntimeBrowserEngineSessionTabsPass } from '../../browser/installation/runtime-browser-commands-factory'
 
-export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees extends OrcaRuntimeWithMainSurfaces {
-  protected abstract getAuthoritativeSessionTabsInventoryEpoch(
-    ...args: Parameters<
-      SessionTabsInventoryPublicationMethods['getAuthoritativeSessionTabsInventoryEpoch']
-    >
-  ): ReturnType<SessionTabsInventoryPublicationMethods['getAuthoritativeSessionTabsInventoryEpoch']>
+function assertRequestActive(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new Error('client_disconnected')
+  }
+}
 
+export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees extends OrcaRuntimeWithMainSurfaces {
   protected abstract getMobileSessionTabsForWorktree(
     ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['getMobileSessionTabsForWorktree']>
   ): ReturnType<ScheduleMobileSessionTabsChangedMethods['getMobileSessionTabsForWorktree']>
@@ -88,11 +89,36 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
   ): ReturnType<ScheduleMobileSessionTabsChangedMethods['scheduleMobileSessionTabsChanged']>
 
-  protected abstract waitForSessionTabsInventoryPublication(
-    ...args: Parameters<
-      SessionTabsInventoryPublicationMethods['waitForSessionTabsInventoryPublication']
-    >
-  ): ReturnType<SessionTabsInventoryPublicationMethods['waitForSessionTabsInventoryPublication']>
+  private readonly localTerminalCensus = new LocalTerminalCensus(
+    this.sessionTabsInventoryPublication,
+    {
+      hasPtyController: () => Boolean(this.ptyController),
+      getPtyControllerGeneration: () => this.ptyControllerGeneration,
+      listResolvedWorktrees: () => this.listResolvedWorktrees(),
+      refreshLocalPtyRecords: (worktrees) =>
+        this.refreshPtyWorktreeRecordsWithControllerInventory(
+          worktrees,
+          null,
+          undefined,
+          null,
+          false,
+          {
+            includeForegroundProcessEvidence: false,
+            refreshForegroundAgents: false,
+            supersedesPendingListings: false
+          }
+        )
+    }
+  )
+
+  refreshAuthoritativeTerminalInventory(): ReturnType<LocalTerminalCensus['refresh']> {
+    return this.localTerminalCensus.refresh()
+  }
+
+  /** Whether a terminal could live on a known host the local census never asks. */
+  knowsNonLocalTerminalHost(): boolean {
+    return this.terminalHostScope.knowsHostOutside(new Set([LOCAL_EXECUTION_HOST_ID]))
+  }
 
   // Graph changes can alter projected handles/titles without changing snapshot bytes; compare projection fields and fan out affected workspaces.
   protected collectMobileVisibleGraphChangedWorktrees(
@@ -226,25 +252,25 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     authoritative?: true
     changeSequence: number
   }> {
-    this.assertSessionTabsInventoryRequestActive(signal)
-    const primedPublicationEpoch = this.getAuthoritativeSessionTabsInventoryEpoch()
+    assertRequestActive(signal)
+    const primedPublicationEpoch = this.sessionTabsInventoryPublication.getAuthoritativeEpoch()
     const primed = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
-    this.assertSessionTabsInventoryRequestActive(signal)
+    assertRequestActive(signal)
     if (
       primedPublicationEpoch !== null &&
-      this.getAuthoritativeSessionTabsInventoryEpoch() === primedPublicationEpoch
+      this.sessionTabsInventoryPublication.getAuthoritativeEpoch() === primedPublicationEpoch
     ) {
       return await this.settleSessionTabsInventory(primed, clientNavigationId, signal, options)
     }
     while (true) {
-      const publicationEpoch = this.getAuthoritativeSessionTabsInventoryEpoch()
+      const publicationEpoch = this.sessionTabsInventoryPublication.getAuthoritativeEpoch()
       if (publicationEpoch === null) {
-        await this.waitForSessionTabsInventoryPublication(signal)
+        await this.sessionTabsInventoryPublication.waitUntilPublished(signal)
         continue
       }
       const inventory = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
-      this.assertSessionTabsInventoryRequestActive(signal)
-      if (this.getAuthoritativeSessionTabsInventoryEpoch() === publicationEpoch) {
+      assertRequestActive(signal)
+      if (this.sessionTabsInventoryPublication.getAuthoritativeEpoch() === publicationEpoch) {
         return await this.settleSessionTabsInventory(inventory, clientNavigationId, signal, options)
       }
     }
@@ -265,7 +291,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     authoritative?: true
     changeSequence: number
   }> {
-    if (inventory.provenCurrent && this.isCompleteSessionTabsPtyCensus(inventory.ptyInventory)) {
+    if (inventory.provenCurrent && this.isCompletePtyCensus(inventory.ptyInventory)) {
       return {
         snapshots: inventory.snapshots,
         authoritative: true,
@@ -278,11 +304,15 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
       return { snapshots: inventory.snapshots, changeSequence: inventory.changeSequence }
     }
     const retried = await this.collectAllMobileSessionTabs(clientNavigationId, options, signal)
-    this.assertSessionTabsInventoryRequestActive(signal)
+    assertRequestActive(signal)
     if (!retried.provenCurrent) {
       this.scheduleFollowUpSessionTabsPublication()
     }
     return { snapshots: retried.snapshots, changeSequence: retried.changeSequence }
+  }
+
+  private isCompletePtyCensus(inventory: PtyControllerInventory | null): boolean {
+    return !!inventory && !this.terminalHostScope.knowsHostOutside(inventory.queriedHostIds)
   }
 
   private scheduleFollowUpSessionTabsPublication(): void {
@@ -297,9 +327,4 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
   supportsAuthoritativeSessionTabsInventory(): boolean {
     return process.env.ORCA_E2E_DISABLE_AUTHORITATIVE_SESSION_TABS_INVENTORY !== '1'
   }
-
-  protected abstract assertSessionTabsInventoryRequestActive(signal?: AbortSignal): void
-  protected abstract isCompleteSessionTabsPtyCensus(
-    inventory: PtyControllerInventory | null
-  ): boolean
 }

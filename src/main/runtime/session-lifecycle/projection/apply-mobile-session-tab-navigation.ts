@@ -1,3 +1,4 @@
+import { hasServeOrSshOwnedBinding } from './runtime-owned-pty-id'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { selectMobileSessionTab } from '../../session-tabs/layout/mobile-session-tab-selection'
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as MobileSessionPublication } from '../../session-tabs/publication/session-tabs-change-publication'
@@ -194,7 +195,7 @@ export abstract class OrcaRuntimeWithApplyMobileSessionTabNavigation extends Orc
   ): boolean {
     return (
       this.isHeadlessMobileSessionPublication(snapshot.publicationEpoch) ||
-      this.hasServeOrSshOwnedBinding(tab)
+      hasServeOrSshOwnedBinding(tab)
     )
   }
 

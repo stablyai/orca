@@ -9,11 +9,12 @@ import type { OrcaRuntimeWithMarkPtyLivenessUnverifiable as MarkPtyLivenessUnver
 import type { OrcaRuntimeWithStopTerminalsForWorktree as StopTerminalsForWorktree } from '../terminal/stop/worktree-terminal-stop'
 import type { OrcaRuntimeWithStopTerminalsForProject as StopTerminalsForProject } from '../terminal/stop/project-terminal-stop'
 import type { RuntimeFederationOperations } from '../orchestration/federation/runtime-federation-operations'
-import type { OrcaRuntimeWithHasExactPersistedTerminalSurfaceIdentity as HasExactPersistedTerminalSurfaceIdentity } from '../workspaces/persisted-surfaces/has-exact-persisted-terminal-surface-identity'
+import type { TerminalSurfaceIdentity } from '../workspaces/persisted-surfaces/terminal-surface-identity'
 import type { LegacyWorkerRuntimeRecovery } from '../orchestration/terminal-authority/legacy-worker-runtime-recovery'
 import type { OrcaRuntimeWithOnPtyExit as OnPtyExit } from '../terminal/lifecycle/pty-exit-lifecycle'
 import type { OrcaRuntimeWithResolveWorktreeRemovalTarget as ResolveWorktreeRemovalTarget } from '../workspaces/workspace-removal-target'
-import type { OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs as ReconcileHeadlessMobileSessionBrowserTabs } from '../session-lifecycle/projection/reconcile-headless-mobile-session-browser-tabs'
+import type { SessionPtyOwnership } from '../session-lifecycle/projection/session-pty-ownership'
+import type { ExpiredSshPaneLeases } from '../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
 
 export type GetPtyLivenessVerdictArgs = Parameters<
@@ -59,16 +60,14 @@ export type GetLegacyWorkerRecoveryActivationResult = ReturnType<
   LegacyWorkerTerminalSurface['getLegacyWorkerRecoveryActivation']
 >
 export type HasExactPersistedTerminalSurfaceIdentityArgs = Parameters<
-  HasExactPersistedTerminalSurfaceIdentity['hasExactPersistedTerminalSurfaceIdentity']
+  TerminalSurfaceIdentity['matchesPersisted']
 >
 export type HasExactPersistedTerminalSurfaceIdentityResult = ReturnType<
-  HasExactPersistedTerminalSurfaceIdentity['hasExactPersistedTerminalSurfaceIdentity']
+  TerminalSurfaceIdentity['matchesPersisted']
 >
-export type HasExactTerminalSurfaceIdentityArgs = Parameters<
-  HasExactPersistedTerminalSurfaceIdentity['hasExactTerminalSurfaceIdentity']
->
+export type HasExactTerminalSurfaceIdentityArgs = Parameters<TerminalSurfaceIdentity['matchesLive']>
 export type HasExactTerminalSurfaceIdentityResult = ReturnType<
-  HasExactPersistedTerminalSurfaceIdentity['hasExactTerminalSurfaceIdentity']
+  TerminalSurfaceIdentity['matchesLive']
 >
 export type AdoptLegacyWorkerTerminalArgs = Parameters<
   LegacyWorkerTerminalSurface['adoptLegacyWorkerTerminal']
@@ -97,13 +96,13 @@ export type RemoveWorktreeMetadataAndHistoryResult = ReturnType<
   ResolveWorktreeRemovalTarget['removeWorktreeMetadataAndHistory']
 >
 export type WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateArgs = Parameters<
-  ReconcileHeadlessMobileSessionBrowserTabs['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
+  SessionPtyOwnership['worktreeHasCandidate']
 >
 export type WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateResult = ReturnType<
-  ReconcileHeadlessMobileSessionBrowserTabs['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
+  SessionPtyOwnership['worktreeHasCandidate']
 >
 export type CollectRecentExpiredSshLeaseTabIdsByWorktreeResult = ReturnType<
-  ReconcileHeadlessMobileSessionBrowserTabs['collectRecentExpiredSshLeaseTabIdsByWorktree']
+  ExpiredSshPaneLeases['collectTabIdsByWorktree']
 >
 export type ResolveTerminalWorkspaceLaunchScopeArgs = Parameters<
   ResolveBrowserNetworkExecutionHostForWorktree['resolveTerminalWorkspaceLaunchScope']

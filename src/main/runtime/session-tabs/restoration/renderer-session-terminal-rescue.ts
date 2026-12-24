@@ -56,7 +56,7 @@ export abstract class OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobile
           tabs: []
         })
       }
-      this.publishPtyBackedMobileSessionTerminal(targetWorktreeId, pty, {
+      this.ptyBackedSessionTabs.publish(targetWorktreeId, pty, {
         tabId,
         leafId: pane.leafId,
         title: null,

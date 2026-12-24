@@ -169,8 +169,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     CompatibilityAuthority.OrchestrationCompatibilitySshAttachmentAuthority
   >()
 
-  protected sshRelayRecoveryGenerationByTargetId = new Map<string, number>()
-
   protected readonly legacyWorkerRecoveryPersistence =
     new RuntimeLegacyWorkerTerminalRecoveryPersistence(
       () => this.store,
