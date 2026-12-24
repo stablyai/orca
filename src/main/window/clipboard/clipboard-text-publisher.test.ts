@@ -1,16 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createClipboardPublisher, isWslgSession } from './clipboard-text-publisher'
+import { createClipboardPublisher } from './clipboard-text-publisher'
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, getAppPath: () => '/app', commandLine: { getSwitchValue: () => '' } },
   clipboard: { clear: vi.fn(), writeText: vi.fn() }
 }))
 
-function harness(clearCacheFirst: boolean, exitCode = 0) {
+function harness(
+  clearCacheFirst: boolean,
+  exitCode = 0,
+  helperPath: () => Promise<string> = async () => '/helper'
+) {
   const events: string[] = []
   const publisher = createClipboardPublisher({
     isWayland: () => true,
-    helperPath: () => '/helper',
+    helperPath,
     run: async () => {
       events.push('helper')
       return { code: exitCode, signal: null, stdout: '', stderr: '', timedOut: false }
@@ -45,25 +49,15 @@ describe('clipboard text publisher cache clearing', () => {
     expect(events).toEqual(['clear', 'helper'])
   })
 
+  it('under WSLg keeps the clipboard when the helper path cannot be resolved', async () => {
+    const { events, publisher } = harness(true, 0, () => Promise.reject(new Error('no helper')))
+    await expect(publisher.publishText('copied')).rejects.toThrow('no helper')
+    expect(events).toEqual([])
+  })
+
   it('does not clear after a failed helper write outside WSLg', async () => {
     const { events, publisher } = harness(false, 70)
     await expect(publisher.publishText('copied')).rejects.toThrow('Wayland clipboard write failed')
     expect(events).toEqual(['helper'])
-  })
-})
-
-describe('isWslgSession', () => {
-  it('detects WSL from its environment on Linux only', () => {
-    expect(isWslgSession({ WSL_DISTRO_NAME: 'Ubuntu' }, 'linux')).toBe(true)
-    expect(isWslgSession({ WSL_INTEROP: '/run/WSL/1_interop' }, 'linux')).toBe(true)
-    expect(isWslgSession({ WAYLAND_DISPLAY: 'wayland-0' }, 'linux')).toBe(false)
-    expect(isWslgSession({ WSL_DISTRO_NAME: ' ' }, 'linux')).toBe(false)
-    expect(isWslgSession({ WSL_DISTRO_NAME: 'Ubuntu' }, 'win32')).toBe(false)
-  })
-
-  it('detects WSL from the kernel release when the environment was scrubbed', () => {
-    expect(isWslgSession({}, 'linux', '6.6.87.2-microsoft-standard-WSL2\n')).toBe(true)
-    expect(isWslgSession({}, 'linux', '6.8.0-49-generic\n')).toBe(false)
-    expect(isWslgSession({}, 'darwin', '6.6.87.2-microsoft-standard-WSL2')).toBe(false)
   })
 })

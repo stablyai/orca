@@ -1,5 +1,5 @@
 import { app, clipboard } from 'electron'
-import { readFile } from 'node:fs/promises'
+import { release } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
@@ -13,6 +13,7 @@ import { writeClipboardTextAndVerify } from './clipboard-text-write-verify'
 import { stageClipboardPublisher } from './clipboard-publisher-executable'
 import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
 import { isLegacyAppImageRuntimeIdentity } from '../../updater/linux-package/linux-update-package-type'
+import { isWslGuestProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 
 const WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR = 'Wayland clipboard write failed'
 const MAX_PENDING_CLIPBOARD_WRITES = 32
@@ -31,7 +32,6 @@ type ClipboardTextPublisherDeps = {
   helperPath: () => string | Promise<string>
   run: typeof runProcess
   clearCache: () => void
-  // Clear before the helper instead of after it (see isWslgSession).
   clearCacheFirst: () => boolean | Promise<boolean>
   write: (text: string, kind: ClipboardTextWriteKind) => void | Promise<void>
   validate: (text: string) => Promise<string>
@@ -94,12 +94,13 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
           await deps.write(safeText, kind)
           return
         }
+        const program = await deps.helperPath()
         const clearFirst = await deps.clearCacheFirst()
         if (clearFirst) {
           deps.clearCache()
         }
         const result = await deps.run({
-          program: await deps.helperPath(),
+          program,
           input: safeText,
           timeoutMs: 2000,
           stdio: ['pipe', 'ignore', 'ignore']
@@ -118,41 +119,6 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     })
   }
   return { publish, publishText }
-}
-
-// Why: under WSLg, clear Chromium's source before the helper (#61998); the kernel release covers scrubbed envs.
-export function isWslgSession(
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform,
-  kernelRelease = ''
-): boolean {
-  return (
-    platform === 'linux' &&
-    (Boolean(env.WSL_DISTRO_NAME?.trim() || env.WSL_INTEROP?.trim()) ||
-      /microsoft|wsl/i.test(kernelRelease))
-  )
-}
-
-function createWslgSessionDetector(host: {
-  env: NodeJS.ProcessEnv
-  platform: NodeJS.Platform
-  readKernelRelease: () => Promise<string>
-}): () => boolean | Promise<boolean> {
-  let cached: Promise<boolean> | undefined
-  return () => {
-    if (isWslgSession(host.env, host.platform)) {
-      return true
-    }
-    if (host.platform !== 'linux') {
-      return false
-    }
-    // Read once per process; the kernel release cannot change while Orca runs.
-    cached ??= host.readKernelRelease().then(
-      (release) => isWslgSession({}, 'linux', release),
-      () => false
-    )
-    return cached
-  }
 }
 
 let stagedPublisher: Promise<string> | undefined
@@ -195,11 +161,8 @@ export const { publish: publishClipboardOperation, publishText: publishClipboard
     helperPath: publisherPath,
     run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
     clearCache: () => clipboard.clear(),
-    clearCacheFirst: createWslgSessionDetector({
-      env: process.env,
-      platform: process.platform,
-      readKernelRelease: () => readFile('/proc/sys/kernel/osrelease', 'utf8')
-    }),
+    // Clearing after the helper can abort WSLg's compositor (#61998); the kernel release covers scrubbed envs.
+    clearCacheFirst: () => /microsoft|wsl/i.test(release()) || isWslGuestProcessAsync(),
     write: (text, kind) =>
       kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
     validate: assertClipboardTextWriteWithinLimitWithYield
