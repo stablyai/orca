@@ -122,7 +122,7 @@ export function useThreadHistory(
         prior,
         now,
         !!thread.tab.customTitle,
-        thread.standInTitle,
+        thread.standInTitle || thread.untitledChat,
         settledStops.includes(row.key)
       )
       const launch = pendingLaunchForPane(row, thread.tab, lookup)
