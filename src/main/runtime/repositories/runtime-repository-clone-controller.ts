@@ -13,6 +13,7 @@ import type {
   CloneTargetCheck
 } from '../../../shared/git/clone/clone-target-check'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
@@ -154,7 +155,7 @@ export class RuntimeRepositoryCloneController {
       throw new Error('runtime_unavailable')
     }
     const [
-      { ensureCloneDestination, getClonePathComparisonKey, getSavedProjectPathKeys },
+      { getClonePathComparisonKey, getSavedProjectPathKeys },
       {
         CLONE_TARGET_ALREADY_EXISTS_ERROR,
         claimStagedCloneTarget,
@@ -188,7 +189,7 @@ export class RuntimeRepositoryCloneController {
       return reused
     }
 
-    await ensureCloneDestination(trimmedDestination)
+    await ensureDirectory(trimmedDestination)
     cancellation?.signal.throwIfAborted()
     const targetExists = await cloneTargetExists(clonePath)
     if (targetExists && cancellation) {
