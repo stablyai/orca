@@ -7,6 +7,7 @@ import {
   type ConnectorOffer,
   type ConnectorOfferSource
 } from '../../../../../src/shared/bots/bot-connector-offer'
+import { botLinearWorkspaces } from '../../../../../src/shared/bot-types'
 import { useHostBotById, useHostBotsEntry } from '../../../bots/host-bot-store'
 import { useBotPanelOpener } from '../../../bots/bot-item-open'
 import type { ConnectorPage } from '../../../bots/connectors/connector-pages'
@@ -52,6 +53,22 @@ export function connectorOfferConnected(bot: PhoneBot | null, offer: ConnectorCa
       github: bot.github ?? null
     },
     { source: offer.source, workspace: offer.workspace }
+  )
+}
+
+/** Whether an older host's Slack or Linear offer (a workspace, no `addAccess`) may still have it to add:
+ *  Linear's are matched by name; the phone doesn't know Slack's. */
+function namesUnaddedWorkspace(bot: PhoneBot | null, offer: ConnectorCardOffer): boolean {
+  const wanted = offer.workspace?.toLowerCase()
+  if (!bot || !wanted || (offer.source !== 'slack' && offer.source !== 'linear')) {
+    return false
+  }
+  return (
+    offer.source === 'slack' ||
+    !botLinearWorkspaces(bot).some(
+      (entry) =>
+        entry.workspaceName.toLowerCase() === wanted || entry.urlKey?.toLowerCase() === wanted
+    )
   )
 }
 
@@ -136,6 +153,7 @@ export function MobileNativeChatConnectorOfferRow({
   const addsWorkspace =
     workspace !== undefined && connectorOfferConnected(bot, { ...offer, workspace: undefined })
   const addsAccess = offer.addAccess === true && offer.source !== 'google'
+  const mayAddWorkspace = !answer.dismissed && namesUnaddedWorkspace(bot, offer)
   const named = workspace ? `${name} · ${workspace}` : name
   const mark = <MobileConnectorLogo source={offer.source} size={NOTIFICATION_MARK} />
   const icon = <MobileConnectorLogo source={offer.source} size={CHAT_CARD_ICON} />
@@ -251,6 +269,12 @@ export function MobileNativeChatConnectorOfferRow({
             label={t('bots.connectorOffer.connectedCapsule', '{{service}} connected', {
               service: named
             })}
+            action={
+              mayAddWorkspace && openSetup
+                ? { label: t('bots.connectors.addWorkspace', 'Add workspace'), onPress: openSetup }
+                : null
+            }
+            wraps={mayAddWorkspace}
             fontScale={fontScale}
           />
         ) : null
