@@ -21,14 +21,9 @@ import {
   type BroadcastableWindow
 } from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
-import { rmdir } from 'node:fs/promises'
 import { join as joinPath } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import {
-  cleanupCompanionMembersForWorktree,
-  materializeCompanionMembersForWorktree,
-  resolveProjectPrimaryMembersForWorktree
-} from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
+import { resolveProjectPrimaryMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
   buildChainedTaskFolderSetupScript,
@@ -58,7 +53,6 @@ import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-work
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
-import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
 import type {
   AddWorktreeOptions,
   VerifiedWorktreeBase,
@@ -217,6 +211,10 @@ import { createRetiredNameLookup } from '../../../shared/worktree/naming/retired
 import { assertNoPendingWorktreeRemovalConflict } from '../../workspaces/removal/worktree-removal-table'
 import { isWorktreePathReserved } from '../../workspaces/creation/reserved-worktree-path'
 import { materializeWorktreeContentPaths } from '../../workspaces/creation/worktree-content-paths'
+import {
+  materializeTaskFolderAroundAnchor,
+  rollBackMaterializedTaskFolder
+} from '../../workspaces/creation/worktree-create-task-folder'
 import {
   exactNameLateCollision,
   exactNameTakenError
@@ -1749,30 +1747,22 @@ async function performLocalWorktreeCreate(
   if (created.path !== worktreePath) {
     emitCreateWorktreeProgress(mainWindow, 'creating', args.creationId, { worktreeId })
   }
-  let materializedTaskFolder: Awaited<
-    ReturnType<typeof materializeCompanionMembersForWorktree>
-  > | null = null
-  if (multiMemberPlan && taskFolderRootPath) {
-    try {
-      materializedTaskFolder = await materializeCompanionMembersForWorktree({
-        plan: multiMemberPlan,
-        taskRootPath: taskFolderRootPath,
-        anchorCheckoutPath: created.path,
-        branchName,
-        refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
-        memberBaseBranches: args.memberBaseBranches
-      })
-    } catch (error) {
-      // Roll back the anchor worktree so failed companion creation never orphans it on disk.
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await rmdir(taskFolderRootPath).catch(() => undefined)
-      throw error
-    }
+  const anchorCheckout = {
+    repoPath: repo.path,
+    checkoutPath: created.path,
+    checkoutExistingBranch,
+    gitOptions: localWorktreeGitOptions
   }
+  const materializedTaskFolder =
+    multiMemberPlan && taskFolderRootPath
+      ? await materializeTaskFolderAroundAnchor(anchorCheckout, {
+          plan: multiMemberPlan,
+          taskRootPath: taskFolderRootPath,
+          branchName,
+          refreshRemoteBase: settings.refreshLocalBaseRefOnWorktreeCreate,
+          memberBaseBranches: args.memberBaseBranches
+        })
+      : null
   const now = Date.now()
   // Review head SHA/ref seeds creation; Source Control comparison uses the review target branch.
   const metadataBaseRef = args.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
@@ -1859,19 +1849,7 @@ async function performLocalWorktreeCreate(
     worktree = persisted.worktree
   } catch (error) {
     if (materializedTaskFolder) {
-      await removeWorktree(repo.path, created.path, true, {
-        ...localWorktreeGitOptions,
-        deleteBranch: !checkoutExistingBranch,
-        forceBranchDelete: !checkoutExistingBranch
-      }).catch(() => undefined)
-      await cleanupCompanionMembersForWorktree({
-        taskFolderRoot: materializedTaskFolder.taskFolderRoot,
-        members: materializedTaskFolder.members,
-        anchorCheckoutPath: created.path,
-        force: true,
-        forceBranchDelete: !checkoutExistingBranch,
-        deleteBranch: !checkoutExistingBranch
-      }).catch(() => undefined)
+      await rollBackMaterializedTaskFolder(anchorCheckout, materializedTaskFolder)
     }
     throw error
   }
