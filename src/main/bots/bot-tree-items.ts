@@ -29,15 +29,13 @@ function pullRequest(pr: BotItemPullRequest | null): BotTreePullRequest[] {
 }
 
 export function uniquePrs(prs: readonly BotTreePullRequest[]): BotTreePullRequest[] {
-  const byNumber = new Map<string, BotTreePullRequest>()
-  for (const pr of prs) {
-    const key = String(pr.number)
-    // A cached PR (with its URL and state) beats a workspace's bare number.
-    if (!byNumber.get(key)?.url) {
-      byNumber.set(key, pr)
-    }
-  }
-  return [...byNumber.values()]
+  const linked = new Set(prs.flatMap((pr) => (pr.url ? [pr.number] : [])))
+  // By URL, as repositories reuse numbers. A workspace's bare number yields to a URL with it.
+  return [
+    ...new Map(
+      prs.filter((pr) => pr.url || !linked.has(pr.number)).map((pr) => [pr.url ?? pr.number, pr])
+    ).values()
+  ]
 }
 
 async function listItems(
@@ -91,8 +89,11 @@ export function itemOnlyDispatches(
   items: readonly BotItem[]
 ): BotTreeDispatch[] {
   const placed = new Set(facts.dispatches.map((dispatch) => dispatch.id))
+  // The whole follow-up chain, so the worker keeps its earlier Dispatch ids and first chat.
   const refs = items.flatMap((item) =>
-    item.links.flatMap((link) => (link.kind === 'dispatch' ? [link.latest ?? link.ref] : []))
+    item.links.flatMap((link) =>
+      link.kind === 'dispatch' ? lineageAncestors(db, link.latest ?? link.ref) : []
+    )
   )
   const missing = [...new Set(refs)].filter((id) => !placed.has(id))
   const links = linksById(db, missing)

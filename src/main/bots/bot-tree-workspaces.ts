@@ -14,6 +14,14 @@ export type BotTreeWorkspace = {
   missing: boolean
 }
 
+/** Only for this host's paths: its disk cannot say a workspace elsewhere is gone. */
+function goneFromDisk(path: string): Promise<boolean> {
+  return access(path).then(
+    () => false,
+    () => true
+  )
+}
+
 export async function readBotTreeWorkspaces(
   runtime: OrcaRuntimeService,
   ids: ReadonlySet<string>
@@ -33,12 +41,13 @@ export async function readBotTreeWorkspaces(
     const scope = parseWorkspaceKey(id)
     if (scope?.type === 'folder') {
       const folder = folders.find((entry) => entry.id === scope.folderWorkspaceId)
+      const hostId = folder ? getRepoExecutionHostId(folder) : null
       found.set(id, {
         path: folder?.folderPath ?? null,
         branch: null,
-        hostId: folder ? (folder.executionHostId ?? 'local') : null,
+        hostId,
         linkedPR: null,
-        missing: !folder
+        missing: !folder || (hostId === 'local' && (await goneFromDisk(folder.folderPath)))
       })
       continue
     }
@@ -53,14 +62,7 @@ export async function readBotTreeWorkspaces(
       branch: worktree?.branch ? worktree.branch.replace(/^refs\/heads\//, '') : null,
       hostId,
       linkedPR: worktree?.linkedPR ?? null,
-      // Only this host's disk can say a workspace is gone; another host out of reach cannot.
-      missing:
-        local &&
-        path !== null &&
-        (await access(path).then(
-          () => false,
-          () => true
-        ))
+      missing: local && path !== null && (await goneFromDisk(path))
     })
   }
   return found

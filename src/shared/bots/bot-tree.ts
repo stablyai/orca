@@ -195,13 +195,25 @@ export function filterBotTree(tree: BotTreeResult, filter: BotTreeFilter): BotTr
   if (!filter.active && !filter.orphans) {
     return tree
   }
+  // A worker may link an item listed under another bot; only an item its own list drops goes.
+  const listed = new Set(tree.bots.flatMap((bot) => bot.items.map((item) => item.id)))
+  const stillListed = new Set<string>()
   const bots = tree.bots.flatMap((bot): BotTreeBot[] => {
     let items = bot.items
     let chats = bot.chats
+    // Items that wait on someone stay, and so do their idle chats.
+    const waiting = new Set(
+      items
+        .filter((item) => item.status === 'waiting' || item.status === 'needs_you')
+        .map((item) => item.id)
+    )
     if (filter.active) {
       chats = chats.flatMap((chat) => {
         const workers = chat.workers.filter(botTreeWorkerIsActive)
-        return workers.length > 0 || chat.state === 'replying' || chat.state === 'needs-you'
+        return workers.length > 0 ||
+          chat.state === 'replying' ||
+          chat.state === 'needs-you' ||
+          chat.itemIds.some((id) => waiting.has(id))
           ? [{ ...chat, workers, finishedHidden: 0 }]
           : []
       })
@@ -221,19 +233,30 @@ export function filterBotTree(tree: BotTreeResult, filter: BotTreeFilter): BotTr
     // A kept worker keeps its Items, healthy or not.
     const shown = new Set([
       ...chats.flatMap((chat) => chat.workers.flatMap((worker) => worker.itemIds)),
-      ...(filter.orphans ? broken : chats.flatMap((chat) => chat.itemIds))
+      ...(filter.orphans ? broken : [...waiting, ...chats.flatMap((chat) => chat.itemIds)])
     ])
     const kept = items.filter((item) => shown.has(item.id))
-    const keptIds = new Set(kept.map((item) => item.id))
-    chats = chats.map((chat) => ({
-      ...chat,
-      itemIds: chat.itemIds.filter((id) => keptIds.has(id)),
-      workers: chat.workers.map((worker) => ({
-        ...worker,
-        itemIds: worker.itemIds.filter((id) => keptIds.has(id))
+    for (const item of kept) {
+      stillListed.add(item.id)
+    }
+    // A bot whose items could not be read was only partly checked, so it stays.
+    return chats.length > 0 || kept.length > 0 || bot.itemsUnavailable
+      ? [{ ...bot, chats, items: kept }]
+      : []
+  })
+  const survives = (id: string) => stillListed.has(id) || !listed.has(id)
+  return {
+    ...tree,
+    bots: bots.map((bot) => ({
+      ...bot,
+      chats: bot.chats.map((chat) => ({
+        ...chat,
+        itemIds: chat.itemIds.filter(survives),
+        workers: chat.workers.map((worker) => ({
+          ...worker,
+          itemIds: worker.itemIds.filter(survives)
+        }))
       }))
     }))
-    return chats.length > 0 || kept.length > 0 ? [{ ...bot, chats, items: kept }] : []
-  })
-  return { ...tree, bots }
+  }
 }

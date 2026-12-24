@@ -94,8 +94,16 @@ export async function readBotTree(
   const homes = new Map(
     runtime.listFolderWorkspaces().map((folder) => [folder.id, folder.folderPath])
   )
+  const itemsOfBot = new Map(
+    facts.map(({ bot, chats, rootOf }) => [
+      bot.id,
+      botTreeItems(db, itemsByBot.get(bot.id) ?? [], chats, rootOf)
+    ])
+  )
+  // A bot can attach its worker to another bot's item, so a worker joins every item read here.
+  const readItems = [...itemsOfBot.values()].flat()
   const bots: BotTreeBot[] = []
-  for (const { bot, chats, rootOf } of facts) {
+  for (const { bot, chats } of facts) {
     const prefix = `${bot.id}\0`
     for (const [key, workers] of workersByChat) {
       const chatId = key.slice(prefix.length)
@@ -115,7 +123,7 @@ export async function readBotTree(
         })
       }
     }
-    const items = botTreeItems(db, itemsByBot.get(bot.id) ?? [], chats, rootOf)
+    const items = itemsOfBot.get(bot.id) ?? []
 
     const shownDispatchIds = shownGroups.flatMap((group) =>
       group.dispatches[0]!.botId === bot.id ? group.dispatches.map((dispatch) => dispatch.id) : []
@@ -130,7 +138,7 @@ export async function readBotTree(
     )
     const listed = [...chats.values()].map((chat) => {
       const workers = (workersByChat.get(`${prefix}${chat.chatId}`) ?? []).map((worker) => {
-        const linked = items.filter((entry) =>
+        const linked = readItems.filter((entry) =>
           worker.dispatchIds.some((id) => entry.linkedDispatchIds.has(id))
         )
         return {
