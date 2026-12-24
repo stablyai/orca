@@ -30,11 +30,8 @@ export type AutomationRunWaiting = {
 export const AUTOMATION_RUN_CANCELLED_ERROR = AUTOMATION_RUN_FAILURE_COPY.runCancelled
 
 /** Statuses a run can never leave; only these are safe to evict from history. */
-/**
- * The time a run is listed under everywhere (list, detail, rail, run tables): its scheduled
- * slot. A folded run (repeated identical refusals) is listed under its latest occurrence.
- */
-export function getAutomationRunListedAt(
+/** The occurrence a run stands for: its scheduled slot, or a folded run's latest occurrence. */
+export function getAutomationRunOccurrenceAt(
   run: Pick<AutomationRun, 'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt'>
 ): number {
   return (run.occurrenceCount ?? 1) > 1 &&
@@ -42,6 +39,19 @@ export function getAutomationRunListedAt(
     run.lastOccurrenceAt > run.scheduledFor
     ? run.lastOccurrenceAt
     : run.scheduledFor
+}
+
+/**
+ * The time a run is listed under everywhere (list, detail, rail, run tables): its occurrence.
+ * A Rerun keeps the occurrence it retries, so it is listed under when it was started.
+ */
+export function getAutomationRunListedAt(
+  run: Pick<
+    AutomationRun,
+    'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt' | 'rerun' | 'createdAt'
+  >
+): number {
+  return run.rerun ? run.createdAt : getAutomationRunOccurrenceAt(run)
 }
 
 export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean {

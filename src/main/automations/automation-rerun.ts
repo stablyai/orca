@@ -1,6 +1,6 @@
 import type { Automation } from '../../shared/automations/automation-definition'
 import {
-  getAutomationRunListedAt,
+  getAutomationRunOccurrenceAt,
   isFinalAutomationRunStatus,
   type AutomationRun,
   type AutomationRunStarter
@@ -25,8 +25,7 @@ export function manualRunOccurrence(
     return [Date.now(), 'manual', event, undefined, startedBy]
   }
   const source = automationRerunSource(store, automation.id, rerunRunId)
-  // A folded row stands for its latest occurrence, as history lists it.
-  const due = getAutomationRunListedAt(source)
+  const due = getAutomationRunOccurrenceAt(source)
   return [due, 'manual', source.event, undefined, startedBy, source]
 }
 
