@@ -71,6 +71,8 @@ import { isRemoteServerUpdaterConfigured } from './management/remote-server-upda
 import * as update from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { getRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import { HOST_RECIPE_VM_WAKE_CAPABILITY } from '../../../shared/remote-runtime/recipe-vm-wake'
+import { HOST_WSL_RECONNECT_CAPABILITY } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-reconnect-request'
+import { getWslHostPhoneGate } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import {
   isDesktopBrowserBridgeHostEnabled,
   peekDesktopBrowserBridgeRegistry
@@ -140,6 +142,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const hasGoogleConnect = hasGoogleConnectInstalled()
     const hasManagedServer = Boolean(getManagedServerActions())
     const hasRecipeVmWaker = Boolean(getRecipeVmWaker())
+    const reconnectsWslHosts = getWslHostPhoneGate() !== null
     const desktopBrowserBridge = isDesktopBrowserBridgeHostEnabled()
     const olderUnreadHost = process.env.ORCA_E2E_OLDER_UNREAD_HOST === '1'
     const mobileWebBundle = hasValidBundledMobileWebBundle()
@@ -182,7 +185,9 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       (floatingWorkspaceEnabled ? 1 << 24 : 0) |
       (supportsEngineScreencast ? 1 << 25 : 0) |
       (localStreamSidecar ? 1 << 26 : 0) |
-      (linkLanes ? 1 << 30 : 0)
+      // cliCapabilityMask holds bits 27 to 29. All 32 bits are used, so the next input needs its own key.
+      (linkLanes ? 1 << 30 : 0) |
+      (reconnectsWslHosts ? 1 << 31 : 0)
 
     let capabilities = this.cachedCapabilities
     if (capabilities === null || capabilitiesMask !== this.cachedCapabilitiesMask) {
@@ -240,6 +245,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           ? [MANAGED_SERVER_RUNTIME_CAPABILITY, MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY]
           : []),
         ...(hasRecipeVmWaker ? [HOST_RECIPE_VM_WAKE_CAPABILITY] : []),
+        ...(reconnectsWslHosts ? [HOST_WSL_RECONNECT_CAPABILITY] : []),
         ...(desktopBrowserBridge ? [DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY] : []),
         ...darkSwitchRuntimeCapabilities(),
         ...(linkLanes ? [RELAY_LINK_LANES_CAPABILITY] : []),

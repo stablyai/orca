@@ -14,6 +14,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'installed'],
     summary: 'List installed skill selectors',
+    rootHelp: { section: 'Skills' },
     usage: 'orca skills installed [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -25,6 +26,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'share'],
     summary: 'Publish explicitly selected installed skills behind one unlisted link',
+    rootHelp: { section: 'Skills', summary: 'Publish selected skills behind one unlisted link' },
     usage:
       'orca skills share --skill <selector> [--skill <selector> ...] --bundle-name <name> ' +
       '[--release-notes <text>] [--json]',
@@ -46,6 +48,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'list'],
     summary: 'List version-matched skill guides bundled with this Orca CLI',
+    rootHelp: { section: 'Skills' },
     usage: 'orca skills list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -58,6 +61,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
     path: ['skills', 'get'],
     aliases: [['skills', 'show']],
     summary: 'Print a version-matched skill guide as Markdown',
+    rootHelp: { section: 'Skills' },
     usage: 'orca skills get <topic> [--full | --reference <name>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'topic', 'full', 'reference', 'references'],
     positionalArgs: ['topic'],
@@ -78,6 +82,10 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'install'],
     summary: 'Install bundled Orca skills on this machine',
+    rootHelp: {
+      section: 'Skills',
+      summary: 'Install bundled Orca skills globally via the community skills CLI'
+    },
     usage:
       'orca skills install [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--force] [--dry-run] [--json]',
@@ -110,6 +118,7 @@ export const SKILL_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['skills', 'update'],
     summary: 'Update Orca skills to the version this Orca build ships',
+    rootHelp: { section: 'Skills' },
     usage:
       'orca skills update [--skill <name>]... [--all] [--agent <name>[,<name>]] ' +
       '[--local] [--force] [--dry-run] [--json]',
