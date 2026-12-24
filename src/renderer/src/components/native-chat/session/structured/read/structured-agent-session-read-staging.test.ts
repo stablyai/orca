@@ -695,4 +695,33 @@ describe('warm read owner catch-up staging', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('ends the hold when a held frame cannot be read', () => {
+    const sessionId = 'stage-unreadable-frame'
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const owner = warmOwner(sessionId)
+      const stopWarm = owner.activate(EFFECTS)
+      transportMock.current!.applyEvent(batchEvent(sessionId, 2, 'missed', { working: true }))
+      const unreadable = batchEvent(sessionId, 3, 'unreadable')
+      Object.defineProperty(unreadable.batch, 'cursor', {
+        get: () => {
+          throw new TypeError('unreadable frame')
+        }
+      })
+      transportMock.current!.pushCoalesced(unreadable)
+      vi.advanceTimersByTime(2_000)
+      expect(owner.getSnapshot().state.items.map((item) => item.itemId)).toEqual([
+        'item-1',
+        'item-2'
+      ])
+
+      transportMock.current!.applyEvent(batchEvent(sessionId, 4, 'the reply', { working: false }))
+      expect(owner.getSnapshot().state.items.at(-1)?.itemId).toBe('item-4')
+      expect(owner.getSnapshot().state.working).toBe(false)
+      stopWarm()
+    } finally {
+      consoleError.mockRestore()
+    }
+  })
 })

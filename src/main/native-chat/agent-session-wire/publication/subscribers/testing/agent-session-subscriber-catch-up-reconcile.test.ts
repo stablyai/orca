@@ -366,6 +366,59 @@ describe('subscriber catch-up reconciliation after transient authority changes',
     }
   })
 
+  it.each([
+    { change: 'closed', unsent: true },
+    { change: 'closed', unsent: false },
+    { change: 'replaced', unsent: true },
+    { change: 'replaced', unsent: false }
+  ])('ends the stream of a $change journal only when rows are unsent: $unsent', async (row) => {
+    const journal = await openCodexJournal()
+    let owner = journal
+    const subscribers = new AgentSessionSubscribers({ readSessionJournal: () => owner })
+    let clientState: StructuredAgentSessionState = EMPTY_STRUCTURED_AGENT_SESSION
+    const ended = vi.fn()
+    const close = subscribers.open({
+      id: 'sub-gone',
+      sessionId: SESSION,
+      journal,
+      fence: 1,
+      emit: (event) => {
+        clientState = reduceStructuredAgentSession(clientState, { type: 'event', event })
+      },
+      end: ended
+    })
+    try {
+      await vi.waitFor(() => expect(clientState.cursor).not.toBeNull())
+      if (row.unsent) {
+        await journal.appendItem(
+          { provider: 'codex', threadId: 'thread-1', turnId: 'turn-1', ordinal: 1 },
+          { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'the reply' }] },
+          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+      }
+      if (row.change === 'closed') {
+        await journal.close()
+      } else {
+        owner = await journals.open({
+          identity: {
+            sessionId: `${SESSION}-replacement`,
+            workspaceId: 'workspace-1',
+            hostId: 'local',
+            agent: 'codex',
+            providerHandle: codexProviderHandle('thread-2')
+          },
+          stateDirectory: join(fixture.root, `${SESSION}-replacement`)
+        })
+      }
+      subscribers.deliverFrames(SESSION, journal, undefined, true)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(ended).toHaveBeenCalledTimes(row.unsent ? 1 : 0)
+      expect(subscribers.subscriberCount(SESSION)).toBe(row.unsent ? 0 : 1)
+    } finally {
+      close()
+    }
+  })
+
   it('keeps the stream of a busy chat whose change already published another frame', async () => {
     const journal = await openCodexJournal()
     let failures = 0
