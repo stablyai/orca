@@ -14,7 +14,7 @@ import type { CodexAppServerLaunch } from '../codex-app-server-connection'
 import type { CodexAppServerExit } from '../codex-app-server-connection-types'
 import { CodexAppServerExitError } from '../codex-app-server-exit-error'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
-import { codexServerExitCause } from '../codex-separate-server-telemetry'
+import { codexServerExitCause } from '../codex-server-exit-cause'
 import type {
   CodexServerMode,
   CodexSharedServerProblemFacts,

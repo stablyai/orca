@@ -23,7 +23,7 @@ import {
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
 import { codexLaunchToolsKey } from '../../app-server/codex-app-server-relay'
-import { createTrackedSeparateCodexServerOpener } from '../../app-server/codex-separate-server-telemetry'
+import { trackSeparateCodexServer } from '../../app-server/codex-separate-server-telemetry'
 import {
   reportCodexServerLaunch,
   reportCodexSharedServerProblem,
@@ -119,15 +119,17 @@ export function codexConnectionOpener(
     ...(appBound ? { only: 'reattach' as const } : {}),
     toolsKey: () => codexLaunchToolsKey(launch.threadConfig)
   })
-  const trackSeparate = createTrackedSeparateCodexServerOpener(launch.codexVersion, wantsShared)
-  const own =
-    (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen =>
-    async (connectionLaunch, handlers) => {
+  const own = (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen => {
+    const mode = wantsShared ? 'fallback' : 'dedicated'
+    const reason = wantsShared ? fallbackReason : undefined
+    const open = trackSeparateCodexServer(launchOwn, launch.codexVersion, mode, reason)
+    return async (connectionLaunch, handlers) => {
       if (launch.checkNamed) {
         connectionLaunch.beforeSpawn = launch.checkNamed
       }
-      return trackSeparate.own(launchOwn, connectionLaunch, handlers, fallbackReason)
+      return open(connectionLaunch, handlers)
     }
+  }
   // A run kept on a shared server is reattached there whatever the setting says now.
   const currentPooledRun = () => codexPooledRunOf(sessionId)
   const pooledRun = currentPooledRun()
@@ -228,11 +230,12 @@ export function codexConnectionOpener(
         if (error instanceof CodexSharedServerUncontainedError && !stopped) {
           // The chat's own server from here: recovery may signal it.
           sharedOpeners.delete(open)
-          return trackSeparate.uncontained(
+          return trackSeparateCodexServer(
             spawnCodexAppServerConnection,
-            connectionLaunch,
-            handlers
-          )
+            launch.codexVersion,
+            'fallback',
+            'uncontained'
+          )(connectionLaunch, handlers)
         }
         if (!stopped) {
           reportCodexSharedServerProblem(

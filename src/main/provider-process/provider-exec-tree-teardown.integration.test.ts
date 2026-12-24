@@ -10,7 +10,7 @@ import {
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { Duplex, type Readable } from 'node:stream'
+import { Duplex, PassThrough, type Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { codexAppServerExitFacts } from '../codex/app-server/codex-app-server-exit-error'
 import { codexSharedServerProblemFacts } from '../codex/app-server/shared-servers/codex-shared-server-problem-facts'
@@ -22,6 +22,7 @@ import {
 import { relayedManagedProcess } from '../provider-relay/relayed-managed-process'
 import { RelayedProviderChild } from '../provider-relay/relayed-provider-child'
 import { DirectProviderChild } from './direct-provider-child'
+import { pipeDirectProviderInput } from './direct-provider-input'
 import {
   spawnManagedProviderProcess,
   type ManagedProviderProcess
@@ -261,6 +262,16 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       const exit = codexAppServerExitFacts(relayed, false, undefined)
       const { props } = codexSharedServerProblemFacts(null, 'running', { exit })
       expect(props).toMatchObject({ error_class: 'exit_code', exit_cause: 'watcher_lost' })
+
+      const endedInput = pipeDirectProviderInput(
+        new PassThrough(),
+        new PassThrough(),
+        () => {},
+        () => {}
+      )
+      endedInput.end(false)
+      expect(endedInput.end(true)).toBeUndefined()
+      endedInput.release()
     })
   }
 )

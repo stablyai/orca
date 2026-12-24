@@ -30,7 +30,7 @@ import {
 } from '../codex-app-server-connection'
 import { codexAppServerExitFacts } from '../codex-app-server-exit-error'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
-import { createTrackedSeparateCodexServerOpener } from '../codex-separate-server-telemetry'
+import { trackSeparateCodexServer } from '../codex-separate-server-telemetry'
 import {
   dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
@@ -754,6 +754,23 @@ describe('shared Codex server isolation and telemetry', () => {
       )
     )
 
+    const exit = { expected: false, code: 0, signal: null } as const
+    const expectBatch = (mode: CodexServerMode, offset: number) => {
+      expect(starts).toHaveLength(offset + 10)
+      expect(starts.slice(offset).every((e) => e.mode === mode && !e.relayed)).toBe(true)
+      expect(
+        problems
+          .slice(offset)
+          .every(
+            (e) =>
+              e.stage === 'running' &&
+              e.mode === mode &&
+              e.exit_cause === 'unknown' &&
+              !('reattached' in e)
+          )
+      ).toBe(true)
+    }
+
     // 11 shared servers: first 10 each send 1 start and 1 stop; 11th sends neither.
     const { servers, pool } = fakeCodex()
     for (let i = 0; i < 11; i++) {
@@ -761,23 +778,23 @@ describe('shared Codex server isolation and telemetry', () => {
         sessionId: `cap-${i}`,
         skillRoots: []
       })
-      const exit = { expected: false, code: 0, signal: null } as const
       servers[i]!.handlers.onExit?.(new Error('exit 0'), exit)
       // Duplicate exit callback on the same counted server must not send a second stop.
       servers[i]!.handlers.onExit?.(new Error('exit 0 again'), exit)
     }
     await vi.waitFor(() => expect(problems).toHaveLength(10))
-    expect(starts).toHaveLength(10)
-    expect(starts.every((entry) => entry.mode === 'shared' && entry.relayed === false)).toBe(true)
-    expect(
-      problems.every(
-        (entry) =>
-          entry.stage === 'running' &&
-          entry.mode === 'shared' &&
-          entry.exit_cause === 'unknown' &&
-          !('reattached' in entry)
-      )
-    ).toBe(true)
+    expectBatch('shared', 0)
+
+    // 11 separate servers: first 10 each send 1 start and 1 stop; 11th sends neither.
+    const separate = fakeCodex()
+    const openSeparate = trackSeparateCodexServer(separate.connect, '0.167.0', 'dedicated')
+    for (let i = 0; i < 11; i++) {
+      await openSeparate(launch(`/home/cap-sep-${i}/.codex`), {})
+      separate.servers[i]!.handlers.onInitialized?.()
+      separate.servers[i]!.handlers.onExit?.(new Error('exit 0'), exit)
+    }
+    await vi.waitFor(() => expect(problems).toHaveLength(20))
+    expectBatch('dedicated', 10)
 
     // Reattached separate server: sends no start, fires onInitialized before kept-server return,
     // and marks its stop with reattached: true under once-per-run dedupe.
@@ -812,21 +829,21 @@ describe('shared Codex server isolation and telemetry', () => {
         reportsOutputEnded: true,
         daemonInstance: 'd1'
       }
-      const trackSeparate = createTrackedSeparateCodexServerOpener('0.167.0', false)
-      const conn = await trackSeparate.own(
+      const open = trackSeparateCodexServer(
         spawnRelayedCodexAppServerConnection({ chatKey: id, attach }),
-        launch(`/home/${id}/.codex`),
-        {}
+        '0.167.0',
+        'dedicated'
       )
+      const conn = await open(launch(`/home/${id}/.codex`), {})
       await initializeCodexAppServerConnection(conn, 15_000)
       conn.relay?.releaseOutput()
       relay.sink().exit({ code: 0, signal: null })
     }
     await openReattached('reattached-sep-1')
     await openReattached('reattached-sep-2')
-    await vi.waitFor(() => expect(problems).toHaveLength(11))
-    expect(starts).toHaveLength(10)
-    expect(problems[10]).toMatchObject({
+    await vi.waitFor(() => expect(problems).toHaveLength(21))
+    expect(starts).toHaveLength(20)
+    expect(problems[20]).toMatchObject({
       reason: 'crashed',
       stage: 'running',
       mode: 'dedicated',

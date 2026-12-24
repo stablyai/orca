@@ -7,7 +7,7 @@ import {
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import { isCodexRelayReplay } from '../codex-app-server-relay'
 import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
-import { isUnexpectedCodexServerExit } from '../codex-separate-server-telemetry'
+import { isUnexpectedCodexServerExit } from '../codex-server-exit-cause'
 import {
   reportCodexServerStarted,
   reportCodexSharedServerProblem
@@ -117,7 +117,7 @@ export async function startCodexSharedServer(
         reportCodexSharedServerProblem(
           exit?.endedBy ? 'protocol_failure' : 'crashed',
           codexSharedServerProblemFacts(server, 'running', { error, exit }),
-          { counted }
+          counted
         )
       }
       server.exitedWith(error)

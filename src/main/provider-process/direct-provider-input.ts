@@ -50,8 +50,9 @@ export function pipeDirectProviderInput(
     release,
     // Ends the CLI's input as an owner death would; later owner writes stay buffered, not failed.
     end: (watcherLost = false) => {
+      const alreadyEnded = endedByOrca || input.writableEnded
       endedByOrca = true
-      if (watcherLost) {
+      if (watcherLost && !alreadyEnded) {
         atExit ??= 'watcher-lost'
       }
       input.unpipe(destination)
