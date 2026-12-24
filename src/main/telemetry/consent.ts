@@ -104,12 +104,40 @@ export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): Con
   return { effective: 'pending_banner' }
 }
 
+const UTC_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function validMobileOutcomesCursor(saved: unknown): string | undefined {
+  if (!isPlainRecord(saved)) {
+    return undefined
+  }
+  const day = saved.lastEmittedDay
+  if (typeof day !== 'string' || !UTC_DAY_RE.test(day)) {
+    return undefined
+  }
+  const parsed = Date.parse(`${day}T00:00:00.000Z`)
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === day
+    ? day
+    : undefined
+}
+
 function hasPendingMobileOutcomes(telemetry: GlobalSettings['telemetry'] | undefined): boolean {
-  const saved = telemetry?.mobileOutcomes
+  const saved: unknown = telemetry?.mobileOutcomes
+  if (saved === undefined) {
+    return false
+  }
+  if (!isPlainRecord(saved)) {
+    return true
+  }
+  const cursor = validMobileOutcomesCursor(saved)
+  if (cursor === undefined) {
+    return true
+  }
   return (
-    saved !== undefined &&
-    (saved.usageDay !== undefined ||
-      (saved.counts !== undefined && Object.keys(saved.counts).length > 0))
+    saved.usageDay !== undefined || saved.counts !== undefined || Object.keys(saved).length !== 1
   )
 }
 
@@ -119,7 +147,7 @@ function clearPendingMobileOutcomes(
   if (!hasPendingMobileOutcomes(telemetry)) {
     return telemetry
   }
-  const lastEmittedDay = telemetry.mobileOutcomes?.lastEmittedDay
+  const lastEmittedDay = validMobileOutcomesCursor(telemetry.mobileOutcomes)
   return {
     ...telemetry,
     mobileOutcomes: lastEmittedDay !== undefined ? { lastEmittedDay } : undefined

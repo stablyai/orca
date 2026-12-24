@@ -61,6 +61,7 @@ export class MobileSocketWiring {
   private readonly channels = new Map<WebSocket, E2EEChannel>()
   private readonly connectionIds = new Map<WebSocket, string>()
   private readonly authenticatedSockets = new Map<WebSocket, AuthenticatedMobileSocket>()
+  private readonly observedRelaySockets = new WeakSet<WebSocket>()
   private readonly transports = new Set<MobileSocketTransport>()
   private readonly outboundMemoryBudget = createMobileE2EEOutboundMemoryBudget()
   private readonly laneMemoryBudget = laneOutboundMemoryBudget(this.outboundMemoryBudget)
@@ -205,7 +206,12 @@ export class MobileSocketWiring {
   ): E2EEChannel {
     const connectionId = randomBytes(8).toString('hex')
     this.connectionIds.set(ws, connectionId)
-    const relayOutcome = createRelayConnectOutcomeObserver(metadata, this.options.deviceRegistry)
+    const relayOutcome = createRelayConnectOutcomeObserver(
+      ws,
+      this.observedRelaySockets,
+      metadata,
+      this.options.deviceRegistry
+    )
     const channel = new E2EEChannel(ws, {
       serverSecretKey: this.options.e2eeKeypair.secretKey,
       transportContext:

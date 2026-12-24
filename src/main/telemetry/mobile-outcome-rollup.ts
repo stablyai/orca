@@ -74,8 +74,16 @@ export function recordMobileOutcome(observation: MobileOutcomeObservation): bool
   }
 }
 
-/** Single-shot observer for non-carrier relay sockets; ignores post-ready and intentional closes. */
+function canAdmitMobileOutcome(): boolean {
+  return (
+    processObservationCount < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP && isMobileOutcomeSampled()
+  )
+}
+
+/** Single-shot observer keyed to the relay socket; ignores post-ready, duplicate frames, and unadmitted hosts. */
 export function createRelayConnectOutcomeObserver(
+  socket: object,
+  observedSockets: WeakSet<object>,
   metadata: MobileSocketTransportMetadata,
   deviceRegistry: Pick<DeviceRegistry, 'getDevice'>
 ): {
@@ -83,34 +91,36 @@ export function createRelayConnectOutcomeObserver(
   onError: (handshakeFailure?: MobileOutcomeFailureReason<'relay_connect'>) => void
 } {
   const observe = metadata.transport === 'relay' && !metadata.carrier
-  let observed = false
-  const isRegisteredDirectMobile = (deviceId: string): boolean => {
-    const registered = deviceRegistry.getDevice(deviceId)
-    return registered?.scope === 'mobile' && !registered.parentDeviceId
-  }
   return {
     onReady: (device) => {
-      if (!observe || observed) {
+      if (!observe || observedSockets.has(socket)) {
         return
       }
-      observed = true
+      observedSockets.add(socket)
       if (
         device.scope === 'mobile' &&
         !device.botShare &&
         !device.parentDeviceId &&
-        isRegisteredDirectMobile(device.deviceId)
+        canAdmitMobileOutcome()
       ) {
         recordMobileOutcome({ feature: 'relay_connect', result: 'success' })
       }
     },
     onError: (handshakeFailure) => {
-      if (!observe || observed || !handshakeFailure) {
+      if (!observe || !handshakeFailure || observedSockets.has(socket)) {
         return
       }
-      observed = true
+      observedSockets.add(socket)
+      if (!canAdmitMobileOutcome()) {
+        return
+      }
+      const registered =
+        handshakeFailure === 'registry_unavailable' || metadata.transport !== 'relay'
+          ? null
+          : deviceRegistry.getDevice(metadata.relayDeviceId)
       if (
         handshakeFailure === 'registry_unavailable' ||
-        (metadata.transport === 'relay' && isRegisteredDirectMobile(metadata.relayDeviceId))
+        (registered?.scope === 'mobile' && !registered.parentDeviceId)
       ) {
         recordMobileOutcome({
           feature: 'relay_connect',
@@ -203,22 +213,26 @@ function saveMobileOutcomes(
     // Pass the property explicitly so settings-update's shallow merge overwrites cleared state.
     store.updateSettings({ telemetry: { ...telemetry, mobileOutcomes } })
     return true
-  } catch (err) {
-    console.warn('[telemetry] failed to save mobile outcome counts', err)
+  } catch {
+    console.warn('[telemetry] failed to save mobile outcome counts')
     return false
   }
+}
+
+function getSampledTelemetry(
+  store: SettingsStore | null,
+  isEnabled: () => boolean
+): Telemetry | null {
+  const telemetry = store && isEnabled() ? store.getSettings().telemetry : undefined
+  return telemetry && isInstallIdInMobileOutcomeSample(telemetry.installId) ? telemetry : null
 }
 
 function clearSavedCounts(
   store: SettingsStore,
   telemetry: Telemetry,
-  lastEmittedDay: string | undefined
+  lastEmittedDay?: string
 ): boolean {
-  return saveMobileOutcomes(
-    store,
-    telemetry,
-    lastEmittedDay !== undefined ? { lastEmittedDay } : undefined
-  )
+  return saveMobileOutcomes(store, telemetry, lastEmittedDay ? { lastEmittedDay } : undefined)
 }
 
 /** Sends a completed UTC day's counts, cleared first; returns false when state could not be cleared. */
@@ -228,15 +242,14 @@ export function flushMobileOutcomes(
   emit: EmitDailyRow,
   isEnabled: () => boolean
 ): boolean {
-  if (!store || !isEnabled()) {
-    return true
-  }
-  const telemetry = store.getSettings().telemetry
-  if (!telemetry || !isInstallIdInMobileOutcomeSample(telemetry.installId)) {
-    return true
-  }
-  const saved = telemetry.mobileOutcomes
-  if (!saved || (saved.usageDay === undefined && saved.counts === undefined)) {
+  const telemetry = getSampledTelemetry(store, isEnabled)
+  const saved = telemetry?.mobileOutcomes
+  if (
+    !store ||
+    !telemetry ||
+    !saved ||
+    (saved.usageDay === undefined && saved.counts === undefined)
+  ) {
     return true
   }
   const lastEmittedDay = isValidUtcDay(saved.lastEmittedDay) ? saved.lastEmittedDay : undefined
@@ -274,18 +287,11 @@ export function rollUpMobileOutcome(
   emit: EmitDailyRow,
   isEnabled: () => boolean
 ): boolean {
-  if (!store || !isEnabled()) {
-    return false
-  }
-  const telemetry = store.getSettings().telemetry
-  if (!telemetry || !isInstallIdInMobileOutcomeSample(telemetry.installId)) {
+  if (!store || !getSampledTelemetry(store, isEnabled)) {
     return false
   }
   const key = mobileOutcomeCounterKey(observation)
-  if (!key) {
-    return false
-  }
-  if (processObservationCount >= MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP) {
+  if (!key || processObservationCount >= MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP) {
     return false
   }
   processObservationCount += 1
@@ -299,10 +305,10 @@ export function rollUpMobileOutcome(
   const today = utcDayString(now)
   const saved = current.mobileOutcomes
   const lastEmittedDay = isValidUtcDay(saved?.lastEmittedDay) ? saved.lastEmittedDay : undefined
-  if (lastEmittedDay !== undefined && today <= lastEmittedDay) {
-    return false
-  }
-  if (saved?.usageDay !== undefined && isValidUtcDay(saved.usageDay) && saved.usageDay > today) {
+  if (
+    (lastEmittedDay !== undefined && today <= lastEmittedDay) ||
+    (saved?.usageDay !== undefined && isValidUtcDay(saved.usageDay) && saved.usageDay > today)
+  ) {
     return false
   }
   const existingCounts = saved?.usageDay === today ? (parseSavedCounts(saved.counts) ?? {}) : {}

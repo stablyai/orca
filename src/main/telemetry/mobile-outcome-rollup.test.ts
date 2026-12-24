@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WebSocket } from 'ws'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
+import { generateKeyPair } from '../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
   MOBILE_OUTCOME_SAMPLE_RATE,
@@ -8,11 +10,21 @@ import {
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
 import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
 import type { Store } from '../persistence/loading-store/store'
+import {
+  MobileSocketWiring,
+  type MobileSocketTransport,
+  type MobileSocketTransportMetadata
+} from '../runtime/rpc/mobile/mobile-socket-wiring'
+import type { E2EEAuthenticatedDevice } from '../runtime/rpc/server/mobile-e2ee-authenticated-device'
+import type { DeviceEntry } from '../runtime/rpc/server/pairing/device-entry'
+import type { DeviceRegistry } from '../runtime/rpc/server/pairing/device-registry'
 import { consumeBurstToken, hasTelemetrySessionBudget, resetBurstCapsForSession } from './burst-cap'
 import { telemetryAtLaunch, telemetryWithOptIn } from './consent'
 import { telemetryEventSampleRate } from './event-sampling'
 import {
   MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP,
+  bindSession,
+  createRelayConnectOutcomeObserver,
   flushMobileOutcomes,
   isInstallIdInMobileOutcomeSample,
   mobileOutcomeCounterKey,
@@ -420,5 +432,225 @@ describe('mobile outcome rollup', () => {
     expect(hasTelemetrySessionBudget()).toBe(false)
     // Daily summary flush must still obtain a burst token on mid-session UTC day rollover.
     expect(consumeBurstToken('mobile_outcomes_daily')).toBe(true)
+  })
+
+  it('disposes malformed mobileOutcomes on opt-out and disabled launch without throwing', () => {
+    const day = new Date(2026, 11, 20, 12)
+    const malformedCases: { raw: unknown; expected: unknown }[] = [
+      { raw: null, expected: undefined },
+      { raw: 'corrupt', expected: undefined },
+      { raw: { counts: null }, expected: undefined },
+      { raw: { lastEmittedDay: 123 }, expected: undefined },
+      {
+        raw: { counts: null, lastEmittedDay: '2026-12-19' },
+        expected: { lastEmittedDay: '2026-12-19' }
+      }
+    ]
+
+    for (const { raw, expected } of malformedCases) {
+      const optOutStore = createFakeStore({ optedIn: true })
+      Reflect.set(optOutStore.getSettings().telemetry!, 'mobileOutcomes', raw)
+      const disabled = telemetryWithOptIn(optOutStore.getSettings(), false, day)
+      optOutStore.updateSettings({ telemetry: disabled })
+      expect(optOutStore.getSettings().telemetry?.optedIn).toBe(false)
+      expect(optOutStore.getSettings().telemetry?.mobileOutcomes).toEqual(expected)
+
+      const launchStore = createFakeStore({ optedIn: false, sharingWasOff: true })
+      Reflect.set(launchStore.getSettings().telemetry!, 'mobileOutcomes', raw)
+      const launchUpdate = telemetryAtLaunch(launchStore.getSettings(), day)
+      expect(launchUpdate).not.toBeNull()
+      expect(launchUpdate?.mobileOutcomes).toEqual(expected)
+      launchStore.updateSettings({ telemetry: launchUpdate! })
+      expect(telemetryAtLaunch(launchStore.getSettings(), day)).toBeNull()
+    }
+  })
+
+  it('records at most one handshake_invalid per relay socket across queued frames while counting distinct sockets independently', () => {
+    const store = createFakeStore()
+    bindSession(
+      store,
+      () => true,
+      () => true
+    )
+    const mobileDevice: DeviceEntry = {
+      deviceId: 'mobile-1',
+      name: 'Phone',
+      scope: 'mobile',
+      pairedAt: 1,
+      lastSeenAt: 1
+    }
+    const fakeRegistry = {
+      getDevice: vi.fn((id: string) => (id === 'mobile-1' ? mobileDevice : null))
+    }
+    const keypair = generateKeyPair()
+    let deliverMessage: Parameters<MobileSocketTransport['onMessage']>[0] = () => {}
+    const wiring = new MobileSocketWiring({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pre-hello relay error path only calls getDevice on deviceRegistry.
+      deviceRegistry: fakeRegistry as unknown as DeviceRegistry,
+      e2eeKeypair: {
+        ...keypair,
+        publicKeyB64: Buffer.from(keypair.publicKey).toString('base64')
+      },
+      onText: () => {},
+      onBinary: () => {},
+      onClose: () => {}
+    })
+    try {
+      const metadata: MobileSocketTransportMetadata = {
+        transport: 'relay',
+        relayHostId: 'host-1',
+        relayDeviceId: 'mobile-1',
+        basisConnId: 'conn-1',
+        credentialKind: 'resume'
+      }
+      wiring.attachTransport(
+        {
+          onMessage: (handler) => void (deliverMessage = handler),
+          onConnectionClose: () => {},
+          setClientId: () => {},
+          terminateClientConnections: () => 0
+        },
+        () => metadata
+      )
+      const makeFakeSocket = () => {
+        const socket = {
+          OPEN: 1,
+          readyState: 1,
+          bufferedAmount: 0,
+          send: () => {},
+          // Async close transitions to CLOSING without synchronous onConnectionClose.
+          close: () => void (socket.readyState = 2)
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wiring only sends, closes, and reads OPEN/readyState/bufferedAmount on the socket.
+        return socket as unknown as WebSocket
+      }
+
+      const ws1 = makeFakeSocket()
+      deliverMessage(new Uint8Array([1, 2, 3]), () => {}, ws1)
+      deliverMessage(new Uint8Array([4, 5, 6]), () => {}, ws1)
+      expect(
+        store.getSettings().telemetry?.mobileOutcomes?.counts
+          ?.relay_connect_failure_handshake_invalid
+      ).toBe(1)
+
+      const ws2 = makeFakeSocket()
+      deliverMessage(new Uint8Array([7, 8, 9]), () => {}, ws2)
+      expect(
+        store.getSettings().telemetry?.mobileOutcomes?.counts
+          ?.relay_connect_failure_handshake_invalid
+      ).toBe(2)
+    } finally {
+      wiring.dispose()
+    }
+  })
+
+  it('skips registry lookups on opted-out, unsampled, capped, and ready paths and omits raw error text on save failure', () => {
+    const metadata: MobileSocketTransportMetadata = {
+      transport: 'relay',
+      relayHostId: 'host-1',
+      relayDeviceId: 'missing-device',
+      basisConnId: 'conn-1',
+      credentialKind: 'resume'
+    }
+    const authenticatedMobile: E2EEAuthenticatedDevice = {
+      deviceId: 'mobile-1',
+      scope: 'mobile',
+      clientId: 'mobile-1',
+      callerFingerprint: 'fp-1',
+      credentialRevision: 0
+    }
+    const getDevice = vi.fn(() => null)
+    const registry = { getDevice }
+
+    // Opted-out host performs 0 getDevice calls.
+    bindSession(
+      createFakeStore(),
+      () => true,
+      () => false
+    )
+    const observed = new WeakSet<object>()
+    createRelayConnectOutcomeObserver({}, observed, metadata, registry).onError('handshake_invalid')
+    createRelayConnectOutcomeObserver({}, observed, metadata, registry).onReady(authenticatedMobile)
+    expect(getDevice).toHaveBeenCalledTimes(0)
+
+    // Unsampled host performs 0 getDevice calls.
+    bindSession(
+      createFakeStore({ installId: UNSAMPLED_ID }),
+      () => true,
+      () => true
+    )
+    createRelayConnectOutcomeObserver({}, observed, metadata, registry).onError('handshake_invalid')
+    createRelayConnectOutcomeObserver({}, observed, metadata, registry).onReady(authenticatedMobile)
+    expect(getDevice).toHaveBeenCalledTimes(0)
+
+    const day = Date.UTC(2026, 11, 20, 12)
+    vi.useFakeTimers()
+    vi.setSystemTime(day)
+    try {
+      // Sampled host on ready reuses authenticated scope with 0 getDevice calls, and post-ready error is ignored.
+      const sampledStore = createFakeStore()
+      bindSession(
+        sampledStore,
+        () => true,
+        () => true
+      )
+      const readySocket = {}
+      const readyObserver = createRelayConnectOutcomeObserver(
+        readySocket,
+        observed,
+        metadata,
+        registry
+      )
+      readyObserver.onReady(authenticatedMobile)
+      readyObserver.onError('handshake_invalid')
+      expect(getDevice).toHaveBeenCalledTimes(0)
+      expect(
+        sampledStore.getSettings().telemetry?.mobileOutcomes?.counts?.relay_connect_success
+      ).toBe(1)
+
+      // Capped host performs 0 getDevice calls once the process budget is exhausted.
+      for (let i = 1; i < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP; i++) {
+        expect(
+          rollUpMobileOutcome(
+            { feature: 'send', result: 'success' },
+            day,
+            sampledStore,
+            () => true,
+            () => true
+          )
+        ).toBe(true)
+      }
+      createRelayConnectOutcomeObserver({}, observed, metadata, registry).onError(
+        'handshake_invalid'
+      )
+      expect(getDevice).toHaveBeenCalledTimes(0)
+
+      // Save failure warning logs only the static message without raw exception text.
+      resetMobileOutcomeRollupForSession()
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        const throwingStore: Pick<Store, 'getSettings' | 'updateSettings'> = {
+          getSettings: () => sampledStore.getSettings(),
+          updateSettings: () => {
+            throw new Error('secret-path-leak')
+          }
+        }
+        expect(
+          rollUpMobileOutcome(
+            { feature: 'send', result: 'success' },
+            day,
+            throwingStore,
+            () => true,
+            () => true
+          )
+        ).toBe(false)
+        expect(warnSpy).toHaveBeenCalledWith('[telemetry] failed to save mobile outcome counts')
+        expect(warnSpy.mock.calls[0]).toHaveLength(1)
+      } finally {
+        warnSpy.mockRestore()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
