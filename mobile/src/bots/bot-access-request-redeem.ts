@@ -153,10 +153,11 @@ export async function redeemBotAccessRequest(
       return { kind: 'not-here' }
     }
     const answer = await readHostBots(original.client, computer.key, original.read, original.valid)
+    const boundId = computer.peer ? computer.installationId : null
     if (
       answer.kind !== 'bots' ||
       !answer.listedRuntimeId ||
-      original.runtime(answer.listedRuntimeId, answer.listedInstallationId) !== runtime
+      original.runtime(answer.listedRuntimeId, answer.listedInstallationId ?? boundId) !== runtime
     ) {
       return { kind: 'not-here' }
     }
