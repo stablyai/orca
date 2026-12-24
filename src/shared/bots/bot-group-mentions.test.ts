@@ -197,8 +197,9 @@ it.each([
 
 it.each([
   'Use ```` to wrap a block that has ``` inside, @Bob',
-  'Use ```` to wrap a block that has ``` inside, @Bob:\n````md\n```\n@everyone\n```\n````'
-])('never hides a mention behind a backtick run in the middle of a line: %j', (text) => {
+  'Use ```` to wrap a block that has ``` inside, @Bob:\n````md\n```\n@everyone\n```\n````',
+  '- ```` wraps a block that has ``` inside, @Bob:\n````md\n@everyone\n````'
+])('never hides a mention behind a backtick run that opens no fence: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-bob'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
