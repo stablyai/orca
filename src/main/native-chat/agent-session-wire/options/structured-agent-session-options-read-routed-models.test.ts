@@ -125,6 +125,7 @@ describe('live ACP Hermes routed models', () => {
       options: { model: 'NemoChonk-Nano-95B' }
     }
     const deps: Parameters<typeof recordStructuredAgentSessionOptionIntent>[0] = {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These cases only issue pick-option, whose store result is the updated record.
       store: {
         getRecord: () => record,
         replaceSessionOptions: async () => record,
@@ -140,7 +141,7 @@ describe('live ACP Hermes routed models', () => {
           }
           return record
         }
-      },
+      } as Parameters<typeof recordStructuredAgentSessionOptionIntent>[0]['store'],
       agents: {
         definition: () => hermesDefinition
       }
