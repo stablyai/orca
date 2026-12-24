@@ -124,6 +124,7 @@ export function MobileAgentSectionList(props: {
               handlers={handlers}
               visibilityKey={item.key}
               simple
+              unreadContrast
             />
           </View>
         </FoldRow>

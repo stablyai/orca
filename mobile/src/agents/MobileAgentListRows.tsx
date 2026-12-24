@@ -123,6 +123,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   simple?: boolean
   /** On Feed a Simple row's grey line is the project it works in, not its chat. */
   feedPlace?: boolean
+  /** Sessions only: makes read rows recede and unread times stand out on Simple rows. */
+  unreadContrast?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -220,6 +222,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
                 feedPlace={props.feedPlace}
+                unreadContrast={props.unreadContrast}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>

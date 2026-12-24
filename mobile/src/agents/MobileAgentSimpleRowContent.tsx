@@ -26,6 +26,8 @@ export function MobileAgentSimpleRowContent(props: {
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
   feedPlace?: boolean
+  /** Sessions only: read titles recede and unread times stand out; other lists keep their colours. */
+  unreadContrast?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -69,9 +71,12 @@ export function MobileAgentSimpleRowContent(props: {
         ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
         : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needYouCount })
   const needsYouRow = rowNeedsYou(row)
-  // Unread and needs-you rows stand a little heavier than settled ones; a read row also fades, as in Slack.
-  const read = row.unread === false && !needsYouRow
-  const ageStyle = [styles.age, row.unread === true && styles.ageUnread]
+  // Unread and needs-you rows stand a little heavier than settled ones.
+  const read = props.unreadContrast === true && row.unread === false && !needsYouRow
+  const ageStyle = [
+    styles.age,
+    props.unreadContrast === true && row.unread === true && styles.ageUnread
+  ]
   const title = (
     <Text
       style={[
