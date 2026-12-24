@@ -1,4 +1,3 @@
-import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 import React from 'react'
 import { cn } from '@/lib/class-names'
 import type { AppState } from '@/store/types'
@@ -54,12 +53,6 @@ export type WorktreeItemRowContext = {
     worktree: Worktree,
     rowKey: string
   ) => void
-  onCardDragStart: (
-    event: React.DragEvent<HTMLDivElement>,
-    worktreeId: string,
-    draggedCopies: DraggedWorktreeCopies
-  ) => void
-  onCardDragEnd: () => void
 }
 
 export function renderWorktreeItemRow(
@@ -159,8 +152,6 @@ export function renderWorktreeItemRow(
         onSelectionGesture={ctx.onSelectionGesture}
         onWorktreeCardClick={ctx.onWorktreeCardClick}
         onContextMenuSelect={ctx.onContextMenuSelect}
-        onCardDragStart={ctx.onCardDragStart}
-        onCardDragEnd={ctx.onCardDragEnd}
         hideRepoBadge={groupedByProject && !itemRow.showProjectName}
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}

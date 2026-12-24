@@ -9,11 +9,14 @@ import {
   type AudienceDeliverySelection
 } from '../../../../orchestration/db/messages/role-mailbox-filtered-selection'
 import {
-  deleteAudienceCacheEntry,
   ensureAudienceBucketOrdered,
+  type CachedAudienceEntry
+} from '../../../../orchestration/db/messages/audience-bucket'
+import {
+  deleteAudienceCacheEntry,
   getRunMailboxAudienceCache,
   insertAudienceCacheEntries,
-  type CachedAudienceEntry,
+  settleRoutedAudienceIds,
   type RunMailboxAudienceCache
 } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import type { StructuredMailProvenanceCache } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
@@ -81,6 +84,9 @@ export function resolveRunMailboxAudienceReader(args: {
     insertAudienceCacheEntries(args.db, cache, cache.orca, orcaEntries)
   }
 
+  const scannedThroughForType = (cache: RunMailboxAudienceCache, type: MessageType): number =>
+    Math.max(cache.scannedThroughSequence, cache.typedScannedThrough.get(type) ?? -1)
+
   const drainPendingRouted = (cache: RunMailboxAudienceCache): void => {
     if (cache.pendingRoutedIds.size === 0) {
       return
@@ -97,14 +103,16 @@ export function resolveRunMailboxAudienceReader(args: {
              AND id IN (${slice.map(() => '?').join(',')})`
         )
         .all(args.runId, mailboxHandle, ...slice) as AudienceMetaRow[]
-      recordRows(cache, rows)
-      for (const id of slice) {
-        cache.pendingRoutedIds.delete(id)
-      }
+      // Rows past the scan position wait for the scan; caching them early would jump older unscanned mail.
+      recordRows(
+        cache,
+        rows.filter((row) => row.sequence <= scannedThroughForType(cache, row.type))
+      )
+      settleRoutedAudienceIds(args.db, cache, slice)
     }
   }
 
-  const scanNextPage = (cache: RunMailboxAudienceCache): boolean => {
+  const scanNextPage = (cache: RunMailboxAudienceCache): AudienceMetaRow[] => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
     const page = args.db.db
       .prepare(
@@ -120,12 +128,11 @@ export function resolveRunMailboxAudienceReader(args: {
         cache.scannedThroughSequence,
         ORCHESTRATION_DELIVERY_BATCH_LIMIT
       ) as AudienceMetaRow[]
-    if (page.length === 0) {
-      return false
+    if (page.length > 0) {
+      recordRows(cache, page)
+      cache.scannedThroughSequence = page.at(-1)!.sequence
     }
-    recordRows(cache, page)
-    cache.scannedThroughSequence = page.at(-1)!.sequence
-    return page.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT
+    return page
   }
 
   const scanTypedCursors = (
@@ -153,7 +160,7 @@ export function resolveRunMailboxAudienceReader(args: {
         stopOnAny
           ? anyMatched() >= targetCount
           : (cache[audience].byType.get(type)?.size ?? 0) >= targetCount
-      let cursor = Math.max(cache.scannedThroughSequence, cache.typedScannedThrough.get(type) ?? -1)
+      let cursor = scannedThroughForType(cache, type)
       while (!typeEnough()) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: AUDIENCE_META_COLUMNS lists every column of AudienceMetaRow.
         const page = stmt.all(
@@ -259,11 +266,16 @@ export function resolveRunMailboxAudienceReader(args: {
     }
     let morePages = true
     for (;;) {
-      while (morePages && coveredCount(cache, limit + 1) <= limit) {
-        morePages = scanNextPage(cache)
+      // Counted once, then per page: recounting the bucket for every page is quadratic.
+      let covered = coveredCount(cache, limit + 1)
+      while (morePages && covered <= limit) {
+        const page = scanNextPage(cache)
+        covered += page.filter((row) => cache[audience].entries.has(row.id)).length
+        morePages = page.length >= ORCHESTRATION_DELIVERY_BATCH_LIMIT
       }
       if (!morePages) {
         cache.hasTypedAhead = false
+        cache.typedScannedThrough.clear()
       }
       const result = collectFromBucket(cache, limit)
       if (result.hasMore || !morePages) {

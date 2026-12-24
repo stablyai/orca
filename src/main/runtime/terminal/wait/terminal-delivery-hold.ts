@@ -9,6 +9,7 @@ import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
 const ACTIVE_TYPING_HOLD_MS = 1500
 
 export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft' | 'open-subagent'
+export type PtyInputHold = Exclude<PtyDeliveryHold, 'draft'>
 
 export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: string): boolean {
   const lastTypedAt = facts.readLastTypedInputAt(ptyId)
@@ -20,7 +21,7 @@ export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: stri
 export function evaluatePtyDeliveryHold(args: {
   ptyId: string
   awaitingUserInput?: boolean
-  screenHold?: Exclude<PtyDeliveryHold, 'draft'>
+  screenHold?: PtyInputHold
   facts: TerminalRunFactsRegister
   state: RuntimeHeadlessTerminal | null
   hydrationPending: boolean

@@ -7,7 +7,8 @@ import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/str
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
 import * as chatHost from './external-conversation-chat'
-import { answerConversation } from './external-conversation-answer'
+import { answerConversation, type AnswerMeta } from './external-conversation-answer'
+import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
 import {
   ChatDeliveries,
@@ -16,7 +17,7 @@ import {
 } from './external-conversation-chat-delivery'
 import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
-import { ConversationChain, type QueuedWork } from './external-conversation-chain'
+import { ConversationChain, type QueuedWork, type ReadyAsker } from './external-conversation-chain'
 import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
@@ -49,8 +50,7 @@ import {
 
 import { fetchAskerImages } from './connector-asker-images'
 import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
-import { createSeamEvents } from './external-conversation-seam-events'
-import { handleUnwatchedLocalTurnEnd } from './local-turn-reply-queue'
+import { createSeamEvents, followUnwatchedSeam } from './external-conversation-seam-events'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
 /** One enabled period: disabling settles queued work and aborts running work at its next boundary. */
@@ -62,7 +62,10 @@ export class ExternalConversationSeam {
   readonly queued = (key: ConversationKey, work?: QueuedWork): Promise<Delivery> =>
     this.chain.after(conversationId(key), work)
   private readonly linked = new Map<string, { key: ConversationKey; worktreeId: string }>()
-  private readonly chatDeliveries = new ChatDeliveries((...link) => this.linkChat(...link))
+  private readonly chatDeliveries = new ChatDeliveries(
+    (...link) => this.linkChat(...link),
+    (sessionId) => this.events?.noteConversationReply(chatHost.chatPaneKey(sessionId))
+  )
   /** Built by the first watcher, so an unwatched seam subscribes to nothing. */
   private events: ConversationEvents | null = null
   private readonly audiences = new WatchAudiences(() => this.deps.promptsAudience?.() === true)
@@ -83,20 +86,7 @@ export class ExternalConversationSeam {
       }
     })
     if (deps.unwatchedChatHost) {
-      const { store, enqueueLocalTurnReply } = deps
-      this.chatDeliveries.followUnwatched(
-        deps.unwatchedChatHost,
-        enqueueLocalTurnReply
-          ? (news, origin) =>
-              handleUnwatchedLocalTurnEnd({
-                store,
-                news,
-                origin,
-                signal: this.abort.signal,
-                enqueueLocalTurnReply
-              })
-          : undefined
-      )
+      followUnwatchedSeam(deps, this.chatDeliveries, deps.unwatchedChatHost, this.abort.signal)
     }
   }
 
@@ -117,14 +107,31 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     promptId: string,
-    answer: string | ConnectorAnswer
+    answer: string | ConnectorAnswer,
+    meta?: AnswerMeta
   ): Promise<Delivery> {
-    return answerConversation(host, { ...this.deps, events: this.events }, key, {
+    const seam = { ...this.deps, events: this.events, send: this.send.bind(this) }
+    return answerConversation(host, seam, key, {
       promptId,
       ...(typeof answer === 'string' ? { optionId: answer } : answer),
+      ...meta,
       signal: this.abort.signal
     })
   }
+
+  /** Confirms a connector posted an interactive card for `promptId` in `key`. */
+  promptShown(key: ConversationKey, promptId: string): void {
+    const linked = findLink(this.deps.store, key)
+    if (linked) {
+      this.events?.confirmAsyncShown(linked.link.paneKey, promptId)
+    }
+  }
+
+  /** Single-chat check for a still-open async question (in-memory first, one point read at rest). */
+  openAsyncQuestion = (host: ExternalConversationHost, key: ConversationKey, promptId?: string) =>
+    aq.openAsyncQuestionForConversation(host, this.deps.store, key, this.abort.signal, promptId)
+  warmCloudPrompts = (host: ExternalConversationHost) =>
+    aq.warmCloudAsyncQuestions(host, this.deps.store, this.abort.signal)
 
   /** Receipted like a send, so a retried delivery never cancels twice. */
   cancel(
@@ -187,28 +194,26 @@ export class ExternalConversationSeam {
   tellTurnEnd = (event: Parameters<ConversationEvents['tell']>[0]): boolean =>
     this.events?.tell(event) ?? false
 
-  /** A bot's conversation is a native chat, which starts whether or not status hooks are on. */
+  /** A bot's conversation is a native chat, which starts whether or not status hooks are on.
+   *  `prepare` runs in the conversation's queue, just before the message goes to the chat. */
   async start(
     host: ExternalConversationHost,
     key: ConversationKey,
     deliveryId: string,
-    input: ConnectorStartInput
+    input: ConnectorStartInput,
+    prepare?: ReadyAsker
   ): Promise<ConversationStart> {
     const { agent, target, prompt, ...message } = input
-    const initial = await this.deps.receipts.run(
-      key,
-      deliveryId,
-      'connector.start',
-      [agent, target, prompt],
-      () =>
-        this.chain.enqueue(conversationId(key), async (signal) => {
-          if (!isBotAgent(agent)) {
-            return refused('unsupported_agent')
-          }
-          const delivered = { ...message, text: prompt, deliveryId }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
-          return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
-        })
+    const opening = { ...message, text: prompt, deliveryId }
+    const args = [agent, target, prompt]
+    const initial = await this.deps.receipts.run(key, deliveryId, 'connector.start', args, () =>
+      this.chain.deliver(conversationId(key), opening, prepare, async (delivered, signal) => {
+        if (!isBotAgent(agent)) {
+          return refused('unsupported_agent')
+        }
+        const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
+        return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
+      })
     )
     return { conversation: key, initial }
   }
@@ -217,7 +222,8 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     deliveryId: string,
-    message: ConnectorMessage
+    message: ConnectorMessage,
+    prepare?: ReadyAsker
   ): Promise<Delivery> {
     const id = conversationId(key)
     return this.deps.receipts.run(key, deliveryId, 'connector.send', [message.text], () => {
@@ -225,12 +231,12 @@ export class ExternalConversationSeam {
       if (queued) {
         this.linked.set(id, { key, worktreeId: queued.workspace.worktreeId })
       }
-      return this.chain.enqueue(id, async (signal) => {
+      return this.chain.deliver(id, { ...message, deliveryId }, prepare, async (ready, signal) => {
         const linked = findLink(this.deps.store, key)
         if (!linked) {
           throw new Error('external_conversation_not_found')
         }
-        const delivered = await this.deliver(host, key, linked, { ...message, deliveryId }, signal)
+        const delivered = await this.deliver(host, key, linked, ready, signal)
         return this.goneChats.settle(key, delivered)
       })
     })
