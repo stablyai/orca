@@ -1,3 +1,11 @@
+import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
+import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
+import { refreshBotHostGroups } from '@/lib/bot-group-list'
+import { openBotGroupRoom } from '@/lib/bot-group-catalog'
+import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
 import { toast } from 'sonner'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
@@ -7,18 +15,42 @@ import {
 } from '../../../../shared/window-ownership/window-claims'
 import { translate } from '@/i18n/i18n'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
-import { openBotChatTab, startAndOpenBotChat } from '@/components/bots/bot-session-open'
+import {
+  openReviewedBotChat,
+  openBotChatTab,
+  startAndOpenBotChat
+} from '@/components/bots/bot-session-open'
 import { openBotConnectorsTab, openBotSettings } from '@/components/bots/bot-settings-open'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { openBotItem, openBotItemNumber } from '@/components/bots/items/bot-item-open'
-import { sayBotItemNotOpened } from '@/lib/bot-link-open'
+import {
+  openRoutedBotItemFile,
+  showBotItemFileOpenFailedToast
+} from '@/components/bots/items/bot-item-file-open'
+import { botOfHomeWorkspace, isBotHome } from '../../../../shared/bots/bot-homes'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import { fetchBotHomeFolders, sayBotItemNotOpened } from '@/lib/bot-link-open'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/components/native-chat/drafts/native-chat-draft-views'
 import { targetBotLinkItem } from '@/lib/agent-session/open/bot-link-item-target'
 import { openBotHome, readHostBots, refreshBotHost, startBotSession } from '@/lib/bot-catalog'
+import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
-import { claimWindowItem } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  claimWindowItem,
+  hasWindowOwnershipSnapshotHydrated,
+  isWorkspaceOwnedByThisWindow,
+  waitForInitialOwnershipSync
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
 
@@ -32,13 +64,149 @@ async function resolveTargetBot(request: BotOpenRequest) {
   return find() ?? null
 }
 
+async function openDecision(request: BotOpenRequest, signal?: AbortSignal): Promise<boolean> {
+  const { target } = request
+  if (target.kind === 'groupRoom') {
+    cancelPendingBotThreadOpen()
+    const intent = watchChatOpenIntent()
+    try {
+      const find = () => findBotGroupRoom(readBotGroupsOnHost(request.hostId) ?? [], target.roomId)
+      if (!find()) {
+        await refreshBotHostGroups(request.hostId)
+      }
+      const room = find()
+      if (
+        !room ||
+        room.group.id !== request.botId ||
+        folderWorkspaceKey(room.group.folderWorkspaceId) !== request.homeWorkspaceKey ||
+        signal?.aborted ||
+        intent.moved()
+      ) {
+        return false
+      }
+      const label = botGroupRoomLabel(room.group, room.threadId)
+      const current = () => !intent.moved()
+      return await openBotGroupRoom(room.group, target.roomId, label, current, signal, 'shown')
+    } finally {
+      intent.stop()
+    }
+  }
+  const bot = await resolveTargetBot(request)
+  const home = request.homeWorkspaceKey
+  if (!bot || signal?.aborted || folderWorkspaceKey(bot.folderWorkspaceId) !== home) {
+    return false
+  }
+  if (target.kind === 'chat') {
+    return runFromOwnerRouting(() => openReviewedBotChat(bot, target.sessionId, signal))
+  }
+  if (target.kind !== 'needsYou' && target.kind !== 'item') {
+    return false
+  }
+  const host = bot.hostId
+  const state = useAppStore.getState()
+  if (host !== LOCAL_EXECUTION_HOST_ID && !state.getKnownWorktreeById(home, host)) {
+    await fetchBotHomeFolders(bot).catch(() => {})
+  }
+  const reveal =
+    target.kind === 'item'
+      ? () => openBotItem(bot, target.uid)
+      : (await import('@/components/bots/BotHoverNeedsYou')).revealBotHome
+  if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
+    return false
+  }
+  runFromOwnerRouting(reveal)
+  return true
+}
+
 /** Apply an owner-routed bot open locally without bouncing it back to main. */
 export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void> {
+  const { target } = request
+  if (request.reviewId) {
+    return receiveReviewOpen(request.reviewId, (signal) => openDecision(request, signal))
+  }
+  if (target.kind === 'groupRoom' || target.kind === 'needsYou') {
+    await openDecision(request)
+    return
+  }
+  if (target.kind === 'file' || target.kind === 'web') {
+    const failed = () =>
+      target.kind === 'file'
+        ? showBotItemFileOpenFailedToast(target.path)
+        : showBrowserOpenFailure(null)
+    const isCurrent = beginLinkOpenRequest()
+    const ready = await waitForWorkspaceSessionReady()
+    const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
+    if (!isCurrent()) {
+      return
+    }
+    if (!bot) {
+      return failed()
+    }
+    if (target.kind === 'web' && !hasWindowOwnershipSnapshotHydrated()) {
+      await waitForInitialOwnershipSync()
+      if (!isCurrent()) {
+        return
+      }
+    }
+    const findHome = () =>
+      selectFolderWorkspaces(useAppStore.getState()).find(
+        (folder) => !folder.connectionId && isBotHome(folder, bot)
+      )
+    let home = findHome()
+    // Startup skips paired host catalogs. Only fetch the host that owns this link.
+    if (!home && request.hostId !== LOCAL_EXECUTION_HOST_ID) {
+      await fetchBotHomeFolders(bot).catch(() => {})
+      if (!isCurrent()) {
+        return
+      }
+      home = findHome()
+    }
+    if (!home) {
+      return failed()
+    }
+    if (target.kind === 'web') {
+      const { homeWorkspaceKey: worktreeId, hostId } = request
+      const host = parseExecutionHostId(hostId)
+      if (
+        !host ||
+        (host.kind !== 'local' && host.kind !== 'runtime') ||
+        folderWorkspaceKey(home.id) !== worktreeId ||
+        !readHostBots(hostId).some(
+          (current) => current.id === bot.id && isBotHome(home, current)
+        ) ||
+        !isWorkspaceOwnedByThisWindow(worktreeId, hostId)
+      ) {
+        return failed()
+      }
+      const destination = openOwnedHttpLink(target.url, {
+        worktreeId,
+        sourceOwner:
+          host.kind === 'runtime'
+            ? { kind: 'runtime', runtimeEnvironmentId: host.environmentId }
+            : { kind: 'local' },
+        forceInApp: true,
+        allowRemoteInApp: true,
+        linkContext: {
+          linkIntent: { workspaceId: worktreeId, hostId, sourceTabId: '' },
+          isCurrentRequest: isCurrent
+        }
+      })
+      if (destination === 'none') {
+        failed()
+      }
+      return
+    }
+    runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
+    return
+  }
+  if (target.kind === 'home' || target.kind === 'item') {
+    // A window main just opened takes this at boot, before the home's folder is in the store.
+    await waitForWorkspaceSessionReady()
+  }
   const bot = await resolveTargetBot(request)
   if (!bot) {
     return
   }
-  const { target } = request
   switch (target.kind) {
     case 'chat': {
       if (target.itemId) {
@@ -65,11 +233,11 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
         )
       )
       return
+    case 'home':
     case 'item':
-      runFromOwnerRouting(() => {
-        openBotHome(bot)
-        openBotItem(bot, target.uid)
-      })
+      if (runFromOwnerRouting(() => openBotHome(bot)) && target.kind === 'item') {
+        runFromOwnerRouting(() => openBotItem(bot, target.uid))
+      }
       return
     case 'itemNumber': {
       const outcome = await openBotItemNumber({ bot, group: false }, target.number, openBotHome, {
@@ -87,7 +255,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     case 'connectors':
       runFromOwnerRouting(() => openBotConnectorsTab(bot, target.entryKey))
       return
-    case 'people': {
+    case 'people':
       runFromOwnerRouting(() => {
         if (openBotHome(bot)) {
           const store = useAppStore.getState()
@@ -95,33 +263,32 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
           store.setRightSidebarOpen(true)
         }
       })
-    }
   }
 }
 
-async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promise<void> {
-  const bot = findBotByWorkspace(readHostBots(ref.hostId), ref.workspaceKey, ref.hostId)
-  const claim = bot
+export async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promise<void> {
+  const ownerId =
+    findBotByWorkspace(readHostBots(ref.hostId), ref.workspaceKey, ref.hostId)?.id ??
+    botOfHomeWorkspace(readBotGroupsOnHost(ref.hostId) ?? [], ref.workspaceKey)?.id ??
+    null
+  const claim = ownerId
     ? ({
         kind: 'bot',
         hostId: ref.hostId,
         homeWorkspaceKey: ref.workspaceKey,
-        botId: bot.id
+        botId: ownerId
       } as const)
-    : ({
-        kind: 'workspace',
-        hostId: ref.hostId,
-        workspaceKey: ref.workspaceKey
-      } as const)
+    : ({ kind: 'workspace', hostId: ref.hostId, workspaceKey: ref.workspaceKey } as const)
+  const workspaceIdentity = workspaceIdentityOf(ref.hostId, ref.workspaceKey)
   try {
     const result = await claimWindowItem(claim, 'new-window', { select: true })
     // commit_failed already emits ownership:moveFailed inside the commit rollback.
     if (!result.ok && result.code !== 'commit_failed') {
       toast.error(
-        bot
+        ownerId
           ? formatBotClaimRefusal(result.code)
           : moveFailedMessage({
-              workspaces: [workspaceIdentityOf(ref.hostId, ref.workspaceKey)],
+              workspaces: [workspaceIdentity],
               targetWindowKey: '',
               reason: result.code
             })
@@ -129,46 +296,13 @@ async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promi
     }
   } catch {
     toast.error(
-      bot
+      ownerId
         ? translate('bots.windowMenu.failed', 'Could not open bot in a new window.')
         : moveFailedMessage({
-            workspaces: [workspaceIdentityOf(ref.hostId, ref.workspaceKey)],
+            workspaces: [workspaceIdentity],
             targetWindowKey: '',
             reason: 'target_failed'
           })
     )
-  }
-}
-
-/** Listen in any full window for cross-window bot open requests routed by main. */
-export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  const onBotOpen = window.api?.ownership?.onBotOpen
-  if (onBotOpen) {
-    unsubs.push(
-      onBotOpen((request) => {
-        void applyBotOpenRequest(request)
-      })
-    )
-  }
-  const onMoveRemoteFolder = window.api?.ownership?.onMoveRemoteFolderToNewWindow
-  if (onMoveRemoteFolder) {
-    unsubs.push(
-      onMoveRemoteFolder((ref) => {
-        void handleMoveRemoteFolderToNewWindow(ref)
-      })
-    )
-  }
-  const consumePending = window.api?.ownership?.consumePendingBotOpen
-  if (consumePending) {
-    void consumePending()
-      .then((pending) => {
-        if (pending) {
-          void applyBotOpenRequest(pending)
-        }
-      })
-      .catch(() => {})
   }
 }

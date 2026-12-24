@@ -26,6 +26,25 @@ function configFor(model: string, effort: string): SessionConfigOption[] {
   ]
 }
 
+it('trusts a matching OpenCode model only after it belongs to the session', () => {
+  const options = new AcpStructuredOptions(acpLaunchSpecFor('opencode')!.dialect)
+  const session = { configOptions: configFor(FLASH, 'default') }
+  const satisfied = () =>
+    options.adoptSatisfiedWrite('model', FLASH, options.write('model', FLASH)!)
+
+  options.adoptSession(session, 'new')
+  options.adoptConfigOptions(session.configOptions)
+  expect(satisfied()).toBe(false)
+
+  options.adoptOwnWrite('model', FLASH)
+  options.invalidateInput('effort')
+  options.adoptConfigOptions(configFor(FLASH, 'high'))
+  expect(satisfied()).toBe(true)
+
+  options.adoptSession(session, 'loaded')
+  expect(satisfied()).toBe(true)
+})
+
 it.each(['opencode', 'kilo', 'mimo-code'])(
   '%s writes a #variant model once, not on every send',
   async (agent) => {
@@ -309,19 +328,7 @@ it('rejects pre-write and post-write MODEL_PLACEHOLDER enums and scrubs current 
   expect(options.appliedInput.has('model')).toBe(false)
 })
 
-it('skips an unlisted saved model after a backend replacement while still applying a listed pick', async () => {
-  const { options, writes, send } = antigravityHarness(FLASH, 'high', (id, value, opts) => {
-    const { model = FLASH, effort = 'high' } = opts.read().current
-    return configFor(id === 'model' ? value : model, id === 'effort' ? value : effort)
-  })
-  options.replacedBackend = true
-  await expect(send({ model: 'gemini-4-carbon', effort: 'high' })).resolves.toBe(true)
-  expect(writes).toEqual([])
-  await expect(send({ model: MIMO, effort: 'high' })).resolves.toBe(true)
-  expect(writes).toEqual([`model=${MIMO}`])
-})
-
-it('avoids reading option catalogs on restored sessions without unlistedChatModel or backend replacement', async () => {
+it('avoids reading option catalogs on restored sessions without unlistedChatModel', async () => {
   const spec = acpLaunchSpecFor('antigravity')!
   const options = new AcpStructuredOptions(spec.dialect)
   options.adoptSession({ configOptions: configFor(FLASH, 'high') }, 'loaded')

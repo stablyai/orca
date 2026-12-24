@@ -1,13 +1,13 @@
 import type { BranchContext } from './worktree-agent-branch-context'
 import React, { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { agentAttentionTurnAt } from '@/attention/agent-attention-acknowledgement'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import DashboardAgentRow from '@/components/dashboard/DashboardAgentRow'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAgentPresentation, useWorktreeAgentRow } from './useWorktreeAgentRows'
 import { useHostRootKeys } from './use-worktree-agent-host-roots'
 import { KeyedSummary } from './worktree-card-agent-keyed-summary'
+import { isAgentRowUnvisited } from './worktree-card-agent-ack-inputs'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useWorktreeAgentDisplay } from './use-worktree-agent-display'
 import { cn } from '@/lib/class-names'
@@ -136,7 +136,7 @@ function WorktreeCardAgentsBody({
   )
   const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
   const compact = display.agentActivityDisplayMode === 'compact'
-  const now = useNow(30_000)
+  const now = useNow(30_000, !compact)
   const context = useMemo(
     () => ({
       worktreeId,
@@ -270,7 +270,7 @@ const AgentBranch = React.memo(function AgentBranch({
       [context.focusedPaneKey, paneKey]
     )
   )
-  const acknowledgedAt = useAppStoreKey('acknowledgedAgentsByPaneKey', (map) => map[paneKey] ?? 0)
+  const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
   const t = useTranslate()
   if (!row) {
     return null
@@ -291,8 +291,7 @@ const AgentBranch = React.memo(function AgentBranch({
   const common = {
     agent: row,
     showModel: context.showAgentModels,
-    now: context.now,
-    isUnvisited: row.rowSource === 'live' && acknowledgedAt < agentAttentionTurnAt(row.entry),
+    isUnvisited: isAgentRowUnvisited(row, acknowledgedAt),
     onActivate: context.onActivate,
     childAgentCount: hasChildren ? children.keys.length : undefined,
     childAgentsExpanded: expanded,
@@ -328,6 +327,7 @@ const AgentBranch = React.memo(function AgentBranch({
       ) : (
         <DashboardAgentRow
           {...common}
+          now={context.now}
           onDismiss={context.onDismiss}
           stateDotSize="sm"
           hideExpand

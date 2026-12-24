@@ -7,10 +7,12 @@ import {
   BROWSER_SYSTEM_DIALOGS_PRELOAD_FILE
 } from '../../../../shared/browser/guest-lifecycle/browser-system-dialogs'
 import {
+  STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_CHANNEL,
   STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL
 } from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
+  handleStreamedBrowserClipboardAck,
   setBrowserClipboardFrameResolver,
   setBrowserClipboardServerPageCheck,
   shouldEnableStreamedBrowserClipboardOnFrameQuery
@@ -60,6 +62,9 @@ export function listenForBrowserSystemDialogs(): void {
       event.reply(STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL, true)
     }
   })
+  ipcMain.on(STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL, (event, ackId: unknown) =>
+    handleStreamedBrowserClipboardAck(event, ackId)
+  )
   ipcMain.handle(STREAMED_BROWSER_CLIPBOARD_CHANNEL, (event, payload: unknown) =>
     handleStreamedBrowserClipboardIpc(event, payload)
   )

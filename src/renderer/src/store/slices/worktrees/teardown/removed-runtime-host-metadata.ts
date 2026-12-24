@@ -1,5 +1,6 @@
 import type { AppState } from '../../../types'
 import {
+  isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId,
   omitRuntimeHostedRecordEntries
 } from '../../../host-catalog/removed-runtime-host-rows'
@@ -57,9 +58,12 @@ export function pruneRemovedRuntimeHostMetadata(
         (hostId) => !isRemovedRuntimeHostId(hostId, removedEnvironmentIds)
       )
     : state.hydratedRuntimeSessionHostIds
+  // Keyed by environment id: a removed machine's relayed WSL hosts go with it.
   const clientHostedBrowserCloseIntentsByEnvironment = omitRecordKeys(
     state.clientHostedBrowserCloseIntentsByEnvironment,
-    removedEnvironmentIds
+    Object.keys(state.clientHostedBrowserCloseIntentsByEnvironment ?? {}).filter((environmentId) =>
+      isRemovedRuntimeEnvironmentId(environmentId, removedEnvironmentIds)
+    )
   )
   const patch: Partial<RuntimeHostMetadataState> = {
     ...(repoCatalogByHost !== state.repoCatalogByHost ? { repoCatalogByHost } : {}),
@@ -69,13 +73,15 @@ export function pruneRemovedRuntimeHostMetadata(
     ...(worktreeVisibilityDefaultsByHost !== state.worktreeVisibilityDefaultsByHost
       ? { worktreeVisibilityDefaultsByHost }
       : {}),
-    ...(removedEnvironmentIds.has(
-      state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId ?? ''
+    ...(isRemovedRuntimeEnvironmentId(
+      state.worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId ?? '',
+      removedEnvironmentIds
     )
       ? { worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: null }
       : {}),
-    ...(removedEnvironmentIds.has(
-      state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId ?? ''
+    ...(isRemovedRuntimeEnvironmentId(
+      state.worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId ?? '',
+      removedEnvironmentIds
     )
       ? { worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: null }
       : {}),

@@ -113,9 +113,9 @@ export function GeneralEditorSettingsSection({
             'How long Orca waits after your last edit before saving automatically.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.autoSaveDelay)}
-          className="flex items-center justify-between gap-4 py-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.89ba15b474',
@@ -191,7 +191,7 @@ export function GeneralEditorSettingsSection({
         </SearchableSetting>
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.inlineBlame}
-          title={t('settings.general.inlineBlameTitle', 'Inline git blame')}
+          title={t('settings.general.inlineBlameTitle', 'Inline Git blame')}
           description={t(
             'settings.general.inlineBlameDescription',
             'Show who last changed the cursor line, and when, at the end of the line.'
@@ -199,7 +199,7 @@ export function GeneralEditorSettingsSection({
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.inlineBlame)}
         >
           <SettingsSwitchRow
-            label={t('settings.general.inlineBlameTitle', 'Inline git blame')}
+            label={t('settings.general.inlineBlameTitle', 'Inline Git blame')}
             description={t(
               'settings.general.inlineBlameDescription',
               'Show who last changed the cursor line, and when, at the end of the line.'
@@ -221,9 +221,9 @@ export function GeneralEditorSettingsSection({
             'Preferred presentation format for showing git diffs by default.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffView)}
-          className="flex items-center justify-between gap-4 py-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.b11d620d45',
@@ -269,20 +269,20 @@ export function GeneralEditorSettingsSection({
           id={GENERAL_SETTING_ANCHORS.diffWrap}
           title={t(
             'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-            'Diff word wrap'
+            'Wrap lines in diffs'
           )}
           description={t(
             'auto.components.settings.GeneralEditorSettingsSection.4aa4d9fb73',
             'Wrap long lines in diff editors instead of requiring horizontal scrolling.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffWrap)}
-          className="flex items-center justify-between gap-4 py-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-                'Diff word wrap'
+                'Wrap lines in diffs'
               )}
             </Label>
             <p className="text-xs text-muted-foreground">
@@ -295,7 +295,7 @@ export function GeneralEditorSettingsSection({
           <SettingsSegmentedControl
             ariaLabel={t(
               'auto.components.settings.GeneralEditorSettingsSection.6f33c2a32f',
-              'Diff word wrap'
+              'Wrap lines in diffs'
             )}
             value={settings.diffWordWrap ? 'on' : 'off'}
             onChange={(option) => updateSettings({ diffWordWrap: option === 'on' })}
@@ -322,9 +322,9 @@ export function GeneralEditorSettingsSection({
             'Show or hide the file tree when opening combined diff views.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.diffTree)}
-          className="flex items-center justify-between gap-4 py-3"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
         >
-          <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="min-w-0 grow basis-44 space-y-0.5">
             <Label>
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.3f63d16992',
@@ -388,7 +388,7 @@ export function GeneralEditorSettingsSection({
             )}
             description={t(
               'auto.components.settings.GeneralEditorSettingsSection.f80603d293',
-              'Show markdown note controls in every markdown view and include markdown notes in agent handoff actions.'
+              'Show note controls in Markdown views and include notes in agent handoffs.'
             )}
             checked={settings.markdownReviewToolsEnabled}
             onChange={() =>

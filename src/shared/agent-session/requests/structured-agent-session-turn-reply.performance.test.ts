@@ -40,7 +40,8 @@ function window(historyRows: number, turn: readonly (readonly [string, AgentJour
 }
 
 describe('structuredAgentSessionTurnReply scan', () => {
-  it.each([1_000, 10_000])('reads only the answer rows of an answered turn after %i rows', (h) => {
+  // One row past the turn: an earlier row of the turn may be a question still owed.
+  it.each([1_000, 10_000])('reads only the rows of an answered turn after %i rows', (h) => {
     const { items, rowsRead } = window(h, [
       ['c', call('Read')],
       ['a', say('done')]
@@ -50,7 +51,7 @@ describe('structuredAgentSessionTurnReply scan', () => {
       botProse: 'done',
       toolsRan: false
     })
-    expect(rowsRead()).toBe(2)
+    expect(rowsRead()).toBe(3)
   })
 
   it.each([

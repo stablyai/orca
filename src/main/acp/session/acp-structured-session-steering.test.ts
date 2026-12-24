@@ -47,9 +47,8 @@ async function openChat(
     onClose?: (child: FakeAcpChild) => Promise<boolean>
   } = {}
 ) {
-  const base = provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC
   const spec = {
-    ...base,
+    ...(provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC),
     ...(options.dialect ? { dialect: options.dialect } : {}),
     resumePreference: 'resume' as const
   }
@@ -66,8 +65,9 @@ async function openChat(
         ...(meta === undefined ? {} : { _meta: meta })
       })
     )
-    next.on('session/new', (request) => next.reply(request, { sessionId: SESSION }))
-    next.on('session/resume', (request) => next.reply(request, { sessionId: SESSION }))
+    const models = { currentModelId: 'm', availableModels: [{ modelId: 'm', name: 'M' }] }
+    next.on('session/new', (r) => next.reply(r, { sessionId: SESSION, models }))
+    next.on('session/resume', (r) => next.reply(r, { sessionId: SESSION, models }))
     agentsList.push(next)
     return next
   }
@@ -187,19 +187,16 @@ async function openChat(
     const journal = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
     return (await journal.reads.input({ kind: 'linked-to', messageId: draft })).submissions
   }
-  // The chat's turn rows, oldest first, once `count` of them have ended.
-  const endedTurns = async (count: number) => {
-    const read = async () => {
+  // The chat's turn rows, oldest first, once `count` have ended. A read racing a write is refused, so each one retries.
+  const endedTurns = (count: number) =>
+    vi.waitFor(async () => {
       const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
-      return (history.ok ? history.page.items : []).flatMap((item) =>
+      const turns = (history.ok ? history.page.items : []).flatMap((item) =>
         item.body.kind === 'turn' ? [item.body] : []
       )
-    }
-    await eventually(async () => {
-      expect((await read()).filter((turn) => turn.state !== 'running')).toHaveLength(count)
-    })
-    return read()
-  }
+      expect(turns.filter((turn) => turn.state !== 'running')).toHaveLength(count)
+      return turns
+    }, 10_000)
   const methods = () =>
     agent.frames
       .map(({ method }) => method)
