@@ -31,10 +31,12 @@ const LOOKUP_DEADLINE_MS = 1_500
 const settingsSchema = lazyZodSchema(() => {
   const settings = z.object({
     env: z.record(z.string(), z.unknown()).optional(),
-    // Claude runs this program to compute more settings, so its answer is unknown here.
-    policyHelper: z.undefined().optional()
+    // Claude runs these programs to compute more settings, so their answer is unknown here.
+    policyHelper: z.undefined().optional(),
+    policyHelpers: z.undefined().optional()
   })
-  return settings.extend({ settings: settings.optional() })
+  // Server-managed settings nest under `settings`, macOS profiles under `Settings`.
+  return settings.extend({ settings: settings.optional(), Settings: settings.optional() })
 })
 
 /** Whether `env` itself decides Claude's plugin updates; names match without case, as on Windows. */
@@ -55,7 +57,9 @@ export function choosesClaudePluginUpdates(
 
 function settingsChoosePluginUpdates(json: string): boolean {
   const parsed = settingsSchema.parse(parseJsonWithoutByteOrderMark(json))
-  return [parsed, parsed.settings].some((part) => choosesClaudePluginUpdates(part?.env ?? {}))
+  return [parsed, parsed.settings, parsed.Settings].some((part) =>
+    choosesClaudePluginUpdates(part?.env ?? {})
+  )
 }
 
 async function absentAsNull<T>(read: Promise<T>): Promise<T | null> {

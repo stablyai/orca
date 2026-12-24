@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as osPolicy from '../../../claude/configuration/claude-os-policy-settings'
 import * as loginShell from '../../../startup/shell-environment/login-shell-environment'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 
@@ -70,6 +71,7 @@ describe.skipIf(process.platform === 'win32')('Claude plugin updates in an Orca 
       vi.stubEnv(name, undefined)
     }
     loginShellAnswers('captured')
+    vi.spyOn(osPolicy, 'readClaudeMacOsPolicyPlist').mockResolvedValue(null)
   })
 
   afterEach(async () => {
@@ -92,6 +94,7 @@ describe.skipIf(process.platform === 'win32')('Claude plugin updates in an Orca 
     ['managed/managed-settings.json', OPT_OUT],
     ['managed/managed-settings.d/10-org.json', OPT_OUT],
     ['managed/managed-settings.json', '{"policyHelper":{"path":"/opt/policy"}}'],
+    ['managed/managed-settings.json', '{"policyHelpers":{"macos":{"path":"/opt/policy"}}}'],
     ['.claude/remote-settings.json', `{"settings":${OPT_OUT}}`],
     ['.claude/settings.json', OPT_OUT],
     ['.claude/settings.json', '{"env":{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":0}}'],
@@ -103,6 +106,15 @@ describe.skipIf(process.platform === 'win32')('Claude plugin updates in an Orca 
   ])('leaves them off when only %s says so: %s', async (file, content) => {
     expect(await forcedPluginUpdates({ [file]: content })).toBeUndefined()
   })
+
+  it.each([OPT_OUT, `{"Settings":${OPT_OUT}}`, `{"Settings":${JSON.stringify(OPT_OUT)}}`])(
+    'leaves them off when a macOS profile holds %s',
+    async (profile) => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      vi.spyOn(osPolicy, 'readClaudeMacOsPolicyPlist').mockResolvedValue(profile)
+      expect(await forcedPluginUpdates()).toBeUndefined()
+    }
+  )
 
   it("reads a linked worktree's local settings from the main checkout", async () => {
     const gitDir = join(home, 'main/.git/worktrees/wt')
