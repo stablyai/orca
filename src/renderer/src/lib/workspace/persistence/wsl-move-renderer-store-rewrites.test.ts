@@ -3,6 +3,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { WslMovePendingRendererRewrite } from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
 
+// Only a hook reads it; loading the real one takes most of the test's time.
+vi.mock('@/store/index', () => ({ useAppStore: {} }))
+
 const QUICK_OPEN = 'orca.quick-open-history.v1'
 const PDF = 'orca.pdf.scale-preferences.v1'
 const CSV = 'orca.csv.column-widths.v1'
