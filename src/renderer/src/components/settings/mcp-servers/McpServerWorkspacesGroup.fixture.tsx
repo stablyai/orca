@@ -1,3 +1,5 @@
+import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { makeBot } from '../../automations/automations-page-fixtures'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { McpServerWorkspacesGroup } from './McpServerWorkspacesGroup'
@@ -15,7 +17,8 @@ const server = {
 
 const workspaces = [
   { key: 'repo:orca', name: 'orca', kind: 'repo' as const },
-  { key: 'folder:atlas', name: 'Atlas', kind: 'folder' as const }
+  { key: 'folder:atlas', name: 'Atlas', kind: 'folder' as const },
+  { key: 'folder:fw-ops', name: 'Atlas', kind: 'folder' as const }
 ]
 
 const renderGroup = () => (
@@ -28,6 +31,7 @@ const renderGroup = () => (
 export const botsEnabled = defineFixture({
   width: 720,
   store: { settings: { ...getDefaultSettings('/home/fixture'), botsEnabled: true } },
+  setup: () => stubBots([makeBot({ name: 'Atlas' })]),
   render: renderGroup
 })
 
@@ -35,5 +39,6 @@ export const botsEnabled = defineFixture({
 export const botsDisabled = defineFixture({
   width: 720,
   store: { settings: { ...getDefaultSettings('/home/fixture'), botsEnabled: false } },
+  setup: () => stubBots([makeBot({ name: 'Atlas' })]),
   render: renderGroup
 })
