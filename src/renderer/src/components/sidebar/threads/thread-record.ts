@@ -241,14 +241,15 @@ export function mergeThread(
   provisional: SavedThread | undefined,
   now: number,
   named: boolean,
-  standInTitle = false
+  standInTitle = false,
+  stopSettled = false
 ): SavedThread {
   const prior =
     provisional && old && provisional !== old
       ? reconcileCompletion(old, provisional)
       : (old ?? provisional)
   const newTurn = !!prior && !!row.turn && row.turn > (prior.turn || prior.at)
-  const pendingClose = newTurn ? undefined : prior?.pendingClose
+  const pendingClose = newTurn || stopSettled ? undefined : prior?.pendingClose
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
   const provider = row.provider ?? (newTurn ? null : (old?.provider ?? null))
   const cwd = row.cwd ?? (newTurn ? undefined : prior?.cwd)

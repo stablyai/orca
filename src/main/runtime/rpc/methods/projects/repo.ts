@@ -32,6 +32,7 @@ import {
   RepoList,
   RepoPath,
   RepoReorder,
+  RepoBaseRefDefault,
   RepoSearchRefs,
   RepoSetBaseRef,
   RepoSetHidden,
@@ -238,8 +239,9 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.baseRefDefault',
     ...notShared('workspace'),
-    params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.getRepoBaseRefDefault(params.repo)
+    params: RepoBaseRefDefault,
+    handler: async (params, { runtime }) =>
+      runtime.getRepoBaseRefDefault(params.repo, { wakeWslDistro: params.wakeWslDistro === true })
   }),
   defineMethod({
     name: 'repo.searchRefs',
