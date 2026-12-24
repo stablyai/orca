@@ -167,7 +167,11 @@ export function computeRenderedSidebarRows(
         repos: visibleRepos,
         worktreesByRepo:
           projectTree && (state.hideDefaultBranchWorkspace || state.hideDetachedHeadWorkspaces)
-            ? asEmptyWhereMainCheckoutHidden(worktreesByRepo, visibleRepos)
+            ? asEmptyWhereMainCheckoutHidden(
+                worktreesByRepo,
+                visibleRepos,
+                state.hideDefaultBranchWorkspace
+              )
             : worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: effectiveFilterRepoIds,

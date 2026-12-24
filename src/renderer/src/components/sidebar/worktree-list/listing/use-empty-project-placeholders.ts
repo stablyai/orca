@@ -8,7 +8,10 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isDefaultBranchWorkspace } from '#shared/worktree/visibility/workspace-kinds'
+import {
+  isDefaultBranchWorkspace,
+  isDetachedHeadWorkspace
+} from '#shared/worktree/visibility/workspace-kinds'
 import {
   readHiddenVmCheckouts,
   subscribeHiddenVmCheckouts
@@ -39,7 +42,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
         repos: visibleRepos,
         // A hidden main checkout still holds the project's chats, so its header always stays.
         worktreesByRepo: mayHideMain
-          ? asEmptyWhereMainCheckoutHidden(worktreesByRepo, visibleRepos)
+          ? asEmptyWhereMainCheckoutHidden(worktreesByRepo, visibleRepos, hideDefaultBranch)
           : worktreesByRepo,
         visibleWorktrees,
         filterRepoIds,
@@ -52,6 +55,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
       visibleRepos,
       worktreesByRepo,
       mayHideMain,
+      hideDefaultBranch,
       visibleWorktrees,
       filterRepoIds,
       defaultHostId,
@@ -64,13 +68,19 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
 // lineage parent, which would leave it with no section; a placeholder is a no-op where one exists.
 export function asEmptyWhereMainCheckoutHidden(
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>,
-  repos: readonly Repo[]
+  repos: readonly Repo[],
+  /** Off, only a detached main checkout is hidden. */
+  hideDefaultBranch: boolean
 ): Record<string, readonly Worktree[] | undefined> {
   const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   return Object.fromEntries(
     Object.entries(worktreesByRepo).map(([repoId, worktrees]) => [
       repoId,
-      worktrees?.some((worktree) => isDefaultBranchWorkspace(worktree, repoById.get(repoId)))
+      worktrees?.some(
+        (worktree) =>
+          isDefaultBranchWorkspace(worktree, repoById.get(repoId)) &&
+          (hideDefaultBranch || isDetachedHeadWorkspace(worktree))
+      )
         ? []
         : worktrees
     ])
