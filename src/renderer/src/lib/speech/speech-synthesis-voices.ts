@@ -19,8 +19,8 @@ function synthesis(): SpeechSynthesis | null {
 
 function readSnapshot(synth: SpeechSynthesis): VoicesSnapshot {
   const voices = synth.getVoices()
-  if (voices.length === 0) {
-    return snapshot.known ? snapshot : EMPTY
+  if (voices.length === 0 && !snapshot.known) {
+    return EMPTY
   }
   const unchanged =
     snapshot.voices.length === voices.length &&

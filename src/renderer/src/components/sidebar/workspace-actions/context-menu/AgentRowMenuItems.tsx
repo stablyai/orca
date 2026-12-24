@@ -15,10 +15,10 @@ import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activit
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
 import {
-  isReadingAloud,
   readAloudSupported,
   startReadingAloud,
-  stopReadingAloud
+  stopReadingAloud,
+  useReadingAloud
 } from '@/lib/speech/read-aloud-player'
 import { agentReplySpeechText } from '../../../../../../shared/speech/read-aloud/agent-reply-speech-text'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
@@ -166,11 +166,13 @@ function agentRowReplyText(agent: DashboardAgentRow): string {
   if (agent.rowSource === 'subagent') {
     return ''
   }
-  const { lastAssistantMessage, lastAssistantMessageIsToolOutput, lastCompletedAssistantMessage } =
-    agent.entry
-  const reply = lastAssistantMessageIsToolOutput
-    ? lastCompletedAssistantMessage
-    : (lastAssistantMessage ?? lastCompletedAssistantMessage)
+  const { entry } = agent
+  const lastCompleted = entry.lastCompletedAssistantMessageIsToolOutput
+    ? undefined
+    : entry.lastCompletedAssistantMessage
+  const reply = entry.lastAssistantMessageIsToolOutput
+    ? lastCompleted
+    : (entry.lastAssistantMessage ?? lastCompleted)
   return reply?.trim() ?? ''
 }
 
@@ -181,8 +183,8 @@ function AgentRowReadAloudMenuItem({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const sourceId = `agent-row:${agent.paneKey}`
+  const reading = useReadingAloud(sourceId)
   // Read once per open: the menu is keyed per open, so a later reply needs a new menu.
-  const [reading] = useState(() => isReadingAloud(sourceId))
   const [reply] = useState(() => agentRowReplyText(agent))
   if (!readAloudSupported() || (!reading && !reply)) {
     return null

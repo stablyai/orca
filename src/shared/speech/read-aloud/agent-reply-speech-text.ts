@@ -2,29 +2,98 @@
 export const READ_ALOUD_CHUNK_MAX_CHARS = 220
 
 // Fences also open inside list items and quotes; backticks later on the line make it inline code.
-const FENCE_OPEN = /^(?:\s|>|[-*+]\s|\d+[.)]\s)*(`{3,}(?!.*`)|~{3,})/
+const FENCE_OPEN = /^((?:\s|>|[-*+]\s|\d+[.)]\s)*)(`{3,}(?!.*`)|~{3,})/
+const LIST_MARKER = /^( *)([-*+]|\d{1,9}[.)])( +)(?=\S)/
+const INDENTED_CODE_COLUMNS = 4
 const URL_PATTERN = /<?https?:\/\/[^\s>)]+>?/g
+
+type OpenFence = { marker: string; quoted: boolean }
 
 /** Turns an agent's markdown reply into prose a voice can read: code blocks become `codeLabel`, URLs and markup drop out. */
 export function agentReplySpeechText(markdown: string, codeLabel: string): string {
   const sentences: string[] = []
-  let fence: string | null = null
-  for (const line of markdown.replace(/\r\n?/g, '\n').split('\n')) {
-    const marker = FENCE_OPEN.exec(line)?.[1]
-    if (fence !== null) {
-      if (marker && marker[0] === fence[0] && marker.length >= fence.length) {
+  const isIndentedCode = indentedCodeDetector()
+  let fence: OpenFence | null = null
+  for (const line of markdown.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n')) {
+    // A quote's end also ends a fence left open inside it.
+    if (fence && !(fence.quoted && !/^\s*>/.test(line))) {
+      if (closesFence(line, fence)) {
         fence = null
       }
       continue
     }
-    if (marker) {
-      fence = marker
-      pushSentence(sentences, codeLabel)
-      continue
-    }
-    pushSentence(sentences, speakableLine(line))
+    const opened = FENCE_OPEN.exec(line)
+    fence = opened ? { marker: opened[2], quoted: opened[1].includes('>') } : null
+    const indentedCode = isIndentedCode(line, fence !== null)
+    pushSentence(sentences, fence || indentedCode ? codeLabel : speakableLine(line.trim()))
   }
   return sentences.join(' ')
+}
+
+function closesFence(line: string, fence: OpenFence): boolean {
+  const marker = (fence.quoted ? /^[\s>]*(`{3,}|~{3,})\s*$/ : /^\s*(`{3,}|~{3,})\s*$/).exec(
+    line
+  )?.[1]
+  return (
+    marker !== undefined && marker[0] === fence.marker[0] && marker.length >= fence.marker.length
+  )
+}
+
+/** Tracks list nesting, because four columns are code after a blank line but plain text under a list item. */
+function indentedCodeDetector(): (line: string, opensFence: boolean) => boolean {
+  // Content columns of the open list items, one stack per quote depth.
+  const itemsByDepth: number[][] = [[]]
+  let depth = 0
+  let inParagraph = false
+  return (line, opensFence) => {
+    const quote = splitQuote(line, itemsByDepth)
+    if (quote.depth !== depth) {
+      inParagraph = false
+      itemsByDepth.length = Math.min(itemsByDepth.length, quote.depth + 1)
+      while (itemsByDepth.length <= quote.depth) {
+        itemsByDepth.push([])
+      }
+      depth = quote.depth
+    }
+    if (!quote.text.trim()) {
+      inParagraph = false
+      return false
+    }
+    const items = itemsByDepth[depth]
+    let text = quote.text
+    let column = text.length - text.trimStart().length
+    if (!inParagraph || LIST_MARKER.test(text)) {
+      while (items.length > 0 && column < (items.at(-1) ?? 0)) {
+        items.pop()
+      }
+    }
+    if (!inParagraph && !opensFence && column - (items.at(-1) ?? 0) >= INDENTED_CODE_COLUMNS) {
+      return true
+    }
+    for (let marker = LIST_MARKER.exec(text); marker; marker = LIST_MARKER.exec(text)) {
+      const [matched, indent, bullet, gap] = marker
+      column = text === quote.text ? indent.length : column
+      column += bullet.length + (gap.length > INDENTED_CODE_COLUMNS ? 1 : gap.length)
+      items.push(column)
+      text = text.slice(matched.length)
+    }
+    inParagraph = !opensFence && !/^\s{0,3}#{1,6}\s/.test(text)
+    return false
+  }
+}
+
+function splitQuote(line: string, itemsByDepth: number[][]): { depth: number; text: string } {
+  let depth = 0
+  let text = line
+  for (;;) {
+    const marker = /^( *)> ?/.exec(text)
+    const base = itemsByDepth[depth]?.at(-1) ?? 0
+    if (!marker || marker[1].length - base >= INDENTED_CODE_COLUMNS) {
+      return { depth, text }
+    }
+    depth++
+    text = text.slice(marker[0].length)
+  }
 }
 
 function pushSentence(sentences: string[], text: string): void {

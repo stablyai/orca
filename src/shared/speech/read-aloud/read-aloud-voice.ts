@@ -13,6 +13,7 @@ export function clampReadAloudRate(rate: number | undefined): number {
 }
 
 type VoiceLike = { voiceURI: string; name: string }
+type InstalledVoice = VoiceLike & { lang: string; default: boolean; localService: boolean }
 
 /**
  * The installed voice matching the saved one, or null for the system default.
@@ -30,5 +31,30 @@ export function findReadAloudVoice<V extends VoiceLike>(
     voices.find((voice) => voice.voiceURI === voiceURI) ??
     (voiceName ? voices.find((voice) => voice.name === voiceName) : undefined) ??
     null
+  )
+}
+
+/**
+ * The on-device voice to read with: null leaves it to the system default, undefined means none is safe to use.
+ * Reply text must not reach a network voice, so the default is only trusted when every voice is on-device.
+ */
+export function pickOnDeviceVoice<V extends InstalledVoice>(
+  voices: readonly V[],
+  saved: { voiceURI?: string | null; voiceName?: string | null },
+  language: string
+): V | null | undefined {
+  const onDevice = voices.filter((voice) => voice.localService)
+  const savedVoice = findReadAloudVoice(onDevice, saved.voiceURI, saved.voiceName)
+  if (savedVoice || onDevice.length === 0) {
+    return savedVoice ?? undefined
+  }
+  if (onDevice.length === voices.length) {
+    return null
+  }
+  const primary = (tag: string): string => tag.split(/[-_]/)[0].toLowerCase()
+  return (
+    onDevice.find((voice) => voice.default) ??
+    onDevice.find((voice) => primary(voice.lang) === primary(language)) ??
+    onDevice[0]
   )
 }

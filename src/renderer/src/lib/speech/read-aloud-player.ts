@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { readAloudChunks } from '../../../../shared/speech/read-aloud/agent-reply-speech-text'
 import {
   clampReadAloudRate,
-  findReadAloudVoice
+  pickOnDeviceVoice
 } from '../../../../shared/speech/read-aloud/read-aloud-voice'
 import { useAppStore } from '@/store/index'
 import { waitForSpeechSynthesisVoices } from './speech-synthesis-voices'
@@ -47,8 +47,8 @@ function savedVoiceOptions(): ReadAloudVoiceOptions {
 
 /**
  * Reads `speechText` with the voice and rate from Settings > Voice (or `options`),
- * replacing any reading in progress. A saved voice that is no longer installed
- * falls back to the system default.
+ * replacing any reading in progress. Only on-device voices are used; a saved voice
+ * that is no longer installed falls back to the system default.
  */
 export function startReadingAloud(
   sourceId: string,
@@ -71,7 +71,11 @@ export function startReadingAloud(
     if (run !== generation) {
       return
     }
-    const voice = findReadAloudVoice(voices, options.voiceURI, options.voiceName)
+    const voice = pickOnDeviceVoice(voices, options, navigator.language)
+    if (voice === undefined) {
+      setSpeakingSource(null)
+      return
+    }
     const rate = clampReadAloudRate(options.rate)
     chunks.forEach((chunk, index) => {
       const utterance = new SpeechSynthesisUtterance(chunk)
@@ -96,11 +100,7 @@ export function startReadingAloud(
       synth.speak(utterance)
     })
   }
-  if (!options.voiceURI) {
-    speak([])
-    return
-  }
-  // Chromium fills the voice list asynchronously, so a saved voice may not be listed yet.
+  // Chromium fills the voice list asynchronously, and it decides which voices are on-device.
   void waitForSpeechSynthesisVoices().then(speak)
 }
 
@@ -124,8 +124,4 @@ export function useReadingAloud(sourceId: string): boolean {
     subscribe,
     useCallback(() => speakingSourceId === sourceId, [sourceId])
   )
-}
-
-export function isReadingAloud(sourceId: string): boolean {
-  return speakingSourceId === sourceId
 }

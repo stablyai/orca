@@ -42,7 +42,11 @@ export function VoiceReadAloudSettings({
   onUpdateVoiceSettings
 }: VoiceReadAloudSettingsProps): React.JSX.Element | null {
   const t = useTranslate()
-  const { voices, known } = useSpeechSynthesisVoices()
+  const { voices: installedVoices, known } = useSpeechSynthesisVoices()
+  const voices = useMemo(
+    () => installedVoices.filter((voice) => voice.localService),
+    [installedVoices]
+  )
   const previewing = useReadingAloud(PREVIEW_SOURCE_ID)
   const savedURI = voiceSettings.readAloudVoiceURI ?? null
   const savedName = voiceSettings.readAloudVoiceName ?? null

@@ -35,6 +35,30 @@ describe('agentReplySpeechText', () => {
   })
 })
 
+describe('agentReplySpeechText code blocks', () => {
+  const speak = (...lines: string[]): string =>
+    agentReplySpeechText(lines.join('\n'), 'Code block.')
+
+  it('closes a fence only on a bare marker', () => {
+    expect(speak('```text', '```not-a-close', 'code content', '```', 'Visible prose')).toBe(
+      'Code block. Visible prose.'
+    )
+  })
+
+  it('skips indented code but reads text indented under a list item', () => {
+    expect(speak('Example:', '', '    npm install', '', '    npm test', '', 'Continue.')).toBe(
+      'Example: Code block. Continue.'
+    )
+    expect(speak('1. First', '', '    More.', '', '       npm install', '', '2. Second')).toBe(
+      'First. More. Code block. Second.'
+    )
+  })
+
+  it('ends a quoted fence with its quote, so later prose is read', () => {
+    expect(speak('> ```', '> code', '', 'After')).toBe('Code block. After.')
+  })
+})
+
 describe('readAloudChunks', () => {
   it('keeps every word and never exceeds the chunk size', () => {
     const text = `${'word '.repeat(80)}End. ${'x'.repeat(30)}.`
