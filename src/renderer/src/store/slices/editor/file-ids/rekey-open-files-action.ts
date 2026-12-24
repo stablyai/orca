@@ -10,7 +10,7 @@ import {
 import { renameEditorFilesThroughLayoutOwner } from '../tabs/editor-file-rename-through-layout-owner'
 import { editorFileWorkspaces } from '../tabs/workspace-editor-files'
 
-// The store change is pure, so a layout-owner build applies it in the frame that shows main's rename.
+// The store change is pure, so it can be applied in the frame that shows main's rename.
 export type RekeyOpenFilesPatch =
   | { ok: true; patch: Partial<AppState> }
   | Extract<RekeyOpenFilesResult, { ok: false }>
