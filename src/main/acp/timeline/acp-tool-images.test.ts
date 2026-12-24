@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   AgentJournalItemBodySchema,
@@ -8,6 +8,7 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-schemas'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionToolCallBlock } from '../../../shared/agent-session/view/messages/structured-agent-session-tool-call-block'
+import type { NativeChatToolCallBlock } from '../../../shared/native-chat/native-chat-types'
 import { nativeChatToolRunViewedImages } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { markUnclaimedUploadForSweep } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { agentSessionAttachmentStoreRoot } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
@@ -111,37 +112,47 @@ it('keeps a pathless tool image once, by reference, through journal, wire, previ
   ).toBe(false)
 })
 
-it('keeps the newest picture a file read returned, under the name of a file this computer lacks', async () => {
+it('shows the newest picture a file read returned, named after a file this computer lacks', async () => {
   const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OPENCODE_ACP_DIALECT })
   lane.openPrompt('p', 1)
-  const blocks = [GIF, PNG].map((bytes, index) =>
+  const call = (toolCallId: string, fields: object, ...images: Buffer[]): NativeChatToolCallBlock =>
     structuredAgentSessionToolCallBlock(
       toolBody(lane, {
         sessionUpdate: 'tool_call',
-        toolCallId: `read-${index}`,
-        title: 'read',
-        kind: 'read',
+        toolCallId,
         status: 'completed',
-        rawInput: { filePath: '/agent-host/diagram.png' },
-        content: [
-          {
-            type: 'content',
-            content: {
-              type: 'image',
-              mimeType: bytes === PNG ? 'image/png' : 'image/gif',
-              data: bytes.toString('base64')
-            }
+        ...fields,
+        content: images.map((bytes) => ({
+          type: 'content',
+          content: {
+            type: 'image',
+            mimeType: bytes === PNG ? 'image/png' : 'image/gif',
+            data: bytes.toString('base64')
           }
-        ]
+        }))
       }),
-      `item-${index}`
+      toolCallId
     )
-  )
-  const [image, ...others] = nativeChatToolRunViewedImages(blocks)
+  const read = (filePath: string): object => ({
+    title: 'read',
+    kind: 'read',
+    rawInput: { filePath }
+  })
+  const shot = call('shot', { title: 'Screenshot' }, GIF)
+  const [shotPath] = shot.outputImagePaths ?? []
+  const [own, diagram, ...others] = nativeChatToolRunViewedImages([
+    shot,
+    call('reread', read(shotPath!), PNG),
+    call('first', read('/agent-host/diagram.png'), GIF),
+    call('latest', read('/agent-host/diagram.png'), PNG),
+    call('unchanged', read('/agent-host/diagram.png'))
+  ])
   expect(others).toEqual([])
-  expect(basename(image!.path!)).toBe('diagram.png')
-  await store.whenWritten(image!.path!)
-  expect((await readFile(image!.path!)).equals(PNG)).toBe(true)
+  // A tool's own image keeps its slot, whatever a later read of that file returned.
+  expect(own).toEqual({ type: 'image-ref', path: shotPath })
+  expect(diagram?.alt).toBe('diagram.png')
+  await store.whenWritten(diagram!.path!)
+  expect((await readFile(diagram!.path!)).equals(PNG)).toBe(true)
 })
 
 it('keeps one saved image in the first read slot when the file path arrives after the pixels', async () => {
@@ -204,7 +215,7 @@ it('keeps one saved image in the first read slot when the file path arrives afte
     structuredAgentSessionToolCallBlock(saved, 'split')
   ]
   expect(nativeChatToolRunViewedImages(blocks)).toEqual([
-    { type: 'image-ref', path: paths[0] },
+    { type: 'image-ref', path: paths[0], alt: 'gone.png' },
     { type: 'image-ref', path: '/images/other.png' }
   ])
 })

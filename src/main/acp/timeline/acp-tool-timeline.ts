@@ -15,7 +15,6 @@ import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { acpCompanionDiffKey } from '../../../shared/native-chat/tools/native-chat-companion-diff'
 import {
   AcpToolBackgroundHandoff,
@@ -220,7 +219,7 @@ export class AcpToolTimeline {
       update.content == null
         ? previous?.body.outputImagePaths
         : this.storeImages
-          ? acpToolImagePaths(update.content, nativeChatToolImageReadPath(body))
+          ? acpToolImagePaths(update.content)
           : undefined
     if (imagePaths?.length) {
       body.outputImagePaths = imagePaths

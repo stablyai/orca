@@ -1,4 +1,7 @@
-import { isRuntimePathAbsolute } from '../../file-access/cross-platform-path'
+import {
+  getRuntimePathBasename,
+  isRuntimePathAbsolute
+} from '../../file-access/cross-platform-path'
 import { isRasterImagePath } from '../../file-preview/file-preview-kind'
 import {
   isToolCallBlock,
@@ -16,7 +19,7 @@ const NO_IMAGES: NativeChatImageRefBlock[] = []
 
 /** The raster image a file-read tool names. A shell read (Codex's `cat x.png`) and an SVG read hand
  *  the agent text, not a picture; hosts read only absolute paths. */
-export function nativeChatToolImageReadPath(
+function nativeChatToolImageReadPath(
   call: Pick<NativeChatToolCallBlock, 'name' | 'input' | 'mcpIdentity'>
 ): string | null {
   if (
@@ -54,17 +57,24 @@ export function nativeChatToolRunViewedImages(
       // A pathless output must keep its own slot even when a read names the same file.
       call.outputImagePaths?.forEach((stored) => slots.set(stored, stored))
     } else if (nativeChatToolLineLabel(call, result).verb === 'read') {
-      const saved = call.outputImagePaths?.find(Boolean) ?? slots.get(path)
-      slots.set(path, saved)
-      hasReplacement ||= saved !== undefined && saved !== path
+      if (slots.get(path) !== path) {
+        const saved = call.outputImagePaths?.find(Boolean) ?? slots.get(path)
+        slots.set(path, saved)
+        hasReplacement ||= saved !== undefined && saved !== path
+      }
     }
   }
   if (!hasReplacement) {
     return Array.from(slots.keys(), (path) => ({ type: 'image-ref', path }))
   }
-  const paths = new Set<string>()
-  for (const [source, saved] of slots) {
-    paths.add(saved ?? source)
+  const images = new Map<string, NativeChatImageRefBlock>()
+  for (const [source, saved = source] of slots) {
+    images.set(saved, {
+      type: 'image-ref',
+      path: saved,
+      // Every saved image is called `image`; its tile shows the name of the file that was read.
+      ...(saved === source ? {} : { alt: getRuntimePathBasename(source) })
+    })
   }
-  return Array.from(paths, (path) => ({ type: 'image-ref', path }))
+  return Array.from(images.values())
 }
