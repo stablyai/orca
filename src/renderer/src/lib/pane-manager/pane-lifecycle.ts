@@ -18,6 +18,7 @@ import {
 import { installTerminalLinkifierHoverResetOnWrite } from './terminal-input/terminal-linkifier-hover-reset-on-write'
 import { attachDomRendererFocusClassSync } from './pane-focus/pane-dom-focus-class-sync'
 import { attachDomBlockFill } from './terminal-rendering/terminal-dom-block-fill'
+import { installCompletedFramePresent } from './terminal-rendering/terminal-completed-frame-present'
 import { detachHiddenDomRenderer } from './terminal-rendering/terminal-hidden-dom-renderer'
 import {
   attachWebgl,
@@ -97,6 +98,7 @@ export function openTerminal(
 
   pane.focusClassSyncCleanup = attachDomRendererFocusClassSync(terminal.element)
   pane.domBlockFillCleanup = attachDomBlockFill(terminal)
+  pane.completedFramePresentDisposable = installCompletedFramePresent(terminal)
 
   // Configure the first atlas with ligatures instead of immediately rebuilding it.
   if (ligatures) {
@@ -214,6 +216,8 @@ export function disposePane(
   pane.focusClassSyncCleanup = null
   pane.domBlockFillCleanup?.()
   pane.domBlockFillCleanup = null
+  pane.completedFramePresentDisposable?.dispose()
+  pane.completedFramePresentDisposable = null
   pane.terminalScrollIntentDisposable?.dispose()
   pane.terminalScrollIntentDisposable = null
   pane.mouseEncodingTrackerDisposable?.dispose()

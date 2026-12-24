@@ -192,6 +192,7 @@ export type ManagedPaneInternal = {
   imeCandidateAnchorCleanup: (() => void) | null
   focusClassSyncCleanup?: (() => void) | null
   domBlockFillCleanup?: (() => void) | null
+  completedFramePresentDisposable?: IDisposable | null
   terminalScrollIntentDisposable?: IDisposable | null
   mouseEncodingTrackerDisposable?: IDisposable | null
   // Dispose the output-driven hover-cache reset with the pane.

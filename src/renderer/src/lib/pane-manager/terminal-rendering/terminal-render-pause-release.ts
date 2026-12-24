@@ -274,6 +274,22 @@ export function presentFullViewportNow(terminal: unknown): boolean {
   }
 }
 
+/** Paints rows already queued for the next animation frame, before a new DEC 2026 frame makes xterm skip that paint. */
+export function presentCompletedFrameNow(terminal: unknown): void {
+  const service = getRenderService(terminal)
+  const debouncer = service?._renderDebouncer
+  if (!service || !debouncer || service._isPaused || isSynchronizedOutputHeld(terminal)) {
+    return
+  }
+  const { _rowStart: start, _rowEnd: end } = debouncer
+  if (start === undefined || end === undefined) {
+    return
+  }
+  debouncer._rowStart = undefined
+  debouncer._rowEnd = undefined
+  service.refreshRows(start, end, true)
+}
+
 /** A new or resized WebGL canvas holds no frame to keep, so DEC 2026 must not leave it blank until the frame closes. A paused one paints on its reveal present instead. */
 export function presentEmptiedCanvas(terminal: unknown): boolean {
   const service = getRenderService(terminal)
