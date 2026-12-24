@@ -190,10 +190,11 @@ export function structuredAgentSessionTurnReply(
           answered = true
           addQuestion(item)
         } else {
-          hasAnswer = true
-          if (!repeatedAfterReplyBoundary(items, index, turnItemId)) {
+          // A later copy skipped as commentary was never sent, so this one still counts.
+          if (!hasAnswer || !repeatedAfterReplyBoundary(items, index, turnItemId)) {
             addPart(said, questionAskedWithoutWaiting(body))
           }
+          hasAnswer = true
         }
       }
     }

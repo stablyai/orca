@@ -267,7 +267,9 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
   it.each<[string, AgentJournalItemBody[], string]>([
     ['directly', [say('Done'), boundary, say('Done')], 'Done'],
     ['after thinking', [say('Done'), boundary, said('reasoning', 'Hm.'), say('Done')], 'Done'],
-    ['twice', [say('Done'), boundary, say('Done'), boundary, say('Done')], 'Done']
+    ['twice', [say('Done'), boundary, say('Done'), boundary, say('Done')], 'Done'],
+    ['then work and NO_REPLY', [say('Done'), boundary, say('Done'), call, say('NO_REPLY')], 'Done'],
+    ['then work', [say('Done'), boundary, say('Done'), call], 'Done']
   ])('says a reply repeated across a reply boundary once: %s', (_, bodies, reply) => {
     expect(botReply(bodies)).toEqual(answered(reply))
   })
