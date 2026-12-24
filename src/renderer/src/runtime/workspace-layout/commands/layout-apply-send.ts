@@ -194,6 +194,8 @@ export type LayoutApplyHandlers = {
   apply: (result: LayoutCommandResult, origin: LayoutApplyOrigin) => void
   asToday: () => void
   refused?: (code: WindowRefusalCode) => void
+  /** A sleeping recipe VM refused the command unsent: `done(true)` sends it again, `done(false)` is `call_failed`. */
+  awaitVm?: (environmentId: string, done: (up: boolean) => void) => void
   /** Main replied over RPC; its matching frame may still be awaited. */
   replied?: () => void
   /** The window already drew the change: frames keep its tabs as drawn until the answer is in. */
@@ -257,20 +259,18 @@ export function sendLayoutApply(
       release()
     }
   }
-  const onReplied = handlers.replied
-    ? () => {
-        replied()
-        handlers.replied?.()
-      }
-    : replied
   callLayoutApply(
     target,
     worktreeId,
     server?.command ?? translateLocalGroupRatios(worktreeId, command),
     answer,
-    onReplied,
+    () => {
+      replied()
+      handlers.replied?.()
+    },
     server ? undefined : handlers.call,
-    server?.route.environmentId
+    server?.route.environmentId,
+    handlers.awaitVm
   )
   return true
 }
