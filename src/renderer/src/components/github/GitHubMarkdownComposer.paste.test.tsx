@@ -70,6 +70,16 @@ it.each([
     'a numbered step that starts with code',
     '1. ```bash\n   npm i\n   ```\n2. Look',
     '1. \n   ```bash\n   npm i\n   ```\n2. Look'
+  ],
+  [
+    'a table row with more cells than its header',
+    '| Flag | Use |\n| --- | --- |\n| -a | reads a|b pairs |',
+    '| Flag | Use |\n\n| --- | --- |\n\n| -a | reads a|b pairs |'
+  ],
+  [
+    'such a table inside a task',
+    '- [ ] x\n\n  | A | B |\n  |---|---|\n  | 1 | 2 | 3 |',
+    '\\- \\[ \\] x\n\n  | A | B |\n\n  |---|---|\n\n  | 1 | 2 | 3 |'
   ]
 ])('loses no text when pasting %s', async (_name, text, expected) => {
   expect(await pasteText(text, false)).toBe(expected)

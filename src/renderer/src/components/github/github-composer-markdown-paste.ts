@@ -9,6 +9,7 @@ import {
 import { hasRichMarkdownReferenceDefinition } from '@/components/editor/markdown/render-mode/markdown-round-trip'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
+import { splitTableCells } from '../../../../shared/markdown/markdown-plain-text'
 
 // A list, heading, quote, fence, table or <details> at the start of a line, or a link anywhere.
 const MARKDOWN =
@@ -66,6 +67,20 @@ function wouldRewrite(source: string): boolean {
   )
 }
 
+/** Whether a table row in these reader tokens has more cells than its header; the reader drops the extra ones. */
+function losesTableCells(token: unknown): boolean {
+  if (typeof token !== 'object' || token === null) {
+    return false
+  }
+  if ('type' in token && token.type === 'table' && 'raw' in token && 'header' in token) {
+    const columns = Array.isArray(token.header) ? token.header.length : 0
+    const rows = String(token.raw).split('\n').slice(2)
+    return rows.some((row) => splitTableCells(row.trim()).length > columns)
+  }
+  // Task lists and <details> keep their blocks under names of their own.
+  return Object.values(token).some(losesTableCells)
+}
+
 function parsePastedMarkdown(
   editor: Editor | null,
   codec: RichMarkdownEditorCodec,
@@ -82,9 +97,11 @@ function parsePastedMarkdown(
   }
   let content: Fragment
   try {
-    const document = schema.nodeFromJSON(
-      editor.markdown.parse(encodeRawMarkdownHtmlForRichEditor(source, codec))
-    )
+    const encoded = encodeRawMarkdownHtmlForRichEditor(source, codec)
+    if (source.includes('|') && losesTableCells(new codec.marked.Lexer().blockTokens(encoded))) {
+      return null
+    }
+    const document = schema.nodeFromJSON(editor.markdown.parse(encoded))
     // The reader can return what the schema forbids, such as an item without a paragraph.
     document.check()
     content = document.content
