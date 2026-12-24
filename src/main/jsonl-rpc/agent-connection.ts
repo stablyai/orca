@@ -10,7 +10,10 @@ import {
   type ProviderProcessExit
 } from '../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
-import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import {
+  providerExitStatusText,
+  withLostProviderOutcome
+} from '../provider-process/provider-process-exit-status'
 import { awaitProviderChildSpawn } from '../provider-process/provider-child'
 import {
   afterProviderOutputDrains,
@@ -131,7 +134,9 @@ export class JsonlRpcAgentConnection {
           new JsonlRpcAgentExitError(
             exit.processless
               ? 'Agent process could not start'
-              : `Agent process exited (code ${exit.code ?? 'none'}, signal ${exit.signal ?? 'none'})`
+              : exit.ownerLost
+                ? `Agent process exited ${providerExitStatusText(exit)}`
+                : `Agent process exited (code ${exit.code ?? 'none'}, signal ${exit.signal ?? 'none'})`
           ),
           providerDiagnostic(managed.stderrTail(), 'person')
         ),

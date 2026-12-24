@@ -9,6 +9,7 @@ import { useAppStore } from '@/store'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { onWorkspaceActivation } from './workspace/activation/workspace-activation-signal'
+import { isBotHostAway } from './bot-host-views'
 import {
   readBotHostListed,
   readBotHostListFailed,
@@ -28,11 +29,15 @@ export type BotHomeOpenOptions = {
 export type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
 
 let pending: SharedBotPendingOpen | null = null
+let pendingRevision = 0
 let stop: (() => void) | null = null
 const listeners = new Set<() => void>()
 
 function set(next: SharedBotPendingOpen | null): void {
   pending = next
+  if (next) {
+    pendingRevision += 1
+  }
   listeners.forEach((listener) => listener())
 }
 
@@ -58,7 +63,7 @@ function settledUnlisted(open: SharedBotPendingOpen): boolean {
   const state = readBotHostState(open.hostId)
   return (
     state === null ||
-    state === 'offline' ||
+    isBotHostAway(open.hostId) ||
     (state === 'live' && readBotHostListFailed(open.hostId))
   )
 }
@@ -119,6 +124,10 @@ export function rememberSharedBotOpen(
 
 export function readSharedBotPendingOpen(): SharedBotPendingOpen | null {
   return pending
+}
+
+export function readSharedBotPendingOpenRevision(): number {
+  return pendingRevision
 }
 
 function subscribe(listener: () => void): () => void {

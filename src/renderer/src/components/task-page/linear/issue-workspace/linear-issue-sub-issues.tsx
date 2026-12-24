@@ -1,3 +1,5 @@
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useRequiredField } from '@/components/ui/field-error'
 import '@/store/slices/linear/linear-issue-read'
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import {
@@ -16,13 +18,14 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { linearCreateSubIssue } from '@/runtime/linear/runtime-linear-issue-client'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   LinearIssue,
   LinearIssueChildSummary
 } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
+import { appStoreActions } from '@/store/actions'
 
 function mergeLinearSubIssues(
   serverSubIssues: LinearIssueChildSummary[] | undefined,
@@ -46,11 +49,13 @@ export function LinearIssueSubIssues({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((state) => state.settings)
+  const { announce, statusRegion } = useStatusAnnouncement()
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
-  const fetchLinearIssue = useAppStore((state) => state.fetchLinearIssue)
+  const fetchLinearIssue = appStoreActions.fetchLinearIssue
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
+  const titleField = useRequiredField(title)
   const [createdSubIssues, setCreatedSubIssues] = useState<LinearIssueChildSummary[]>([])
   const [submitting, setSubmitting] = useState(false)
   const [openingSubIssueId, setOpeningSubIssueId] = useState<string | null>(null)
@@ -121,7 +126,7 @@ export function LinearIssueSubIssues({
 
   const handleCreate = useCallback(() => {
     const trimmed = title.trim()
-    if (submitInFlightRef.current || !trimmed) {
+    if (submitInFlightRef.current || !titleField.validate()) {
       return
     }
     submitInFlightRef.current = true
@@ -153,7 +158,7 @@ export function LinearIssueSubIssues({
             }
             return [...current, child]
           })
-          toast.success(
+          announce(
             translate('auto.components.LinearIssueWorkspace.aeed19d003', 'Created {{value0}}', {
               value0: result.identifier
             })
@@ -182,7 +187,7 @@ export function LinearIssueSubIssues({
           setSubmitting(false)
         }
       })
-  }, [issue, mountedRef, providerSettings, title])
+  }, [announce, issue, mountedRef, providerSettings, title, titleField])
 
   return (
     <section className="mt-10 max-w-[820px]">
@@ -231,6 +236,7 @@ export function LinearIssueSubIssues({
           <div className="space-y-3">
             <ImeInput
               readOnly={submitting}
+              {...titleField.props}
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               onKeyDown={(event) => {
@@ -240,14 +246,11 @@ export function LinearIssueSubIssues({
                 }
               }}
               placeholder={t('auto.components.LinearIssueWorkspace.c182e02de5', 'Sub-issue title')}
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="aria-invalid:border-destructive aria-invalid:ring-destructive/20 h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
+            {titleField.hint}
             <div className="flex justify-end">
-              <Button
-                size="sm"
-                onClick={() => void handleCreate()}
-                disabled={!title.trim() || submitting}
-              >
+              <Button size="sm" onClick={() => void handleCreate()} disabled={submitting}>
                 {submitting ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
                 {t('auto.components.LinearIssueWorkspace.42589845bc', 'Create')}
               </Button>
@@ -255,6 +258,7 @@ export function LinearIssueSubIssues({
           </div>
         </PopoverContent>
       </Popover>
+      {statusRegion}
     </section>
   )
 }

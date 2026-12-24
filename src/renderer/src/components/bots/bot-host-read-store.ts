@@ -15,6 +15,8 @@ import {
 } from './bot-read-settled'
 import {
   botReadPendingApi,
+  createBotHostKeptValues,
+  createBotReadEntry,
   isBotReadPending,
   tellBotReadPending,
   type BotReadEntry
@@ -52,8 +54,8 @@ export type BotHostRead<T> = {
   reading: (key: string) => boolean
   /** Reading, or owed a read a hidden window deferred: the value may be behind. */
   pending: (key: string) => boolean
-  /** Told whenever some bot's `pending` flips; a value's listeners are not. */
-  subscribePending: (listener: () => void) => () => void
+  /** Told when this bot's `pending` flips, separately from its value. */
+  subscribePending: (key: string, listener: () => void) => () => void
   /** A notice the window deferred while hidden; pending until the next read starts. */
   noteMissed: (bot: BotRef) => void
 }
@@ -74,34 +76,21 @@ export function createBotHostRead<T>(
   options?: BotHostReadOptions<T>
 ): BotHostRead<T> {
   const entries = new Map<string, BotReadEntry<T>>()
-  const pendingListeners = new Set<() => void>()
+  const pendingListeners = new Map<string, Set<() => void>>()
   const readDefault = (bot: BotRef): Promise<{ result: never; authority: BotReadAuthority }> =>
     callBotRpcWithAuthority<never>(bot, method, { botId: bot.id })
-  // One value per bot, replaced by each read that lands.
-  const lastValues = new Map<string, T>()
+  // Closed-surface cache only (active entries live in `entries` and never consume the kept budget).
+  const keptValues = createBotHostKeptValues<T>(
+    keepLast,
+    options?.compactForKeep,
+    options?.compactKeepLimit
+  )
 
   const entryFor = (bot: BotRef): BotReadEntry<T> => {
     const key = botRefKey(bot)
     let entry = entries.get(key)
     if (!entry) {
-      const ref = { hostId: bot.hostId, id: bot.id }
-      entry = {
-        bot: ref,
-        value: lastValues.get(key) ?? null,
-        failure: null,
-        listeners: new Set(),
-        latest: 0,
-        scheduled: false,
-        timer: null,
-        inFlight: false,
-        landed: false,
-        missed: false,
-        again: false,
-        startedAt: 0,
-        parts: null,
-        more: [],
-        settled: new Set()
-      }
+      entry = createBotReadEntry({ hostId: bot.hostId, id: bot.id }, keptValues.take(key))
       entries.set(key, entry)
     }
     return entry
@@ -125,9 +114,13 @@ export function createBotHostRead<T>(
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
+    const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
     const waiters = entry.more
     entry.parts = null
     entry.more = []
+    for (const waiter of waiters) {
+      entry.inFlightMore.add(waiter)
+    }
     let landed: T | null = null
     const live = (): boolean => current === entry.latest && entries.get(key) === entry
     const show = (shown: T): void => {
@@ -140,17 +133,6 @@ export function createBotHostRead<T>(
     const land = (value: T | null): boolean => {
       const first = !entry.landed
       entry.landed = true
-      // Kept on every landing: a value `show` already put up lands unchanged, and is still the newest.
-      if (keepLast && value) {
-        // Newest last, the oldest dropped past a bound: however many bots a session opens or deletes.
-        lastValues.delete(key)
-        lastValues.set(key, value)
-        const bound = typeof keepLast === 'number' ? keepLast : Infinity
-        const oldest = lastValues.size > bound ? lastValues.keys().next().value : undefined
-        if (oldest !== undefined) {
-          lastValues.delete(oldest)
-        }
-      }
       if (value !== entry.value || entry.failure || first) {
         entry.value = value
         entry.failure = null
@@ -161,6 +143,7 @@ export function createBotHostRead<T>(
     // Waiters asked before this read began; decided before any listener runs, so one unsubscribing
     // can't turn a success into a disposal. A result at or past a waiter's deadline is uncertain.
     const settle = (settled: BotReadSettled<T>): void => {
+      reportWholeRead?.(settled.ok)
       if (entry.settled.size === 0) {
         return
       }
@@ -173,7 +156,7 @@ export function createBotHostRead<T>(
     }
     const notify = (): void => entry.listeners.forEach((listener) => listener())
     try {
-      const value = options
+      const value = options?.load
         ? await options.load(entry.bot, previous, ask, show, live, () => entry.again)
         : await readDefault(entry.bot).then(({ result, authority }) =>
             // A reply no one shows any more is not compared.
@@ -208,8 +191,12 @@ export function createBotHostRead<T>(
         notify()
       }
     } finally {
-      waiters.forEach((tell) => tell(landed))
-      tellBotReadPending(entry, pendingListeners, () => {
+      for (const tell of waiters) {
+        if (entry.inFlightMore.delete(tell)) {
+          tell(landed)
+        }
+      }
+      tellBotReadPending(entry, pendingListeners.get(key), () => {
         entry.inFlight = false
         if (entry.again && entries.get(key) === entry) {
           entry.again = false
@@ -222,7 +209,11 @@ export function createBotHostRead<T>(
   // Asks from one commit's consumers, and those while a read runs, share one read.
   const request = (bot: BotRef, named?: readonly string[] | null): void => {
     const entry = entryFor(bot)
-    entry.parts = addBotReadAsk(entry.parts, options ? named : null, options?.maxParts ?? 0)
+    entry.parts = addBotReadAsk(
+      entry.parts,
+      options?.partsOf ? named : null,
+      options?.maxParts ?? 0
+    )
     if (entry.parts) {
       schedule(botRefKey(bot), entry)
     }
@@ -259,10 +250,14 @@ export function createBotHostRead<T>(
   }
 
   const requestMore = (bot: BotRef): Promise<T | null> => {
-    const entry = entryFor(bot)
+    const key = botRefKey(bot)
+    const entry = entries.get(key)
+    if (!entry || entry.listeners.size === 0) {
+      return Promise.resolve(null)
+    }
     return new Promise((tell) => {
       entry.more.push(tell)
-      schedule(botRefKey(bot), entry, true)
+      schedule(key, entry, true)
     })
   }
 
@@ -278,7 +273,7 @@ export function createBotHostRead<T>(
     if (entry.timer) {
       clearTimeout(entry.timer)
     }
-    tellBotReadPending(entry, pendingListeners, () => (entry.scheduled = true))
+    tellBotReadPending(entry, pendingListeners.get(key), () => (entry.scheduled = true))
     const start = (): void => {
       entry.scheduled = false
       entry.timer = null
@@ -290,7 +285,7 @@ export function createBotHostRead<T>(
       if (whole || entry.parts || entry.more.length > 0) {
         void read(key, entry, whole)
       } else if (!isBotReadPending(entry)) {
-        pendingListeners.forEach((listener) => listener())
+        pendingListeners.get(key)?.forEach((listener) => listener())
       }
     }
     const wait = now ? 0 : entry.startedAt + minIntervalMs - Date.now()
@@ -308,7 +303,7 @@ export function createBotHostRead<T>(
     requestMore,
     requestSettled,
     partsOf: (scope, bot) =>
-      options?.partsOf(scope, bot.id, entries.get(botRefKey(bot))?.value ?? null) ?? null,
+      options?.partsOf?.(scope, bot.id, entries.get(botRefKey(bot))?.value ?? null) ?? null,
     subscribe: (bot, listener) => {
       const key = botRefKey(bot)
       const entry = entryFor(bot)
@@ -321,6 +316,10 @@ export function createBotHostRead<T>(
           if (entry.timer) {
             clearTimeout(entry.timer)
           }
+          keptValues.keepClosed(key, entry.value)
+          const inflight = [...entry.inFlightMore]
+          entry.inFlightMore.clear()
+          inflight.forEach((tell) => tell(null))
           entry.more.splice(0).forEach((tell) => tell(null))
           for (const waiter of entry.settled) {
             finish(entry, waiter, { ok: false })
@@ -330,11 +329,11 @@ export function createBotHostRead<T>(
       }
     },
     // A surface's first render reads before it subscribes, so the kept value answers until then.
-    snapshot: (key) => (entries.has(key) ? entries.get(key)?.value : lastValues.get(key)) ?? null,
+    snapshot: (key) => (entries.has(key) ? entries.get(key)?.value : keptValues.peek(key)) ?? null,
     state: (key) => {
       const entry = entries.get(key)
       if (!entry) {
-        return lastValues.has(key) ? 'ready' : 'loading'
+        return keptValues.has(key) ? 'ready' : 'loading'
       }
       return entry.value ? 'ready' : (entry.failure ?? 'loading')
     },

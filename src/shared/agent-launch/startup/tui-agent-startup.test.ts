@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from './tui-agent-startup'
+import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+import { withCodexStartupImageCommand } from './codex-startup-image-command'
 import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
 import {
   buildStartupCommandSubmission,
@@ -64,6 +66,14 @@ describe('argv prompt separator (#48072)', () => {
     )
   })
 
+  it.each<[AgentStartupShell, string]>([
+    ['posix', "opencode run '--' 'Reply OK'"],
+    ['powershell', "opencode run '--' 'Reply OK'"],
+    ['cmd', 'opencode run "--" "Reply OK"']
+  ])('quotes the OpenCode run separator on %s so a .ps1 shim forwards it', (shell, launch) => {
+    expect(promptLaunch('', shell, 'opencode', 'opencode run')).toBe(launch)
+  })
+
   describe.each<[AgentStartupShell, (arg: string) => string]>([
     ['posix', (arg) => `'${arg}'`],
     ['powershell', (arg) => `'${arg}'`],
@@ -101,6 +111,55 @@ describe('argv prompt separator (#48072)', () => {
         `mise exec -- codex ${quote('--')} ${quote('- [ ] add tests')}`
       )
     })
+  })
+
+  it('adds no second `--` when the override already ends Cursor Agent options', () => {
+    expect(promptLaunch('', 'posix', 'cursor', 'cursor-agent --')).toBe(
+      "cursor-agent -- 'Reply OK'"
+    )
+  })
+
+  it.each<[TuiAgent, string]>([
+    ['codebuddy', "codebuddy '--' '- [ ] fix the failing tests'"],
+    ['openclaude', "openclaude '--' '- [ ] fix the failing tests'"],
+    ['command-code', "command-code --trust '--' '- [ ] fix the failing tests'"],
+    ['cursor', "cursor-agent '--' '- [ ] fix the failing tests'"],
+    ['omp', "omp --config \"$ORCA_OMP_FRESH_CONFIG\" '--' '- [ ] fix the failing tests'"],
+    ['pi', "pi '--' '- [ ] fix the failing tests'"]
+  ])('separates a dash-leading %s prompt', (agent, launchTail) => {
+    const launch = buildAgentStartupPlan({
+      agent,
+      prompt: '- [ ] fix the failing tests',
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })?.launchCommand
+    expect(launch?.slice(-launchTail.length)).toBe(launchTail)
+  })
+
+  it.each(['fix the failing tests', 'Reply OK'])(
+    'keeps a plain Pi prompt without `--`, which Pi 0.84.2 and older read as a flag (%s)',
+    (prompt) => {
+      const launch = buildAgentStartupPlan({
+        agent: 'pi',
+        prompt,
+        cmdOverrides: {},
+        platform: 'darwin',
+        shell: 'posix'
+      })?.launchCommand
+      expect(launch?.endsWith(`pi '${prompt}'`)).toBe(true)
+    }
+  )
+
+  it('still separates a `--word` Pi prompt', () => {
+    const launch = buildAgentStartupPlan({
+      agent: 'pi',
+      prompt: '--help me fix this',
+      cmdOverrides: {},
+      platform: 'darwin',
+      shell: 'posix'
+    })?.launchCommand
+    expect(launch?.endsWith("pi '--' '--help me fix this'")).toBe(true)
   })
 
   it('adds no separator when a Claude override wrapper is not claude itself', () => {
@@ -195,7 +254,7 @@ describe('Windows PTY startup-command control-byte handling', () => {
       platform: 'win32',
       shell: 'powershell'
     })
-    expect(plan?.launchCommand).toBe('claude \'--\' "func main() {`n`tfmt.Println(`"`$HOME`")`n}"')
+    expect(plan?.launchCommand).toBe('claude \'--\' "func main() {`n`tfmt.Println(""`$HOME"")`n}"')
     expect(plan?.followupPrompt).toBeNull()
     expect(hasControlByte(plan!.launchCommand)).toBe(false)
     const parsed = tokenizeStartupCommand(plan!.launchCommand, 'powershell')
@@ -211,5 +270,181 @@ describe('Windows PTY startup-command control-byte handling', () => {
     expect(submitted.endsWith('\x1b[201~\r')).toBe(true)
     const inner = submitted.slice('\x1b[200~'.length, -'\x1b[201~\r'.length)
     expect(inner).not.toContain('\x1b[201~')
+  })
+})
+
+describe('quoted executable override head (#62791)', () => {
+  const quoted = '"C:\\Program Files\\Vendor\\agent.exe" --model fast'
+  const launch = (shell: AgentStartupShell, override: string, agent: TuiAgent = 'claude') =>
+    buildAgentStartupPlan({
+      agent,
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { [agent]: override },
+      platform: shell === 'posix' ? 'darwin' : 'win32',
+      shell
+    })
+
+  it('runs a quoted PowerShell head through the call operator and keeps the record shell-neutral', () => {
+    for (const override of [quoted, "'C:\\Program Files\\Vendor\\agent.exe' --model fast"]) {
+      const plan = launch('powershell', override)
+      expect(plan?.launchCommand).toBe(`& ${override}`)
+      expect(plan?.launchConfig.agentCommand).toBe(override)
+    }
+    const resume = (shell: AgentStartupShell) =>
+      buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession: { key: 'session_id', id: 'abc' },
+        cmdOverrides: {},
+        platform: 'win32',
+        shell,
+        agentCommand: launch('powershell', quoted)!.launchConfig.agentCommand
+      })!
+    expect(resume('powershell').launchCommand).toMatch(/^& "C:\\Program Files/)
+    expect(resume('powershell').launchConfig.agentCommand).toBe(quoted)
+    expect(resume('cmd').launchCommand).toMatch(/^"C:\\Program Files/)
+  })
+
+  it('adds the call operator only for an explicit PowerShell shell', () => {
+    const plan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { claude: quoted },
+      platform: 'win32'
+    })
+    expect(plan?.launchCommand).toBe(quoted)
+    const draft = (shell?: AgentStartupShell) =>
+      buildAgentDraftLaunchPlan({
+        agent: 'claude',
+        draft: 'hi',
+        cmdOverrides: { claude: quoted },
+        platform: 'win32',
+        shell
+      })?.launchCommand
+    expect(draft()).toMatch(/^"C:\\Program Files/)
+    expect(draft('powershell')).toMatch(/^& "C:\\Program Files/)
+  })
+
+  it('adds the call operator after the Codex terminal input args, which skip a line with `&`', () => {
+    const head = "'/opt/Codex App/codex'"
+    const plan = buildAgentStartupPlan({
+      agent: 'codex',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: { codex: head },
+      platform: 'darwin',
+      shell: 'powershell'
+    })
+    expect(plan?.launchCommand).toBe(`& ${head} '-c' 'disable_paste_burst=true'`)
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'thread-1' },
+      cmdOverrides: {},
+      platform: 'win32',
+      agentHostPlatform: 'linux',
+      shell: 'powershell',
+      agentCommand: head
+    })!.launchCommand
+    expect(resumed.startsWith(`& ${head} '-c' 'disable_paste_burst=true' `)).toBe(true)
+  })
+
+  it('leaves explicit call operators, bare heads, cmd and POSIX shells unchanged', () => {
+    for (const [shell, override] of [
+      ['powershell', `& ${quoted}`],
+      ['powershell', 'C:\\Tools\\agent.exe --model fast'],
+      ['cmd', quoted],
+      ['posix', "'/opt/Vendor App/agent' --model fast"]
+    ] as const) {
+      expect(launch(shell, override)?.launchCommand).toBe(override)
+    }
+  })
+
+  it('resumes a recorded quoted head without a second call operator from the Codex image wrapper', () => {
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'codex',
+      providerSession: { key: 'session_id', id: 'thread-1' },
+      cmdOverrides: {},
+      platform: 'win32',
+      shell: 'powershell',
+      agentCommand: '"C:\\Program Files\\codex\\codex.exe"'
+    })!.launchCommand
+    expect(resumed).toMatch(/^& "C:\\Program Files\\codex\\codex\.exe" .*'thread-1'$/)
+    expect(withCodexStartupImageCommand(resumed, 'powershell')).toContain(
+      'try { & "C:\\Program Files\\codex\\codex.exe" '
+    )
+  })
+
+  it.each(['', '& '])(
+    'keeps one call operator through the Hermes query and OMP fresh wrappers (prefix %j)',
+    (prefix) => {
+      const hermes = buildAgentStartupPlan({
+        agent: 'hermes',
+        prompt: 'hi',
+        cmdOverrides: { hermes: `${prefix}"C:\\Program Files\\Hermes\\hermes.exe"` },
+        platform: 'win32',
+        shell: 'powershell'
+      })!.launchCommand
+      const script = Buffer.from(hermes.split(' ').at(-1)!, 'base64').toString('utf16le')
+      expect(script).toContain(`; & 'C:\\Program Files\\Hermes\\hermes.exe' 'chat'`)
+      expect(
+        launch('powershell', `${prefix}"C:\\Program Files\\omp\\omp.exe"`, 'omp')?.launchCommand
+      ).toContain('{ & "C:\\Program Files\\omp\\omp.exe" --config "$env:ORCA_OMP_FRESH_CONFIG" }')
+    }
+  )
+})
+
+describe('antigravity Agent View on Start suppression', () => {
+  const build = (opts: {
+    shell: AgentStartupShell
+    agentArgs?: string
+    cmdOverride?: string
+    prompt?: string
+    pastesPromptAfterStart?: boolean
+  }) =>
+    buildAgentStartupPlan({
+      agent: 'antigravity',
+      prompt: opts.prompt ?? '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: opts.cmdOverride ? { antigravity: opts.cmdOverride } : {},
+      platform: opts.shell === 'posix' ? 'darwin' : 'win32',
+      shell: opts.shell,
+      agentArgs: opts.agentArgs,
+      antigravityAgentViewOnStart: true,
+      pastesPromptAfterStart: opts.pastesPromptAfterStart ?? true
+    })!
+
+  it('adds launch-only --settings before -- only when Orca pastes after start', () => {
+    const posix = build({ shell: 'posix', agentArgs: '--mode auto -- --extra' })
+    expect(posix.launchCommand).toBe(
+      `agy '--mode' 'auto' '--settings' '{"agentViewOnStart":false}' '--' '--extra'`
+    )
+    expect(posix.launchConfig.agentCommand).toBe("agy '--mode' 'auto' '--' '--extra'")
+    expect(posix.launchConfig.agentArgs).toBe('--mode auto -- --extra')
+
+    expect(
+      build({ shell: 'posix', prompt: 'fix it', pastesPromptAfterStart: false }).launchCommand
+    ).toBe(`agy --prompt-interactive 'fix it'`)
+  })
+
+  it('leaves cmd and PowerShell argv untouched', () => {
+    expect(build({ shell: 'powershell' }).launchCommand).toBe('agy')
+    expect(build({ shell: 'cmd' }).launchCommand).toBe('agy')
+  })
+
+  it('leaves a user --settings alone and adds no flag when the override ends with agy -- or passes --settings', () => {
+    expect(
+      build({ shell: 'posix', agentArgs: `--settings '{"notifications":false}'` }).launchCommand
+    ).toBe(`agy '--settings' '{"notifications":false}'`)
+    expect(build({ shell: 'posix', agentArgs: '--settings /tmp/custom.json' }).launchCommand).toBe(
+      `agy '--settings' '/tmp/custom.json'`
+    )
+    expect(
+      build({ shell: 'posix', cmdOverride: 'agy --settings /tmp/override.json' }).launchCommand
+    ).toBe('agy --settings /tmp/override.json')
+    expect(build({ shell: 'posix', cmdOverride: 'agy --' }).launchCommand).toBe('agy --')
+    expect(build({ shell: 'posix', cmdOverride: 'mise exec -- agy --' }).launchCommand).toBe(
+      'mise exec -- agy --'
+    )
   })
 })

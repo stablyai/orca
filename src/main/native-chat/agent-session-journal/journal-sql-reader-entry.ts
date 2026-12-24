@@ -1,3 +1,4 @@
+import { JournalProviderHistoryPages } from './journal-provider-history-pages'
 import { legacyProofReply } from './journal-legacy-proof-reply'
 import { measureJournalConversionStorage } from './journal-conversion-storage'
 import { JournalForkPreparation } from './journal-fork-preparation'
@@ -9,19 +10,20 @@ import { journalSqlFailure, journalSqlSourceFailure } from './journal-sql-failur
 import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
 import { readJournalSqlDatabase } from './journal-sql-database-read'
-import { readJournalSqlPoint } from './journal-sql-point-read'
+import { readJournalSqlFindTexts, readJournalSqlPoint } from './journal-sql-point-read'
 import { readJournalDomainHistoryFrame } from './journal-domain-history-page'
 import { journalDomainImportState } from './journal-domain-import-rows'
 import * as LegacySource from './database/journal-legacy-source'
+import { prepareEmptyConversion } from './journal-sql-reader-empty-conversion'
 import { compareJournalLegacyChat } from './database/journal-legacy-compare'
-import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import * as WorkerLedger from '../../worker-threads/worker-send-ledger'
 import { settleJournalLazyOutputs } from './journal-stored-output'
 import { measureJournalReaderReply } from './journal-sql-reader-reply-limit'
 import * as ReplyCredit from './journal-sql-reader-reply-credit'
 import { SlowSnapshotTimer } from './journal-read-snapshot-span'
 import { JournalSqlReaderWalGap } from './journal-sql-reader-wal-gap'
 
-installWorkerSendLedger('orca-journal-sql-reader')
+WorkerLedger.installWorkerSendLedger('orca-journal-sql-reader')
 
 if (
   !parentPort ||
@@ -36,6 +38,7 @@ const walGap = new JournalSqlReaderWalGap(workerData.filename)
 let db: Database.Database | undefined
 let original: Database.Database | undefined
 let fork: { id: number; preparation: JournalForkPreparation } | undefined
+const historyPages = new JournalProviderHistoryPages()
 const conversions = new Map<number, JournalDomainImport['pages']>()
 const replyCredit = ReplyCredit.parseJournalReaderReplyCreditGrant(workerData.replyCredit)
 let requests = Promise.resolve()
@@ -121,18 +124,29 @@ port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
     .finally(() => {
       pendingCount -= 1
       if (pendingCount === 0 && db && !fork && conversions.size === 0) {
-        idleShrink.schedule(() =>
-          pendingCount === 0 && !fork && conversions.size === 0 ? (db ?? null) : null
-        )
+        idleShrink.schedule(() => {
+          if (pendingCount !== 0 || fork || conversions.size !== 0) {
+            return null
+          }
+          closeOriginal()
+          return db ?? null
+        })
       }
     })
 })
-port.on('close', () => idleShrink.clear())
+port.on('close', () => {
+  idleShrink.clear()
+  closeOriginal()
+})
 
 async function handle(id: number, operation: JournalSqlReaderRequest['operation']): Promise<void> {
   try {
     if (!db) {
       throw new Error('journal SQL reader is unavailable')
+    }
+    if (operation.kind === 'history-page' || operation.kind === 'history-release') {
+      reply(historyPages.next(id, operation))
+      return
     }
     if (fork && !operation.kind.startsWith('fork-')) {
       throw new Error('fork reader is exclusively reserved')
@@ -178,7 +192,18 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         })
         break
       case 'point':
-        reply({ type: 'point', id, result: readJournalSqlPoint(db, operation.request) })
+        reply(
+          historyPages.start(
+            id,
+            operation.request.operation.kind === 'find-texts'
+              ? await readJournalSqlFindTexts(
+                  db,
+                  operation.request.sessionId,
+                  operation.request.operation
+                )
+              : readJournalSqlPoint(db, operation.request)
+          )
+        )
         break
       case 'database':
         reply({ type: 'database', id, result: readJournalSqlDatabase(db, operation.operation) })
@@ -246,7 +271,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
   } catch (error) {
     let retire = operation.kind === 'fork-prepare'
-    if (fork) {
+    if (fork && operation.kind !== 'history-page' && operation.kind !== 'history-release') {
       try {
         fork.preparation.close()
       } catch {
@@ -256,6 +281,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     if (retire) {
       idleShrink.clear()
       reply({ type: 'failed', error: journalSqlFailure(error) })
+      closeOriginal()
       try {
         db?.close()
       } catch {}
@@ -271,45 +297,18 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
   }
 }
 
+function closeOriginal(): void {
+  const closing = original
+  original = undefined
+  try {
+    closing?.close()
+  } catch {}
+}
+
 function openOriginal(): Database.Database | undefined {
   return (original ??= existsSync(workerData.originalFilename)
     ? LegacySource.openJournalLegacySource(workerData.originalFilename, { timeout: 5000 })
     : undefined)
 }
 
-/** Preserve empty saved epochs independently of legacy-source retirement. */
-function prepareEmptyConversion(
-  source: Database.Database,
-  sessionId: string
-): JournalDomainImport | null {
-  const session = source
-    .prepare('SELECT workspace_id,epoch FROM journal_sessions WHERE session_id=?')
-    .get(sessionId)
-  if (!session) {
-    return null
-  }
-  if (
-    ['journal_rows', 'queued_messages', 'journal_outcome_epochs'].some((t) =>
-      source.prepare(`SELECT 1 FROM ${t} WHERE session_id=? LIMIT 1`).get(sessionId)
-    )
-  ) {
-    return null
-  }
-  return {
-    sessionId,
-    workspaceId: String(session.workspace_id),
-    epoch: String(session.epoch),
-    sourceRevision: LegacySource.journalLegacyChatRevision(source, sessionId),
-    head: {
-      lastSequence: 0,
-      highestFence: 0,
-      contextBoundary: 0,
-      lastActivityAt: 0,
-      derivedTurnItemId: null,
-      historyOrigin: null,
-      queueFailureBoundary: 0,
-      queuePauseMarks: { latestStop: null, resumedSequence: 0, reopenedSequence: 0 }
-    },
-    pages: (function* () {})()
-  }
-}
+WorkerLedger.signalHostedUtilityWorkerLoaded()

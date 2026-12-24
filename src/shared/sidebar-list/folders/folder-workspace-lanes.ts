@@ -10,7 +10,7 @@ import {
 import { ALL_GROUP_KEY } from '../sections/group-keys'
 import { getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import { compareCodePoints, compareSidebarText } from '../sorting/text-order'
-import type { SectionGroupBy } from '../row-types'
+import type { WorktreeGroupBy } from '../row-types'
 
 /** Carry the owning ProjectGroup through emission: FolderWorkspaceRow requires it and emitters cannot resolve owners. */
 export type RenderableFolderWorkspace = {
@@ -50,7 +50,7 @@ export function getRenderableFolderWorkspaces(
 /** Switch exhaustively so new grouping modes cannot silently hide folder workspaces again. */
 export function getFolderWorkspaceLaneKey(
   pair: RenderableFolderWorkspace,
-  groupBy: Exclude<SectionGroupBy, 'repo'>,
+  groupBy: Exclude<WorktreeGroupBy, 'repo'>,
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
 ): string {
   switch (groupBy) {

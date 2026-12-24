@@ -22,8 +22,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getRepositoryIconSectionId } from '@/components/settings/repository/repository-settings-targets'
 import { WslMoveProjectMenuItem } from '@/components/wsl-move/WslMoveProjectMenuItem'
-import { WslMovedRepoUseHereMenuItem } from '@/components/wsl-move/WslMovedUseHereMenuItem'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { getProjectGroupMoveTargets } from '../../../../../../shared/project/groups/project-group-move-targets'
 import type {
   Repo,
   WorktreeVisibilityDefaults
@@ -37,6 +37,10 @@ import {
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
+import {
+  RepoHeaderWindowMenuItems,
+  type ResolvedProjectWindowEntry
+} from './RepoHeaderWindowMenuItems'
 
 function getWorktreeVisibilityMenuLabel(
   repo: Repo,
@@ -64,20 +68,27 @@ export function RepoHeaderProjectActionsMenuContent({
   hostRepos,
   label,
   projectGroups,
-  actions
+  actions,
+  resolvedWindowEntries,
+  align = 'end',
+  sideOffset = 6
 }: {
   repo: Repo
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
+  resolvedWindowEntries: readonly ResolvedProjectWindowEntry[] | null
+  align?: 'start' | 'end'
+  sideOffset?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const moveChoices = getProjectGroupMoveTargets(projectGroups, repo)
   return (
     <DropdownMenuContent
-      align="end"
+      align={align}
       side="bottom"
-      sideOffset={6}
+      sideOffset={sideOffset}
       // Why: Radix portals keep React bubbling through the project header; block menu events from arming row drag/collapse.
       onPointerDown={stopRepoHeaderMenuEvent}
       onMouseDown={stopRepoHeaderMenuEvent}
@@ -107,14 +118,14 @@ export function RepoHeaderProjectActionsMenuContent({
         <FolderTree className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.cbfd565f83', 'New group from project')}
       </DropdownMenuItem>
-      {projectGroups.length > 0 ? (
+      {moveChoices.length > 0 ? (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <FolderInput className="size-3.5" />
             {t('auto.components.sidebar.WorktreeList.4a08fb55f2', 'Move to group')}
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            {projectGroups.map((group) => (
+          <DropdownMenuSubContent scrollable>
+            {moveChoices.map((group) => (
               <DropdownMenuItem
                 key={group.id}
                 disabled={repo.projectGroupId === group.id}
@@ -133,7 +144,7 @@ export function RepoHeaderProjectActionsMenuContent({
         </DropdownMenuItem>
       ) : null}
       <WslMoveProjectMenuItem repo={repo} />
-      <WslMovedRepoUseHereMenuItem repo={repo} />
+      <RepoHeaderWindowMenuItems resolvedEntries={resolvedWindowEntries} />
       <DropdownMenuSeparator />
       <DropdownMenuItem
         onSelect={() =>

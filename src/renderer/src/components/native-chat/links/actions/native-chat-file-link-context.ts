@@ -1,10 +1,15 @@
+import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '../../../../store/types'
-import type { WorktreeRuntimeOwnerState } from '../../../../lib/workspace/ownership/worktree-runtime-owner-state'
+import type { NativeChatWebLinkSourceResolver } from './use-native-chat-link-actions'
+import {
+  workspaceOwnerKeys,
+  type WorktreeRuntimeOwnerState
+} from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   resolveNativeChatSessionFolder,
-  resolveNativeChatTabDirectory,
+  resolveNativeChatTabDirectoryResolution,
   type NativeChatTabDirectoryState
 } from '../../pane/routing/native-chat-tab-directory'
 
@@ -19,9 +24,13 @@ export type NativeChatFileLinkContext = {
   runtimeEnvironmentId: string | null
   /** The chat's own tab (terminal or agent-session); editor opens place beside its group. */
   sourceTabId?: string
-  /** Where relative paths resolve when not worktreePath: a group member's own folder, or the
-   *  sub-folder an adopted chat runs in. Opens stay in worktreeId. */
+  /** Where relative paths resolve when not worktreePath: a group member's own folder, a
+   *  multi-repo Task Folder root, or the sub-folder an adopted chat runs in. Opens stay in worktreeId. */
   pathBase?: string
+  /** An item view's bot: opens in the window that shows the bot's workspace when another does. */
+  openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
+  openWebInOwnerWindow?: (url: string) => boolean
+  resolveWebLinkSource?: NativeChatWebLinkSourceResolver
 }
 
 export type NativeChatFileLinkState = Pick<
@@ -54,18 +63,7 @@ type FileLinkContextInputState = WorktreeRuntimeOwnerState & NativeChatTabDirect
 
 // Every field the directory and owner resolvers read.
 export const FILE_LINK_CONTEXT_INPUT_KEYS = [
-  'repos',
-  'settings',
-  'worktreesByRepo',
-  'detectedWorktreesByRepo',
-  'folderWorkspaces',
-  'projectGroups',
-  'restoredRuntimeHostIdByWorkspaceSessionKey',
-  'activeWorktreeId',
-  'activeWorkspaceExecutionHostId',
-  'runtimeEnvironments',
-  'runtimeEnvironmentCatalogHydrated',
-  'removedRuntimeEnvironmentIds',
+  ...workspaceOwnerKeys,
   'floatingWorkspacePath'
 ] as const satisfies readonly (keyof FileLinkContextInputState)[]
 
@@ -90,7 +88,7 @@ export function createNativeChatFileLinkContextSelector(tabId: string) {
     const owner = selectOwner(state)
     const next = [
       owner,
-      state.unifiedTabsByWorktree,
+      owner === null ? undefined : state.unifiedTabsByWorktree?.[owner],
       // Why: only this tab's pin; the bridge publishes one pin per write across every chat.
       state.structuredSessionLaunchDirectoryByTabId?.[tabId],
       ...FILE_LINK_CONTEXT_INPUT_KEYS.map((key) => state[key])
@@ -111,14 +109,16 @@ export function resolveNativeChatFileLinkContextForOwner(
   if (!worktreeId) {
     return null
   }
-  const worktreePath = resolveNativeChatTabDirectory(state, terminalTabId, worktreeId)
-  if (!worktreePath) {
+  const directory = resolveNativeChatTabDirectoryResolution(state, terminalTabId, worktreeId)
+  if (directory.status !== 'resolved') {
     return null
   }
+  const worktreePath = directory.directory
 
   const pathBase = nativeChatPathBase(
     worktreePath,
-    resolveNativeChatSessionFolder(state, terminalTabId, worktreeId)
+    resolveNativeChatSessionFolder(state, terminalTabId, worktreeId),
+    directory.taskFolderRoot
   )
   return {
     worktreeId,
