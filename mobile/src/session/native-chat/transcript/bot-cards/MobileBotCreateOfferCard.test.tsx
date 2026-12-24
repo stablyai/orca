@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, useEffect, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -178,12 +179,16 @@ function mountCard(options: {
       createElement(
         MobileBotCardHostContext.Provider,
         { value: host },
-        createElement(MobileBotCreateOfferCard, {
-          offer: options.offer,
-          cardId: options.cardId,
-          fallback: 'fallback text',
-          fontScale: 1
-        })
+        createElement(
+          QueryClientProvider,
+          { client: new QueryClient() },
+          createElement(MobileBotCreateOfferCard, {
+            offer: options.offer,
+            cardId: options.cardId,
+            fallback: 'fallback text',
+            fontScale: 1
+          })
+        )
       )
     )
   })

@@ -1,6 +1,7 @@
 import { trackDaemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { StaleBundleRecheck } from './stale-bundle-recheck'
 import { DaemonClient } from '../../transport/client/daemon-client'
+import { DaemonPtyFocusTracker } from './daemon-pty-focus-tracker'
 import { DaemonPtyInputClosedIncarnations } from './daemon-pty-input-closed-incarnations'
 import { DaemonPtyInventoryObservation } from './daemon-pty-inventory-observation'
 import { createDaemonAuditEligibilityTracker } from '../../observability/daemon-audit-eligibility-event'
@@ -29,11 +30,8 @@ import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-inc
 import { removeDaemonListener } from '../../observability/daemon-listener-registry'
 import type { ParsedDaemonPid } from '../../endpoint/identity/daemon-pid-file-parse'
 
-import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
 import { ColdRestorePayloadCache } from '../../history/restoration/cold-restore-payload-cache'
 import { HistoryManager } from '../../history/storage/history-manager'
-import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
-import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import type {
   PtyBackgroundStreamEvent,
@@ -43,42 +41,29 @@ import type {
   DaemonPtyRouterDataEvent,
   DaemonPtyRouterExitEvent
 } from '../../protocol/daemon-pty-router-events'
-import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-bridge-exit'
-import { WslBridgeBootIdentity } from '../wsl/daemon-wsl-bridge-boot-identity'
+import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-pane-exit'
+import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
 
-import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
+import type {
+  DaemonIdentityChangeEvent,
+  DaemonIdleRetirementResult,
+  DaemonPtyAdapterOptions,
+  HistoryRecoveryContext,
+  PendingDaemonSpawnOperation,
+  SnapshotCheckpointResult
+} from './daemon-pty-adapter-options'
 
-export type PendingDaemonSpawnOperation = {
-  exitsBySessionId: Map<string, Omit<DaemonPtyRouterExitEvent, 'id'>[]>
-  ignoredExitIncarnationIds: Set<string>
-  ignoreNextExit: boolean
+export type {
+  DaemonIdentityChangeEvent,
+  DaemonIdleRetirementResult,
+  HistoryRecoveryContext,
+  PendingDaemonSpawnOperation,
+  SnapshotCheckpointResult
 }
-
-export type HistoryRecoveryContext = {
-  freeze: HistoryRecoveryFreeze | null
-  unreadableSessionId: string | null
-  identityChanged: boolean
-}
-
-export type SnapshotCheckpointResult = {
-  checkpoint: HistoryCheckpointResult
-  snapshot: NonNullable<TakePendingOutputResult['snapshot']> | null
-}
-
-export type DaemonIdentityChangeEvent = {
-  previous: DaemonEndpointIdentity
-  current: DaemonEndpointIdentity
-}
-
-export type DaemonIdleRetirementResult =
-  | { state: 'retiring' }
-  | { state: 'busy'; liveSessions: number | null; admissionReopened?: true }
-  | { state: 'unsupported' }
-  | { state: 'unverifiable' }
 
 export abstract class DaemonPtyRuntimeState {
   protected readonly readRunningWslDistros: ReadRunningWslDistros | undefined
-  protected readonly wslBridgeBootIdentity: WslBridgeBootIdentity
+  protected readonly wslBridgeBootIdentity: WslPaneBootIdentity
   readonly protocolVersion: number
   protected socketPath: string
   protected tokenPath: string
@@ -140,6 +125,7 @@ export abstract class DaemonPtyRuntimeState {
     this.sessionIncarnations
   )
   protected inputClosedIncarnations = new DaemonPtyInputClosedIncarnations()
+  protected readonly focusTracker = new DaemonPtyFocusTracker()
   protected pendingSpawnOperationsBySessionId = new Map<string, Set<PendingDaemonSpawnOperation>>()
   protected pendingClaimSpawnOperations = new Set<PendingDaemonSpawnOperation>()
   protected historySpawnLocks = new Map<string, Promise<void>>()
@@ -193,6 +179,7 @@ export abstract class DaemonPtyRuntimeState {
     }
     this.activeSessionIds.delete(sessionId)
     this.inputClosedIncarnations.delete(sessionId)
+    this.focusTracker.forget(sessionId)
     this.clearSessionAwaitingDaemonRecovery(sessionId)
     this.dirtySessionVersions.delete(sessionId)
     this.pausedProducerSessionIds.delete(sessionId)
@@ -249,7 +236,7 @@ export abstract class DaemonPtyRuntimeState {
     this.onAuthenticatedIdentity = opts.onAuthenticatedIdentity ?? null
     this.onIdleRetirementAccepted = opts.onIdleRetirementAccepted ?? null
     this.readRunningWslDistros = opts.readRunningWslDistros
-    this.wslBridgeBootIdentity = opts.wslBridgeBootIdentity ?? new WslBridgeBootIdentity()
+    this.wslBridgeBootIdentity = opts.wslBridgeBootIdentity ?? new WslPaneBootIdentity()
     this.runtimeDir = opts.runtimeDir ?? opts.profileScope ?? null
     this.packagedAppVersion = opts.packagedAppVersion ?? null
     this.supportsCheckpoints = this.protocolVersion >= 4
@@ -279,9 +266,12 @@ export abstract class DaemonPtyRuntimeState {
       this.pausedProducerSessionIds.clear()
       this.observeAuditFailure('transport_closed')
     })
+    const removeClose = this.client.onConnectionClosed(() => this.focusTracker.reset())
     this.removeRuntimeDisconnectListener = () => {
       removeConnect()
       removeDisconnect()
+      removeClose()
+      this.focusTracker.reset()
     }
   }
 

@@ -6,7 +6,9 @@ import {
   type ExecutionHostId
 } from '../../../../../../src/shared/execution-host/execution-host'
 import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
-import { botHomeWorktreeId, hostBotsKey } from '../../../../bots/host-bots-read'
+import { botGroupRouteHref } from '../../../../bots/bot-group-room-host'
+import { useRouteHandoff } from '../../../../navigation/route-handoff'
+import { botHomeWorktreeId, hostBotsKey, readHostBots } from '../../../../bots/host-bots-read'
 import { useOpenBotHome } from '../../../../bots/use-open-bot-home'
 import { openMobileStructuredSession } from '../../agent-session/open-mobile-structured-session'
 import { useOpenMobileSession } from '../../../use-open-mobile-session'
@@ -64,6 +66,14 @@ export function MobileBotCardHostProvider({
       if (!pairedHostClient) {
         return null
       }
+      const refreshListing = (exec: ExecutionHostId, target: RpcClient | null) => {
+        if (!refreshBotListing(queryClient, pairedHostId, exec) && target) {
+          void readHostBots(target, hostBotsKey(pairedHostId, exec), undefined, undefined, {
+            installationId,
+            bindPeer: true
+          })
+        }
+      }
       const pairedInstallationId = directPairings.get(pairedHostId)?.installationId
       if (pairedInstallationId && pairedInstallationId === installationId) {
         const label = hostTitle?.trim() || t('bots.link.computer', 'your computer')
@@ -74,8 +84,7 @@ export function MobileBotCardHostProvider({
           client: pairedHostClient,
           openBotHome: (bot: Parameters<typeof openBotHome>[1]) =>
             openBotHome({ pairedHostId, executionHost: LOCAL_EXECUTION_HOST_ID }, bot),
-          refreshListing: () =>
-            refreshBotListing(queryClient, pairedHostId, LOCAL_EXECUTION_HOST_ID)
+          refreshListing: () => refreshListing(LOCAL_EXECUTION_HOST_ID, pairedHostClient)
         }
       }
       const matches = (relayHosts ?? []).filter((entry) => entry.installationId === installationId)
@@ -94,7 +103,7 @@ export function MobileBotCardHostProvider({
         client: targetClient,
         openBotHome: (bot: Parameters<typeof openBotHome>[1]) =>
           openBotHome({ pairedHostId, executionHost: target.hostId }, bot),
-        refreshListing: () => refreshBotListing(queryClient, pairedHostId, target.hostId)
+        refreshListing: () => refreshListing(target.hostId, targetClient)
       }
     },
     [
@@ -109,6 +118,7 @@ export function MobileBotCardHostProvider({
       queryClient
     ]
   )
+  const router = useRouteHandoff()
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -131,6 +141,8 @@ export function MobileBotCardHostProvider({
             paneKey: chatPaneKey(chatId),
             name: bot.name
           }),
+        room: ({ groupId, threadId }) =>
+          router.push(botGroupRouteHref(pairedHostId, groupId, executionHost, threadId)),
         // Every bot a card names runs on this chat's computer, so its Home opens here, not through link lookup.
         home: (bot, current) =>
           openBotHome(
@@ -139,7 +151,7 @@ export function MobileBotCardHostProvider({
             { current }
           )
       }),
-    [client, pairedHostId, executionHost, openMobileSession, openBotHome]
+    [client, pairedHostId, executionHost, openMobileSession, openBotHome, router]
   )
   // Leaving this chat drops an open still waiting on the host.
   useFocusEffect(useCallback(() => chatOpener.cancel, [chatOpener]))
@@ -202,10 +214,11 @@ export function MobileBotCardHostProvider({
           pairedClientFor={() => pairedHostClient ?? host.client}
           seed={editing}
           submitCreate={
-            editRemote && host.client
+            editRemote
               ? async (params) => {
+                  const source = host.client
                   const currentDest = resolveRemoteDestination(editRemote.installationId)
-                  if (!currentDest?.client) {
+                  if (!source || !currentDest?.client) {
                     throw new Error(
                       t('bots.new.hostUnreachable', 'Can’t reach {{host}}', {
                         host: currentDest?.label ?? editRemote.destination.label
@@ -214,7 +227,7 @@ export function MobileBotCardHostProvider({
                   }
                   try {
                     const settled = await acceptMobileRemoteBotOffer(
-                      host.client!,
+                      source,
                       currentDest.client,
                       editRemote.installationId,
                       editing.fromOffer,
@@ -235,7 +248,7 @@ export function MobileBotCardHostProvider({
           onClose={() => setEditing(null)}
           onCreated={(bot) => {
             setEditing(null)
-            publishHostBot(editHostKey, bot)
+            publishHostBot(editHostKey, bot, queryClient)
           }}
         />
       ) : null}

@@ -49,11 +49,13 @@ const listingQuery = defineHostQuery<HostQueryParams, Answer>({
 
 export function refreshBotListing(qc: Query.QueryClient, id: string, exec: Host.ExecutionHostId) {
   const queryKey = ['orca', id, listingQuery.family, { exec }]
-  for (const query of qc.getQueryCache().findAll({ queryKey })) {
+  const queries = qc.getQueryCache().findAll({ queryKey })
+  for (const query of queries) {
     pending.set(query.queryKey, reads.ALL_FACTS)
     query.invalidate()
     refetchHostQueryAfterInFlight(qc, query)
   }
+  return queries.length > 0
 }
 
 export function retryListings(cache: Query.QueryClient, paired: string) {

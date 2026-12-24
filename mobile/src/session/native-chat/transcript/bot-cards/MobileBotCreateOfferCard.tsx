@@ -1,6 +1,7 @@
 // The card a bot shows with `orca bot create --offer`: a new bot it proposes. Nothing is made until
 // the owner presses Create bot (or creates from Edit); the card then reads Created, from the bots there are.
 import { useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { recomputeOn } from '../../../../hooks/recompute-on'
 import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
@@ -94,6 +95,7 @@ function MobileInteractiveBotOfferCard({
   const colors = useMobileColors()
   const styles = useThemedStyles(offerCardStylesSheet)
   const t = useMobileTranslation()
+  const queryClient = useQueryClient()
   const say = mobileBotCreateOfferSay(t)
   const host = useMobileBotCardHost()
   const client = host?.client ?? null
@@ -111,7 +113,8 @@ function MobileInteractiveBotOfferCard({
   const targetLabel = destination
     ? (resolvedDestination?.label ?? destination.label)
     : (host?.hostLabel ?? '')
-  const bots = useHostBotsEntry(targetHostKey)?.bots ?? NO_BOTS
+  const listing = useHostBotsEntry(targetHostKey)
+  const bots = listing?.bots ?? NO_BOTS
   const takesTemplates = useRouteCapability(BOTS_TEMPLATES_RUNTIME_CAPABILITY)
   const [open, setOpen] = useMobileNativeChatDisclosure(`bot-create-card:${cardId}`, false)
   const [busy, setBusy] = useState(false)
@@ -126,7 +129,9 @@ function MobileInteractiveBotOfferCard({
     hostKey: host?.hostKey ?? null,
     botId: offer.botId,
     offerId: offer.offerId,
-    sourceOfferKey
+    sourceOfferKey,
+    destinationHost: resolvedDestination,
+    listing
   })
   const state = !proposer
     ? null
@@ -255,7 +260,9 @@ function MobileInteractiveBotOfferCard({
         client,
         proposalCreateParams(proposal, agent, { templatePackages: takesTemplates, fromOffer })
       )
-      .then((response) => publishHostBot(host.hostKey, botCreate.interpret(response).bot))
+      .then((response) =>
+        publishHostBot(host.hostKey, botCreate.interpret(response).bot, queryClient)
+      )
       .catch(fail)
       .finally(() => setBusy(false))
   }

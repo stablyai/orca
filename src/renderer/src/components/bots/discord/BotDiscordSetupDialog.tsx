@@ -25,7 +25,7 @@ type Props = {
 
 export function BotDiscordSetupDialog({ bot, guildId, open, onOpenChange, onBrowserOpen }: Props) {
   const t = useTranslate()
-  useConnectorSetupOpen(open)
+  useConnectorSetupOpen('discord', open)
   // Held above DialogContent so stepping aside (which toggles Dialog modal) keeps the watch and done state.
   const waitRef = useRef<DiscordWait | null>(null)
   const [doneServer, setDoneServer] = useState<BotDiscordServer | null>(null)

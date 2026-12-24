@@ -140,7 +140,10 @@ export function projectList(
 ) {
   const has = (list: string[], value: string) => list.some((entry) => norm(entry) === norm(value))
   const kept = partial.filter((name) => has(full, name))
-  return partial.length < limit ? [...kept, ...full.filter((name) => !has(partial, name))] : kept
+  const added = full.filter((name) => !has(partial, name))
+  // Why: a row at the limit may be truncated, so additions only refill the slots removals free.
+  const free = partial.length < limit ? added.length : Math.max(0, limit - kept.length)
+  return [...kept, ...added.slice(0, free)]
 }
 export function newestFirst(a: AcceptedTask, b: AcceptedTask) {
   if (

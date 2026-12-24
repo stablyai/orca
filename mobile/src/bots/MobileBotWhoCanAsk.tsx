@@ -71,6 +71,7 @@ export function MobileAccessFixConfirm(props: {
       title={mobileBotAccessCopy(t, 'fixOnlyMeConfirm', { name })}
       message={mobileBotAccessCopy(t, 'fixOnlyMeConfirmDetail', {
         people: mobileBotAccessNames(
+          t,
           bot.members.map((member) => member.name || member.id),
           intlLocale
         ),

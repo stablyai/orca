@@ -1,5 +1,5 @@
 // Remote-destination reservation state, agent availability check, and takeover count for mobile bot-create offer cards.
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { BotAgent } from '../../../../../../src/shared/bot-types'
 import {
   botCreateOfferTakenOver,
@@ -10,13 +10,16 @@ import type {
   BotOfferDestination
 } from '../../../../../../src/shared/bots/bot-proposal'
 import type { BotOfferSourceState } from '../../../../../../src/shared/rpc-contract/bot-remote-offer-params'
+import type { HostBotsEntry } from '../../../../bots/host-bot-store-types'
+import type { MobileBotCardRemoteDestination } from './mobile-bot-card-host'
 import { workspaceLineageRead } from '../../../../bots/host-bots-operations'
 import type { NewBotAgentChoices } from '../../../../bots/new-bot-host-reads'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   botOfferReservationRead,
-  isMobileRemoteOfferMethodUnavailable
+  isMobileRemoteOfferMethodUnavailable,
+  recoverMobileRemoteBotOffer
 } from './mobile-bot-remote-offer-operations'
 
 /** Whether `host` can run the agent a card asks for, from its New bot answer; a failed read is
@@ -101,8 +104,11 @@ export function useMobileBotCreateOfferRemote(args: {
   offerId: string
   /** Changes when the proposing bot's accepted offers update so stale `null` reads re-fetch. */
   sourceOfferKey?: string
+  destinationHost: MobileBotCardRemoteDestination | null
+  listing: HostBotsEntry | null
 }): MobileBotCreateOfferRemoteState {
-  const { destination, client, hostKey, botId, offerId, sourceOfferKey } = args
+  const { destination, client, hostKey, botId, offerId, sourceOfferKey, destinationHost, listing } =
+    args
   const [revision, setRevision] = useState(0)
   const key = destination
     ? JSON.stringify([hostKey, botId, offerId, sourceOfferKey ?? '', revision])
@@ -142,6 +148,41 @@ export function useMobileBotCreateOfferRemote(args: {
   }, [client, destination, botId, offerId, key])
 
   const state = key && answer?.key === key ? answer.value : undefined
+  const targetClient = destinationHost?.client
+  const installationId = destination?.installationId
+  const checked = useRef<{ reservation: string; since: number } | null>(null)
+  const refreshListing = useEffectEvent(() => destinationHost?.refreshListing?.())
+  useEffect(() => {
+    if (!key || !client || !targetClient || !installationId || state?.result?.state !== 'created') {
+      return
+    }
+    const reservation = state.reservation.attemptId
+    if (checked.current?.reservation !== reservation) {
+      checked.current = { reservation, since: Date.now() }
+      refreshListing()
+      return
+    }
+    const createdBotId = state.result.botId
+    if (
+      !listing ||
+      listing.installationId !== installationId ||
+      listing.listedUpdatedAt < checked.current.since ||
+      listing.bots.some((bot) => bot.id === createdBotId)
+    ) {
+      return
+    }
+    let active = true
+    void recoverMobileRemoteBotOffer(client, targetClient, state)
+      .then((settled) => {
+        if (active && settled?.result?.state === 'deleted') {
+          setAnswer({ key, value: settled })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [client, targetClient, installationId, key, state, listing])
   const failed = Boolean(key && answer?.key === key && answer.failed)
   return {
     state,
