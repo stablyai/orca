@@ -190,12 +190,22 @@ it.each([
   '````md\n```js\ncode\n```\n@everyone takes this\n````\n@Alice over to you',
   '````\n```\n@everyone\n`````\n@Alice over to you',
   '@Alice\r````\r@everyone\r`x`\r`````',
+  '- item\n    ````\n    ```\n    @everyone\n    ````\n@Alice check',
   'See ````one ``` @everyone ``` two```` and ```@everyone``` then @Alice check'
 ])('ignores mentions inside backtick fences and spans: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
 })
+
+it.each(['@Alice\n\n    ````\n    ```\n\n@Bob check', '@Alice\n- ````\n  ```\n@Bob check'])(
+  'keeps mentions after indented code and outdented list fences: %j',
+  (text) => {
+    const ids = ['bot-alice', 'bot-bob']
+    expect(botGroupAudience(text, group, bots)).toEqual(ids)
+    expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids, addressed: true })
+  }
+)
 
 describe('botGroupQuotedReplyDraft', () => {
   it('leaves a draft that mentions someone as typed', () => {

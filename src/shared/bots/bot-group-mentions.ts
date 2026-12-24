@@ -5,6 +5,7 @@ import { createMarkdownIndentedCodeCursor } from '../markdown/markdown-indented-
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
+import { blankBacktickBlocks } from './bot-group-backticks'
 import { botGroupCompactCommand } from './bot-group-compact-command'
 import { mentionStarts } from './bot-group-mention-starts'
 import { addressBotReply } from './bot-group-reply-address'
@@ -37,11 +38,9 @@ const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_hist
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
 const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
-// Backtick fences close only at a line-leading run at least as long; triple-backtick spans close
-// on a matching run. `~~~` fences only from the start of a line or list item, up to a `~~~` later
-// on that line or a line led by as many tildes.
+// Tilde fences open only at the start of a line or list item.
 const UNADDRESSED_PROSE =
-  /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fenceTick>`{3,})(?!`)[^\r\n`]*(?:[\r\n][\s\S]*?)?(?:^[ \t]*\k<fenceTick>`*(?=[ \t]*$)|(?![\s\S]))|(?<!`)(?<tick>`{3,})(?!`)[\s\S]*?(?<!`)\k<tick>(?!`)|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
+  /(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`{3,}|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
@@ -188,12 +187,10 @@ export function roomMentions(
   nameEnd?: RegExp,
   unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
-  return botGroupMentions(
-    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
-    roomNamed(group, bots),
-    roomMemberIds(group),
-    nameEnd
-  )
+  const prose = text.replace(QUOTED_FILE_REFERENCES, blank)
+  const body = unaddressed === UNADDRESSED_TEXT ? blankBacktickBlocks(prose) : prose
+  const masked = body.replace(unaddressed, blank)
+  return botGroupMentions(masked, roomNamed(group, bots), roomMemberIds(group), nameEnd)
 }
 
 /** The other members a member's reply hands off to, each with where it is first named: every
