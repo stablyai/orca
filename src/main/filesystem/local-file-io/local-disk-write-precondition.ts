@@ -194,10 +194,11 @@ async function writeSomeAt(
   return bytesWritten
 }
 
-// What a mount answers when it takes only whole-file writes.
+// What a mount answers when it takes only whole-file writes; Windows reports an unsupported call as EISDIR.
 const NO_IN_PLACE_WRITES = new Set([
   'EACCES',
   'EINVAL',
+  'EISDIR',
   'ENOSYS',
   'ENOTSUP',
   'EOPNOTSUPP',
