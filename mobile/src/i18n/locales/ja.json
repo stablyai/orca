@@ -576,6 +576,8 @@
       "unavailable": "ビジュアライゼーションを利用できません"
     },
     "notice": {
+      "configurationWarning": "{{agent}} の設定に関する警告。詳細を表示。",
+      "deprecationNotice": "{{agent}} からの非推奨のお知らせ。詳細を表示。",
       "compaction": "コンテキストを圧縮しました",
       "contextCleared": "コンテキストをクリアしました",
       "plan": "プラン",
