@@ -119,6 +119,7 @@ export function sectionArgs(): Parameters<typeof useSidebarSectionRows>[0] {
     pinnedDisplayPolicy: 'single-location',
     defaultHostId: 'local',
     worktrees: [worktree],
+    doneLaneOrder: [],
     repos: [repo],
     repoMap,
     worktreeMap: new Map([[worktree.id, worktree]]),

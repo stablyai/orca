@@ -9,7 +9,11 @@ import {
 import { collectActiveRowKeys } from '../selection/active-workspace'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
-import { indexSidebarFeed, rankSidebarFeedWorktrees } from './sidebar-feed-index'
+import {
+  indexSidebarFeed,
+  rankSidebarFeedDoneLane,
+  rankSidebarFeedWorktrees
+} from './sidebar-feed-index'
 import type { FeedLineagePolicy } from './sidebar-feed-lineage-parents'
 import {
   planSidebarFeedRows,
@@ -85,8 +89,11 @@ export function buildSidebarFeedRows(
   extras: SidebarFeedWindowExtras & FeedLineagePolicy = {}
 ): SidebarFeedRows {
   const index = indexSidebarFeed(domains, catalog.repos, extras)
-  const ranked = rankSidebarFeedWorktrees(index, view)
-  const planned = planSidebarFeedRows(domains, index, catalog, view, ranked, extras)
+  const ranked = rankSidebarFeedWorktrees(index, view.sortBy)
+  const planned = planSidebarFeedRows(domains, index, catalog, view, ranked, {
+    ...extras,
+    doneLaneOrder: rankSidebarFeedDoneLane(index, view)
+  })
   const { rows, sectionRows } = renderSidebarFeedRows(planned, view, view.collapsedGroups)
   const active = {
     worktreeId: domains.desktop?.desktopActive.worktreeId ?? null,

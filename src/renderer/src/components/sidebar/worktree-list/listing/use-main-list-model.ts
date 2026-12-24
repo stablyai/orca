@@ -36,7 +36,10 @@ import {
   renderSidebarFeedRows,
   type SidebarFeedView
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-rows'
-import { rankSidebarFeedWorktrees } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import {
+  rankSidebarFeedDoneLane,
+  rankSidebarFeedWorktrees
+} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { mergeDraggedHostSectionOrder } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
 import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
@@ -132,12 +135,14 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
     ]
   )
   const liveIndex = useWindowSidebarFeedIndex(domains, repos)
+  const ranked = useMemo(() => rankSidebarFeedWorktrees(liveIndex, sortBy), [liveIndex, sortBy])
+  const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
   const { workspaceStatuses } = args
-  const ranked = useMemo(
-    () => rankSidebarFeedWorktrees(liveIndex, { groupBy, sortBy, workspaceStatuses }),
+  const rankedDone = useMemo(
+    () => rankSidebarFeedDoneLane(liveIndex, { groupBy, sortBy, workspaceStatuses }),
     [liveIndex, groupBy, sortBy, workspaceStatuses]
   )
-  const rankedIds = useOrderHeldWhileEngaged(useReusedArrayIdentity(ranked), sortBy)
+  const doneLaneOrder = useOrderHeldWhileEngaged(rankedDone, sortBy)
   const index = useProjectRecencyHeldWhileEngaged(liveIndex, args.projectOrderBy)
 
   const ownershipIndex = useWindowOwnershipIndex()
@@ -172,6 +177,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const planned = useMemo(
     () =>
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
+        doneLaneOrder,
         forcedVisibleWorktreeIds: args.agentSendTargetWorktreeId
           ? [args.agentSendTargetWorktreeId]
           : undefined,
@@ -190,6 +196,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       catalog,
       view,
       rankedIds,
+      doneLaneOrder,
       args.agentSendTargetWorktreeId,
       botListedWorktreeIdentities,
       relayedWslCopies,

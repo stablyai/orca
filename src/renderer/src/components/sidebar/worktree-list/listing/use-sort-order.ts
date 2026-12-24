@@ -7,14 +7,9 @@ import {
   type PersistedSortOrderByHost
 } from '@/lib/workspace/persistence/worktree-sort-order-persistence'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { rankWorktreesForSort } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
 import {
-  buildWorktreeComparator,
-  rankWorktreesForSort
-} from '../../../../../../shared/sidebar-list/sorting/smart-sort'
-import { EMPTY_ATTENTION_MAP } from '../../../../../../shared/sidebar-list/sorting/smart-attention-scan'
-import { compareRecentStamps } from '../../../../../../shared/sidebar-list/sorting/stamp-order'
-import {
-  withDoneLaneByRecency,
+  rankDoneLane,
   type StatusLaneView
 } from '../../../../../../shared/sidebar-list/sorting/done-lane-recency'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -42,23 +37,25 @@ const EMPTY_REPO_MAP = new Map<string, Repo>()
 
 type SortOrderArgs = StatusLaneView & { repoMap: Map<string, Repo> }
 
-/** The order the list shows; `sortedIds` stays the saved one, so grouping never rewrites it. */
-function useShownOrder(
-  sorted: Worktree[],
-  sortedIds: string[],
+type SidebarSortOrder = {
+  sortedIds: string[]
+  /** The Done lane's own order from the same sort; `sortedIds` alone is saved. */
+  doneLaneOrder: string[]
+}
+
+function useDoneLaneOrder(
+  sorted: readonly Worktree[],
   { groupBy, sortBy, workspaceStatuses }: StatusLaneView,
-  compareRecent: (a: Worktree, b: Worktree) => number
+  now: number
 ): string[] {
-  const shownIds = useMemo(() => {
-    const view = { groupBy, sortBy, workspaceStatuses }
-    const shown = withDoneLaneByRecency(sorted, view, compareRecent)
-    return shown === sorted ? sortedIds : shown.map(getWorktreeHostIdentity)
-  }, [sorted, sortedIds, groupBy, sortBy, workspaceStatuses, compareRecent])
-  return useReusedArrayIdentity(shownIds)
+  return useMemo(
+    () => rankDoneLane(sorted, { groupBy, sortBy, workspaceStatuses }, now),
+    [sorted, groupBy, sortBy, workspaceStatuses, now]
+  )
 }
 
 // Compute settled order synchronously; selection side effects must not reorder rows under the user.
-function useSettledSidebarWorktreeSortOrder(args: SortOrderArgs): string[] {
+function useSettledSidebarWorktreeSortOrder(args: SortOrderArgs): SidebarSortOrder {
   const { repoMap, sortBy } = args
   // repoMap is only consulted by the 'repo' comparator; gate it so unrelated repo updates do not re-sort.
   const sortRepoMap = sortBy === 'repo' ? repoMap : EMPTY_REPO_MAP
@@ -120,9 +117,9 @@ function useSettledSidebarWorktreeSortOrder(args: SortOrderArgs): string[] {
     })
     return {
       // Why host identity: same-id copies on two machines are separate cards with their own ranks.
-      sorted: ranking.sorted,
       sortedIds: ranking.sorted.map(getWorktreeHostIdentity),
-      compareRecent: buildWorktreeComparator('recent', EMPTY_REPO_MAP, now, EMPTY_ATTENTION_MAP),
+      sorted: ranking.sorted,
+      now,
       detectedLiveSmartSignal: ranking.detectedLiveSmartSignal
     }
     // settledSortEpoch is an intentional trigger not read in the memo; its change signals a recompute.
@@ -177,11 +174,14 @@ function useSettledSidebarWorktreeSortOrder(args: SortOrderArgs): string[] {
     }
   }, [])
 
-  return useShownOrder(recomputedSort.sorted, sortedIds, args, recomputedSort.compareRecent)
+  return {
+    sortedIds,
+    doneLaneOrder: useDoneLaneOrder(recomputedSort.sorted, args, recomputedSort.now)
+  }
 }
 
 /** Rank by host-owned stamps without clocks, settle windows or latches; same-ID host copies retain separate ranks. */
-function useStampSidebarWorktreeSortOrder(args: SortOrderArgs): string[] {
+function useStampSidebarWorktreeSortOrder(args: SortOrderArgs): SidebarSortOrder {
   const { repoMap, sortBy } = args
   const sortRepoMap = sortBy === 'repo' ? repoMap : EMPTY_REPO_MAP
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
@@ -194,9 +194,11 @@ function useStampSidebarWorktreeSortOrder(args: SortOrderArgs): string[] {
   useEffect(() => {
     sortTracker.commit(sortState)
   }, [sortTracker, sortState])
+  const sortedIds = useReusedArrayIdentity(sortState.sortedIds)
   // Why: main's sleeping retention lives as long as this list.
   useSidebarListSession()
-  return useShownOrder(sortState.sortedWorktrees, sortState.sortedIds, args, compareRecentStamps)
+  // Host stamps read no clock.
+  return { sortedIds, doneLaneOrder: useDoneLaneOrder(sortState.sortedWorktrees, args, 0) }
 }
 
 export const useSidebarWorktreeSortOrder = ORCA_SIDEBAR_INPUTS_IS_MAIN

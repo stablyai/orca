@@ -6,7 +6,6 @@ import {
   buildWorktreeComparator,
   sortWorktreesSmart
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
-import { withDoneLaneByRecency } from '../../../../../../shared/sidebar-list/sorting/done-lane-recency'
 import { buildVisibleWorktreeOptionsFromState } from './visible-worktree-options-from-state'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
@@ -19,7 +18,6 @@ import {
   readHiddenVmCheckouts,
   withoutHiddenVmWorktrees
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import { computeRenderedSidebarRows } from './rendered-sidebar-worktree-order'
 import {
   getPinnedWorktreeDisplayPolicy,
@@ -105,7 +103,7 @@ function computeUnmountedVisibleWorktrees(
   let sortedKeys: string[]
 
   if (state.sortBy === 'smart') {
-    const sorted = sortWorktreesSmart(
+    sortedKeys = sortWorktreesSmart(
       allWorktrees,
       state.tabsByWorktree,
       repoMap,
@@ -114,15 +112,6 @@ function computeUnmountedVisibleWorktrees(
       state.ptyIdsByTabId,
       state.migrationUnsupportedByPtyId,
       state.terminalLayoutsByTabId
-    )
-    sortedKeys = withDoneLaneByRecency(
-      sorted,
-      {
-        groupBy: state.groupBy,
-        sortBy: state.sortBy,
-        workspaceStatuses: selectWorkspaceBoardStatuses(state)
-      },
-      buildWorktreeComparator('recent', repoMap, Date.now(), new Map())
     ).map(getWorktreeHostIdentity)
   } else {
     // Non-smart comparators ignore attention; the required argument protects smart-mode callers.
