@@ -286,6 +286,8 @@ export function MobileWebhookReadyCard({
     fact === null || fact.kind === 'pending' || fact.kind === 'noCalls'
       ? null
       : mobileWebhookStatus(fact, now, t)
+  // Its link can be there to copy before the service can call it.
+  const settingUp = waiting || fact?.kind === 'pending'
   const copyLabel =
     copy === 'copied'
       ? t('chat.botCards.webhook.copied', 'Copied')
@@ -295,12 +297,17 @@ export function MobileWebhookReadyCard({
   return (
     <MobileNativeChatCard
       icon={mark(CHAT_CARD_ICON, colors.textPrimary)}
-      title={waiting ? name : t('chat.botCards.webhook.ready', '{{name}} is ready', { name })}
+      title={settingUp ? name : t('chat.botCards.webhook.ready', '{{name}} is ready', { name })}
       text={
         waiting
           ? t('chat.botCards.webhook.gettingLink', 'Getting its link…')
-          : (said ??
-            t('chat.botCards.webhook.pasteLink', 'Paste its link into the service that calls it.'))
+          : fact?.kind === 'pending'
+            ? mobileWebhookStatus(fact, now, t)
+            : (said ??
+              t(
+                'chat.botCards.webhook.pasteLink',
+                'Paste its link into the service that calls it.'
+              ))
       }
       problem={problem}
       later={{
