@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   attemptBrowserGuestUnload,
-  installBrowserGuestUnloadPolicy
+  installBrowserGuestUnloadPolicy,
+  onBrowserGuestUnloadInterrupted
 } from './browser-guest-unload-policy'
 
 function createGuestFixture(onClose?: (opts?: Electron.CloseOpts) => void) {
@@ -142,6 +143,35 @@ describe('browser-guest-unload-policy', () => {
     expect(reply.defaultPrevented).toBe(true)
     expect(close.mock.calls).toEqual([[{ waitForBeforeUnload: true }]])
     expect(await done).toBe('timed-out')
+  })
+
+  it.each([
+    { sequence: ['unresponsive'], proceed: false },
+    { sequence: ['will-prevent-unload', 'unresponsive'], proceed: true },
+    { sequence: ['unresponsive', 'will-prevent-unload'], proceed: true }
+  ])('honors an explicit unload refusal across $sequence', async ({ sequence, proceed }) => {
+    const closing = Promise.withResolvers<void>()
+    const { guest, events } = createGuestFixture(() => closing.resolve())
+    let retry = false
+    const unload = attemptBrowserGuestUnload(guest, {
+      prepare: (signal) => {
+        onBrowserGuestUnloadInterrupted(signal, () => {
+          retry = true
+        })
+        return Promise.resolve(true)
+      }
+    })
+    await closing.promise
+    for (const type of sequence) {
+      const event = createElectronEvent()
+      events.emit(type, event)
+      expect(event.defaultPrevented).toBe(false)
+    }
+    const reply = createElectronEvent()
+    events.emit('-before-unload-fired', reply, proceed)
+    expect(reply.defaultPrevented).toBe(true)
+    expect(await unload).toBe('aborted')
+    expect(retry).toBe(false)
   })
 
   it('settles as timed-out on a missed event and restores normal unload policy with no listener leaks', async () => {

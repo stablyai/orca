@@ -1,6 +1,7 @@
 import { OrcaRuntimeWithOnPtyExit } from '../lifecycle/pty-exit-lifecycle'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { shouldHostPaneAnswerPtyQueries } from '../output/terminal-model-query-authority'
 import {
   isDrivingInputKind,
   type TerminalInputKind
@@ -120,7 +121,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
   }
 
   protected rememberPtyLivenessVerdict(ptyId: string, verdict: PtyLivenessVerdict): void {
-    // Retain certified exits against weak observations; only host-delivered exit evidence may establish exited (docs/reference/ssh-execution-boundary.md).
+    // Retain certified exits against weak observations; only host-delivered exit evidence may establish exited (docs/agents-md-refs/ssh-execution-boundary.md).
     this.ptyLivenessVerdictByPtyId.delete(ptyId)
     this.ptyLivenessObservationSequence += 1
     this.ptyLivenessVerdictByPtyId.set(ptyId, {
@@ -165,6 +166,11 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
 
   getDriver(ptyId: string): RuntimeTerminalDriverState {
     return this.terminalDrivers.get(ptyId)
+  }
+
+  /** The host's own pane shows this PTY and answers its queries; a desktop view's replies are dropped. */
+  isHostPaneTerminalQueryOwner(ptyId: string): boolean {
+    return shouldHostPaneAnswerPtyQueries(ptyId, this.getDriver(ptyId).kind === 'mobile')
   }
 
   protected setDriver(ptyId: string, next: RuntimeTerminalDriverState): void {
@@ -264,7 +270,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     if (this.isResizeSuppressed()) {
       return false
     }
-    this.freshSubscribeGuard.add(ptyId)
+    const releaseFreshLayout = this.freshSubscribeGuard.acquire(ptyId)
     try {
       const result = await this.enqueueLayout(ptyId, { kind: 'desktop', cols, rows })
       if (result.ok) {
@@ -272,7 +278,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
       }
       return result.ok
     } finally {
-      this.freshSubscribeGuard.delete(ptyId)
+      releaseFreshLayout()
     }
   }
 

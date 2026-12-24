@@ -7,6 +7,7 @@ type FrameBounds = {
   scaleY: number
 }
 type FrameBoundsCache = Map<Element, FrameBounds | null>
+type WatchListener = [target: EventTarget, type: string, capture: boolean]
 
 /** Used by both the page overlay and the isolated picker. Keep this factory self-contained (no class/named-const functions) for injection. */
 function createBrowserPickerFrameDom() {
@@ -263,38 +264,39 @@ function createBrowserPickerFrameDom() {
         return null
       }
     },
-    observe(element: Element, root: Document, refresh: () => void): () => void {
+    // Every box and event (type, capture) that can move the element.
+    watchTargets(element: Element, root: Document) {
       const frames = this.framesTo(this.ownerDocument(element), root) ?? []
-      const scrollTargets = new Set<EventTarget>()
-      const windows = new Set<Window>()
-      const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null
+      const boxes = new Set<Element>([element, ...frames])
+      const listeners = frames.map((frame): WatchListener => [frame, 'load', false])
       for (const node of [element, ...frames]) {
-        this.eachSafe([node], (n) => resize?.observe(n, { box: 'border-box' }))
         const doc = this.ownerDocument(node)
-        if (doc?.defaultView && !windows.has(doc.defaultView)) {
-          windows.add(doc.defaultView)
-          scrollTargets.add(doc.defaultView)
-          this.eachSafe(doc.documentElement ? [doc.documentElement] : [], (el) =>
-            resize?.observe(el)
-          )
+        // Each node is in its own document, so every window is listened to once.
+        if (doc?.defaultView) {
+          listeners.push([doc.defaultView, 'scroll', true], [doc.defaultView, 'resize', false])
+          this.eachSafe(doc.documentElement ? [doc.documentElement] : [], (el) => boxes.add(el))
         }
         const seen = new Set<Element>()
         for (let anc: Element | null = node; anc && !seen.has(anc); anc = this.parent(anc)) {
           seen.add(anc)
           const parent = this.parentNode(anc)
           if (this.isShadowRoot(parent)) {
-            scrollTargets.add(parent)
+            listeners.push([parent, 'scroll', true])
           }
         }
       }
-      this.eachSafe(scrollTargets, (t) => t.addEventListener('scroll', refresh, true))
-      this.eachSafe(windows, (view) => view.addEventListener('resize', refresh))
-      this.eachSafe(frames, (frame) => frame.addEventListener('load', refresh))
+      return { frames, boxes, listeners }
+    },
+    observe(element: Element, root: Document, refresh: () => void): () => void {
+      const { boxes, listeners } = this.watchTargets(element, root)
+      const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(refresh) : null
+      this.eachSafe(boxes, (n) => resize?.observe(n, { box: 'border-box' }))
+      this.eachSafe(listeners, ([t, type, capture]) => t.addEventListener(type, refresh, capture))
       return () => {
         this.eachSafe(resize ? [resize] : [], (r) => r.disconnect())
-        this.eachSafe(scrollTargets, (t) => t.removeEventListener('scroll', refresh, true))
-        this.eachSafe(windows, (view) => view.removeEventListener('resize', refresh))
-        this.eachSafe(frames, (frame) => frame.removeEventListener('load', refresh))
+        this.eachSafe(listeners, ([t, type, capture]) =>
+          t.removeEventListener(type, refresh, capture)
+        )
       }
     }
   }

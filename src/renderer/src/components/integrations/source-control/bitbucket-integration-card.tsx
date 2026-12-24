@@ -23,7 +23,8 @@ import {
 } from './source-control-preflight-card-status'
 import { tokenProviderStatusLabel } from './token-source-control-status'
 import { BitbucketCredentialsDialog } from './bitbucket-credentials-dialog'
-import { BitbucketCardNote } from './bitbucket-card-note'
+import { BitbucketCardNote, BitbucketEnvHelp } from './bitbucket-card-note'
+import { RecheckButton } from './cli-source-control-integration-cards'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   bitbucketCredentialStatus,
@@ -179,8 +180,7 @@ function BitbucketHostIntegrationCard({
     t(
       'auto.components.settings.bitbucket.integration.card.scopeFollowsWorkspace',
       'Checked on the host that runs the open workspace. Credentials saved here are stored on that host.'
-    ),
-    hostScope
+    )
   )
   const { statuses, unavailable, refresh, refreshAfterWrite = refresh } = card
   const status =
@@ -213,7 +213,10 @@ function BitbucketHostIntegrationCard({
       ? t('auto.components.settings.bitbucket.integration.card.authModeToken', 'Access token')
       : t('auto.components.settings.bitbucket.integration.card.authModeBasic', 'Email & API token')
     : null
-  const credentialSummary = [authModeLabel, baseUrlOverride].filter(Boolean).join(' · ')
+  const envLabel = envManaged
+    ? t('components.integrations.bitbucket.envSource', 'Environment variables')
+    : null
+  const credentialSummary = [authModeLabel, baseUrlOverride, envLabel].filter(Boolean).join(' · ')
 
   const reloadCardState = (): void => {
     void reloadConnection()
@@ -262,7 +265,8 @@ function BitbucketHostIntegrationCard({
       icon={<BitbucketIcon className="size-5" />}
       name="Bitbucket"
       description={
-        connected
+        unreachableNote ??
+        (connected
           ? account
             ? t(
                 'auto.components.settings.token.source.control.integration.cards.ea204f5e03',
@@ -276,16 +280,18 @@ function BitbucketHostIntegrationCard({
           : t(
               'auto.components.settings.bitbucket.integration.card.description',
               'Pull requests and build statuses for Bitbucket Cloud.'
-            )
+            ))
       }
       checking={status === 'checking'}
       statusTone={connected ? 'connected' : 'attention'}
       statusLabel={tokenProviderStatusLabel({ configured: connected, status }, t)}
       actions={
-        status !== 'checking' &&
-        canManage &&
-        !envManaged &&
-        (credentialStatusKnown || connectionLoadFailed) ? (
+        unreachableNote ? (
+          <RecheckButton onClick={hostScope?.available === false ? null : reloadCardState} />
+        ) : status !== 'checking' &&
+          canManage &&
+          !envManaged &&
+          (credentialStatusKnown || connectionLoadFailed) ? (
           <Button
             variant={storedCredential ? 'outline' : 'default'}
             size="sm"
@@ -303,7 +309,7 @@ function BitbucketHostIntegrationCard({
         ) : null
       }
     >
-      {status !== 'checking' ? (
+      {status !== 'checking' && !unreachableNote ? (
         <IntegrationCardDetails>
           <UnsealedCredentialNotice
             protection={connection?.credentialProtection ?? null}
@@ -312,7 +318,7 @@ function BitbucketHostIntegrationCard({
               'Your Bitbucket credential'
             )}
           />
-          {target ? (
+          {target && !hostScope ? (
             <ProviderHostScopeControl
               labelPrefix={t(
                 'auto.components.settings.bitbucket.integration.card.account_scope_prefix',
@@ -320,7 +326,6 @@ function BitbucketHostIntegrationCard({
               )}
               scope={accountScope}
               className={accountScopeRowClass}
-              followsHostPicker={hostScope !== undefined}
             />
           ) : null}
           {connected ? (
@@ -334,7 +339,10 @@ function BitbucketHostIntegrationCard({
                     )}
                 </p>
                 {credentialSummary ? (
-                  <p className="truncate text-xs text-muted-foreground">{credentialSummary}</p>
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <span className="truncate">{credentialSummary}</span>
+                    {envManaged ? <BitbucketEnvHelp /> : null}
+                  </p>
                 ) : null}
               </div>
               {storedCredential && canManage ? (
@@ -362,16 +370,11 @@ function BitbucketHostIntegrationCard({
               {connectionLoadError}
             </p>
           ) : null}
-          {unreachableNote || writeBlockedNote ? (
-            <p className="text-xs text-muted-foreground">{unreachableNote ?? writeBlockedNote}</p>
+          {writeBlockedNote ? (
+            <p className="text-xs text-muted-foreground">{writeBlockedNote}</p>
           ) : null}
-          {credentialStatusKnown && !unreachableNote && !writeBlockedNote ? (
-            <BitbucketCardNote
-              envManaged={envManaged}
-              status={status}
-              storedCredential={storedCredential}
-              remoteHost={target?.kind === 'environment'}
-            />
+          {credentialStatusKnown && !writeBlockedNote ? (
+            <BitbucketCardNote status={status} storedCredential={storedCredential} />
           ) : null}
           <div className="flex items-center gap-2">
             {!connected ? (

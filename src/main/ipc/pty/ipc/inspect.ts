@@ -159,6 +159,7 @@ export function installPtyInspectIpcHandlers(deps: {
         id: string
         expectedIncarnationId?: string
         scanChildProcesses?: boolean
+        includeForegroundCommandLines?: boolean
         runningWorkSinceMs?: number
         runningWorkCheckId?: string
         steadyState?: boolean
@@ -176,6 +177,9 @@ export function installPtyInspectIpcHandlers(deps: {
           ? { expectedIncarnationId: args.expectedIncarnationId }
           : {}),
         ...(args.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
+        ...(args.includeForegroundCommandLines === true
+          ? { includeForegroundCommandLines: true }
+          : {}),
         ...(args.expectedIncarnationId &&
         typeof args.runningWorkSinceMs === 'number' &&
         Number.isSafeInteger(args.runningWorkSinceMs) &&
@@ -267,7 +271,7 @@ export function installPtyInspectIpcHandlers(deps: {
     }
   )
 
-  // Predeclare serializer ownership before spawn; see docs/mobile-prefer-renderer-scrollback.md.
+  // Predeclare serializer ownership before spawn to suppress daemon seeding.
   ipcMain.handle(
     'pty:declarePendingPaneSerializer',
     async (event, args: { paneKey?: unknown }): Promise<number> => {

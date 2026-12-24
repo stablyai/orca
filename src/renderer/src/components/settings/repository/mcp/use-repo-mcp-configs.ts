@@ -1,6 +1,6 @@
 // A repo's MCP config files on its host: read, opened in the editor, or a starter created. The
 // Repository settings sections that list them (MCP configs, MCP servers) share it.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
@@ -213,16 +213,16 @@ export function useRepoMcpConfigs(repo: Repo) {
   ])
 
   const clearCreateConfirmResetTimer = useCallback((): void => {
-    if (createConfirmResetTimerRef.current !== null) {
-      window.clearTimeout(createConfirmResetTimerRef.current)
-      createConfirmResetTimerRef.current = null
-    }
+    window.clearTimeout(createConfirmResetTimerRef.current ?? undefined)
+    createConfirmResetTimerRef.current = null
   }, [])
 
-  useEffect(() => {
-    void loadConfigs()
+  useEffect(() => void loadConfigs(), [loadConfigs])
+
+  useLayoutEffect(() => {
+    setCreateConfirm(false)
     return clearCreateConfirmResetTimer
-  }, [clearCreateConfirmResetTimer, loadConfigs])
+  }, [clearCreateConfirmResetTimer, targetHostId, targetWorktreeId, targetRootPath])
 
   const openConfigFile = (filePath: string, relativePath: string): void => {
     setActiveWorktree(targetWorktreeId, targetHostId)
@@ -315,5 +315,3 @@ export function useRepoMcpConfigs(repo: Repo) {
     handleCreateStarter
   }
 }
-
-export type RepoMcpConfigs = ReturnType<typeof useRepoMcpConfigs>

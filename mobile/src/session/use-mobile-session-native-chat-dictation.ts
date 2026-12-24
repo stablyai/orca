@@ -1,4 +1,6 @@
-import { useCallback, useEffect } from 'react'
+import { readListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import Constants from 'expo-constants'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
@@ -19,9 +21,46 @@ import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-nati
 import { mobileNativeChatOverlayInputLockReason } from './native-chat/status/mobile-native-chat-overlay-lock-reason'
 import { useMobileSendCompletionGeneration } from './use-mobile-send-completion-generation'
 import type { MobileSessionFeedbackCapabilitiesModel } from './use-mobile-session-feedback-capabilities'
+import type { MobileScreenDictationScope } from './mobile-screen-dictation-scope'
+
+// noteExplicitTerminalOpen also reads fields later hooks assign to this object; naming those here would make the types circular.
+type MobileSessionNativeChatDictationScope = Pick<
+  MobileSessionFeedbackCapabilitiesModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'client'
+  | 'pairedHostClient'
+  | 'connState'
+  | 'agentSessionHostSupport'
+  | 'activeHandle'
+  | 'activeSessionTabId'
+  | 'diffComments'
+  | 'diffCommentsRef'
+  | 'deviceTokenRef'
+  | 'activeHandleRef'
+  | 'activeSessionTab'
+  | 'showToast'
+  | 'resetLiveInputFocus'
+  | 'sessionTabsRef'
+  | 'activeSessionTabIdRef'
+  | 'isFolderWorkspaceRoute'
+  | 'botItemsPageSlot'
+  | 'clientId'
+  | 'clientRef'
+  | 'viewportRef'
+  | 'terminalUnsubsRef'
+  | 'subscribingHandlesRef'
+  | 'leaseOnlyHandlesRef'
+  | 'subscribeSeqRef'
+  | 'explicitOpenHandlesRef'
+  | 'getTerminalPaneViewport'
+  | 'visibleTerminalHandlesRef'
+  | 'pendingSelectionRef'
+> &
+  MobileScreenDictationScope
 
 export function useMobileSessionNativeChatDictation(
-  scope: MobileSessionFeedbackCapabilitiesModel,
+  scope: MobileSessionNativeChatDictationScope,
   sendLiveTerminalInput: (handle: string, bytes: string) => Promise<boolean>,
   itemLink?: MobileSessionItemLink
 ) {
@@ -67,7 +106,17 @@ export function useMobileSessionNativeChatDictation(
     connected: connState === 'connected'
   })
   const runtimeProbe = client ? readRuntimeStatusProbe(client) : null
+  const executionHost = useWorkspaceExecutionHost()
+  const botHost = scope.isFolderWorkspaceRoute ? hostBotsKey(hostId, executionHost) : null
+  const botChat = useSyncExternalStore(
+    subscribeHostBots,
+    () =>
+      botHost !== null &&
+      readListedHostBots(botHost).some((bot) => botHomeWorktreeId(bot) === worktreeId),
+    () => false
+  )
   const nativeChatController = useMobileNativeChatController({
+    botChat,
     itemLink,
     client,
     pairedHostClient,
@@ -103,7 +152,6 @@ export function useMobileSessionNativeChatDictation(
     surfaceKey: JSON.stringify([routeKey, activeHandle, showNativeChat])
   })
 
-  const executionHost = useWorkspaceExecutionHost()
   const paneKey = sessionTabPaneKey(activeSessionTab)
   // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
   const itemsInFront = useBotItemsPageInFront(

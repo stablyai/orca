@@ -286,19 +286,16 @@ jobs:
       ORCA_POSTHOG_WRITE_KEY: ${{ inputs.mode == 'release' && secrets.ORCA_POSTHOG_WRITE_KEY || '' }}
 
   build-unsigned:
-    needs:
-      - preflight
-      - orcad-template
-      - release-javascript
+    needs: preflight
     if: >-
       !cancelled() &&
       needs.preflight.result == 'success' &&
-      needs.preflight.outputs.already_published != 'true' &&
-      needs.release-javascript.result == 'success' &&
-      (needs.orcad-template.result == 'success' ||
-        (needs.orcad-template.result == 'skipped' && needs.preflight.outputs.ships_orcad_template == 'false'))
+      needs.preflight.outputs.already_published != 'true'
     runs-on: windows-2022
     timeout-minutes: 90
+    outputs:
+      shared_js: ${{ steps.release-inputs.outputs.shared_js }}
+      shared_downloads: ${{ steps.shared-downloads.outputs.cache-hit }}
     permissions:
       contents: read
       actions: read
@@ -340,8 +337,16 @@ jobs:
             echo "::error::Checked out HEAD '$actual' does not match validated source_sha '$EXPECTED_SHA'."
             exit 1
           fi
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          # A blobless fetch can leave checkout unable to read changed helpers on Windows.
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
           git checkout "$WORKFLOW_SHA" -- config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+          if [[ ! -f .github/actions/build-bun-aot-runtime-asset/action.yml ]]; then
+            git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- .github/actions/build-bun-aot-runtime-asset/action.yml |
+              git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+            git checkout "$WORKFLOW_SHA" -- .github/actions/build-bun-aot-runtime-asset/action.yml
+          fi
 
       - name: Ensure Rust toolchain for Windows native helpers
         shell: bash
@@ -364,21 +369,39 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
+      # These wrappers only need Node and Cargo. Native build and packaging recheck their outputs.
+      - name: Prebuild Windows launchers and hook during dependency installation
+        id: windows-launchers
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in windows-cli-launcher windows-agent-hook; do
+            script="config/scripts/native-build/windows/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+
       - name: Resolve electron-builder download versions
         id: eb-versions
         shell: bash
         run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
 
-      - name: Cache electron-builder downloads
-        uses: actions/cache@v5
+      # Use the same x64 downloads as the release build without writing to its cache.
+      - name: Restore shared Windows packaging downloads
+        id: shared-downloads
+        uses: actions/cache/restore@v5
         with:
-          path: |
+          path: &windows_downloads |
             ~\AppData\Local\electron\Cache
             ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+
+      - name: Cache twin downloads when the release cache is cold
+        if: steps.shared-downloads.outputs.cache-hit != 'true'
+        uses: actions/cache@v5
+        with:
+          path: *windows_downloads
           key: electron-builder-win-x64-${{ steps.eb-versions.outputs.versions }}
-          restore-keys: |
-            electron-builder-win-x64-
-            electron-builder-win-
 
       - name: Install dependencies (Windows)
         uses: nick-fields/retry@v4
@@ -387,6 +410,17 @@ jobs:
           max_attempts: 3
           retry_wait_seconds: 30
           command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Prebuild the terminal host and sidecar
+        id: desktop-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
 
       - name: Build internal packages
         shell: bash
@@ -402,23 +436,73 @@ jobs:
           native-runtime: electron
           node-version: ${{ steps.setup-node.outputs.node-version }}
 
+      # Only checkout and native preparation overlap qualification. Recheck both producer results at approval.
+      - name: Wait for release inputs
+        id: release-inputs
+        timeout-minutes: 30
+        uses: actions/github-script@v8
+        with:
+          retries: 3
+          script: |
+            const deadline = Date.now() + 30 * 60_000
+            const needTemplate = process.env.ORCA_REQUIRE_ORCAD_TEMPLATE === '1'
+            const query = { ...context.repo, run_id: context.runId, per_page: 100 }
+            while (Date.now() < deadline) {
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...query, filter: 'latest'
+              })
+              const bundle = jobs.find(job => job.name === 'release-javascript / bundle')
+              const failed = jobs.find(job =>
+                (job === bundle || (needTemplate && job.name.startsWith('orcad-template / '))) &&
+                job.status === 'completed' && !['success', 'skipped'].includes(job.conclusion)
+              )
+              if (failed) throw new Error(`${failed.name} ended with ${failed.conclusion}`)
+              if (bundle?.status === 'completed') {
+                if (bundle.conclusion !== 'success') throw new Error('JavaScript build did not succeed')
+                const archive = bundle.steps.find(step => step.name === 'Archive release JavaScript')
+                if (!['success', 'skipped'].includes(archive?.conclusion)) {
+                  throw new Error('Could not determine release JavaScript support')
+                }
+                const shared = archive.conclusion === 'success'
+                const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, query)
+                const ready = name => artifacts.some(a => a.name === name && !a.expired)
+                if ((!shared || ready('release-javascript')) && (!needTemplate || ready('orcad-template'))) {
+                  core.setOutput('shared_js', String(shared))
+                  return
+                }
+              }
+              await new Promise(resolve => setTimeout(resolve, 15_000))
+            }
+            throw new Error('Timed out waiting for Azure twin build inputs')
+
       - name: Install mobile dependencies (fallback when shared JS unsupported)
-        if: needs.release-javascript.outputs.supported != 'true'
+        if: steps.release-inputs.outputs.shared_js != 'true'
         uses: ./.github/actions/install-mobile-dependencies
 
+      # The runtime builds from source and workspace packages, independently of the app output.
+      - name: Build Bun AOT runtime asset (Windows)
+        id: bun-aot
+        background: true
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+        env:
+          ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+
       - name: Download release JavaScript
-        if: needs.release-javascript.outputs.supported == 'true'
+        if: steps.release-inputs.outputs.shared_js == 'true'
         uses: actions/download-artifact@v8
         with:
           name: release-javascript
           path: .build/release-javascript
 
+      - wait: windows-launchers
+
       - name: Build app host output
         shell: bash
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          SHARED_JAVASCRIPT: ${{ needs.release-javascript.outputs.supported }}
-          ORCA_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ needs.release-javascript.outputs.source_sha }}
+          SHARED_JAVASCRIPT: ${{ steps.release-inputs.outputs.shared_js }}
+          ORCA_RELEASE_JAVASCRIPT_SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
           ORCA_RELEASE_JAVASCRIPT_BUILD_IDENTITY: ${{ inputs.mode == 'test' && 'dev' || '' }}
           ORCA_BUILD_IDENTITY: ${{ inputs.mode == 'release' && 'stable' || '' }}
           ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
@@ -439,6 +523,22 @@ jobs:
           name: orcad-template
           path: out/orcad-template
 
+      - wait: bun-aot
+
+      - name: Verify bundled Bun AOT runtime asset ready
+        if: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' }}
+        shell: bash
+        env:
+          BUN_AOT_BIN: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$BUN_AOT_BIN" ]]; then
+            echo "::error::Bundled Bun AOT runtime binary missing at $BUN_AOT_BIN."
+            exit 1
+          fi
+
+      - wait: desktop-rust
+
       - name: Package unsigned Windows x64 app and export NSIS uninstaller
         uses: nick-fields/retry@v4
         with:
@@ -447,9 +547,13 @@ jobs:
           retry_wait_seconds: 30
           command: 'node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never'
         env:
+          # Only the unpacked app and exported uninstaller survive. The signed repack uses normal compression.
+          ELECTRON_BUILDER_COMPRESSION_LEVEL: '1'
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
           ORCA_WINDOWS_SIGNING_PROVIDER: azure
           ORCA_LOCAL_BUILD_VERSION: ${{ inputs.mode == 'test' && needs.preflight.outputs.version || '' }}
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '.build/bun-aot-runtime/orca-runtime-win32-x64.exe' || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
           ORCA_WIN_UNINSTALLER_EXPORT_PATH: ${{ runner.temp }}\uninstaller-signing\unsigned\orca-uninstaller.exe
 
       - name: Verify Windows node-pty ConPTY runtime
@@ -527,6 +631,9 @@ jobs:
           if (-not ($list -contains 'resources\bin\orca-terminal-host.exe')) {
             throw 'resources\bin\orca-terminal-host.exe was not staged for signing.'
           }
+          if ((Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') -and -not ($list -contains 'resources\runtime\bun-aot\orca-runtime.exe')) {
+            throw 'resources\runtime\bun-aot\orca-runtime.exe was not staged for signing.'
+          }
 
           Set-Content -Path 'inner-signing-list.txt' -Value ($list -join "`n")
           Write-Host "Staged $($list.Count) unsigned PE files for Azure signing:"
@@ -570,11 +677,16 @@ jobs:
   stage-for-approval:
     needs:
       - preflight
+      - orcad-template
+      - release-javascript
       - build-unsigned
     if: >-
       !cancelled() &&
       needs.preflight.result == 'success' &&
       needs.preflight.outputs.already_published != 'true' &&
+      needs.release-javascript.result == 'success' &&
+      (needs.orcad-template.result == 'success' ||
+        (needs.orcad-template.result == 'skipped' && needs.preflight.outputs.ships_orcad_template == 'false')) &&
       needs.build-unsigned.result == 'success'
     runs-on: ubuntu-slim
     timeout-minutes: 15
@@ -587,6 +699,14 @@ jobs:
       unique_inner_count: ${{ steps.combine-and-hash.outputs.unique_inner_count }}
       total_signature_count: ${{ steps.combine-and-hash.outputs.total_signature_count }}
     steps:
+      - name: Check Windows inputs against the JavaScript producer
+        if: >-
+          needs.build-unsigned.outputs.shared_js != needs.release-javascript.outputs.supported ||
+          needs.preflight.outputs.source_sha != needs.release-javascript.outputs.source_sha
+        run: |
+          echo "::error::Windows build inputs differ from the successful release JavaScript job."
+          exit 1
+
       - name: Refuse rerun
         env:
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -763,24 +883,6 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n"), "utf8");
           '
 
-      - name: Notify Slack that Azure twin signing is waiting for approval
-        if: inputs.mode == 'release'
-        continue-on-error: true
-        env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
-          TAG: ${{ needs.preflight.outputs.tag }}
-          SOURCE_SHA: ${{ needs.preflight.outputs.source_sha }}
-          SIG_COUNT: ${{ steps.combine-and-hash.outputs.total_signature_count }}
-          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          if [ -z "$SLACK_WEBHOOK_URL" ]; then
-            echo "SLACK_WEBHOOK_URL not set; skipping Slack approval notification."
-            exit 0
-          fi
-          SHORT_SHA="${SOURCE_SHA:0:12}"
-          TEXT="Orca Windows Azure twin (x64) for \`${TAG}\` (\`${SHORT_SHA}\`, ${SIG_COUNT} Azure signatures) is ready for \`windows-signing\` approval.\n<${RUN_URL}|Open GitHub Actions run to approve>"
-          jq -n --arg text "$TEXT" '{text: $text}' | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" >/dev/null
-
   # Privileged signing job: checks out the validated tag/main source SHA so `--prepackaged` repacks
   # with the exact tag's electron-builder config and NSIS scripts, restores only verification/signing
   # helpers from main, signs with Azure OIDC, and hands verified bytes to publish-r2. Holds no R2 keys.
@@ -841,14 +943,18 @@ jobs:
             echo "::error::Checked out HEAD '$actual' does not match validated source_sha '$SOURCE_SHA'."
             exit 1
           fi
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
-          git checkout "$WORKFLOW_SHA" -- \
-            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs \
-            config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs \
-            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs \
+          GIT_NO_LAZY_FETCH=1 git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
+          helpers=(
+            config/scripts/desktop-distribution/nsis/replace-cached-nsis-elevate.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-azure-twin.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-inner-signature.mjs
+            config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs
+            config/scripts/desktop-distribution/windows/verify-windows-payload-signatures.mjs
             config/scripts/desktop-distribution/windows/windows-inner-signing-batch.mjs
+          )
+          git ls-tree -r --format='%(objectname)' "$WORKFLOW_SHA" -- "${helpers[@]}" |
+            git fetch --no-tags --no-write-fetch-head --depth=1 --refetch --no-filter --stdin origin
+          git checkout "$WORKFLOW_SHA" -- "${helpers[@]}"
 
       - name: Setup pnpm
         uses: pnpm/setup@v2
@@ -869,13 +975,8 @@ jobs:
       - name: Restore electron-builder downloads cache
         uses: actions/cache/restore@v5
         with:
-          path: |
-            ~\AppData\Local\electron\Cache
-            ~\AppData\Local\electron-builder\Cache
-          key: electron-builder-win-x64-${{ steps.eb-versions.outputs.versions }}
-          restore-keys: |
-            electron-builder-win-x64-
-            electron-builder-win-
+          path: *windows_downloads
+          key: electron-builder-${{ needs.build-unsigned.outputs.shared_downloads == 'true' && 'win' || 'win-x64' }}-${{ steps.eb-versions.outputs.versions }}
 
       - name: Install repack and verification dependencies
         uses: nick-fields/retry@v4
@@ -1131,6 +1232,7 @@ jobs:
 
           $env:ORCA_WINDOWS_SIGNING_PROVIDER = 'azure'
           $env:ORCA_LOCAL_BUILD_VERSION = if ($env:MODE -eq 'test') { $env:VERSION } else { '' }
+          $env:ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME = if (Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') { '1' } else { '' }
           $env:ORCA_WIN_UNINSTALLER_SIGNED_PATH = $stagedUninstaller
           $prepackagedDir = Join-Path $env:GITHUB_WORKSPACE $unpacked
           & pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never --prepackaged $prepackagedDir
@@ -1231,7 +1333,8 @@ jobs:
           }
           $report.Add("OUTER INSTALLER: $installerName | Status=$($sig.Status) | Subject=$(if ($signer) { $signer.Subject } else { '<none>' }) | Thumbprint=$(if ($signer) { $signer.Thumbprint } else { '<none>' }) | $tsText")
 
-          # 2. NSIS archive codecs & orcad-template manifest completeness.
+          # 2. NSIS archive codecs, bundled Bun AOT runtime, & orcad-template manifest completeness.
+          $env:ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME = if (Test-Path -LiteralPath 'config/bundled-bun-aot-runtime.cjs') { '1' } else { '' }
           node config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs $installerPath
           if ($LASTEXITCODE -ne 0) {
             $failures.Add("[x64] verify-windows-installer-archive.cjs failed for $installerName")
@@ -1383,6 +1486,10 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      already_published: ${{ steps.upload-r2.outputs.already_published }}
+      versioned_url: ${{ steps.upload-r2.outputs.versioned_url }}
+      latest_url: ${{ steps.upload-r2.outputs.latest_url }}
     steps:
       - name: Refuse rerun
         env:
@@ -1454,6 +1561,7 @@ jobs:
           '
 
       - name: Upload verified Azure twin installer to R2 (downloads.orca.dev)
+        id: upload-r2
         env:
           GH_TOKEN: ${{ github.token }}
           HANDOFF_DIR: ${{ runner.temp }}/publish-handoff
@@ -1568,6 +1676,11 @@ jobs:
                 echo "- **Verified existing URL**: \`${VERSIONED_URL}\` (${EXISTING_LEN} bytes)"
                 echo "- **Action**: Verified existing immutable object and stopped without re-uploading."
               } >> "$GITHUB_STEP_SUMMARY"
+              {
+                echo "already_published=true"
+                echo "versioned_url=${VERSIONED_URL}"
+                echo "latest_url="
+              } >> "$GITHUB_OUTPUT"
               exit 0
             elif ! grep -Eq '404|Not Found|NoSuchKey' "$HEAD_ERR"; then
               echo "::error::Unexpected R2 error checking ${VERSIONED_EXE_KEY}: $(cat "$HEAD_ERR")"
@@ -1694,3 +1807,82 @@ jobs:
             echo "| --- | --- | --- | ---: | --- | --- |"
             echo "| \`x64\` | \`${VERSIONED_URL}\` | \`${LATEST_URL:-<not moved>}\` | ${SIZE} | \`${SHA256}\` | \`${THUMBPRINT}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "already_published=false"
+            echo "versioned_url=${VERSIONED_URL}"
+            echo "latest_url=${LATEST_URL}"
+          } >> "$GITHUB_OUTPUT"
+
+  notify-slack:
+    needs:
+      - preflight
+      - orcad-template
+      - release-javascript
+      - build-unsigned
+      - stage-for-approval
+      - sign-verify
+      - publish-r2
+    if: >-
+      always() &&
+      !cancelled() &&
+      github.repository == 'stablyai/orca' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.mode == 'release' &&
+      !(needs.preflight.result == 'success' && needs.preflight.outputs.already_published == 'true') &&
+      !(needs.publish-r2.result == 'success' && needs.publish-r2.outputs.already_published == 'true')
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions: {}
+    steps:
+      - name: Notify Slack with final Azure twin result
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          INPUT_TAG: ${{ inputs.tag }}
+          SIG_COUNT: ${{ needs.stage-for-approval.outputs.total_signature_count }}
+          VERSIONED_URL: ${{ needs.publish-r2.outputs.versioned_url }}
+          LATEST_URL: ${{ needs.publish-r2.outputs.latest_url }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          ORCAD_RESULT: ${{ needs.orcad-template.result }}
+          JS_RESULT: ${{ needs.release-javascript.result }}
+          BUILD_RESULT: ${{ needs.build-unsigned.result }}
+          STAGE_RESULT: ${{ needs.stage-for-approval.result }}
+          SIGN_RESULT: ${{ needs.sign-verify.result }}
+          PUBLISH_RESULT: ${{ needs.publish-r2.result }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL not set; skipping Slack notification."
+            exit 0
+          fi
+
+          LABEL="${TAG:-${INPUT_TAG:-unknown}}"
+
+          if [ "$PUBLISH_RESULT" = "success" ]; then
+            LINK_LINE="<${VERSIONED_URL}|${VERSIONED_URL}>"
+            if [ -n "$LATEST_URL" ]; then
+              LINK_LINE="${LINK_LINE} · <${LATEST_URL}|latest/azure>"
+            fi
+            TEXT="$(printf 'Orca Windows Azure twin (x64) `%s` published (%s Azure signatures).\n%s' "$LABEL" "${SIG_COUNT:-?}" "$LINK_LINE")"
+          else
+            FAILED=()
+            [ "$PREFLIGHT_RESULT" = "failure" ] && FAILED+=("preflight")
+            [ "$ORCAD_RESULT" = "failure" ] && FAILED+=("orcad-template")
+            [ "$JS_RESULT" = "failure" ] && FAILED+=("release-javascript")
+            [ "$BUILD_RESULT" = "failure" ] && FAILED+=("build-unsigned")
+            [ "$STAGE_RESULT" = "failure" ] && FAILED+=("stage-for-approval")
+            [ "$SIGN_RESULT" = "failure" ] && FAILED+=("sign-verify")
+            [ "$PUBLISH_RESULT" = "failure" ] && FAILED+=("publish-r2")
+            if [ "${#FAILED[@]}" -eq 0 ]; then
+              echo "No job failed (likely cancelled); skipping Slack notification."
+              exit 0
+            fi
+            FAILED_LIST="$(printf '%s, ' "${FAILED[@]}")"
+            FAILED_LIST="${FAILED_LIST%, }"
+            TEXT="$(printf 'Orca Windows Azure twin (x64) `%s` failed (%s).\n<%s|Open failed GitHub Actions run>' "$LABEL" "$FAILED_LIST" "$RUN_URL")"
+          fi
+
+          jq -n --arg text "$TEXT" '{text: $text}' | curl -fsS -X POST -H 'Content-Type: application/json' --data @- "$SLACK_WEBHOOK_URL" >/dev/null

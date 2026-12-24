@@ -30,8 +30,9 @@ async function findCloneTargetConflict(
   const saved = findSaved(pathKeys)
   if (saved && !isFolderRepo(saved)) {
     try {
-      await reuseSavedCloneTarget(() => findSaved(pathKeys), url, hostId)
-      return null
+      if (await reuseSavedCloneTarget(() => findSaved(pathKeys), url, hostId)) {
+        return null
+      }
     } catch {
       return 'other-repository'
     }

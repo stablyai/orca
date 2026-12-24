@@ -24,12 +24,3 @@ export type WorkspaceSessionSetResult = {
   status: 'applied' | 'skipped'
   relays?: 'applied' | 'unchanged' | 'refused'
 }
-
-export type DesktopRelayWriteResult = {
-  applied: ExecutionHostId[]
-  unchanged: ExecutionHostId[]
-  /** Fenced partitions (a frozen source, a held move): nothing changed; resend later. */
-  skipped: ExecutionHostId[]
-  /** Applied hosts where main kept an id it holds in place of the window's; resend a baseline later. */
-  refused: ExecutionHostId[]
-}

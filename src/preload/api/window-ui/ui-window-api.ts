@@ -6,6 +6,7 @@ import type {
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
@@ -57,7 +58,7 @@ export type UiWindowApi = {
   writeClipboardImage: (dataUrl: string) => Promise<void>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
   /** Reports native action dispatch, not clipboard delivery. */
-  performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
+  performNativeSelectionAction: (action: AppMenuSelectionAction) => Promise<boolean>
   writeClipboardFile: (
     args:
       | {
@@ -88,9 +89,12 @@ export type UiWindowApi = {
   maximize: () => void
   isMaximized: () => Promise<boolean>
   onMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
-  /** Focused, shown and not minimized, from the window itself. */
+  /** Focused, shown and not minimized, from the owning window itself. */
   isWindowActive: () => Promise<boolean>
   onWindowActiveChanged: (callback: (active: boolean) => void) => () => void
+  /** Shown and not minimized (includes unfocused visible windows), from the owning window itself. */
+  isWindowShown?: () => Promise<boolean>
+  onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   requestClose: () => void
   popupMenu: () => void
   openSettings: () => void

@@ -28,11 +28,13 @@ function isTypedTextSourceRow(row: RowEntry): boolean {
 export function useWorkItemSourcePresentation(
   foundation: Foundation,
   options?: {
+    excludedBranchNames?: ReadonlySet<string>
     linearUrlIntent?: ReturnType<typeof parseBoundedSmartWorkspaceLinearIssueUrlIntent>
     linearUrlIntentOwnsInput?: boolean
     linearQuery?: string
   }
 ) {
+  const excludedBranchNames = options?.excludedBranchNames
   const {
     jiraSource,
     branches,
@@ -101,6 +103,7 @@ export function useWorkItemSourcePresentation(
         selectedRepoId: selectedRepo?.id ?? null,
         value
       }),
+      excludedBranchNames,
       githubItems: getVisibleHeldProviderResults({
         items: githubItems,
         value,
@@ -143,6 +146,7 @@ export function useWorkItemSourcePresentation(
     branches,
     branchResultsSource,
     debouncedQuery,
+    excludedBranchNames,
     githubItems,
     githubUrlIntent,
     gitlabSourceAvailable,
@@ -238,7 +242,12 @@ export function useWorkItemSourcePresentation(
     linearLoading && (!linearUrlIntentOwnsInput || showLinearUrlLoadingFeedback)
   const loading = jiraSource.intent
     ? jiraSource.loading
-    : githubLoading || gitlabLoading || branchesLoading || visibleLinearLoading || jiraLoading
+    : githubLoading ||
+      gitlabLoading ||
+      branchesLoading ||
+      visibleLinearLoading ||
+      jiraLoading ||
+      (mode === 'jira' && !foundation.disabled && !foundation.jiraConnection.loaded)
   // Why: only spin on first load, not refreshes with retained rows.
   const showSearchSpinner = loading && searchResultRows.length === 0
   const ActiveInputIcon =

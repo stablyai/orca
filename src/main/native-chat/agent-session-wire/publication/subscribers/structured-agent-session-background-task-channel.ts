@@ -50,7 +50,8 @@ export class StructuredAgentSessionBackgroundTaskChannel {
         sessionId: string,
         childWorkId: string
       ) => StructuredCommandDetailRecord | null
-    }
+    },
+    private readonly shutdownSignal?: () => AbortSignal
   ) {
     subscribers.hooks.readBackgroundTaskLane = this.laneRead
     this.stopRecordWakes = deps.store.onRecordsChanged?.(this.recordsChanged) ?? (() => {})
@@ -110,23 +111,26 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     replaceNormalizedHistory = true
   ): Promise<AgentSessionHistoryResult> {
     const journal = (await this.conversation(request.sessionId)).journal
-    const { result, queue: captured } = await captureRequestFrame(journal, () =>
-      readStructuredAgentSessionHistoryResult({
-        journal,
-        record: this.deps.store.getConversation(request.sessionId),
-        forkMarker: readForkMarker(this.deps.store, request.sessionId),
-        request,
-        scope,
-        reader,
-        replaceNormalizedHistory,
-        capture: (rows) =>
-          captureJournalFrame(
-            this.subscribers.frameHooks(request.sessionId, journal),
-            request.sessionId,
-            journal,
-            rows
-          )
-      })
+    const { result, queue: captured } = await captureRequestFrame(
+      journal,
+      () =>
+        readStructuredAgentSessionHistoryResult({
+          journal,
+          record: this.deps.store.getConversation(request.sessionId),
+          forkMarker: readForkMarker(this.deps.store, request.sessionId),
+          request,
+          scope,
+          reader,
+          replaceNormalizedHistory,
+          capture: (rows) =>
+            captureJournalFrame(
+              this.subscribers.frameHooks(request.sessionId, journal),
+              request.sessionId,
+              journal,
+              rows
+            )
+        }),
+      this.shutdownSignal?.()
     )
     const queue = captured?.value
     const backgroundTasks = this.read(request.sessionId)

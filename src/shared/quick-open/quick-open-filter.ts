@@ -1,5 +1,4 @@
-/** Pure listing policy shared by main/SSH relay to keep pruning, exclusions and limits aligned; callers own I/O and path translation
- * (docs/design/share-quick-open-file-listing.md). */
+/** Pure listing policy shared by main/SSH relay to keep pruning, exclusions and limits aligned; callers own I/O and path translation. */
 import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
@@ -45,7 +44,7 @@ function containsBlockedRelPath(path: string, blockedPath: string): boolean {
 /** Segment-walk without split allocation for ~100k-file repos; backstop rg/git pruning when blocked paths slip through. */
 export function shouldIncludeQuickOpenPath(path: string): boolean {
   for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
-    if (containsBlockedRelPath(path, blockedPath)) {
+    if (path.includes(blockedPath) && containsBlockedRelPath(path, blockedPath)) {
       return false
     }
   }
@@ -56,8 +55,10 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
     if (end === -1) {
       end = len
     }
-    const segment = path.substring(start, end)
-    if (segment === NON_DOTTED_PRUNE || HIDDEN_DIR_BLOCKLIST.has(segment)) {
+    if (
+      (path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.slice(start, end))) ||
+      (end - start === NON_DOTTED_PRUNE.length && path.startsWith(NON_DOTTED_PRUNE, start))
+    ) {
       return false
     }
     start = end + 1
@@ -235,51 +236,11 @@ export function normalizeQuickOpenRgLine(rawLine: string, outputMode: RgOutputMo
   const root = windowsPath ? outputMode.rootPath.replace(/\\/g, '/') : outputMode.rootPath
   const normalizedRoot = `${root.replace(/\/+$/, '')}/`
   if (normalized.startsWith(normalizedRoot)) {
-    const rel = normalized.substring(normalizedRoot.length)
+    const rel = normalized.slice(normalizedRoot.length)
     if (!rel || isParentRelativePath(rel) || rel.startsWith('/')) {
       return null
     }
     return rel
   }
   return null
-}
-
-export type GitLsFilesArgs = {
-  primary: string[]
-  ignoredPass: string[]
-}
-
-/** Prepend positive . pathspec before exclude-only specs to avoid Git’s edge-case default selection. */
-export function buildGitLsFilesArgsForQuickOpen(
-  excludePathPrefixes: readonly string[] = []
-): GitLsFilesArgs {
-  const excludeSpecs: string[] = []
-  for (const prefix of excludePathPrefixes) {
-    excludeSpecs.push(`:(exclude,glob)${escapeGlobPath(prefix)}`)
-    excludeSpecs.push(`:(exclude,glob)${escapeGlobPath(prefix)}/**`)
-  }
-  const trailingPathspecs = excludeSpecs.length > 0 ? ['--', '.', ...excludeSpecs] : []
-  // Why: collapse untracked trees so callers expand only allowed dir placeholders via the bounded walker.
-  const directoryCollapseArgs = ['--directory', '--no-empty-directory']
-
-  // Why: -z NUL preserves real Git paths; -s stage mode identifies gitlinks without lstat probes.
-  const primary = [
-    '-z',
-    '-s',
-    '--cached',
-    '--others',
-    '--exclude-standard',
-    ...directoryCollapseArgs,
-    ...trailingPathspecs
-  ]
-  const ignoredPass = [
-    '-z',
-    '-s',
-    '--others',
-    '--ignored',
-    '--exclude-standard',
-    ...directoryCollapseArgs,
-    ...trailingPathspecs
-  ]
-  return { primary, ignoredPass }
 }

@@ -13,7 +13,7 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { CLOSE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { isBotPage } from '@/components/bots/bot-workspace'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
@@ -162,6 +162,14 @@ export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitR
   requestBackgroundTerminalWorktreeMount({ worktreeId, tabIds: [request.tabId] })
 }
 
+function dismissWorkspaceOverlays(): void {
+  const { agentDashboardDrawerOpen, setAgentDashboardDrawerOpen } = useAppStore.getState()
+  if (agentDashboardDrawerOpen) {
+    setAgentDashboardDrawerOpen(false)
+  }
+  window.dispatchEvent(new CustomEvent(CLOSE_WORKSPACE_BOARD_EVENT))
+}
+
 export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(window.api.ui.onSplitTerminal(routeRuntimeTerminalSplitRequest))
 
@@ -173,9 +181,12 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
     })
   )
 
-  // Why: during an in-place renderer reload an older preload can linger; keep this listener additive at that seam.
+  // Why: during an in-place renderer reload an older preload can linger; keep these listeners additive at that seam.
   if (window.api.ui.onSetPaneTitle) {
     unsubs.push(window.api.ui.onSetPaneTitle(applyRuntimePaneTitle))
+  }
+  if (window.api.ui.onDismissWorkspaceOverlays) {
+    unsubs.push(window.api.ui.onDismissWorkspaceOverlays(dismissWorkspaceOverlays))
   }
 
   unsubs.push(
@@ -232,9 +243,13 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
           // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
           // has no tab here; it opens the way Session History opens one.
-          void activateAiVaultStructuredSession({
-            structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
-          })
+          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+            .then(({ activateAiVaultStructuredSession }) =>
+              activateAiVaultStructuredSession({
+                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
+              })
+            )
+            .catch(() => {})
           return
         }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {
