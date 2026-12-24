@@ -332,6 +332,7 @@ export function MobileNativeChatAsk({
             />
           }
           onFold={collapse}
+          onCancel={prompt.replyAsMessage && onCancel && (() => void cancel('cancel'))}
           foldDisabled={hold.sending}
         >
           <MobileNativeChatQuestionText title content={q.question} />
@@ -396,8 +397,6 @@ export function MobileNativeChatAsk({
           // Folding writes nothing; a card that can't fold declines instead.
           onFold={collapse}
           onCancel={onCancel ? () => void cancel('cancel') : undefined}
-          // An async question's cancel only skips it; any other ends the turn.
-          cancelStops={!prompt.replyAsMessage}
           pending={cancelBusy}
           disabled={hold.sending}
         />

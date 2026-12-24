@@ -3,6 +3,7 @@ import { BOT_AGENTS } from '../bot-types'
 import { AGENT_TURN_OUTCOMES } from '../agent-status/lifecycle/agent-turn-outcome'
 import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
+import { AgentJournalMessageCommandSchema } from '../agent-session/conversation-context/agent-session-compaction'
 import { isAdmissibleAgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-schemas'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock, NativeChatMessage } from '../native-chat/native-chat-types'
@@ -134,6 +135,8 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** Keep the sender's choice across remote delivery and pending-send recovery. */
     followUps: z.enum(['steer', 'queue']).optional().catch(undefined),
     images: z.array(BotGroupMessageImageSchema).optional(),
+    /** The post is this command, which each turn runs instead of reading the room. */
+    command: AgentJournalMessageCommandSchema.optional().catch(undefined),
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),

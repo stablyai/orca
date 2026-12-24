@@ -235,9 +235,10 @@ export async function runWslMoveOrchestratorStep(
   }
   // A1: only an explicit user action may wake a distro; every other step needs it running.
   // A timer step never connects either (connecting can hold a running distro up), except the
-  // re-check of a move that waited for the user: its distro may have no host up yet.
+  // re-check of a move that waited for the user or for busy work: its host may be down or idle.
   const awayRecheck = trigger === 'timer' && context.awayRecheck === true
-  if (trigger === 'timer' && !awayRecheck && !ports.isHostReady(distro)) {
+  const mayConnect = trigger !== 'timer' || awayRecheck || record.state.kind === 'deferred'
+  if (!mayConnect && !ports.isHostReady(distro)) {
     // Nothing learned about the user or the distro: a re-check waiting for the user stays armed.
     return { held: true }
   }
@@ -248,7 +249,7 @@ export async function runWslMoveOrchestratorStep(
   if (present) {
     return present
   }
-  if (trigger !== 'user' && (trigger !== 'timer' || (awayRecheck && !ports.isHostReady(distro)))) {
+  if (trigger !== 'user' && (trigger !== 'timer' || !ports.isHostReady(distro))) {
     const seen = record
     const readiness = await ports
       .prepareHost(distro, () => !changedUnder(seen))

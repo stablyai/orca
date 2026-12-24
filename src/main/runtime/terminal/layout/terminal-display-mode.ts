@@ -21,7 +21,11 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
       }
       const anyWasResized = clearedFitSubscribers.length > 0
       // Held overrides can outlive all fitted subscriber flags after null-viewport resubscribe; restore from the common baseline resolver (#7588).
-      if (anyWasResized || this.terminalFitOverrides.has(ptyId)) {
+      if (
+        anyWasResized ||
+        this.terminalFitOverrides.has(ptyId) ||
+        (this.layouts.get(ptyId)?.kind === 'phone' && this.lastRendererSizes.has(ptyId))
+      ) {
         const restore = this.resolveDesktopRestoreTarget(ptyId)
         const result = await this.enqueueLayout(ptyId, {
           kind: 'desktop',
@@ -29,7 +33,7 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
           rows: restore.rows
         })
         // Failed restore retains the override; re-arm flags so a later finite unsubscribe still schedules restoration (#7588).
-        if (!result.ok) {
+        if (!result.ok && this.layouts.get(ptyId)?.kind === 'phone') {
           for (const sub of clearedFitSubscribers) {
             sub.wasResizedToPhone = true
           }

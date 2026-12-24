@@ -43,6 +43,8 @@ export type CodexAppServerConnection = {
   readonly pid: number | undefined
   /** The launcher's watcher process, when the launch reported one. */
   readonly watcherPid?: number
+  /** Shared leases receive skill invalidations even while notification delivery is paused. */
+  readonly skillGeneration?: number
   readonly closed: boolean
   request: (
     method: string,

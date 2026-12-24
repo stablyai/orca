@@ -37,6 +37,13 @@ export function buildWorkspaceLayoutPaneCommands() {
     side: z.enum(['left', 'right', 'top', 'bottom'])
   })
 
+  const MovePaneToTabCommand = MovePaneCommand.extend({
+    type: z.literal('movePaneToTab'),
+    leafId: leafId.refine(isTerminalLeafId),
+    expectedPtyId: z.string().min(1).max(512),
+    targetTabId: tabId
+  })
+
   /** The pane a tab's chat view shows; null clears it. */
   const SetChatPaneCommand = z.object({
     type: z.literal('setChatPane'),
@@ -190,6 +197,7 @@ export function buildWorkspaceLayoutPaneCommands() {
     RenamePaneCommand,
     EqualizePanesCommand,
     MovePaneCommand,
+    MovePaneToTabCommand,
     SetChatPaneCommand,
     MoveTabCommand,
     MoveTabsCommand,

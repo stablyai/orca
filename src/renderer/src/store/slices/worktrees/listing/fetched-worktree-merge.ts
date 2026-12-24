@@ -114,7 +114,8 @@ export function mergeFetchedWorktrees(
       incoming: toVisibleWorktrees(refreshResult, args.hostId, args.setup),
       refreshHostId: args.hostId,
       useCachedIdentity,
-      matchesRefreshHost,
+      // An unverified row's branch may predate the links it was joined with, so it proves no switch.
+      matchesRefreshHost: (worktree) => !worktree.unverified && matchesRefreshHost(worktree),
       hasBranchScopedReviewContext: hasBranchScopedHostedReviewContext,
       updateWorktreeGitIdentity: s.updateWorktreeGitIdentity
     })

@@ -52,6 +52,9 @@ async function launchContinuationsSettled(): Promise<void> {
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-tab-authority-'))
   testState.dir = root
+  // An agent launch marks its folder trusted in the home's agent config.
+  vi.stubEnv('HOME', join(root, 'home'))
+  vi.stubEnv('USERPROFILE', join(root, 'home'))
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 // Every runtime a test opened, a reloaded one's predecessor too: each holds `root`'s orchestration
@@ -71,6 +74,7 @@ afterEach(async () => {
   runtimes.clear()
   closeBotsDbStores()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true, maxRetries: 5 })
 })
 
@@ -230,17 +234,6 @@ export async function openAuthorityRuntime(
 
 export function savedIds(rig: AuthorityProfile) {
   return collectSavedStructuredAgentSessionIds(rig.profile.getWorkspaceSession('local'))
-}
-export function replaceSaved(rig: AuthorityProfile, ids: string[]) {
-  const next = withChatTabChanges(
-    'local',
-    getDefaultWorkspaceSession(),
-    rig.workspace,
-    ids.map((sessionId) => ({
-      open: { sessionId, agent: 'codex', tabId: structuredAgentSessionTabId(sessionId) }
-    }))
-  )
-  rig.profile.setWorkspaceSession(next ?? getDefaultWorkspaceSession())
 }
 export async function holdStartup(rig: AuthorityRig) {
   const entered = Promise.withResolvers<void>(),

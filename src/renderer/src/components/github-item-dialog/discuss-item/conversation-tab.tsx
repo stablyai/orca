@@ -60,6 +60,7 @@ import { ConversationTabDescription } from './conversation-tab-description'
 import { ConversationTabActivity } from './conversation-tab-activity'
 import { ConversationTabPRSidebar } from './conversation-tab-pr-sidebar'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function ConversationTab({
   item,
@@ -67,6 +68,7 @@ export function ConversationTab({
   repoId,
   sourceContext,
   body,
+  bodyUnavailable = false,
   bodyImageUrls,
   comments,
   timelineItems,
@@ -90,6 +92,7 @@ export function ConversationTab({
   repoId: string | null
   sourceContext?: TaskSourceContext | null
   body: string
+  bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   timelineItems?: GitHubIssueTimelineItem[]
@@ -132,6 +135,9 @@ export function ConversationTab({
     () => getIssueConversationEntries(comments, resolvedTimelineItems),
     [comments, resolvedTimelineItems]
   )
+  // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
+  const issueActivityUnread =
+    item.type === 'issue' && bodyUnavailable && issueConversationEntries.length === 0
   const replyTargetComments = getCommentReplyTargetCandidates(item.type, comments, visibleComments)
   const resolvedReplyingTo = resolveCommentReplyTarget(replyingTo, replyTargetComments)
 
@@ -179,12 +185,8 @@ export function ConversationTab({
       announce(translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
     } catch (err) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate(
-              'auto.components.GitHubItemDialog.58c73cb0d8',
-              'Failed to update description.'
-            )
+        readIpcErrorDetail(err) ??
+          translate('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
       )
     } finally {
       setBodySaving(false)
@@ -321,6 +323,8 @@ export function ConversationTab({
           bodySaving={bodySaving}
           bodyChanged={bodyChanged}
           body={body}
+          bodyUnavailable={bodyUnavailable}
+          onRetryBody={onMutated}
           bodyImageUrls={bodyImageUrls}
           resolvedBodyDraft={resolvedBodyDraft}
           markdownGitHubRepo={markdownGitHubRepo}
@@ -331,7 +335,7 @@ export function ConversationTab({
           }}
         />
 
-        {detailsLoaded ? (
+        {detailsLoaded && !issueActivityUnread ? (
           <ConversationTabActivity
             item={item}
             comments={comments}

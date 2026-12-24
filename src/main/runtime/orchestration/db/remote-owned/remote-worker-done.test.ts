@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  peerMailAcknowledgment,
+  peerWorkerReports,
+  settleReadPeerWorkerReports
+} from '../peer-runs/peer-worker-reports'
 import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import type { OrchestrationWorkerServer } from '../../federation/environment-transport'
@@ -108,6 +113,33 @@ describe('worker_done from a worker on a paired server', () => {
     expect(message.payload).not.toContain('workerSettings')
     expect(result).toEqual({ action: 'ignored' })
     expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
+  })
+
+  it('keeps an acknowledged worker report unread until its own coordinator reads it', async () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    recordRemoteStart(home, {
+      conversationId: link.conversation_id,
+      taskId: TASK,
+      dispatchId,
+      requestKey: KEY,
+      peerRunId
+    })
+    const { message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    const transferred = server.listPendingFederationRelay(link.conversation_id, 'to_home')
+    server.acknowledgeFederationRelay({
+      dispatchId: link.conversation_id,
+      direction: 'to_home',
+      throughSequence: transferred.at(-1)!.sequence
+    })
+    const checks = await peerWorkerReports(server, 'fp_home')
+    const ack = () => peerMailAcknowledgment(home, remoteServerPin(SERVER), new Map(), checks)
+    expect(await ack()).toBeUndefined()
+    home.markAsReadAndDelivered([message.id], { kind: 'terminal', handle: 'term_coord' })
+    const read = (await ack())?.readReports ?? []
+    settleReadPeerWorkerReports(server, 'other_pairing', read)
+    expect(server.getMessageById(message.id)?.read).toBe(0)
+    settleReadPeerWorkerReports(server, 'fp_home', read)
+    expect(server.getMessageById(message.id)?.read).toBe(1)
   })
 
   it("delivers a follow-up's report although its Task exists only on the server", () => {

@@ -174,6 +174,7 @@ export class SshConnection extends SshConnectionAttempt {
     this.reconnector.cancelTimer()
     this.cachedPassphrase = null
     this.cachedPassword = null
+    this.keyboardInteractivePasswordState.unprovenNewPassword = null
     this.credentialAbortController.abort()
     try {
       this.client?.destroy()
