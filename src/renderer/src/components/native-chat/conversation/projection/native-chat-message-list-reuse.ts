@@ -156,11 +156,10 @@ export function reuseUnits(
       ),
       unit
     )
-    // Detached result ids are allocated across units, so only a full pass may change them.
+    // Detached result ids are allocated across units, so only a full pass may change a row id.
     if (
-      unit.orphans.length > 0 ||
-      rebuilt.orphans.length > 0 ||
-      rebuilt.rows.length !== unit.rows.length
+      rebuilt.rows.length !== unit.rows.length ||
+      rebuilt.rows.some((row, index) => row.id !== unit.rows[index]!.id)
     ) {
       return null
     }
