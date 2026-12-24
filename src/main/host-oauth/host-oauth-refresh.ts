@@ -48,6 +48,7 @@ export type HostOAuthRefusal = { error: string; subtype?: string; description?: 
 
 export type HostOAuthRefresherConfig<TLogin> = {
   tokenUrl: string
+  requestRefresh?: (id: string, grant: HostOAuthGrant, signal: AbortSignal) => Promise<Response>
   refreshAheadMs: number
   /** Errors that mean the grant is gone for good (always includes `invalid_grant`). */
   endedErrors?: readonly string[]
@@ -89,7 +90,7 @@ export type HostOAuthRefresher = {
   refresh: (
     id: string,
     deps?: HostOAuthRefreshDeps,
-    force?: boolean
+    force?: boolean | ((grant: HostOAuthGrant) => boolean)
   ) => Promise<HostOAuthRefreshOutcome>
   isDue: (grant: Pick<HostOAuthGrant, 'expiresAt'>, now: number) => boolean
 }
@@ -105,29 +106,31 @@ export function createHostOAuthRefresher<TLogin>(
   async function refreshOnce(
     id: string,
     deps: HostOAuthRefreshDeps,
-    force: boolean
+    force: boolean | ((grant: HostOAuthGrant) => boolean)
   ): Promise<HostOAuthRefreshOutcome> {
     const login = await config.read(id)
     const grant = login ? config.grantOf(login) : null
     if (!login || !grant) {
       return 'none'
     }
-    if (!force && !isDue(grant, deps.now())) {
+    if (typeof force === 'function' ? !force(grant) : !force && !isDue(grant, deps.now())) {
       return 'fresh'
     }
     let response: Response
     try {
-      response = await deps.request(config.tokenUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: grant.refreshToken,
-          client_id: grant.clientId,
-          ...(grant.clientSecret ? { client_secret: grant.clientSecret } : {})
-        }).toString(),
-        signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS)
-      })
+      response = config.requestRefresh
+        ? await config.requestRefresh(id, grant, AbortSignal.timeout(REFRESH_TIMEOUT_MS))
+        : await deps.request(config.tokenUrl, {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              grant_type: 'refresh_token',
+              refresh_token: grant.refreshToken,
+              client_id: grant.clientId,
+              ...(grant.clientSecret ? { client_secret: grant.clientSecret } : {})
+            }).toString(),
+            signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS)
+          })
     } catch {
       return 'offline'
     }
@@ -183,7 +186,7 @@ export function createHostOAuthRefresher<TLogin>(
     const outcome = await current
     // A non-forced check that saw the token as fresh must not satisfy a concurrent forced refresh.
     if (force && outcome === 'fresh') {
-      return refresh(id, deps, true)
+      return refresh(id, deps, force)
     }
     return outcome
   }

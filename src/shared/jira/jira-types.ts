@@ -1,6 +1,12 @@
+export type JiraOAuthSitePicker = {
+  ticket: string
+  sites: { id: string; name: string; url: string; replacesToken: boolean }[]
+}
+
 import type { SecretAtRestProtection } from '../secure-storage/secret-at-rest-protection'
 // Cloud uses email/token Basic auth and REST v3; Server/Data Center uses PAT Bearer auth and REST v2. Legacy absent values mean cloud.
-export type JiraAuthType = 'cloud' | 'server'
+export type JiraTokenAuthType = 'cloud' | 'server'
+export type JiraAuthType = JiraTokenAuthType | 'oauth'
 
 export type JiraSite = {
   id: string
@@ -8,6 +14,8 @@ export type JiraSite = {
   email: string
   displayName: string
   accountId: string
+  oauthGrantId?: string
+  oauthStatus?: 'sign-in-again' | 'inaccessible'
   authType?: JiraAuthType
   // REST gateway for scoped Cloud tokens; siteUrl remains the browse-link origin.
   apiBaseUrl?: string
@@ -34,6 +42,7 @@ export type JiraConnectionStatus = {
   credentialProtection?: SecretAtRestProtection | null
   // Absent on older remote hosts, which require a Cloud email and unscoped token.
   supportsScopedTokens?: boolean
+  supportsOAuth?: boolean
 }
 
 export type JiraProject = {

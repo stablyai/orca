@@ -43,7 +43,7 @@ export function useMobileTasksProviderViewProjection(model: PickerProjectionMode
       ? (jiraConnection.sites.find((site) => site.id === jiraConnection.selection) ?? null)
       : null
   const jiraSiteChipLabel = jiraSelectedSite
-    ? jiraSiteLabel(jiraSelectedSite)
+    ? jiraSiteLabel(jiraSelectedSite, t)
     : t('tasks.providerViewProjection.allSites', 'All sites')
   const linearWorkspaceLabel =
     selectedLinearWorkspaceId === 'all'

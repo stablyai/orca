@@ -147,6 +147,23 @@ function JiraIntegrationCardView({
     }
   }
 
+  const disconnectAccount = async (siteId: string): Promise<void> => {
+    try {
+      await window.api.jira.oauthDisconnect?.(siteId)
+      connection.recheck()
+      toast.success(t('jira.oauth.disconnected', 'Jira account disconnected.'), {
+        description: t(
+          'jira.oauth.revoke',
+          'To revoke access, remove Orca in your Atlassian account’s connected apps.'
+        )
+      })
+    } catch (error) {
+      toast.error(t('components.integrations.jira.disconnectFailed', "Couldn't disconnect Jira."), {
+        description: errorMessage(error)
+      })
+    }
+  }
+
   const handleTest = async (siteId: string): Promise<void> => {
     const visit = hostVisit.current
     setTestingSiteId(siteId)
@@ -166,6 +183,7 @@ function JiraIntegrationCardView({
         : { state: 'error', error: taskProviderErrorMessage(result) }
     }))
     setTestingSiteId(null)
+    connection.recheck()
   }
 
   const details =
@@ -202,6 +220,13 @@ function JiraIntegrationCardView({
                         {site.siteUrl}
                         {site.email ? ` · ${site.email}` : ''}
                       </p>
+                      {site.oauthStatus ? (
+                        <p className="text-xs text-destructive">
+                          {site.oauthStatus === 'sign-in-again'
+                            ? t('jira.oauth.signInAgain', 'Sign in again')
+                            : t('jira.oauth.inaccessible', 'Site no longer accessible')}
+                        </p>
+                      ) : null}
                     </div>
                     <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-3">
                       {' '}
@@ -241,6 +266,19 @@ function JiraIntegrationCardView({
                           )
                         )}
                       </Button>
+                      {site.authType === 'oauth' &&
+                      jiraStatus.supportsOAuth &&
+                      !connection.dialogHost?.remote &&
+                      window.api.jira.oauthDisconnect ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void disconnectAccount(site.id)}
+                        >
+                          {t('jira.oauth.disconnect', 'Disconnect account')}
+                        </Button>
+                      ) : null}
                       <button
                         disabled={writeBlockedNote !== null}
                         onClick={() => void handleDisconnect(site.id)}

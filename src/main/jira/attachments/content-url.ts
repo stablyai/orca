@@ -7,6 +7,11 @@ export function attachmentContentUrl(site: JiraSite, meta: AttachmentMeta): URL 
   if (!meta.contentUrl && site.authType === 'server') {
     return null
   }
+  if (site.authType === 'oauth' && isJiraGatewayBaseUrl(site.apiBaseUrl)) {
+    return new URL(
+      `${site.apiBaseUrl}/rest/api/3/attachment/content/${encodeURIComponent(meta.id)}?redirect=false`
+    )
+  }
   const contentUrl = meta.contentUrl ? new URL(meta.contentUrl, `${site.siteUrl}/`) : null
   const scopedSiteAttachment =
     contentUrl?.origin === new URL(site.siteUrl).origin &&

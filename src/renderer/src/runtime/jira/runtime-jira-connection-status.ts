@@ -7,7 +7,7 @@ import type {
 import type { SecretAtRestProtection } from '../../../../shared/secure-storage/secret-at-rest-protection'
 
 // Coverage records: tsc fails when the shared union gains or loses an arm.
-const JIRA_AUTH_TYPES = { cloud: true, server: true } as const satisfies Readonly<
+const JIRA_AUTH_TYPES = { cloud: true, server: true, oauth: true } as const satisfies Readonly<
   Record<JiraAuthType, true>
 >
 const SECRET_AT_REST_PROTECTIONS = { sealed: true, plaintext: true } as const satisfies Readonly<
@@ -62,6 +62,11 @@ function parseJiraSite(value: unknown): JiraSite | null {
     email: typeof value.email === 'string' ? value.email : '',
     displayName: value.displayName,
     accountId: value.accountId,
+    oauthGrantId: typeof value.oauthGrantId === 'string' ? value.oauthGrantId : undefined,
+    oauthStatus:
+      value.oauthStatus === 'sign-in-again' || value.oauthStatus === 'inaccessible'
+        ? value.oauthStatus
+        : undefined,
     authType: isJiraAuthType(value.authType) ? value.authType : undefined,
     apiBaseUrl: typeof value.apiBaseUrl === 'string' ? value.apiBaseUrl : undefined
   }
@@ -97,6 +102,7 @@ export function parseJiraConnectionStatus(value: unknown): JiraConnectionStatus 
       value.credentialProtection === null || isSecretAtRestProtection(value.credentialProtection)
         ? value.credentialProtection
         : undefined,
+    supportsOAuth: typeof value.supportsOAuth === 'boolean' ? value.supportsOAuth : undefined,
     supportsScopedTokens:
       typeof value.supportsScopedTokens === 'boolean' ? value.supportsScopedTokens : undefined
   }

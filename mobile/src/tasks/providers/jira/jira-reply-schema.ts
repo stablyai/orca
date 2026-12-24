@@ -11,11 +11,13 @@ const jiraSiteRow = z.looseObject({
   displayName: z.string(),
   email: text('email').transform((value) => value ?? ''),
   accountId: text('accountId').transform((value) => value ?? ''),
-  authType: salvagedOptional('authType', z.enum(['cloud', 'server']))
+  authType: salvagedOptional('authType', z.enum(['cloud', 'server', 'oauth'])),
+  oauthStatus: salvagedOptional('oauthStatus', z.enum(['sign-in-again', 'inaccessible']))
 })
 
 export const jiraConnectionStatusSchema = z.looseObject({
   connected: z.boolean(),
+  supportsOAuth: salvagedOptional('supportsOAuth', z.boolean()),
   sites: salvagedOptional('sites', salvagingArray(jiraSiteRow)),
   activeSiteId: salvagedOptional('activeSiteId', z.string().nullable()),
   selectedSiteId: salvagedOptional('selectedSiteId', z.string().nullable()),

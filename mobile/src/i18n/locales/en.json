@@ -6783,6 +6783,12 @@
     },
     "tabs": {
       "forYou": "For you"
+    },
+    "jira": {
+      "oauth": {
+        "signInAgain": "{{site}} · Sign in again",
+        "inaccessible": "{{site}} · Site no longer accessible"
+      }
     }
   },
   "terminal": {
