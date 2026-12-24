@@ -16,6 +16,7 @@ import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identit
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { indexHiddenProjects } from '#shared/project/catalog/hidden-projects'
@@ -32,14 +33,14 @@ export function useChatCounts(homes: readonly Worktree[]): readonly number[] {
       homes.map(({ id, hostId }) => ({
         id,
         // A same-id copy on another host mixes its agents in, listed here or not.
-        ownKeys: hostId ? createWorktreeAgentHostKeysSelector(id, hostId) : null
+        ownKeys: createWorktreeAgentHostKeysSelector(id, hostId ?? LOCAL_EXECUTION_HOST_ID)
       })),
     [homes]
   )
   const subscribe = useCallback(
     (listener: () => void) => {
       const offs = sources.map(({ id }) => projection.subscribe(`roots\0${id}`, listener))
-      if (sources.some(({ ownKeys }) => ownKeys)) {
+      if (sources.length > 0) {
         offs.push(subscribeAppStoreKeys(agentRowFields, listener))
       }
       return () => offs.forEach((off) => off())
@@ -49,10 +50,9 @@ export function useChatCounts(homes: readonly Worktree[]): readonly number[] {
   const snapshot = useCallback(
     () =>
       sources
-        .map(({ id, ownKeys }) => {
-          const roots = projection.display.roots(id)
-          return (ownKeys ? ownKeys(useAppStore.getState(), roots) : roots).length
-        })
+        .map(
+          ({ id, ownKeys }) => ownKeys(useAppStore.getState(), projection.display.roots(id)).length
+        )
         .join(),
     [projection, sources]
   )

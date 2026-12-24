@@ -166,7 +166,7 @@ export function computeRenderedSidebarRows(
         groupBy: state.groupBy,
         repos: visibleRepos,
         worktreesByRepo:
-          projectTree && state.hideDefaultBranchWorkspace
+          projectTree && (state.hideDefaultBranchWorkspace || state.hideDetachedHeadWorkspaces)
             ? asEmptyWhereMainCheckoutHidden(worktreesByRepo, visibleRepos)
             : worktreesByRepo,
         visibleWorktrees,

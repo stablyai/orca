@@ -7,7 +7,10 @@ import WorktreeCardAgents from '../../workspace-card/activity/WorktreeCardAgents
 import { useAgentPresentation } from '../../workspace-card/activity/useWorktreeAgentRows'
 import { useHostRootKeys } from '../../workspace-card/activity/use-worktree-agent-host-roots'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
-import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import type { ProjectChatsRow } from '#shared/sidebar-list/row-types'
 import type { Worktree } from '#shared/worktree/types'
@@ -107,15 +110,13 @@ function SourceChats({ mainWorktree }: { mainWorktree: Worktree }): React.JSX.El
     `roots\0${mainWorktree.id}`,
     useCallback((p) => p.display.roots(mainWorktree.id), [mainWorktree.id])
   )
-  const roots = useHostRootKeys(mainWorktree.id, mainWorktree.hostId, allRoots)
+  // Local rows can carry no host, and a same-id copy elsewhere would mix its agents in.
+  const hostId = mainWorktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+  const roots = useHostRootKeys(mainWorktree.id, hostId, allRoots)
   return roots.length > 0 ? (
     // Agent rows inset their glyph 4px; pulling back keeps it on the lane.
     <div className="-ms-1">
-      <WorktreeCardAgents
-        worktreeId={mainWorktree.id}
-        executionHostId={mainWorktree.hostId}
-        expandAll
-      />
+      <WorktreeCardAgents worktreeId={mainWorktree.id} executionHostId={hostId} expandAll />
     </div>
   ) : null
 }

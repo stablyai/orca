@@ -28,7 +28,9 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
   const { groupBy, repos, visibleRepos, visibleWorktrees, filterRepoIds, defaultHostId } = args
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const showsChats = useShowsProjectChats()
-  const hideDefaultBranch = useAppStoreKey('hideDefaultBranchWorkspace') && showsChats
+  const hideDefaultBranch = useAppStoreKey('hideDefaultBranchWorkspace')
+  const hideDetachedHead = useAppStoreKey('hideDetachedHeadWorkspaces')
+  const mayHideMain = showsChats && (hideDefaultBranch || hideDetachedHead)
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
   return useMemo(
     () =>
@@ -36,7 +38,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
         groupBy,
         repos: visibleRepos,
         // A hidden main checkout still holds the project's chats, so its header always stays.
-        worktreesByRepo: hideDefaultBranch
+        worktreesByRepo: mayHideMain
           ? asEmptyWhereMainCheckoutHidden(worktreesByRepo, visibleRepos)
           : worktreesByRepo,
         visibleWorktrees,
@@ -49,7 +51,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
       repos,
       visibleRepos,
       worktreesByRepo,
-      hideDefaultBranch,
+      mayHideMain,
       visibleWorktrees,
       filterRepoIds,
       defaultHostId,
