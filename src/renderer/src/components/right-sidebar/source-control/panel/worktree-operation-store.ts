@@ -100,10 +100,6 @@ const entries = new Map<string, Entry>()
 const retiredStores = new WeakSet<WorktreeOperationStore>()
 let retiringSubscribed = false
 
-export function isWorktreeOperationStoreRetired(store: WorktreeOperationStore): boolean {
-  return retiredStores.has(store)
-}
-
 function isLocalHost(hostId: ExecutionHostId | null): boolean {
   return hostId === null || hostId === LOCAL_EXECUTION_HOST_ID
 }
