@@ -1,7 +1,10 @@
 // Import from another app: pick a bot OpenClaw, Hermes or OpenBot keeps on this computer, or an export the
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
-import React, { useRef, useState } from 'react'
+import { useSubmitAttempt } from '@/components/ui/field-error'
+import type { BotDialogDismissRef } from './bot-dialog-layout'
+import React, { useImperativeHandle, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useConfirmDiscardDraftAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useBotDialogLeaveGuards } from './use-bot-dialog-leave-guards'
 import { Button } from '@/components/ui/button'
 import {
@@ -25,6 +28,7 @@ import {
 } from '../../../../shared/bots/bot-import'
 import { BotAvatar } from './BotAvatar'
 import { botErrorMessage } from './bot-presentation'
+import { useBotNameError } from './use-bot-name-error'
 import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
 import { openCreatedBot } from './bot-create-open'
@@ -48,10 +52,12 @@ export type ImportPick = { source: BotImportSource; bot: BotImportCandidate }
 const NO_EXPORT: ImportBotExport = { folder: null, files: [], reply: '' }
 
 export function ImportBotDialog({
+  dismissRef,
   open,
   onOpenChange,
   onCreated
 }: {
+  dismissRef?: BotDialogDismissRef
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated?: (bot: Bot) => void
@@ -112,12 +118,14 @@ export function ImportBotDialog({
           { host: hostChoice.host.label }
         )
       : null
-  const ready =
-    !notOnServer && Boolean(trimmedName) && (exporting ? exportPaths !== null : pick !== null)
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const nameField = useBotNameError(hostId, trimmedName, attempted)
+  const ready = !notOnServer && (exporting || pick !== null)
   // Enter and the Create button share this, so neither creates before the agents are known.
   const canCreate = ready && !creating && !intake.reading && !blocked && choices.length > 0
 
   const close = (): void => {
+    nameField.clear()
     setPicked(null)
     setFromExport(false)
     setExported(NO_EXPORT)
@@ -149,8 +157,24 @@ export function ImportBotDialog({
     hasUnsavedInDialogDraft: hasTypedNameDraft,
     close
   })
+  const confirmDiscardForSettings = useConfirmDiscardDraftAction(hasUnsavedDraft)
+  const leaveForSettings = (afterClose: () => void): void => {
+    if (createInFlight.current) {
+      return
+    }
+    confirmDiscardForSettings(() => {
+      if (!createInFlight.current) {
+        close()
+        afterClose()
+      }
+    })
+  }
 
   const create = async (): Promise<void> => {
+    setAttempted(true)
+    if (!trimmedName) {
+      return
+    }
     const importFrom = exporting
       ? exportPaths && {
           app: 'export' as const,
@@ -189,7 +213,9 @@ export function ImportBotDialog({
         onCreated?.(bot)
       }
     } catch (error) {
-      toast.error(botErrorMessage(error))
+      if (!nameField.report(error)) {
+        toast.error(botErrorMessage(error))
+      }
     } finally {
       createInFlight.current = false
       setCreating(false)
@@ -210,144 +236,162 @@ export function ImportBotDialog({
     })
   }
 
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => (next ? onOpenChange(true) : !createInFlight.current && close())}
-    >
-      <DialogContent size="confirm" scrollable showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle className="min-w-0">
-            <ImportBotSourceTitle
-              picks={picks}
-              picked={pick}
-              onPick={(next) =>
-                confirmIfIdle(() => {
-                  setPicked(next)
-                  setTypedName(null)
-                })
-              }
-            />
-          </DialogTitle>
-          {exporting ? (
-            <DialogDescription>
-              {t(
-                'bots.import.exportDescription',
-                'Ask your old bot for a copy of itself, then give the copy to your new bot.'
-              )}
-            </DialogDescription>
-          ) : (
-            <DialogDescription className="sr-only">
-              {t('bots.import.description', 'Your new bot reads the old one and sets itself up.')}
-            </DialogDescription>
-          )}
-        </DialogHeader>
-        <NewBotPictureButton
-          picture={picture}
-          intake={intake}
-          submitted
-          generate={face}
-          disabled={creating}
-          pencil="hover"
-          readOnly={
-            existing ? (
-              <BotAvatar bot={existing} size="large" className="size-16 shrink-0 rounded-[18px]" />
-            ) : undefined
-          }
-        >
-          <Input
-            aria-label={t('bots.new.name', 'Name')}
-            autoFocus
-            autoComplete="off"
-            spellCheck={false}
-            value={name}
-            maxLength={BOT_NAME_MAX_LENGTH}
-            placeholder={
-              again
-                ? t('bots.import.nameAnother', 'Name a new bot')
-                : t('bots.new.namePlaceholder', 'Name your bot')
-            }
-            onChange={(event) => setTypedName(event.target.value)}
-            onKeyDown={(event) => {
-              if (!takeSuggestionOnTab(event, suggestion, setTypedName) && event.key === 'Enter') {
-                void (again ? update() : create())
-              }
-            }}
-          />
-          {/* Only when it has something to say, so the field stays centred on the picture. */}
-          {suggestion || again ? (
-            <BotNameSuggestion suggestion={suggestion} onTake={setTypedName} compact>
-              {again ? (
-                <span className="truncate text-xs leading-4 text-muted-foreground">
-                  {t('bots.import.importedBefore', '{{bot}} came from this bot', {
-                    bot: again.name
-                  })}
-                </span>
-              ) : null}
-            </BotNameSuggestion>
-          ) : null}
-        </NewBotPictureButton>
-        {/* New bot's own Computer and Agent fields, so both dialogs pick where a bot runs the same way. */}
-        {again ? null : (
-          <BotRunsOnPicker
-            hostChoice={hostChoice}
-            setup={agentSetup.setup}
-            model={menu.model}
-            choices={choices}
-            onSetupChange={agentSetup.setSetup}
-            keptPermission={agentSetup.intent}
-            chatDefault={agentSetup.chatDefault}
-            onManageHosts={handleManageHosts}
-            disabled={creating}
-          />
-        )}
-        {picks.length > 0 ? (
-          <button
-            type="button"
-            className="-mt-1 self-start justify-self-start rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
-            disabled={creating}
-            onClick={() =>
+  const dismiss = (): void => {
+    if (!createInFlight.current) {
+      close()
+    }
+  }
+  useImperativeHandle(dismissRef, () => dismiss)
+  const body = (
+    <>
+      <DialogHeader>
+        <DialogTitle className="min-w-0">
+          <ImportBotSourceTitle
+            picks={picks}
+            picked={pick}
+            onPick={(next) =>
               confirmIfIdle(() => {
+                setPicked(next)
                 setTypedName(null)
-                setFromExport((current) => !current)
               })
             }
-          >
-            {fromExport
-              ? t('bots.import.back', 'Back')
-              : t('bots.import.fromExport', 'From export')}
-          </button>
-        ) : null}
+          />
+        </DialogTitle>
         {exporting ? (
-          <div className="space-y-2">
-            {nothingFound && read.status === 'ready' ? (
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'bots.import.noneFoundNote',
-                  'No bots found in OpenClaw (~/.openclaw), Hermes (~/.hermes) or OpenBot.'
-                )}
-              </p>
+          <DialogDescription>
+            {t(
+              'bots.import.exportDescription',
+              'Ask your old bot for a copy of itself, then give the copy to your new bot.'
+            )}
+          </DialogDescription>
+        ) : (
+          <DialogDescription className="sr-only">
+            {t('bots.import.description', 'Your new bot reads the old one and sets itself up.')}
+          </DialogDescription>
+        )}
+      </DialogHeader>
+      <NewBotPictureButton
+        picture={picture}
+        intake={intake}
+        submitted
+        generate={face}
+        disabled={creating}
+        pencil="hover"
+        onLeaveForSettings={leaveForSettings}
+        readOnly={
+          existing ? (
+            <BotAvatar bot={existing} size="large" className="size-16 shrink-0 rounded-[18px]" />
+          ) : undefined
+        }
+      >
+        <Input
+          aria-label={t('bots.new.name', 'Name')}
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+          {...nameField.props}
+          value={name}
+          maxLength={BOT_NAME_MAX_LENGTH}
+          placeholder={
+            again
+              ? t('bots.import.nameAnother', 'Name a new bot')
+              : t('bots.new.namePlaceholder', 'Name your bot')
+          }
+          onChange={(event) => setTypedName(event.target.value)}
+          onKeyDown={(event) => {
+            if (!takeSuggestionOnTab(event, suggestion, setTypedName) && event.key === 'Enter') {
+              void (again ? update() : create())
+            }
+          }}
+        />
+        {nameField.hint}
+        {/* Only when it has something to say, so the field stays centred on the picture. */}
+        {suggestion || again ? (
+          <BotNameSuggestion suggestion={suggestion} onTake={setTypedName} compact>
+            {again ? (
+              <span className="truncate text-xs leading-4 text-muted-foreground">
+                {t('bots.import.importedBefore', '{{bot}} came from this bot', {
+                  bot: again.name
+                })}
+              </span>
             ) : null}
-            <ImportBotExportFields value={exported} onChange={setExported} />
-            {notOnServer ? <p className="text-xs text-muted-foreground">{notOnServer}</p> : null}
-          </div>
+          </BotNameSuggestion>
         ) : null}
-        <DialogFooter>
-          <Button type="button" variant="ghost" size="sm" disabled={creating} onClick={close}>
-            {t('bots.new.cancel', 'Cancel')}
+      </NewBotPictureButton>
+      {/* New bot's own Computer and Agent fields, so both dialogs pick where a bot runs the same way. */}
+      {again ? null : (
+        <BotRunsOnPicker
+          stackWhenNarrow={exporting}
+          hostChoice={hostChoice}
+          setup={agentSetup.setup}
+          model={menu.model}
+          choices={choices}
+          onSetupChange={agentSetup.setSetup}
+          keptPermission={agentSetup.intent}
+          chatDefault={agentSetup.chatDefault}
+          onManageHosts={handleManageHosts}
+          disabled={creating}
+        />
+      )}
+      {picks.length > 0 ? (
+        <button
+          type="button"
+          className="-mt-1 self-start justify-self-start rounded-sm text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none"
+          disabled={creating}
+          onClick={() =>
+            confirmIfIdle(() => {
+              setTypedName(null)
+              setFromExport((current) => !current)
+            })
+          }
+        >
+          {fromExport ? t('bots.import.back', 'Back') : t('bots.import.fromExport', 'From export')}
+        </button>
+      ) : null}
+      {exporting ? (
+        <div className="space-y-2">
+          {nothingFound && read.status === 'ready' ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'bots.import.noneFoundNote',
+                'No bots found in OpenClaw (~/.openclaw), Hermes (~/.hermes) or OpenBot.'
+              )}
+            </p>
+          ) : null}
+          <ImportBotExportFields
+            attempted={attempted}
+            disabled={creating}
+            value={exported}
+            onChange={setExported}
+          />
+          {notOnServer ? <p className="text-xs text-muted-foreground">{notOnServer}</p> : null}
+        </div>
+      ) : null}
+      <DialogFooter>
+        <Button type="button" variant="ghost" size="sm" disabled={creating} onClick={close}>
+          {t('bots.new.cancel', 'Cancel')}
+        </Button>
+        {again ? (
+          <Button type="button" size="sm" disabled={!existing} onClick={() => void update()}>
+            {t('bots.import.update', 'Update {{bot}}', { bot: again.name })}
           </Button>
-          {again ? (
-            <Button type="button" size="sm" disabled={!existing} onClick={() => void update()}>
-              {t('bots.import.update', 'Update {{bot}}', { bot: again.name })}
-            </Button>
-          ) : (
-            <Button type="button" size="sm" disabled={!canCreate} onClick={() => void create()}>
-              {creating
-                ? t('bots.import.importing', 'Importing…')
-                : t('bots.import.import', 'Import')}
-            </Button>
-          )}
-        </DialogFooter>
+        ) : (
+          <Button type="button" size="sm" disabled={!canCreate} onClick={() => void create()}>
+            {creating
+              ? t('bots.import.importing', 'Importing…')
+              : t('bots.import.import', 'Import')}
+          </Button>
+        )}
+      </DialogFooter>
+    </>
+  )
+  if (dismissRef) {
+    return body
+  }
+  return (
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : dismiss())}>
+      <DialogContent size="confirm" scrollable showCloseButton={false}>
+        {body}
       </DialogContent>
     </Dialog>
   )

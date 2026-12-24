@@ -26,9 +26,8 @@ export function nativeChatUsageLimitOfRow(
   return fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
 }
 
-export type NativeChatUsageLimitCut = {
+export type NativeChatUsageLimitCut = AgentSessionUsageLimit & {
   turnItemId: string
-  resetsAt?: number
   turnEndedAt?: number
 }
 
@@ -63,8 +62,8 @@ function usageLimitCutFromLatest(
   const turn = readAgentJournalTurn(latest.turnItem.body)
   return {
     turnItemId: latest.turnItem.itemId,
-    ...(limit.resetsAt !== undefined ? { resetsAt: limit.resetsAt } : {}),
-    turnEndedAt: latest.turnItem.recoveredAt ?? turn?.completedAt
+    ...limit,
+    turnEndedAt: turn?.completedAt ?? latest.turnItem.recoveredAt
   }
 }
 

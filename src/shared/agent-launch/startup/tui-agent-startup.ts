@@ -1,3 +1,4 @@
+import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { withOmpDraftCleanup } from './omp-draft-launch'
 import '../../agent-status/process/shell-process-detection'
@@ -18,6 +19,7 @@ import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
+import { withPlanPowerShellCallOperator } from './powershell-call-operator'
 import { argvPromptSeparator } from './argv-prompt-separator'
 import { appliedSessionOptionProps, buildFlagPromptStartupPlan } from './flag-prompt-startup'
 
@@ -35,7 +37,7 @@ export type AgentStartupPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-export function buildAgentStartupPlan(args: {
+type AgentStartupPlanArgs = {
   agent: TuiAgent
   prompt: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -50,7 +52,21 @@ export function buildAgentStartupPlan(args: {
   isRemote?: boolean
   /** Orca types into this launch after start, so a startup update prompt would take that input. */
   suppressStartupUpdatePrompt?: boolean
-}): AgentStartupPlan | null {
+  antigravityAgentViewOnStart?: true
+  /** Orca pastes a prompt or draft into this launch after start rather than carrying it on the line. */
+  pastesPromptAfterStart?: boolean
+}
+
+export function buildAgentStartupPlan(args: AgentStartupPlanArgs): AgentStartupPlan | null {
+  const allowed = withoutBlockedFullAccess(args, {
+    agent: args.agent,
+    platform: args.platform,
+    shell: resolveStartupShell(args.platform, args.shell)
+  })
+  return withPlanPowerShellCallOperator(planAgentStartup(allowed), args.shell)
+}
+
+function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const { agent, prompt, cmdOverrides, platform, allowEmptyPromptLaunch = false } = args
   const shell = resolveStartupShell(platform, args.shell)
   const trimmedPrompt = prompt.trim()
@@ -65,7 +81,11 @@ export function buildAgentStartupPlan(args: {
     sessionOptions: args.sessionOptions,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote,
-    suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt
+    suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,
+    // Agent View on Start takes whatever Orca types or pastes after start; an argv prompt reaches the composer.
+    suppressAntigravityAgentView:
+      args.antigravityAgentViewOnStart &&
+      Boolean(args.suppressStartupUpdatePrompt || args.pastesPromptAfterStart)
   })
   if (!baseCommand.ok) {
     return null
@@ -115,7 +135,10 @@ export function buildAgentStartupPlan(args: {
   const windowsUnsafeInlinePrompt =
     (shell === 'cmd' || shell === 'powershell') && hasControlByte(quotedPrompt)
   if (config.promptInjectionMode === 'argv' && !windowsUnsafeInlinePrompt) {
-    const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
+    const promptSeparator =
+      config.argvPromptSeparatorDashPromptsOnly && !trimmedPrompt.startsWith('-')
+        ? ''
+        : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
     return {
       agent,
       launchCommand:
@@ -219,7 +242,7 @@ export type AgentDraftLaunchPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-export function buildAgentDraftLaunchPlan(args: {
+export function buildAgentDraftLaunchPlan(requested: {
   agent: TuiAgent
   draft: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -231,8 +254,10 @@ export function buildAgentDraftLaunchPlan(args: {
   sessionOptionsOverrideAgentArgs?: boolean
   isRemote?: boolean
 }): AgentDraftLaunchPlan | null {
-  const { agent, draft, cmdOverrides, platform } = args
-  const shell = resolveStartupShell(platform, args.shell)
+  const { agent, draft, platform } = requested
+  const shell = resolveStartupShell(platform, requested.shell)
+  const args = withoutBlockedFullAccess(requested, { agent, platform, shell })
+  const { cmdOverrides } = args
   const config = TUI_AGENT_CONFIG[agent]
   const trimmed = draft.trim()
   if (!trimmed) {
@@ -288,11 +313,16 @@ export function buildAgentDraftLaunchPlan(args: {
       env: { ...args.agentEnv, [config.draftPromptEnvVar]: trimmed }
     }
   }
+  const launchPlan = withPlanPowerShellCallOperator(plan, args.shell)
   if (
-    !plan ||
-    !inlineAgentDraftFitsPlatform({ command: plan.launchCommand, env: plan.env, platform })
+    !launchPlan ||
+    !inlineAgentDraftFitsPlatform({
+      command: launchPlan.launchCommand,
+      env: launchPlan.env,
+      platform
+    })
   ) {
     return null
   }
-  return plan
+  return launchPlan
 }

@@ -9,10 +9,11 @@ export type { AgentFinishDropCause }
 /** Every path that drops a finish was silent, so a missing unread could not be traced (#40340). */
 export function recordAgentFinishDropped(
   cause: AgentFinishDropCause,
-  subject: { workspaceId?: string; paneKey?: string | null }
+  subject: { workspaceId?: string; paneKey?: string | null; reason?: string }
 ): void {
   recordRendererCrashBreadcrumb(AGENT_FINISH_DROPPED_BREADCRUMB, {
     cause,
+    ...(subject.reason ? { reason: subject.reason } : {}),
     ...(subject.workspaceId ? { workspaceId: subject.workspaceId } : {}),
     ...(subject.paneKey ? { paneKey: subject.paneKey } : {})
   })
@@ -43,4 +44,17 @@ export function recordFinishOnPaneNotLive(
 /** Completion notifications are off for this pane (setting, or waiting for a fresh working state). */
 export function recordHookLaneDisabled(workspaceId: string, paneKey: string): void {
   recordAgentFinishDropped('hook-lane-disabled', { workspaceId, paneKey })
+}
+
+/** A pane refused a hook turn end or needs-input, and why (no agent evidence, not live, re-arming). */
+export function recordHookDispatchRefused(
+  kind: 'completion' | 'attention',
+  reason: string,
+  workspaceId: string,
+  paneKey: string
+): void {
+  recordAgentFinishDropped(
+    kind === 'completion' ? 'hook-completion-refused' : 'hook-attention-refused',
+    { workspaceId, paneKey, reason }
+  )
 }

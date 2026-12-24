@@ -2,11 +2,13 @@ import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-ty
 import type { RestoredPortForwardMove } from '../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 import {
   readPairedServerSavedPortForwards,
+  type PairedSavedPortForwardSource,
   type PairedServerSavedPortForwards
 } from '../../../shared/remote-runtime/host-catalog/paired-server-saved-port-forwards'
 import { persistedStore } from '../../ipc/ssh/ssh-ipc-context'
 import { pairedPortForwardSession } from './paired-port-forward-sessions'
 import {
+  forwardKey,
   nextSavedPortForwards,
   type ForwardMapping
 } from '../../ssh/port-forwarding/saved-port-forward-list'
@@ -55,23 +57,62 @@ export function forgetSavedPairedPortForwards(environmentId: string): void {
   store?.set(environmentId, null)
 }
 
+/** Mappings removed or replaced, then the new forward and who made it. */
+export type SavedForwardChange = [
+  dropped?: readonly ForwardMapping[],
+  created?: { entry: ForwardMapping; source: PairedSavedPortForwardSource }
+]
+
 /** Saves the server's live forwards and keeps saved ones not open now, minus `dropped`. A forward
- *  saved for another host key is replaced, never merged. */
+ *  saved for another host key is replaced, never merged. `created` names who made a new forward. */
 export function savePairedPortForwards(
   environmentId: string,
   hostKey: string | undefined,
   active: readonly PortForwardEntry[],
-  dropped: readonly ForwardMapping[] = []
+  ...[dropped = [], created]: SavedForwardChange
 ): void {
   const existing = savedPairedPortForwards(environmentId)
   const key = hostKey ?? existing?.hostKeyFingerprint
   if (!store || !key) {
     return
   }
-  const kept = existing?.hostKeyFingerprint === key ? existing.forwards : []
+  const sameHost = existing?.hostKeyFingerprint === key
+  const kept = sameHost ? existing.forwards : []
+  // A live forward keeps the source saved for its mapping; nextSavedPortForwards rebuilds it without one.
+  const sources = new Map(kept.map((forward) => [forwardKey(forward), forward.source]))
+  if (created) {
+    sources.set(forwardKey(created.entry), created.source)
+  }
+  // A forward restored onto another local port carries the source of the saved one it replaced.
+  const movedSources = new Map(
+    dropped.map((forward) => [remoteKey(forward), sources.get(forwardKey(forward))])
+  )
   const saved = active.filter((forward) => pairedPortForwardSession(forward.id) === undefined)
-  const forwards = nextSavedPortForwards(saved, kept, dropped)
-  store.set(environmentId, forwards.length > 0 ? { hostKeyFingerprint: key, forwards } : null)
+  const forwards = nextSavedPortForwards(saved, kept, dropped).map((forward) => {
+    const source = sources.get(forwardKey(forward)) ?? movedSources.get(remoteKey(forward))
+    return source ? { ...forward, source } : forward
+  })
+  const marker = sameHost && existing.mirroredLinkForwardsDropped
+  store.set(
+    environmentId,
+    forwards.length > 0 || marker
+      ? {
+          hostKeyFingerprint: key,
+          forwards,
+          ...(marker ? { mirroredLinkForwardsDropped: true } : {})
+        }
+      : null
+  )
+}
+
+const remoteKey = (forward: ForwardMapping): string => `${forward.remoteHost}:${forward.remotePort}`
+
+/** Replaces the saved record as is; for a one-time migration that leaves live forwards alone. */
+export function replaceSavedPairedPortForwards(
+  environmentId: string,
+  record: PairedServerSavedPortForwards
+): void {
+  store?.set(environmentId, record)
 }
 
 export function recordRestoredPortForwardMove(

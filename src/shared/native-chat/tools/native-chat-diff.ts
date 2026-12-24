@@ -49,8 +49,13 @@ export function isFileHeaderPair(lines: readonly string[], index: number): boole
   return (lines[index] ?? '').startsWith('--- ') && (lines[index + 1] ?? '').startsWith('+++ ')
 }
 
-/** Locates the file headers and rules that are structure rather than content. */
-function scanDiffStructure(lines: string[], headerLineIndices: ReadonlySet<number>): DiffStructure {
+type SectionBody = 'raw' | 'patch'
+
+/** Locates the file headers, rules and no-newline notes that are structure rather than content. */
+function scanDiffStructure(
+  lines: string[],
+  headerLineIndices: ReadonlyMap<number, SectionBody>
+): DiffStructure {
   const metaIndices = new Set<number>()
   let isStructuredDiff = false
   let inHunk = false
@@ -69,6 +74,11 @@ function scanDiffStructure(lines: string[], headerLineIndices: ReadonlySet<numbe
     if (FILE_SECTION_START.test(line)) {
       inHunk = false
       isStructuredDiff ||= line.startsWith('diff --git ')
+      continue
+    }
+    // Git's `\ No newline at end of file` note; requiring the space keeps prose like `\Users\me` as text.
+    if (inHunk && line.startsWith('\\ ')) {
+      metaIndices.add(index)
       continue
     }
     // Only marker lines can be a header or a rule; skip context and prose early.
@@ -112,10 +122,16 @@ function toLines(value: unknown, maxLines: number, maxChars = MAX_DIFF_CHARS): B
 type PatchText = {
   text: string
   /** Line indices of the ---/+++ headers written for each change, known to be headers rather than content. */
-  headerLineIndices: ReadonlySet<number>
+  headerLineIndices: ReadonlyMap<number, SectionBody>
 }
 
-const NO_HEADER_LINES: ReadonlySet<number> = new Set()
+const NO_HEADER_LINES: ReadonlyMap<number, SectionBody> = new Map()
+
+// A filename can contain a line break. Each generated header must still occupy one line.
+function headerPath(path: string): string {
+  const clipped = sliceAtCodeUnitLimit(path, MAX_DIFF_CHARS + 1)
+  return /[\r\n]/.test(clipped) ? JSON.stringify(clipped) : clipped
+}
 
 function patchTextFromToolInput(
   value: Record<string, unknown>,
@@ -131,7 +147,7 @@ function patchTextFromToolInput(
     return null
   }
   const sections: string[] = []
-  const headerLineIndices = new Set<number>()
+  const headerLineIndices = new Map<number, SectionBody>()
   let length = 0
   let sectionStartLine = 0
   for (const entry of value.changes) {
@@ -142,17 +158,21 @@ function patchTextFromToolInput(
     if (typeof change.diff !== 'string') {
       continue
     }
-    const path = typeof change.path === 'string' ? change.path : 'file'
+    const path = typeof change.path === 'string' ? headerPath(change.path) : 'file'
     const kind =
       typeof change.kind === 'object' && change.kind !== null
         ? (change.kind as Record<string, unknown>)
         : null
-    const nextPath = kind && typeof kind.move_path === 'string' ? kind.move_path : path
-    const section = `--- ${path}\n+++ ${nextPath}\n${change.diff}`
+    const nextPath = kind && typeof kind.move_path === 'string' ? headerPath(kind.move_path) : path
+    const header = `--- ${path}\n+++ ${nextPath}\n`
+    const remaining = MAX_DIFF_CHARS + 1 - length - header.length
+    const section = header + change.diff.slice(0, Math.max(0, remaining))
     // Headers past the line cap are never shown, so their lines need no counting.
     const showsHeader = sectionStartLine < maxLines
     if (showsHeader) {
-      headerLineIndices.add(sectionStartLine).add(sectionStartLine + 1)
+      const type = kind?.type ?? change.kind
+      const body = type === 'add' || type === 'delete' ? 'raw' : 'patch'
+      headerLineIndices.set(sectionStartLine, body).set(sectionStartLine + 1, body)
     }
     length += section.length + (sections.length > 0 ? 1 : 0)
     sections.push(section)
@@ -223,36 +243,42 @@ export function diffFromToolCall(
 export function diffFromText(
   text: string,
   maxLines = DEFAULT_MAX_DIFF_LINES,
-  headerLineIndices: ReadonlySet<number> = NO_HEADER_LINES
+  headerLineIndices: ReadonlyMap<number, SectionBody> = NO_HEADER_LINES
 ): NativeChatDiffLine[] | null {
   if (text.length === 0) {
     return null
   }
   const bounded = toLines(text, maxLines)
   const { metaIndices, isStructuredDiff } = scanDiffStructure(bounded.lines, headerLineIndices)
-  let added = 0
-  let removed = 0
+  let markers = 0
+  let raw = false
   const lines = bounded.lines.map((line, index): NativeChatDiffLine => {
-    if (
-      metaIndices.has(index) ||
-      line.startsWith('@@') ||
-      line.startsWith('diff ') ||
-      line.startsWith('index ')
-    ) {
+    const section = headerLineIndices.get(index)
+    if (section) {
+      raw = section === 'raw'
+      return { kind: 'meta', text: line }
+    }
+    const meta = metaIndices.has(index)
+    // Preserve preview availability while treating whole-file contents literally.
+    if (!meta && (line.startsWith('+') || line.startsWith('-'))) {
+      markers += 1
+    }
+    if (raw) {
+      return { kind: 'context', text: line }
+    }
+    if (meta || line.startsWith('@@') || line.startsWith('diff ') || line.startsWith('index ')) {
       return { kind: 'meta', text: line }
     }
     if (line.startsWith('+')) {
-      added += 1
       return { kind: 'add', text: line.slice(1) }
     }
     if (line.startsWith('-')) {
-      removed += 1
       return { kind: 'del', text: line.slice(1) }
     }
     return { kind: 'context', text: line }
   })
   // Structured diffs can contain one change; otherwise require two markers to avoid coloring ordinary dash-led prose.
-  if (added + removed < (isStructuredDiff ? 1 : 2)) {
+  if (markers < (isStructuredDiff ? 1 : 2)) {
     return null
   }
   return bounded.truncated ? [...lines.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE] : lines

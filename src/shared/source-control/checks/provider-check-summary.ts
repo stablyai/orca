@@ -49,6 +49,14 @@ export function classifyCheckOutcome(check: CheckOutcomeInput): CheckOutcome {
   return 'neutral'
 }
 
+/** Precedence resolveProviderCheckState applies: a check ranked at or below another never changes the state. */
+export const CHECK_OUTCOME_RANK: Record<CheckOutcome, number> = {
+  neutral: 0,
+  passed: 1,
+  pending: 2,
+  failed: 3
+}
+
 /** Rolls up counted outcomes; passing checks win over neutral ones so one neutral cannot demote a green PR. */
 export function resolveProviderCheckState(
   counts: Pick<ProviderCheckSummary, 'total' | 'passed' | 'failed' | 'pending'>

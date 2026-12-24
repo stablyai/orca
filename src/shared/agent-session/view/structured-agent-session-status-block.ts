@@ -85,6 +85,7 @@ export function structuredAgentSessionStatusBlock(
     ...(body.providerFrame ? { providerFrame: body.providerFrame } : {}),
     ...(failure ? { failure } : {}),
     ...(body.liveRetryShown === true ? { liveRetryShown: true as const } : {}),
+    ...(body.ciResultAt !== undefined ? { ciResultAt: body.ciResultAt } : {}),
     ...(automationResult ? { automationResult } : {}),
     ...(botContext ? { botContext } : {}),
     ...(botMemoryUpdated ? { botMemoryUpdated } : {}),
@@ -113,7 +114,15 @@ export function structuredAgentSessionStatusBlock(
           harnessSwitch: {
             fromAgent: body.harnessSwitch.fromAgent,
             toAgent: body.harnessSwitch.toAgent,
-            ...(body.harnessSwitch.toModel ? { toModel: body.harnessSwitch.toModel } : {})
+            ...(body.harnessSwitch.fromModel ? { fromModel: body.harnessSwitch.fromModel } : {}),
+            ...(body.harnessSwitch.toModel ? { toModel: body.harnessSwitch.toModel } : {}),
+            ...(body.harnessSwitch.fromModelLabel
+              ? { fromModelLabel: body.harnessSwitch.fromModelLabel }
+              : {}),
+            ...(body.harnessSwitch.toModelLabel
+              ? { toModelLabel: body.harnessSwitch.toModelLabel }
+              : {}),
+            ...(body.harnessSwitch.changedBy ? { changedBy: body.harnessSwitch.changedBy } : {})
           }
         }
       : {}),
