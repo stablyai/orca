@@ -23,6 +23,7 @@ export function computeWorktreeSidebarHeaderDropPreview<
   rects: readonly TRect[]
   headerCount: number
   getId: (rect: TRect) => string
+  getHeaderHeight?: (rect: TRect) => number | undefined
   // Measured scroll-content bottom bounds live snap slots; geometry-only tests may omit it.
   contentBottom?: number
 }): WorktreeSidebarHeaderDropPreview | null {
@@ -66,7 +67,8 @@ export function computeWorktreeSidebarHeaderDropPreview<
 
   const hoveredRect = args.rects.find((rect) => localY >= rect.top && localY <= rect.bottom)
   if (hoveredRect) {
-    const mid = (hoveredRect.top + hoveredRect.bottom) / 2
+    const height = args.getHeaderHeight?.(hoveredRect) ?? hoveredRect.bottom - hoveredRect.top
+    const mid = hoveredRect.top + height / 2
     const dropIndex = localY < mid ? hoveredRect.headerIndex : hoveredRect.headerIndex + 1
     const nextRect =
       localY < mid ? hoveredRect : args.rects.find((rect) => rect.headerIndex >= dropIndex)

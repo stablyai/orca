@@ -1,4 +1,4 @@
-import { measureSidebarHeaderDragRect } from './sidebar-header-drag-geometry'
+import { botHeaderRect, measureSidebarHeaderDragRect } from './sidebar-header-drag-geometry'
 import {
   computeWorktreeSidebarHeaderDropPreview,
   type WorktreeSidebarHeaderDropPreview
@@ -19,6 +19,7 @@ export type ProjectGroupHeaderDragRect = {
   top: number
   bottom: number
   sectionBottom?: number
+  frame?: HTMLElement
 }
 
 export type ProjectGroupHeaderDropPreview = WorktreeSidebarHeaderDropPreview
@@ -146,6 +147,7 @@ export function measureProjectGroupHeaderDragRects(
       groupId,
       bucketKey: elementBucketKey,
       headerIndex,
+      frame: element,
       ...measureSidebarHeaderDragRect(
         element,
         container,
@@ -174,6 +176,8 @@ export function computeProjectGroupHeaderDropPreview(args: {
     rects,
     headerCount: sidebarProjectGroupHeaderIds.length,
     getId: (rect) => rect.groupId,
+    // Use the stationary frame top because the header slides during a drag.
+    getHeaderHeight: (rect) => rect.frame && botHeaderRect(rect.frame)?.height,
     contentBottom: args.contentBottom
   })
 }

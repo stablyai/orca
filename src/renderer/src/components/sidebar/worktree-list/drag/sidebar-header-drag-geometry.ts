@@ -28,3 +28,14 @@ export function measureSidebarHeaderDragRect(
     sectionBottom: getHeaderDragNumberAttribute(element, sectionEndAttribute)
   }
 }
+
+export function botHeaderRect(frame: HTMLElement): DOMRect | undefined {
+  const header = frame.hasAttribute('data-bot-sidebar-entry')
+    ? frame.firstElementChild?.firstElementChild
+    : null
+  if (!header?.hasAttribute('data-project-group-header-drag-handle')) {
+    return undefined
+  }
+  const rect = header.getBoundingClientRect()
+  return rect.height > 0 ? rect : undefined
+}
