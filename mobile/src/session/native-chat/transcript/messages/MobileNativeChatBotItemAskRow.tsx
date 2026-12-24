@@ -75,7 +75,7 @@ export function MobileNativeChatBotItemAskRow({
   const [error, setError] = useState<string | null>(null)
   const { uid } = row.item
   const questionId = row.askPreview?.questionId
-  const question = row.askPreview?.question || row.item.title
+  const { question, itemTitle, itemContext, chat } = botItemsCardFrom(row, note, t)
   const hostKey = host?.hostKey ?? ''
   const botId = note.owner?.botId ?? identity?.botId ?? null
   const [tried, setTried] = useState<string | null>(null)
@@ -143,34 +143,33 @@ export function MobileNativeChatBotItemAskRow({
     ? ready.toSorted((a, b) => Number(b.recommended) - Number(a.recommended))
     : []
   // Only a question another of the bot's chats asked says where it is from.
-  const { chat } = botItemsCardFrom(row, note, t)
   const fromChatLabel = chat
     ? t('chat.question.fromChat', 'From {{chat}}', { chat: chat.name })
     : null
   const openOriginChat =
     chat && openChat && (chat.chatId || chat.home) ? () => openChat(chat) : null
   const openInItemsLabel = t('chat.question.openInItems', 'Open in Items')
-  const openInItemsHint = row.item.title && row.item.title !== question ? row.item.title : undefined
-  const linkHitSlop =
-    openOriginChat && chat && fromChatLabel && openItem && (inBox || offers) && !readMore
-      ? PAIRED_LINK_HIT_SLOP
-      : SINGLE_LINK_HIT_SLOP
+  const openInItemsHint = itemTitle ?? undefined
+  const cardText =
+    [
+      itemContext,
+      !openOriginChat ? fromChatLabel : null,
+      readMore ? t('chat.question.readMore', 'Tap to read more') : null
+    ]
+      .filter(Boolean)
+      .join(' · ') || null
   // Inline-answerable cards take taps into the composer or ready answers, so keep a direct item link.
   const showOpenItem = openItem !== null && (inBox || offers) && !readMore
+  const showOriginChat = Boolean(openOriginChat && chat && fromChatLabel)
+  const linkHitSlop = showOriginChat && showOpenItem ? PAIRED_LINK_HIT_SLOP : SINGLE_LINK_HIT_SLOP
   const showSettledItem = openItem !== null && !(live.kind === 'closed' && live.gone)
   return (
     <MobileNativeChatCard
       id={row.key}
       title={question}
       question
-      text={
-        readMore
-          ? t('chat.question.readMore', 'Tap to read more')
-          : openOriginChat
-            ? null
-            : fromChatLabel
-      }
-      problem={error ? { tone: 'red', text: error } : null}
+      text={cardText}
+      problem={error ? { tone: 'red', text: error, keepText: true } : null}
       later={{
         label: t('chat.question.saved', 'Question saved in Items'),
         disabled: sending !== null,
@@ -205,7 +204,7 @@ export function MobileNativeChatBotItemAskRow({
       settled={
         live.kind === 'open' ? null : (
           <AnsweredQuestion
-            {...{ question, live, rowId, fontScale }}
+            {...{ question, itemContext, live, rowId, fontScale }}
             itemLink={
               showSettledItem ? (
                 <AskCardLink
@@ -235,7 +234,7 @@ export function MobileNativeChatBotItemAskRow({
       fontScale={fontScale}
       testID="bot-item-chat-ask-row"
     >
-      {(openOriginChat && chat && fromChatLabel) || showOpenItem ? (
+      {showOriginChat || showOpenItem ? (
         <View style={styles.linksRow}>
           {openOriginChat && chat && fromChatLabel ? (
             <AskCardLink
@@ -315,6 +314,7 @@ function AskCardLink({
 
 function AnsweredQuestion({
   question,
+  itemContext,
   itemLink,
   picture,
   live,
@@ -322,6 +322,7 @@ function AnsweredQuestion({
   fontScale
 }: {
   question: string
+  itemContext: string | null
   itemLink: ReactNode
   picture: ReactNode
   live: MobileBotQuestionLive
@@ -343,6 +344,9 @@ function AnsweredQuestion({
       >
         {question}
       </Text>
+      {itemContext ? (
+        <Text style={[styles.answeredContext, chatCardTextType(fontScale)]}>{itemContext}</Text>
+      ) : null}
       {itemLink ? <View style={styles.answeredLinkRow}>{itemLink}</View> : null}
       {picture ? <View style={styles.answeredPicture}>{picture}</View> : null}
       {answers.map(({ key, text, images }) => {
@@ -393,10 +397,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.xxs
   },
   linkText: { flexShrink: 1, color: colors.textMuted },
-  answeredLinkRow: {
-    marginTop: spacing.xxs,
-    alignItems: 'flex-start'
-  },
+  answeredContext: { marginTop: spacing.xxs, color: colors.textMuted },
+  answeredLinkRow: { marginTop: spacing.xxs, alignItems: 'flex-start' },
   picture: { marginTop: spacing.md, marginHorizontal: CHAT_CARD_INSET },
   words: { color: colors.chatForegroundStrong },
   answeredPicture: { marginTop: spacing.sm },

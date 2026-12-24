@@ -394,6 +394,12 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} 업데이트됨",
+      "automationCreated": "{{name}} 생성됨",
+      "title": "변경 내용",
+      "remembered_other": "정보 {{count}}개 기억함"
+    },
     "card": {
       "savedForLater": "{{what}} · 나중에 볼 수 있도록 저장됨",
       "moreOptions": "추가 옵션",
@@ -8587,6 +8593,19 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "내가 한 작업",
+          "byAnotherAgent": "다른 에이전트가 한 작업",
+          "inChat": "채팅: {{chat}}",
+          "newStatus": "신규 · {{status}}",
+          "forOwner": "{{name}} 대상",
+          "commented": "댓글 추가됨 · {{status}}",
+          "linkedTo": "{{name}} 연결됨 · {{status}}",
+          "linked": "연결됨 · {{status}}",
+          "itemsAdded_other": "항목 {{count}}개 추가됨",
+          "itemsDone_other": "항목 {{count}}개 완료됨",
+          "itemsUpdated_other": "항목 {{count}}개 업데이트됨"
+        },
         "opensInItems": "항목에서 열립니다",
         "marked": "완료로 표시함: {{items}}",
         "canceled": "취소함: {{items}}",

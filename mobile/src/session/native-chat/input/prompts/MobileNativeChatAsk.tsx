@@ -76,6 +76,8 @@ type Props = {
   /** Optional voice dictation for the free-text / "Other…" input. */
   dictation?: AskDictation | null
   onStepChange?: (index: number) => void
+  /** Footer text by answered count, instead of the step position, where Send closes open questions. */
+  progressLabel?: (answered: number, total: number) => string
 }
 
 // Sentinel index for the free-text "Other…" row (never a real option index).
@@ -97,7 +99,8 @@ export function MobileNativeChatAsk({
   autoFocus = true,
   files: askFiles = null,
   dictation: askDictation = null,
-  onStepChange
+  onStepChange,
+  progressLabel
 }: Props): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -204,10 +207,10 @@ export function MobileNativeChatAsk({
 
   const total = prompt.questions.length
   const isLast = index === total - 1
-  const anyAnswered = (sel = selections) => prompt.questions.some((_, i) => isAnswered(i, sel))
+  const answerCount = (s = selections) => prompt.questions.filter((_, i) => isAnswered(i, s)).length
 
   const submit = async (sel: number[][]): Promise<void> => {
-    if (!anyAnswered(sel) || busy() || askFiles?.uploadingAnywhere()) {
+    if (answerCount(sel) === 0 || busy() || askFiles?.uploadingAnywhere()) {
       return
     }
     setBusyControl('confirm')
@@ -266,14 +269,14 @@ export function MobileNativeChatAsk({
   const confirmLabel = askConfirmLabel(
     currentAnswered || waitsForAnswer,
     isLast,
-    anyAnswered(),
+    answerCount() > 0,
     unansweredRequired !== -1 && unansweredRequired !== index
   )
   const confirmSkips = confirmLabel === 'skip'
   // The last step with nothing picked: Not now leaves, so Send waits for an answer instead of skipping.
   const skips = confirmSkips && !isLast
   const confirmBlocked =
-    askConfirmAction({ isLast, anyAnswered: anyAnswered(), waitsForAnswer }) === 'stay'
+    askConfirmAction({ isLast, anyAnswered: answerCount() > 0, waitsForAnswer }) === 'stay'
   const sendBlocked =
     submitting ||
     confirmBlocked ||
@@ -406,7 +409,7 @@ export function MobileNativeChatAsk({
           </Text>
         ) : total > 1 ? (
           <Text style={styles.progress}>
-            {index + 1}/{total}
+            {progressLabel?.(answerCount(), total) ?? `${index + 1}/${total}`}
           </Text>
         ) : null}
         <MobileNativeChatPromptCardSend
