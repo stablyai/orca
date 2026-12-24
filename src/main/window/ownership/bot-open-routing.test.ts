@@ -96,7 +96,10 @@ it('revokes buffered and delivered PDF turns without affecting a later turn', as
   expect(await call('ownership:botOpen', sender, file, 5)).toEqual({ ok: true })
   owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
   owner.webContents.isLoadingMainFrame = () => false
-  expect(consumePendingBotOpen(owner.webContents)).toBeNull()
+  expect(consumePendingBotOpen(owner.webContents)).toEqual({
+    ...file,
+    target: { kind: 'file', path: '/synthetic/report.pdf', confined: true }
+  })
   expect(await call('ownership:botOpen', owner.webContents, file, 1)).toEqual({ ok: true })
   expect(delivered.at(-1)).toMatchObject({ pdfPageSourceTurn: 1 })
 })
@@ -140,6 +143,9 @@ it('preserves buffered files after page expiry or sender loss but not supersessi
       'replacement',
       'deadline',
       'owner-same-document',
+      'owner-subframe',
+      'owner-nav-cancel',
+      'owner-nav-cancel-exit',
       'owner-nav',
       'owner-gone'
     ]) {
@@ -185,6 +191,20 @@ it('preserves buffered files after page expiry or sender loss but not supersessi
       if (scenario === 'owner-same-document') {
         owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
       }
+      if (scenario === 'owner-subframe') {
+        owner.webContents.emit('did-start-navigation', {
+          isMainFrame: false,
+          isSameDocument: false
+        })
+      }
+      if (scenario === 'owner-nav-cancel' || scenario === 'owner-nav-cancel-exit') {
+        owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+        owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+        call('ownership:cancelPdfPageOpen', 1)
+        if (scenario === 'owner-nav-cancel-exit') {
+          sender.emit('destroyed')
+        }
+      }
       if (scenario === 'owner-gone') {
         owner.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
       }
@@ -201,11 +221,17 @@ it('preserves buffered files after page expiry or sender loss but not supersessi
         scenario === 'cancel-exit' ||
         scenario === 'expiry-cancel' ||
         scenario === 'deadline' ||
+        scenario === 'owner-nav-cancel' ||
+        scenario === 'owner-nav-cancel-exit'
+      ) {
+        expect(result).toBeNull()
+      } else if (
+        scenario === 'expiry' ||
+        scenario === 'exit' ||
+        scenario === 'reload' ||
         scenario === 'owner-nav' ||
         scenario === 'owner-gone'
       ) {
-        expect(result).toBeNull()
-      } else if (scenario === 'expiry' || scenario === 'exit' || scenario === 'reload') {
         expect(result).toEqual({
           ...file,
           target: { kind: 'file', path: '/synthetic/report.pdf', confined: true }
@@ -218,4 +244,26 @@ it('preserves buffered files after page expiry or sender loss but not supersessi
     resetBotOpenRoutingState()
     vi.useRealTimers()
   }
+})
+
+it('keeps an ordinary queued URL across a renderer crash but not WebContents destruction', async () => {
+  expect(await routeBotOpenInMain(request)).toBe(true)
+  owner.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+  expect(consumePendingBotOpen(owner.webContents)).toEqual(request)
+  owner.webContents.isLoadingMainFrame = () => true
+  expect(await routeBotOpenInMain(request)).toBe(true)
+  owner.webContents.emit('destroyed')
+  expect(consumePendingBotOpen(owner.webContents)).toBeNull()
+})
+
+it('keeps an ordinary queued file across renderer crash and repeated reload', async () => {
+  const file = {
+    ...request,
+    target: { kind: 'file', path: '/synthetic/notes.md', confined: true }
+  } as const
+  expect(await routeBotOpenInMain(file)).toBe(true)
+  owner.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+  owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  owner.webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(consumePendingBotOpen(owner.webContents)).toEqual(file)
 })

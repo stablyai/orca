@@ -185,6 +185,15 @@ export function createPdfPageOpenAuthority() {
       const slot = handles.get(handle)
       return active(handle) && slot?.senderId === owner.id ? slot.turn : undefined
     },
+    invalidateOwner: (handle: string): void => {
+      const slot = handles.get(handle)
+      if (slot) {
+        if (slot.buffered?.state === 'active') {
+          slot.buffered.state = 'fallback'
+        }
+        releaseHandle(slot)
+      }
+    },
     retire: (handle: string): void => {
       const slot = handles.get(handle)
       if (slot) {

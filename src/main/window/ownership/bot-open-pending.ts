@@ -33,16 +33,18 @@ function trackWebContentsDisposal(contents: WebContents): void {
     return
   }
   trackedContents.add(contents)
-  const onGone = (): void => {
+  const onRendererGone = (): void => {
     readyWebContentsIds.delete(id)
     const handle = pendingByWebContentsId.get(id)?.request.pdfPageHandle
     if (handle) {
-      pdfAuthority.retire(handle)
+      pdfAuthority.invalidateOwner(handle)
     }
-    clearPending(id)
   }
-  contents.once('destroyed', onGone)
-  contents.on('render-process-gone', onGone)
+  contents.once('destroyed', () => {
+    onRendererGone()
+    clearPending(id)
+  })
+  contents.on('render-process-gone', onRendererGone)
   contents.on('did-start-navigation', (event, _url, inPlace, mainFrame) => {
     const pending = pendingByWebContentsId.get(id)
     if (!pending?.request.pdfPageHandle || !isOwnerDocumentNavigation(event, inPlace, mainFrame)) {
@@ -52,8 +54,7 @@ function trackWebContentsDisposal(contents: WebContents): void {
       pending.ignoreNextStart = false
       return
     }
-    pdfAuthority.retire(pending.request.pdfPageHandle)
-    clearPending(id)
+    pdfAuthority.invalidateOwner(pending.request.pdfPageHandle)
   })
 }
 
