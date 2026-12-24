@@ -7,7 +7,7 @@ import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-p
 import { resolveWorkspaceDocAddressTarget } from '@/lib/browser/documents/workspace-doc-address-input'
 import { useAppStore } from '@/store/index'
 import { isAbsoluteFilesystemPathInput } from '../../../../../shared/browser/navigation/browser-file-path-url'
-import { browserPageDocLocationsEqual } from '../../../../../shared/browser/workspaces/browser-page-doc-location'
+import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import { DocPreviewDocumentChip } from './doc-preview-document-chip'
 import type { DocPreviewDocumentIdentity } from './doc-preview-document-identity'
 
@@ -117,11 +117,9 @@ export function DocPreviewAddressEdit({
     )
     if (docTarget.status === 'workspace-doc') {
       if (
-        browserPageDocLocationsEqual(docTarget.docLocation, {
-          kind: 'workspace-doc',
-          worktreeId,
-          filePath: identity.absolutePath
-        })
+        docTarget.docLocation.worktreeId === worktreeId &&
+        normalizeRuntimePathForComparison(docTarget.docLocation.filePath) ===
+          normalizeRuntimePathForComparison(identity.absolutePath)
       ) {
         exitEdit()
         onReload()

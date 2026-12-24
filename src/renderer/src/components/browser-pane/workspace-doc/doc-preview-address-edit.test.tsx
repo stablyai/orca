@@ -298,4 +298,68 @@ describe('DocPreviewAddressEdit', () => {
     expect(input.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('listbox')).toBeNull()
   })
+
+  it('reloads Windows documents across separator spelling and case while converting distinct Windows and case-distinct POSIX paths', () => {
+    const windowsRoot = 'C:\\repo'
+    const storedWindowsPath = 'C:/repo/docs/review.html'
+    const convertWindows = seedRemoteWorkspace({
+      filePath: storedWindowsPath,
+      worktreeRoot: windowsRoot
+    })
+    const { onReload: onReloadWindows } = renderToolbar({
+      filePath: storedWindowsPath,
+      worktreeRoot: windowsRoot
+    })
+
+    for (const sameDocPath of ['.\\docs\\review.html', '.\\docs\\Review.html']) {
+      const sameDocInput = beginAddressEdit()
+      fireEvent.change(sameDocInput, { target: { value: sameDocPath } })
+      fireEvent.keyDown(sameDocInput, { key: 'Enter' })
+      expect(screen.queryByRole('combobox')).toBeNull()
+    }
+
+    expect(onReloadWindows).toHaveBeenCalledTimes(2)
+    expect(convertWindows).not.toHaveBeenCalled()
+
+    const otherDocInput = beginAddressEdit()
+    fireEvent.change(otherDocInput, { target: { value: '.\\docs\\other.html' } })
+    fireEvent.keyDown(otherDocInput, { key: 'Enter' })
+
+    expect(convertWindows).toHaveBeenCalledWith(
+      PREVIEW_ID,
+      {
+        kind: 'workspace-doc',
+        docLocation: {
+          kind: 'workspace-doc',
+          worktreeId: WORKTREE_ID,
+          filePath: 'C:\\repo\\docs\\other.html'
+        }
+      },
+      undefined
+    )
+    expect(onReloadWindows).toHaveBeenCalledTimes(2)
+
+    cleanup()
+    const posixPath = `${WORKTREE_ROOT}/docs/review.html`
+    const convertPosix = seedRemoteWorkspace({ filePath: posixPath })
+    const { onReload: onReloadPosix } = renderToolbar({ filePath: posixPath })
+
+    const caseDistinctPosixInput = beginAddressEdit()
+    fireEvent.change(caseDistinctPosixInput, { target: { value: './docs/Review.html' } })
+    fireEvent.keyDown(caseDistinctPosixInput, { key: 'Enter' })
+
+    expect(convertPosix).toHaveBeenCalledWith(
+      PREVIEW_ID,
+      {
+        kind: 'workspace-doc',
+        docLocation: {
+          kind: 'workspace-doc',
+          worktreeId: WORKTREE_ID,
+          filePath: `${WORKTREE_ROOT}/docs/Review.html`
+        }
+      },
+      undefined
+    )
+    expect(onReloadPosix).not.toHaveBeenCalled()
+  })
 })
