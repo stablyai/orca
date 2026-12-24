@@ -91,6 +91,15 @@ export function sidebarThreads(
       ? entry
       : undefined
   }
+  // A resumed or restarted CLI reports only SessionStart, which records no Activity event.
+  function sessionStartEntry(paneKey: string, workspace: string) {
+    const entry = storeData.agentStatusByPaneKey.get(paneKey)
+    return entry?.state === 'done' &&
+      entry.sessionBoundary &&
+      (!entry.worktreeId || entry.worktreeId === workspace)
+      ? entry
+      : undefined
+  }
   const orchestration = storeData.runtimeAgentOrchestrationByPaneKey
   const workerTabs = new Set(
     Object.keys(orchestration).map((key) => parseAgentStatusPaneIdentity(key)?.tabId)
@@ -123,7 +132,7 @@ export function sidebarThreads(
         if (keys.has(paneKey) || chatPaneKeySessionId(paneKey)) {
           continue
         }
-        const entry = clearedEntry(paneKey, worktreeId)
+        const entry = clearedEntry(paneKey, worktreeId) ?? sessionStartEntry(paneKey, worktreeId)
         if (entry) {
           represented.add(tab.id)
           add(
