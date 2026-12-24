@@ -105,7 +105,6 @@
 1 src/renderer/src/components/editor/panel/EditorPanelShell.tsx
 1 src/renderer/src/components/editor/panel/header/editor-header-file-rename.ts
 1 src/renderer/src/components/editor/plugin-editors/PluginCustomEditorFrame.tsx
-2 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx
 7 src/renderer/src/components/editor/rich-markdown/commands/useRichMarkdownMenuController.ts
 1 src/renderer/src/components/editor/rich-markdown/document/useRichMarkdownReconcileRoundTrip.ts
 1 src/renderer/src/components/editor/rich-markdown/instance/useRichMarkdownEditorInstance.ts
