@@ -30897,7 +30897,7 @@
     },
     "boot": {
       "androidGpu": "Android 图形",
-      "androidGpuDescription": "Orca 启动的 Android 虚拟设备所用的渲染器。“AVD 设置”使用各设备配置中指定的渲染器。“自动”在 macOS 上使用主机 GPU，在 Windows 和 Linux 上使用设备配置中的设置。",
+      "androidGpuDescription": "Orca 启动的 Android 虚拟设备所用的渲染器。“AVD 设置”遵循各设备自身的图形模式，可能是主机 GPU，也可能是软件渲染。“自动”在 macOS 上使用主机 GPU，在 Windows 和 Linux 上使用 AVD 设置。",
       "gpuAuto": "自动",
       "gpuHost": "主机 GPU",
       "gpuAvd": "AVD 设置",

@@ -27,7 +27,7 @@ export function AndroidGraphicsSetting({
       label={t('emulator.boot.androidGpu', 'Android graphics')}
       description={t(
         'emulator.boot.androidGpuDescription',
-        'Renderer for Android virtual devices Orca starts. AVD setting uses the one in each device’s config. Automatic uses the host GPU on macOS and the device’s config on Windows and Linux.'
+        'Renderer for Android virtual devices Orca starts. AVD setting follows each device’s own graphics mode, which can be the host GPU or software. Automatic uses the host GPU on macOS and the AVD setting on Windows and Linux.'
       )}
       control={
         <Select

@@ -30933,7 +30933,7 @@
     },
     "boot": {
       "androidGpu": "Android のグラフィックス",
-      "androidGpuDescription": "Orca が起動する Android 仮想デバイスのレンダラーです。「AVD の設定」では各デバイスの構成にあるものを使います。「自動」では、macOS ではホスト GPU を、Windows と Linux ではデバイスの構成を使います。",
+      "androidGpuDescription": "Orca が起動する Android 仮想デバイスのレンダラーです。「AVD の設定」では各デバイスのグラフィックモードに従い、ホスト GPU の場合もソフトウェアの場合もあります。「自動」では、macOS ではホスト GPU を、Windows と Linux では AVD の設定を使います。",
       "gpuAuto": "自動",
       "gpuHost": "ホスト GPU",
       "gpuAvd": "AVD の設定",

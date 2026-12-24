@@ -31454,7 +31454,7 @@
     },
     "boot": {
       "androidGpu": "Gráficos do Android",
-      "androidGpuDescription": "Renderizador dos dispositivos virtuais Android que o Orca inicia. “Configuração do AVD” usa o que está na configuração de cada dispositivo. “Automático” usa a GPU do host no macOS e a configuração do dispositivo no Windows e no Linux.",
+      "androidGpuDescription": "Renderizador dos dispositivos virtuais Android que o Orca inicia. “Configuração do AVD” segue o modo gráfico de cada dispositivo, que pode ser a GPU do host ou software. “Automático” usa a GPU do host no macOS e a configuração do AVD no Windows e no Linux.",
       "gpuAuto": "Automático",
       "gpuHost": "GPU do host",
       "gpuAvd": "Configuração do AVD",

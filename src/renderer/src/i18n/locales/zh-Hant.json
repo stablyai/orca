@@ -31058,7 +31058,7 @@
     },
     "boot": {
       "androidGpu": "Android 圖形",
-      "androidGpuDescription": "Orca 啟動的 Android 虛擬裝置所用的轉譯器。「AVD 設定」使用各裝置設定檔中指定的轉譯器。「自動」在 macOS 上使用主機 GPU，在 Windows 和 Linux 上使用裝置設定檔的設定。",
+      "androidGpuDescription": "Orca 啟動的 Android 虛擬裝置所用的轉譯器。「AVD 設定」依照各裝置本身的圖形模式，可能是主機 GPU，也可能是軟體轉譯。「自動」在 macOS 上使用主機 GPU，在 Windows 和 Linux 上使用 AVD 設定。",
       "gpuAuto": "自動",
       "gpuHost": "主機 GPU",
       "gpuAvd": "AVD 設定",
