@@ -1,0 +1,2473 @@
+diff --git a/config/main-blocking-helper-baseline.txt b/config/main-blocking-helper-baseline.txt
+index 8f47b6b949eaae693d4e91642796df7073fba36f..ca059c63c162ac2209a354d27123d35f99de0cd2 100644
+--- a/config/main-blocking-helper-baseline.txt
++++ b/config/main-blocking-helper-baseline.txt
+@@ -867,6 +867,7 @@
+ 1 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite-registry.ts
+ 13 src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite.ts
+ 1 src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-transfer.ts
++1 src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees.ts # runWslProcess for git worktree list in the running distro, once per project on a move check; its existsSync for wsl.exe is cached, and one statSync of a local Windows system folder runs per call
+ 1 src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store.ts
+ 1 src/main/persistence/moving-wsl-projects/startup/wsl-move-main-startup.ts # one-shot main startup: the same startWslMoveStartup call the foundation made via a dynamic import, which this ratchet does not count
+ 1 src/main/persistence/moving-wsl-projects/startup/wsl-move-registration.ts # split from wsl-move-startup.ts (2 -> 1 + 1) so IPC wiring never imports recovery modules
+diff --git a/src/main/ipc/wsl/wsl-move-driver-wiring.ts b/src/main/ipc/wsl/wsl-move-driver-wiring.ts
+index b55d59cbbb55732b3dff380d1c81db91e95816ef..891c67a223c4db4a59c34c902696038ed2abc325 100644
+--- a/src/main/ipc/wsl/wsl-move-driver-wiring.ts
++++ b/src/main/ipc/wsl/wsl-move-driver-wiring.ts
+@@ -34,6 +34,7 @@ import {
+   wslMoveTabTitle,
+   wslMoveSleptSpoolRoot
+ } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
++import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs'
+ import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
+ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+ import { scheduleWslMoveRewriteRetry } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
+@@ -169,12 +170,13 @@ export function createWslMoveDriverDeps(
+     readCatalog: () => ({
+       repos: store.getRepos(),
+       folderWorkspaces: store.getFolderWorkspaces(),
+-      projectGroups: store.getProjectGroups()
++      projectGroups: store.getProjectGroups(),
++      savedTabs: wslMoveOpenableTabs(store)
+     }),
+     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
+     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
+     exportManifest: (request) => exportWslMoveManifest(store, request),
+-    ...wslMoveMappedDrivePorts(),
++    ...wslMoveMappedDrivePorts(store),
+     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
+     refreshTerminals: () => runtime.refreshWslMoveLiveTerminals(),
+     listPanes: (scope) => listWslMovePanes(facts, scope),
+diff --git a/src/main/ipc/wsl/wsl-move-mapped-drive-ports.ts b/src/main/ipc/wsl/wsl-move-mapped-drive-ports.ts
+index d7b434060e6581378c6dde8d539be3a322b18769..2c6d27d64df7b159e55fb8874e8862412096ea0b 100644
+--- a/src/main/ipc/wsl/wsl-move-mapped-drive-ports.ts
++++ b/src/main/ipc/wsl/wsl-move-mapped-drive-ports.ts
+@@ -1,7 +1,12 @@
+-/** The move's view of drive letters mapped into a distro; Windows only. */
++/** The move's view of drive letters, mapped into a distro or mounted by it; Windows only. */
++import { stat } from 'node:fs/promises'
+ import type { Store } from '../../persistence/loading-store/store'
+ import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
+ import { wslMoveDriveLettersInUse } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-mapped-drives'
++import { readGuestWorktrees } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees'
++import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
++import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
++import { workspaceIdsNamedByPartition } from '../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
+ import { windowsGitWorktreeVerdict } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-windows-git-worktrees'
+ import type { WslMappedDrive } from '../../../shared/wsl-move/wsl-mapped-drive-paths'
+ import {
+@@ -13,9 +18,26 @@ import { isWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-ga
+ import { wslMappedDriveLastKnownShare } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+ import type { WslMoveInUseCheck } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
+ 
+-export function wslMoveMappedDrivePorts(): Pick<
++const FOLDER_CHECK_TIMEOUT_MS = 3_000
++
++/** False only on a definite absence; a drive that doesn't answer in time may hold the folder. */
++async function windowsFolderExists(path: string): Promise<boolean> {
++  let timer: ReturnType<typeof setTimeout> | undefined
++  const timeout = new Promise<boolean>((done) => {
++    timer = setTimeout(() => done(true), FOLDER_CHECK_TIMEOUT_MS)
++  })
++  const found = stat(path).then(
++    (stats) => stats.isDirectory(),
++    (error: unknown) => !isDefinitiveAbsence(error)
++  )
++  return Promise.race([found, timeout]).finally(() => clearTimeout(timer))
++}
++
++export function wslMoveMappedDrivePorts(
++  store: Pick<Store, 'getAllWorktreeMeta' | 'getWorkspaceSession'>
++): Pick<
+   WslMoveDriverDeps,
+-  'driveShares' | 'windowsGitVerdict' | 'isDistroRunning'
++  'driveShares' | 'windowsGitVerdict' | 'isDistroRunning' | 'driveWorkspaces'
+ > {
+   return process.platform === 'win32'
+     ? {
+@@ -24,7 +46,19 @@ export function wslMoveMappedDrivePorts(): Pick<
+           readNow: (letter) => readWslMappedDriveShareNow(letter)
+         },
+         windowsGitVerdict: windowsGitWorktreeVerdict,
+-        isDistroRunning: (distro) => isWslDistroRunning(distro)
++        isDistroRunning: (distro) => isWslDistroRunning(distro),
++        driveWorkspaces: {
++          savedWorktreeIds: () => [
++            ...Object.keys(store.getAllWorktreeMeta()),
++            ...workspaceIdsNamedByPartition(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID))
++          ],
++          // Asked right before: the read would start a stopped distro.
++          guestWorktrees: async (distro, linuxRepoPath, letters) =>
++            (await isWslDistroRunning(distro))
++              ? readGuestWorktrees(distro, linuxRepoPath, letters)
++              : null,
++          windowsFolderExists
++        }
+       }
+     : {}
+ }
+diff --git a/src/main/ipc/wsl/wsl-move-new-host-wiring.test.ts b/src/main/ipc/wsl/wsl-move-new-host-wiring.test.ts
+index f6cf1e6e3826807254e7986bcd5b3235f596e898..5538a9387a6dec82d1e8feaf31d15edf279428f0 100644
+--- a/src/main/ipc/wsl/wsl-move-new-host-wiring.test.ts
++++ b/src/main/ipc/wsl/wsl-move-new-host-wiring.test.ts
+@@ -194,7 +194,12 @@ describe('Move to host on a replaced distro that runs but is not connected', ()
+       pairingPublicKeyB64: NEW_KEY
+     })
+     expect(chain()).toEqual([])
+-    const state = { repos: [row], folderWorkspaces: [], projectGroups: [] }
++    const state = {
++      repos: [row],
++      folderWorkspaces: [],
++      projectGroups: [],
++      savedTabs: { tabsByWorktree: {} }
++    }
+     expect(planWslMove(userDataPath, state, 'Ubuntu', holding)).toMatchObject({
+       outcome: 'ready',
+       plan: { repoIds: ['repo-1'] }
+diff --git a/src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts b/src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts
+index 17b5a7a97bdebb10cf9cd15ef3e7641bb237b75b..dac3579b656f766b1bb14e7284766d8ebe9b5f4b 100644
+--- a/src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts
++++ b/src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts
+@@ -50,7 +50,7 @@ export function registerWslMoveWorktreeRepairHandler(
+       event: { sender?: Pick<WebContents, 'id'> },
+       request: unknown
+     ): Promise<WslWorktreeRepairResult> => {
+-      const shares = wslMoveMappedDrivePorts().driveShares
++      const shares = wslMoveMappedDrivePorts(store).driveShares
+       if (!shares || !wslHostsAcceptNewWork() || !wslHostsOptedIn(store.getSettings())) {
+         return failed('unavailable')
+       }
+diff --git a/src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal.ts b/src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal.ts
+index 5aad61d62ddbfaaa0868ea460c8c4774a52dcc4d..9549297041e44f7df8cc9bb589bb4cef2ac168bc 100644
+--- a/src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal.ts
++++ b/src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal.ts
+@@ -148,7 +148,9 @@ function assertWslMoveUpdate(
+     next.manifestSha256 !== existing.manifestSha256 ||
+     next.supersedesMigrationId !== existing.supersedesMigrationId ||
+     // Recovery maps the moved paths with these, so they never change after `prepared`.
+-    JSON.stringify(next.mappedDrives) !== JSON.stringify(existing.mappedDrives)
++    JSON.stringify(next.mappedDrives) !== JSON.stringify(existing.mappedDrives) ||
++    JSON.stringify(next.driveFolders) !== JSON.stringify(existing.driveFolders) ||
++    JSON.stringify(next.unmovedWorktreePaths) !== JSON.stringify(existing.unmovedWorktreePaths)
+   ) {
+     throw new Error('wsl_move_binding_changed')
+   }
+diff --git a/src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge.ts b/src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge.ts
+index 70a0571523694856b6400463eb1ffef85299e277..d217c1b2f0a557fd09f8db6dbfd51242ec644717 100644
+--- a/src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge.ts
++++ b/src/main/persistence/moving-wsl-projects/cutover-recovery/wsl-move-moved-row-purge.ts
+@@ -12,7 +12,10 @@ import type {
+ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+ import type { Repo } from '../../../../shared/repository/repo-types'
+ import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
++import {
++  wslMoveJournalKey,
++  wslMoveRewriteDrives
++} from '../../../../shared/wsl-move/wsl-move-cutover'
+ import { isLocalWslMoveRow, wslMoveHostDistro } from '../quiescence/wsl-move-scope-guard'
+ import {
+   canProveRepoIdsNotWslMoved,
+@@ -153,7 +156,7 @@ export function wslMovedRowPurgeVerdicts(
+       return 'unsettled'
+     }
+     // Until downgrade targets pass the floor (#74345), which keeps a mapped-drive or folder move's chats; remove then.
+-    if ((owner.mappedDrives?.length ?? 0) > 0) {
++    if (wslMoveRewriteDrives(owner).length > 0) {
+       return 'mapped_drive'
+     }
+     if (ref.kind === 'folder') {
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite.ts
+index 4f2251be705db204fa162c3538888a2a7893bcdc..6f94d6832a72a12a4b05f0fdfeec5f3df30fd017 100644
+--- a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite.ts
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite.ts
+@@ -3,6 +3,7 @@ import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/exec
+ import {
+   WSL_MOVE_CUTOVER_PHASES,
+   wslMoveCutoverScope,
++  wslMoveRewriteDrives,
+   type WslMoveCutover
+ } from '../../../../shared/wsl-move/wsl-move-cutover'
+ import type {
+@@ -45,8 +46,11 @@ export function wslMoveDesktopRewriteContext(
+     cutover,
+     rewritePath: createUncToLinuxPathRewriter(
+       cutover.manifest.source.distro,
+-      cutover.mappedDrives,
+-      { linuxRoots: wslMoveScopeRootPaths(cutover.manifest) }
++      wslMoveRewriteDrives(cutover),
++      {
++        linuxRoots: wslMoveScopeRootPaths(cutover.manifest),
++        unmovedPaths: cutover.unmovedWorktreePaths
++      }
+     ),
+     destinationHostId: toRuntimeExecutionHostId(cutover.destinationEnvironmentId),
+     recordSeededHostWorkspaceIds: (workspaceIds) =>
+@@ -231,6 +235,7 @@ export function listPendingWslMoveRendererRewrites(
+           : []
+       const { source } = cutover.manifest
+       const scope = wslMoveCutoverScope(cutover)
++      const rewriteDrives = wslMoveRewriteDrives(cutover)
+       return [
+         {
+           migrationId: cutover.migrationId,
+@@ -241,7 +246,10 @@ export function listPendingWslMoveRendererRewrites(
+           scopeRepoIds: scope.repoIds,
+           scopeFolderWorkspaceIds: scope.folderWorkspaceIds,
+           scopeRootPaths: wslMoveScopeRootPaths(cutover.manifest),
+-          ...(cutover.mappedDrives?.length ? { mappedDrives: cutover.mappedDrives } : {})
++          ...(rewriteDrives.length ? { mappedDrives: rewriteDrives } : {}),
++          ...(cutover.unmovedWorktreePaths?.length
++            ? { unmovedWorktreePaths: cutover.unmovedWorktreePaths }
++            : {})
+         }
+       ]
+     })
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup.test.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup.test.ts
+index adbbedd7cc7a6aa8c891284a3a528390f1c7ddb6..a9646b80b346396fe0f848e3870940f862d05b4d 100644
+--- a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup.test.ts
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup.test.ts
+@@ -19,3 +19,18 @@ it('resolves a row-less moved worktree on a drive its move mapped to the distro'
+     seeded.cleanup()
+   }
+ })
++
++it('resolves a row-less moved worktree on a Windows drive, and no other folder there', async () => {
++  const seeded = await seedRecordedWslMove(MOVED_REPO, {
++    driveFolders: [
++      { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c', folder: 'C:\\trees\\wt' }
++    ]
++  })
++  try {
++    const store = { getRepos: () => [] }
++    expect(rowlessWslMovedProjectForWorkspace(store, 'repo-1::C:\\trees\\wt')).toEqual(MOVED_REPO)
++    expect(rowlessWslMovedProjectForWorkspace(store, 'repo-1::C:\\trees\\other')).toBeNull()
++  } finally {
++    seeded.cleanup()
++  }
++})
+diff --git a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup.ts b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup.ts
+index 491835c98544027b36e4dd9c6fbc85fbc131f3d6..5ee67935ead502aa4e7240144fd447dd897ff942 100644
+--- a/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup.ts
++++ b/src/main/persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup.ts
+@@ -124,7 +124,7 @@ export function rowlessWslMovedProject(
+ /**
+  * `rowlessWslMovedProject` for a workspace key or worktree id, as session readers hold them. A
+  * worktree must sit at a path this computer reached the project by (UNC on the recorded distro, or
+- * a drive the move mapped to it):
++ * a drive the move mapped to it) or a Windows folder the move took:
+  * the host's own workspaces share the repo id but carry its Linux paths.
+  */
+ export function rowlessWslMovedProjectForWorkspace(
+@@ -136,12 +136,13 @@ export function rowlessWslMovedProjectForWorkspace(
+     return project
+   }
+   const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
++  const fence = readableWslMoveFence()
+   const distro = worktreePath
+     ? parseWslUncPath(
+-        toWslDistroUncPath(
+-          worktreePath,
+-          readableWslMoveFence()?.hostMappedDrives.get(project.id) ?? []
+-        )
++        toWslDistroUncPath(worktreePath, [
++          ...(fence?.hostMappedDrives.get(project.id) ?? []),
++          ...(fence?.hostDriveFolders.get(project.id) ?? [])
++        ])
+       )?.distro
+     : undefined
+   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
+diff --git a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-journal.test.ts b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-journal.test.ts
+index 8c59fd34628176ff51dd2ad58f0f3607271fa9d5..bd317e99ab4d54d95a4582aab499113e441bbfe8 100644
+--- a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-journal.test.ts
++++ b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-journal.test.ts
+@@ -7,6 +7,7 @@ import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cut
+ import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+ import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+ import { journalSleptWslMove } from './wsl-move-driver-journal'
++import type { WslMoveSessionTabs } from '../manifest-scope/wsl-move-drive-workspaces'
+ import type { WslMovePrepared } from './wsl-move-driver-plan'
+ 
+ let userDataPath: string
+@@ -25,7 +26,10 @@ const FOCUS = {
+ }
+ 
+ describe('journalSleptWslMove', () => {
+-  const journal = (inFlightAutomationRunIds: string[] = []) => {
++  const journal = (
++    inFlightAutomationRunIds: string[] = [],
++    tabsByWorktree: WslMoveSessionTabs['tabsByWorktree'] = {}
++  ) => {
+     const { manifest } = wslMoveCutoverFixture('move-1')
+     const prepared: Pick<WslMovePrepared, 'plan' | 'host'> = {
+       plan: {
+@@ -46,6 +50,12 @@ describe('journalSleptWslMove', () => {
+       {
+         userDataPath,
+         initiator: 'auto',
++        readCatalog: () => ({
++          repos: [],
++          folderWorkspaces: [],
++          projectGroups: [],
++          savedTabs: { tabsByWorktree }
++        }),
+         exportManifest: () => ({
+           manifest,
+           blockers: [],
+@@ -87,4 +97,23 @@ describe('journalSleptWslMove', () => {
+     })
+     expect(listWslMoveCutovers(userDataPath)).toEqual([])
+   })
++
++  it('journals nothing when a terminal opened outside the distro since the plan', async () => {
++    const worktreeId = 'repo-1::C:\\trees\\wt'
++    const opened = {
++      id: 'terminal',
++      ptyId: null,
++      worktreeId,
++      title: 'Terminal',
++      customTitle: null,
++      color: null,
++      sortOrder: 0,
++      createdAt: 0
++    }
++    expect(await journal([], { [worktreeId]: [opened] })).toEqual({
++      outcome: 'refused',
++      code: 'wsl_move_scope_changed'
++    })
++    expect(listWslMoveCutovers(userDataPath)).toEqual([])
++  })
+ })
+diff --git a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-journal.ts b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-journal.ts
+index 45dbb921c06b5b13f531f88364879c5be34bbb43..74e8b1b1dd718df500868d80399562de0aad59c1 100644
+--- a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-journal.ts
++++ b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-journal.ts
+@@ -9,6 +9,7 @@ import type {
+ } from '../../../../shared/wsl-move/wsl-move-cutover'
+ import { errorMessage } from '../../../../shared/errors/error-message'
+ import { journalWslMove } from '../manifest-scope/wsl-move-delta-plan'
++import { hasUnsettledWslMoveDriveTabs } from '../manifest-scope/wsl-move-drive-workspaces'
+ import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
+ import {
+   exportRequestOf,
+@@ -25,7 +26,7 @@ import {
+ } from '../terminal-state/wsl-move-slept-scrollback'
+ 
+ export async function journalSleptWslMove(
+-  deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'userDataPath' | 'initiator'>,
++  deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'userDataPath' | 'initiator' | 'readCatalog'>,
+   prepared: WslMovePrepared,
+   migrationId: string,
+   startedAt: Date,
+@@ -41,6 +42,14 @@ export async function journalSleptWslMove(
+     const exported = deps.exportManifest(
+       exportRequestOf(prepared, migrationId, startedAt, daemonHistoryLeafOf(slept))
+     )
++    const { repoIds, mappedDrives = [] } = prepared.plan
++    const { savedTabs } = deps.readCatalog()
++    if (
++      hasUnsettledWslMoveDriveTabs(savedTabs, mappedDrives, repoIds, prepared.settledDrivePaths)
++    ) {
++      // Opened since the plan, which never checked that the host lists it: the next one does.
++      return refusal('wsl_move_scope_changed')
++    }
+     if (exported.blockers.length > 0) {
+       return refusal('wsl_move_export_incomplete', { reasons: [...exported.blockers] })
+     }
+diff --git a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-plan.ts b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-plan.ts
+index 3003c1ca7d8cbadc7c18472bffc9461a21ec2b3c..e382fc272652e2011a378a14906e5efffbc8a864 100644
+--- a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-plan.ts
++++ b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-plan.ts
+@@ -26,6 +26,10 @@ import {
+ import { listWslMoveCutoverChain } from '../cutover-recovery/wsl-move-cutover-journal'
+ 
+ import { type WslMovePlan, planWslMove } from '../manifest-scope/wsl-move-delta-plan'
++import {
++  readWslMoveDriveWorkspaces,
++  settledWslMoveDrivePaths
++} from '../manifest-scope/wsl-move-drive-workspaces'
+ import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
+ 
+ import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
+@@ -51,6 +55,8 @@ export type WslMovePrepared = {
+   plan: WslMovePlan
+   exported: WslMoveManifestExport
+   scope: WslMoveTerminalScope
++  /** What the plan settled about workspaces on a Windows drive; tabs opened since must not be lost. */
++  settledDrivePaths?: ReadonlyMap<string, readonly string[]>
+   blockers: WslMoveGateBlocker[]
+   /** A whole-distro start's previewed projects left because their drive now points elsewhere. */
+   droppedForDrives?: WslMoveDroppedProject[]
+@@ -196,7 +202,9 @@ export function exportRequestOf(
+     generation: plan.generation,
+     repoIds: plan.repoIds,
+     folderWorkspaceIds: plan.folderWorkspaceIds,
+-    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {})
++    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
++    ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
++    ...(plan.unmovedPaths?.length ? { unmovedPaths: plan.unmovedPaths } : {})
+   }
+ }
+ 
+@@ -255,13 +263,21 @@ export async function prepareWslMove(
+       : undefined
+   const catalog = deps.readCatalog()
+   const drives = await readWslMoveSourceDrives(deps, catalog, request)
++  const driveWorkspaces = await readWslMoveDriveWorkspaces(
++    deps.driveWorkspaces,
++    selection ? catalog.repos.filter((repo) => selection.repoIds.includes(repo.id)) : catalog.repos,
++    () => catalog.savedTabs,
++    request.distro,
++    drives.mappedDrives
++  )
+   const planned = planWslMove(
+     deps.userDataPath,
+     catalog,
+     request.distro,
+     await host.readHolding(),
+     selection,
+-    drives
++    drives,
++    driveWorkspaces
+   )
+   if (planned.outcome === 'refused') {
+     // A picked project whose drive moved since the preview is a changed scope, not "nothing new".
+@@ -323,6 +339,7 @@ export async function prepareWslMove(
+     plan,
+     exported,
+     scope,
++    settledDrivePaths: settledWslMoveDrivePaths(driveWorkspaces),
+     blockers: gate.verdict === 'blocked' ? gate.blockers : [],
+     ...(droppedForDrives.length > 0 ? { droppedForDrives } : {})
+   }
+diff --git a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-ports.ts b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-ports.ts
+index fd8d019dae61bd71d8ab92a39ec6aeb378a8f760..4bed24a0ff804f67ab9a2c2c3d5f66a2eadda0dd 100644
+--- a/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-ports.ts
++++ b/src/main/persistence/moving-wsl-projects/execution/wsl-move-driver-ports.ts
+@@ -23,6 +23,10 @@ import type {
+ import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+ import type { OrcadMigrationSnapshotSource } from '../../../managed-server/migration/transfers/orcad-migration-snapshot-coordinator'
+ import type { WslMoveHostHolding } from '../manifest-scope/wsl-move-delta-plan'
++import type {
++  WslMoveDriveWorkspacePorts,
++  WslMoveSessionTabs
++} from '../manifest-scope/wsl-move-drive-workspaces'
+ import type { WslMoveQuiesceDeps } from '../quiescence/wsl-move-quiesce'
+ import type { WslMoveSleptScrollback } from '../terminal-state/wsl-move-slept-scrollback'
+ import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
+@@ -71,6 +75,8 @@ export type WslMoveCatalogRows = {
+   repos: readonly Repo[]
+   folderWorkspaces: readonly FolderWorkspace[]
+   projectGroups: readonly ProjectGroup[]
++  /** This computer's saved tabs, of workspaces the user can still open. */
++  savedTabs: WslMoveSessionTabs
+ }
+ 
+ export type WslMoveTerminalScope = {
+@@ -97,6 +103,8 @@ export type WslMoveDriverDeps = {
+     distro: string,
+     signal?: AbortSignal
+   ) => Promise<WslMoveWindowsGitVerdict>
++  /** Reads workspaces on a Windows drive; absent off Windows, where no project has one. */
++  driveWorkspaces?: WslMoveDriveWorkspacePorts
+   /** A fresh running check: the verdict's share reads would boot a stopped distro. */
+   isDistroRunning?: (distro: string) => Promise<boolean>
+   /** Busy, working, automation and dispatch facts for the scope, from their owning stores. */
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-delta-plan.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-delta-plan.ts
+index 5b2ad0a3b4d4e98c26ec4be286edf6c9425a1c62..190dbe757d435fc399547ffc168b825a869b6d75 100644
+--- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-delta-plan.ts
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-delta-plan.ts
+@@ -23,7 +23,10 @@ import {
+   type WslMoveFocusBeforePause,
+   type WslMoveInitiator
+ } from '../../../../shared/wsl-move/wsl-move-cutover'
+-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
++import type {
++  WslMappedDrive,
++  WslMoveDriveFolder
++} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+ import {
+   listWslMoveCutoverChain,
+   scanWslMoveCutovers,
+@@ -37,6 +40,10 @@ import {
+   type WslMoveRowRef
+ } from '../cutover-recovery/wsl-move-retained-source'
+ import { collectWslMoveScope, type WslMoveScope, type WslMoveScopeDrives } from './wsl-move-scope'
++import {
++  wslMovePlannedDriveWorkspaces,
++  type WslMoveDriveWorkspaces
++} from './wsl-move-drive-workspaces'
+ import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
+ import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
+ 
+@@ -81,6 +88,10 @@ export type WslMovePlan = {
+   refused: WslMoveScope['refused']
+   /** The drives mapped into the distro this plan read; journaled with the move. */
+   mappedDrives?: WslMappedDrive[]
++  /** The moving workspaces on a Windows drive; journaled with the move. */
++  driveFolders?: WslMoveDriveFolder[]
++  /** Workspace folders the host doesn't list; their rows stay here. */
++  unmovedPaths?: string[]
+ }
+ 
+ export type WslMovePlanResult =
+@@ -105,7 +116,8 @@ export function planWslMove(
+   host: WslMoveHostHolding,
+   /** The projects the user ticked; absent means the whole distro. */
+   selection?: { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] },
+-  drives: WslMoveScopeDrives = {}
++  drives: WslMoveScopeDrives = {},
++  driveWorkspaces: WslMoveDriveWorkspaces = new Map()
+ ): WslMovePlanResult {
+   const journalKey = wslMoveJournalKey(distro)
+   const chain = listWslMoveCutoverChain(userDataPath, journalKey)
+@@ -182,8 +194,13 @@ export function planWslMove(
+       fresh.push(ref)
+     }
+   }
++  const driveRefusalOf = (ref: WslMoveRowRef) => {
++    const project = ref.kind === 'repo' ? driveWorkspaces.get(ref.id) : undefined
++    return project && 'refusal' in project ? project.refusal : undefined
++  }
++  const movable = fresh.filter((ref) => !driveRefusalOf(ref))
+   const conflicts = wslMoveHostPathConflicts(
+-    fresh.flatMap((ref) => {
++    movable.flatMap((ref) => {
+       const row = ref.kind === 'repo' ? rows.get(wslMoveRowKey(ref)) : undefined
+       return row && 'path' in row ? [{ id: row.id, path: row.path }] : []
+     }),
+@@ -191,9 +208,13 @@ export function planWslMove(
+     distro,
+     drives.mappedDrives ?? []
+   )
+-  const moving = fresh.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
++  const moving = movable.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
+   const refused: WslMoveScope['refused'] = [
+     ...scope.refused,
++    ...fresh.flatMap((ref) => {
++      const why = driveRefusalOf(ref)
++      return why ? [{ kind: 'repo' as const, id: ref.id, ...why }] : []
++    }),
+     ...[...conflicts].map(([id, reason]) => ({ kind: 'repo' as const, id, reason }))
+   ]
+   const removed: WslMoveRowRef[] = []
+@@ -214,6 +235,7 @@ export function planWslMove(
+     // The reasons go along, or "already on the host" would hide why nothing can move.
+     return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
+   }
++  const repoIds = moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id)
+   return {
+     outcome: 'ready',
+     plan: {
+@@ -227,13 +249,14 @@ export function planWslMove(
+         : {}),
+       // Strictly increasing even past a dropped move, whose generation only the host remembers.
+       generation: Math.max(head?.manifest.source.generation ?? 0, host.highestGeneration) + 1,
+-      repoIds: moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id),
++      repoIds,
+       folderWorkspaceIds: moving.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
+       changed,
+       removed,
+       heldByHost,
+       refused,
+-      mappedDrives: (drives.mappedDrives ?? []).map((drive) => ({ ...drive }))
++      mappedDrives: (drives.mappedDrives ?? []).map((drive) => ({ ...drive })),
++      ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
+     }
+   }
+ }
+@@ -289,6 +312,8 @@ export function journalWslMove(args: {
+     provenExitedSessionIds: [],
+     rewrittenStores: [],
+     ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
++    ...(plan.driveFolders?.length ? { driveFolders: plan.driveFolders } : {}),
++    ...(plan.unmovedPaths?.length ? { unmovedWorktreePaths: plan.unmovedPaths } : {}),
+     ...(plan.supersedesMigrationId ? { supersedesMigrationId: plan.supersedesMigrationId } : {}),
+     ...(args.automationsToReenable?.length
+       ? { automationsToReenable: [...args.automationsToReenable] }
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-drive-workspaces.test.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-drive-workspaces.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ecca157682dcad60083d4f7e0fa8052405e0e8c
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-drive-workspaces.test.ts
+@@ -0,0 +1,365 @@
++// `C:\trees\app-wt` is `/mnt/c/trees/app-wt` to the host. The first test takes one through the real
++// plan, export, journal, host import and desktop seed; the rest pin what stays on this computer.
++import { mkdtempSync, rmSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { afterEach, beforeEach, describe, expect, it } from 'vitest'
++import {
++  getDefaultPersistedState,
++  getDefaultWorkspaceSession
++} from '../../../../shared/orca-profiles/constants'
++import type { Repo } from '../../../../shared/repository/repo-types'
++import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
++import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
++import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
++import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
++import {
++  applyPreparedOrcadMigrationDormantState,
++  prepareOrcadMigrationDormantState
++} from '../../migrating-orcad-catalog/destination/orcad-dormant-state-records'
++import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
++import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
++import { wslMoveDesktopRewriteContext } from '../desktop-state/wsl-move-desktop-rewrite'
++import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
++import { ownedEditorFileId } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
++import { rewriteWslMoveUiRouting } from '../desktop-state/wsl-move-ui-routing-rewrite'
++import {
++  applyWslMoveHostSessionSeed,
++  applyWslMoveSessionFocus
++} from '../desktop-state/wsl-move-main-rewrite-stores'
++import { wslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
++import { wslMoveRendererRewriteScope } from '../../../../shared/wsl-move/wsl-move-renderer-rewrite-scope'
++import { wslMoveRewriteDrives } from '../../../../shared/wsl-move/wsl-move-cutover'
++import { wslMoveFenceFromCutovers } from '../quiescence/wsl-move-fence'
++import { journalWslMove, planWslMove } from './wsl-move-delta-plan'
++import {
++  hasUnsettledWslMoveDriveTabs,
++  readWslMoveDriveWorkspaces,
++  type WslGuestWorktrees,
++  type WslMoveDriveWorkspacePorts
++} from './wsl-move-drive-workspaces'
++import { exportWslMoveManifest } from './wsl-move-manifest-export'
++
++const APP: Repo = {
++  id: 'app',
++  path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app',
++  displayName: 'app',
++  badgeColor: '#000',
++  addedAt: 0
++}
++/** An ordinary Windows project inside the moved workspace's folder. */
++const WINDOWS: Repo = { ...APP, id: 'win', path: 'C:\\trees\\App-wt\\tool', displayName: 'tool' }
++const HERE = 'app::C:\\trees\\App-wt'
++/** Added by hand with Git: tabs, but no saved details. */
++const BY_HAND = 'app::C:\\trees\\by-hand'
++const BY_HAND_ON_HOST = 'app::/mnt/c/trees/by-hand'
++const GONE = 'app::C:\\trees\\gone'
++const ON_HOST = 'app::/mnt/c/trees/App-wt'
++
++const DETAILS: WorktreeMeta = {
++  ...WORKTREE_META_PERSISTED_DEFAULTS,
++  displayName: '',
++  comment: '',
++  isUnread: false,
++  sortOrder: 0,
++  lastActivityAt: 0
++}
++
++const terminal = (worktreeId: string, id: string): TerminalTab => ({
++  id,
++  ptyId: null,
++  worktreeId,
++  title: 'Terminal',
++  customTitle: null,
++  color: null,
++  sortOrder: 0,
++  createdAt: 0,
++  startupCwd: worktreeId.slice('app::'.length)
++})
++
++const guest = (
++  worktrees: Record<string, boolean>,
++  mounts: Record<string, string> = { C: '/mnt/c' }
++): WslGuestWorktrees => ({
++  worktrees: Object.entries(worktrees).map(([path, exists]) => ({ path, exists })),
++  mounts: new Map(Object.entries(mounts))
++})
++
++const read = (
++  session: Pick<WorkspaceSessionState, 'tabsByWorktree'>,
++  answer: WslGuestWorktrees | null,
++  options: Partial<WslMoveDriveWorkspacePorts> = {},
++  repo = APP
++) =>
++  readWslMoveDriveWorkspaces(
++    {
++      savedWorktreeIds: () => Object.keys(session.tabsByWorktree),
++      guestWorktrees: async () => answer,
++      windowsFolderExists: async () => true,
++      ...options
++    },
++    [repo],
++    () => session,
++    'Ubuntu',
++    []
++  )
++
++describe('a move of a project with a workspace on a Windows drive', () => {
++  let userDataPath: string
++  beforeEach(() => {
++    userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-drive-workspaces-'))
++  })
++  afterEach(() => {
++    resetWslMoveDesktopRewriteStoresForTests()
++    rmSync(userDataPath, { recursive: true, force: true })
++  })
++
++  it('opens its tabs, details and unsaved edits under the path the host lists', async () => {
++    const file = 'C:\\trees\\App-wt\\src\\a.ts'
++    const notes = 'C:\\Users\\me\\notes.txt'
++    const windowsId = `win::${WINDOWS.path}`
++    const windowsFile = {
++      filePath: `${WINDOWS.path}\\b.ts`,
++      relativePath: 'b.ts',
++      worktreeId: windowsId,
++      language: 'typescript',
++      dirtyDraftContent: 'theirs'
++    }
++    const session: WorkspaceSessionState = {
++      ...getDefaultWorkspaceSession(),
++      tabsByWorktree: {
++        [HERE]: [terminal(HERE, 'kept')],
++        [BY_HAND]: [terminal(BY_HAND, 'by-hand')],
++        [GONE]: [terminal(GONE, 'stale')],
++        [windowsId]: [terminal(windowsId, 'theirs')]
++      },
++      activeTabIdByWorktree: { [HERE]: 'kept' },
++      openFilesByWorktree: {
++        [HERE]: [
++          {
++            filePath: file,
++            relativePath: 'src\\a.ts',
++            worktreeId: HERE,
++            language: 'typescript',
++            dirtyDraftContent: 'unsaved',
++            lastKnownDiskSignature: '1-2-3'
++          },
++          { filePath: notes, relativePath: notes, worktreeId: HERE, language: 'plaintext' }
++        ],
++        [windowsId]: [windowsFile]
++      },
++      activeFileIdByWorktree: { [HERE]: file },
++      activeWorktreeId: windowsId,
++      activeWorkspaceKey: `worktree:${windowsId}`,
++      markdownFrontmatterVisible: {
++        [ownedEditorFileId(`${WINDOWS.path}\\b.md`, windowsId, null)]: true
++      }
++    }
++    const source = {
++      ...getDefaultPersistedState('/tmp'),
++      repos: [APP, WINDOWS],
++      workspaceSession: session,
++      worktreeMeta: { [HERE]: { ...DETAILS, displayName: 'My fix' } }
++    }
++    const planned = planWslMove(
++      userDataPath,
++      { repos: [APP, WINDOWS], folderWorkspaces: [], projectGroups: [] },
++      'Ubuntu',
++      { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] },
++      undefined,
++      {},
++      await read(
++        session,
++        guest({ '/home/me/app': true, '/mnt/c/trees/App-wt': true, '/mnt/c/trees/by-hand': true })
++      )
++    )
++    if (planned.outcome !== 'ready') {
++      throw new Error(planned.code)
++    }
++    const { plan } = planned
++    expect(plan.repoIds).toEqual(['app'])
++    const { manifest, blockers, worktrees } = exportWslMoveManifest(
++      {
++        getRepos: () => [APP, WINDOWS],
++        getFolderWorkspaces: () => [],
++        getProjectGroups: () => [],
++        inspectOrcadMigrationSourceDormantState: (from, catalog, environmentId, leaf) =>
++          collectOrcadMigrationSourceDormantState(
++            source,
++            from,
++            catalog,
++            undefined,
++            environmentId,
++            leaf
++          )
++      },
++      {
++        ...plan,
++        migrationId: 'move-1',
++        now: () => new Date(0),
++        destinationEnvironmentId: 'wsl:Ubuntu'
++      }
++    )
++    expect(blockers).toEqual([])
++    expect(worktrees).toContainEqual({ sourceWorktreeId: HERE, destinationWorktreeId: ON_HOST })
++
++    const host = getDefaultPersistedState('/tmp')
++    applyPreparedOrcadMigrationDormantState(prepareOrcadMigrationDormantState(manifest, host), host)
++    expect(host.worktreeMeta).toMatchObject({ [ON_HOST]: { displayName: 'My fix' } })
++    expect(host.workspaceSession).toMatchObject({
++      tabsByWorktree: { [ON_HOST]: [{ id: 'kept', startupCwd: '/mnt/c/trees/App-wt' }] },
++      activeTabIdByWorktree: { [ON_HOST]: 'kept' }
++    })
++    // The folder nothing lists stays in this computer's copy.
++    expect(Object.keys(host.workspaceSession.tabsByWorktree)).toEqual([ON_HOST, BY_HAND_ON_HOST])
++
++    journalWslMove({ userDataPath, plan, manifest, destinationName: 'Ubuntu' })
++    const [cutover] = listWslMoveCutovers(userDataPath)
++    // A version 2 record tells released builds the whole drive letter is the distro's.
++    expect(cutover.version).toBe(1)
++    expect(cutover.mappedDrives).toBeUndefined()
++    let seeded = getDefaultWorkspaceSession()
++    applyWslMoveHostSessionSeed(
++      {
++        getWorkspaceSession: (hostId) => (hostId === 'local' ? session : seeded),
++        setWorkspaceSession: (next) => {
++          seeded = next
++        }
++      },
++      cutover,
++      wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover)),
++      new Set()
++    )
++    expect(seeded.openFilesByWorktree).toEqual({
++      [ON_HOST]: [
++        {
++          filePath: '/mnt/c/trees/App-wt/src/a.ts',
++          relativePath: 'src/a.ts',
++          worktreeId: ON_HOST,
++          language: 'typescript',
++          runtimeEnvironmentId: 'wsl:Ubuntu',
++          dirtyDraftContent: 'unsaved',
++          lastKnownDiskSignature: '1-2-3'
++        },
++        // Outside every worktree Git listed: its path stays, as before (relative ones always get `/`).
++        {
++          filePath: notes,
++          relativePath: 'C:/Users/me/notes.txt',
++          worktreeId: ON_HOST,
++          language: 'plaintext'
++        }
++      ]
++    })
++
++    const scope = wslMoveRewriteScope(wslMoveDesktopRewriteContext(userDataPath, cutover))
++    expect(
++      applyWslMoveSessionFocus(
++        { getWorkspaceSession: () => session, patchWorkspaceSession: () => {} },
++        scope
++      )
++    ).toBe(false)
++    const ui = {
++      ...getDefaultPersistedState('/tmp').ui,
++      lastActiveWorktreeId: windowsId,
++      showDotfilesByWorktree: { [windowsId]: true, [HERE]: true },
++      explorerDisplayRootByWorktree: { [windowsId]: `${WINDOWS.path}\\src`, [HERE]: file }
++    }
++    const routed = rewriteWslMoveUiRouting(ui, scope)
++    expect(routed).not.toHaveProperty('lastActiveWorktreeId')
++    expect(routed.showDotfilesByWorktree).toEqual({
++      ...ui.showDotfilesByWorktree,
++      [ON_HOST]: true
++    })
++    expect(routed.explorerDisplayRootByWorktree).toEqual({
++      ...ui.explorerDisplayRootByWorktree,
++      [ON_HOST]: '/mnt/c/trees/App-wt/src/a.ts'
++    })
++    expect(seeded.markdownFrontmatterVisible ?? {}).toEqual({})
++
++    // The Windows project is untouched, though its folder is inside the moved one.
++    expect(JSON.stringify(manifest)).not.toContain('win::')
++    expect(session.openFilesByWorktree?.[windowsId]).toEqual([windowsFile])
++    const { hidden, sessionFrozen, fencedRoots } = wslMoveFenceFromCutovers([
++      { ...cutover, phase: 'quiesced' }
++    ])
++    expect([...hidden.repoIds, ...sessionFrozen.repoIds]).toEqual(['app'])
++    expect(fencedRoots.every((fenced) => fenced.mappedDrives === undefined)).toBe(true)
++    const renderer = wslMoveRendererRewriteScope({
++      distro: 'Ubuntu',
++      scopeRepoIds: ['app'],
++      scopeFolderWorkspaceIds: [],
++      destinationHostId: 'runtime:wsl%3AUbuntu',
++      destinationEnvironmentId: 'wsl:Ubuntu',
++      scopeRootPaths: ['/home/me/app', '/mnt/c/trees/App-wt'],
++      mappedDrives: wslMoveRewriteDrives(cutover)
++    })
++    expect(renderer.hostWorktreeId(HERE)).toBe(ON_HOST)
++    expect(renderer.hostWorktreeId(windowsId)).toBeNull()
++    expect(renderer.hostPath(notes)).toBeNull()
++  })
++})
++
++describe('readWslMoveDriveWorkspaces', () => {
++  const tabs = (...ids: string[]) => ({
++    tabsByWorktree: Object.fromEntries(ids.map((id) => [id, [terminal(id, id)]]))
++  })
++
++  it("follows the distro's own mount point", async () => {
++    const project = (
++      await read(tabs(HERE), guest({ '/drives/c/trees/App-wt': true }, { C: '/drives/c' }))
++    ).get('app')
++    expect(project).toMatchObject({
++      driveFolders: [
++        { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\drives\\c', folder: 'C:\\trees\\App-wt' }
++      ],
++      unmovedPaths: []
++    })
++  })
++
++  it('keeps a project here when its folder has tabs and the distro cannot reach it', async () => {
++    const unmounted = guest({ '/mnt/c/trees/App-wt': false }, {})
++    expect((await read(tabs(HERE), unmounted)).get('app')).toEqual({
++      refusal: { reason: 'outside-workspace-tabs', outsideWorkspaces: ['C:\\trees\\App-wt'] }
++    })
++    const deleted = { windowsFolderExists: async () => false }
++    expect((await read(tabs(HERE), unmounted, deleted)).get('app')).toMatchObject({
++      unmovedPaths: ['C:\\trees\\App-wt']
++    })
++  })
++
++  it('keeps a project here for now when the distro gives no answer', async () => {
++    const planned = planWslMove(
++      tmpdir(),
++      { repos: [APP], folderWorkspaces: [], projectGroups: [] },
++      'Ubuntu',
++      { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] },
++      undefined,
++      {},
++      await read(tabs(HERE), null)
++    )
++    expect(planned).toEqual({
++      outcome: 'refused',
++      code: 'wsl_move_nothing_new',
++      refused: [{ kind: 'repo', id: 'app', reason: 'git-unreadable' }]
++    })
++  })
++
++  it('moves a plain-folder project, leaving a workspace nobody can open any more', async () => {
++    const plain: Repo = { ...APP, kind: 'folder' }
++    const project = (await read(tabs(HERE), null, {}, plain)).get('app')
++    expect(project).toMatchObject({ driveFolders: [], unmovedPaths: ['C:\\trees\\App-wt'] })
++  })
++
++  it('moves the spelling Orca shows of a folder saved twice', async () => {
++    const answer = guest({ '/mnt/c/trees/App-wt': true })
++    expect((await read(tabs('app::C:/trees/App-wt', HERE), answer)).get('app')).toMatchObject({
++      unmovedPaths: ['C:/trees/App-wt']
++    })
++  })
++
++  it('reports tabs opened after the check in a folder it never settled', () => {
++    const settled = new Map([['app', ['C:\\trees\\App-wt']]])
++    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE), [], ['app'], settled)).toBe(false)
++    expect(hasUnsettledWslMoveDriveTabs(tabs(HERE, GONE), [], ['app'], settled)).toBe(true)
++  })
++})
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-drive-workspaces.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-drive-workspaces.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd10d1ef1e9988c0d604bcc26477388a7ef72318
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-drive-workspaces.ts
+@@ -0,0 +1,287 @@
++/**
++ * Workspaces of a distro's project that sit on a Windows drive. Their ids say `C:\trees\wt`, while
++ * the host lists the same folder under the distro's mount (`/mnt/c/trees/wt`), so the move carries
++ * them under the path the distro's own Git lists. One Git no longer lists keeps its saved copy here.
++ */
++import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
++import { toWindowsWslPath, toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
++import type { Repo } from '../../../../shared/repository/repo-types'
++import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
++import { isFolderRepo } from '../../../../shared/repository/repo-kind'
++import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
++import {
++  wslMappedDriveOf,
++  wslMoveSourcePathToLinux,
++  type WslMappedDrive,
++  type WslMoveDriveFolder
++} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
++import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
++import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
++import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
++
++export type WslMoveSessionTabs = Pick<
++  WorkspaceSessionState,
++  'unifiedTabs' | 'tabsByWorktree' | 'openFilesByWorktree' | 'browserTabsByWorktree'
++>
++
++/** One look inside the running distro: its Git's worktrees, and where it mounts the drives asked for. */
++export type WslGuestWorktrees = {
++  worktrees: readonly { path: string; exists: boolean }[]
++  /** By upper-case letter; a drive the distro doesn't mount is absent. */
++  mounts: ReadonlyMap<string, string>
++}
++
++export type WslMoveDriveWorkspacePorts = {
++  /** Every worktree id the profile saved anything for. */
++  savedWorktreeIds: () => readonly string[]
++  /** Null when the distro stopped, Git failed or the time ran out. Never starts the distro. */
++  guestWorktrees: (
++    distro: string,
++    linuxRepoPath: string,
++    driveLetters: readonly string[]
++  ) => Promise<WslGuestWorktrees | null>
++  /** Whether this computer sees the folder; an unanswered look counts as there. */
++  windowsFolderExists: (path: string) => Promise<boolean>
++}
++
++export type WslMoveProjectDriveWorkspaces =
++  | {
++      refusal: Pick<WslMoveRefusedProject, 'outsideWorkspaces'> & {
++        reason: 'git-unreadable' | 'outside-workspace-tabs'
++      }
++    }
++  | {
++      /** Its carried workspaces on a Windows drive. */
++      driveFolders: WslMoveDriveFolder[]
++      /** Saved under a path the host won't list; their rows stay here. */
++      unmovedPaths: string[]
++      /** Every path looked at, so tabs opened in another one since show up before the commit. */
++      settledPaths: string[]
++    }
++
++/** By repo id; a project with no workspace on a Windows drive has no entry. */
++export type WslMoveDriveWorkspaces = ReadonlyMap<string, WslMoveProjectDriveWorkspaces>
++
++const REPOS_AT_ONCE = 4
++
++const isDrivePath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path)
++const withForwardSlashes = (path: string): string => path.replace(/\\/g, '/')
++
++/** Paths by repo of the saved workspaces the filter keeps. */
++function pathsByRepo(
++  worktreeIds: Iterable<string>,
++  keeps: (path: string) => boolean
++): Map<string, string[]> {
++  const byRepo = new Map<string, Set<string>>()
++  for (const id of worktreeIds) {
++    const parsed = splitWorktreeIdForFilesystem(id)
++    if (parsed?.worktreePath && keeps(parsed.worktreePath)) {
++      byRepo.set(parsed.repoId, (byRepo.get(parsed.repoId) ?? new Set()).add(parsed.worktreePath))
++    }
++  }
++  return new Map([...byRepo].map(([repoId, paths]) => [repoId, [...paths].sort()]))
++}
++
++/** Each repo's Windows-drive workspaces with a terminal, file or browser tab. Chats stay here anyway. */
++export function wslMoveOpenDrivePaths(
++  session: WslMoveSessionTabs,
++  mappedDrives: readonly WslMappedDrive[]
++): Map<string, string[]> {
++  const ids = new Set<string>()
++  const add = (key: string): void => {
++    const id = getPersistedWorktreeOwnerId(key)
++    if (id) {
++      ids.add(id)
++    }
++  }
++  for (const [key, tabs] of Object.entries(session.unifiedTabs ?? {})) {
++    if (tabs.some((tab) => tab.contentType !== 'agent-session')) {
++      add(key)
++    }
++  }
++  for (const rows of [
++    session.tabsByWorktree,
++    session.openFilesByWorktree,
++    session.browserTabsByWorktree
++  ]) {
++    for (const [key, tabs] of Object.entries(rows ?? {})) {
++      if (tabs.length > 0) {
++        add(key)
++      }
++    }
++  }
++  return pathsByRepo(
++    ids,
++    (path) => isDrivePath(path) && wslMappedDriveOf(path, mappedDrives) === null
++  )
++}
++
++export async function readWslMoveDriveWorkspaces(
++  ports: WslMoveDriveWorkspacePorts | undefined,
++  repos: readonly Repo[],
++  savedTabs: () => WslMoveSessionTabs,
++  distro: string,
++  mappedDrives: readonly WslMappedDrive[]
++): Promise<WslMoveDriveWorkspaces> {
++  if (!ports) {
++    return new Map()
++  }
++  const saved = pathsByRepo(ports.savedWorktreeIds(), () => true)
++  const affected = repos.flatMap((repo) => {
++    const linuxPath = wslMoveSourcePathToLinux(repo.path, distro, mappedDrives)
++    const paths = saved.get(repo.id) ?? []
++    const onDrive = paths.filter(
++      (path) => isDrivePath(path) && wslMappedDriveOf(path, mappedDrives) === null
++    )
++    return isLocalWslMoveRow(repo) && !repo.orcadRetained && linuxPath && onDrive.length > 0
++      ? [{ repo, linuxPath, paths, onDrive }]
++      : []
++  })
++  if (affected.length === 0) {
++    return new Map()
++  }
++  const open = wslMoveOpenDrivePaths(savedTabs(), mappedDrives)
++  return new Map(
++    await mapWithConcurrency(
++      affected,
++      REPOS_AT_ONCE,
++      async ({ repo, linuxPath, paths, onDrive }) => {
++        // A plain folder lists no worktrees, so nobody can open these any more.
++        if (isFolderRepo(repo)) {
++          return [
++            repo.id,
++            { driveFolders: [], unmovedPaths: onDrive, settledPaths: onDrive }
++          ] as const
++        }
++        const letters = [...new Set(onDrive.map((path) => path[0].toUpperCase()))].sort()
++        const guest = await ports.guestWorktrees(distro, linuxPath, letters).catch(() => null)
++        const settled: WslMoveProjectDriveWorkspaces = guest
++          ? await settleDriveWorkspaces(ports, guest, {
++              distro,
++              mappedDrives,
++              paths,
++              onDrive,
++              openPaths: new Set(open.get(repo.id)),
++              // Git for Windows spells drive paths with `/`, and Orca follows it for a drive project.
++              shownPath: (linux) =>
++                isDrivePath(repo.path)
++                  ? withForwardSlashes(toWindowsWslPath(linux, distro))
++                  : toWindowsWslPath(linux, distro)
++            })
++          : { refusal: { reason: 'git-unreadable' } }
++        return [repo.id, settled] as const
++      }
++    )
++  )
++}
++
++async function settleDriveWorkspaces(
++  ports: WslMoveDriveWorkspacePorts,
++  guest: WslGuestWorktrees,
++  project: {
++    distro: string
++    mappedDrives: readonly WslMappedDrive[]
++    paths: readonly string[]
++    onDrive: readonly string[]
++    openPaths: ReadonlySet<string>
++    shownPath: (linuxPath: string) => string
++  }
++): Promise<WslMoveProjectDriveWorkspaces> {
++  const { distro, openPaths, shownPath } = project
++  const mounted = [...guest.mounts].map(([letter, mount]) => ({
++    letter,
++    share: toWindowsWslUncPath(mount, distro)
++  }))
++  const toLinux = (path: string): string | null =>
++    wslMoveSourcePathToLinux(path, distro, [...project.mappedDrives, ...mounted])
++  const reachable = new Set(guest.worktrees.filter((row) => row.exists).map((row) => row.path))
++  const missingShown = new Set(
++    guest.worktrees
++      .filter((row) => !row.exists)
++      .map((row) => withForwardSlashes(toWindowsWslPath(row.path, distro)))
++  )
++  const carried = new Map<string, string>()
++  const unmoved = new Set<string>()
++  const unreachable: string[] = []
++  const settled = new Set(project.onDrive)
++  for (const path of project.onDrive) {
++    const linux = toLinux(path)
++    if (linux && reachable.has(linux)) {
++      // One folder saved under several spellings: the one Orca shows moves, the rest stay here.
++      const spellings = project.paths.filter((other) => toLinux(other) === linux)
++      const shown = shownPath(linux)
++      const chosen =
++        spellings.find((other) => other === shown) ??
++        spellings.find((other) => openPaths.has(other)) ??
++        spellings[0]
++      carried.set(linux, chosen)
++      spellings.filter((other) => other !== chosen).forEach((other) => unmoved.add(other))
++      continue
++    }
++    unmoved.add(path)
++    // Git still lists the folder but the distro can't see it: its drive isn't mounted there.
++    if (missingShown.has(withForwardSlashes(path))) {
++      if (!openPaths.has(path)) {
++        settled.delete(path)
++      } else if (await ports.windowsFolderExists(path)) {
++        unreachable.push(path)
++      }
++    }
++  }
++  if (unreachable.length > 0) {
++    return { refusal: { reason: 'outside-workspace-tabs', outsideWorkspaces: unreachable } }
++  }
++  return {
++    driveFolders: [...carried.values()]
++      .filter(isDrivePath)
++      .sort()
++      .flatMap((folder) =>
++        mounted
++          .filter(({ letter }) => letter === folder[0].toUpperCase())
++          .map((drive) => ({ ...drive, folder }))
++      ),
++    unmovedPaths: [...unmoved].sort(),
++    settledPaths: [...settled]
++  }
++}
++
++/** The moving projects' part of a plan. */
++export function wslMovePlannedDriveWorkspaces(
++  workspaces: WslMoveDriveWorkspaces,
++  repoIds: readonly string[]
++): { driveFolders: WslMoveDriveFolder[]; unmovedPaths: string[] } {
++  const driveFolders: WslMoveDriveFolder[] = []
++  const unmovedPaths = new Set<string>()
++  for (const repoId of repoIds) {
++    const project = workspaces.get(repoId)
++    if (project && 'driveFolders' in project) {
++      driveFolders.push(...project.driveFolders)
++      project.unmovedPaths.forEach((path) => unmovedPaths.add(path))
++    }
++  }
++  return { driveFolders, unmovedPaths: [...unmovedPaths].sort() }
++}
++
++export function settledWslMoveDrivePaths(
++  workspaces: WslMoveDriveWorkspaces
++): Map<string, readonly string[]> {
++  return new Map(
++    [...workspaces].map(([id, project]) => [
++      id,
++      'settledPaths' in project ? project.settledPaths : []
++    ])
++  )
++}
++
++/** Whether a moving project has tabs in a Windows-drive workspace the plan never settled. */
++export function hasUnsettledWslMoveDriveTabs(
++  savedTabs: WslMoveSessionTabs,
++  mappedDrives: readonly WslMappedDrive[],
++  repoIds: readonly string[],
++  settled: ReadonlyMap<string, readonly string[]> = new Map()
++): boolean {
++  const open = wslMoveOpenDrivePaths(savedTabs, mappedDrives)
++  return repoIds.some((id) =>
++    (open.get(id) ?? []).some((path) => !(settled.get(id) ?? []).includes(path))
++  )
++}
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..554936c07d8537652aea29a948cda3e3fff02e4a
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-guest-worktrees.ts
+@@ -0,0 +1,57 @@
++// A project's worktrees and drive mounts, read inside its distro in one call.
++import { runWslProcess } from '../../../wsl/execution/wsl-runner'
++import type { WslGuestWorktrees } from './wsl-move-drive-workspaces'
++
++const READ_TIMEOUT_MS = 10_000
++
++export const GUEST_WORKTREES_SCRIPT = `repo=$1
++shift
++for letter in "$@"; do
++  root=$(wslpath -u "$letter:\\\\" 2>/dev/null) && printf 'mount %s %s\\n' "$letter" "$root"
++done
++list=$(git -C "$repo" worktree list --porcelain) || exit 3
++printf '%s\\n' "$list" | while IFS= read -r line; do
++  case $line in
++    'worktree '*)
++      path=\${line#worktree }
++      if [ -d "$path" ]; then printf 'here %s\\n' "$path"; else printf 'missing %s\\n' "$path"; fi ;;
++  esac
++done
++echo end`
++
++/** Null unless the whole answer arrived. */
++export function parseGuestWorktrees(output: string): WslGuestWorktrees | null {
++  const lines = output.replace(/\n$/, '').split('\n')
++  if (lines.pop() !== 'end') {
++    return null
++  }
++  const worktrees: { path: string; exists: boolean }[] = []
++  const mounts = new Map<string, string>()
++  for (const line of lines) {
++    const row = /^(here|missing) (\/.*)$/.exec(line)
++    const mount = /^mount ([A-Z]) (\/.*)$/.exec(line)
++    if (row) {
++      worktrees.push({ path: row[2], exists: row[1] === 'here' })
++    } else if (mount) {
++      mounts.set(mount[1], mount[2].replace(/(.)\/+$/, '$1'))
++    }
++  }
++  return { worktrees, mounts }
++}
++
++export async function readGuestWorktrees(
++  distro: string,
++  linuxRepoPath: string,
++  driveLetters: readonly string[]
++): Promise<WslGuestWorktrees | null> {
++  const result = await runWslProcess({
++    distro,
++    script: GUEST_WORKTREES_SCRIPT,
++    args: [linuxRepoPath, ...driveLetters],
++    loginPath: 'preferred',
++    timeoutMs: READ_TIMEOUT_MS
++  })
++  return result.code === 0 && !result.timedOut && !result.outputTruncated
++    ? parseGuestWorktrees(result.stdout)
++    : null
++}
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-difference.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-difference.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ece4cfee42c3d383317a1bd5abf0b04511879d0
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-difference.ts
+@@ -0,0 +1,33 @@
++/** The first few JSON paths where the parsed manifest differs from the export, for the log. */
++export function differingPaths(
++  left: unknown,
++  right: unknown,
++  path = '$',
++  found: string[] = []
++): string[] {
++  if (found.length >= 8) {
++    return found
++  }
++  if (!isJsonRecord(left) || !isJsonRecord(right)) {
++    if (JSON.stringify(left) !== JSON.stringify(right)) {
++      found.push(path)
++    }
++    return found
++  }
++  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
++  for (const key of keys) {
++    // Array indexes are folded so one dropped field names its shape, not every row.
++    const step = Array.isArray(left) ? `${path}[]` : `${path}.${key}`
++    const before = found.length
++    differingPaths(left[key], right[key], step, found)
++    if (Array.isArray(left) && found.length > before) {
++      return found
++    }
++  }
++  return found
++}
++
++// Arrays included: their indexes are keys like any record's.
++function isJsonRecord(value: unknown): value is Record<string, unknown> {
++  return typeof value === 'object' && value !== null
++}
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export.ts
+index c6d2c83a3b21c9816e1b33af079232508a304cfa..f5e2454faf8f4a258c7988e28c14024c78cb7dd4 100644
+--- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export.ts
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export.ts
+@@ -36,9 +36,12 @@ import type { Store } from '../../loading-store/store'
+ import { compareKeys } from '../../migrating-orcad-catalog/source/catalog/orcad-source-key-order'
+ import {
+   wslMoveSourcePathToLinux,
+-  type WslMappedDrive
++  type WslMappedDrive,
++  type WslMoveDriveFolder
+ } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
++import { differingPaths } from './wsl-move-manifest-difference'
+ import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
++import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
+ import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
+ import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
+ 
+@@ -59,6 +62,10 @@ export type WslMoveManifestExportRequest = {
+   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
+   /** The plan's drives mapped into the distro; their paths export as the share's. */
+   mappedDrives?: readonly WslMappedDrive[]
++  /** The moving workspaces on a Windows drive. */
++  driveFolders?: readonly WslMoveDriveFolder[]
++  /** Workspace folders the host doesn't list; their rows stay here. */
++  unmovedPaths?: readonly string[]
+ }
+ 
+ export type WslMoveManifestExport = {
+@@ -180,12 +187,16 @@ export function exportWslMoveManifest(
+   const dormantState = workspaceSession
+     ? { ...inspection.payload, workspaceSession }
+     : inspection.payload
++  const unmoved = new Set(request.unmovedPaths)
++  const movingState = withoutWslMoveWorkspacesAt(dormantState, unmoved)
+   const usedLetters = new Set<string>()
+-  const rewriter = createUncToLinuxPathRewriter(request.distro, request.mappedDrives, {
+-    onMappedDrive: (letter) => usedLetters.add(letter)
+-  })
++  const rewriter = createUncToLinuxPathRewriter(
++    request.distro,
++    [...(request.mappedDrives ?? []), ...(request.driveFolders ?? [])],
++    { onMappedDrive: (letter) => usedLetters.add(letter), unmovedPaths: request.unmovedPaths }
++  )
+   const payload = rewriteOrcadMigrationPayloadPaths(
+-    { ...catalog, ...(hasDormantState(dormantState) ? { dormantState } : {}) },
++    { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
+     rewriter
+   )
+   // Sign what the journal and the host read back: the parsed form (the parser keeps only the fields
+@@ -225,10 +236,12 @@ export function exportWslMoveManifest(
+     inFlightAutomationRunIds: inFlight.runIds,
+     workspaceIds: workspaceKeys,
+     workspaceKeys,
+-    worktrees: worktreeIds.map((sourceWorktreeId) => ({
+-      sourceWorktreeId,
+-      destinationWorktreeId: rewriteOrcadMigrationWorktreeId(sourceWorktreeId, rewriter)
+-    })),
++    worktrees: worktreeIds
++      .filter((id) => !isWslMoveWorktreeAt(id, unmoved))
++      .map((sourceWorktreeId) => ({
++        sourceWorktreeId,
++        destinationWorktreeId: rewriteOrcadMigrationWorktreeId(sourceWorktreeId, rewriter)
++      })),
+     automationsToReenable: inspection.automationsEnabledAtSource,
+     mappedDriveLetters: [...usedLetters].sort()
+   }
+@@ -299,32 +312,3 @@ function scopedWorktreeIds(
+   }
+   return [...ids].sort(compareKeys)
+ }
+-
+-/** The first few JSON paths where the parsed manifest differs from the export, for the log. */
+-function differingPaths(left: unknown, right: unknown, path = '$', found: string[] = []): string[] {
+-  if (found.length >= 8) {
+-    return found
+-  }
+-  if (!isJsonRecord(left) || !isJsonRecord(right)) {
+-    if (JSON.stringify(left) !== JSON.stringify(right)) {
+-      found.push(path)
+-    }
+-    return found
+-  }
+-  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
+-  for (const key of keys) {
+-    // Array indexes are folded so one dropped field names its shape, not every row.
+-    const step = Array.isArray(left) ? `${path}[]` : `${path}.${key}`
+-    const before = found.length
+-    differingPaths(left[key], right[key], step, found)
+-    if (Array.isArray(left) && found.length > before) {
+-      return found
+-    }
+-  }
+-  return found
+-}
+-
+-// Arrays included: their indexes are keys like any record's.
+-function isJsonRecord(value: unknown): value is Record<string, unknown> {
+-  return typeof value === 'object' && value !== null
+-}
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs.test.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d26dd3a5025d6518e430ea38639e86aed8e3e69
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs.test.ts
+@@ -0,0 +1,48 @@
++import { expect, it } from 'vitest'
++import {
++  getDefaultSettings,
++  getDefaultWorkspaceSession
++} from '../../../../shared/orca-profiles/constants'
++import type { Repo } from '../../../../shared/repository/repo-types'
++import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
++import { wslMoveOpenableTabs } from './wsl-move-openable-tabs'
++
++const OUTSIDE = 'app::C:\\trees\\app-wt'
++
++const openTabs = (extra: Partial<Repo>, meta?: Partial<WorktreeMeta>) =>
++  Object.keys(
++    wslMoveOpenableTabs({
++      getRepos: () => [
++        {
++          id: 'app',
++          path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app',
++          displayName: 'app',
++          badgeColor: '#000',
++          addedAt: 0,
++          kind: 'git',
++          externalWorktreeVisibility: 'hide',
++          ...extra
++        }
++      ],
++      getSettings: () => getDefaultSettings('/home/me'),
++      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the listing rule reads only the creation stamp.
++      getWorktreeMeta: () => meta as WorktreeMeta | undefined,
++      getWorkspaceSession: () => ({
++        ...getDefaultWorkspaceSession(),
++        tabsByWorktree: { [OUTSIDE]: [] }
++      })
++    }).tabsByWorktree
++  )
++
++it('keeps the tabs of a workspace Orca made outside the distro', () => {
++  expect(openTabs({}, { orcaCreatedAt: 1 })).toEqual([OUTSIDE])
++})
++
++it('drops the tabs of a hidden worktree, until it is shown', () => {
++  expect(openTabs({})).toEqual([])
++  expect(openTabs({ externalWorktreeVisibility: 'show' })).toEqual([OUTSIDE])
++})
++
++it('drops the tabs of a worktree whose project is a plain folder now', () => {
++  expect(openTabs({ kind: 'folder' }, { orcaCreatedAt: 1 })).toEqual([])
++})
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..08cce14a53c742c4c9bd34da61c336362ccde480
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs.ts
+@@ -0,0 +1,93 @@
++/**
++ * The saved tabs a user can still reach. A hidden worktree, or one of a project that is now a plain
++ * folder, keeps its tabs but isn't listed: nobody could close them, so they must not hold a move.
++ */
++import {
++  getRepoExecutionHostId,
++  LOCAL_EXECUTION_HOST_ID
++} from '../../../../shared/execution-host/execution-host'
++import type { Repo } from '../../../../shared/repository/repo-types'
++import {
++  composeWorktreeId,
++  repoCatalogCoversWorktree,
++  splitWorktreeIdForFilesystem
++} from '../../../../shared/worktree/id'
++import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
++import {
++  areRuntimePathsEqual,
++  buildKnownOrcaWorkspaceLayouts,
++  classifyWorktreeOwnership
++} from '../../../../shared/worktree/visibility/ownership'
++import {
++  createWorktreeVisibilitySourceMatcher,
++  resolveCustomWorktreeVisibilitySources
++} from '../../../../shared/worktree/visibility/visibility-sources'
++import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
++import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
++import type { Store } from '../../loading-store/store'
++import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
++import type { WslMoveSessionTabs } from './wsl-move-drive-workspaces'
++
++type TabStore = Pick<Store, 'getRepos' | 'getSettings' | 'getWorktreeMeta' | 'getWorkspaceSession'>
++
++export function wslMoveOpenableTabs(store: TabStore): WslMoveSessionTabs {
++  const session = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
++  const repos = new Map(
++    store
++      .getRepos()
++      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
++      .map((repo) => [repo.id, repo])
++  )
++  const answers = new Map<string, boolean>()
++  const openable = (key: string): boolean => {
++    let answer = answers.get(key)
++    if (answer === undefined) {
++      const worktreeId = getPersistedWorktreeOwnerId(key)
++      const parsed = worktreeId ? splitWorktreeIdForFilesystem(worktreeId) : null
++      const repo = parsed ? repos.get(parsed.repoId) : undefined
++      answer = !repo || !parsed || isListed(store, repo, parsed.worktreePath)
++      answers.set(key, answer)
++    }
++    return answer
++  }
++  const only = <T>(rows: Record<string, T> | undefined): Record<string, T> =>
++    Object.fromEntries(Object.entries(rows ?? {}).filter(([key]) => openable(key)))
++  return {
++    unifiedTabs: only(session.unifiedTabs),
++    tabsByWorktree: only(session.tabsByWorktree),
++    openFilesByWorktree: only(session.openFilesByWorktree),
++    browserTabsByWorktree: only(session.browserTabsByWorktree)
++  }
++}
++
++/** The rule the project's worktree listing applies, for a path it would list. */
++function isListed(store: TabStore, repo: Repo, path: string): boolean {
++  const worktreeId = composeWorktreeId(repo.id, path)
++  if (!repoCatalogCoversWorktree(repo, worktreeId)) {
++    return false
++  }
++  const settings = store.getSettings()
++  const visibilitySource = createWorktreeVisibilitySourceMatcher(
++    [repo.path, path],
++    resolveCustomWorktreeVisibilitySources(repo, settings.worktreeVisibilityDefaults),
++    resolveConfiguredWorktreeBasePaths(repo)
++  )(path)
++  const isSelectedCheckout = areRuntimePathsEqual(path, repo.path)
++  return shouldShowWorktree({
++    worktree: { path },
++    ownership: classifyWorktreeOwnership({
++      repo,
++      worktree: { path, isMainWorktree: isSelectedCheckout },
++      meta: store.getWorktreeMeta(worktreeId),
++      settings,
++      knownOrcaLayouts: buildKnownOrcaWorkspaceLayouts(settings, repo),
++      visibilitySource
++    }),
++    repo,
++    isLegacyRepoForVisibility: isLegacyRepoForExternalWorktreeVisibility(repo),
++    isSelectedCheckout,
++    visibilityDefaults: settings.worktreeVisibilityDefaults,
++    importedExternalWorktreePaths: repo.importedExternalWorktreePaths,
++    visibilitySource
++  })
++}
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-path-rewriter.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-path-rewriter.ts
+index 15de44e1cf328a74ad8f1b486d2e20afd7c7e036..45c23f604dd53c715ca07788e7034ba758766416 100644
+--- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-path-rewriter.ts
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-path-rewriter.ts
+@@ -13,6 +13,8 @@ export type UncToLinuxRewriteOptions = {
+   onMappedDrive?: (letter: string) => void
+   /** The moved roots in Linux form: a folded `w:/…` key takes back their case. */
+   linuxRoots?: readonly string[]
++  /** Workspace folders whose saved rows stay on this computer; their ids never change. */
++  unmovedPaths?: readonly string[]
+ }
+ 
+ export function createUncToLinuxPathRewriter(
+@@ -29,12 +31,14 @@ export function createUncToLinuxPathRewriter(
+     return mapped
+   }
+   const toLinux = (value: string): string | null =>
+-    noted(
+-      value,
+-      (options.linuxRoots &&
+-        wslMappedDriveComparisonKeyToLinux(value, distro, mappedDrives, options.linuxRoots)) ??
+-        wslMoveSourcePathToLinux(value, distro, mappedDrives)
+-    )
++    options.unmovedPaths?.includes(value)
++      ? null
++      : noted(
++          value,
++          (options.linuxRoots &&
++            wslMappedDriveComparisonKeyToLinux(value, distro, mappedDrives, options.linuxRoots)) ??
++            wslMoveSourcePathToLinux(value, distro, mappedDrives)
++        )
+   return {
+     path: (value, form) => {
+       switch (form) {
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-scope.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-scope.ts
+index 33b7033381f1696cd38f4985279cd7ba4ba70a1a..6b9412a6a4b7926b8b46426c32cffa36fbcba498 100644
+--- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-scope.ts
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-scope.ts
+@@ -5,6 +5,7 @@ import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces
+ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+ import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+ import type { Repo } from '../../../../shared/repository/repo-types'
++import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
+ import {
+   isDrvfsLinuxPath,
+   resolveWslRepoWorktreeBasePath
+@@ -32,6 +33,8 @@ export type WslMoveScopeRefusal =
+   | 'host-path-conflict'
+   /** Another project of the same move names its folder first (a UNC path and a mapped drive). */
+   | 'move-path-duplicate'
++  /** Open tabs in a Windows-drive workspace that exists here but the distro can't reach. */
++  | 'outside-workspace-tabs'
+ 
+ /** What the move learned about mapped drives before scoping. */
+ export type WslMoveScopeDrives = {
+@@ -45,7 +48,7 @@ export type WslMoveScopeDrives = {
+ export type WslMoveScope = {
+   repoIds: string[]
+   folderWorkspaceIds: string[]
+-  refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: WslMoveScopeRefusal }[]
++  refused: (WslMoveRefusedProject & { reason: WslMoveScopeRefusal })[]
+ }
+ 
+ type WslMoveScopeState = {
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-unc-windows-git-worktrees.test.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-unc-windows-git-worktrees.test.ts
+index 220442d4b9073507f4b25265715f6e4941fb9bdb..f795e988dfb3f911265f3a7ecac22f282a068e87 100644
+--- a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-unc-windows-git-worktrees.test.ts
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-unc-windows-git-worktrees.test.ts
+@@ -28,7 +28,12 @@ describe('a share-path repo with Git-for-Windows worktrees', () => {
+   )
+ 
+   const scopeWith = async (running: boolean) => {
+-    const catalog = { repos: [repo], folderWorkspaces: [], projectGroups: [] }
++    const catalog = {
++      repos: [repo],
++      folderWorkspaces: [],
++      projectGroups: [],
++      savedTabs: { tabsByWorktree: {} }
++    }
+     const drives = await readWslMoveSourceDrives(
+       { windowsGitVerdict: verdict, isDistroRunning: async () => running },
+       catalog,
+diff --git a/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-unmoved-workspaces.ts b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-unmoved-workspaces.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b6b7e266791f43789bb3f8c1689d1cfc16f023b1
+--- /dev/null
++++ b/src/main/persistence/moving-wsl-projects/manifest-scope/wsl-move-unmoved-workspaces.ts
+@@ -0,0 +1,38 @@
++// The saved rows of workspaces the host doesn't list: a move leaves them in this computer's copy.
++import type { OrcadMigrationDormantStatePayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
++import { filterWorkspaceRows } from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
++import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
++import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
++
++export function isWslMoveWorktreeAt(key: string, paths: ReadonlySet<string>): boolean {
++  const worktreeId = getPersistedWorktreeOwnerId(key)
++  const path = worktreeId ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath : undefined
++  return path !== undefined && paths.has(path)
++}
++
++export function withoutWslMoveWorkspacesAt(
++  state: OrcadMigrationDormantStatePayload,
++  paths: ReadonlySet<string>
++): OrcadMigrationDormantStatePayload {
++  if (paths.size === 0) {
++    return state
++  }
++  const moves = (key: string): boolean => !isWslMoveWorktreeAt(key, paths)
++  const workspaceSession =
++    state.workspaceSession && filterWorkspaceRows(state.workspaceSession, moves)
++  const layouts = workspaceSession?.terminalLayoutsByTabId ?? {}
++  return {
++    ...state,
++    worktreeMeta: state.worktreeMeta.filter((row) => moves(row.worktreeId)),
++    worktreeLineage: state.worktreeLineage.filter((row) => moves(row.worktreeId)),
++    workspaceLineage: state.workspaceLineage.filter((row) => moves(row.childWorkspaceKey)),
++    ...(workspaceSession ? { workspaceSession } : {}),
++    ...(state.terminalScrollbackSnapshots
++      ? {
++          terminalScrollbackSnapshots: state.terminalScrollbackSnapshots.filter((snapshot) =>
++            Object.hasOwn(layouts, snapshot.tabId)
++          )
++        }
++      : {})
++  }
++}
+diff --git a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-new-host.test-support.ts b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-new-host.test-support.ts
+index 202c092343d47a98b88c91e32ca701e2af94a0fc..0b8bd9c651a02d5213f25cd74fc025044e0e27f8 100644
+--- a/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-new-host.test-support.ts
++++ b/src/main/persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-new-host.test-support.ts
+@@ -108,7 +108,8 @@ export function useNewHostRig() {
+     const state = {
+       repos: options.rows ?? [rowOf('repo-1')],
+       folderWorkspaces: [],
+-      projectGroups: []
++      projectGroups: [],
++      savedTabs: { tabsByWorktree: {} }
+     }
+     const automations = options.automations ?? []
+     let lastPlan: unknown
+diff --git a/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-fence.ts b/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-fence.ts
+index ce9a5423ae900df389bed226b0369638be1cdc10..ce09a917945f1cd746749170bdad4fb29822594d 100644
+--- a/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-fence.ts
++++ b/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-fence.ts
+@@ -8,7 +8,10 @@ import {
+ } from '../../../../shared/wsl-move/wsl-move-cutover'
+ import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
+ import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
+-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
++import type {
++  WslMappedDrive,
++  WslMoveDriveFolder
++} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+ import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
+ import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automations-rewrite'
+ import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
+@@ -41,6 +44,8 @@ export type WslMoveFenceState = {
+   hostMappedDrives: ReadonlyMap<string, readonly WslMappedDrive[]>
+   /** Carried automations the host confirmed holding, to their distro; their copies here leave every list. */
+   hostHeldAutomations: ReadonlyMap<string, string>
++  /** Each hidden repo's moved folders on a Windows drive. Only tells whose they are: a chat there keeps its `C:\x`. */
++  hostDriveFolders: ReadonlyMap<string, readonly WslMoveDriveFolder[]>
+ }
+ 
+ export type WslMoveFencedRoots = {
+@@ -106,6 +111,7 @@ export function wslMoveFenceFromCutovers(
+   }
+   const hostMappedDrives = new Map<string, readonly WslMappedDrive[]>()
+   const hostHeldAutomations = new Map<string, string>()
++  const hostDriveFolders = new Map<string, readonly WslMoveDriveFolder[]>()
+   const fencedRoots: WslMoveFencedRoots[] = []
+   for (const cutover of cutovers) {
+     const index = phaseIndex(cutover.phase)
+@@ -124,6 +130,7 @@ export function wslMoveFenceFromCutovers(
+       folderWorkspaceIds.forEach((id) => hostDistro.folderWorkspaceIds.set(id, distro))
+       repoIds.forEach((id) => hostMappedDrives.set(id, cutover.mappedDrives ?? []))
+       addHostHeldAutomations(hostHeldAutomations, cutover)
++      repoIds.forEach((id) => hostDriveFolders.set(id, cutover.driveFolders ?? []))
+     }
+     // Keep retained sessions frozen even after the destination commits.
+     if (index >= SESSION_FROZEN_FROM) {
+@@ -137,6 +144,7 @@ export function wslMoveFenceFromCutovers(
+     hostDistro,
+     hostMappedDrives,
+     hostHeldAutomations,
++    hostDriveFolders,
+     fencedRoots
+   }
+ }
+diff --git a/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-quiesce.ts b/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-quiesce.ts
+index 1f772be44d4ab1dfad5616abf20366a44ca5275c..2a995460c04604f3be45c53e16832ff9a4762629 100644
+--- a/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-quiesce.ts
++++ b/src/main/persistence/moving-wsl-projects/quiescence/wsl-move-quiesce.ts
+@@ -1,5 +1,8 @@
+ // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
+-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
++import {
++  wslMoveRewriteDrives,
++  type WslMoveCutover
++} from '../../../../shared/wsl-move/wsl-move-cutover'
+ import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
+ import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
+ import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
+@@ -254,7 +257,11 @@ async function proveAndRecord(
+   }
+   const distro = fenced.manifest.source.distro
+   const mappedDrives = fenced.mappedDrives ?? []
+-  const restoreHints = await deps.captureRestoreHints(scope.panes, distro, mappedDrives)
++  const restoreHints = await deps.captureRestoreHints(
++    scope.panes,
++    distro,
++    wslMoveRewriteDrives(fenced)
++  )
+   const sessionIds = new Set(scope.panes.map((pane) => pane.sessionId))
+   // Check exit last to catch sessions revived during hint capture.
+   const proof = await deps.proveExited({
+diff --git a/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts b/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
+index 22c4daf6c09c38dcda07fdccc322c39b2c120493..93afc625a2d7e9f4d84d04b81d7ac86e2395a189 100644
+--- a/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
++++ b/src/main/persistence/moving-wsl-projects/wsl-move-driver.ts
+@@ -11,9 +11,10 @@
+  * rebinds it: a manifest taken before Sleep would carry scrollback Sleep then rewrites.
+  */
+ import type { WslMoveRequest, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
+-import type {
+-  WslMoveCutover,
+-  WslMoveFocusBeforePause
++import {
++  wslMoveRewriteDrives,
++  type WslMoveCutover,
++  type WslMoveFocusBeforePause
+ } from '../../../shared/wsl-move/wsl-move-cutover'
+ import { errorMessage } from '../../../shared/errors/error-message'
+ import {
+@@ -143,7 +144,7 @@ async function runMove(
+     migrationId,
+     scope.workspaceIds,
+     request.sleptPanes,
+-    prepared.plan.mappedDrives
++    wslMoveRewriteDrives(prepared.plan)
+   )
+   try {
+     const journaled = await journalSleptWslMove(
+diff --git a/src/main/telemetry/wsl-move-orchestrator-telemetry.test.ts b/src/main/telemetry/wsl-move-orchestrator-telemetry.test.ts
+index 4a7319b2f85fe128de1673b0f645982cff3c07c5..ac6713362324caa80dc19a10806c6f79f644e9bd 100644
+--- a/src/main/telemetry/wsl-move-orchestrator-telemetry.test.ts
++++ b/src/main/telemetry/wsl-move-orchestrator-telemetry.test.ts
+@@ -56,3 +56,23 @@ describe('a pause refusal', () => {
+     )
+   })
+ })
++
++it('counts a project left here for its tabs outside the distro, without its folders', () => {
++  const refused = [
++    {
++      kind: 'repo' as const,
++      id: 'app',
++      reason: 'outside-workspace-tabs',
++      outsideWorkspaces: ['C:\\trees\\app-wt']
++    }
++  ]
++  const refusal = { outcome: 'refused' as const, code: 'wsl_move_nothing_new' as const, refused }
++  const move = wslMoveOutcomeProps(refusal, { phase: null, bytesTotal: 0, durationMs: 0 })
++  const orchestrator = wslMoveOrchestratorEventProps('timer', record, refusal)
++  for (const row of [move, orchestrator]) {
++    expect(row.left_out_reason).toBe('outside_workspace_tabs')
++    expect(JSON.stringify(row)).not.toContain('trees')
++  }
++  expect(eventSchemas.wsl_move.safeParse(move).success).toBe(true)
++  expect(eventSchemas.wsl_move_orchestrator.safeParse(orchestrator).success).toBe(true)
++})
+diff --git a/src/main/telemetry/wsl-move-orchestrator-telemetry.ts b/src/main/telemetry/wsl-move-orchestrator-telemetry.ts
+index d0255ff5ea744ae3b4943504a1a45ab185b08dd6..95d47826703b7f05d8ae92d326d5a7084c84234b 100644
+--- a/src/main/telemetry/wsl-move-orchestrator-telemetry.ts
++++ b/src/main/telemetry/wsl-move-orchestrator-telemetry.ts
+@@ -12,7 +12,11 @@ import type {
+ } from '../../shared/wsl-move/wsl-move-orchestrator-types'
+ import { track } from './client'
+ import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
+-import { wslMovePauseReasonProps, wslMoveResetReason } from './wsl-move-telemetry'
++import {
++  wslMoveLeftOutReasonProps,
++  wslMovePauseReasonProps,
++  wslMoveResetReason
++} from './wsl-move-telemetry'
+ 
+ type Props = EventProps<'wsl_move_orchestrator'>
+ 
+@@ -100,6 +104,7 @@ export function wslMoveOrchestratorEventProps(
+     refusal,
+     reset_reason: resetDetail === null ? 'none' : wslMoveResetReason(resetDetail),
+     ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),
++    ...(cause && 'refused' in cause ? wslMoveLeftOutReasonProps(cause.refused) : {}),
+     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
+     attempt_bucket: attemptBucket(record.attempts)
+   }
+diff --git a/src/main/telemetry/wsl-move-telemetry.ts b/src/main/telemetry/wsl-move-telemetry.ts
+index 12b0327b36eaba9b1f2dd84d5f47ab860815c31b..6c53d2ac4292c3c8361990fa78aa3cc02ad79383 100644
+--- a/src/main/telemetry/wsl-move-telemetry.ts
++++ b/src/main/telemetry/wsl-move-telemetry.ts
+@@ -10,6 +10,7 @@ import {
+ } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+ import type {
+   WslMoveRefusal,
++  WslMoveRefusedProject,
+   WslMoveRefusalCode,
+   WslMoveResult
+ } from '../../shared/wsl-move/wsl-move-driver-types'
+@@ -105,6 +106,15 @@ export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'p
+     : {}
+ }
+ 
++/** A left-out project otherwise shows only as a finished move, or as `nothing_new`. */
++export function wslMoveLeftOutReasonProps(
++  refused: readonly WslMoveRefusedProject[] | undefined
++): Pick<Props, 'left_out_reason'> {
++  return refused?.some(({ reason }) => reason === 'outside-workspace-tabs')
++    ? { left_out_reason: 'outside_workspace_tabs' }
++    : {}
++}
++
+ export function wslMoveOutcomeProps(
+   result: WslMoveResult,
+   observed: { phase: WslMoveCutoverPhase | null; bytesTotal: number; durationMs: number }
+@@ -120,6 +130,7 @@ export function wslMoveOutcomeProps(
+         refusal: 'none',
+         phase: phaseValue(result.phase),
+         reset_reason: 'none',
++        ...wslMoveLeftOutReasonProps(result.refused),
+         ...base
+       }
+     case 'refused':
+@@ -130,6 +141,7 @@ export function wslMoveOutcomeProps(
+         // A pause refusal after a reset carries the reason in its detail.
+         reset_reason: result.detail ? wslMoveResetReason(result.detail) : 'none',
+         ...wslMovePauseReasonProps(result),
++        ...wslMoveLeftOutReasonProps(result.refused),
+         ...base
+       }
+     case 'reset':
+@@ -139,6 +151,7 @@ export function wslMoveOutcomeProps(
+         refusal: 'none',
+         phase: phaseValue(observed.phase),
+         reset_reason: wslMoveResetReason(result.detail),
++        ...(result.outcome === 'waiting-for-host' ? wslMoveLeftOutReasonProps(result.refused) : {}),
+         ...base
+       }
+   }
+diff --git a/src/renderer/src/components/wsl-move/WslMoveNotMovingList.tsx b/src/renderer/src/components/wsl-move/WslMoveNotMovingList.tsx
+index 03243b8a3b8cca166d385d0e1cb148faa573a08e..5dee4737561f50d4320b8b8f80c1a74f3fea0d39 100644
+--- a/src/renderer/src/components/wsl-move/WslMoveNotMovingList.tsx
++++ b/src/renderer/src/components/wsl-move/WslMoveNotMovingList.tsx
+@@ -40,7 +40,7 @@ export function WslMoveNotMovingList({
+       </div>
+       <ul className="space-y-1 text-xs">
+         {lines.map((entry) => (
+-          <li key={entry.name} className="text-muted-foreground">
++          <li key={entry.name} className="text-muted-foreground wrap-anywhere">
+             <span className="text-foreground">{entry.name}</span>
+             {' — '}
+             {entry.why}
+diff --git a/src/renderer/src/components/wsl-move/WslMovePreviewBody.tsx b/src/renderer/src/components/wsl-move/WslMovePreviewBody.tsx
+index b662db60d5f2cb200e301294aa5afbb0be19467b..0007165774f7f7b93094a105e7abd3ba622ebec8 100644
+--- a/src/renderer/src/components/wsl-move/WslMovePreviewBody.tsx
++++ b/src/renderer/src/components/wsl-move/WslMovePreviewBody.tsx
+@@ -176,7 +176,7 @@ export function wslMoveNotMovingLines(
+ ): WslMoveNotMovingLine[] {
+   const refused = preview.refused?.map((entry) => ({
+     name: nameOf({ kind: entry.kind === 'repo' ? 'repo' : 'folder', id: entry.id }),
+-    why: wslMoveScopeRefusalReason(entry.reason, t),
++    why: wslMoveScopeRefusalReason(entry, t),
+     ...(entry.kind === 'repo' && wslMoveRefusalRepairable(entry.reason)
+       ? { repairRepoId: entry.id }
+       : {})
+diff --git a/src/renderer/src/components/wsl-move/wsl-move-scope-refusal-copy.ts b/src/renderer/src/components/wsl-move/wsl-move-scope-refusal-copy.ts
+index 899cfb15c67f375a8d19a14dd777ebdc54ee7dde..cfa3e6a6cdfba6feab9b1cb138f6e9a68ddca97d 100644
+--- a/src/renderer/src/components/wsl-move/wsl-move-scope-refusal-copy.ts
++++ b/src/renderer/src/components/wsl-move/wsl-move-scope-refusal-copy.ts
+@@ -1,9 +1,15 @@
+ /** Why a project of the distro is listed under "Not moving", in the move dialog's words. */
+ import { translate } from '@/i18n/i18n'
+ import type { Translate } from '@/i18n/use-translate'
++import type { WslMoveRefusedProject } from '../../../../shared/wsl-move/wsl-move-driver-types'
+ 
+-export function wslMoveScopeRefusalReason(reason: string, t: Translate = translate): string {
+-  switch (reason) {
++const NAMED_WORKSPACES = 3
++
++export function wslMoveScopeRefusalReason(
++  refused: Pick<WslMoveRefusedProject, 'reason' | 'outsideWorkspaces'>,
++  t: Translate = translate
++): string {
++  switch (refused.reason) {
+     case 'windows-drive':
+       return t(
+         'wslMove.scopeRefused.windowsDrive',
+@@ -46,11 +52,29 @@ export function wslMoveScopeRefusalReason(reason: string, t: Translate = transla
+         'wslMove.scopeRefused.movePathDuplicate',
+         'Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again.'
+       )
++    case 'outside-workspace-tabs':
++      return outsideWorkspaceTabsReason(refused.outsideWorkspaces ?? [], t)
+     default:
+       return t('wslMove.scopeRefused.other', 'It cannot move.')
+   }
+ }
+ 
++function outsideWorkspaceTabsReason(workspaces: readonly string[], t: Translate): string {
++  const paths = workspaces.slice(0, NAMED_WORKSPACES).join(', ')
++  const more = workspaces.length - NAMED_WORKSPACES
++  return more > 0
++    ? t(
++        'wslMove.scopeRefused.outsideWorkspaceTabsMore',
++        'It has open tabs in folders this distro can’t reach ({{paths}} and {{more}} more). Mount their drives in WSL, or close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.',
++        { paths, more }
++      )
++    : t(
++        'wslMove.scopeRefused.outsideWorkspaceTabs',
++        'It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open.',
++        { paths }
++      )
++}
++
+ /** Refusals the move dialog offers "Repair" for: the WSL host's Git can rewrite those links. */
+ export function wslMoveRefusalRepairable(reason: string): boolean {
+   return reason === 'windows-git-worktrees'
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index 6d415152c4dbae2c2e7c62f777e0d652415df0d2..b1d0f469b1f274c3b913228a39e13636f0e0f265 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -29702,7 +29702,9 @@
+       "gitUnreadable": "Orca couldn’t read its Git details in time to check them, so it stays on this computer. Check again in a moment.",
+       "mappedDriveUnverifiable": "Orca couldn’t check where its drive letter points just now. Open the drive in File Explorer so Windows reconnects it, then choose Check again.",
+       "hostPathConflict": "Its folder is already a different project on the WSL host, so it stays on this computer. Remove one of them, then Check again.",
+-      "movePathDuplicate": "Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again."
++      "movePathDuplicate": "Another project in this move uses the same folder, so it stays on this computer. Remove one of them, then Check again.",
++      "outsideWorkspaceTabsMore": "It has open tabs in folders this distro can’t reach ({{paths}} and {{more}} more). Mount their drives in WSL, or close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.",
++      "outsideWorkspaceTabs": "It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open."
+     },
+     "reloadToast": {
+       "title": "Reload to finish the move"
+diff --git a/src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-keys.ts b/src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-keys.ts
+index 4fa123fa6b620f8a7dae6ff4ad422f342bf9cbe2..3a6eacb10d3086870ff919dca71d1d50841143da 100644
+--- a/src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-keys.ts
++++ b/src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-keys.ts
+@@ -94,6 +94,6 @@ export function hostNotebookEnvironment(
+   if (hostFilePath === null || !move.inMovedRoot(hostFilePath)) {
+     return null
+   }
+-  const interpreter = move.hostPath(environment.path)
++  const interpreter = move.hostDistroPath(environment.path)
+   return interpreter === null ? null : [hostFilePath, { ...environment, path: interpreter }]
+ }
+diff --git a/src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-rewrites.test.ts b/src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-rewrites.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9e4885f3ba23a7d1b1cc151caa44bc6f214cf2bb
+--- /dev/null
++++ b/src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-rewrites.test.ts
+@@ -0,0 +1,101 @@
++// The window re-applies these at every start, so each store must leave an ordinary Windows project
++// alone even when it sits inside a moved workspace's folder.
++import { beforeEach, expect, it, vi } from 'vitest'
++import type { WslMovePendingRendererRewrite } from '../../../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
++
++// Only a hook reads it; loading the real one takes most of the test's time.
++vi.mock('@/store/index', () => ({ useAppStore: {} }))
++
++const QUICK_OPEN = 'orca.quick-open-history.v1'
++const PDF = 'orca.pdf.scale-preferences.v1'
++const CSV = 'orca.csv.column-widths.v1'
++const NOTEBOOKS = 'orca.notebookPythonEnvironments'
++const MARKERS = 'orca.wsl-move.renderer-rewrites.v1'
++
++const MOVED = 'app::C:\\trees\\wt'
++const MOVED_ON_HOST = 'app::/mnt/c/trees/wt'
++const WINDOWS = 'win::C:\\trees\\wt\\tool'
++const LOCAL = { executionHostId: 'local', runtimeEnvironmentId: null }
++const HOST = { executionHostId: 'runtime:wsl%3AUbuntu', runtimeEnvironmentId: 'wsl:Ubuntu' }
++
++const WINDOWS_PYTHON = { path: 'C:\\trees\\wt\\.venv\\Scripts\\python.exe', name: 'Python' }
++const DISTRO_PYTHON = { path: '\\\\wsl.localhost\\Ubuntu\\usr\\bin\\python3', name: 'Python' }
++
++const viewKey = (id: string, env: string, path: string) => JSON.stringify([id, env, null, path])
++const before = {
++  [QUICK_OPEN]: [
++    [JSON.stringify([LOCAL, MOVED, 'c:/trees/wt']), ['a.ts']],
++    [JSON.stringify([LOCAL, WINDOWS, 'c:/trees/wt/tool']), ['b.ts']]
++  ],
++  [PDF]: {
++    [viewKey(MOVED, 'local', 'C:\\trees\\wt\\a.pdf')]: 2,
++    [viewKey(WINDOWS, 'local', 'C:\\trees\\wt\\tool\\b.pdf')]: 3
++  },
++  [CSV]: {
++    [JSON.stringify([viewKey(WINDOWS, 'local', 'C:\\trees\\wt\\tool\\b.csv'), ','])]: [90]
++  },
++  [NOTEBOOKS]: {
++    'C:\\trees\\wt\\a.ipynb': WINDOWS_PYTHON,
++    'C:\\trees\\wt\\linux.ipynb': DISTRO_PYTHON,
++    'C:\\trees\\wt\\tool\\b.ipynb': WINDOWS_PYTHON,
++    'C:\\other\\c.ipynb': DISTRO_PYTHON
++  }
++}
++
++const move: WslMovePendingRendererRewrite = {
++  migrationId: 'move-1',
++  storeIds: [],
++  destinationEnvironmentId: 'wsl:Ubuntu',
++  destinationHostId: 'runtime:wsl%3AUbuntu',
++  distro: 'Ubuntu',
++  scopeRepoIds: ['app'],
++  scopeFolderWorkspaceIds: [],
++  scopeRootPaths: ['/home/me/app', '/mnt/c/trees/wt'],
++  mappedDrives: [
++    { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c', folder: 'C:\\trees\\wt' }
++  ]
++}
++
++const values = new Map<string, string>()
++beforeEach(() => {
++  vi.resetModules()
++  values.clear()
++  for (const [key, value] of Object.entries(before)) {
++    values.set(key, JSON.stringify(value))
++  }
++  vi.stubGlobal('localStorage', {
++    getItem: (key: string) => values.get(key) ?? null,
++    setItem: (key: string, value: string) => void values.set(key, value)
++  })
++  vi.stubGlobal('window', {
++    api: { wslMove: { listPendingRendererRewrites: async () => [move] } }
++  })
++})
++
++const saved = (key: string): unknown => JSON.parse(values.get(key) ?? 'null')
++
++it('adds host copies for the moved workspace only, at the commit and at each later start', async () => {
++  for (const _start of ['commit', 'later start']) {
++    vi.resetModules()
++    values.delete(MARKERS)
++    const { runWslMoveRendererStoreRewrites } = await import('./wsl-move-renderer-store-rewrites')
++    await runWslMoveRendererStoreRewrites()
++
++    const history = [
++      ...before[QUICK_OPEN],
++      [JSON.stringify([HOST, MOVED_ON_HOST, '/mnt/c/trees/wt']), ['a.ts']]
++    ]
++    expect(saved(QUICK_OPEN)).toHaveLength(history.length)
++    expect(saved(QUICK_OPEN)).toEqual(expect.arrayContaining(history))
++    expect(saved(PDF)).toEqual({
++      ...before[PDF],
++      [viewKey(MOVED_ON_HOST, 'wsl:Ubuntu', '/mnt/c/trees/wt/a.pdf')]: 2
++    })
++    expect(saved(CSV)).toEqual(before[CSV])
++    // A Windows Python can't run on the host, which picks its own.
++    expect(saved(NOTEBOOKS)).toEqual({
++      ...before[NOTEBOOKS],
++      '/mnt/c/trees/wt/linux.ipynb': { ...DISTRO_PYTHON, path: '/usr/bin/python3' }
++    })
++  }
++})
+diff --git a/src/shared/telemetry/schemas/telemetry-wsl-move-event-schemas.ts b/src/shared/telemetry/schemas/telemetry-wsl-move-event-schemas.ts
+index bff027fe2319a9a561dbb9a5b064ca6182c33436..41c51ff67a236980f759b2eee64fd6b4b213d9d8 100644
+--- a/src/shared/telemetry/schemas/telemetry-wsl-move-event-schemas.ts
++++ b/src/shared/telemetry/schemas/telemetry-wsl-move-event-schemas.ts
+@@ -35,6 +35,9 @@ export const WSL_MOVE_PHASE_VALUES = [
+   'destination_committed'
+ ] as const
+ 
++/** Why a move left a project here, or had none to take, when the reason is one worth counting. */
++export const WSL_MOVE_LEFT_OUT_REASON_VALUES = ['outside_workspace_tabs'] as const
++
+ /** Why a move was put back to zero, or is waiting for its host. */
+ export const WSL_MOVE_RESET_REASON_VALUES = [
+   'none',
+@@ -84,7 +87,8 @@ export const wslMoveSchema = lazyZodSchema(() =>
+       initiator: z.enum(WSL_MOVE_INITIATOR_VALUES).optional(),
+       // Only with a `pause_failed` refusal.
+       pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
+-      unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional()
++      unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional(),
++      left_out_reason: z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES).optional()
+     })
+     .strict()
+ )
+@@ -150,6 +154,7 @@ export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
+       refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
+       reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
+       pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
++      left_out_reason: z.enum(WSL_MOVE_LEFT_OUT_REASON_VALUES).optional(),
+       park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
+       attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),
+       presence: z.enum(WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES).optional()
+diff --git a/src/shared/wsl-move/wsl-mapped-drive-paths.ts b/src/shared/wsl-move/wsl-mapped-drive-paths.ts
+index 42cd141bc6d1cfc9848ef3a17634816279ca86f3..755ea7cf4dd588e7071fd8cb83f6bab094bf848f 100644
+--- a/src/shared/wsl-move/wsl-mapped-drive-paths.ts
++++ b/src/shared/wsl-move/wsl-mapped-drive-paths.ts
+@@ -8,27 +8,29 @@ import { normalizeRuntimePathForComparison } from '../file-access/cross-platform
+ import { parseWslUncPath, wslUncPathToLinux } from '../file-access/wsl-paths'
+ import { lazyZodSchema } from '../schema/lazy-zod-schema'
+ import {
+-  WSL_MAPPED_DRIVE_ABSOLUTE as DRIVE_ABSOLUTE,
++  isOnWslMappedDrive,
+   type WslMappedDrive,
+   wslMappedDrivePathToShare
+ } from './wsl-mapped-drive-share-path'
+ 
+-export type { WslMappedDrive } from './wsl-mapped-drive-share-path'
++export type { WslMappedDrive, WslMoveDriveFolder } from './wsl-mapped-drive-share-path'
+ export { wslMappedDrivePathToShare } from './wsl-mapped-drive-share-path'
+ 
+-export const WslMappedDrivesSchema = lazyZodSchema(() =>
+-  z
+-    .array(
+-      z.object({
+-        letter: z.string().regex(/^[A-Z]$/),
+-        share: z
+-          .string()
+-          .min(1)
+-          .max(4_096)
+-          .refine((share) => parseWslUncPath(share) !== null)
+-      })
+-    )
+-    .max(26)
++const MappedDriveSchema = lazyZodSchema(() =>
++  z.object({
++    letter: z.string().regex(/^[A-Z]$/),
++    share: z
++      .string()
++      .min(1)
++      .max(4_096)
++      .refine((share) => parseWslUncPath(share) !== null)
++  })
++)
++
++export const WslMappedDrivesSchema = lazyZodSchema(() => z.array(MappedDriveSchema).max(26))
++
++export const WslMoveDriveFoldersSchema = lazyZodSchema(() =>
++  z.array(MappedDriveSchema.extend({ folder: z.string().min(1).max(4_096) })).max(10_000)
+ )
+ 
+ const DRIVE_FILE_URL = /^file:\/\/\/([A-Za-z]):(\/[^?#]*)?([?#][\s\S]*)?$/i
+@@ -38,8 +40,7 @@ export function wslMappedDriveOf(
+   path: string,
+   mappedDrives: readonly WslMappedDrive[]
+ ): WslMappedDrive | null {
+-  const letter = DRIVE_ABSOLUTE.exec(path)?.[1].toUpperCase()
+-  return (letter && mappedDrives.find((drive) => drive.letter.toUpperCase() === letter)) || null
++  return mappedDrives.find((drive) => isOnWslMappedDrive(path, drive)) ?? null
+ }
+ 
+ /** The share spelling of a path on one of `mappedDrives`; any other path unchanged. */
+@@ -64,21 +65,21 @@ export function wslMappedDriveFileUrlToLinux(
+   mappedDrives: readonly WslMappedDrive[]
+ ): string | null {
+   const match = mappedDrives.length > 0 ? DRIVE_FILE_URL.exec(url) : null
+-  const drive = match ? wslMappedDriveOf(`${match[1]}:\\`, mappedDrives) : null
++  const path = match ? decodedDrivePath(match[1], match[2] ?? '/') : null
++  const drive = path === null ? null : wslMappedDriveOf(path, mappedDrives)
+   const root = drive ? wslUncPathToLinux(drive.share, distro) : null
+-  if (!match || !drive || root === null || !staysOnShare(match[2] ?? '/', drive)) {
++  if (!match || !drive || !path || root === null || !wslMappedDrivePathToShare(path, drive)) {
+     return null
+   }
+   const encodedRoot = root === '/' ? '' : root.split('/').map(encodeURIComponent).join('/')
+   return `file://${encodedRoot}${match[2] ?? '/'}${match[3] ?? ''}`
+ }
+ 
+-/** A URL tail that, decoded, stays inside the share, as the path form requires. */
+-function staysOnShare(tail: string, drive: WslMappedDrive): boolean {
++function decodedDrivePath(letter: string, tail: string): string | null {
+   try {
+-    return wslMappedDrivePathToShare(`${drive.letter}:${decodeURIComponent(tail)}`, drive) !== null
++    return `${letter}:${decodeURIComponent(tail)}`
+   } catch {
+-    return false
++    return null
+   }
+ }
+ 
+diff --git a/src/shared/wsl-move/wsl-mapped-drive-share-path.ts b/src/shared/wsl-move/wsl-mapped-drive-share-path.ts
+index 179482cdfa3dec7ed2fd0473fdf6b769bb2cdb5f..f80c84012daaffd37a13bc49e03744ee53b1bb59 100644
+--- a/src/shared/wsl-move/wsl-mapped-drive-share-path.ts
++++ b/src/shared/wsl-move/wsl-mapped-drive-share-path.ts
+@@ -4,14 +4,37 @@
+  */
+ 
+ /** A drive letter mapped to a distro share; `share` may be a folder inside the distro. */
+-export type WslMappedDrive = { letter: string; share: string }
++export type WslMappedDrive = {
++  letter: string
++  share: string
++  /** Set for a Windows drive the distro mounts: only this folder is the move's, never the drive. */
++  folder?: string
++}
++
++/** A moved workspace on a Windows drive; `share` is where the distro mounts the drive. */
++export type WslMoveDriveFolder = WslMappedDrive & { folder: string }
+ 
+ export const WSL_MAPPED_DRIVE_ABSOLUTE = /^([A-Za-z]):[\\/]([\s\S]*)$/
+ 
++const slashed = (path: string): string => path.replace(/[\\/]+/g, '/').replace(/\/$/, '')
++
++export function isOnWslMappedDrive(path: string, drive: WslMappedDrive): boolean {
++  const letter = WSL_MAPPED_DRIVE_ABSOLUTE.exec(path)?.[1].toUpperCase()
++  if (letter !== drive.letter.toUpperCase()) {
++    return false
++  }
++  if (drive.folder === undefined) {
++    return true
++  }
++  const target = slashed(path).toLowerCase()
++  const folder = slashed(drive.folder).toLowerCase()
++  return (target === folder || target.startsWith(`${folder}/`)) && !target.split('/').includes('..')
++}
++
+ /** `W:\home\x` -> `\\wsl.localhost\Ubuntu\home\x`; the tail keeps its case, which Linux needs. */
+ export function wslMappedDrivePathToShare(value: string, drive: WslMappedDrive): string | null {
+   const match = WSL_MAPPED_DRIVE_ABSOLUTE.exec(value)
+-  if (!match || match[1].toUpperCase() !== drive.letter.toUpperCase()) {
++  if (!match || !isOnWslMappedDrive(value, drive)) {
+     return null
+   }
+   const segments: string[] = []
+diff --git a/src/shared/wsl-move/wsl-move-cutover.ts b/src/shared/wsl-move/wsl-move-cutover.ts
+index 7fe4d9c47a5d74577b320ca4186ace8d6d53352b..b7d8e2ccbf63cb91f4c1145bb60f71882621c946 100644
+--- a/src/shared/wsl-move/wsl-move-cutover.ts
++++ b/src/shared/wsl-move/wsl-move-cutover.ts
+@@ -8,7 +8,11 @@ import type {
+ } from '../orcad-migration/orcad-migration-manifest'
+ import { isOrcadMigrationLocalWslSource } from '../orcad-migration/orcad-migration-source-kind'
+ import { WslMoveBrowserCookieCopySchema } from './wsl-move-browser-cookie-copy'
+-import { WslMappedDrivesSchema } from './wsl-mapped-drive-paths'
++import {
++  WslMappedDrivesSchema,
++  WslMoveDriveFoldersSchema,
++  type WslMappedDrive
++} from './wsl-mapped-drive-paths'
+ import { isWorkspaceKey } from '../workspace/identity/workspace-scope'
+ import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
+ import {
+@@ -111,6 +115,17 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
+     // Drive letters mapped into the distro when the move was planned; every recovery reads these,
+     // never the drive. Strict: a malformed list fails closed.
+     mappedDrives: WslMappedDrivesSchema.optional(),
++    // Moved workspaces on a Windows drive, by folder. Kept out of mappedDrives, whose readers take
++    // the whole letter for the distro's. Set with the record, never changed after. Lenient, as an
++    // older build drops it: without it those workspaces' unsaved edits stay in the saved copy here.
++    driveFolders: WslMoveDriveFoldersSchema.optional().catch(undefined),
++    // Workspace folders the host doesn't list, whose rows stay here. Set with the record, never
++    // changed after. Lenient: without it their ids map onto the host too, where nothing lists them.
++    unmovedWorktreePaths: z
++      .array(z.string().min(1).max(4_096))
++      .max(10_000)
++      .optional()
++      .catch(undefined),
+     // The window's focus just before the move's pause cleared it (the pause sleeps the active
+     // workspace and saves that), so the rewrite can still move it onto the host. Set with the
+     // record, never changed after. Lenient: a malformed value reads as absent.
+@@ -149,6 +164,13 @@ export function wslMoveJournalKey(distro: string): string {
+   return `local-wsl:${distro.toLowerCase()}`
+ }
+ 
++/** Every drive path the move's rewrites map. Whether a project moved is mappedDrives' alone. */
++export function wslMoveRewriteDrives(
++  move: Pick<WslMoveCutover, 'mappedDrives' | 'driveFolders'>
++): WslMappedDrive[] {
++  return [...(move.mappedDrives ?? []), ...(move.driveFolders ?? [])]
++}
++
+ /** The record version a move with these mapped drives is written as. */
+ export function wslMoveCutoverVersionFor(
+   mappedDrives: readonly unknown[] | undefined
+diff --git a/src/shared/wsl-move/wsl-move-driver-types.ts b/src/shared/wsl-move/wsl-move-driver-types.ts
+index 3d4b2025c6d4b48291a5507765df3f806ca7acb0..013d8ffce72c2de6b8fe9492dfb291e84f108a9a 100644
+--- a/src/shared/wsl-move/wsl-move-driver-types.ts
++++ b/src/shared/wsl-move/wsl-move-driver-types.ts
+@@ -102,7 +102,7 @@ export type WslMovePreview =
+       /** On the host already with no move to show for it. */
+       heldByHost: WslMoveRowRef[]
+       /** Projects that touch the distro but cannot move, with the reason. */
+-      refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
++      refused: WslMoveRefusedProject[]
+       /** Empty when the move can start now. */
+       blockers: WslMoveBlocker[]
+       /** Set when the host's browser would start signed out; listed, never a blocker. */
+@@ -132,7 +132,7 @@ export type WslMoveRefusal = {
+   /** With `exit_other_daemon`. */
+   otherDaemon?: WslMoveOtherDaemon
+   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
+-  refused?: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
++  refused?: WslMoveRefusedProject[]
+ }
+ 
+ export type WslMoveResult =
+@@ -179,6 +179,8 @@ export type WslMoveRefusedProject = {
+   kind: 'repo' | 'folder-workspace'
+   id: string
+   reason: string
++  /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */
++  outsideWorkspaces?: string[]
+ }
+ 
+ /** The dialog's stepper; `phase` is the journal's, once the move has one. */
+diff --git a/src/shared/wsl-move/wsl-move-renderer-rewrite-scope.ts b/src/shared/wsl-move/wsl-move-renderer-rewrite-scope.ts
+index aaf223208307d883aef19d06c5a71c101a02f0ba..ed6c638f22d31b1f58e0215e4efff62612b349f0 100644
+--- a/src/shared/wsl-move/wsl-move-renderer-rewrite-scope.ts
++++ b/src/shared/wsl-move/wsl-move-renderer-rewrite-scope.ts
+@@ -6,6 +6,7 @@
+ import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
+ import {
+   wslMappedDriveComparisonKeyToLinux,
++  wslMappedDriveOf,
+   wslMoveSourcePathToLinux
+ } from './wsl-mapped-drive-paths'
+ import { getRepoIdFromWorktreeId, rewriteWorktreeIdPath } from '../worktree/id'
+@@ -16,6 +17,8 @@ export type WslMoveRendererRewriteScope = {
+   hostWorktreeId: (worktreeId: string) => string | null
+   /** The host's path for a UNC path of the moved distro; null for anything else. */
+   hostPath: (path: string) => string | null
++  /** `hostPath` for a file that must run in the distro: nothing on a Windows drive counts. */
++  hostDistroPath: (path: string) => string | null
+   /** Whether a host path lies in one of the moved projects' directories. */
+   inMovedRoot: (hostPath: string) => boolean
+   /** The host's route, in the shape the renderer resolves for a runtime-owned worktree. */
+@@ -35,6 +38,7 @@ export function wslMoveRendererRewriteScope(
+     | 'destinationEnvironmentId'
+     | 'scopeRootPaths'
+     | 'mappedDrives'
++    | 'unmovedWorktreePaths'
+   >
+ ): WslMoveRendererRewriteScope {
+   const repoIds = new Set(move.scopeRepoIds)
+@@ -42,6 +46,9 @@ export function wslMoveRendererRewriteScope(
+   const distro = move.distro.toLowerCase()
+   const mappedDrives = move.mappedDrives ?? []
+   const hostPath = (path: string): string | null => {
++    if (move.unmovedWorktreePaths?.includes(path)) {
++      return null
++    }
+     // A folded `w:/…` key lost the case Linux needs; the moved roots restore it.
+     const key = wslMappedDriveComparisonKeyToLinux(path, distro, mappedDrives, move.scopeRootPaths)
+     const linux = key ?? wslMoveSourcePathToLinux(path, distro, mappedDrives)
+@@ -73,6 +80,8 @@ export function wslMoveRendererRewriteScope(
+   return {
+     hostWorktreeId,
+     hostPath,
++    hostDistroPath: (path) =>
++      wslMappedDriveOf(path, mappedDrives)?.folder === undefined ? hostPath(path) : null,
+     inMovedRoot: (path) =>
+       move.scopeRootPaths.some(
+         (root) => path === root || path.startsWith(root.endsWith('/') ? root : `${root}/`)
+diff --git a/src/shared/wsl-move/wsl-move-renderer-rewrite-types.ts b/src/shared/wsl-move/wsl-move-renderer-rewrite-types.ts
+index 5b5dad58f8f2b180d634607b0342c714cdfa57ca..a62a710117daaaa3d7cc04f5d06939c95e75e895 100644
+--- a/src/shared/wsl-move/wsl-move-renderer-rewrite-types.ts
++++ b/src/shared/wsl-move/wsl-move-renderer-rewrite-types.ts
+@@ -25,8 +25,10 @@ export type WslMovePendingRendererRewrite = {
+   scopeFolderWorkspaceIds: string[]
+   /** The moved projects' directories on the host, for stores keyed by a bare file path. */
+   scopeRootPaths: string[]
+-  /** The move's mapped drives, from its journal: `W:\x` paths and `w:/x` keys moved too. */
++  /** The move's mapped drives and drive folders, from its journal: `W:\x` and `w:/x` moved too. */
+   mappedDrives?: WslMappedDrive[]
++  /** Workspace folders whose rows stayed on this computer; their ids name nothing on the host. */
++  unmovedWorktreePaths?: string[]
+ }
+ 
+ export type WslMoveRecordStoreRewrittenRequest = {
