@@ -104,6 +104,7 @@ const PORTABLE_SETTING_CHECKS = {
   editorEndOfLine: oneOf('editorEndOfLine')('auto', 'lf', 'crlf'),
   editorMinimapEnabled: bool,
   editorInlineBlame: bool,
+  editorHighlightAmbiguousCharacters: bool,
   editorWordWrap: bool,
   editorPreviewTabsEnabled: bool,
   richMarkdownSpellcheckEnabled: bool,
