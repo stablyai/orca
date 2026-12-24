@@ -124,8 +124,6 @@ policy-drift:settings.project.members.upgradedToGit
 policy-drift:settings.ssh.errors.passphraseRequired
 policy-drift:sparsePreset.coneHelp
 policy-drift:threads.done
-policy-drift:threads.finished
-policy-drift:threads.finishedUnread
 policy-drift:updates.failure.profileStateRollbackRequired
 residue:auto.components.feature.wall.agents.orchestration.UsageAccountsCard.29d0653961
 residue:auto.components.settings.RuntimePairingUrlGenerator.45cf476df3
