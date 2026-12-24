@@ -81,6 +81,7 @@ export type RuntimeNotifier = {
   peerMailReturned?(): void
   mcpServersChanged?(): void
   workspaceCleanupRunFinished?(run: WorkspaceCleanupRunFinishedEvent['run']): void
+  codexHistorySizeChanged?(): void
   activateWorktree(
     repoId: string,
     worktreeId: string,

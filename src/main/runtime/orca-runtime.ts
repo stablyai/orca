@@ -1,4 +1,5 @@
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
+import { announceCodexHistorySizeChanges } from '../codex/history/disk-usage/codex-history-size-events'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
 import { loadBotSubsystems } from './construction/bot-subsystems-slot'
@@ -210,6 +211,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     watchManualAccountSwitches(this, this.store)
     this.wireActivityMarkChanges()
     announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
+    announceCodexHistorySizeChanges(() => this.notifyCodexHistorySizeChanged())
     this.automation.promptsWithdrawn = BotHosts.settlesWithdrawnGroupTurns(this)
     withBotHosts((bots) => {
       this.botSessions = bots.botSessionHooks(this)

@@ -12,6 +12,7 @@ import {
 } from './codex-account-copies-worker'
 import { reportCodexHistoryCopiesCleanup } from '../../../telemetry/codex-history-copies-telemetry'
 import { forgetCodexHistoryDiskUsage } from '../disk-usage/codex-history-disk-usage'
+import { notifyCodexHistorySizeChanged } from '../disk-usage/codex-history-size-events'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
 // Once per run, a while after the launch's passes settle, and only while no pass runs.
@@ -118,6 +119,7 @@ export class CodexAccountCopiesCleanupRun {
       // Also when stopped midway: whatever was deleted no longer counts toward disk usage.
       if (deletedAny) {
         forgetCodexHistoryDiskUsage()
+        notifyCodexHistorySizeChanged()
       }
       if (this.worker === worker) {
         this.worker = null
