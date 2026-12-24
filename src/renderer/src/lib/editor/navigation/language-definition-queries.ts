@@ -6,10 +6,16 @@ export const TS_COMMON_DEFINITIONS = `
   (interface_declaration name: (type_identifier) @name)
   (type_alias_declaration name: (type_identifier) @name)
   (enum_declaration name: (identifier) @name)
+  (enum_declaration body: (enum_body name: (property_identifier) @outline_name))
+  (enum_declaration body: (enum_body (enum_assignment name: (property_identifier) @outline_name)))
   (internal_module name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
+  (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
+  (interface_declaration body: (interface_body [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
+  (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
   (public_field_definition name: (property_identifier) @name)
+  (public_field_definition name: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
   (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
@@ -36,7 +42,9 @@ export const JS_DEFINITIONS = `
   (generator_function_declaration name: (identifier) @name)
   (class_declaration name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
+  (method_definition name: (private_property_identifier) @name)
   (field_definition property: (property_identifier) @name)
+  (field_definition property: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
   (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
@@ -51,6 +59,8 @@ export const JS_DEFINITIONS = `
 export const PYTHON_DEFINITIONS = `
   (function_definition name: (identifier) @name)
   (class_definition name: (identifier) @name)
+  (type_alias_statement left: (type (identifier) @name))
+  (type_alias_statement left: (type (generic_type (identifier) @name)))
   (module (expression_statement (assignment left: (identifier) @name)))
   (class_definition body: (block (expression_statement (assignment left: (identifier) @outline_name))))
   (import_statement) @import (import_from_statement) @import
@@ -63,6 +73,13 @@ export const GO_DEFINITIONS = `
   (const_spec (identifier) @name)
   (var_spec name: (identifier) @name)
   (type_spec type: (struct_type (field_declaration_list (field_declaration name: (field_identifier) @outline_name))))
+  (type_spec type: (struct_type (field_declaration_list
+    (field_declaration !name type: [
+      (type_identifier) @outline_name
+      (qualified_type name: (type_identifier) @outline_name)
+      (generic_type type: (type_identifier) @outline_name)
+      (generic_type type: (qualified_type name: (type_identifier) @outline_name))
+    ]))))
 `
 
 // Macro invocation and macro_rules! bodies are opaque token trees, so their `use crate::y::Z;` imports are read from the macro text.
@@ -113,6 +130,7 @@ export const CPP_DEFINITIONS = `
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (enumerator name: (identifier) @outline_name)
   (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
@@ -128,6 +146,11 @@ export const CPP_DEFINITIONS = `
   (field_declaration declarator: (pointer_declarator declarator: (pointer_declarator declarator: (field_identifier) @outline_name)))
   (field_declaration declarator: (pointer_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
   (field_declaration declarator: (array_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
+  (declaration declarator: (identifier) @outline_name)
+  (init_declarator declarator: (identifier) @outline_name)
+  (pointer_declarator declarator: (identifier) @outline_name)
+  (array_declarator declarator: (identifier) @outline_name)
+  (reference_declarator (identifier) @outline_name)
 `
 
 export const CSHARP_DEFINITIONS = `
@@ -144,6 +167,9 @@ export const CSHARP_DEFINITIONS = `
   (field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_field_declaration (variable_declaration (variable_declarator name: (identifier) @name)))
   (event_declaration name: (identifier) @name)
+  (indexer_declaration "this" @outline_name)
+  (operator_declaration ["+" "-" "*" "/" "%" "&" "|" "^" "<<" ">>" ">>>" "==" "!=" ">" "<" ">=" "<=" "!" "~" "++" "--" "true" "false"] @outline_name)
+  (conversion_operator_declaration type: (_) @outline_name)
   (namespace_declaration name: (_) @outline_name)
   (file_scoped_namespace_declaration name: (_) @outline_name)
   (enum_member_declaration name: (identifier) @outline_name)
@@ -173,6 +199,7 @@ export const PHP_DEFINITIONS = `
   (const_element (name) @name)
   (namespace_definition name: (namespace_name) @outline_name)
   (property_declaration (property_element (variable_name) @outline_name))
+  (property_promotion_parameter name: (variable_name) @outline_name)
   (namespace_use_declaration) @import
   (use_declaration) @import
   (enum_case name: (name) @outline_name)
