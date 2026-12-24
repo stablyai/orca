@@ -85,7 +85,8 @@ it.skipIf(process.platform === 'win32')(
     git(repo, 'submodule', 'add', '-q', origin, 'sub')
     git(repo, 'commit', '-qm', 'add submodule')
     git(repo, 'worktree', 'add', '-q', '-b', 'feature', path)
-    const registered = (await listWorktreesStrict(repo)).find((row) => row.path === path)!
+    const prelistedWorktrees = await listWorktreesStrict(repo)
+    const registered = prelistedWorktrees.find((row) => row.path === path)!
 
     race.replaceCheckout = () => {
       race.replaceCheckout = undefined
@@ -105,7 +106,9 @@ it.skipIf(process.platform === 'win32')(
         force: true,
         localOptions: {},
         hasLocalOptions: false,
-        linkedPaths: []
+        linkedPaths: [],
+        // A concurrent listing could run between the replacement's prune and add.
+        prelistedWorktrees
       })
     ).rejects.toThrow(/submodule/i)
   }
