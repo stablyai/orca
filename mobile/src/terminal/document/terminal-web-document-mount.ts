@@ -1,3 +1,5 @@
+import { ImageAddon } from '@xterm/addon-image'
+import { buildInlineImageAddonOptions } from '../../../../src/shared/terminal/images/terminal-inline-image-options'
 import { Terminal } from '@xterm/xterm'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -234,6 +236,13 @@ function startPageDocument(
         pageTextZoom(host.ownerDocument)
       )
     },
+    createImageAddon: () =>
+      new ImageAddon({
+        ...buildInlineImageAddonOptions(),
+        // Half of desktop's, as iOS kills a heavy page; also refuses Kitty placeholder images over 4 MP.
+        storageLimit: 16,
+        sixelSupport: false
+      }),
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>
