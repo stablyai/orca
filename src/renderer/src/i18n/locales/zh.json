@@ -8115,6 +8115,8 @@
           "issueCommand": "议题命令",
           "newVmRecipe": "新的 VM 配方",
           "vmRecipe": "VM 配方",
+          "vmRecipeApprovalScope": "这会批准此计算机上此仓库所显示的虚拟机配方。CLI 无需询问即可使用已批准的版本，包括从脚本运行时。若要撤销创建新虚拟机的批准，请在仓库设置的「{{scripts}}」中选择「{{revoke}}」。现有虚拟机会保留已保存的生命周期命令。",
+          "vmRecipeApprove": "批准并运行",
           "thisRepository": "此仓库",
           "initializeChangedTitle": "{{repo}} 的初始化脚本已更改——是否运行新版本？",
           "refreshChangedTitle": "{{repo}} 的刷新脚本已更改——是否运行新版本？",

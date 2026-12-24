@@ -18,6 +18,7 @@ import {
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { resolveEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -35,11 +36,11 @@ import type { PluginService } from '../plugins/plugin-service'
 import { InvalidArgumentError } from '../runtime/rpc/core'
 import { resolveCreateBranchName } from '../runtime/workspaces/creation/runtime-worktree-create-git'
 import type { ProviderWorkspaceCreateParams } from '../runtime/workspaces/workspace-metadata'
-import { loadHooksAsync } from '../workspace-hooks/hooks'
 import { getLocalProjectGitExecOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { cleanupOwnedEphemeralVmRuntime } from './owned-runtime-cleanup'
 import { attachEphemeralVmRuntimeToWorkspace } from './runtime-attachment'
 import { ProviderWorkspaceCreateError } from './provider-workspace-create-error'
+import { resolveProviderWorkspaceRecipe } from './provider-workspace-recipe'
 
 const ENVIRONMENT_STEP_TIMEOUT_MS = 10 * 60_000
 const RegisteredProject = lazyZodSchema(() =>
@@ -73,27 +74,12 @@ export async function createProviderWorkspace(input: {
   }
   const { target } = params
   const spelledTarget = formatWorkspaceProviderTarget(target)
-  const repoRecipes = (await loadHooksAsync(repo.path))?.environmentRecipes ?? []
-  let recipe = repoRecipes.find((entry) => entry.id === target.id)
-  if (target.kind === 'plugin') {
-    if (recipe) {
-      throw new InvalidArgumentError(
-        `${spelledTarget} is shadowed by recipe:${target.id} in this repository.`
-      )
-    }
-    const plugins = await input.getPluginService()
-    await plugins?.whenReady()
-    recipe = plugins?.contentPacks.vmRecipes
-      .list()
-      .find(
-        (entry) => entry.pluginKey === target.pluginKey && entry.recipe.id === target.id
-      )?.recipe
-  }
-  if (!recipe) {
-    throw new InvalidArgumentError(
-      `No available provider ${spelledTarget} for ${repo.displayName}.`
-    )
-  }
+  const { recipe, assertApproval } = await resolveProviderWorkspaceRecipe(
+    store,
+    repo,
+    target,
+    input.getPluginService
+  )
 
   const checkoutMode = recipe.checkoutMode ?? 'orca-worktree'
   const settings = store.getSettings()
@@ -126,6 +112,7 @@ export async function createProviderWorkspace(input: {
         ref: baseBranch
       },
       recipe,
+      assertApproval,
       store,
       repo,
       userDataPath,
@@ -158,16 +145,21 @@ export async function createProviderWorkspace(input: {
     if (getEphemeralVmRecipeResultCheckoutMode(provisioned.runtime.recipeResult) !== checkoutMode) {
       throw new Error('The provider returned a different checkout mode.')
     }
+    phase = 'checking-host'
+    const registryRoot = getRuntimeEnvironmentRegistryRoot()
+    const selector = `id:${environmentId}`
+    const pairing = await resolveEnvironment(registryRoot, selector)
+    const pairingRevision = pairing.pairingRevision ?? pairing.createdAt
     let expectedEnvironmentRuntimeId: string | undefined
     const call = async (method: string, payload?: unknown): Promise<unknown> => {
       signal?.throwIfAborted()
       const reply = await callRuntimeEnvironment(
-        getRuntimeEnvironmentRegistryRoot(),
-        `id:${environmentId}`,
+        registryRoot,
+        selector,
         method,
         payload,
         ENVIRONMENT_STEP_TIMEOUT_MS,
-        undefined,
+        pairingRevision,
         undefined,
         { signal, expectedEnvironmentRuntimeId }
       )
@@ -176,7 +168,6 @@ export async function createProviderWorkspace(input: {
       }
       return reply.result
     }
-    phase = 'checking-host'
     const status = EnvironmentStatus.parse(await call('status.get'))
     expectedEnvironmentRuntimeId = status.runtimeId
     if (
@@ -229,6 +220,7 @@ export async function createProviderWorkspace(input: {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this is the runtime's create/adopt reply; the identity needed to attach was validated above.
     const created = result as Omit<ProviderWorktreeCreateResult, 'host' | 'schemaVersion'>
     phase = 'attaching-workspace'
+    signal?.throwIfAborted()
     await attachEphemeralVmRuntimeToWorkspace({
       userDataPath,
       runtimeId: recordedId,
@@ -260,9 +252,9 @@ export async function createProviderWorkspace(input: {
     if (!runtimeId) {
       const possiblyRunning =
         provisionId &&
-        (await listEphemeralVmRuntimesCachedAsync(userDataPath)).some(
-          ({ id }) => id === provisionId
-        )
+        (await listEphemeralVmRuntimesCachedAsync(userDataPath)
+          .then((runtimes) => runtimes.some(({ id }) => id === provisionId))
+          .catch(() => true))
       throw new ProviderWorkspaceCreateError(
         possiblyRunning
           ? `${message} Check environment ${provisionId} in Cloud VMs before retrying.`
@@ -275,9 +267,9 @@ export async function createProviderWorkspace(input: {
         }
       )
     }
-    const cleaned = await cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId).catch(
-      () => null
-    )
+    const cleaned = await cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId, {
+      workspaceId: null
+    }).catch(() => null)
     const state =
       cleaned?.status !== 'cleaned'
         ? 'destroy-failed'

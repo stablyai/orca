@@ -9197,6 +9197,8 @@
           "issueCommand": "Sorun komutu",
           "newVmRecipe": "Yeni VM tarifi",
           "vmRecipe": "VM tarifi",
+          "vmRecipeApprovalScope": "Bu işlem, bu bilgisayarda bu depo için gösterilen VM tariflerini onaylar. CLI, betiklerden çalıştırıldığında da onaylı sürümleri sormadan kullanabilir. Yeni VM’ler için onayı geri almak üzere depo ayarlarında “{{scripts}}” bölümünde “{{revoke}}” seçeneğini kullanın. Mevcut VM’ler kayıtlı yaşam döngüsü komutlarını korur.",
+          "vmRecipeApprove": "Onayla ve çalıştır",
           "thisRepository": "bu repository",
           "initializeChangedTitle": "{{repo}} reposunun başlatma betiği değişti — yeni sürüm çalıştırılsın mı?",
           "refreshChangedTitle": "{{repo}} reposunun yenileme betiği değişti — yeni sürüm çalıştırılsın mı?",

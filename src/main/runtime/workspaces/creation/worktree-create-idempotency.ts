@@ -117,6 +117,7 @@ export type WorktreeCreateDedupeOptions = {
   clientMutationId: string | undefined
   payload: unknown
   replayOnly?: boolean
+  retainFailure?: boolean
 }
 
 export function worktreeCreateDedupeOptions(
@@ -225,7 +226,7 @@ export class WorktreeCreateIdempotencyLedger {
         this.entries.delete(key)
       }
     }
-    void promise.then(() => {
+    const retain = (): void => {
       if (this.entries.get(key) !== entry) {
         return
       }
@@ -235,7 +236,8 @@ export class WorktreeCreateIdempotencyLedger {
       this.entries.set(key, entry)
       entry.timer = setTimeout(drop, this.ttlMs)
       entry.timer.unref?.()
-    }, drop)
+    }
+    void promise.then(retain, options.retainFailure ? retain : drop)
     return promise
   }
 

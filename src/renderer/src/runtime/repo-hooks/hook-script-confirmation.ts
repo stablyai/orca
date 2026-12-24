@@ -54,10 +54,7 @@ function sharedArchiveFolder(
   scriptKind: OrcaHookTrustKind | undefined,
   hostId: ExecutionHostId | undefined
 ): string | null {
-  if (scriptKind !== 'archive') {
-    return null
-  }
-  const owner = findHookRepo(state, repoId, hostId)
+  const owner = scriptKind === 'archive' ? findHookRepo(state, repoId, hostId) : null
   return owner?.kind === 'folder' ? owner.path : null
 }
 
@@ -68,14 +65,15 @@ export function isDesktopHookRepoTrusted(
   scriptKind?: OrcaHookTrustKind,
   hostId?: ExecutionHostId
 ): boolean {
+  if (scriptKind === 'vmRecipe') {
+    return false
+  }
   return context === 'vm' || scriptKind === 'setup'
     ? canUseRepoWideTrust(state.trustedOrcaHooks, state.repos, repoId)
     : isOrcaHookRepoTrusted(state.trustedOrcaHooks, state.repos, repoId, {
         sharedFolderArchive: sharedArchiveFolder(state, repoId, scriptKind, hostId) !== null
       })
 }
-
-const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
 export type HookTrustSkipReason = 'declined' | 'inspection-failed' | 'cancelled' | 'save-failed'
 
@@ -111,7 +109,7 @@ export function skipHookApproval(
 export async function readPairedTrustOrSkip(
   hostId: ExecutionHostId | undefined,
   signal?: AbortSignal,
-  isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
+  isCancelled: () => boolean = () => false,
   preCapturedPairing?: PairedHookTrustPairing | null
 ) {
   const res = await readPairedTrustSnapshot(hostId, signal, isCancelled, preCapturedPairing)
@@ -151,7 +149,7 @@ export async function confirmScriptContent(
   scriptKind: OrcaHookTrustKind,
   scriptContent: string,
   hostId?: ExecutionHostId,
-  isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
+  isCancelled: () => boolean = () => false,
   signal?: AbortSignal,
   skippedSetupReview?: SkippedSetupReview,
   context: HookTrustContext = 'workspace',
@@ -189,7 +187,7 @@ export async function confirmScriptContent(
   const trustRepos = [...reposForPairedHookTrustHost(state.repos, resolvedHostId)]
   const alreadyTrusted =
     skippedSetupReview === 'settings' || pairedHost
-      ? canUseRepoWideTrust(trustedOrcaHooks, trustRepos, repoId)
+      ? scriptKind !== 'vmRecipe' && canUseRepoWideTrust(trustedOrcaHooks, trustRepos, repoId)
       : isDesktopHookRepoTrusted(
           { ...state, repos: trustRepos, trustedOrcaHooks },
           repoId,
@@ -216,7 +214,6 @@ export async function confirmScriptContent(
   })
   const existingHashes = approvedOrcaHookContentHashes(trustedOrcaHooks, repoId, scriptKind)
   const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, resolvedHostId)
-  // Setup includes command tabs and must match the content the host will run.
   if (
     !scriptContent ||
     (skippedSetupReview !== 'settings' &&
@@ -271,7 +268,8 @@ export async function confirmScriptContent(
       contentHash,
       previouslyApproved,
       versionOnly,
-      repoWideTrust: !isOrcaHookRepoIdOnSeveralHosts(trustRepos, repoId),
+      repoWideTrust:
+        scriptKind !== 'vmRecipe' && !isOrcaHookRepoIdOnSeveralHosts(trustRepos, repoId),
       automation: context === 'automation',
       ...(executionHostName ? { executionHostName } : {}),
       hostId: resolvedHostId,

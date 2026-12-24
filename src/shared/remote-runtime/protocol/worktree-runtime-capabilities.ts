@@ -24,7 +24,7 @@ export const PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY =
   'project-host-setup.host-target.v1' as const
 export const WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY = 'workspace-run-context.v1' as const
 export const WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY = 'worktree.provisioned-root.v1' as const
-export const WORKSPACE_PROVIDER_CREATE_CAPABILITY = 'workspace.provider-create.v1' as const
+export const WORKSPACE_PROVIDER_CREATE_CAPABILITY = 'workspace.provider-create.v2' as const
 export const WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY =
   'worktree.linked-work-item-context.v1' as const
 export const WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY =

@@ -15794,6 +15794,8 @@
           "issueCommand": "Comando de issue",
           "newVmRecipe": "Nova receita de VM",
           "vmRecipe": "Receita de VM",
+          "vmRecipeApprovalScope": "Isso aprova as receitas de VM exibidas para este repositório neste computador. A CLI pode usar versões aprovadas sem pedir confirmação, inclusive em scripts. Para revogar a aprovação para novas VMs, escolha “{{revoke}}” em “{{scripts}}” nas configurações do repositório. As VMs existentes mantêm os comandos de ciclo de vida salvos.",
+          "vmRecipeApprove": "Aprovar e executar",
           "thisRepository": "este repositório",
           "initializeChangedTitle": "O script initialize de {{repo}} mudou — executar a nova versão?",
           "refreshChangedTitle": "O script refresh de {{repo}} mudou — executar a nova versão?",

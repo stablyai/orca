@@ -5,10 +5,7 @@ import { JsonStringifyByteLimitError } from '../../json-stream/node-bounded-json
 import { readNodeFileSyncWithinLimit } from '../../file-content/node-bounded-file-reader'
 import { writeSecureJsonFileWithinLimit } from '../../secure-storage/bounded-secure-json-file'
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
-import {
-  toCleanupLastErrorFields,
-  toLifecycleLastErrorFields
-} from '../ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { applyEphemeralVmRuntimeStatusPatch } from './ephemeral-vm-runtime-status-update'
 import { notifyEphemeralVmRuntimesChanged } from './ephemeral-vm-runtime-store-events'
 import { EphemeralVmRuntimeStoreError } from './ephemeral-vm-runtime-store-error'
 import {
@@ -33,7 +30,8 @@ import {
   RollbackEphemeralVmRuntimeStoreSchema,
   type EphemeralVmRuntimeRecord,
   type EphemeralVmRuntimeStatusPatch,
-  type EphemeralVmRuntimeStore
+  type EphemeralVmRuntimeStore,
+  type EphemeralVmRuntimeUpdateGuard
 } from './ephemeral-vm-runtimes'
 import {
   withWriteAheadRuntimes,
@@ -132,47 +130,37 @@ export function updateEphemeralVmRuntimeStatus(
   userDataPath: string,
   id: string,
   args: EphemeralVmRuntimeStatusPatch
-): EphemeralVmRuntimeRecord {
-  const loaded = readEphemeralVmRuntimeStore(userDataPath)
+): EphemeralVmRuntimeRecord
+export function updateEphemeralVmRuntimeStatus(
+  userDataPath: string,
+  id: string,
+  args: EphemeralVmRuntimeStatusPatch,
+  expected?: EphemeralVmRuntimeUpdateGuard
+): EphemeralVmRuntimeRecord | undefined
+export function updateEphemeralVmRuntimeStatus(
+  userDataPath: string,
+  id: string,
+  args: EphemeralVmRuntimeStatusPatch,
+  expected?: EphemeralVmRuntimeUpdateGuard
+): EphemeralVmRuntimeRecord | undefined {
+  const loaded = readEphemeralVmRuntimeStore(userDataPath, !expected)
   const existing = loaded.store.runtimes.find((entry) => entry.id === id)
+  if (
+    expected &&
+    (!existing ||
+      (expected.status !== undefined && existing.status !== expected.status) ||
+      (expected.workspaceId !== undefined &&
+        (existing.workspaceId ?? null) !== expected.workspaceId))
+  ) {
+    return undefined
+  }
   if (!existing) {
     throw new EphemeralVmRuntimeStoreError(
       'invalid_argument',
       `Unknown ephemeral VM runtime: ${id}`
     )
   }
-  const next = EphemeralVmRuntimeRecordSchema.parse({
-    ...existing,
-    ...(args.status ? { status: args.status } : {}),
-    ...(args.cleanupStatus ? { cleanupStatus: args.cleanupStatus } : {}),
-    ...(args.cleanupLastAttemptAt !== undefined
-      ? { cleanupLastAttemptAt: args.cleanupLastAttemptAt }
-      : {}),
-    ...(args.cleanupLastError === null || args.cleanupLastError
-      ? toCleanupLastErrorFields(
-          typeof args.cleanupLastError === 'string'
-            ? { error: args.cleanupLastError }
-            : args.cleanupLastError
-        )
-      : {}),
-    ...toLifecycleLastErrorFields(args.lifecycleLastError),
-    ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}),
-    ...(args.workspaceName ? { workspaceName: args.workspaceName } : {}),
-    // null explicitly clears the field (e.g. terminal cleanup); undefined leaves it unchanged.
-    ...(args.connectionMode === null
-      ? { connectionMode: undefined }
-      : args.connectionMode
-        ? { connectionMode: args.connectionMode }
-        : {}),
-    ...(args.runtimeEnvironmentId ? { runtimeEnvironmentId: args.runtimeEnvironmentId } : {}),
-    ...(args.sshTargetId === null
-      ? { sshTargetId: undefined }
-      : args.sshTargetId
-        ? { sshTargetId: args.sshTargetId }
-        : {}),
-    ...(args.recipeResult ? { recipeResult: args.recipeResult } : {}),
-    updatedAt: args.updatedAt ?? Date.now()
-  })
+  const next = applyEphemeralVmRuntimeStatusPatch(existing, args)
   writeEphemeralVmRuntimeStore(
     userDataPath,
     {

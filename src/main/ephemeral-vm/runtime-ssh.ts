@@ -7,6 +7,7 @@ import {
 import type { EphemeralVmRecipeConnection } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 
 export type RuntimeOwnedSshConnectionResult = {
   targetId: string
@@ -30,7 +31,9 @@ export function refreshRuntimeOwnedSshTarget(args: {
 export async function connectRuntimeOwnedSshTarget(args: {
   runtimeId: string
   connection: Extract<EphemeralVmRecipeConnection, { type: 'ssh' }>
+  signal?: AbortSignal
 }): Promise<RuntimeOwnedSshConnectionResult> {
+  args.signal?.throwIfAborted()
   const store = getSshConnectionStore()
   if (!store) {
     throw new Error('SSH handlers are not registered.')
@@ -38,7 +41,7 @@ export async function connectRuntimeOwnedSshTarget(args: {
   const target = store.upsertRuntimeOwnedTarget(args.runtimeId, args.connection.target)
   let environmentId: string
   try {
-    const state = await connectRegisteredSshTarget(target.id)
+    const state = await waitForPromiseWithSignal(connectRegisteredSshTarget(target.id), args.signal)
     if (state.status !== 'connected') {
       throw new Error(state.error || `SSH target did not connect: ${state.status}`)
     }

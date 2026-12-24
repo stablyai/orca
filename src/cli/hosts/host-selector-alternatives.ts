@@ -2,6 +2,7 @@ import type { RuntimeClient } from '../runtime/client'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { isLocalEnvironmentSelector } from './local-environment-selector'
+import { explicitRuntimeEnvironmentId } from '../../shared/remote-runtime/host-store/runtime-environment-selection'
 
 export type SshTargetSummary = {
   id: string
@@ -16,6 +17,9 @@ export type EnvironmentSummary = { id: string; name: string }
 const WINDOWS_SHELL_SPECIFIC = /[$`"\u201C-\u201E%!&|<>^\\\r\n]/
 
 export function formatSavedEnvironmentSelector({ id, name }: EnvironmentSummary): string {
+  if (explicitRuntimeEnvironmentId(name) !== undefined) {
+    return `--environment id:${id}`
+  }
   let selector = quoteCliCommandArgument(name)
   if (process.platform === 'win32' && selector !== name) {
     // The environment cannot tell which shell reads the hint, so print a form they all read alike.
@@ -67,6 +71,13 @@ export function findEnvironmentByName(
   }
   const byName = matchesByEnvironmentName(environments, name)
   return byName.length === 1 ? byName[0] : undefined
+}
+
+export function findEnvironmentBySelector(environments: EnvironmentSummary[], selector: string) {
+  const explicitId = explicitRuntimeEnvironmentId(selector)
+  return explicitId === undefined
+    ? findEnvironmentByName(environments, selector)
+    : environments.find(({ id }) => id === explicitId)
 }
 
 function matchesByEnvironmentName(

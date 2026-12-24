@@ -36,7 +36,7 @@ export async function cleanupFailedEphemeralVmStart(
   const recovery: EphemeralVmRuntimeRecord = {
     id: start.context.instanceId ?? start.context.recipeId,
     recipeId: args.recipe.id,
-    recipe: toEphemeralVmRuntimeRecipeSnapshot(args.recipe),
+    ...toEphemeralVmRuntimeRecipeSnapshot(args.recipe),
     ...(args.repoId ? { repoId: args.repoId } : {}),
     ...(args.repoPath ? { repoPath: args.repoPath } : {}),
     ...(args.projectId ? { projectId: args.projectId } : {}),

@@ -8976,6 +8976,8 @@
           "issueCommand": "Commande d'issue",
           "newVmRecipe": "Nouvelle recette de VM",
           "vmRecipe": "Recette de VM",
+          "vmRecipeApprovalScope": "Vous approuvez les recettes de VM affichées pour ce dépôt sur cet ordinateur. La CLI peut utiliser les versions approuvées sans confirmation, y compris depuis des scripts. Pour révoquer l’autorisation pour les futures VM, choisissez « {{revoke}} » sous « {{scripts}} » dans les réglages du dépôt. Les VM existantes conservent leurs commandes de cycle de vie enregistrées.",
+          "vmRecipeApprove": "Approuver et exécuter",
           "thisRepository": "ce dépôt",
           "initializeChangedTitle": "Le script d’initialisation de {{repo}} a changé — exécuter la nouvelle version ?",
           "refreshChangedTitle": "Le script d’actualisation de {{repo}} a changé — exécuter la nouvelle version ?",

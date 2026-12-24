@@ -9273,6 +9273,8 @@
           "issueCommand": "議題命令",
           "newVmRecipe": "新的虛擬機器環境範本",
           "vmRecipe": "虛擬機器環境範本",
+          "vmRecipeApprovalScope": "這會核准此電腦上此存放庫所顯示的虛擬機器環境範本。CLI 可直接使用已核准的版本，包括從指令碼執行時。若要撤銷建立新虛擬機器的核准，請在存放庫設定的「{{scripts}}」中選擇「{{revoke}}」。現有虛擬機器會保留已儲存的生命週期命令。",
+          "vmRecipeApprove": "核准並執行",
           "thisRepository": "此存放庫",
           "initializeChangedTitle": "{{repo}} 的初始化指令碼已變更 — 執行新版本？",
           "refreshChangedTitle": "{{repo}} 的重新整理指令碼已變更 — 執行新版本？",

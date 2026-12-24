@@ -1,4 +1,5 @@
 import type { Store } from '../../persistence/loading-store/store'
+import { resolveApprovedWorkspaceRecipe } from '../../ephemeral-vm/provider-workspace-recipe'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { OrcaHooks, OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -97,17 +98,6 @@ export function getRecipeRepo(store: Store, repoId: string): RecipeRepoResult {
   return { ok: true, repo }
 }
 
-// Snapshots keep the original commands but omit timeouts and the environment allowlist.
-function currentRecipeOptions({
-  timeoutSeconds,
-  passEnv
-}: OrcaVmRecipe): Pick<OrcaVmRecipe, 'timeoutSeconds' | 'passEnv'> {
-  return {
-    ...(timeoutSeconds ? { timeoutSeconds } : {}),
-    ...(passEnv ? { passEnv } : {})
-  }
-}
-
 export async function getRuntimeRecipeContext(
   store: Store,
   userDataPath: string,
@@ -124,53 +114,52 @@ export async function getRuntimeRecipeContext(
     throw new EphemeralVmFailureError(ephemeralVmFailure('runtimeNotFound', { runtimeId }))
   }
   const repo = runtime.repoId ? getRecipeRepo(store, runtime.repoId) : null
-  if (!repo?.ok) {
-    // Why: a re-added or removed repo must not strand the VM; the snapshot plus recorded checkout
-    // path are everything destroy needs (stablyai/orca#17293). Only trust the path while it still
-    // holds the same recipe, so a different checkout later placed there can't run its scripts.
-    const fallback = runtime.recipe && runtime.repoPath ? runtime.recipe : null
-    if (fallback && runtime.repoPath) {
-      const sameRecipe = ((await loadHooksAsync(runtime.repoPath))?.environmentRecipes ?? []).find(
-        (entry) => entry.id === fallback.id && entry.create === fallback.create
+  let repoPath = repo?.ok ? repo.repo.path : undefined
+  // Keep the removed-project checkout guard; its YAML never supplies execution settings.
+  if (!repoPath && runtime.repoPath && runtime.recipe) {
+    const saved = runtime.recipe
+    const hooks = await loadHooksAsync(runtime.repoPath)
+    if (
+      hooks?.environmentRecipes?.some(
+        (entry) => entry.id === saved.id && entry.create === saved.create
       )
-      if (sameRecipe) {
-        return {
-          runtime,
-          repoPath: runtime.repoPath,
-          recipe: { ...fallback, ...currentRecipeOptions(sameRecipe) }
-        }
-      }
+    ) {
+      repoPath = runtime.repoPath
     }
+  }
+  if (!repoPath) {
     throw new EphemeralVmFailureError(
-      repo ? repo.failure : ephemeralVmFailure('runtimeRepoMissing', { runtimeId })
+      repo && !repo.ok ? repo.failure : ephemeralVmFailure('runtimeRepoMissing', { runtimeId })
     )
   }
-  const repoRecipe = ((await loadHooksAsync(repo.repo.path))?.environmentRecipes ?? []).find(
-    (entry) => entry.id === runtime.recipeId
-  )
-  // A repo recipe shadowing a plugin with the same id must not impose its settings on the saved commands.
-  const sameCreate = repoRecipe !== undefined && repoRecipe.create === runtime.recipe?.create
-  const fromRepo = sameCreate ? currentRecipeOptions(repoRecipe) : {}
-  const recipe = runtime.recipe ? { ...runtime.recipe, ...fromRepo } : repoRecipe
+  const recipe =
+    runtime.recipe ??
+    (repo?.ok
+      ? (
+          await resolveApprovedWorkspaceRecipe(
+            store,
+            repo.repo,
+            { kind: 'recipe', id: runtime.recipeId },
+            () => null
+          )
+        )?.recipe
+      : undefined)
   if (!recipe) {
     throw new EphemeralVmFailureError(
       ephemeralVmFailure('recipeNotFound', { recipeId: runtime.recipeId })
     )
   }
-  return { runtime, repoPath: repo.repo.path, recipe }
-}
-
-export async function resolveRecipeForRepo(
-  repoPath: string,
-  recipeId: string,
-  pluginRecipes: readonly OrcaVmRecipe[] = []
-): Promise<OrcaVmRecipe | null> {
-  return (
-    combineEphemeralVmRecipes(
-      (await loadHooksAsync(repoPath))?.environmentRecipes ?? [],
-      pluginRecipes
-    ).find((recipe) => recipe.id === recipeId) ?? null
-  )
+  const options = runtime.recipe ? runtime.recipeExecutionOptions : undefined
+  return {
+    runtime,
+    repoPath,
+    recipe: {
+      ...recipe,
+      // Legacy records cannot establish which inherited credentials were approved.
+      passEnv: options ? (options.passEnv ?? undefined) : [],
+      timeoutSeconds: options?.timeoutSeconds
+    }
+  }
 }
 
 /** Project-owned recipes are authoritative for their repository and shadow

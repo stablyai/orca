@@ -43,6 +43,7 @@ export const RECIPE_BASE_ENV_NAMES: readonly string[] = [
 ]
 
 const BASE_ENV_NAME_SET = new Set(RECIPE_BASE_ENV_NAMES)
+export const RECIPE_PASS_ENV_ENTRY_PATTERN = /^[A-Za-z_][A-Za-z0-9_()]*\*?$/
 
 const CREDENTIAL_ENV_NAME_PATTERN =
   /(^|_)(API_?KEY|KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIALS?|AUTH|PAT)(_|$)/
@@ -116,7 +117,7 @@ export function parseRecipePassEnv(value: unknown): string[] | null {
   }
   const names: string[] = []
   for (const entry of value) {
-    if (typeof entry !== 'string' || !/^[A-Za-z_][A-Za-z0-9_()]*\*?$/.test(entry.trim())) {
+    if (typeof entry !== 'string' || !RECIPE_PASS_ENV_ENTRY_PATTERN.test(entry.trim())) {
       return null
     }
     names.push(entry.trim())

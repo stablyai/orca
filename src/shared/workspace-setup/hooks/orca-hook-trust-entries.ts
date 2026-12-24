@@ -5,14 +5,13 @@ import type {
 
 export type OrcaHookTrustKind = Exclude<keyof PersistedTrustedOrcaHookRepo, 'all'>
 
-const ORCA_HOOK_TRUST_KINDS = [
+const REPO_TRUST_HOOK_KINDS = [
   'setup',
   'initialize',
   'refresh',
   'commands',
   'archive',
-  'issueCommand',
-  'vmRecipe'
+  'issueCommand'
 ] as const satisfies readonly OrcaHookTrustKind[]
 
 export function isOrcaHookRepoIdOnSeveralHosts(
@@ -32,7 +31,7 @@ export function canUseRepoWideTrust(
 }
 
 /**
- * Repo-wide trust; on a single host, an approval of any hook kind also trusts the repo.
+ * Repo-wide trust; on a single host, a hook approval also trusts the repo. VM recipes are version-only.
  * A folder's archive runs in the folder every workspace shares, so only Always trust covers it.
  */
 export function isOrcaHookRepoTrusted(
@@ -47,7 +46,7 @@ export function isOrcaHookRepoTrusted(
   return (
     !sharedFolderArchive &&
     !isOrcaHookRepoIdOnSeveralHosts(repos, repoId) &&
-    ORCA_HOOK_TRUST_KINDS.some(
+    REPO_TRUST_HOOK_KINDS.some(
       (kind) => approvedOrcaHookContentHashes(trust, repoId, kind).length > 0
     )
   )

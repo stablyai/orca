@@ -9299,6 +9299,8 @@
           "issueCommand": "Issue command",
           "newVmRecipe": "New VM recipe",
           "vmRecipe": "VM recipe",
+          "vmRecipeApprovalScope": "This approves the VM recipes shown for this repository on this computer. The CLI can use approved versions without asking, including in scripts. To revoke approval for new VMs, choose {{revoke}} under {{scripts}} in the repository settings. Existing VMs keep their saved lifecycle commands.",
+          "vmRecipeApprove": "Approve and run",
           "thisRepository": "this repository",
           "initializeChangedTitle": "{{repo}}'s initialize script changed — run the new version?",
           "refreshChangedTitle": "{{repo}}'s refresh script changed — run the new version?",

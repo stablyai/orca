@@ -1,11 +1,9 @@
-import {
-  parseWorkspaceTarget,
-  type ProviderWorktreeCreateResult,
-  type WorkspaceProviderTarget
+import type {
+  ProviderWorktreeCreateResult,
+  WorkspaceProviderTarget
 } from '../../shared/worktree/creation/workspace-provider-target'
-import { WORKSPACE_PROVIDER_CREATE_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
 import { MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   getPresentNonBlankStringFlag,
   getPresentStringFlag,
@@ -22,37 +20,11 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveWorktreeCreateCwdContext } from '../workspace-selection/workspace-selector'
+import {
+  createWorktreeIdempotently,
+  readWorktreeCreateRetryRequestFlag
+} from './worktree-create-idempotency'
 import { formatWorktreeShow } from './workspace-format'
-
-export function readWorktreeCreateOn(
-  flags: Map<string, string | boolean>
-): WorkspaceProviderTarget | undefined {
-  if (!flags.has('on')) {
-    return undefined
-  }
-  const raw = getRequiredStringFlag(flags, 'on')
-  let target: ReturnType<typeof parseWorkspaceTarget>
-  try {
-    target = parseWorkspaceTarget(raw)
-  } catch (error) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      error instanceof Error ? error.message : String(error)
-    )
-  }
-  if (typeof target !== 'string') {
-    return target
-  }
-  if (flags.has('repo') || (flags.has('host') && flags.get('host') !== target)) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Use --project with --on to select an existing host, or pass --repo by itself.'
-    )
-  }
-  flags.set('host', target)
-  flags.delete('on')
-  return undefined
-}
 
 const providerFlags = new Set([
   'on',
@@ -66,6 +38,7 @@ const providerFlags = new Set([
   'effort',
   'surface',
   'no-parent',
+  'retry-request',
   'json'
 ])
 
@@ -83,7 +56,7 @@ function formatProviderWorktree(value: ProviderWorktreeCreateResult): string {
 }
 
 export async function createWorktreeOnProvider(
-  { flags, client, cwd, json }: Parameters<CommandHandler>[0],
+  { flags, client, cwd, json, rawArgs }: Parameters<CommandHandler>[0],
   target: WorkspaceProviderTarget,
   launch: CliAgentLaunch | undefined
 ): Promise<void> {
@@ -102,19 +75,9 @@ export async function createWorktreeOnProvider(
     }
   }
   const name = getRequiredStringFlag(flags, 'name')
+  const retryRequestId = readWorktreeCreateRetryRequestFlag(flags, false)
   const branchNameOverride = getPresentNonBlankStringFlag(flags, 'branch')
   const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
-  const status = await client.call<RuntimeStatus>('status.get')
-  // An older host strips unknown create params; never let it turn this into a local worktree.
-  if (
-    !status.result.capabilities?.includes(WORKSPACE_PROVIDER_CREATE_CAPABILITY) ||
-    !status.result.runtimeId
-  ) {
-    throw new RuntimeClientError(
-      'incompatible_runtime',
-      'This Orca runtime does not support provider creates. Start a compatible Orca desktop.'
-    )
-  }
   const explicitRepo = getPresentStringFlag(flags, 'repo')
   const repo =
     explicitRepo ?? (await resolveWorktreeCreateCwdContext(cwd, client, true, false)).repoId
@@ -124,9 +87,14 @@ export async function createWorktreeOnProvider(
       'Pass --repo or run from an Orca-managed Git worktree.'
     )
   }
-  const created = await client.call<ProviderWorktreeCreateResult>(
-    'worktree.create',
-    {
+  const created = await createWorktreeIdempotently<ProviderWorktreeCreateResult>({
+    client,
+    name,
+    flags,
+    rawArgs,
+    retryRequestId,
+    timeoutMs: PROVIDER_CREATE_TIMEOUT_MS,
+    create: {
       repo: explicitRepo ? repo : `id:${repo}`,
       name,
       target,
@@ -135,37 +103,52 @@ export async function createWorktreeOnProvider(
       createdWithAgent: launch?.agent,
       noParent: true,
       cliProvenanceRequest: {}
-    },
-    { preflightRuntimeId: status.result.runtimeId, timeoutMs: PROVIDER_CREATE_TIMEOUT_MS }
-  )
+    }
+  })
   if (!launch) {
     printResult(created, json, formatProviderWorktree)
     return
   }
-
-  const environment = `id:${created.result.host.id.slice('runtime:'.length)}`
-  const worktree = `id:${created.result.worktree.id}`
-  const remote = new RuntimeClient(client.userDataPath, 60_000, null, environment)
-  const recoveryArgs = [
-    'agent',
-    'launch',
-    '--agent',
-    launch.agent,
-    '--worktree',
-    worktree,
-    '--environment',
-    environment
-  ]
-  for (const flag of ['model', 'effort', 'surface']) {
-    const value = flags.get(flag)
-    if (typeof value === 'string') {
-      recoveryArgs.push(`--${flag}`, value)
+  if (retryRequestId) {
+    const warning = 'Recovered the workspace only. Check it for an agent before starting one.'
+    const result = {
+      ...created.result,
+      hostWarnings: [...(created.result.hostWarnings ?? []), warning]
     }
+    printResult({ ...created, result }, json, formatProviderWorktree)
+    return
   }
-  if (launch.prompt) {
-    recoveryArgs.push('--prompt', launch.prompt.text)
-  }
+
+  const worktree = `id:${created.result.worktree.id}`
   try {
+    const host = parseExecutionHostId(created.result.host.id)
+    if (host?.kind !== 'runtime') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'The created workspace has no paired host ID.'
+      )
+    }
+    const environment = `id:${host.environmentId}`
+    const remote = new RuntimeClient(client.userDataPath, 60_000, null, environment)
+    const recoveryArgs = [
+      'agent',
+      'launch',
+      '--agent',
+      launch.agent,
+      '--worktree',
+      worktree,
+      '--environment',
+      environment
+    ]
+    for (const flag of ['model', 'effort', 'surface']) {
+      const value = flags.get(flag)
+      if (typeof value === 'string') {
+        recoveryArgs.push(`--${flag}`, value)
+      }
+    }
+    if (launch.prompt) {
+      recoveryArgs.push('--prompt', launch.prompt.text)
+    }
     const capabilities = await getAgentLaunchCapabilities(remote)
     if (!capabilities) {
       throw new RuntimeClientError(

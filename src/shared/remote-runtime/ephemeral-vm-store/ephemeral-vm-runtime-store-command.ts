@@ -8,7 +8,8 @@ import {
 } from './ephemeral-vm-runtime-store'
 import type {
   EphemeralVmRuntimeRecord,
-  EphemeralVmRuntimeStatusPatch
+  EphemeralVmRuntimeStatusPatch,
+  EphemeralVmRuntimeUpdateGuard
 } from './ephemeral-vm-runtimes'
 
 export type EphemeralVmRuntimeMutation =
@@ -18,7 +19,7 @@ export type EphemeralVmRuntimeMutation =
       kind: 'update'
       runtimeId: string
       patch: EphemeralVmRuntimeStatusPatch
-      expected?: Partial<Pick<EphemeralVmRuntimeRecord, 'status' | 'workspaceId'>>
+      expected?: EphemeralVmRuntimeUpdateGuard
     }
   | { kind: 'attach'; runtimeId: string; workspaceId: string }
   | { kind: 'forget' | 'discardDestroyed'; runtimeId: string }
@@ -50,20 +51,13 @@ export function executeEphemeralVmRuntimeMutation(
     case 'recover':
       upsertEphemeralVmRuntimeRollbackRecovery(userDataPath, mutation.record)
       return mutation.record
-    case 'update': {
-      if (mutation.expected) {
-        const runtime = findRuntime(userDataPath, mutation.runtimeId)
-        const { status, workspaceId } = mutation.expected
-        if (
-          !runtime ||
-          (status !== undefined && runtime.status !== status) ||
-          (workspaceId !== undefined && runtime.workspaceId !== workspaceId)
-        ) {
-          return undefined
-        }
-      }
-      return updateEphemeralVmRuntimeStatus(userDataPath, mutation.runtimeId, mutation.patch)
-    }
+    case 'update':
+      return updateEphemeralVmRuntimeStatus(
+        userDataPath,
+        mutation.runtimeId,
+        mutation.patch,
+        mutation.expected
+      )
     case 'attach': {
       const runtime = findRuntime(userDataPath, mutation.runtimeId)
       if (!runtime) {
@@ -72,8 +66,11 @@ export function executeEphemeralVmRuntimeMutation(
       if (!runtime.recipeResult) {
         throw new Error(`Ephemeral VM runtime never finished provisioning: ${mutation.runtimeId}`)
       }
-      if (['cleanup_pending', 'cleanup_failed', 'cleaned'].includes(runtime.status)) {
-        throw new Error(`Cannot attach cleaned ephemeral VM runtime: ${mutation.runtimeId}`)
+      if (runtime.status !== 'running') {
+        throw new Error(`Cannot attach VM runtime in state ${runtime.status}: ${runtime.id}`)
+      }
+      if (runtime.workspaceId && runtime.workspaceId !== mutation.workspaceId) {
+        throw new Error('VM already belongs to a different workspace.')
       }
       return updateEphemeralVmRuntimeStatus(userDataPath, runtime.id, {
         status: 'running',

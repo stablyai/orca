@@ -31,6 +31,24 @@ export function isEphemeralVmProvisionLive(instanceId: string): boolean {
   return liveProvisionInstanceIds.has(instanceId)
 }
 
+export async function finishEphemeralVmConnection<T>(
+  userDataPath: string,
+  runtimeId: string,
+  connect: () => Promise<T>
+): Promise<T> {
+  liveProvisionInstanceIds.add(runtimeId)
+  try {
+    return await connect()
+  } catch (error) {
+    await markProvisionFailed(userDataPath, runtimeId, ephemeralVmFailureFromError(error)).catch(
+      () => undefined
+    )
+    throw error
+  } finally {
+    liveProvisionInstanceIds.delete(runtimeId)
+  }
+}
+
 /** Persist the `provisioning` record before spawning create so a crash cannot leak an untracked VM. */
 export async function beginEphemeralVmProvisioning(
   args: ProvisionEphemeralVmRuntimeArgs
@@ -203,7 +221,7 @@ function baseRuntimeRecord(
   return {
     id: writeAhead.instanceId,
     recipeId: args.recipe.id,
-    recipe: toEphemeralVmRuntimeRecipeSnapshot(args.recipe),
+    ...toEphemeralVmRuntimeRecipeSnapshot(args.recipe),
     ...(args.repoId ? { repoId: args.repoId } : {}),
     ...(args.repoPath ? { repoPath: args.repoPath } : {}),
     ...(args.projectId ? { projectId: args.projectId } : {}),
