@@ -22,7 +22,11 @@ import {
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { telegramTextWithLinks } from './telegram-linked-text'
 import { hasTelegramAttachments } from './telegram-media'
-import { claimTelegramMessage, releaseTelegramUpdate } from './telegram-message-claims'
+import {
+  claimTelegramMessage,
+  claimTelegramUpdate,
+  releaseTelegramUpdate
+} from './telegram-message-claims'
 import { quotedTelegramContext } from './telegram-quoted-message'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -59,7 +63,7 @@ export class TelegramRouter {
     if (
       !bot ||
       (bot.paused && (!update.message || !cred.ownerUserId)) ||
-      !(await this.deps.stateStore.claimMessage(cred.telegramBotId, `u:${update.update_id}`, now))
+      !(await claimTelegramUpdate(this.deps.stateStore, cred.telegramBotId, update, now))
     ) {
       return IGNORE
     }
