@@ -3,6 +3,7 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { isMarkdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { pruneLocalTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
@@ -182,7 +183,9 @@ export function buildEditorSessionData(
     for (const [worktreeId, fileId] of Object.entries(activeFileIdByWorktree)) {
       if (
         fileId &&
-        (editFileIdsByWorktree[worktreeId]?.has(fileId) || restorablePrFileIds.has(fileId))
+        (editFileIdsByWorktree[worktreeId]?.has(fileId) ||
+          restorablePrFileIds.has(fileId) ||
+          isMarkdownPreviewFileId(fileId))
       ) {
         activeFileEntries.push([worktreeId, fileId])
       }
