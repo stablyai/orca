@@ -61,12 +61,7 @@ function unclaimedSinglePick(
   q: AgentSessionAwaitedQuestion | undefined
 ) {
   const claimed = chat ? claimedAsync.get(chat) : undefined
-  // An unopened chat has no summary, which says nothing about the claimed question.
-  if (
-    claimed &&
-    claimed.get(sessionId) !== q?.itemId &&
-    (q || chat?.readStatusSummary?.(sessionId))
-  ) {
+  if (claimed && claimed.get(sessionId) !== q?.itemId) {
     claimed.delete(sessionId)
   }
   return q?.singlePick && q.options?.length && claimed?.get(sessionId) !== q.itemId
@@ -257,10 +252,6 @@ export async function answerAsyncQuestion(
 ): Promise<Delivery> {
   const q = await readOpenAsyncQuestion(chat, link.sessionId, answer.signal)
   if (!q || (q.itemId !== answer.promptId && connectorWireId(q.itemId) !== answer.promptId)) {
-    return refused('prompt_not_pending')
-  }
-  // Another answer may have claimed it while this one's read was finishing.
-  if (claimedAsync.get(chat)?.get(link.sessionId) === q.itemId) {
     return refused('prompt_not_pending')
   }
   const index =
