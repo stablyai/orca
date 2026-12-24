@@ -56,8 +56,12 @@ async function appendWakeTurn(
 
 async function limitedChatThenWake(rows: Parameters<typeof appendWakeTurn>[2]) {
   let clock = NOW
+  let account = 'account-a'
   rig = await createQueuedMessageTestRig({
     now: () => clock,
+    agent: 'claude',
+    restartable: true,
+    accountKey: () => account,
     usageLimitAutoContinue: {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
@@ -80,6 +84,11 @@ async function limitedChatThenWake(rows: Parameters<typeof appendWakeTurn>[2]) {
     host,
     journal,
     cut,
+    child: () => host.collaboratorsForTests().sessions.get(SESSION)?.child,
+    switchAccount: () => {
+      account = 'account-b'
+    },
+    childUsageLimited: async () => (await journal.reads.outgrownChild({ fence })).usageLimited,
     continuations: async () =>
       (await journal.reads.pendingSubmissions()).map(({ origin }) => origin),
     clickContinue: () => {
@@ -99,10 +108,12 @@ async function limitedChatThenWake(rows: Parameters<typeof appendWakeTurn>[2]) {
 }
 
 it('keeps a usage-limit cut through a background-task wake turn the agent did no work in', async () => {
-  const { host, journal, cut, continuations } = await limitedChatThenWake([
+  const { host, journal, cut, childUsageLimited, continuations } = await limitedChatThenWake([
     { role: 'system', text: 'Background shell command finished' }
   ])
   expect(await journal.reads.usageLimitCut()).toMatchObject({ turnItemId: cut.turnItemId })
+  expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ turnItemId: cut.turnItemId })
+  expect(await childUsageLimited()).toBe(true)
   expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({
     turnItemId: cut.turnItemId,
     state: 'scheduled'
@@ -120,10 +131,38 @@ it("admits the person's Continue of a cut a no-work wake turn followed", async (
 })
 
 it('lets a wake turn the agent answered in supersede the cut', async () => {
-  const { host, journal } = await limitedChatThenWake([
+  const { host, journal, childUsageLimited } = await limitedChatThenWake([
     { role: 'system', text: 'Background shell command finished' },
     { role: 'assistant', text: 'The build passed.' }
   ])
   expect(await journal.reads.usageLimitCut()).toBeNull()
+  expect(await journal.reads.usageLimitSweepCut()).toBeNull()
+  expect(await childUsageLimited()).toBe(false)
   expect(await host.readUsageLimitContinue(SESSION)).toBeUndefined()
 })
+
+it.each(['host continuation', "person's Continue"])(
+  'replaces the spent child a no-work wake turn followed, despite its open subagent, on a %s',
+  async (via) => {
+    const { host, child, switchAccount, clickContinue } = await limitedChatThenWake([
+      { role: 'system', text: 'Background shell command finished' }
+    ])
+    host.publishChildWorkEvidence(SESSION, [
+      {
+        type: 'live',
+        observedAt: NOW,
+        child: {
+          handle: { idKind: 'task_id', id: 'sub-1' },
+          kind: 'agent',
+          residency: 'background',
+          state: 'working',
+          stoppable: true
+        }
+      }
+    ])
+    switchAccount()
+    expect(child()?.accountKey).toBe('account-a')
+    await (via === 'host continuation' ? host.usageLimitContinue.tick() : clickContinue())
+    await eventually(() => expect(child()?.accountKey).toBe('account-b'))
+  }
+)

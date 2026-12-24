@@ -5,7 +5,7 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusItem } from './journal-status-items'
 
 /** Rows every request-boundary scan looks past: non-request rows, refused sends their queued
- *  card took back, and wake turns the agent did no work in. */
+ *  card took back, steers answered inside a turn, and wake turns the agent did no work in. */
 export function isJournalSqlSkippedRequestRow(
   state: JournalSqlStatusContext,
   item: JournalStatusItem['item'],
@@ -15,7 +15,7 @@ export function isJournalSqlSkippedRequestRow(
     return true
   }
   if (item.body.kind !== 'message' || item.body.role !== 'user') {
-    return isJournalSqlNoWorkWakeTurn(state, item)
+    return isJournalSqlNoWorkWakeTurn(state.scope, item)
   }
   const send = state.inputForItem(item.itemId)
   return (
