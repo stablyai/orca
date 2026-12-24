@@ -8,11 +8,12 @@ import { prefixRpcMethodGroup as group, type LazyRpcMethodGroup } from '../lazy-
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import { LAZY_BROWSER_RPC_METHOD_GROUPS } from './lazy-browser-rpc-method-groups'
 import { LAZY_HOST_RPC_METHOD_GROUPS } from './lazy-host-rpc-method-groups'
-import { LAZY_INTEGRATION_RPC_METHOD_GROUPS } from './lazy-integration-rpc-method-groups'
+import {
+  LAZY_BOT_RPC_METHOD_GROUPS,
+  LAZY_INTEGRATION_RPC_METHOD_GROUPS
+} from './lazy-integration-rpc-method-groups'
 
-export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
-  ...LAZY_INTEGRATION_RPC_METHOD_GROUPS,
-  ...LAZY_HOST_RPC_METHOD_GROUPS,
+const SERVICE_GROUPS = [
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
     exactNames: ['plugins.list']
@@ -104,8 +105,10 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
         'orchestration.workerDockSubscribe'
       ]
     }
-  ),
-  ...LAZY_BROWSER_RPC_METHOD_GROUPS,
+  )
+] as const satisfies readonly LazyRpcMethodGroup[]
+
+const REPOSITORY_GROUPS = [
   group(
     ['accounts.'],
     async () => {
@@ -149,7 +152,10 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     streamingNames: ['files.watch']
   }),
   group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
-  group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS),
+  group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS)
+] as const satisfies readonly LazyRpcMethodGroup[]
+
+const SESSION_GROUPS = [
   group(
     ['notifications.'],
     async () => (await import('./notifications/notifications')).NOTIFICATION_METHODS,
@@ -277,4 +283,23 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     ['ui.', 'settings.'],
     async () => (await import('./client-state/client-ui')).CLIENT_UI_METHODS
   )
+] as const satisfies readonly LazyRpcMethodGroup[]
+
+// Each list is its own declaration: one type of every method is too long to emit.
+export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly [
+  ...typeof LAZY_BOT_RPC_METHOD_GROUPS,
+  ...typeof LAZY_INTEGRATION_RPC_METHOD_GROUPS,
+  ...typeof LAZY_HOST_RPC_METHOD_GROUPS,
+  ...typeof SERVICE_GROUPS,
+  ...typeof LAZY_BROWSER_RPC_METHOD_GROUPS,
+  ...typeof REPOSITORY_GROUPS,
+  ...typeof SESSION_GROUPS
+] = [
+  ...LAZY_BOT_RPC_METHOD_GROUPS,
+  ...LAZY_INTEGRATION_RPC_METHOD_GROUPS,
+  ...LAZY_HOST_RPC_METHOD_GROUPS,
+  ...SERVICE_GROUPS,
+  ...LAZY_BROWSER_RPC_METHOD_GROUPS,
+  ...REPOSITORY_GROUPS,
+  ...SESSION_GROUPS
 ]

@@ -4,7 +4,6 @@ import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migrati
 import { computeOrcadMigrationManifestSha256 } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../core'
-import '../rpc-method-registry'
 import { ORCAD_MIGRATION_METHODS } from './orcad-migration'
 
 function manifest(): OrcadMigrationManifest {
