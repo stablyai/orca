@@ -145,7 +145,7 @@ export async function subscribeWebSocket<TResult>(
         return
       }
       callbacks.onResponse(response)
-      if (isEndResult(response.result)) {
+      if (!terminated && isEndResult(response.result)) {
         terminated = true
         detachAbort()
         handle?.close()
