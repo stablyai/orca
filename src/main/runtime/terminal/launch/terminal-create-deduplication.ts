@@ -280,7 +280,11 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
   }
 
   // Cellular handoff and CLI timeouts can lose worktree.create responses; join/reuse successes by clientMutationId and drop failures for fresh retries.
-  dedupeWorktreeCreate<T>(options: WorktreeCreateDedupeOptions, run: () => Promise<T>): Promise<T> {
-    return this.worktreeCreateIdempotency.run(options, run)
+  dedupeWorktreeCreate<T>(
+    options: WorktreeCreateDedupeOptions,
+    run: () => Promise<T>,
+    worktreeIdOf?: (result: T) => string
+  ): Promise<T> {
+    return this.worktreeCreateIdempotency.run(options, run, worktreeIdOf)
   }
 }
