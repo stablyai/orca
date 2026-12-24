@@ -90,6 +90,11 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     }
   }
 
+  protected forgetCommandRun(ptyId: string): void {
+    this.commandStartedAtByPtyId.delete(ptyId)
+    this.alternateScreenCommands.forget(ptyId)
+  }
+
   protected noteCommandPaintMarks(ptyId: string, marks: CommandPaintMarks): void {
     if (marks.heldFinishStarted) {
       this.commandFinishes.noteCommandStarted(ptyId, 'paint')
@@ -108,8 +113,7 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     if (run && pty && commandMarkAgent(pty)) {
       run.agent = true
     }
-    this.commandStartedAtByPtyId.delete(ptyId)
-    this.alternateScreenCommands.forget(ptyId)
+    this.forgetCommandRun(ptyId)
     if (isUserQuitExitStatus(exitCode)) {
       for (const paneKey of this.collectAgentStatusPaneKeysForPty(ptyId)) {
         this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, {
