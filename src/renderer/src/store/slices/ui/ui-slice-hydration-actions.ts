@@ -1,3 +1,4 @@
+import { parseDistinctStrings } from '../../../../../shared/ui-chrome/window-chrome-ui-state-parse'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice } from './ui-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
@@ -132,6 +133,8 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
             orderedRepos
           ),
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
+          sidebarArchivedWorkspaceKeys: parseDistinctStrings(ui.sidebarArchivedWorkspaceKeys) ?? [],
+          showArchivedWorkspaces: ui.showArchivedWorkspaces === true,
           uiZoomLevel: ui.uiZoomLevel ?? 0,
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
           nativeChatFontSize:

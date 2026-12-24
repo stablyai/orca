@@ -143,8 +143,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         ],
         titleRenaming && '!border-transparent !bg-transparent !shadow-none !ring-0',
         isDeleting && 'opacity-50 grayscale cursor-not-allowed',
-        // Dim disconnected runtimes only; ancestor opacity would make the SSH control’s error tint/spinner illegible.
-        isRuntimeDisconnected && !isDeleting && !isWindowMarker && 'opacity-60'
+        (card.archivedInSidebar || isRuntimeDisconnected) &&
+          !isDeleting &&
+          !isWindowMarker &&
+          'opacity-60'
       )}
       data-worktree-card-surface="true"
       data-worktree-card-marker={isWindowMarker ? 'true' : undefined}
@@ -187,7 +189,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
         onTransitionCancel={trackGridTransition}
         onTransitionEnd={trackGridTransition}
         data-worktree-sleeping-dim={
-          newCardStyle && !card.compactLine && isSleeping && !isDeleting ? '' : undefined
+          newCardStyle && !card.compactLine && isSleeping && !card.archivedInSidebar && !isDeleting
+            ? ''
+            : undefined
         }
       >
         {parentCardContent}

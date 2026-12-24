@@ -16,6 +16,10 @@ import {
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  hiddenSidebarArchive,
+  isSidebarArchived
+} from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   getWorktreeExecutionHostId,
@@ -117,6 +121,9 @@ export function useSidebarWorktreeFilters() {
   const revealWorkspaceFilters = useCallback(
     (worktree: Worktree) => {
       const state = useAppStore.getState()
+      if (isSidebarArchived(worktree, hiddenSidebarArchive(state))) {
+        state.setShowArchivedWorkspaces(true)
+      }
       const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
       const targetHostId = getRevealTargetHostId(state, worktree, repo)
       const context = {

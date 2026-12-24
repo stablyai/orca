@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo } from 'react'
-import { CircleX, Plus } from 'lucide-react'
+import { useHiddenSidebarArchive } from './use-hidden-sidebar-archive'
+import { Archive, CircleX, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -22,6 +23,7 @@ export function SidebarWorktreeListEmptyState({
   projectWindowScope?: ProjectWindowScope
 }): React.JSX.Element {
   const t = useTranslate()
+  const hiddenArchive = useHiddenSidebarArchive(projectWindowScope)
   const discoveryCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
   const repos = useAppStoreKey('repos')
   const rename = useAppStoreKey('pendingRevealWorktree', (request) =>
@@ -78,6 +80,20 @@ export function SidebarWorktreeListEmptyState({
                 'Every project is hidden. Show one from Hidden projects below.'
               )}
             </span>
+          )}
+          {hiddenArchive && (
+            <Button
+              variant="secondary"
+              size="xs"
+              onClick={() => appStoreActions.setShowArchivedWorkspaces(true)}
+              className="gap-1.5 border border-border/80 text-[11px]"
+            >
+              <Archive className="size-3.5" />
+              {t(
+                'auto.components.sidebar.SidebarWorkspaceFilterSection.showArchived',
+                'Show archived'
+              )}
+            </Button>
           )}
           {hasFilters ? (
             <Button

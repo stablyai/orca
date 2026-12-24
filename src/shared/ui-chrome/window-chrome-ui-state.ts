@@ -42,6 +42,8 @@ export const WINDOW_SIDEBAR_VIEW_KEYS = [
   'hideAutomationGeneratedWorkspaces',
   'hideCliCreatedWorkspaces',
   'hideDetachedHeadWorkspaces',
+  'sidebarArchivedWorkspaceKeys',
+  'showArchivedWorkspaces',
   'hideWorkspacesFromOtherDevices',
   'hideBotCreatedWorkspaces',
   'botSidebarView',
@@ -88,6 +90,8 @@ export function snapshotWindowChromeUIState(ui: PersistedUIState): WindowChromeU
     hideAutomationGeneratedWorkspaces: picked.hideAutomationGeneratedWorkspaces ?? false,
     hideCliCreatedWorkspaces: picked.hideCliCreatedWorkspaces ?? false,
     hideDetachedHeadWorkspaces: picked.hideDetachedHeadWorkspaces ?? false,
+    sidebarArchivedWorkspaceKeys: picked.sidebarArchivedWorkspaceKeys ?? [],
+    showArchivedWorkspaces: picked.showArchivedWorkspaces ?? false,
     hideWorkspacesFromOtherDevices: picked.hideWorkspacesFromOtherDevices ?? false,
     hideBotCreatedWorkspaces: picked.hideBotCreatedWorkspaces ?? true,
     botSidebarView: picked.botSidebarView
@@ -180,6 +184,9 @@ export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChro
   }
   if (Array.isArray(state.collapsedGroups)) {
     out.collapsedGroups = [...state.collapsedGroups]
+  }
+  if (state.sidebarArchivedWorkspaceKeys) {
+    out.sidebarArchivedWorkspaceKeys = [...state.sidebarArchivedWorkspaceKeys]
   }
   if (state.botChatFolds) {
     out.botChatFolds = { ...state.botChatFolds }

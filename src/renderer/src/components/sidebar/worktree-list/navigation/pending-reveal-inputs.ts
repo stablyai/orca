@@ -22,7 +22,7 @@ import type {
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
-import { getFolderWorkspaceRevealGroupKeys, sidebarWorkspaceStillExists } from './folder-reveal'
+import { getFolderWorkspaceRevealGroupKeys, sidebarWorkspaceCanBeRevealed } from './folder-reveal'
 import {
   findPreferredRenderRowIndexForWorktree,
   findPreferredRenderRowIndexForWorktreeIdentity,
@@ -30,6 +30,8 @@ import {
 } from './render-row-lookup'
 import { getWorktreeRevealCollapsedGroupKeys } from './worktree-reveal-group-keys'
 import { useAppStore } from '@/store'
+import { currentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
+import { hiddenSidebarArchive } from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
 import { appStoreActions } from '@/store/actions'
 import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { readSidebarWorkspaceOwner } from '../../sidebar-reveal-target-state'
@@ -218,11 +220,14 @@ export function resolvePendingWorktreeRevealTarget(
     : resolvePendingSidebarReveal({
         targetIndex,
         targetWorktreeStillExists:
-          sidebarWorkspaceStillExists(
+          sidebarWorkspaceCanBeRevealed(
             request.worktreeId,
             args.worktrees,
             selectFolderWorkspaces(args),
-            request.executionHostId
+            request.executionHostId,
+            args.agentSendTargetWorktreeId === request.worktreeId
+              ? undefined
+              : hiddenSidebarArchive(useAppStore.getState(), currentWindowProjectScope())
           ) && !isRevealTargetInHiddenProject(args.worktrees, args.defaultHostId, request)
       })
   return { targetIndex, outcome }

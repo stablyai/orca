@@ -29,6 +29,8 @@ export type PersistedUIWriteBaseline = {
   hideDetachedHeadWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
   hidePoppedOutWorkspaces: boolean
+  sidebarArchivedWorkspaceKeys: string[]
+  showArchivedWorkspaces: boolean
   alwaysShowDefaultBranchWorkspace: boolean
   explorerDisplayRootByWorktree: Record<string, string>
   showDotfilesByWorktree: Record<string, boolean>
@@ -66,6 +68,8 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   hideDetachedHeadWorkspaces: true,
   hideWorkspacesFromOtherDevices: true,
   hidePoppedOutWorkspaces: true,
+  sidebarArchivedWorkspaceKeys: true,
+  showArchivedWorkspaces: true,
   alwaysShowDefaultBranchWorkspace: true,
   explorerDisplayRootByWorktree: true,
   showDotfilesByWorktree: true,
@@ -158,6 +162,7 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
   }
   if (
     field === 'filterRepoIds' ||
+    field === 'sidebarArchivedWorkspaceKeys' ||
     field === 'activityBarOrder' ||
     field === 'activityBarBotOrder' ||
     field === 'activityBarHidden'

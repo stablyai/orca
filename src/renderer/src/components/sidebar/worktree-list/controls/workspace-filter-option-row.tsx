@@ -1,5 +1,6 @@
 import type React from 'react'
 import {
+  Archive,
   CalendarClock,
   GitBranch,
   GitCommitHorizontal,
@@ -8,7 +9,11 @@ import {
   SquareArrowOutUpRight,
   SquareTerminal
 } from 'lucide-react'
-import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import { canArchiveInSidebar } from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
+import {
+  canHidePoppedOut,
+  currentWindowProjectScope
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
@@ -159,6 +164,25 @@ export function HidePoppedOutWorkspacesFilterRow(): React.JSX.Element | null {
       )}
       checked={hide}
       onChange={setHide}
+    />
+  )
+}
+
+export function ShowArchivedWorkspacesFilterRow(): React.JSX.Element | null {
+  const t = useTranslate()
+  const show = useAppStoreKey('showArchivedWorkspaces')
+  if (!canArchiveInSidebar(currentWindowProjectScope())) {
+    return null
+  }
+  return (
+    <FilterToggleRow
+      icon={<Archive className="size-3.5" />}
+      label={t(
+        'auto.components.sidebar.SidebarWorkspaceFilterSection.showArchived',
+        'Show archived'
+      )}
+      checked={show}
+      onChange={appStoreActions.setShowArchivedWorkspaces}
     />
   )
 }

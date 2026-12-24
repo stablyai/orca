@@ -1,4 +1,8 @@
 import {
+  hiddenSidebarArchive,
+  withoutArchivedSidebarRows
+} from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
+import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo,
   selectFolderWorkspaces
@@ -103,7 +107,10 @@ export function computeRenderedSidebarRows(
     : state.repos
   const { scopedFolderWorkspaces, scopedProjectGroups } = scopeFolderWorkspacesForProjectWindow({
     scope: projectWindowScope,
-    folderWorkspaces: selectFolderWorkspaces(state),
+    folderWorkspaces: withoutArchivedSidebarRows(
+      selectFolderWorkspaces(state),
+      hiddenSidebarArchive(state, projectWindowScope)
+    ),
     projectGroups: allProjectGroups,
     scopedRepos: effectiveRepos
   })

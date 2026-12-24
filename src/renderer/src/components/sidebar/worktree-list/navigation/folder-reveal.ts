@@ -1,8 +1,10 @@
+import { isSidebarArchived } from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
   folderWorkspaceToWorktree,
+  getFolderWorkspaceWorktree,
   getFolderWorkspaceHostIdentity
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
@@ -70,22 +72,30 @@ export function getKnownSidebarWorktreeById(
   return folderWorkspace ? folderWorkspaceToWorktree(folderWorkspace) : null
 }
 
-export function sidebarWorkspaceStillExists(
+export function sidebarWorkspaceCanBeRevealed(
   worktreeId: string,
   worktrees: readonly Worktree[],
   folderWorkspaces: readonly FolderWorkspace[],
-  executionHostId?: ExecutionHostId
+  executionHostId?: ExecutionHostId,
+  hiddenArchive?: ReadonlySet<string>
 ): boolean {
   if (
     worktrees.some(
       (worktree) =>
         worktree.id === worktreeId &&
-        (!executionHostId || !worktree.hostId || worktree.hostId === executionHostId)
+        (!executionHostId || !worktree.hostId || worktree.hostId === executionHostId) &&
+        !worktree.isArchived &&
+        !isSidebarArchived(worktree, hiddenArchive)
     )
   ) {
     return true
   }
-  return findFolderWorkspaceByKey(worktreeId, folderWorkspaces, executionHostId) !== null
+  const folder = findFolderWorkspaceByKey(worktreeId, folderWorkspaces, executionHostId)
+  return (
+    !!folder &&
+    !folder.isArchived &&
+    !isSidebarArchived(getFolderWorkspaceWorktree(folder), hiddenArchive)
+  )
 }
 
 export function getFolderWorkspaceRevealGroupKeys(
