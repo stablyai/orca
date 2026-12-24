@@ -3,6 +3,7 @@ import type { ChildProcess } from 'node:child_process'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 
 // The pipe closes even on SIGKILL; a live/reused owner PID always vetoes cleanup.
+// Match the scope anywhere in our path: systemd still owns processes moved into its child cgroups.
 export const SCOPE_DEATH_WATCH_SCRIPT = `
 trap '' TERM
 cat >/dev/null
@@ -14,8 +15,8 @@ while [ -d "/proc/$1" ]; do
 done
 owned=
 while IFS= read -r cgroup; do
-  case "$cgroup" in
-    0::*"/$2"|*:name=systemd:*"/$2") owned=1 ;;
+  case "$cgroup/" in
+    0::*"/$2/"*|*:name=systemd:*"/$2/"*) owned=1 ;;
   esac
 done < /proc/self/cgroup
 [ "$owned" = 1 ] || exit 0
