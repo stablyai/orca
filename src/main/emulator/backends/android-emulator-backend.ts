@@ -189,7 +189,6 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   async shutdownDevice(deviceId: string): Promise<void> {
     const sdk = this.requireSdk()
     const serial = await this.resolveDeviceId(deviceId)
-    this.input.forgetScreenSize(serial)
     ensureAdbOk(await this.runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
   }
 
@@ -220,7 +219,6 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
     const serial = await this.resolveDeviceId(deviceId)
-    this.input.forgetScreenSize(serial)
     await androidRotate(this.runner, this.requireSdk(), serial, orientation)
   }
 

@@ -15,7 +15,6 @@ import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/fo
 import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { persistPassiveWorktreeMetaForOwner } from '../worktrees/listing/worktree-owner-settings'
-import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-attention-contract'
 import { workspaceHasLiveMarkerForHost } from './workspace-marker-host'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
@@ -25,12 +24,13 @@ import {
   isWorkspaceFlagSet,
   markedRowHostId
 } from './workspace-unread-flag-reads'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 // The persisted workspace flag `isUnread`. Only the workspace-attention module writes it.
 
 export function markWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   /** The news's host, so a same-ID row on another host stays read; unset resolves it. */
   executionHostId?: ExecutionHostId
@@ -79,8 +79,8 @@ export function noteWorkspaceRead(worktreeId: string): void {
  * Checked before the raise, while the row still says whether the flag was down.
  */
 function noteMarkerRaise(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   hostId: ExecutionHostId | undefined
 ): void {
@@ -106,7 +106,7 @@ function noteMarkerRaise(
 }
 
 function markerRaiseIdentities(
-  state: ReturnType<WorkspaceAttentionGet>,
+  state: AppState,
   worktreeId: string,
   executionHostId?: ExecutionHostId | null
 ) {
@@ -122,8 +122,8 @@ function markerRaiseIdentities(
 
 /** Drop provenance for cleared host rows, or the row whose flag the user takes over. */
 export function forgetMarkerRaise(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   options?: { evenIfFlagged?: boolean; executionHostId?: ExecutionHostId | null }
 ): void {
@@ -146,8 +146,8 @@ export function forgetMarkerRaise(
 }
 
 function raiseWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   /** The row's host when the news arrived; unset picks the on-screen row now. */
   hostId?: ExecutionHostId
@@ -218,8 +218,8 @@ function raiseWorkspaceUnreadFlag(
 }
 
 export function clearWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   /** Folder rows share an id across hosts: the on-screen host's row, or null for every row. */
   executionHostId?: ExecutionHostId | null
@@ -229,8 +229,8 @@ export function clearWorkspaceUnreadFlag(
 }
 
 function lowerWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   executionHostId?: ExecutionHostId | null
 ): void {
@@ -312,8 +312,8 @@ export type WorkspaceUnreadSettleCause = 'arrival' | 'markers'
 
 /** Lower each host flag only after its last live marker disappears. */
 export function settleWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   cause: WorkspaceUnreadSettleCause,
   executionHostId?: ExecutionHostId | null

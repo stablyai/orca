@@ -7,7 +7,7 @@ import type { AppState } from '@/store/types'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { NewBotDialog } from '../NewBotDialog'
+import { NewBotDialog } from '../create/NewBotDialog'
 import { startGoogleSetupInChat } from './setup-cards/google-setup-run-store'
 
 /** The host's agent whose chat the person was in last; the host's setup starts there. */

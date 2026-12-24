@@ -55,5 +55,3 @@ export const floatingTerminalCreateActions = {
     })()
   }
 }
-
-export type FloatingTerminalCreateActions = typeof floatingTerminalCreateActions
