@@ -1944,6 +1944,10 @@
         "link": "Lier un projet",
         "search": "Rechercher des projets",
         "noMatch": "Aucun projet ne correspond à votre recherche.",
+        "noProjects": "Aucun projet sur l’hôte de ce bot pour le moment.",
+        "loadingProjects": "Chargement des projets…",
+        "projectsFailed": "Impossible de charger les projets de cet hôte.",
+        "otherHost": "Ce projet se trouve sur un autre hôte. {{bot}} ne peut charger que les skills des projets de son propre hôte.",
         "title": "Skills",
         "listedTitle": "{{agent}} ne peut pas charger ces skills directement.",
         "listedBody": "{{bot}} en reçoit la liste dans ses instructions et les lit au besoin. Ces skills n’apparaîtront pas dans son menu /.",
@@ -3408,6 +3412,8 @@
           "cleanup": {
             "9d6e531da6": "L'espace de travail n'existe plus.",
             "changedSinceConfirmation": "L'espace de travail a changé après confirmation. Actualisez pour le passer en revue avant de le supprimer.",
+            "hostCollisionUpdateNamedServer": "Le chemin de cet espace de travail est identique sur plusieurs hôtes. Pour supprimer cet espace de travail en toute sécurité, mettez à jour Orca sur {{server}}.",
+            "hostCollisionUpdateServer": "Le chemin de cet espace de travail est identique sur plusieurs hôtes. Pour supprimer cet espace de travail en toute sécurité, mettez à jour Orca sur le serveur associé.",
             "hostCollision": "Erreur : cet espace de travail existe sur plusieurs hôtes au même chemin",
             "hostUnresolved": "Orca ne peut pas déterminer quel hôte possède cet espace de travail. Actualisez les projets et examinez-le à nouveau.",
             "gitStatusUnavailable": "Orca n'a pas pu vérifier le statut git de cet espace de travail. Réessayez, ou supprimez-le depuis la barre latérale propre à son hôte ou depuis la liste des projets.",
@@ -23782,6 +23788,8 @@
       "notices": {
         "contextCleared": "Contexte effacé",
         "compaction": "Contexte compacté",
+        "configurationWarning": "{{agent}} : avertissement de configuration. Voir les détails.",
+        "deprecationNotice": "{{agent}} : avis de dépréciation. Voir les détails.",
         "details": "Détails",
         "plan": "Plan",
         "historyRepaired": "Une partie de l'historique de ce chat n'a pas pu être chargée.",
@@ -27784,6 +27792,9 @@
       "moveToWindow": "Déplacer vers la fenêtre",
       "showWindow": "Afficher la fenêtre",
       "mainWindow": "Fenêtre principale",
+      "andMore_one": "et {{count}} de plus",
+      "andMore_many": "et {{count}} de plus",
+      "andMore_other": "et {{count}} de plus",
       "moveBackToMainWindow": "Déplacer vers la fenêtre principale",
       "moveAllBackToMainWindow": "Déplacer les {{count}} vers la fenêtre principale",
       "moveCountBackToMainWindow": "Déplacer {{count}} vers la fenêtre principale",
@@ -35683,6 +35694,7 @@
       "notFound": "Le bot n’est plus disponible.",
       "failed": "Impossible d’ouvrir le bot dans une nouvelle fenêtre.",
       "moveBackFailed": "Impossible de ramener le bot dans la fenêtre principale.",
+      "openItemsInNewWindow": "Ouvrir {{count}} dans une nouvelle fenêtre",
       "openCountInNewWindow_one": "Ouvrir {{count}} bot dans une nouvelle fenêtre",
       "openCountInNewWindow_many": "Ouvrir {{count}} bots dans une nouvelle fenêtre",
       "openCountInNewWindow_other": "Ouvrir {{count}} bots dans une nouvelle fenêtre"
@@ -36472,6 +36484,7 @@
           "nestedWorkspaceFailed": "Impossible de supprimer l'espace de travail imbriqué",
           "workspaceMissing": "L'espace de travail n'existe plus",
           "forceNeedsApproval": "Confirmation requise avant la suppression forcée",
+          "pairedServerUpdateRequired": "Le serveur associé doit être mis à jour",
           "hostOwnerUnclear": "Hôte propriétaire incertain",
           "removalFailed": "Échec de la suppression"
         },
@@ -36533,6 +36546,8 @@
       "selected_many": "{{count}} sur {{total}}",
       "selected_other": "{{count}} sur {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca n’a pas pu lier certains fichiers hors Git entre deux lecteurs. Ouvrez-les dans le dossier du projet ou créez un espace de travail sur le même lecteur que le projet.",
+    "looseFilesUnavailable": "Orca n’a pas pu lier certains fichiers hors Git à cet espace de travail. Ouvrez-les dans le dossier du projet.",
     "memberOnOtherFilesystem": "« {{member}} » se trouve sur {{memberPlace}}, mais le dossier de cet espace de travail est sur {{rootPlace}}, où son checkout ne fonctionnerait pas. Choisissez un dossier d’espaces de travail sur {{memberPlace}} dans les paramètres de ce projet, ou retirez « {{member}} », puis réessayez."
   },
   "orchestration": {
