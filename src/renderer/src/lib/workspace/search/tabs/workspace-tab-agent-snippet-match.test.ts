@@ -11,27 +11,34 @@ function agentText(text: string) {
 }
 
 describe('matchWorkspaceTabAgentSnippet', () => {
-  it.each(['xyz', 'testi', 'xyz ist', 'ist xyz'])(
-    'skips dotted-i scanning and normalization for the ASCII miss %s',
-    (raw) => {
-      const query = preparePaletteQuery(raw)
-      if (query.state !== 'ready') {
-        throw new Error('expected a ready query')
-      }
-      const text = 'I\u0307stanbul notes'
-      const indexOfSpy = vi.spyOn(String.prototype, 'indexOf')
-      const lowerSpy = vi.spyOn(String.prototype, 'toLowerCase')
-      const normalizeSpy = vi.spyOn(String.prototype, 'normalize')
-
-      const result = matchWorkspaceTabAgentSnippet(agentText(text), query)
-      const lowerCalls = lowerSpy.mock.calls.length
-
-      expect(result).toBeNull()
-      expect(indexOfSpy).not.toHaveBeenCalledWith('\u0307', 1)
-      expect(lowerCalls).toBe(1)
-      expect(normalizeSpy).not.toHaveBeenCalled()
+  it.each([
+    ['xyz', 'I\u0307stanbul notes', 1, 0],
+    ['testi', 'I\u0307stanbul notes', 0, 0],
+    ['xyz ist', 'I\u0307stanbul notes', 1, 0],
+    ['xyz ist', 'Istanbul notes', 1, 0],
+    ['ist xyz', 'I\u0307stanbul notes', 1, 1],
+    ['ist xyz', 'plain notes', 0, 1],
+    ['notes xyz ist', 'I\u0307stanbul notes', 1, 0]
+  ] as const)('avoids redundant searches for %s against %s', (raw, text, xyzSearches, dotScans) => {
+    const query = preparePaletteQuery(raw)
+    if (query.state !== 'ready') {
+      throw new Error('expected a ready query')
     }
-  )
+    const indexOfSpy = vi.spyOn(String.prototype, 'indexOf')
+    const includesSpy = vi.spyOn(String.prototype, 'includes')
+    const lowerSpy = vi.spyOn(String.prototype, 'toLowerCase')
+    const normalizeSpy = vi.spyOn(String.prototype, 'normalize')
+
+    const result = matchWorkspaceTabAgentSnippet(agentText(text), query)
+    const lowerCalls = lowerSpy.mock.calls.length
+    const searches = [...indexOfSpy.mock.calls, ...includesSpy.mock.calls].map(([term]) => term)
+
+    expect(result).toBeNull()
+    expect(searches.filter((term) => term === 'xyz')).toHaveLength(xyzSearches)
+    expect(searches.filter((term) => term === '\u0307')).toHaveLength(dotScans)
+    expect(lowerCalls).toBe(1)
+    expect(normalizeSpy).not.toHaveBeenCalled()
+  })
 
   it('keeps both ranges when only one token needs dotted-i folding', () => {
     const query = preparePaletteQuery('ist notes')
