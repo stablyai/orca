@@ -2559,6 +2559,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock 圖示上的未讀數量",
+        "taskbarLabel": "工作列圖示上的未讀數量",
         "description": "計算有未讀活動的工作區數量。預設關閉。",
         "search": {
           "dock": "Dock",
@@ -15137,7 +15138,7 @@
           "description": "在 Orca 中開啟網頁連結。登入頁面與 {{shortcut}} 使用系統瀏覽器。",
           "descriptionBase": "在 Orca 中開啟網頁連結。登入頁面仍使用系統瀏覽器。",
           "shortcutMac": "按住 ⇧⌘ 點選",
-          "shortcutOther": "按住 Shift+Ctrl 點選"
+          "shortcutOther": "按住 ⇧+Ctrl 點選"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "按住 Shift 在系統瀏覽器中開啟",
@@ -26568,6 +26569,7 @@
         "orcaYamlApprovalDescription": "核准共用的存放庫指令碼，讓它們無需再次確認即可執行。",
         "orcaYamlApprovalTitle": "orca.yaml 指令碼",
         "orcaYamlApproved": "已核准",
+        "orcaYamlApprovalUnavailable": "無法取得伺服器核准狀態",
         "orcaYamlNeedsApproval": "需要核准",
         "revokeOrcaYamlApproval": "撤銷核准",
         "revokeOrcaYamlApprovalAria": "撤銷核准：orca.yaml 指令碼",
@@ -28910,6 +28912,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "因存放庫範圍限制而隱藏 {{count}} 個項目",
+    "empty": {
+      "unmatchedRepos_other": "已隱藏 {{count}} 個項目，因為對應的存放庫尚未加入 Orca，或無法與 GitHub 遠端存放庫配對。",
+      "unselectedRepos_other": "已隱藏 {{count}} 個項目，因為未在 Orca 中選取對應的存放庫。"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路線圖",

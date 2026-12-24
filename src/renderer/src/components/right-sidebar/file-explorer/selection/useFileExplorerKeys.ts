@@ -4,6 +4,7 @@ import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
@@ -293,14 +294,14 @@ export function useFileExplorerKeys(opts: {
       }
       if (wantsCopyRelativePath) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
+        void copyPathText(
           formatFileExplorerPathsForClipboard(targetNodes, 'relative', pathOwnerRef.current)
         )
         return
       }
       if (wantsCopyPath) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
+        void copyPathText(
           formatFileExplorerPathsForClipboard(targetNodes, 'absolute', pathOwnerRef.current)
         )
       }

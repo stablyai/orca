@@ -1284,6 +1284,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock アイコンの未読数",
+        "taskbarLabel": "タスクバーアイコンの未読数",
         "description": "未読のアクティビティがあるワークスペースを数えます。デフォルトではオフです。",
         "search": {
           "dock": "ドック",
@@ -14010,7 +14011,7 @@
           "description": "Web リンクを Orca で開きます。ログインページと {{shortcut}} による操作はシステムのブラウザを使います。",
           "descriptionBase": "Web リンクを Orca で開きます。ログインページは引き続きシステムのブラウザを使います。",
           "shortcutMac": "⇧⌘-クリック",
-          "shortcutOther": "Shift+Ctrl+クリック"
+          "shortcutOther": "⇧+Ctrl+クリック"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Shift を押しながらクリックすると Web ブラウザで開きます",
@@ -25161,6 +25162,7 @@
         "orcaYamlApprovalDescription": "リポジトリで共有されているスクリプトを承認して、確認を求めずに実行できるようにします。",
         "orcaYamlApprovalTitle": "orca.yaml のスクリプト",
         "orcaYamlApproved": "承認済み",
+        "orcaYamlApprovalUnavailable": "サーバーの承認状態を取得できません",
         "orcaYamlNeedsApproval": "承認が必要",
         "revokeOrcaYamlApproval": "承認を取り消す",
         "revokeOrcaYamlApprovalAria": "orca.yaml のスクリプトの承認を取り消す",
@@ -28799,6 +28801,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "リポジトリの範囲により {{count}} 件を非表示",
+    "empty": {
+      "unmatchedRepos_other": "リポジトリが Orca に追加されていないか、GitHub のリモートと照合できなかったため、{{count}} 件の項目が非表示になっています。",
+      "unselectedRepos_other": "リポジトリが Orca で選択されていないため、{{count}} 件の項目が非表示になっています。"
+    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
