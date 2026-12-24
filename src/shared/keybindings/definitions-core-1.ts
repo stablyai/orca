@@ -170,7 +170,9 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     group: 'Global',
     scope: 'global',
     searchKeywords: ['shortcut', 'dictation', 'voice', 'speech', 'microphone'],
-    defaultBindings: platformBindings(['Mod+E'])
+    defaultBindings: platformBindings(['Mod+E']),
+    // Why: global dictation intercepts keys in every pane; bare/Shift function keys (F1–F24) produce no text and avoid hijacking Enter/Backspace/Tab/Esc/arrows.
+    allowBareKeybindings: 'function-keys'
   },
   {
     id: 'view.tasks',

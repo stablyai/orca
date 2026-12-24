@@ -3,7 +3,7 @@ import {
   resolveWindowShortcutDispatch,
   type WindowShortcutDispatchContext
 } from './window-shortcut-dispatch'
-import type { WindowShortcutAction } from './window-shortcut-policy'
+import { resolveWindowShortcutAction, type WindowShortcutAction } from './window-shortcut-policy'
 
 const base: WindowShortcutDispatchContext = {
   input: { key: 'k', code: 'KeyK', metaKey: true },
@@ -60,5 +60,35 @@ describe('resolveWindowShortcutDispatch', () => {
         input: { doubleTapModifier: 'Shift' }
       })
     ).toBe('dispatch')
+  })
+
+  it('resolves and dispatches bare F20 dictation shortcuts across toggle and hold modes', () => {
+    const overrides = { 'voice.dictation': ['F20'] }
+    expect(
+      resolveWindowShortcutAction({ type: 'keyDown', key: 'F20', code: 'F20' }, 'linux', overrides)
+    ).toEqual({ type: 'dictationKeyDown' })
+    expect(
+      resolveWindowShortcutAction(
+        { type: 'keyDown', key: 'Unidentified', code: 'F20' },
+        'linux',
+        overrides
+      )
+    ).toEqual({ type: 'dictationKeyDown' })
+
+    const dictation: WindowShortcutAction = { type: 'dictationKeyDown' }
+    const f20Toggle: WindowShortcutDispatchContext = {
+      ...base,
+      input: { key: 'F20', code: 'F20' }
+    }
+    expect(resolveWindowShortcutDispatch(dictation, f20Toggle)).toBe('dispatch')
+    expect(resolveWindowShortcutDispatch(dictation, { ...f20Toggle, isAutoRepeat: true })).toBe(
+      'consume'
+    )
+    expect(
+      resolveWindowShortcutDispatch(dictation, {
+        ...f20Toggle,
+        voice: { enabled: true, dictationMode: 'hold', dictationHoldToRecord: false }
+      })
+    ).toBe('pass')
   })
 })

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -87,5 +87,32 @@ describe('KeybindingService dispatch overrides', () => {
     expect(getUnavailableKeybindingActionIds({ experimentalAgentDashboardPopout: true })).toEqual(
       []
     )
+  })
+
+  it('loads bare and Shift function keys for voice.dictation from keybindings.json and rejects bare Enter', () => {
+    const writeConfig = (document: Record<string, unknown>) => {
+      const homePath = mkdtempSync(join(tmpdir(), 'orca-keybindings-'))
+      homes.push(homePath)
+      mkdirSync(join(homePath, '.orca'), { recursive: true })
+      writeFileSync(join(homePath, '.orca', 'keybindings.json'), JSON.stringify(document), 'utf8')
+      return new KeybindingService({ homePath, platform: 'linux' }).getSnapshot()
+    }
+
+    const single = writeConfig({ 'voice.dictation': 'F20' })
+    expect(single.diagnostics).toEqual([])
+    expect(single.overrides['voice.dictation']).toEqual(['F20'])
+
+    const multiple = writeConfig({ 'voice.dictation': ['F13', 'Shift+F20'] })
+    expect(multiple.diagnostics).toEqual([])
+    expect(multiple.overrides['voice.dictation']).toEqual(['F13', 'Shift+F20'])
+
+    const rejected = writeConfig({ 'voice.dictation': 'Enter' })
+    expect(rejected.overrides['voice.dictation']).toBeUndefined()
+    expect(rejected.diagnostics).toEqual([
+      expect.objectContaining({
+        actionId: 'voice.dictation',
+        reasonCode: 'modifierRequired'
+      })
+    ])
   })
 })
