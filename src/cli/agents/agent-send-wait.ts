@@ -16,7 +16,12 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
-  'agent send': async ({ flags, client, json }) => {
+  'agent send': async (ctx) => {
+    if (ctx.flags.has('resume-codex-goal')) {
+      const { resumeNativeCodexGoal } = await import('./native-codex-goal.js')
+      return resumeNativeCodexGoal(ctx)
+    }
+    const { flags, client, json } = ctx
     const retryRequest = readRetryRequestFlag(flags)
     const params = {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),

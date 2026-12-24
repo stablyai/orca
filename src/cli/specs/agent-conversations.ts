@@ -48,18 +48,22 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['agent', 'send'],
-    summary: 'Send a message to a chat agent, by its Orca session ID',
-    usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request'],
+    summary: 'Send a chat message or resume a usage-limited native Codex goal',
+    usage:
+      'orca agent send (<id> <text> [--now] [--retry-request <id>] | --resume-codex-goal <thread-id>) [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request', 'resume-codex-goal'],
     booleanFlags: ['now'],
     positionalArgs: ['id', 'text'],
     notes: [
+      'Use --resume-codex-goal alone with a native thread UUID and its original CODEX_HOME. Orca starts a background Codex App Server if needed and sends no message. Paused goals are skipped.',
+      'On rate_limited or thread_in_use, retry on the next scheduled check. A thread can stay in use after its goal stops. The owning Codex client must release it before recovery.',
       'Sends <text> to the chat <id> names, on the host it runs on; add `--environment <host>` for a chat on a paired host. Terminal agents are refused; message one with `orca orchestration send` to its terminal handle, which `orca agent show` lists.',
       "A busy chat queues the message behind its current turn, as a person's message would; --now steers the running turn instead.",
       '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',
       'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'
     ],
     examples: [
+      'orca agent send --resume-codex-goal 0194a112-0bbb-7000-9000-123456789abc --json',
       'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the tests again" --json'
     ]
   },
