@@ -19,6 +19,7 @@ const SECTION_COMMANDS: Readonly<Record<string, QuiboSectionId>> = {
 /** Runs the Factory plugin's window commands, which its `shell-commands.mjs` sends as `<id>@<time>`. */
 export function useQuiboShellCommands(
   state: QuiboShellState,
+  goToSection: (section: QuiboSectionId) => void,
   settingsWindow: QuiboSettingsWindowState
 ): void {
   useQuiboTextFieldShortcuts()
@@ -46,7 +47,7 @@ export function useQuiboShellCommands(
   const run = useEffectEvent((commandId: string) => {
     const section = SECTION_COMMANDS[commandId]
     if (section) {
-      const go = (): void => state.setSection(section)
+      const go = (): void => goToSection(section)
       if (settingsWindow.open) {
         settingsWindow.requestClose(go)
       } else {

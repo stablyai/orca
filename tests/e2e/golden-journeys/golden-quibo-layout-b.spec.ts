@@ -170,6 +170,12 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(
         taskGroup('Needs owner').getByRole('button', { name: 'Rotate staging API keys' })
       ).toBeFocused()
+      await tasks.getByText('Rotate staging API keys').click()
+      await drawer.getByRole('button', { name: 'Open full view' }).click()
+      await expect(tasks).toBeHidden()
+      await page.getByTestId('quibo-nav-tasks').click()
+      await expect(drawer).toBeHidden()
+      await expect(tasks).toBeVisible()
     })
 
     await test.step('Workflows draws the steps of the organisation', async () => {

@@ -73,7 +73,6 @@ export function QuiboShell({
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } = useQuiboSidebarCollapsed()
   const settingsWindow = useQuiboSettingsWindow(state.target, state.activeOrg !== null)
   const { open: settingsOpen, openSettings, openOrgPage } = settingsWindow
-  useQuiboShellCommands(state, settingsWindow)
   const addOrganisation = useQuiboAddOrganisation(state, settingsOpen)
   const signOut = useQuiboSignOut(state, addOrganisation.savedSettings, settingsWindow)
 
@@ -129,8 +128,10 @@ export function QuiboShell({
   const drawer = useQuiboTicketDrawer({
     computerId: state.activeComputer.id,
     orgName: state.activeOrg?.name ?? null,
-    section: state.section
+    section: state.section,
+    setSection
   })
+  useQuiboShellCommands(state, drawer.goToSection, settingsWindow)
   const cloudSessions = useQuiboCloudSessions(
     state.computers,
     agentsVisible || state.section === 'factory' || drawer.opened !== null
@@ -253,6 +254,7 @@ export function QuiboShell({
         {!sidebarCollapsed ? (
           <QuiboShellSidebar
             state={state}
+            goToSection={drawer.goToSection}
             settings={settingsWindow}
             notionConnected={notionConnected}
             tasksCount={tasksCount}
@@ -361,7 +363,7 @@ export function QuiboShell({
               onSelectOrg={state.selectOrg}
               onSelectSession={handleSelectSession}
               onNewSession={handleNewSession}
-              onNavigate={state.setSection}
+              onNavigate={drawer.goToSection}
               visible={agentsVisible}
               sessionOpen={sessionOpen}
               onShowSession={showSession}
@@ -392,7 +394,7 @@ export function QuiboShell({
           runningAgentsCount === 0 && state.activeOrg?.online === false ? null : runningAgentsCount
         }
         waitingAgentsCount={waitingAgentsCount}
-        onNavigate={state.setSection}
+        onNavigate={drawer.goToSection}
         onOpenAccounts={() => openSettings('accounts')}
         onRefresh={() => void state.refreshAll()}
       />

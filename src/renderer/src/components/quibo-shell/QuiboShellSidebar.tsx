@@ -11,6 +11,7 @@ import type { QuiboOrgApps } from './quibo-org-apps'
 import { quiboOrgHosts } from './quibo-org-hosts'
 import { pipelineComputers } from './quibo-pipeline-computers'
 import type { QuiboOpenApp } from './use-quibo-open-app'
+import type { QuiboSectionId } from './quibo-shell-types'
 import type { QuiboSettingsWindowState } from './use-quibo-settings-window'
 import type { QuiboShellState } from './use-quibo-shell-state'
 import type { useQuiboStandingSessions } from './use-quibo-standing-sessions'
@@ -19,6 +20,7 @@ import type { QuiboWorkspaceView } from './use-quibo-workspace-view'
 /** The sidebar of the selected organisation, with its counts and lists. */
 export function QuiboShellSidebar({
   state,
+  goToSection,
   settings: { openSettings, openOrgPage },
   notionConnected,
   tasksCount,
@@ -32,6 +34,7 @@ export function QuiboShellSidebar({
   openApp
 }: {
   state: QuiboShellState
+  goToSection: (section: QuiboSectionId) => void
   settings: Pick<QuiboSettingsWindowState, 'openSettings' | 'openOrgPage'>
   notionConnected: boolean
   tasksCount: QuiboNavCount | undefined
@@ -44,7 +47,7 @@ export function QuiboShellSidebar({
   apps: QuiboOrgApps
   openApp: QuiboOpenApp
 }): React.JSX.Element {
-  const { activeComputer, activeOrg, snapshot, fleet, workItems, setSection } = state
+  const { activeComputer, activeOrg, snapshot, fleet, workItems } = state
   const [invitesTo, setInvitesTo] = useState<string | null>(null)
   const { hosts, inviter, actorRole } = useMemo(() => {
     if (!activeOrg) {
@@ -69,7 +72,7 @@ export function QuiboShellSidebar({
   )
   const openAgentsWith = (show: () => void): void => {
     show()
-    setSection('agents')
+    goToSection('agents')
   }
 
   return (
@@ -85,13 +88,13 @@ export function QuiboShellSidebar({
           onSelectOrg: state.selectOrg,
           onOpenSettings: openSettings,
           onOpenOrgPage: openOrgPage,
-          onOpenApps: () => setSection('apps'),
+          onOpenApps: () => goToSection('apps'),
           onInvite: inviter && activeOrg ? () => setInvitesTo(activeOrg.name) : undefined
         }}
         section={state.section}
         onSelectSection={(section) => {
           showList()
-          setSection(section)
+          goToSection(section)
         }}
         onOpenAccounts={() => openSettings('accounts')}
         health={state.health}
@@ -120,7 +123,7 @@ export function QuiboShellSidebar({
             apps={apps}
             openAppId={openApp.id}
             onOpenApp={openApp.open}
-            onOpenApps={() => setSection('apps')}
+            onOpenApps={() => goToSection('apps')}
           />
         ) : null}
       </QuiboSidebar>
