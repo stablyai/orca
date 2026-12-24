@@ -9,6 +9,7 @@ import type { installRemoteManagedAgentHooks } from '../installation/remote-mana
 import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
 import { REINSTALL_MIN_INTERVAL_MS, type WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
+import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import { openCodePluginSettingsKey } from '../installation/opencode-plugin-settings'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
@@ -200,4 +201,24 @@ export async function installWslRelayGuestFromHome(
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
   await runWslRelayGuestInstall(deps, state, mux, homeResult.home, onOutcome)
+}
+
+export function reportWslHookInstallOnce(
+  reported: Set<string>,
+  distro: string,
+  outcome: WslHookInstallProps | WslHookInstallProps['reason'] | undefined,
+  report?: (outcome: WslHookInstallProps) => void
+): void {
+  const key = wslHookRelayStateKey(distro)
+  if (!key || !outcome || reported.has(key)) {
+    return
+  }
+  reported.add(key)
+  const payload =
+    typeof outcome === 'string'
+      ? ({ result: 'failed', reason: outcome, installed_count: 0, failed_count: 0 } as const)
+      : outcome
+  try {
+    report?.(payload)
+  } catch {}
 }

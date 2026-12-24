@@ -1,7 +1,8 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   installWslRelayGuestFromHome,
-  maybeRerunWslRelayGuestInstall
+  maybeRerunWslRelayGuestInstall,
+  reportWslHookInstallOnce
 } from './wsl-hook-relay-guest-install'
 import { buildWslRelaySpawnEnv, launchWslRelayWithInstall } from './wsl-hook-relay-launch'
 import {
@@ -213,8 +214,12 @@ export class WslHookRelayManager {
       onFailure: (m) => this.markFailed(state, m, FAILURE_COOLDOWN_BASE_MS, 'relay_start'),
       connect: (transport, child) => this.connect(state, transport, child, instanceKey)
     }).catch((err) => {
-      // oxfmt-ignore
-      const reason = this.disposed || state.phase === 'running' ? undefined : state.mux ? 'connection_lost' : 'relay_start'
+      const reason =
+        this.disposed || state.phase === 'running'
+          ? undefined
+          : state.mux
+            ? 'connection_lost'
+            : 'relay_start'
       state.child?.kill()
       state.mux?.dispose()
       if (state.phase !== 'failed') {
@@ -276,15 +281,7 @@ export class WslHookRelayManager {
     void mux.request(AGENT_HOOK_REQUEST_REPLAY_METHOD).catch(() => {})
   }
   private reportHook(d: string, o?: WslHookInstallProps | WslHookInstallProps['reason']): void {
-    const k = wslHookRelayStateKey(d)
-    if (k && o && !this.reportedHookDistros.has(k)) {
-      this.reportedHookDistros.add(k)
-      // oxfmt-ignore
-      const p = typeof o === 'string' ? ({ result: 'failed', reason: o, installed_count: 0, failed_count: 0 } as const) : o
-      try {
-        this.deps.reportHookInstall?.(p)
-      } catch {}
-    }
+    reportWslHookInstallOnce(this.reportedHookDistros, d, o, this.deps.reportHookInstall)
   }
   /** Keep retrying failed relaunches while distro-running checks prevent unwanted VM starts. */
   private markFailed(

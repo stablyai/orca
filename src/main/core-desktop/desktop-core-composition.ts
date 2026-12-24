@@ -230,7 +230,7 @@ export async function composeDesktopCore(
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.
     runtime.allowOrchestrationDbConversion()
-    setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter({ store }))
+    setOrchestrationPreRetirementHook(createOrchestrationDailyOutcomeReporter(store))
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
@@ -255,7 +255,7 @@ export async function composeDesktopCore(
     isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay(),
     onTelemetryTick: native.isServeMode()
       ? undefined
-      : createAutomationRunsDailyOutcomeReporter({ store })
+      : createAutomationRunsDailyOutcomeReporter(store)
   })
   configureRuntimeServices(core, runtime, {
     store,
