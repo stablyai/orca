@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
+import { withPid1EphemeralDaemonEnv } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 
 const BASH_CANDIDATES = ['/bin/bash', '/usr/bin/bash']
 
@@ -81,7 +82,7 @@ export function reexecServeUnderInitReaper(deps: ServeInitReaperDeps): ServeInit
     deps.execve(
       bash,
       ['bash', '-c', SERVE_INIT_REAPER_SCRIPT, 'orca-serve-init', ...command.args],
-      command.env
+      withPid1EphemeralDaemonEnv(command.env, deps.pid)
     )
   } catch (error) {
     deps.warn(`${NO_REAPER_WARNING} (${error instanceof Error ? error.message : String(error)})`)

@@ -47,4 +47,15 @@ describe('automatic continuation after a restart', () => {
       )
     ).toBe(false)
   })
+
+  it('resumes a Claude chat whose question the restart cut, so Claude asks it again', () => {
+    const question = { kind: 'question' as const, label: 'Which branch?' }
+    expect(
+      automaticallyContinuable(
+        ledger,
+        cut({ state: 'blocked', prompts: [question], tasks: [], claudeQuestionInterrupted: true }),
+        10
+      )
+    ).toBe(true)
+  })
 })
