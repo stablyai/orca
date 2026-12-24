@@ -14,6 +14,10 @@ direct `worktree create`, likewise omit `--repo`/`--project` for same-project
 work and use `--parent-worktree active` when requesting a child of the current
 workspace.
 
+Every new worktree, `new-child` included, starts from the project's default base
+branch, not from your branch. When a worker needs your commits, commit them and
+pass `--base-branch <your-branch>`. The receipt's `baseRef` names the ref used.
+
 ```text
 # Child of the current worktree.
 ORCA orchestration worker-start --environment local --task <task_id> --worktree new-child --agent <agent> --setup run
