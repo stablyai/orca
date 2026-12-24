@@ -122,7 +122,9 @@ export function useMobileNativeChatMessageSend(args: {
       }
       // A picked skill leading the draft is chat, as on desktop; read it before the clear forgets it.
       const owner = nativeChatSendTextOwner(intent, syncComposer ? restoreRejectedDraft : null)
-      const skillOrigin = owner.skillOrigin ?? readMobileNativeChatSkillOrigin(origin.draftKey)
+      const skillOrigin =
+        owner.skillOrigin ??
+        readMobileNativeChatSkillOrigin(origin.draftKey, origin.draftQuestion ?? null)
       // Clear optimistically before slow/lost acknowledgements; only definite rejection restores the draft.
       if (syncComposer) {
         clearDraftForSend(origin, draftText)
@@ -267,11 +269,8 @@ export function useMobileNativeChatMessageSend(args: {
   )
 
   // Lock option commands against send body/Enter spacing or they can become part of the user prompt.
-  const dispatchCommand = useCallback(
-    async (
-      text: string,
-      options?: MobileNativeChatCommandOptions
-    ): Promise<MobileNativeChatSendOutcome> => {
+  const dispatchCommand = useCallback<MobileNativeChatMessageSend['dispatchCommand']>(
+    async (text, options) => {
       const terminal = handleRef.current
       const agent = agentRef.current
       if (terminal && !(await acquireMobileNativeChatCommandWrite(terminal, options))) {

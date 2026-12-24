@@ -2,6 +2,7 @@ import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
+import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import {
   DRAG_TEMP_COPY_TIMEOUT_MS,
   type LocalChatImageRefusalReason,
@@ -27,7 +28,9 @@ import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { errorCode, isSameSnapshot, streamCheckedDragTempSource } from './checked-drag-temp-source'
 import { MAX_PENDING_DRAG_TEMP_COPIES, rejectOnDropAbort } from './dropped-path-preparation'
 
-let pendingImageCopies = 0
+// Bounded backlog absorbs overlapping 4-wide drops across panes without unbounded IPC queueing.
+const MAX_QUEUED_LOCAL_CHAT_IMAGE_COPIES = 64
+const imageCopySlots = new PrioritySemaphore(MAX_PENDING_DRAG_TEMP_COPIES)
 
 async function classifyOpenFailure(
   approvedPath: string,
@@ -66,12 +69,33 @@ export async function storeLocalChatImage(
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
     return { ok: false, reason: 'failed' }
   }
-  if (pendingImageCopies >= MAX_PENDING_DRAG_TEMP_COPIES) {
+  if (imageCopySlots.pendingCount >= MAX_QUEUED_LOCAL_CHAT_IMAGE_COPIES) {
     return { ok: false, reason: 'failed' }
   }
-  const timeoutSignal = AbortSignal.timeout(Math.min(remainingMs, DRAG_TEMP_COPY_TIMEOUT_MS))
-  const signal = AbortSignal.any([renderer, timeoutSignal])
-  pendingImageCopies += 1
+  const timeout = new AbortController()
+  const timer = setTimeout(
+    () => timeout.abort(new Error('Copying the chat image took too long')),
+    Math.min(remainingMs, DRAG_TEMP_COPY_TIMEOUT_MS)
+  )
+  const signal = AbortSignal.any([renderer, timeout.signal])
+  let releaseSlot: () => void
+  try {
+    releaseSlot = await imageCopySlots.acquire(0, signal)
+  } catch (error) {
+    clearTimeout(timer)
+    if (renderer.aborted) {
+      throw error
+    }
+    return { ok: false, reason: 'failed' }
+  }
+  if (signal.aborted) {
+    clearTimeout(timer)
+    releaseSlot()
+    if (renderer.aborted) {
+      throw renderer.reason
+    }
+    return { ok: false, reason: 'failed' }
+  }
   const copy = guardWslUncPathAccess(path, async (): Promise<StoreLocalChatImageResult> => {
     let approved: string
     try {
@@ -90,6 +114,7 @@ export async function storeLocalChatImage(
     }
     const { handle, stats: snapshot } = opened
     try {
+      signal.throwIfAborted()
       if ((snapshot.mode & 0o444) === 0) {
         return { ok: false, reason: 'permission-denied' }
       }
@@ -152,11 +177,12 @@ export async function storeLocalChatImage(
       if (renderer.aborted) {
         throw error
       }
-      return { ok: false, reason: timeoutSignal.aborted ? 'failed' : 'permission-denied' }
+      return { ok: false, reason: timeout.signal.aborted ? 'failed' : 'permission-denied' }
     })
     .finally(() => {
-      // Even if the caller times out, count the copy until its handle closes.
-      pendingImageCopies -= 1
+      clearTimeout(timer)
+      // Even if the caller times out, keep the slot until the copy closes its handle.
+      releaseSlot()
     })
   return rejectOnDropAbort(copy, signal).catch((error): StoreLocalChatImageResult => {
     if (renderer.aborted) {

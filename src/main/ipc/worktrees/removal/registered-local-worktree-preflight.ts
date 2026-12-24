@@ -1,5 +1,5 @@
 import {
-  canReuseUnlockedListing,
+  assertAcceptedMarkerPresent,
   checkRegistrationBeforeTeardown,
   probeWorktreeLock,
   refreshRemovalRegistration
@@ -15,37 +15,32 @@ import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError,
   PreflightWorktreeLockError,
-  CheckoutIdentityRefusal,
-  SUBMODULE_REMOVAL_REFUSAL
+  SUBMODULE_REMOVAL_REFUSAL,
+  CheckoutIdentityRefusal
 } from '../../../../shared/worktree/removal/removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import {
+  assertRegisteredLocalWorktreePreflight,
+  readRegisteredWorktreeForRemoval
+} from './registered-worktree-removal-reads'
 import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
-import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
-import {
-  authorizeWindowsCheckout,
-  nativeWindowsMarkerMissing,
-  usesNativeWindowsRemoval
-} from '../../../git/worktrees/removal/windows-worktree-removal'
-import {
-  assertWorktreeCleanForRemoval,
-  WorktreeStatusRefusal
-} from '../../../git/worktrees/removal/worktree-removal-preflight'
-import type { WorktreeRemovalPreflightOptions } from '../../../git/worktrees/worktree-operation-options'
+import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
+import { WorktreeStatusRefusal } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
   isAcceptedMarkerStillPresent,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
-import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
 import {
-  formatWorktreeRemovalError,
-  isOrphanCompatiblePreflightError
-} from '../paths/worktree-logic'
+  assertNoNestedRegisteredWorktree,
+  findRegisteredDeletableWorktree
+} from '../../../workspaces/removal/worktree-removal-safety'
+import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
@@ -65,12 +60,21 @@ export async function verifyStaleRemoval(
   repo: Repo,
   path: string,
   options: LocalProjectWorktreeGitOptions,
-  force: boolean,
-  canSkip = false
+  {
+    force,
+    canSkip,
+    discardSubmoduleWork
+  }: { force: boolean; canSkip?: boolean; discardSubmoduleWork?: boolean }
 ): Promise<void> {
   assertPreflightUnlocked(await refreshRemovalRegistration(repo, path, options), force, canSkip)
   if (!(await isAlreadyRemovedWorktreePath(path, options))) {
     throw new Error(staleExistingWorktreeGuidance(path))
+  }
+  if (
+    !(force && discardSubmoduleWork) &&
+    (await hasLinkedWorktreeSubmoduleStore(repo.path, path, options))
+  ) {
+    throw new Error(SUBMODULE_REMOVAL_REFUSAL)
   }
 }
 
@@ -95,22 +99,32 @@ export async function runRegisteredArchiveHook(args: {
     projectStore: args.projectStore,
     verifyCheckout: async () => {
       const guard = await captureAcceptedCheckoutGuard(path, markerOptions, accepted)
-      if (!(await canReuseUnlockedListing(repo, registeredWorktree, guard.gitdir, localOptions))) {
+      const initialProbe = await probeWorktreeLock(
+        repo,
+        registeredWorktree,
+        guard.gitdir,
+        markerOptions
+      )
+      let verifiedMarker = initialProbe.status === 'unlocked' ? initialProbe.marker : undefined
+      if (initialProbe.status !== 'unlocked') {
         const current = await refreshRemovalRegistration(repo, path, localOptions)
-        const lock = current.locked
-          ? 'locked'
-          : await probeWorktreeLock(repo, current, guard.gitdir, localOptions)
-        if (lock === 'locked') {
+        const refreshedProbe = current.locked
+          ? ({ status: 'locked' } as const)
+          : await probeWorktreeLock(repo, current, guard.gitdir, markerOptions)
+        if (refreshedProbe.status === 'locked') {
           throw new PreflightWorktreeLockError(
             createLockedWorktreeRemovalError(current.lockReason).message
           )
         }
         // Another repo may now own this path while the old repo still lists it as unlocked.
-        if (lock === 'unknown') {
+        if (refreshedProbe.status === 'unknown') {
           throw unconfirmedCheckoutAtPathError(path)
         }
+        verifiedMarker = refreshedProbe.marker
       }
-      if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
+      if (verifiedMarker !== undefined) {
+        assertAcceptedMarkerPresent(path, verifiedMarker, guard.gitdir)
+      } else if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
         throw differentCheckoutAtPathError(path)
       }
       args.verifyInstance?.()
@@ -134,23 +148,32 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
   canSkipLocked?: boolean
+  verifyCompanions?: () => Promise<void>
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /** Only directly after listing, before any hook, filesystem access or wait. */
   prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
+  verifyBeforeDelete: () => Promise<void>
   markerMissing: boolean
   verifyUnlocked: () => Promise<void>
   removeLinkedPaths: () => Promise<void>
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
+  const discardSubmoduleWork = force && args.discardSubmoduleWork === true
+  await args.verifyCompanions?.()
   const canonicalWorktreePath = registeredWorktree.path
-  const refreshedWorktrees =
-    args.prelistedWorktrees ??
-    (hasLocalOptions
-      ? await listWorktreesStrict(repo.path, localOptions)
-      : await listWorktreesStrict(repo.path))
+  const { worktrees: refreshedWorktrees, ...reads } = await readRegisteredWorktreeForRemoval({
+    repoPath: repo.path,
+    worktreePath: canonicalWorktreePath,
+    force,
+    discardSubmoduleWork,
+    localOptions,
+    hasLocalOptions,
+    accepted: args.checkoutGuard,
+    prelistedWorktrees: args.prelistedWorktrees
+  })
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,
@@ -175,29 +198,40 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   args.beforeUnlockCheck?.(refreshed)
   // After a hook has run, even a lock refusal must report failure instead of a clean skip.
   assertPreflightUnlocked(refreshed, force, args.canSkipLocked)
-  const guard = await captureAcceptedCheckoutGuard(
-    canonicalWorktreePath,
-    { ...localOptions, recognizeAnnexLink: true },
-    args.checkoutGuard
-  )
+  const guard = reads.guard()
   // After the archive hook had its chance to restore the gitdir file, before any teardown.
   assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
   const markerMissing = await nativeWindowsMarkerMissing(canonicalWorktreePath, localOptions)
-  await assertRegisteredLocalWorktreePreflight(
-    repo.path,
-    canonicalWorktreePath,
-    refreshed,
-    force,
-    localOptions,
-    hasLocalOptions,
-    ignoredLinkedPaths,
-    markerMissing,
-    guard.markerOptions,
-    args.discardSubmoduleWork ?? false
-  )
+  const preflight = (markerOptions = guard.markerOptions, forcedCheck?: () => void) =>
+    assertRegisteredLocalWorktreePreflight(
+      repo.path,
+      canonicalWorktreePath,
+      refreshed,
+      force,
+      localOptions,
+      hasLocalOptions,
+      ignoredLinkedPaths,
+      markerMissing,
+      markerOptions,
+      discardSubmoduleWork,
+      forcedCheck
+    )
+  try {
+    await preflight(guard.markerOptions, reads.forcedCheck)
+  } catch (error) {
+    if (error instanceof CheckoutIdentityRefusal) {
+      throw error
+    }
+    if (error instanceof WorktreeStatusRefusal) {
+      throw new Error(
+        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
+      )
+    }
+    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
+  }
   return {
     refreshed,
     guard,
@@ -205,6 +239,26 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     verifyUnlocked: async () => {
       const current = await checkRegistrationBeforeTeardown(repo, refreshed, guard, localOptions)
       assertPreflightUnlocked(current, force, args.canSkipLocked)
+    },
+    verifyBeforeDelete: async () => {
+      await args.verifyCompanions?.()
+      const recheck = () =>
+        captureAcceptedCheckoutGuard(
+          canonicalWorktreePath,
+          { ...localOptions, recognizeAnnexLink: true },
+          guard
+        )
+      let current = await recheck()
+      // A terminal may have written submodule work while stopping or waiting for the delete slot.
+      if (force && !discardSubmoduleWork && current.gitdir !== undefined) {
+        await preflight()
+        current = await recheck()
+      }
+      // Git can remove the last copy of a commit even without force if the checkout disappeared.
+      if (current.markerOptions.forbidAnyMarker) {
+        await preflight(current.markerOptions)
+      }
+      await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
@@ -214,70 +268,6 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         markerMissing,
         localOptions
       )
-  }
-}
-
-export async function assertRegisteredLocalWorktreePreflight(
-  repoPath: string,
-  canonicalWorktreePath: string,
-  worktree: GitWorktreeInfo,
-  force: boolean,
-  localOptions: LocalProjectWorktreeGitOptions,
-  hasLocalOptions: boolean,
-  ignoredLinkedPaths: readonly string[],
-  markerMissing: boolean,
-  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
-  discardSubmoduleWork = false
-): Promise<void> {
-  try {
-    if (markerOptions.forbidAnyMarker) {
-      // A dead markerless worktree's admin directory can still hold initialized submodule repositories.
-      if (
-        !discardSubmoduleWork &&
-        (await hasLinkedWorktreeSubmoduleStore(repoPath, canonicalWorktreePath, localOptions))
-      ) {
-        throw new Error(SUBMODULE_REMOVAL_REFUSAL)
-      }
-      return
-    }
-    if (usesNativeWindowsRemoval(canonicalWorktreePath, localOptions)) {
-      await authorizeWindowsCheckout(
-        repoPath,
-        canonicalWorktreePath,
-        force,
-        {
-          ...localOptions,
-          ...markerOptions,
-          knownRemovedWorktree: worktree,
-          ignoredUntrackedPaths: ignoredLinkedPaths,
-          discardSubmoduleWork
-        },
-        true
-      )
-    } else if (!markerMissing) {
-      const preflightOptions: WorktreeRemovalPreflightOptions = {
-        ...(hasLocalOptions ? localOptions : {}),
-        ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {}),
-        ...(discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
-      }
-      await (Object.keys(preflightOptions).length > 0
-        ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, preflightOptions)
-        : assertWorktreeCleanForRemoval(canonicalWorktreePath, force))
-    }
-  } catch (error) {
-    // A refusal names the path, which may itself contain text the orphan classifier matches.
-    if (error instanceof CheckoutIdentityRefusal) {
-      throw error
-    }
-    if (error instanceof WorktreeStatusRefusal) {
-      throw new Error(
-        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
-      )
-    }
-    if (!isOrphanCompatiblePreflightError(error)) {
-      throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
-    }
-    // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.
   }
 }
 

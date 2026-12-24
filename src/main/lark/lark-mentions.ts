@@ -1,6 +1,7 @@
 // Turns the tags in a bot's words (`<@ou_…>`, as on Slack) into Feishu/Lark tags for people and bots in that chat.
 import { shownConnectorName } from '../../shared/connectors/connector-file-line'
 import { blankMarkdown, MARKDOWN_CODE } from '../../shared/markdown/blank-markdown'
+import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { loadLarkChatMembers, type LarkChatClient, type LarkChatNames } from './lark-chat-members'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
@@ -26,8 +27,11 @@ const NOT_OWN_WORDS = [
 // Lark shows a tag in these HTML elements as a real one.
 const HTML_CODE_OR_LINK = /<(code|pre|a|link)\b[^<>]*>[^]*?(?:<\/\1\s*>|$)/gi
 
-/** `markdown` for a card and `message` for a text message, with real tags; `plain` reads each as `@Name`. */
-export type LarkMentionText = { markdown: string; message: string; plain: string }
+/**
+ * `markdown` for a card and `message` for a text message, with real tags; `plain` reads each as `@Name`.
+ * `file` is `plain` with code as written, only for an attached file: Lark would read a tag anywhere else.
+ */
+export type LarkMentionText = { markdown: string; message: string; plain: string; file: string }
 
 /** The chat a message goes to, or the one person a DM addressed by open_id reaches. */
 export type LarkMentionPlace =
@@ -58,10 +62,12 @@ export async function larkNamesAt(
 export async function larkMentionText(
   client: LarkChatClient,
   place: LarkMentionPlace,
-  text: string
+  written: string
 ): Promise<LarkMentionText> {
+  // Before tags are read: a file name decoded from a link can hold one.
+  const text = unwrapLocalLinks(written)
   if (text.search(TAG) === -1) {
-    return { markdown: text, message: text, plain: text }
+    return { markdown: text, message: text, plain: text, file: text }
   }
   const [names, outsideCode, outsideAll] = await Promise.all([
     larkNamesAt(client, place),
@@ -73,8 +79,8 @@ export async function larkMentionText(
     text.replace(
       TAG,
       (raw: string, escaped, slackId, slackLabel, attributes, label, at: number) => {
-        // Code keeps `<@…>`, which Lark never reads, but no `<at …>`: that one could notify everyone.
-        if (slackId && outsideCode[at] !== raw[0]) {
+        // Sent code keeps `<@…>`, which Lark never reads, but no `<at …>`: that one could notify everyone.
+        if ((slackId || form === 'file') && outsideCode[at] !== raw[0]) {
           return raw
         }
         const id: string | undefined = slackId ?? AT_ID.exec(attributes ?? '')?.[1]
@@ -85,13 +91,24 @@ export async function larkMentionText(
         if (!id || !name) {
           return raw.replace('<', '<\u200b')
         }
-        if (form === 'plain' || escaped || !names.has(id) || !own.startsWith(raw, at)) {
+        if (
+          form === 'plain' ||
+          form === 'file' ||
+          escaped ||
+          !names.has(id) ||
+          !own.startsWith(raw, at)
+        ) {
           return `@${name}`
         }
         return form === 'markdown' ? `<at id=${id}></at>` : `<at user_id="${id}">${name}</at>`
       }
     )
-  return { markdown: render('markdown'), message: render('message'), plain: render('plain') }
+  return {
+    markdown: render('markdown'),
+    message: render('message'),
+    plain: render('plain'),
+    file: render('file')
+  }
 }
 
 /** Orca's line on whom a message tagged, with the ids the agent tags them by. */
