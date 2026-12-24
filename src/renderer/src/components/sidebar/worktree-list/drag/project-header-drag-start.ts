@@ -15,6 +15,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 export function createProjectHeaderDragSession(args: {
   event: PointerEvent<HTMLElement>
   repo: Repo
+  canReorder: boolean
   sidebarRepoHeaderIdsByBucket: ReadonlyMap<ProjectHeaderDragBucketKey, readonly string[]>
   usesProjectGrouping: boolean
   rootProjectHeaderKeys?: readonly string[]
@@ -43,10 +44,9 @@ export function createProjectHeaderDragSession(args: {
         )
   const sidebarRepoHeaderIds =
     rootProjectHeaderKeys ?? args.sidebarRepoHeaderIdsByBucket.get(bucketKey) ?? []
-  // A lone project cannot move within its bucket; preserve the collapse click unless grouping enables cross-group moves.
+  // A project with nowhere to go keeps its collapse click.
   if (
-    sidebarRepoHeaderIds.length <= 1 &&
-    !args.usesProjectGrouping &&
+    (!args.canReorder || (sidebarRepoHeaderIds.length <= 1 && !args.usesProjectGrouping)) &&
     !window.api?.ownership?.dropTarget
   ) {
     return null
@@ -75,7 +75,7 @@ export function createProjectHeaderDragSession(args: {
     handleEl,
     startX: args.event.clientX,
     startY: args.event.clientY,
-    latestPointerY: args.event.clientY,
+    latestPoint: args.event.nativeEvent,
     promoted: false
   }
 }

@@ -29,6 +29,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   const placeholderRepoIds = new Set<string>()
   const byId = new Map(args.repos.map((repo) => [repo.id, repo]))
   const repoOf = byId.size < args.repos.length ? createHostScopedRepoOf(args.repos, byId) : null
+  const visibleOwners = repoOf ? new Set(args.visibleWorktrees.map(repoOf)) : null
   const occupied = new Map<string, Set<Repo | undefined>>()
   for (let i = 0; i < args.repos.length; i += 1) {
     const repo = args.repos[i]
@@ -62,7 +63,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
           visibleRepoIds.add(args.visibleWorktrees[j].repoId)
         }
       }
-      if (!visibleRepoIds.has(repo.id)) {
+      if (visibleOwners ? !visibleOwners.has(repo) : !visibleRepoIds.has(repo.id)) {
         placeholderRepoIds.add(repo.id)
       }
     }

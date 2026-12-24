@@ -40,7 +40,7 @@ import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/qui
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import {
   onCommittedStoreTrustedOrcaHooks,
-  updateStoreUIWithHookTrust,
+  applyRendererUIUpdate,
   withCommittedStoreTrustedOrcaHooks
 } from '../runtime/client/mutate-trusted-orca-hooks'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -275,11 +275,7 @@ export function registerBackendDesktopStateIpcHandlers(
       }
       return
     }
-    if (args.trustedOrcaHooks !== undefined) {
-      await updateStoreUIWithHookTrust(store, args)
-    } else {
-      store.updateUI(args)
-    }
+    await applyRendererUIUpdate(store, args)
     if (args.appRailIntroSeen === true) {
       await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     }

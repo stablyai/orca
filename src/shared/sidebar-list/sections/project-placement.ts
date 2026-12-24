@@ -101,6 +101,19 @@ export function projectPlacements(
           parts.get(sectionKey(key, repo))?.registrations?.push(repo)
         }
       }
+      // Lineage can display another project's children here. Rank by ownership.
+      if (group.activityItems && group.activityItems !== group.items) {
+        const activity = new Map<string, Worktree[]>()
+        for (const item of group.activityItems) {
+          const keyForOwner = sectionKey(key, repoOf(item) ?? group.repo)
+          const items = activity.get(keyForOwner) ?? []
+          items.push(item)
+          activity.set(keyForOwner, items)
+        }
+        for (const [id, section] of parts) {
+          section.activityItems = activity.get(id) ?? []
+        }
+      }
       for (const pair of parts) {
         result.push(pair)
       }

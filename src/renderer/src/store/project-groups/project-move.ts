@@ -58,12 +58,12 @@ export function createProjectMove(
         await writeMemberships(localEdit)
         return true
       }
-      // Flush the old overlay before asking a different store to commit the native assignment.
+      // Check the shared snapshot but keep the placement durable until native success.
       const previous = get().projectGroupMembershipOverrides.find((entry) =>
         matchesMembership(entry, repo)
       )
       if (previous) {
-        await writeMemberships(replaceMembership(repo, previous))
+        await writeMemberships(replaceMembership(repo, previous, previous))
       }
       let moved: Repo | null
       try {
@@ -84,14 +84,33 @@ export function createProjectMove(
                   { timeoutMs: 15_000 }
                 )
               ).repo
-        if (!moved || (moved.projectGroupId ?? null) !== groupId) {
-          throw new Error('Project group assignment failed')
-        }
       } catch (error) {
-        if (previous) {
-          await writeMemberships(replaceMembership(repo, undefined, previous))
+        if (!previous) {
+          throw error
         }
-        throw error
+        // A disconnected reply can follow a successful write. Read the owner directly.
+        const rows =
+          target.kind === 'local'
+            ? await window.api.repos.list()
+            : (
+                await callRuntimeRpc<{ repos: Repo[] }>(target, 'repo.list', undefined, {
+                  timeoutMs: 15_000
+                })
+              ).repos
+        moved =
+          rows.find((row) =>
+            isSameRepoRow(adoptFromEndpoint(target, { kind: 'repo', row }), repo)
+          ) ?? null
+        if (
+          !moved ||
+          (moved.projectGroupId ?? null) !== groupId ||
+          (order !== undefined && moved.projectGroupOrder !== order)
+        ) {
+          throw error
+        }
+      }
+      if (!moved || (moved.projectGroupId ?? null) !== groupId) {
+        throw new Error('Project group assignment failed')
       }
       const ownedMoved = adoptFromEndpoint(target, { kind: 'repo', row: moved })
       const movedHostId = getRepoExecutionHostId(ownedMoved)
@@ -109,6 +128,9 @@ export function createProjectMove(
           folderWorkspacePathStatuses: {}
         }
       })
+      if (previous) {
+        await writeMemberships(replaceMembership(repo, previous))
+      }
       return true
     } catch (err) {
       console.error('Failed to move repo to group:', err)

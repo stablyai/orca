@@ -10,6 +10,7 @@ import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import {
   NO_HIDDEN_PROJECTS,
+  fullyHiddenProjectGroupIds,
   withoutHiddenFilterRepoIds,
   type HiddenProjects
 } from '../project/catalog/hidden-projects'
@@ -112,10 +113,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     repoOrder,
     workspaceStatuses,
     projectOrderBy,
-    lineageById,
-    lineageParentIdentities,
-    worktreeMap,
-    nestLineage,
     projectGroups,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
@@ -129,6 +126,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS
   )
   const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
+  const hiddenGroupIds = fullyHiddenProjectGroupIds(projectGroups, repos)
   const projectIndex = buildProjectGroupingIndex(inputs.projectGrouping)
   const repoOf = inputs.repoOfWorktree ?? createHostScopedRepoOf(repos, repoMap)
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
@@ -138,13 +136,13 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
   const folders = getSidebarFolderOccurrences(renderableFolderWorkspaces, inputs.hiddenProjects)
-  const lineageChildren = nestLineage
+  const lineageChildren = inputs.nestLineage
     ? getSidebarLineageChildren(
         worktrees,
-        lineageById,
-        worktreeMap,
+        inputs.lineageById,
+        inputs.worktreeMap,
         filterRepoIds,
-        lineageParentIdentities,
+        inputs.lineageParentIdentities,
         folders.rows
       )
     : EMPTY_LINEAGE_CHILDREN
@@ -311,6 +309,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       projectGroups,
       folderWorkspaces: naturalFolders.renderable,
       hideEmptyGroups,
+      hiddenGroupIds,
       projectOrderBy,
       repoOrder
     })

@@ -34,7 +34,7 @@ import { consumePendingNativePaste } from '../window/editing/app-menu-paste-requ
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import {
   onCommittedStoreTrustedOrcaHooks,
-  updateStoreUIWithHookTrust,
+  applyRendererUIUpdate,
   withCommittedStoreTrustedOrcaHooks
 } from '../runtime/client/mutate-trusted-orca-hooks'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
@@ -156,19 +156,11 @@ export function registerUIHandlers(
           }
         }
         if (Object.keys(shared).length > 0) {
-          if (shared.trustedOrcaHooks !== undefined) {
-            await updateStoreUIWithHookTrust(store, shared)
-          } else {
-            store.updateUI(shared)
-          }
+          await applyRendererUIUpdate(store, shared)
         }
         return
       }
-      if (args.trustedOrcaHooks !== undefined) {
-        await updateStoreUIWithHookTrust(store, args)
-      } else {
-        store.updateUI(args)
-      }
+      await applyRendererUIUpdate(store, args)
       if (args.appRailIntroSeen === true) {
         await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       }
