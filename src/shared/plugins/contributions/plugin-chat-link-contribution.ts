@@ -7,7 +7,7 @@ import { pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import { PLUGIN_DECLARATIVE_TONES } from '../declarative/plugin-declarative-prop-schemas'
 
 /** First release that reads `contributes.chatLinks` and `orca.chatLinks.handle`. */
-export const PLUGIN_CHAT_LINKS_SINCE = '1.4.317'
+export const PLUGIN_CHAT_LINKS_SINCE = '1.4.325'
 const SINCE = PLUGIN_CHAT_LINKS_SINCE
 
 export const PLUGIN_CHAT_LINK_LIMIT = 16

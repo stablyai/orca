@@ -358,7 +358,7 @@
         "chatLinks": {
           "default": [],
           "description": "Text in agent chat messages that becomes a link: hovering shows a card the worker answers, a click runs the action it answers. Registered with `orca.chatLinks.handle`. At most 16.",
-          "x-orca-since": "1.4.317",
+          "x-orca-since": "1.4.325",
           "maxItems": 16,
           "type": "array",
           "items": {
@@ -1710,7 +1710,7 @@
           "maxLength": 64,
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
           "description": "Link id, unique among this plugin's chat links; `orca.chatLinks.handle` names it.",
-          "x-orca-since": "1.4.317",
+          "x-orca-since": "1.4.325",
           "examples": [
             "question"
           ]
@@ -1720,14 +1720,14 @@
           "minLength": 1,
           "maxLength": 120,
           "description": "JavaScript regular expression (`u` flag) for the text that becomes a link, matched as a whole word in chat messages outside code and existing links. Only bounded quantifiers (`?`, `{n}`, `{m,n}`); no anchors, lookaround or backreferences; at most 64 characters per match and a small number of ways to match.",
-          "x-orca-since": "1.4.317",
+          "x-orca-since": "1.4.325",
           "examples": [
             "Q\\d{1,5}"
           ]
         },
         "title": {
           "description": "What the links stand for, for people reading the manifest; Orca does not show it yet.",
-          "x-orca-since": "1.4.317",
+          "x-orca-since": "1.4.325",
           "type": "string",
           "maxLength": 64
         }

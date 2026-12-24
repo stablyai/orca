@@ -100,7 +100,7 @@ declare module 'orca/frame' {
     /** Your plugin's own worker: `request` its handlers, hear what it `post`s. */
     readonly plugin: PluginBridgeApi
     /** A chat link opened this panel at something: the `reveal` its worker answered. A reveal
-     *  that arrives before the panel listens is held for 15 s. Orca 1.4.317; absent before. */
+     *  that arrives before the panel listens is held for 15 s. Orca 1.4.325; absent before. */
     readonly chatLinks?: {
       onReveal(handler: (payload: JsonValue) => unknown): Disposable
     }
