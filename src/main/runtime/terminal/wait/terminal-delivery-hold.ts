@@ -26,7 +26,7 @@ export function typingPauseRemainingMs(
   ptyId: string,
   viaPromptChannel: boolean
 ): number {
-  const lastInputAt = facts.readLastDrivingInputAt(ptyId)
+  const lastInputAt = facts.readLastTypedInputAt(ptyId)
   if (lastInputAt === null || viaPromptChannel) {
     return 0
   }
