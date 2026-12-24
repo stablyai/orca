@@ -17,10 +17,10 @@ export function correctMarkInputRule(rule: InputRule, type: MarkType): InputRule
       return null
     }
     const marks = storedMarks ?? selection.$from.marks()
-    // Formatting cannot start inside a link and end after it, as from `[_id](url)` to a later underscore.
-    const opener = doc.nodeAt(range.from + match[0].search(/\S/))
-    const openerLink = opener?.marks.find((mark) => mark.type.name === 'link')
-    if (openerLink && !openerLink.isInSet(marks)) {
+    // A label such as `_id` cannot open italic text. At the start of a line it may, since text typed there joins the link.
+    const opener = doc.resolve(range.from + match[0].search(/\S/))
+    const openerLink = opener.nodeAfter?.marks.find((mark) => mark.type.name === 'link')
+    if (opener.parentOffset > 0 && openerLink && !openerLink.isInSet(marks)) {
       return null
     }
     const result = handler(props)
