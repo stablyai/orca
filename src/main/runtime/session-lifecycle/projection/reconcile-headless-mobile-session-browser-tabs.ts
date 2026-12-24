@@ -143,9 +143,6 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     const existingHeadlessBrowserIds = new Set(
       existingHeadlessBrowserTabs.flatMap((tab) => [tab.id, tab.browserWorkspaceId])
     )
-    if (headlessBrowserTabsUnchanged(liveBrowserTabs, existingHeadlessBrowserTabs)) {
-      return
-    }
     const liveIds = liveBrowserTabs.map((tab) => tab.id)
     const liveIdSet = new Set(liveIds)
     // Newly built rows replace a retained row with the same id.
@@ -155,6 +152,17 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
         (!existingHeadlessBrowserIds.has(tab.id) && !liveIdSet.has(tab.id))
     )
     const nextTabs: RuntimeMobileSessionSnapshotTab[] = [...retainedTabs, ...liveBrowserTabs]
+    // As above, compare under the list's selection: an active page beside a shown terminal is no change.
+    const selected = normalizeMobileSessionTabSelection({
+      ...existing,
+      tabs: nextTabs
+    }).tabs.filter(
+      (tab): tab is RuntimeMobileSessionBrowserTab =>
+        tab.type === 'browser' && liveIdSet.has(tab.id)
+    )
+    if (headlessBrowserTabsUnchanged(selected, existingHeadlessBrowserTabs)) {
+      return
+    }
     this.storeMobileSessionSnapshot(
       worktreeId,
       withReconciledBrowserTabs(existing, nextTabs, liveIds, existingHeadlessBrowserIds)

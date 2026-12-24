@@ -151,6 +151,10 @@ it('lists a client-hosted page until it retires on a serve host whose window is 
   const listedTypes = async () =>
     (await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs.map((row) => row.type)
   expect(await listedTypes()).toEqual(['terminal', 'browser'])
+  // A read that changes nothing stores nothing, though the page is active and the terminal is shown.
+  const { snapshotVersion } = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+  const reread = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+  expect(reread.snapshotVersion).toBe(snapshotVersion)
 
   pages.retirePage('page-1', placement)
   expect(await listedTypes()).toEqual(['terminal'])
