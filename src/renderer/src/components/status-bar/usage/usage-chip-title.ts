@@ -132,17 +132,6 @@ export function formatApiSpendUnit(display: ApiSpendDisplay, t: Translate, narro
     : t('auto.components.status.bar.usageChipTitle.apiSpendToday', 'today')
 }
 
-/** One-line spend for rows and labels: "~$4.20 today", "1.2M tok today". */
-export function formatApiSpendText(display: ApiSpendDisplay, t: Translate): string {
-  return display.tokens
-    ? t('auto.components.status.bar.usageChipTitle.apiSpendTokensText', '{{amount}} tok today', {
-        amount: display.amount
-      })
-    : t('auto.components.status.bar.usageChipTitle.apiSpendText', '{{amount}} today', {
-        amount: display.amount
-      })
-}
-
 /** Hover for an API-key chip: who bills it, today's estimate and tokens, and why it is an estimate. */
 export function formatApiSpendChipTitle(
   p: ProviderRateLimits,
