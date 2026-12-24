@@ -162,6 +162,7 @@ function toAiVaultSessionOwnerWorkspace(
           })
         : undefined),
     isArchived: worktree.isArchived,
-    priorWorktreeIds: worktree.priorWorktreeIds
+    priorWorktreeIds: worktree.priorWorktreeIds,
+    linkedSessionPaths: worktree.linkedSessionPaths
   }
 }

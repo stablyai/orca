@@ -24,7 +24,12 @@ export type AiVaultSessionOwnerWorkspace = Pick<
   Worktree,
   'id' | 'path' | 'repoId' | 'displayName'
 > &
-  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds' | 'taskFolderRoot'>>
+  Partial<
+    Pick<
+      Worktree,
+      'hostId' | 'isArchived' | 'priorWorktreeIds' | 'linkedSessionPaths' | 'taskFolderRoot'
+    >
+  >
 
 export type AiVaultSessionOwnerRepo = {
   id: string

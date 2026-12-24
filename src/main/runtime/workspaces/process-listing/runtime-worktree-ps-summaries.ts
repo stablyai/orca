@@ -113,6 +113,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
         ? recordedCrossStoreParent
         : undefined
     const priorWorktreeIds = meta?.priorWorktreeIds ?? worktree.priorWorktreeIds
+    const linkedSessionPaths = meta?.linkedSessionPaths ?? worktree.linkedSessionPaths
     const hostId = meta?.hostId ?? worktree.hostId
     setPsSummary(summaries, {
       workspaceKind: 'git',
@@ -125,6 +126,7 @@ export function buildRuntimeWorktreePsSummaries(args: {
       path: worktree.path,
       // Session history follows a renamed or moved workspace to its older paths.
       ...(priorWorktreeIds?.length ? { priorWorktreeIds } : {}),
+      ...(linkedSessionPaths?.length ? { linkedSessionPaths } : {}),
       branch: worktree.branch,
       isArchived: worktree.isArchived,
       isMainWorktree: worktree.isMainWorktree,

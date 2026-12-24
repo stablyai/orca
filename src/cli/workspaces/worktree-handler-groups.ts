@@ -15,6 +15,11 @@ export const WORKTREE_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./worktree.js')).WORKTREE_HANDLERS
   },
   {
+    name: 'worktree-link-history',
+    keys: ['worktree link-history'],
+    load: async () => (await import('./worktree-history-link-handler.js')).WORKTREE_HISTORY_HANDLERS
+  },
+  {
     name: 'worktree-activate',
     keys: ['worktree activate'],
     load: async () => (await import('./worktree-activate.js')).WORKTREE_ACTIVATE_HANDLERS

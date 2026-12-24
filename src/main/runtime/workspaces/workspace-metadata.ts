@@ -11,6 +11,7 @@ import {
   updateRuntimeManagedWorktreeMetadata
 } from './metadata/runtime-managed-worktree-metadata'
 import { releaseBotHomeOwners } from './metadata/release-bot-home-owners'
+import { linkWorktreeHistoryPath } from './metadata/worktree-history-path'
 import type { CrossStoreParentRef } from '../../../shared/worktree/lineage-types'
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -91,6 +92,14 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       fetchRemote: (repoPath, remote, options) =>
         this.fetchRemoteWithCache(repoPath, remote, options)
     })
+  }
+
+  async linkManagedWorktreeHistory(selector: string, fromPath: string) {
+    const worktree = await this.resolveGitWorktreeSelector(selector)
+    await linkWorktreeHistoryPath(this.requireStore(), worktree, fromPath)
+    this.invalidateResolvedWorktreeCache()
+    this.notifyWorktreesChanged(worktree.repoId)
+    return this.showManagedWorktree(`id:${worktree.id}`, LOCAL_EXECUTION_HOST_ID)
   }
 
   /** A teammate's write leaves the owner's unread mark (rule 6). */
