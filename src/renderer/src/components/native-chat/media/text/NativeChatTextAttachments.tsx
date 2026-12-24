@@ -215,12 +215,12 @@ function AttachmentButton({
           canOpen
             ? {
                 label: actionLabel,
-                // The full name, which the card may truncate, alongside what a click does.
+                // A referenced file shows its path, to tell same-named files apart; a stored copy's is internal.
                 tooltip: uploadFailed
                   ? uploadState.reason
                   : uploadProgress !== undefined
                     ? `${name} (${uploadProgress}%)`
-                    : `${actionLabel}: ${name}`,
+                    : `${actionLabel}: ${stored ? name : path}`,
                 onOpen: (event) => {
                   if (!visible) {
                     return
