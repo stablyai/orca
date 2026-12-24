@@ -158,22 +158,22 @@ it('keeps a huge diff small enough for a phone row, with whole lines and the tru
   expect(shown).toEqual(lines.slice(0, shown.length))
 })
 
-it('never lets the saved diff show less than the call itself does', () => {
-  const hunk = { oldStart: 1, oldLines: 2, newStart: 1, newLines: 2 }
-  const lines = [` ${'x'.repeat(60_000)}`, '-before', '+after']
-  const written = editCardFile(
-    journaledEdit('Write', { content: `${'x'.repeat(60_000)}\nafter\n` }, [{ ...hunk, lines }])
-  )
-  expect(written).toMatchObject({ added: 1, removed: 1, truncated: true })
-  expect(written?.lines.map((line) => line.text.length)).toEqual([2_000, 6, 5])
-
-  const side = (word: string) =>
-    Array.from({ length: 900 }, (_, index) => `${word} number ${index}`)
+it('shows every row of an Edit whose diff was cut, with the true counts', () => {
+  const side = (word: string) => Array.from({ length: 1_200 }, (_, index) => `${word} row ${index}`)
   const [before, after] = [side('before'), side('after')]
-  const edited = editCardFile(
-    journaledEdit('Edit', { old_string: before.join('\n'), new_string: after.join('\n') }, [
-      { ...hunk, lines: [...before.map((line) => `-${line}`), ...after.map((line) => `+${line}`)] }
-    ])
-  )
-  expect(edited).toMatchObject({ added: 900, removed: 900, truncated: false })
+  const lines = [...before.map((row) => `-${row}`), ...after.map((row) => `+${row}`)]
+  const patch = [{ oldStart: 1, oldLines: 1_200, newStart: 1, newLines: 1_200, lines }]
+  const call = { old_string: before.join('\n'), new_string: after.join('\n') }
+  const file = editCardFile(journaledEdit('Edit', call, patch))
+  expect(file).toMatchObject({ added: 1_200, removed: 1_200, truncated: true })
+  // The card's own limit, not the saved diff's.
+  expect(file?.lines).toHaveLength(2_000)
+})
+
+it('clips a huge line of a cut diff instead of dropping the rows after it', () => {
+  const lines = [` ${'x'.repeat(60_000)}`, '-before', '+after']
+  const patch = [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines }]
+  const file = editCardFile(journaledEdit('Write', { content: 'after' }, patch))
+  expect(file).toMatchObject({ added: 1, removed: 1, truncated: true })
+  expect(file?.lines.map((line) => line.text.length)).toEqual([2_000, 6, 5])
 })

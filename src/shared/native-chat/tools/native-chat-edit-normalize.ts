@@ -275,7 +275,8 @@ export function editFilesFromToolPair(pair: {
   }
 
   if (input && CLAUDE_EDIT_TOOLS.has(pair.name)) {
-    return claudeEditFiles(pair.name, input, pair.result?.output)
+    const files = claudeEditFiles(pair.name, input, pair.result?.output)
+    return patch?.cut && files ? files.map((file) => ({ ...file, ...patch.cut })) : files
   }
 
   if (!PATCH_TEXT_TOOLS.has(pair.name)) {

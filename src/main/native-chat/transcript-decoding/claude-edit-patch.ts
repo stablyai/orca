@@ -10,7 +10,7 @@ import { MAX_PRESERVED_EDIT_INPUT_BYTES } from '../agent-session-wire/publicatio
 import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
 
 const CUT_COUNTS_BYTES = 64
-const MAX_SAVED_LINE_CHARS = 2_000
+const MAX_CUT_LINE_CHARS = 2_000
 
 /** Resolved result hunks; call-side snippet pairs cannot supply real file line numbers. */
 export function claudeEditPatch(
@@ -99,11 +99,12 @@ export function claudeJournalEditPatch(
     message.tool_use_result ?? message.toolUseResult,
     MAX_PRESERVED_EDIT_INPUT_BYTES
   )
-  return patch?.cut && holdsWholeEdit(input) ? null : patch
+  // The card then draws the call's own rows, which are whole, with the patch's counts.
+  return patch?.cut && snippetsHoldEdit(input) ? { ...patch, hunks: [] } : patch
 }
 
-/** Whether the call's own snippets show everything it changed, so a cut patch would show less. */
-function holdsWholeEdit(input: unknown): boolean {
+/** Whether the call's snippets hold every changed row; a replace_all call names only one place. */
+function snippetsHoldEdit(input: unknown): boolean {
   const call = asRecord(input)
   const edits = Array.isArray(call?.edits) ? call.edits : [call]
   return edits.every((entry) => {
@@ -112,15 +113,17 @@ function holdsWholeEdit(input: unknown): boolean {
   })
 }
 
-/** Keeps the first rows a card can draw; `maxBytes` also bounds their JSON and clips a huge line, so
- *  one cannot hide the rest. A cut patch says so and counts every row. */
+/** Keeps the first rows a card can draw, within `maxBytes` of JSON; past that a huge line is clipped,
+ *  so it cannot hide the rest. A cut patch counts the whole edit's rows. */
 export function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): NativeChatEditPatch {
+  const lineLimit = exceedsBytes(patch, maxBytes) ? MAX_CUT_LINE_CHARS : Number.POSITIVE_INFINITY
   const hunks: NativeChatEditPatchHunk[] = []
   let bytesLeft =
     maxBytes === undefined
       ? Number.POSITIVE_INFINITY
       : maxBytes - jsonBytes({ ...patch, hunks: [] }) - CUT_COUNTS_BYTES
-  let rowsLeft = MAX_EDIT_LINES
+  // One row over the card's own cap, so a client that ignores `cut` still marks it.
+  let rowsLeft = MAX_EDIT_LINES + 1
   let added = 0
   let removed = 0
   let cut = false
@@ -136,8 +139,8 @@ export function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): Nat
         cut = true
         continue
       }
-      const clipped = maxBytes !== undefined && line.length > MAX_SAVED_LINE_CHARS
-      const row = clipped ? `${sliceAtCodeUnitLimit(line, MAX_SAVED_LINE_CHARS)}…` : line
+      const clipped = line.length > lineLimit
+      const row = clipped ? `${sliceAtCodeUnitLimit(line, lineLimit)}…` : line
       cut ||= clipped
       rowsLeft -= 1
       bytesLeft -= maxBytes === undefined ? 0 : jsonBytes(row) + 1
@@ -151,5 +154,17 @@ export function capEditPatch(patch: NativeChatEditPatch, maxBytes?: number): Nat
       hunks.push({ ...hunk, lines })
     }
   }
-  return cut ? { ...patch, hunks, cut: patch.cut ?? { added, removed } } : patch
+  return cut || rowsLeft <= 0 ? { ...patch, hunks, cut: patch.cut ?? { added, removed } } : patch
+}
+
+function exceedsBytes(patch: NativeChatEditPatch, maxBytes: number | undefined): boolean {
+  if (maxBytes === undefined) {
+    return false
+  }
+  // JSON is never shorter than its text, so a huge patch is not encoded to learn its size.
+  const chars = patch.hunks.reduce(
+    (total, hunk) => hunk.lines.reduce((sum, line) => sum + line.length, total),
+    0
+  )
+  return chars > maxBytes || jsonBytes(patch) > maxBytes - CUT_COUNTS_BYTES
 }
