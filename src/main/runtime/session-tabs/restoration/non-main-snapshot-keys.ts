@@ -39,59 +39,6 @@ export function buildAcceptedRendererMobileSnapshot(args: {
   }
 }
 
-/** Retains unchanged renderer worktrees and queues resyncs for missing or stale accepted snapshots. */
-export function reconcileUnchangedRendererWorktrees(args: {
-  unchangedWorktreeIds: readonly string[] | undefined
-  mainWrites: (worktreeId: string) => boolean
-  snapshots: ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
-  acceptedByWorktree: ReadonlyMap<string, AcceptedRendererMobileSnapshot>
-  removedByWorktree: ReadonlyMap<string, { rejectedPublication?: boolean }>
-  incomingWorktreeIds: ReadonlySet<string> | null
-  resyncWorktreeIds: Set<string>
-  markNext: (worktreeId: string, existsInStore: boolean) => void
-  isCurrent: (
-    existing: RuntimeMobileSessionTabsSnapshot | undefined,
-    accepted: AcceptedRendererMobileSnapshot | undefined
-  ) => boolean
-  deleteAccepted: (worktreeId: string) => void
-}): void {
-  const {
-    unchangedWorktreeIds,
-    mainWrites,
-    snapshots,
-    acceptedByWorktree,
-    removedByWorktree,
-    incomingWorktreeIds,
-    resyncWorktreeIds,
-    markNext,
-    isCurrent,
-    deleteAccepted
-  } = args
-  for (const worktreeId of unchangedWorktreeIds ?? []) {
-    if (mainWrites(worktreeId)) {
-      continue
-    }
-    const existing = snapshots.get(worktreeId)
-    const accepted = acceptedByWorktree.get(worktreeId)
-    if (existing) {
-      markNext(worktreeId, true)
-    }
-    // Do not request republish for fenced frames; every sync would request another equally fenced frame.
-    if (!existing && removedByWorktree.get(worktreeId)?.rejectedPublication) {
-      markNext(worktreeId, false)
-      continue
-    }
-    if (isCurrent(existing, accepted)) {
-      continue
-    }
-    if (!incomingWorktreeIds?.has(worktreeId)) {
-      resyncWorktreeIds.add(worktreeId)
-    }
-    // Clear accepted pairs before republish or the still-retained accept gate rejects its frame.
-    deleteAccepted(worktreeId)
-  }
-}
-
 /** Caches stored snapshot keys outside main's owned set so steady syncs avoid O(N) Set copies. */
 export class NonMainSnapshotKeyCache {
   private cache: {
