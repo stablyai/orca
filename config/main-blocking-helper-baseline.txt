@@ -330,6 +330,7 @@
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
 18 src/main/codex/trust/toml/config-toml-trust.ts
 6 src/main/command-code/hook-service.ts
+1 src/main/command-path/command-path-directory-worker-client.ts
 5 src/main/composio/composio-bot-tool.ts
 5 src/main/composio/composio-bots.ts
 1 src/main/computer/macos-native/macos-native-provider-paths.ts
@@ -522,7 +523,6 @@
 2 src/main/ipc/browser/browser-session-profile-ipc.ts
 1 src/main/ipc/browser/lazy-browser-session-profile-ipc.ts # session-profile charge moved from browser.ts; the module imports on first invoke, so readFileSync never runs at boot
 6 src/main/ipc/cli.ts
-1 src/main/ipc/command-path/command-path-directory-worker-client.ts
 2 src/main/ipc/computer-use-permissions.ts
 2 src/main/ipc/custom-app-icon.ts
 1 src/main/ipc/desktop-core-owner-setting-ipc.ts # explicit user toggle of hidden experimental desktop-core-owner.json setting
