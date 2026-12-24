@@ -93,6 +93,8 @@ export type PluginHostListEntry = {
   /** Dev folders: file changes the host had seen when it last loaded the folder, so a client can
    *  tell a reload happened. Absent on older hosts and installed plugins. */
   devChangeCount?: number
+  /** Opaque approved revision pinned when a Session History menu opens. */
+  sessionHistoryRevision?: string
   official: boolean
   bundled: boolean
   capabilities: { kind: string; description: string }[]
@@ -110,6 +112,8 @@ export type PluginHostListEntry = {
     context: 'global' | 'workspace' | 'worktree'
     handler: { type: 'built-in'; action: string } | { type: 'worker' }
     keybindings: { key: string; when: 'global' | 'workspace' | 'worktree' }[]
+    /** Also offered in the Agent Session History row menu. Absent on older hosts. */
+    sessionHistory?: true
     /** The built-in action it runs in place of; absent on older hosts. */
     replaces?: string
     /** Another plugin, installed earlier, replaces the same action, so this one does not. */

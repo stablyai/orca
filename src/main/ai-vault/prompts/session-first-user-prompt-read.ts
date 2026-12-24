@@ -13,7 +13,7 @@ import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transc
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import { withFullFirstUserPromptCapture } from './session-scanner-first-user-prompt-capture'
 import { parseForHost } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
-import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { historySqliteSource } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type { FileWithMtime } from '../session-scanner-types'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 import { configureOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
@@ -81,27 +81,9 @@ async function parseSessionForFullFirstUserPrompt(args: {
     })
   }
   // Full capture must run in the actual reader, including WSL guests.
-  if (
-    agent === 'opencode' ||
-    agent === 'opencode2' ||
-    agent === 'zcode' ||
-    agent === 'hermes' ||
-    agent === 'devin'
-  ) {
-    // Legacy OpenCode JSON and Devin exports use the file parser, even with a session ID.
-    const sqlite =
-      splitOpenCodeSqliteCandidate(filePath, agent) ??
-      (sessionId && agent !== 'devin' && !(agent === 'opencode' && filePath.endsWith('.json'))
-        ? { dbPath: filePath, sessionId }
-        : null)
-    if (sqlite) {
-      return parseForHost({
-        ...sqlite,
-        agent: agent === 'opencode' ? undefined : agent,
-        fullFirstUserPrompt: true,
-        platform: process.platform
-      })
-    }
+  const sqlite = historySqliteSource(agent, filePath, sessionId)
+  if (sqlite) {
+    return parseForHost({ ...sqlite, fullFirstUserPrompt: true, platform: process.platform })
   }
 
   const file = await fileWithMtimeForPath(filePath)

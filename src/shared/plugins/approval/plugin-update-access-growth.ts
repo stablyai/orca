@@ -132,6 +132,21 @@ export function pluginUpdateAccessGrowth(
     ? null
     : nextExecution
   const contributions = AUTHORITY_POINTS.filter((point) => {
+    if (point === 'commands') {
+      // Removing a command from the row menu leaves its palette access unchanged.
+      const approved = new Set(
+        (installed.contributes.commands ?? [])
+          .filter((command) => command.sessionHistory)
+          .map((command) => command.id)
+      )
+      if (
+        (next.contributes.commands ?? []).some(
+          (command) => command.sessionHistory && !approved.has(command.id)
+        )
+      ) {
+        return true
+      }
+    }
     if (point === 'customEditors') {
       return customEditorsGrow(
         installed.contributes.customEditors ?? [],

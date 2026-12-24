@@ -54,6 +54,13 @@ function rememberConfirmedWslSessions(
 
 const isWslSession = (session: AiVaultSession): boolean => isWslUncPath(session.filePath)
 
+// Mark only the fallback copy. Other cached scans may still hold the confirmed row.
+const carriedFromWsl = Symbol('carriedFromWsl')
+
+export function isCarriedWslSession(session: AiVaultSession): boolean {
+  return carriedFromWsl in session
+}
+
 /**
  * A failed running-list probe says nothing about WSL: keep the last confirmed WSL rows, marked
  * partial, rather than letting every WSL session vanish until the probe recovers.
@@ -78,9 +85,10 @@ export function carryOverUnconfirmedWslSessions(
   if (carried.length === 0) {
     return result
   }
+  const displayOnly = carried.map((session) => ({ ...session, [carriedFromWsl]: true }))
   return {
     ...result,
-    sessions: [...result.sessions, ...carried].sort((a, b) =>
+    sessions: [...result.sessions, ...displayOnly].sort((a, b) =>
       b.modifiedAt.localeCompare(a.modifiedAt)
     ),
     issues: [

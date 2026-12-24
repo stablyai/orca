@@ -27,6 +27,7 @@ export type PluginCommandRegistration = {
   context: 'global' | 'workspace'
   handler: { type: 'built-in'; action: PluginCommandAliasActionId } | { type: 'worker' }
   keybindings: PluginCommandKeybinding[]
+  sessionHistory?: true
   /** The built-in action this worker command runs in place of. */
   replaces?: PluginCommandAliasActionId
 }
@@ -181,6 +182,7 @@ function registrationsForManifest(
         ? { type: 'worker' as const }
         : { type: 'built-in' as const, action: command.action as PluginCommandAliasActionId },
     keybindings: keybindingsForCommand(command, bindingsByCommand.get(command.id) ?? []),
+    ...(command.sessionHistory ? { sessionHistory: true as const } : {}),
     ...(command.replaces !== undefined && isPluginCommandAliasActionId(command.replaces)
       ? { replaces: command.replaces }
       : {})

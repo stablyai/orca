@@ -76,6 +76,52 @@ export function attachAiVaultScopeCwdAliases(
   return changed ? { ...result, sessions } : result
 }
 
+// A selected row can record a linked root or its real spelling. Only resolve registered roots.
+export function sessionWithWorkspaceAliases(
+  session: AiVaultSession,
+  scope: AiVaultScopeRealPaths
+): AiVaultSession {
+  const { cwd, filePath } = session
+  if (
+    !scope.links.length ||
+    !cwd ||
+    !isAbsolute(cwd) ||
+    sessionFileExecutionNamespace(filePath) !== 'native'
+  ) {
+    return session
+  }
+  const physical = resolveRegisteredCwd(cwd, scope.links)
+  const aliases = scopeAliasesFor(physical, scope.links)
+  if (physical !== cwd) {
+    aliases.push(physical)
+  }
+  return aliases.length ? { ...session, cwdAliases: aliases } : session
+}
+
+function resolveRegisteredCwd(cwd: string, links: readonly AiVaultScopeLink[]): string {
+  let path = cwd
+  let remaining = Infinity
+  for (;;) {
+    let closest: { realPath: string; suffix: string } | undefined
+    for (const { scopePath, realPath } of links) {
+      const suffix = relativePathInsideRoot(scopePath, path)
+      if (suffix !== null && (!closest || suffix.length < closest.suffix.length)) {
+        closest = { realPath, suffix }
+      }
+    }
+    if (!closest) {
+      return path
+    }
+    // realpath resolved the entire prefix, so a nested link must consume more of the suffix.
+    const { realPath, suffix } = closest
+    if (suffix.length >= remaining) {
+      throw new Error('Inconsistent workspace links')
+    }
+    remaining = suffix.length
+    path = suffix ? join(realPath, suffix) : realPath
+  }
+}
+
 function scopeAliasesFor(cwd: string, links: readonly AiVaultScopeLink[]): string[] {
   const aliases: string[] = []
   for (const { scopePath, realPath } of links) {

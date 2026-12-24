@@ -37,6 +37,7 @@ const HOVER_ACTION_GROUP_CLASS = `${HOVER_ACTION_GROUP_BASE} ${HOVER_ACTION_GROU
 
 export function SessionRowTrailingActions({
   session,
+  allowPluginActions,
   detailsExpanded,
   detailsId,
   detailsTooltip,
@@ -64,6 +65,7 @@ export function SessionRowTrailingActions({
   actionsHidden = false
 }: {
   session: AiVaultSession
+  allowPluginActions: boolean
   detailsExpanded: boolean
   detailsId: string
   detailsTooltip: string
@@ -278,6 +280,7 @@ export function SessionRowTrailingActions({
           </Tooltip>
           <DropdownMenuContent align="end">
             <SessionActionMenuItems
+              pluginSession={allowPluginActions ? session : undefined}
               resumeDisabled={resumeDisabled}
               resumeHidden={resumeHidden}
               resumeLabel={resumeLabel}
@@ -287,7 +290,7 @@ export function SessionRowTrailingActions({
               onResumeInNewCli={onResumeInNewCli}
               onJumpToOriginalPane={onJumpToOriginalPane}
               showJumpToWorktree={showJumpToWorktree}
-              jumpWorkspaceId={worktreeInfo?.worktreeId}
+              worktreeInfo={worktreeInfo}
               onJumpToWorktree={onJumpToWorktree}
               onCopyResume={onCopyResume}
               onCopyId={onCopyId}

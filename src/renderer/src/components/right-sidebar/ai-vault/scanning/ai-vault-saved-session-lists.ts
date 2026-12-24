@@ -111,6 +111,7 @@ function database(): Promise<IDBDatabase> {
 // Rows keep only what the list shows: the latest turn, not the conversation or prompts.
 function savedRow(session: AiVaultSession): AiVaultSession {
   const {
+    historyToken: _historyToken,
     previewMessages: _previewMessages,
     previewMessagesTruncated: _previewMessagesTruncated,
     firstUserPrompt: _firstUserPrompt,

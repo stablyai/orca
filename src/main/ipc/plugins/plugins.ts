@@ -12,6 +12,11 @@ import { registerPluginStatusBarHandlers } from './plugin-status-bar-ipc'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import { pluginConsentRequestSchema } from '../../../shared/plugins/approval/plugin-consent-request'
 import {
+  pluginHistoryMenuAction,
+  pluginSessionHistoryInvocationSchema
+} from '../../../shared/plugins/commands/plugin-session-history'
+import { isFullTrustUIRendererMainFrame } from '../ui'
+import {
   registerLazyPluginMarketplaceHandlers,
   type PluginMarketplaceHandlerServicesSource
 } from './lazy-plugin-marketplaces-ipc'
@@ -44,13 +49,20 @@ const setEnabledArgsSchema = lazyZodSchema(() =>
 )
 
 const invokeCommandArgsSchema = lazyZodSchema(() =>
-  z.object({
-    pluginKey: z.string().min(1),
-    commandId: z.string().min(1),
-    args: z.unknown().optional(),
-    /** Run only if the worker can start it within this many ms (a replacement's fallback). */
-    timeoutMs: z.number().int().positive().max(60_000).optional()
-  })
+  z
+    .object({
+      pluginKey: z.string().min(1),
+      commandId: z.string().min(1),
+      args: z.unknown().optional(),
+      sessionHistory: pluginSessionHistoryInvocationSchema.optional(),
+      /** Run only if the worker can start it within this many ms (a replacement's fallback). */
+      timeoutMs: z.number().int().positive().max(60_000).optional()
+    })
+    .refine(
+      ({ sessionHistory, args, timeoutMs }) =>
+        !sessionHistory || (args === undefined && timeoutMs === undefined),
+      'sessionHistory cannot be combined with args or timeoutMs'
+    )
 )
 
 const logsArgsSchema = lazyZodSchema(() => z.object({ pluginKey: z.string().min(1) }))
@@ -224,13 +236,21 @@ export function registerPluginHandlers(
     )
   })
 
-  ipc.handle('plugins:invokeCommand', async (_event, args: unknown) => {
+  ipc.handle('plugins:invokeCommand', async (event, args: unknown, historyAction?: unknown) => {
     // Why before whenReady: the caller's deadline started when it asked, not when plugins loaded.
     const askedAt = Date.now()
     await pluginService.whenReady()
     const parsed = invokeCommandArgsSchema.parse(args)
+    const { pluginKey, commandId, sessionHistory } = parsed
+    if (
+      sessionHistory &&
+      (!isFullTrustUIRendererMainFrame(event) ||
+        historyAction !== pluginHistoryMenuAction(pluginKey, commandId, sessionHistory))
+    ) {
+      throw new Error('Session History requires a matching menu selection')
+    }
     const startBy = parsed.timeoutMs === undefined ? undefined : askedAt + parsed.timeoutMs
-    return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
+    return pluginService.invokeCommand(pluginKey, commandId, parsed.args, startBy, sessionHistory)
   })
 
   ipc.handle('plugins:getLogs', async (_event, args: unknown) => {

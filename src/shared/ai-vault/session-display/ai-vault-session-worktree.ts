@@ -15,7 +15,10 @@ import {
 } from '../../file-access/cross-platform-path'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
-import { matchAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-cwd-candidates'
+import {
+  hasAmbiguousSessionOwner,
+  rankAiVaultSessionCwdCandidates
+} from '../scanning/ai-vault-session-cwd-candidates'
 import { aiVaultPriorWorktreePaths } from '../scanning/ai-vault-prior-worktree-paths'
 import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
 
@@ -39,6 +42,8 @@ export type AiVaultSessionWorktreeInfo = {
   label: string
   path: string
   worktreeId?: string
+  /** The native jump target cannot be confirmed as the session's owner. */
+  ambiguousOwner?: true
 }
 
 type WorktreeCandidate = {
@@ -103,44 +108,48 @@ function resolveWorktreeInfoFromCandidates(
       !candidate.worktree.isArchived
   )
   if (recorded) {
-    return worktreeInfoFromCandidate(recorded)
+    return worktreeInfoFromCandidate(recorded, paneOwnerWorkspaceId)
   }
 
   if (!session.cwd) {
     return null
   }
 
-  const matched = matchAiVaultSessionCwdCandidates(
+  const { matches, remainders } = rankAiVaultSessionCwdCandidates(
     session,
     session.cwd,
     hostCandidates,
-    paneOwnerWorkspaceId
-      ? (left, right) =>
-          compareWorktreeCandidates(left, right) ||
-          // Equal roots on one host cannot tell shared-path folder workspaces apart; the session's own pane can.
-          Number(right.worktree.id === paneOwnerWorkspaceId) -
-            Number(left.worktree.id === paneOwnerWorkspaceId)
-      : compareWorktreeCandidates
+    (left, right) =>
+      right.normalizedPathLength - left.normalizedPathLength ||
+      Number(left.source === 'prior-path') - Number(right.source === 'prior-path') ||
+      Number(right.worktree.id === paneOwnerWorkspaceId) -
+        Number(left.worktree.id === paneOwnerWorkspaceId)
   )
 
-  const best = matched[0]
+  const best = matches[0]
   if (!best) {
-    return {
-      status: 'unavailable',
-      label: aiVaultWorktreeCompactPath(session.cwd),
-      path: session.cwd
-    }
+    return unavailableWorktreeInfo(session.cwd)
   }
 
-  return worktreeInfoFromCandidate(best)
+  const info = worktreeInfoFromCandidate(best, paneOwnerWorkspaceId)
+  if (hasAmbiguousSessionOwner(session, best, matches, remainders)) {
+    info.ambiguousOwner = true
+  }
+  return info
 }
 
-function worktreeInfoFromCandidate(candidate: WorktreeCandidate): AiVaultSessionWorktreeInfo {
+function worktreeInfoFromCandidate(
+  candidate: WorktreeCandidate,
+  paneOwnerWorkspaceId?: string | null
+): AiVaultSessionWorktreeInfo {
   return {
     status: candidate.status,
     label: candidate.worktree.displayName || aiVaultWorktreeCompactPath(candidate.path),
     path: candidate.path,
-    worktreeId: candidate.worktree.id
+    worktreeId: candidate.worktree.id,
+    ...(paneOwnerWorkspaceId && paneOwnerWorkspaceId !== candidate.worktree.id
+      ? { ambiguousOwner: true }
+      : {})
   }
 }
 
@@ -294,17 +303,6 @@ function makeWorktreeCandidates(
 function hasUsablePath(pathValue: string): boolean {
   const trimmed = pathValue.trim()
   return Boolean(trimmed && isRuntimePathAbsolute(trimmed))
-}
-
-function compareWorktreeCandidates(left: WorktreeCandidate, right: WorktreeCandidate): number {
-  const lengthDifference = right.normalizedPathLength - left.normalizedPathLength
-  if (lengthDifference !== 0) {
-    return lengthDifference
-  }
-  if (left.source === right.source) {
-    return 0
-  }
-  return left.source === 'current-path' ? -1 : 1
 }
 
 function unavailableWorktreeInfo(pathValue: string): AiVaultSessionWorktreeInfo {

@@ -190,6 +190,50 @@ person sees each replacement before approving the plugin and can switch it back 
 page. When two plugins replace the same action, the one installed first does, and the other's log
 says so.
 
+A global worker command can also appear on local **Agent Session History** rows on desktop
+(`engines.orca` of at least `>=1.4.321`). For example, a collection plugin can add this to its
+`trusted-worker` manifest and register `collect` in its worker.
+
+```json
+{
+  "capabilities": [{ "kind": "history:selection" }],
+  "contributes": {
+    "commands": [{ "id": "collect", "title": "Move to group…", "sessionHistory": true }]
+  }
+}
+```
+
+Session History actions require an approved installed snapshot. Live development folders can
+still run ordinary commands. To test the menu, unload the development override with
+`orca plugin dev unload ./my-plugin`, then run `orca plugin install ./my-plugin` and follow
+the approval prompt. Use `orca plugin update <plugin-key>` to pick up later edits.
+
+Opening the menu sends nothing. When the user chooses a command in the row's **…** or
+right-click menu, the trusted desktop UI supplies the selection. The host checks access and
+revalidates the row, relying on the UI for the user gesture. The command receives
+`{ sessionHistory: { hostId: 'local', agent, sessionId, workspaceId, chatId? } }`.
+See `SessionHistorySelection` in `orca/worker`.
+
+Treat `sessionId` as an opaque row ID. It can repeat across accounts or fall back to the Orca
+journal ID. Never assume it is a provider ID or pass it to `agent.resume`. Pi keys containing
+a slash or backslash become opaque IDs ending in `-pi`. A literal header matching the full
+output format (64 lowercase hex digits followed by `-pi`) is also projected, so it cannot
+alias a path. On hosts where `agent.listSessions` still returns raw Pi keys, the same row can
+have a different ID in that list. Moving a path-backed transcript can also change its ID.
+
+Store the selection as received. Keep the `chatId` when the local journal identifies the native
+owner. An inferred owner alone supplies neither a chat ID nor its workspace to the plugin.
+The workspace ID matches `workspace.list` or is `null` if unknown, ambiguous or path-based.
+Never substitute the focused workspace.
+The selection excludes titles, paths and messages and needs no `history:read` grant.
+Rows retained for display after a WSL scan fails cannot supply a selection. Orca checks
+the source again after activation, including the session ID in file-backed history.
+A transcript can still disappear after that check. If a later operation cannot find the session, ask the user to refresh History and select the row again.
+
+The palette and shortcuts still run the same command without a selection. Check
+`args?.sessionHistory` before using the row. That argument is reserved for the menu on opted-in
+commands, which cannot specify `action`, `replaces` or `"when": "workspace"`.
+
 To test a handler without reproducing the real trigger, fire the event at a development plugin:
 
 ```sh

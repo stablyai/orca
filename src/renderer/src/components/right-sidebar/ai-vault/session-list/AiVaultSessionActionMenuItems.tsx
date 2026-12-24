@@ -12,11 +12,15 @@ import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdow
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
+import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import { SessionHistoryPluginActions } from './SessionHistoryPluginActions'
 import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
 import { isAiVaultFolderWorkspaceId } from './ai-vault-session-worktree-affordances'
 
 export function SessionActionMenuItems({
   menuKind = 'dropdown',
+  pluginSession,
   resumeDisabled,
   resumeLabel,
   resumeHidden = false,
@@ -26,7 +30,7 @@ export function SessionActionMenuItems({
   onResumeInNewCli,
   onJumpToOriginalPane,
   showJumpToWorktree,
-  jumpWorkspaceId,
+  worktreeInfo,
   onJumpToWorktree,
   onCopyResume,
   onCopyId,
@@ -39,6 +43,7 @@ export function SessionActionMenuItems({
   onDelete
 }: {
   menuKind?: 'dropdown' | 'context'
+  pluginSession?: AiVaultSession
   resumeDisabled: boolean
   resumeLabel: string
   resumeHidden?: boolean
@@ -49,7 +54,7 @@ export function SessionActionMenuItems({
   onResumeInNewCli?: () => void
   onJumpToOriginalPane?: () => void
   showJumpToWorktree: boolean
-  jumpWorkspaceId?: string | null
+  worktreeInfo: AiVaultSessionWorktreeInfo | null
   onJumpToWorktree?: () => void
   // Hide resume-command copy for zero-turn sessions; it would reopen an empty conversation despite not-saved status.
   onCopyResume?: () => void
@@ -91,7 +96,7 @@ export function SessionActionMenuItems({
       {showJumpToWorktree ? (
         <Item disabled={!onJumpToWorktree} onSelect={onJumpToWorktree}>
           <PanelTopOpen className="size-3.5" />
-          {isAiVaultFolderWorkspaceId(jumpWorkspaceId)
+          {isAiVaultFolderWorkspaceId(worktreeInfo?.worktreeId)
             ? t(
                 'auto.components.right.sidebar.AiVaultSessionWorktree.jumpToFolder',
                 'Jump to Folder'
@@ -176,6 +181,13 @@ export function SessionActionMenuItems({
         <Item onSelect={onCopyPath}>
           {t('auto.components.right.sidebar.AiVaultSessionRow.copyLogPath', 'Copy Log Path')}
         </Item>
+      ) : null}
+      {pluginSession ? (
+        <SessionHistoryPluginActions
+          menuKind={menuKind}
+          session={pluginSession}
+          workspaceId={worktreeInfo?.ambiguousOwner ? null : worktreeInfo?.worktreeId}
+        />
       ) : null}
       {onDelete ? (
         <>

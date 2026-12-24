@@ -18,6 +18,7 @@ type ContributionValidationManifest = {
     commands: (IdentifiedContribution & {
       action?: string
       replaces?: string
+      sessionHistory?: true
       when?: 'global' | 'workspace'
     })[]
     events: { on: PluginEventName }[]
@@ -181,6 +182,23 @@ export function validatePluginManifestContributions(
         path: ['contributes', 'commands', index, 'action'],
         message: `unknown built-in action: ${command.action}`
       })
+    }
+    if (command.sessionHistory) {
+      const path = ['contributes', 'commands', index, 'sessionHistory']
+      if (
+        command.action !== undefined ||
+        command.replaces !== undefined ||
+        command.when === 'workspace'
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path,
+          message: 'requires a global worker command without action or replaces'
+        })
+      }
+      if (!manifest.capabilities.some((capability) => capability.kind === 'history:selection')) {
+        ctx.addIssue({ code: 'custom', path, message: 'requires the history:selection capability' })
+      }
     }
   }
   validateCommandReplacements(manifest.contributes.commands, ctx)

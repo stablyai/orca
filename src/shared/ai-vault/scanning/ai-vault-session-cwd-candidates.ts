@@ -1,4 +1,9 @@
-import { sessionFileExecutionNamespace } from './ai-vault-scope-cwd-match'
+import { parseWslUncPath } from '../../file-access/wsl-paths'
+import {
+  aiVaultSessionInScope,
+  createAiVaultScopeCwdMatcher,
+  sessionFileExecutionNamespace
+} from './ai-vault-scope-cwd-match'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 
@@ -6,6 +11,8 @@ type CwdCandidate = {
   normalizedPath: string
   ownsNormalizedCwd: (normalizedCwd: string, filePath?: string) => boolean
 }
+
+type SessionCwd = Pick<AiVaultSession, 'cwdAliases' | 'filePath'>
 
 /** Sessions that share namespace, cwd and host aliases share one attribution. */
 export function aiVaultSessionProjectCwdKey(
@@ -20,11 +27,21 @@ export function aiVaultSessionProjectCwdKey(
 
 /** Try cwd and host-reported symlink aliases, best match first. */
 export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
-  session: Pick<AiVaultSession, 'cwdAliases' | 'filePath'>,
+  session: SessionCwd,
   cwd: string,
   candidates: readonly T[],
   compare: (left: T, right: T) => number
 ): T[] {
+  return rankAiVaultSessionCwdCandidates(session, cwd, candidates, compare).matches
+}
+
+/** Expose ties before display-only tiebreakers choose the native jump target. */
+export function rankAiVaultSessionCwdCandidates<T extends CwdCandidate>(
+  session: SessionCwd,
+  cwd: string,
+  candidates: readonly T[],
+  compare: (left: T, right: T) => number
+): { matches: T[]; remainders: ReadonlyMap<T, number> } {
   const normalizedCwds = [cwd, ...(session.cwdAliases ?? [])].map(normalizeRuntimePathForComparison)
   const remainderByCandidate = new Map<T, number>()
   for (const candidate of candidates) {
@@ -41,13 +58,39 @@ export function matchAiVaultSessionCwdCandidates<T extends CwdCandidate>(
     }
   }
   const matches = [...remainderByCandidate.keys()]
-  if (!session.cwdAliases?.length) {
-    return matches.sort(compare)
+  // Symlinked roots have unrelated lengths. The shortest remainder identifies the closest root.
+  matches.sort(
+    session.cwdAliases?.length
+      ? (left, right) =>
+          (remainderByCandidate.get(left) ?? 0) - (remainderByCandidate.get(right) ?? 0) ||
+          compare(left, right)
+      : compare
+  )
+  return { matches, remainders: remainderByCandidate }
+}
+
+// A display tiebreaker or a Linux cwd shared by multiple distros cannot prove ownership.
+export function hasAmbiguousSessionOwner<
+  T extends { path: string; status: string; worktree: { id: string } }
+>(
+  session: AiVaultSession,
+  best: T,
+  matches: readonly T[],
+  remainders: ReadonlyMap<T, number>
+): boolean {
+  if (
+    parseWslUncPath(best.path) &&
+    !aiVaultSessionInScope(createAiVaultScopeCwdMatcher([best.path]), session)
+  ) {
+    return true
   }
-  // Symlinked roots have unrelated lengths; the shortest remainder identifies the closest root.
-  return matches.sort(
-    (left, right) =>
-      (remainderByCandidate.get(left) ?? 0) - (remainderByCandidate.get(right) ?? 0) ||
-      compare(left, right)
+  return (
+    best.status === 'active' &&
+    matches.some(
+      (other) =>
+        other.status === 'active' &&
+        other.worktree.id !== best.worktree.id &&
+        remainders.get(other) === remainders.get(best)
+    )
   )
 }
