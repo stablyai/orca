@@ -260,7 +260,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       worktreePath: effectiveWorktreePath,
       effectiveSanitizedName: candidate.effectiveSanitizedName,
       checkoutExistingBranch: candidate.checkoutExistingBranch,
-      localWorktreeGitOptions: worktreeGitOptions,
+      gitOptions: worktreeGitOptions,
       baseRefRefresh,
       rearm: args.rearm,
       timing: args.timing
