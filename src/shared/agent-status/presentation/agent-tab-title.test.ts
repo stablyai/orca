@@ -27,6 +27,7 @@ describe('deriveGeneratedTabTitle', () => {
     ['1) Fix login timeout 2) Add a test', 'Fix login timeout'],
     ['01) Fix login timeout 02) Add a test', 'Fix login timeout'],
     ['1.Fix login timeout 2.Add a test', 'Fix login timeout'],
+    ['1.UI polish 2.Add tests', 'UI polish'],
     ['1、修复登录超时 2、补测试', '修复登录超时'],
     ['1.修复登录超时 2.补测试', '修复登录超时'],
     ['1. Upgrade Node to 2.5 first', 'Upgrade Node to 2.5 first']
@@ -37,10 +38,14 @@ describe('deriveGeneratedTabTitle', () => {
     )
   })
 
-  it('keeps the number of a file name in the pane header title', () => {
-    const agentStatus = { agentType: 'codex' as const, prompt: '1.MD needs updating' }
-    expect(resolvePaneHeaderTitle({ agentStatus }).title).toBe('1.MD needs updating')
-  })
+  it.each(['1.MD needs updating', '3.X to 4.X migration'])(
+    'keeps the number of a file name or version in the pane header title: %s',
+    (prompt) => {
+      expect(resolvePaneHeaderTitle({ agentStatus: { agentType: 'codex', prompt } }).title).toBe(
+        prompt
+      )
+    }
+  )
 
   it('keeps vowel signs and combining accents in the title', () => {
     expect(deriveGeneratedTabTitle('เพิ่มปุ่มค้นหา')).toBe('เพิ่มปุ่มค้นหา')
