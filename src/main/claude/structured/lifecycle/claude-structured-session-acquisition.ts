@@ -180,6 +180,7 @@ export async function acquireClaudeSession(
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       openChat(
         {
+          artifactDisabledBySetting: launch.artifactDisabledBySetting,
           pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
           // Again after the waits: a team rule can arrive while the launch resolves.
           prefixArgs:

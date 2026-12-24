@@ -5,7 +5,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { onMcpServersChanged } from '@/lib/mcp-servers-changed-window-event'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -17,14 +16,13 @@ import type {
 } from '../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
 import {
-  groupAgentSessionMcpServers,
   uncheckedOrcaMcpServerIds,
-  ORCA_MCP_SOURCE,
   withOrcaMcpProblems
 } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { openMcpServersSettings } from '@/components/settings/navigation/open-mcp-servers-settings'
+import { openClaudeArtifactSetting } from '@/components/settings/navigation/open-claude-artifact-setting'
 import {
   McpServerSignInDialog,
   type McpSignInServer
@@ -33,25 +31,19 @@ import { useStableMcpTarget } from '@/components/settings/mcp-servers/use-mcp-se
 import { useSettingsHostLabel } from '@/components/settings/host-scope/use-host-setting'
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import { useStructuredAgentSessionHostExecutionPhase } from '../session/status/structured-agent-session-status-hooks'
-import { isTrayAtRest, mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
+import { isTrayAtRest, mcpTraySummary } from './native-chat-mcp-server-text'
 import {
   NativeChatMcpTrayFailure,
   McpTrayFailureStatus,
   McpTrayLiveStatus
 } from './NativeChatMcpTrayFailure'
-import {
-  NativeChatMcpServerRow,
-  PendingLabel,
-  type McpServerAction
-} from './NativeChatMcpServerRow'
+import { PendingLabel, type McpServerAction } from './NativeChatMcpServerRow'
 import { useDeferredPending } from './use-deferred-pending'
 import { useOrcaMcpProblems } from './use-orca-mcp-problems'
 import { useDesktopAgentSessionMcpPanel } from './use-remote-agent-mcp-loopback'
-
-// Sign-in belongs in the user's browser, where their accounts are.
-const openSignInPage = (url: string): void => {
-  openAppHttpLink(url, { destination: 'system' })
-}
+import { openMcpSignInPage } from './native-chat-mcp-sign-in-page'
+import { showClaudeArtifactsNotice } from './NativeChatMcpArtifactsNotice'
+import { NativeChatMcpTrayList } from './NativeChatMcpTrayList'
 
 /** `/mcp`'s tray on the composer's top edge; each opening mounts a fresh read of the chat's servers. */
 export function NativeChatMcpTray({
@@ -79,9 +71,7 @@ export function NativeChatMcpTray({
       }),
     [sessionId, host]
   )
-  // An agent at rest has no servers to list; re-read once it starts or stops.
   const phase = useStructuredAgentSessionHostExecutionPhase(sessionId, host)
-  // Only a host whose MCP servers are on has a settings page for them.
   const managed = useStructuredAgentSessionHostCapability(host, MCP_SERVERS_RUNTIME_CAPABILITY)
   const [listChanges, setListChanges] = useState(0)
   useEffect(() => {
@@ -97,16 +87,16 @@ export function NativeChatMcpTray({
     call,
     refreshKey: `${opens}:${phase}:${listChanges}`,
     reconnectFeedback: managed,
-    openBrowser: openSignInPage
+    openBrowser: openMcpSignInPage
   })
   const readAgain = panel.retry
   const [retrying, setRetrying] = useState(false)
   const [retries, setRetries] = useState(0)
-  const retry = useCallback(() => {
+  const retry = (): void => {
     setRetrying(true)
     setRetries((count) => count + 1)
     void readAgain().finally(() => setRetrying(false))
-  }, [readAgain])
+  }
   // Before the agent starts, Orca checks its own servers and signs in to them itself.
   const { problems, checking } = useOrcaMcpProblems(
     host,
@@ -138,9 +128,10 @@ export function NativeChatMcpTray({
         retrying={retrying}
         checking={checking}
         dismissSignIn={panel.dismissSignIn}
-        openUrl={openSignInPage}
+        openUrl={openMcpSignInPage}
         onClose={onClose}
         {...(managed ? { manageServers: () => openMcpServersSettings(host) } : {})}
+        openClaudeArtifactSetting={() => openClaudeArtifactSetting(host)}
       />
       <McpServerSignInDialog
         target={host}
@@ -173,12 +164,12 @@ type McpTrayViewProps = {
   onClose: () => void
   /** Opens the host's MCP servers settings; absent on a host without them. */
   manageServers?: () => void
+  openClaudeArtifactSetting?: () => void
 }
 
 export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Element {
   const t = useTranslate()
   const title = t('components.native-chat.mcp.title', 'MCP servers')
-  const closeLabel = t('components.native-chat.mcp.close', 'Close')
   const [openFailure, setOpenFailure] = useState<AgentSessionMcpPanelState['result']>(null)
   const failureOpen = openFailure !== null && openFailure === props.state.result
   const failureId = useId()
@@ -255,14 +246,14 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
                 variant="ghost"
                 size="icon-xs"
                 className="shrink-0"
-                aria-label={closeLabel}
+                aria-label={t('components.native-chat.mcp.close', 'Close')}
                 onClick={props.onClose}
               >
                 <X className="size-3.5" />
               </Button>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
-              {closeLabel}
+              {t('components.native-chat.mcp.close', 'Close')}
             </TooltipContent>
           </Tooltip>
         </div>
@@ -280,7 +271,9 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
             )}
           </p>
         ) : null}
-        {listed ? <McpTrayList {...props} /> : null}
+        {listed || showClaudeArtifactsNotice(props.state) ? (
+          <NativeChatMcpTrayList {...props} />
+        ) : null}
         {props.manageServers ? (
           <div className="flex h-8 items-center border-t border-border px-3">
             <button
@@ -349,67 +342,5 @@ function McpTrayStatus({ state, checking }: McpTrayViewProps): React.JSX.Element
       ))}
       {checkingBadge}
     </>
-  )
-}
-
-function McpTrayList({
-  state,
-  agentLabel,
-  runtime,
-  hostName,
-  signInWithOrca,
-  run,
-  dismissSignIn,
-  openUrl
-}: McpTrayViewProps): React.JSX.Element {
-  const t = useTranslate()
-  const pending = state.pending
-  const atRest = isTrayAtRest(state)
-  const groups = groupAgentSessionMcpServers(state.servers)
-  // Orca's group sits above the agent's own, so the list grows to keep them in view.
-  const tall = groups.some((group) => group.source === ORCA_MCP_SOURCE)
-  return (
-    <div
-      className={cn(
-        'scrollbar-sleek overflow-y-auto border-t border-border py-1',
-        tall ? 'max-h-80' : 'max-h-52'
-      )}
-    >
-      {groups.map((group) => {
-        // Servers the agent reports no source for are its own; under Orca's, say whose.
-        const label =
-          group.source !== null ? mcpSourceLabel(group.source, t) : tall ? agentLabel : undefined
-        return (
-          <div key={group.source ?? ''}>
-            {label ? (
-              <p className="px-3 pt-1.5 pb-0.5 font-mono text-3xs uppercase tracking-wider text-muted-foreground">
-                {label}
-              </p>
-            ) : null}
-            <ul role="list" aria-label={label}>
-              {group.servers.map((server) => (
-                <NativeChatMcpServerRow
-                  key={server.name}
-                  server={server}
-                  runtime={runtime}
-                  hostName={hostName}
-                  {...(signInWithOrca && server.orca?.signsIn && server.orca.url !== null
-                    ? { signInWithOrca: () => signInWithOrca(server) }
-                    : {})}
-                  signIn={state.signIn?.server === server.name ? state.signIn : null}
-                  pending={pending?.server === server.name ? pending : null}
-                  busy={pending !== null}
-                  failure={state.failure}
-                  run={run}
-                  dismissSignIn={dismissSignIn}
-                  openUrl={openUrl}
-                  atRest={atRest}
-                />
-              ))}
-            </ul>
-          </div>
-        )
-      })}
-    </div>
   )
 }

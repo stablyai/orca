@@ -28,12 +28,14 @@ export const CLAUDE_RELAY_KEEP: ProviderRelayKeepSpec = {
 const OWN_SETTINGS_NOTE = 'own-settings'
 /** The note's word for the key of the MCP servers the agent launched with. */
 const TOOLS_NOTE = 'tools='
+const ARTIFACT_NOTE = 'artifact-setting='
 
 /** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
  *  Claude's settings, and the servers it was given. */
 export function claudeRelayKeepFor(
   args: readonly string[],
-  toolsKey?: string
+  toolsKey?: string,
+  artifactDisabledBySetting?: boolean
 ): ProviderRelayKeepSpec {
   const flagged = args.some(
     (arg) =>
@@ -43,13 +45,23 @@ export function claudeRelayKeepFor(
   )
   const words = [
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
-    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : [])
+    ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
+    ...(artifactDisabledBySetting === undefined
+      ? []
+      : [ARTIFACT_NOTE + (artifactDisabledBySetting ? 'off' : 'on')])
   ]
   return words.length > 0 ? { ...CLAUDE_RELAY_KEEP, note: words.join(' ') } : CLAUDE_RELAY_KEEP
 }
 
 const noteWords = (child: RelayedProviderChild): string[] =>
   child.attachResult?.launchNote?.split(' ') ?? []
+
+export function keptClaudeArtifactDisabledBySetting(
+  child: RelayedProviderChild
+): boolean | undefined {
+  const word = noteWords(child).find((each) => each.startsWith(ARTIFACT_NOTE))
+  return word === `${ARTIFACT_NOTE}off` ? true : word === `${ARTIFACT_NOTE}on` ? false : undefined
+}
 
 /** The key of the MCP servers a Claude launch gives its agent (none: 'none'). */
 export function claudeLaunchToolsKey(

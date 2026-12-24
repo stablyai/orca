@@ -222,6 +222,7 @@ export type ClaudeSession = {
   /** True when Claude routes through a custom endpoint, 3P provider, or external credential. */
   usesExternalAuth?: boolean
   initialization: {
+    artifactDisabledBySetting?: boolean
     facts?: Promise<ClaudeInitializeFacts>
     proof: ClaudeInitProof
     account: ClaudeStructuredLaunch['account']
