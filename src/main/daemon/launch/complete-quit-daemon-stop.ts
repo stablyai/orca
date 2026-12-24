@@ -19,6 +19,7 @@ import { liveDaemonProtocols, profileRuntimeDirs } from './local-terminal-daemon
 
 const COMPLETE_QUIT_RPC_TIMEOUT_MS = 1_500
 const PROCESS_EXIT_POLL_MS = 50
+const FINAL_IDENTITY_CHECK_MS = 500
 
 async function capturePidRecords(
   userDataPath: string,
@@ -149,6 +150,16 @@ async function sweep(
   )
 }
 
+async function dropEndedDaemons(observed: DaemonObservations): Promise<void> {
+  await Promise.all(
+    [...observed].map(async ([key, observation]) => {
+      if (await daemonObservationEnded(observation)) {
+        observed.delete(key)
+      }
+    })
+  )
+}
+
 async function confirmProfileStopped(
   userDataPath: string,
   deadlineAt: number,
@@ -165,27 +176,26 @@ async function confirmProfileStopped(
     throw failure ? failure.reason : new Error('The terminal background process is still running.')
   }
   // A generation can unlink its PID and endpoint before the process actually exits.
-  const processDeadline = Math.min(deadlineAt, Date.now() + DAEMON_SELF_SHUTDOWN_WAIT_MS)
-  await Promise.all(
-    [...observed].map(async ([key, observation]) => {
-      if (await daemonObservationEnded(observation)) {
-        observed.delete(key)
-      }
-    })
+  const processDeadline = Math.min(
+    deadlineAt - FINAL_IDENTITY_CHECK_MS,
+    Date.now() + DAEMON_SELF_SHUTDOWN_WAIT_MS
   )
-  // The identity check reads process files, so it runs once and only liveness is polled.
-  while (observed.size > 0) {
-    if (Date.now() >= processDeadline) {
-      throw failure
-        ? failure.reason
-        : new Error('Could not confirm the daemon exited after requesting shutdown')
-    }
+  await dropEndedDaemons(observed)
+  // The identity check reads process files, so only liveness is polled.
+  while (observed.size > 0 && Date.now() < processDeadline) {
     await delay(Math.min(PROCESS_EXIT_POLL_MS, processDeadline - Date.now()))
     for (const [key, { pid }] of observed) {
       if (inspectProcessLiveness(pid).status === 'exited') {
         observed.delete(key)
       }
     }
+  }
+  // Another process may have taken an exited daemon's PID during the wait.
+  await dropEndedDaemons(observed)
+  if (observed.size > 0) {
+    throw failure
+      ? failure.reason
+      : new Error('Could not confirm the daemon exited after requesting shutdown')
   }
   if (process.platform === 'darwin') {
     await bootOutMacDaemonJobs(userDataPath)

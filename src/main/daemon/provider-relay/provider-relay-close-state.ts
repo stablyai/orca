@@ -140,6 +140,7 @@ export type RelayCloseRemovalOutcome = {
 
 export type RelayCloseMode = boolean | 'preserve-unread'
 
+/** The bar `ProviderRelay.finished` uses: exits have no ack, so one written to a client counts as read. */
 function outcomeRead(relay: ProviderRelay): boolean {
   const { exitDelivered, ackedSeq, nextSeq, pendingCount } = relay.info()
   return exitDelivered === true && ackedSeq === nextSeq - 1 && pendingCount === 0

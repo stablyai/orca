@@ -162,6 +162,44 @@ it('reports an unconfirmed quit after the daemon endpoint closes but its PID is 
   }
 }, 30_000)
 
+it('confirms the quit when another process takes the daemon PID during the exit wait', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'orca-reused-pid-'))
+  const runtimeDir = daemonRuntimeDirFor(profile)
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { windowsHide: true })
+  const exited = once(child, 'exit')
+  // The OS cannot be told to reuse a PID, so only the identity answer changes.
+  const inspection = vi
+    .spyOn(daemonPidIdentity, 'inspectDaemonProcessIdentity')
+    .mockResolvedValueOnce('match')
+    .mockResolvedValue('mismatch')
+  try {
+    if (child.pid === undefined) {
+      throw new Error('The test process did not start')
+    }
+    const observed: DaemonObservations = new Map()
+    observeDaemon(observed, {
+      pid: child.pid,
+      startedAtMs: null,
+      launchNonce: null,
+      socketPath: getDaemonSocketPath(runtimeDir),
+      tokenPath: getDaemonTokenPath(runtimeDir)
+    })
+    // ast-grep-ignore: test-no-wall-clock -- The exit wait polls a real process.
+    await stopLocalTerminalDaemonsForCompleteQuit(
+      profile,
+      Date.now() + WILL_QUIT_TEARDOWN_DEADLINE_MS,
+      observed
+    )
+    expect(observed.size).toBe(0)
+    expect(child.exitCode).toBeNull()
+  } finally {
+    inspection.mockRestore()
+    child.stdin.end()
+    await exited
+    await rm(profile, { recursive: true, force: true })
+  }
+}, 30_000)
+
 // The real daemon transport is allowed to finish draining after the simulated request timeout.
 it('keeps checking for daemon exit after the shutdown request times out', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-quit-timeout-'))
