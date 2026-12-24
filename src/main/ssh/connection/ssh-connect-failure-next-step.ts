@@ -9,7 +9,8 @@ type FailureKind =
   | 'host-name'
   | 'unreachable'
   | 'timeout'
-  | 'proxy'
+  | 'proxy-command-missing'
+  | 'proxy-closed'
 
 const NEXT_STEPS: Record<FailureKind, string> = {
   'host-key':
@@ -23,12 +24,18 @@ const NEXT_STEPS: Record<FailureKind, string> = {
     'There’s no network route to the host. Check your network or VPN, then connect again.',
   timeout:
     'The connection didn’t finish in time. Check that the host is reachable from this computer (network, VPN, firewall), then connect again.',
-  proxy:
-    'SSH couldn’t connect through this host’s ProxyCommand or jump host. Check that the command it runs is installed and on your PATH, or use its full path, then connect again.'
+  'proxy-command-missing':
+    'SSH couldn’t start this host’s ProxyCommand or jump host. Check that the command it runs is installed and on your PATH, or use its full path, then connect again.',
+  'proxy-closed':
+    'The connection through this host’s ProxyCommand or jump host closed before sign-in finished. Check that the proxy or jump host is working and can reach this host, then connect again.'
 }
 
-// Windows OpenSSH reports a ProxyCommand it can't start only as posix_spawnp; a proxied peer has no address, hence UNKNOWN.
-const PROXY_FAILURE = /^posix_spawnp: |\bUNKNOWN port 65535\b/m
+// OpenSSH prints this for any connection closed through a proxy, even when the proxy itself ran.
+const PROXY_CLOSED = /\bUNKNOWN port 65535\b/
+// Windows OpenSSH's own report that a ProxyCommand didn't start; "ssh_askpass: posix_spawnp:" is not about a proxy.
+const PROXY_SPAWN_FAILED = /(?:^|stderr: )posix_spawnp: /m
+const SHELL_COMMAND_MISSING =
+  /\bexec: .+: not found|command not found|is not recognized as an internal or external command/
 
 // SSH's own wording, raw or through system ssh, names the failure; match it, not exact codes alone.
 function classify(error: Error): FailureKind | null {
@@ -63,8 +70,15 @@ function classify(error: Error): FailureKind | null {
     return 'timeout'
   }
   // Last: a network reason the proxy printed is more specific.
-  if (PROXY_FAILURE.test(error.message)) {
-    return 'proxy'
+  const proxyClosed = PROXY_CLOSED.test(error.message)
+  if (
+    PROXY_SPAWN_FAILED.test(error.message) ||
+    (proxyClosed && SHELL_COMMAND_MISSING.test(error.message))
+  ) {
+    return 'proxy-command-missing'
+  }
+  if (proxyClosed) {
+    return 'proxy-closed'
   }
   return null
 }
