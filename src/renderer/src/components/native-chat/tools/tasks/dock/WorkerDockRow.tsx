@@ -64,18 +64,19 @@ function workerDockBadge(row: WorkerDockRowView | undefined): NativeChatEventBad
   }
 }
 
-/** Line 2's lead: the state only where the mark and title do not already tell it, else the note. */
+/** Line 2's lead: the state only where it adds to the mark and title, else the note. */
 function workerDockLineLead(row: WorkerDockRowView, state: string, note: string): string {
   switch (row.state) {
+    // Starting and saving last a moment, so their text would only make the row jump.
+    case 'starting':
+    case 'saving':
     case 'running':
     case 'idle':
     case 'failed':
       return note
     case 'needs-you':
       return row.question ? note : state
-    // These share their mark with another state, so only the text tells them apart.
-    case 'starting':
-    case 'saving':
+    // Their mark alone does not say what is going on.
     case 'stopping':
     case 'unexpected':
     case 'waiting':
