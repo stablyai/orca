@@ -55,6 +55,11 @@ function namedFolders(patterns: readonly string[]): { prefix: string; suffix: st
     .filter(({ prefix, suffix }) => prefix || suffix)
 }
 
+/** Git for Windows turns a pathspec backslash into a slash, so wildcards are escaped as one-character classes. */
+function escapeGlobPath(path: string): string {
+  return path.replace(/\\/g, '\\\\').replace(/[*?[]/g, '[$&]')
+}
+
 /** Keeps git out of ignored folders no pattern names; searching every node_modules takes many seconds. */
 function searchScope(
   ignored: readonly IgnoredEntry[],
@@ -71,7 +76,7 @@ function searchScope(
   const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
   for (const { path, isDirectory } of ignored) {
     if (isDirectory && !isNodeModules(path) && !isNamed(path)) {
-      excludes.push(`:(exclude,glob)${path.replace(/[*?[\\]/g, '\\$&')}/**`)
+      excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/**`)
     }
   }
   const scope = ['--', '.']
