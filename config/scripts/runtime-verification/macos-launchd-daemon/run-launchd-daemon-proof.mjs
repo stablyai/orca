@@ -20,7 +20,11 @@ import { build } from 'esbuild'
 import { packDaemonJitAsset } from '../../desktop-build/daemon-jit-release-asset.mjs'
 import { buildProofAssets } from './jit-proof-assets.mjs'
 import { timeHelperCopies } from './helper-copy-timing.mjs'
-import { provePrivacyAcrossUpdates, repeatFirstPrivacyChecks } from './macos-privacy-states.mjs'
+import {
+  provePrivacyAcrossUpdates,
+  provePrivacyOnce,
+  repeatFirstPrivacyChecks
+} from './macos-privacy-states.mjs'
 
 const require = createRequire(import.meta.url)
 const root = resolve(import.meta.dirname, '../../../..')
@@ -324,6 +328,11 @@ if (process.argv[2] === 'performance' || process.argv[2] === 'memory') {
   runPhase(process.argv[2])
 } else if (process.argv[2] === 'cold') {
   measureColdLaunches()
+} else if (process.argv[2] === 'short') {
+  for (const phase of ['trust', 'delivery', 'strike-planted']) {
+    runPhase(phase)
+  }
+  await provePrivacyOnce({ scratch, proof, app: appPath })
 } else if (process.argv[2] === 'privacy-repeat') {
   await repeatFirstPrivacyChecks({ scratch, proof, next: appPath })
 } else {

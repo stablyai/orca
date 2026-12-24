@@ -268,53 +268,28 @@ export async function repeatFirstPrivacyChecks({ scratch, proof, next }) {
   console.log(`[privacy-repeat] ok: ${results.length} first checks alike`)
 }
 
-export async function provePrivacyAcrossUpdates({ scratch, proof, released, next }) {
-  const observeState = createObserver({ scratch, proof, sources: [released, next] })
-  const observe = async (...args) => {
-    const state = await observeState(...args)
-    checkLogEntry(state)
-    return state
+function assertSame(states) {
+  for (const state of states.slice(1)) {
+    assert.deepEqual(
+      decisionsOf(state),
+      decisionsOf(states[0]),
+      `${state.name} keeps every decision`
+    )
+    assert.deepEqual(state.loginItems, states[0].loginItems, `${state.name} keeps the login items`)
+    assert.deepEqual(state.helpers, states[0].helpers, `${state.name} registers the same helpers`)
   }
-  const assertSame = (states) => {
-    for (const state of states.slice(1)) {
-      assert.deepEqual(
-        decisionsOf(state),
-        decisionsOf(states[0]),
-        `${state.name} keeps every decision`
-      )
-      assert.deepEqual(
-        state.loginItems,
-        states[0].loginItems,
-        `${state.name} keeps the login items`
-      )
-      assert.deepEqual(state.helpers, states[0].helpers, `${state.name} registers the same helpers`)
-    }
-    console.log(`[privacy] ok: ${states.map(({ name }) => name).join(', ')} decide alike`)
-  }
+  console.log(`[privacy] ok: ${states.map(({ name }) => name).join(', ')} decide alike`)
+}
 
-  const startedAt = new Date(Date.now() - 1_000)
-  // The first accessibility check an app ever makes turns "undecided" into "denied", on any runtime.
-  await observe('first-question', released, 'privacy-node')
-  const asked = privacyRows()
-  assertSame([
-    await observe('ungranted-released-node', released, 'privacy-node'),
-    await observe('ungranted-node', next, 'privacy-node'),
-    await observe('ungranted-bun', next, 'privacy-bun-jit')
-  ])
-  assert.deepEqual(privacyRows(), asked, 'only the released app asked for anything')
-  read('/bin/cp', ['-cR', released, join(scratch, 'granting.app')])
+/** Grants to `app`, then requires every observed state to keep exactly those decisions and entries. */
+async function proveGrantsKept(scratch, app, startedAt, observeStates) {
+  read('/bin/cp', ['-cR', app, join(scratch, 'granting.app')])
   grant(scratch, join(scratch, 'granting.app'))
   const rows = privacyRows()
   for (const [, service] of GRANTS) {
     assert.equal(rows.filter((row) => row.startsWith(`kTCCService${service}|`)).length, 1, service)
   }
-  const states = [
-    await observe('released-node', released, 'privacy-node'),
-    await observe('update-to-node', next, 'privacy-node'),
-    await observe('node-to-bun', next, 'privacy-bun-jit'),
-    await observe('bun-falls-back-to-node', next, 'privacy-fallback'),
-    await observe('rollback-to-released', released, 'privacy-node')
-  ]
+  const states = await observeStates()
   assertSame(states)
   const { decisions } = states[0].askers.terminal
   const words = { [ALLOWED]: 'granted', [DENIED]: 'denied' }
@@ -327,4 +302,43 @@ export async function provePrivacyAcrossUpdates({ scratch, proof, released, next
   writeFileSync(join(scratch, 'privacy-prompts.log'), prompts)
   assert.equal(prompts, '', `no permission prompt was raised: ${prompts}`)
   console.log(`[privacy] ok: ${rows.length} entries unchanged, no prompt, one ${APP_ID} app`)
+}
+
+function createCheckedObserver(options) {
+  const observe = createObserver(options)
+  return async (...args) => {
+    const state = await observe(...args)
+    checkLogEntry(state)
+    return state
+  }
+}
+
+/** One round, for pull requests on slow runners: JIT keeps what Node was granted. */
+export async function provePrivacyOnce({ scratch, proof, app }) {
+  const observe = createCheckedObserver({ scratch, proof, sources: [app] })
+  await proveGrantsKept(scratch, app, new Date(Date.now() - 1_000), async () => [
+    await observe('node', app, 'privacy-node'),
+    await observe('node-to-bun', app, 'privacy-bun-jit')
+  ])
+}
+
+export async function provePrivacyAcrossUpdates({ scratch, proof, released, next }) {
+  const observe = createCheckedObserver({ scratch, proof, sources: [released, next] })
+  const startedAt = new Date(Date.now() - 1_000)
+  // The first accessibility check an app ever makes turns "undecided" into "denied", on any runtime.
+  await observe('first-question', released, 'privacy-node')
+  const asked = privacyRows()
+  assertSame([
+    await observe('ungranted-released-node', released, 'privacy-node'),
+    await observe('ungranted-node', next, 'privacy-node'),
+    await observe('ungranted-bun', next, 'privacy-bun-jit')
+  ])
+  assert.deepEqual(privacyRows(), asked, 'only the released app asked for anything')
+  await proveGrantsKept(scratch, released, startedAt, async () => [
+    await observe('released-node', released, 'privacy-node'),
+    await observe('update-to-node', next, 'privacy-node'),
+    await observe('node-to-bun', next, 'privacy-bun-jit'),
+    await observe('bun-falls-back-to-node', next, 'privacy-fallback'),
+    await observe('rollback-to-released', released, 'privacy-node')
+  ])
 }

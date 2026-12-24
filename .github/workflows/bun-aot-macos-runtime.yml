@@ -24,7 +24,7 @@ on:
       phase:
         description: 'What to prove; behavior includes privacy'
         type: choice
-        options: [behavior, cold, privacy, privacy-repeat, performance, memory]
+        options: [behavior, short, cold, privacy, privacy-repeat, performance, memory]
 permissions:
   contents: read
 concurrency:
@@ -76,4 +76,6 @@ jobs:
       - name: Run the daemon under launchd on both runtimes
         env:
           ORCA_PROOF_JIT_RUNTIME: ${{ runner.temp }}/daemon-jit/orca-daemon-runtime
-        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs ${{ inputs.phase }}
+          # The full proof takes about 40 minutes on Intel; run it by hand there.
+          PHASE: ${{ inputs.phase || (matrix.arch == 'x64' && 'short' || 'behavior') }}
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/macos-launchd-daemon/run-launchd-daemon-proof.mjs "$PHASE"
