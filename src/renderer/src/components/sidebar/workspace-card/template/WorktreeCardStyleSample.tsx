@@ -60,6 +60,7 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
     <span className="block min-w-0 truncate text-[13px] leading-5 text-foreground">{title}</span>
   ),
   TitleStatus: () => time,
+  ProjectActions: () => null,
   StatusLane: (_props, _children, { newStyle }) =>
     newStyle ? (
       <span className="mr-1 flex size-5 shrink-0 items-center justify-center">

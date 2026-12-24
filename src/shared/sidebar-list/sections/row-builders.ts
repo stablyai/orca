@@ -105,6 +105,7 @@ export function appendWorktreeRows(
     collapsedGroups: Set<string>
     groupDepth: number
     sectionKey: string
+    inlineProjectName?: string
     hostContextLabelByRepoId?: ReadonlyMap<string, string>
     hostContextLabelByWorktreeIdentity?: ReadonlyMap<string, string>
     /** Occurrences that are folder workspaces render as folder rows. */
@@ -169,6 +170,10 @@ export function appendWorktreeRows(
         ? hostContextLabelByWorktreeIdentity!.get(hostIdentity!)
         : undefined) ??
       (hasRepoHostLabels ? hostContextLabelByRepoId!.get(worktree.repoId) : undefined)
+    const inlineProjectName = occurrence.depth === 0 ? options.inlineProjectName : undefined
+    const showProjectName =
+      occurrence.showProjectName ||
+      (inlineProjectName !== undefined && inlineProjectName !== worktree.displayName)
     const lineageGroupKey = hasChildren ? getWorktreeLineageGroupKey(worktree) : undefined
     if (lineageGroupKey) {
       result.push({
@@ -184,7 +189,8 @@ export function appendWorktreeRows(
         lineageChildCount: occurrence.childCount,
         lineageChildRefs: childIdsByParent?.get(occurrence.key),
         lineageDescendantIdentities: lineageRanges?.get(occurrence.key),
-        showProjectName: occurrence.showProjectName,
+        showProjectName,
+        inlineProjectName,
         hostContextLabel,
         lineageGroupKey,
         lineageCollapsed: collapsedGroups.has(lineageGroupKey)
@@ -203,7 +209,8 @@ export function appendWorktreeRows(
         lineageChildCount: occurrence.childCount,
         lineageChildRefs: undefined,
         lineageDescendantIdentities: undefined,
-        showProjectName: occurrence.showProjectName,
+        showProjectName,
+        inlineProjectName,
         hostContextLabel
       })
     }

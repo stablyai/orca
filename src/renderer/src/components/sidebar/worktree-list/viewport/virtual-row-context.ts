@@ -112,6 +112,8 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       ownershipIndex: args.ownershipIndex,
       groupBy: props.groupBy,
       multipleProjects: props.multipleProjects,
+      projectGroups: args.projectGroups,
+      projectActions: args.projectActions,
       groupKeyByRowKey: session.groupKeyByRowKey,
       agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
       worktreeDragState: runtime.worktreeDragState,

@@ -15,7 +15,8 @@
     "hostBadge": "vars.hostLabel != null && (!vars.compact || place.showProjectName)",
     "detailsRow": "!vars.v1 || options.detailsRow",
     "metaRow": "!vars.compact && vars.detailsRow && !place.compactLine",
-    "projectNameInMeta": "vars.newStyle && vars.metaRow && options.projectName != false && place.showProjectNameBadge == true && repo != null && !place.hideRepoBadge",
+    "inlineProjectLabel": "place.inlineProjectName != null && place.inlineProjectName != ws.title && repo != null",
+    "projectNameInMeta": "vars.metaRow && (vars.inlineProjectLabel || (vars.newStyle && options.projectName != false && place.showProjectNameBadge == true && repo != null && !place.hideRepoBadge))",
     "detachedInMeta": "vars.metaRow && !vars.newStyle && !vars.folder && ws.detachedHead",
     "title": "trim(ws.title)",
     "branch": "!vars.folder && len(ws.branch) > 0 && !vars.newStyle && ws.branch != vars.title",
@@ -85,6 +86,11 @@
                 {
                   "el": "Title",
                   "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
+                },
+                {
+                  "el": "ProjectNameBadge",
+                  "when": "vars.inlineProjectLabel && (!vars.metaRow || vars.hasWindowMarker) && !ws.isRenaming",
+                  "props": { "hasHoverDetails": "=vars.hoverDetails" }
                 },
                 {
                   "el": "RenameError",
@@ -186,6 +192,10 @@
                 "inset": "end"
               },
               "children": [{ "el": "PrimaryStar" }]
+            },
+            {
+              "el": "ProjectActions",
+              "when": "place.inlineProjectName != null && !place.deleteQuickAction && !vars.hasWindowMarker && !ws.isRenaming"
             },
             { "el": "DeleteQuickAction", "when": "place.deleteQuickAction" }
           ]

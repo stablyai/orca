@@ -80,6 +80,7 @@ export function useWorkspaceSections(args: {
       buildMobileWorkspacePlan({
         t,
         worktrees: displayWorktrees,
+        allHostRows,
         sortMode,
         filters,
         search,
@@ -124,7 +125,7 @@ export function useWorkspaceSections(args: {
         ? rawSections
         : rawSections.map((s) => ({
             ...s,
-            data: collapsedGroups.has(s.key) ? [] : s.data
+            data: !s.hideHeader && collapsedGroups.has(s.key) ? [] : s.data
           })),
     [rawSections, collapsedGroups, isSearching]
   )

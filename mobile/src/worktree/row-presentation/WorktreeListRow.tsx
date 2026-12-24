@@ -112,7 +112,11 @@ function WorktreeListRowComponent({
   const lineageDepth = Math.max(0, view.lineageDepth ?? 0)
   const indent = projectGroupRowIndent(item, view) + lineageDepth * 18
   const count = view.lineageChildCount ?? 0
-  const shouldHideRepo = hideRepo && !view.showProjectName
+  const title = item.displayName || item.repo
+  // A headerless project's name repeats nothing when the row's title already says it.
+  const inlineProjectName = view.inlineProjectName === title ? undefined : view.inlineProjectName
+  const projectName = inlineProjectName ?? item.repo
+  const shouldHideRepo = hideRepo && !view.showProjectName && inlineProjectName === undefined
   const showRepoChip = cardDetails.repoInTitle && !shouldHideRepo && !isFolderWorkspace
   const showRepoInMetaRow = !cardDetails.repoInTitle && !shouldHideRepo
   const hostId = view.hostContextHostId ?? item.hostId
@@ -263,7 +267,7 @@ function WorktreeListRowComponent({
                 <View
                   style={styles.repoChip}
                   accessibilityLabel={t('components.worktreeListRow.project', 'Project {{repo}}', {
-                    repo: item.repo
+                    repo: projectName
                   })}
                 >
                   <MobileRepoIcon repoIcon={repoIcon} size={11} color={repoColor} />
@@ -287,8 +291,13 @@ function WorktreeListRowComponent({
                 ]}
                 numberOfLines={1}
               >
-                {item.displayName || item.repo}
+                {title}
               </Text>
+              {inlineProjectName && (cardDetails.repoInTitle || !cardDetails.metaRow) ? (
+                <Text style={styles.repoName} numberOfLines={1}>
+                  {inlineProjectName}
+                </Text>
+              ) : null}
               {/* A bot's worker line has no room for PR marks; the desktop drops them there too. */}
               {!view.botWorkspace && cardDetails.pr && item.linkedPR && (
                 <View style={styles.prBadge}>
@@ -337,7 +346,7 @@ function WorktreeListRowComponent({
                   <>
                     <MobileRepoIcon repoIcon={repoIcon} size={11} color={repoColor} />
                     <Text style={styles.repoName} numberOfLines={1}>
-                      {item.repo}
+                      {projectName}
                     </Text>
                   </>
                 )}

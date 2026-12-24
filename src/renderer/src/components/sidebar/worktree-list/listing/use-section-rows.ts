@@ -3,7 +3,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { persistedUIValuesEqual } from '../../../../../../shared/collections/persisted-ui-equality'
 import { useShallow } from '@/store/shallow'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { AppState } from '@/store/types'
@@ -45,7 +45,7 @@ import {
   createSidebarHostLabelsSelector
 } from '../controls/sidebar-host-options'
 import {
-  selectPendingWorktreeCreationKeys,
+  selectPendingWorktreeCreationKeys as creationKeys,
   toPendingCreationRefs
 } from './pending-worktree-creation-keys'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
@@ -120,11 +120,8 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     defaultHostId
   })
 
-  // Why: subscribe on a flat key array (useShallow) so progress ticks don't rebuild the whole row model.
-  const pendingCreationKeys = useAppStoreFields(
-    ['pendingWorktreeCreations'],
-    useShallow((s) => selectPendingWorktreeCreationKeys(s.pendingWorktreeCreations))
-  )
+  // Ignore progress updates that leave the creation keys unchanged.
+  const pendingCreationKeys = useAppStoreKey('pendingWorktreeCreations', useShallow(creationKeys))
   const pendingCreations = useMemo(
     () => toPendingCreationRefs(pendingCreationKeys),
     [pendingCreationKeys]
@@ -155,6 +152,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         groupBy: args.groupBy,
         sortBy: args.sortBy,
         worktrees,
+        allWorktrees: args.allWorktrees,
         repoMap,
         repos,
         repoOfWorktree,
@@ -186,6 +184,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.sortBy,
       worktrees,
       repos,
+      args.allWorktrees,
       repoMap,
       repoOfWorktree,
       prCacheForPlan,

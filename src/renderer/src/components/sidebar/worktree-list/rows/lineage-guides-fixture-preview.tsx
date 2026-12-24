@@ -16,6 +16,17 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   ownershipIndex: EMPTY_WINDOW_OWNERSHIP_LOOKUP,
   groupBy: 'repo',
   multipleProjects: false,
+  projectGroups: [],
+  projectActions: {
+    getWorktreeVisibilityDefaults: () => undefined,
+    onOpenRepoSettings: noop,
+    onOpenWorktreeVisibility: noop,
+    onCreateGroupFromRepo: noop,
+    onMoveProjectToGroup: noop,
+    onRemoveProjectFromGroup: noop,
+    onRemoveProject: noop,
+    onCreateForRepo: noop
+  },
   groupKeyByRowKey: new Map(),
   agentSendTargetWorktreeId: null,
   worktreeDragState: {

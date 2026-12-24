@@ -264,6 +264,7 @@ export const CARD_IDENTITY_PARTS = {
         )}
     </>
   )),
+  ProjectActions: part([], (_props, _children, card) => card.projectActions),
   LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? (
@@ -297,6 +298,7 @@ export const CARD_IDENTITY_PARTS = {
     card.repo ? (
       <WorktreeCardProjectNameBadge
         repo={card.repo}
+        label={card.inlineProjectName ?? card.repo.displayName}
         card={card}
         hasHoverDetails={props.hasHoverDetails === true}
       />
