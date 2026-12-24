@@ -11,6 +11,7 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { BotItemView } from './BotItemView'
+import { BotItemOfflineContext } from './bot-item-offline-context'
 import { BotItemSnoozeScope } from './BotItemSnooze'
 import { BotItemStatusNoteScope } from './BotItemStatusNoteDialog'
 import type { BotItemCommentBoxHandle } from './use-bot-item-comment-box-handle'
@@ -189,10 +190,11 @@ export function BotItemPaneFrame({
         ) : null}
       </div>
       {walk.failed ? <BotItemsReadFailed onRetry={walk.retry} closedPage /> : null}
-      {/* min-w-0: a fieldset is never narrower than its content, so one long unwrapped line widened the item. */}
-      <fieldset disabled={offline} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        {children({ comment, nav, onShown, onLoading })}
-      </fieldset>
+      <BotItemOfflineContext value={offline}>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {children({ comment, nav, onShown, onLoading })}
+        </div>
+      </BotItemOfflineContext>
       <BotItemAnnouncer ref={announcer} />
     </div>
   )

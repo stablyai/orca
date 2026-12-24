@@ -47,9 +47,18 @@ function excludedNonHomeRoots(
       }
     }
   }
-  // Historical look sessions are not home chats; keep them excluded even if agentSetup is later cleared.
+  // Keep historical look sessions excluded even when the agent setup is cleared.
   for (const id of backgroundRunSessionIds(runtime.lookAround.get(botId))) {
     excluded.add(rootOf(id))
+  }
+  const own = new Set(ownIds)
+  const recorded = own.size
+    ? runtime.getOrchestrationDb().listBotConversationActsFor(nonHomeRoots)
+    : []
+  for (const [root, { automationId }] of recorded) {
+    if (automationId && own.has(automationId)) {
+      excluded.add(root)
+    }
   }
   return excluded
 }

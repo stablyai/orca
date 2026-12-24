@@ -42,6 +42,8 @@ export type AgentStartupPlanInputs = {
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs: boolean
   suppressStartupUpdatePrompt?: boolean
+  /** The host's agy settings open Agent View on Start for this launch on a local, non-Windows host. */
+  antigravityAgentViewOnStart?: true
 }
 
 /** Share settings-to-launch mapping so hosts cannot omit precedence flags and let configured args override explicit model picks. Keep host, actual PTY shell and launch overrides as parameters. */
@@ -71,7 +73,7 @@ export function resolveAgentStartupPlanInputs(args: {
       terminalWindowsShell: baseSettings.terminalWindowsShell
     })
   const startupShell = resolveStartupShell(platform, shell)
-  const initialOptions = terminalSessionOptionInputs({
+  const options = terminalSessionOptionInputs({
     agent,
     settings: baseSettings,
     agentArgs: args.agentArgs,
@@ -82,25 +84,13 @@ export function resolveAgentStartupPlanInputs(args: {
     shell: startupShell
   })
   const routedModel =
-    typeof initialOptions.sessionOptions?.model === 'string'
-      ? initialOptions.sessionOptions.model
-      : launchModelFromArgs(initialOptions.agentArgs)
+    typeof options.sessionOptions?.model === 'string'
+      ? options.sessionOptions.model
+      : launchModelFromArgs(options.agentArgs)
   const route = agentModelRoute(baseSettings, agent, routedModel)
   const settings = route
     ? withAgentModelRouteCommand(baseSettings, agent, routedModel)
     : baseSettings
-  const options = route
-    ? terminalSessionOptionInputs({
-        agent,
-        settings,
-        agentArgs: args.agentArgs,
-        sessionOptions,
-        yieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
-        command: settings.agentCmdOverrides?.[agent],
-        extraAgentArgs: args.extraAgentArgs,
-        shell: startupShell
-      })
-    : initialOptions
   const baseEnv = resolveTuiAgentLaunchEnv(agent, settings, platform)
   return {
     agent,

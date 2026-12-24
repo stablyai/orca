@@ -1,5 +1,8 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { normalizeGitRemoteUrl } from '../../../../shared/git/remotes/git-remote-identity'
+import {
+  isSameCloneRemote,
+  normalizeGitRemoteUrl
+} from '../../../../shared/git/remotes/git-remote-identity'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -81,6 +84,21 @@ async function readCloneOrigin(
   return values.get('remote.origin.url') ?? null
 }
 
+/** An insteadOf rule can map two ports to one server, so Git expands both URLs (offline) when only the port differs. */
+async function isSameRepository(probe: GitProbe, left: string, right: string): Promise<boolean> {
+  if (isSameCloneRemote(left, right)) {
+    return true
+  }
+  if (normalizeGitRemoteUrl(left) !== normalizeGitRemoteUrl(right)) {
+    return false
+  }
+  const [expandedLeft, expandedRight] = await Promise.all([
+    probe(['ls-remote', '--get-url', '--', left]),
+    probe(['ls-remote', '--get-url', '--', right])
+  ])
+  return isSameCloneRemote(expandedLeft, expandedRight)
+}
+
 /** Require a finished top-level checkout with exactly one origin URL matching the requested repository. */
 async function isFinishedCloneOf(
   repoPath: string,
@@ -98,8 +116,10 @@ async function isFinishedCloneOf(
     if (!originUrl || originUrl.includes('\n')) {
       return false
     }
-    const requestedKey = normalizeGitRemoteUrl(url)
-    return requestedKey ? normalizeGitRemoteUrl(originUrl) === requestedKey : originUrl === url
+    return (
+      originUrl === url ||
+      (normalizeGitRemoteUrl(url) !== null && (await isSameRepository(probe, originUrl, url)))
+    )
   } catch {
     return false
   }

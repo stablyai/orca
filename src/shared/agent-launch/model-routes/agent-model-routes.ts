@@ -245,7 +245,7 @@ export function crossesAgentModelRoute(
   to: string | null | undefined,
   launchedEndpoint?: string | null
 ): boolean {
-  if (!from || from === to) {
+  if (launchedEndpoint === undefined && (!from || from === to)) {
     return false
   }
   const fromEndpoint =

@@ -221,7 +221,7 @@ export function stopAtToolWork(
     return
   }
   const reason = `Orca stopped ${acpAgentName(launch.spec.agent)}: it tried to run a disallowed tool in a read-only Look around run`
-  const seenToolKinds = new Map<string, ReturnType<typeof ToolCallUpdateSchema.parse>['kind']>()
+  const seenTools = new Map<string, Pick<ToolCallUpdate, 'kind' | 'rawInput'>>()
   connection.subscribe((event) => {
     const update = event.kind === 'known' ? event.notification.update : event.raw.update
     if (!isAcpToolWork(update)) {
@@ -232,15 +232,15 @@ export function stopAtToolWork(
       return
     }
     const rawUpdate = parsed.data
-    if (rawUpdate.toolCallId && rawUpdate.kind !== undefined) {
-      seenToolKinds.set(rawUpdate.toolCallId, rawUpdate.kind)
+    const prior = seenTools.get(rawUpdate.toolCallId)
+    const kind = rawUpdate.kind ?? prior?.kind
+    const rawInput = rawUpdate.rawInput === undefined ? prior?.rawInput : rawUpdate.rawInput
+    const toolUpdate = { ...rawUpdate, kind, rawInput }
+    if (toolUpdate.status === 'completed' || toolUpdate.status === 'failed') {
+      seenTools.delete(rawUpdate.toolCallId)
+    } else {
+      seenTools.set(rawUpdate.toolCallId, { kind, rawInput })
     }
-    const mergedKind =
-      rawUpdate.kind ?? (rawUpdate.toolCallId ? seenToolKinds.get(rawUpdate.toolCallId) : undefined)
-    const toolUpdate =
-      mergedKind !== undefined && rawUpdate.kind === undefined
-        ? { ...rawUpdate, kind: mergedKind }
-        : rawUpdate
     if (
       (toolUpdate.status === 'in_progress' || toolUpdate.status === 'completed') &&
       !acpLookAroundToolAllowed(toolUpdate, launch.spec.dialect)

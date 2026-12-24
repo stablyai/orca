@@ -56,7 +56,7 @@ export function renderOpenCodeAccountsSection(
             commit={(opencodeSessionCookie) => updateSettings({ opencodeSessionCookie })}
             placeholder={t(
               'auto.components.settings.AccountsPane.37b4b4a3f7',
-              'auth=…; __Host-console_session=…'
+              '__Host-console_session=…'
             )}
             spellCheck={false}
             className="flex-1 text-xs"
@@ -81,14 +81,11 @@ export function renderOpenCodeAccountsSection(
             "Paste the full Cookie header from your browser's DevTools → Network → any opencode.ai request, including __Host-console_session (e.g."
           )}{' '}
           <code className="text-xs">
-            {t(
-              'auto.components.settings.AccountsPane.37b4b4a3f7',
-              'auth=…; __Host-console_session=…'
-            )}
+            {t('auto.components.settings.AccountsPane.37b4b4a3f7', '__Host-console_session=…')}
           </code>
           {t(
             'auto.components.settings.AccountsPane.d5267cce63',
-            '). The auth cookie still covers workspace discovery; auth alone is not enough for usage. OpenCode Go auth is web-based and shared across Windows and WSL terminals.'
+            '). The older auth cookie alone is not enough. OpenCode Go auth is web-based and shared across Windows and WSL terminals.'
           )}
         </p>
       </SearchableSetting>

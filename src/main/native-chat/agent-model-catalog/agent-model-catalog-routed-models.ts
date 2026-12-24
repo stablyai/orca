@@ -83,13 +83,7 @@ export function withRoutedModelsInCatalog(
         params.savedOnly === true || params.verifiedOnly === true || params.waitForListing !== true,
         params.deadline
       ),
-    demandAndRead: async (params) =>
-      add(
-        params.agent,
-        await service.demandAndRead(params),
-        params.savedOnly === true || params.verifiedOnly === true,
-        params.deadline
-      )
+    demandAndRead: async (params) => add(params.agent, await service.demandAndRead(params), true)
   }
 }
 

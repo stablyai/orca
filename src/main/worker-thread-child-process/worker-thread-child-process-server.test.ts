@@ -93,7 +93,9 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
     const { port, events, send } = createTestPort()
     serveWorkerThreadChildProcesses(port)
     send({ type: 'spawn', id: 1, spec: { program: 'git.exe', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.type === 'spawn')).toBe(true)
+    })
 
     const spawnEvent = events.find(
       (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'
@@ -128,7 +130,9 @@ describe('serveWorkerThreadChildProcesses Windows creation-time capture', () => 
     const { port, events, send } = createTestPort()
     serveWorkerThreadChildProcesses(port)
     send({ type: 'spawn', id: 2, spec: { program: 'git.exe', args: ['status'] } })
-    await new Promise((resolve) => setImmediate(resolve))
+    await vi.waitFor(() => {
+      expect(events.some((event) => event.type === 'spawn')).toBe(true)
+    })
 
     const spawnEvent = events.find(
       (event): event is Extract<WorkerThreadChildEvent, { type: 'spawn' }> => event.type === 'spawn'

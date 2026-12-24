@@ -12,10 +12,12 @@ type RouteSettings = AgentModelRouteSettings & {
   agentCmdOverrides?: Partial<Record<string, string>>
 }
 
-function namesShadow(modelId: string, shadows: readonly string[]): boolean {
-  return shadows.some(
+function namesShadow(modelId: string, route: AgentModelRoute): boolean {
+  return (route.shadows ?? []).some(
     (shadow) =>
-      modelId === shadow || modelId.endsWith(`:${shadow}`) || modelId.endsWith(`/${shadow}`)
+      modelId === shadow ||
+      (route.source !== undefined &&
+        (modelId === `${route.source}:${shadow}` || modelId === `${route.source}/${shadow}`))
   )
 }
 
@@ -60,12 +62,11 @@ export function withAgentModelRouteModels(
       value,
       label: value.charAt(0).toUpperCase() + value.slice(1)
     }))
-  const shadows = routes.flatMap((route) => route.shadows ?? [])
   const listed =
     catalog.origin === 'unknown'
       ? []
       : catalog.models
-          .filter((model) => !namesShadow(model.id, shadows))
+          .filter((model) => !routes.some((route) => namesShadow(model.id, route)))
           .map((model) => {
             const route = routeById.get(model.id)
             if (!route) {
