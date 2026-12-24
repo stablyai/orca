@@ -234,7 +234,7 @@ it.each(['row', 'master', 'late install'])(
     if (command === 'master') {
       expect((await hermesHookService.install()).state).toBe('installed')
     }
-    store.updateOnboarding({ lastCompletedStep: 1 })
+    store.updateOnboarding({ closedAt: 1 })
     await advanceAgentHookAdmission(store)
     if (command === 'master') {
       expect(hermesHookService.getStatus().state).toBe('installed')
@@ -749,4 +749,56 @@ it('retires automatic intent on a repeated runtime off and leaves an explicit ch
   store.updateSettings({ agentDefaultSurface: 'terminal', nativeChatProviders: { pi: true } })
   await runtime.update({ agentDefaultSurface: 'chat' })
   expect(store.getSettings().agentStatusHooksEnabled).toBe(false)
+})
+
+it.each(['chat', 'terminal'] as const)(
+  'waits through Back and restart until setup closes on %s',
+  async (last) => {
+    vi.stubEnv('XDG_CONFIG_HOME', home.path)
+    let store = kimiStore(createStore())
+    const first = last === 'chat' ? 'terminal' : 'chat'
+    const start = () =>
+      startAgentHookBirthProof(store, { rootTrace: 'absent', readFootprint: async () => 'absent' })
+    await start()
+    const step = async (agentDefaultSurface: 'chat' | 'terminal') => {
+      const saved = await saveAgentHookEdit(store, { agentDefaultSurface })
+      await saved.hookResult
+      store.updateOnboarding({ lastCompletedStep: 1 })
+      await advanceAgentHookAdmission(store)
+      await reconcileStartupManagedAgentHooks({
+        getSettings: () => store.getSettings(),
+        isQuitting: () => false,
+        shouldHydrateShellPath: false
+      })
+      expect(existsSync(join(home.path, '.kimi-code', 'config.toml'))).toBe(false)
+      expect(store.getSettings().agentHookAdmission).toMatchObject({ version: 3, phase: 'waiting' })
+    }
+    await step(first)
+    await closeTestStores()
+    store = createStore()
+    await start()
+    expect(store.getSettings().agentDefaultSurface).toBe(first)
+    await step(last)
+    await step(first)
+    await step(last)
+    store.updateOnboarding({ closedAt: 1 })
+    await advanceAgentHookAdmission(store)
+    const settings = store.getSettings()
+    expect(settings.agentHookAdmission).toEqual(
+      last === 'chat'
+        ? { version: 3, phase: 'settled', autoOff: true }
+        : { version: 3, phase: 'awaiting_launch' }
+    )
+    expect(isAgentStatusHooksEnabledForAgent(settings, 'amp')).toBe(last === 'terminal')
+  }
+)
+
+it('removes leftover hooks on repeated online master off', async () => {
+  const store = chatStore()
+  const runtime = new RuntimeClientSettingsController(store)
+  for (let i = 0; i < 2; i++) {
+    expect(kimiHookService.install().state).toBe('installed')
+    await runtime.update({ agentStatusHooksEnabled: false })
+    expect(kimiHookService.getStatus().state).toBe('not_installed')
+  }
 })

@@ -32,10 +32,9 @@ import { createRuntimeTerminalWorkerApprovals } from '../orchestration/workers/a
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { resolveStructuredWorkerIdentity } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
-  chatStatusInTurn,
+  openChatInTurn,
   terminalPhaseInTurn
 } from '../orchestration/terminal-authority/release/worker-auto-release-activity'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
@@ -53,14 +52,14 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
     now: Date.now
   })
-  protected readonly terminalUsageLimit = new TerminalUsageLimit({
+  readonly terminalUsageLimit = new TerminalUsageLimit({
     isSwitchingEnabled: () => this.store?.getSettings().automaticAccountSwitching === true,
     adapters: () => this.getAutomaticSwitchRuntime().adapters,
     paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
     hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
-    readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
+    readCooldowns: (provider, now) => this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
     now: Date.now
   })
   protected readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
@@ -104,12 +103,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     setTimer: unrefTimer
   })
   // The execution host observes its own panes, so local, SSH and paired-server workers are all seen.
-  protected readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
+  readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
     ...this.workerTurnStopReportDeps,
     ...this.terminalWorkerResolution,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
-    awaitLimitSwitch: (paneKey, stateStartedAt) =>
-      this.terminalUsageLimit.awaitLimitSwitch(paneKey, stateStartedAt),
+    awaitLimitSwitch: (key, at) => this.terminalUsageLimit.awaitLimitSwitch(key, at),
     classifyLimit: (row, now) => this.terminalUsageLimit.classifyLimit(row, now),
     setTimer: unrefTimer,
     readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
@@ -289,9 +287,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       this._orchestrationDb
     )
     if (structured) {
-      return chatStatusInTurn(
-        getStructuredAgentSessionHost()?.readStatusSummary(structured.sessionId)?.status
-      )
+      return openChatInTurn(structured.sessionId)
     }
     return (
       resource.pane_key !== null &&

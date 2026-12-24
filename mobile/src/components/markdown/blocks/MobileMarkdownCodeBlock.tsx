@@ -74,7 +74,8 @@ export const MobileMarkdownCodeBlock = memo(function MobileMarkdownCodeBlock({
         <Text numberOfLines={1} style={styles.codeLanguage}>
           {language || t('components.markdownBlocks.codeLabel', 'Code')}
         </Text>
-        {code ? (
+        {/* An open fence keeps its buttons from its first line, so the header never grows. */}
+        {code || streaming ? (
           <View style={styles.codeActions}>
             <Pressable
               style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}

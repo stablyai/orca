@@ -5,7 +5,12 @@ import * as localSession from '../../../providers/local-pty/local-pty-session-ac
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { runPtySpawn } from '../spawn/spawn-operation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { waitingPlugins } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import * as presence from '../../../agent-hooks/installation/local-agent-cli-presence'
+import {
+  preparingPlugins,
+  type PluginPreparation,
+  waitingPlugins
+} from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { installManagedAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-controls'
 import { reconcileStartupManagedAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-startup'
 import {
@@ -372,6 +377,78 @@ describe('local plugin selection', () => {
     current = { ...current, disabledTuiAgents: [] }
     expect(launchGuest(hooks)).toBeUndefined()
     expect(launchGuest(prepare())).toBe('/guest/plugin')
+  })
+
+  it('catches up committed shells when plugin discovery outlives setup', async () => {
+    let settings = waitingSettings()
+    const source = join(root, 'custom')
+    const own = writeFixture(plugin(source, 'opencode2'), 'user plugin')
+    mkdirSync(piDir)
+    const search = vi.spyOn(presence, 'detectLocalTuiAgentCliPresence')
+    const open = async (id: string, env: Record<string, string>) => {
+      const preparation: PluginPreparation = { files: {} }
+      const result = await preparingPlugins.run(preparation, () =>
+        resolvePtySpawnHostEnv({
+          sessionId: id,
+          env: { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome, ...env },
+          cwd: root,
+          launchAgent: undefined,
+          command: undefined,
+          resumeProviderSession: undefined,
+          shellOverride: undefined,
+          expectedWslDistro: null,
+          codexSelectionTarget: { runtime: 'host' },
+          preAdopted: false,
+          isDaemonHostSpawn: true,
+          callerNamedSession: false,
+          mintedSessionId: true,
+          resumeOnSelectedAccount: false,
+          emptySessionIdSkipsHostEnv: false,
+          requestedAgentTeamsPath: undefined,
+          provider: new LocalPtyProvider(),
+          deps: { ...makeRuntimePtySpawnTestDeps(), getSettings: () => settings }
+        })
+      )
+      preparation.publish?.(id)
+      return result.env
+    }
+    const config = resolveOpenCodeConfigDirectory()
+    const pi = join(piDir, 'extensions', 'orca-agent-status.ts')
+    for (const outcome of ['failed', 'empty', 'found']) {
+      settings = { ...waitingSettings(), agentCmdOverrides: { pi: join(root, outcome) } }
+      const probe =
+        Promise.withResolvers<Awaited<ReturnType<typeof presence.detectLocalTuiAgentCliPresence>>>()
+      search.mockReturnValueOnce(probe.promise)
+      const [first, second] = await Promise.all([
+        open('first', {}),
+        open('second', { OPENCODE_CONFIG_DIR: source })
+      ])
+      expect(second?.OPENCODE_CONFIG_DIR).toBe(source)
+      expect(second?.ORCA_OPENCODE_CONFIG_DIR).toBeUndefined()
+      const omp = assertInsideRoot(first?.ORCA_OMP_STATUS_EXTENSION)
+      expect([pi, config].filter(existsSync)).toEqual([])
+      if (outcome === 'failed') {
+        expect(existsSync(omp)).toBe(false)
+      }
+      settings = selected(...pluginAgents)
+      await installManagedAgentHooks(settings, { agents: pluginAgents })
+      expect([pi, config].filter(existsSync)).toEqual([])
+      expect(existsSync(omp)).toBe(true)
+      const found = { state: 'found' as const, executablePath: process.execPath }
+      if (outcome === 'failed') {
+        probe.reject(new Error('unavailable'))
+      } else {
+        probe.resolve(outcome === 'found' ? { opencode2: found, pi: found, omp: found } : {})
+      }
+      await vi.waitFor(() => expect(waitingPlugins.size).toBe(0))
+      if (outcome !== 'found') {
+        expect([pi, config].filter(existsSync)).toEqual([])
+        continue
+      }
+      expect([pi, plugin(config, 'opencode2')].every(existsSync)).toBe(true)
+      expect([plugin(config), plugin(source)].filter(existsSync)).toEqual([])
+      expect(readFileSync(own, 'utf8')).toBe('user plugin')
+    }
   })
 
   it('places files at the waiting daemon and in-process terminal paths after Terminal', async () => {

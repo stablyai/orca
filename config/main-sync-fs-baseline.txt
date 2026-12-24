@@ -16,7 +16,6 @@
 1 src/main/ai-vault-search/worker/session-search-worker-client.ts
 4 src/main/ai-vault/parse-cache/session-parse-cache-legacy-json.ts
 2 src/main/ai-vault/parse-cache/session-parse-cache-version-files.ts # once per scanner-child database open: list and stat the few cache files; not Electron main
-2 src/main/ai-vault/scan-service/session-scanner-service-entry-path.ts
 1 src/main/ai-vault/scan-service/session-scanner-service-spawn.ts
 3 src/main/ai-vault/scanners/omp/omp-session-root.ts # small fixed profile-dir probes mirroring OMP dirs.ts; one readdir + per-profile candidate checks, not a per-file sweep
 4 src/main/amp/hook-service.ts
@@ -79,9 +78,7 @@
 1 src/main/claude/transcripts/claude-rewind-transcript.ts
 1 src/main/cli/appimage/appimage-copy-pre-extraction.ts
 3 src/main/cli/appimage/appimage-extracted-root.ts
-1 src/main/cli/appimage/appimage-extraction-pruning.ts
-2 src/main/cli/appimage/appimage-generation-lease.ts
-4 src/main/cli/appimage/appimage-generation-residency.ts
+1 src/main/cli/appimage/appimage-generation-lease.ts
 16 src/main/cli/appimage/appimage-stable-launcher.ts
 1 src/main/cli/installation/cli-command-inspection.ts
 3 src/main/cli/installation/cli-install-location.ts
@@ -110,7 +107,7 @@
 1 src/main/codex-accounts/runtime-home/runtime-home-service-sync.ts
 1 src/main/codex/configuration/codex-path-observation.ts
 22 src/main/codex/configuration/homes/codex-home-paths.ts # once per Codex launch prep: list a present skills dir to replace the skills/.system codex login made (+1, #64387)
-6 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
+5 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 8 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 5 src/main/codex/configuration/homes/codex-pane-account-registry.ts
 5 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
@@ -132,9 +129,10 @@
 2 src/main/codex/trust/hooks/hook-trust-promotion.ts # rmSync runs only on the Codex trust worker, once per install or refresh pass
 1 src/main/codex/trust/identity/codex-trust-identity.ts
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
+1 src/main/command-path/command-path-directory-worker-client.ts
 4 src/main/composio/composio-cleanup.ts
 5 src/main/composio/composio-events-ingress.ts
-3 src/main/computer/macos-native/macos-native-provider-paths.ts
+2 src/main/computer/macos-native/macos-native-provider-paths.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts
 1 src/main/copilot/hook-service.ts
 1 src/main/daemon/admission/automatic-work-run-marker-store.ts
@@ -143,7 +141,7 @@
 1 src/main/daemon/daemon-entry.ts
 1 src/main/daemon/daemon-process-name.ts
 1 src/main/daemon/endpoint/identity/daemon-endpoint-incarnation.ts
-3 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
+2 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 2 src/main/daemon/endpoint/identity/daemon-pid-record-quarantine.ts
 3 src/main/daemon/endpoint/identity/daemon-process-start-time.ts # one-shot cached /proc/self/auxv AT_CLKTCK read replacing execFileSync('getconf', ['CLK_TCK'])
 1 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
@@ -161,7 +159,7 @@
 1 src/main/daemon/history/restoration/terminal-history-legacy-scrollback-restore.ts
 1 src/main/daemon/history/storage/history-manager.ts
 2 src/main/daemon/history/storage/terminal-history-metadata.ts
-8 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
+6 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 1 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-generation-liveness.ts
@@ -197,7 +195,7 @@
 4 src/main/git/repositories/discovery/repo-detection.ts
 13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/google/google-pdf-text-client.ts
-2 src/main/google/google-setup-runs.ts
+1 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
 3 src/main/grok/grok-hook-owners.ts
 4 src/main/grok/grok-hook-symlink-cleanup-marker.ts
@@ -207,15 +205,14 @@
 1 src/main/hang-watchdog/previous-hang-detection.ts
 9 src/main/hang-watchdog/renderer-hang-records.ts
 1 src/main/hermes/hermes-default-home.ts
-8 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
+7 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
 2 src/main/hermes/hook-service.ts
 2 src/main/host/secret-protection-report.ts
-1 src/main/ipc/command-path/command-path-directory-worker-client.ts
 4 src/main/ipc/diagnostics.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-canary-directory.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/native-subscriptions/rebinding-file-watch.ts
-3 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
+2 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
 1 src/main/ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite.ts
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/ssh/ssh-connect-flow.ts
@@ -235,7 +232,7 @@
 1 src/main/managed-server/activation/orcad-held-fence-tokens.ts
 1 src/main/managed-server/install/orcad-deployment-target.ts
 2 src/main/managed-server/install/remote-versioned-install.ts
-13 src/main/mimo/hook-service.ts
+12 src/main/mimo/hook-service.ts
 1 src/main/muse/hook-config-json.ts
 4 src/main/muse/hook-service.ts
 2 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
@@ -250,7 +247,7 @@
 1 src/main/opencode/opencode-private-server.ts
 14 src/main/opencode/status-hooks/hook-service.ts
 1 src/main/opencode/status-hooks/legacy-plugin-acl-retry.ts
-2 src/main/opencode/status-hooks/opencode-overlay-manifest.ts
+1 src/main/opencode/status-hooks/opencode-overlay-manifest.ts
 1 src/main/opencode/status-hooks/opencode-plugin-config-writer.ts
 1 src/main/opencode/text-tasks/wsl/opencode-wsl-text-task.ts
 3 src/main/orca-profiles/catalog/other-profile-workspace-catalog.ts
@@ -383,7 +380,7 @@
 2 src/main/rate-limits/providers/grok/grok-auth.ts
 2 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
-3 src/main/ripgrep/bundled-ripgrep-path.ts
+2 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-attachment-wiring.ts
 8 src/main/runtime/agent-session/ownership/agent-session-claim-identity.ts
 1 src/main/runtime/agent-session/records/agent-session-record-store-slot.ts
@@ -396,7 +393,6 @@
 1 src/main/runtime/orchestration/db/runtime-orchestration-database-access.ts
 2 src/main/runtime/push/push-unregister-outbox.ts
 1 src/main/runtime/rpc/methods/bots-tools.ts
-1 src/main/runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle.ts
 1 src/main/runtime/rpc/server/network-source-policy-store.ts
 1 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # one read at pairing-identity load (startup), beside the device registry; writes are async
 2 src/main/runtime/rpc/server/pairing/device-registry-corruption.ts
@@ -410,11 +406,7 @@
 2 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
 1 src/main/runtime/workspaces/persisted-surfaces/crew-operations.ts
 1 src/main/server/serve-pairing-output.ts
-2 src/main/speech/model-cache-path.ts
-7 src/main/speech/model-manager.ts
-1 src/main/speech/speech-model-download-cleanup.ts
-1 src/main/speech/speech-model-download-transport.ts
-1 src/main/speech/speech-model-files.ts
+1 src/main/speech/model-manager.ts
 2 src/main/speech/speech-model-http-download.ts
 1 src/main/speech/speech-vad-model.ts
 2 src/main/speech/stt-gpu-failure-marker.ts
@@ -472,7 +464,7 @@
 2 src/main/worker-threads/forked-child-entry-path.ts
 3 src/main/worker-threads/worker-large-send-log.ts
 3 src/main/workspace-hooks/hooks.ts
-9 src/main/workspace-hooks/issue-command-file.ts
+5 src/main/workspace-hooks/issue-command-file.ts
 2 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 3 src/main/workspaces/execution-host/project-runtime-git-router.ts
 1 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
@@ -531,7 +523,6 @@
 5 src/shared/shell/command-resolution/cli-fs-reads.ts
 3 src/shared/shell/launch/cli-runtime-pairing-inputs.ts
 5 src/shared/shell/launch/startup-command-staging.ts
-3 src/shared/source-scan/source-tree-scan.ts
 2 src/shared/speech/native-recognizer/speech-recognizer-package.ts
 1 src/shared/terminal/pty/native-process/pty-process-ceiling-state.ts
 2 src/shared/web-client/bundled-web-client-manifest.ts

@@ -47,15 +47,20 @@ export type WslHostRuntimeCallPort = {
   publishReady: (record: WslHostDeploymentRecord, connection: WslOrcadConnection) => void
   /** The same call again, once the distro is confirmed running. */
   retry: () => Promise<void>
+  /** Reconnects a host with nothing open here for an explicit act; false when it may not. */
+  reconnectRequested?: () => Promise<boolean>
   /** The user asked for this call (a gesture, a focus, Start): only it wakes an idle-stopped host. */
   wake?: boolean
   /** A poll: refused while idle-stopped, never waiting on a wake. */
   background?: boolean
+  /** An explicit act, never an inferred gesture: only it reconnects a host with nothing open. */
+  personAsked?: boolean
 }
 
 /**
- * It reconnects only to a distro confirmed running and only for visible work; a confirmed stop
- * parks the host until the distro runs again (started by the user or elsewhere), never booting it.
+ * It reconnects only to a distro confirmed running, for visible work or the user's own call; a
+ * confirmed stop parks the host until the distro runs again (started by the user or elsewhere),
+ * never booting it.
  */
 export async function ensureWslHostForRuntimeCall(
   environmentId: string,
@@ -101,9 +106,19 @@ export async function ensureWslHostForRuntimeCall(
   if (parked.has(environmentId)) {
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
+  const nothingOpen = !port.isVisible()
+  if (
+    reachability === 'unreachable' &&
+    nothingOpen &&
+    port.personAsked &&
+    !port.background &&
+    (await port.reconnectRequested?.())
+  ) {
+    return
+  }
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
-  if (reachability !== 'unreachable' || !port.isVisible()) {
+  if (reachability !== 'unreachable' || nothingOpen) {
     throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
   }
   if (connector.isSettling(record.distro)) {
@@ -155,10 +170,12 @@ async function refuseFirstConnect(
   port: WslHostRuntimeCallPort
 ): Promise<never> {
   const { environmentId, distro } = record
-  if (!port.parked.has(environmentId) && takeWslHostSwitchOffStateRead(environmentId)) {
-    if ((await port.connector?.reachability(distro, environmentId)) === 'stopped') {
-      parkStopped(record, port)
-    }
+  if (
+    !port.parked.has(environmentId) &&
+    takeWslHostSwitchOffStateRead(environmentId) &&
+    (await port.connector?.reachability(distro, environmentId)) === 'stopped'
+  ) {
+    parkStopped(record, port)
   }
   throw port.parked.has(environmentId)
     ? wslHostRuntimeCallGuard(wslHostStoppedMessage(distro), 'parked')

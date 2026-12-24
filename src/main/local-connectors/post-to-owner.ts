@@ -1,4 +1,4 @@
-// Shared proactive "post first to owner" delivery over the desktop reply outbox (design step 7).
+// Shared proactive "post first to owner" delivery over the desktop reply outbox.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
   wakeReplyDrainers,

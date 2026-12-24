@@ -35,11 +35,15 @@ vi.mock('electron', () => ({
 }))
 
 import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
+import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema
+  BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../shared/backend/backend-runtime-contract'
 import type { MobileProjectSectionCatalog } from '../../shared/sidebar-list/catalog/mobile-project-sections-contract'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
@@ -164,9 +168,15 @@ function createHarness(initialRuntime = createRealRuntime()) {
   })
   const control = {
     callRuntimeControl: async (method: string, params: unknown, signal?: AbortSignal) => {
-      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
-        coreHost.notify(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params))
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        coreHost.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
         return null
+      }
+      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        return coreHost.invoke(
+          BackendRuntimeControlInvokeParamsSchema.parse(params),
+          signal ?? new AbortController().signal
+        )
       }
       expect(method).toBe(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD)
       return coreHost.invoke(
@@ -197,7 +207,7 @@ function createHarness(initialRuntime = createRealRuntime()) {
       mocks.ipcHandles.get(channel)!(event, ...args),
     notifyBackend: (channel: string, args: unknown[]) =>
       coreHost.notify(
-        BackendRuntimeCoreIpcNotifyParamsSchema.parse({ channel, senderId: 0, args })
+        BackendRuntimeControlNotifyParamsSchema.parse({ channel, senderId: 0, args })
       ),
     restartBackend: (nextRuntime = createRealRuntime()) => {
       lifecycle.connectionChanged(false)

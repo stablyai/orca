@@ -10,9 +10,6 @@ import {
 export { clearPendingReparentBatch }
 import { safeFit } from '../terminal-fit/pane-fit'
 
-import '../terminal-scroll/pane-scroll'
-import './pane-tree-equalization'
-
 type TreeOpsCallbacks = {
   getRoot: () => HTMLElement
   getPanes?: () => Map<number, ManagedPaneInternal>

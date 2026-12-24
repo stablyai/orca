@@ -27,8 +27,6 @@ export const MOBILE_WEB_SHELL_GRANTS = [
   ...BRIDGE_NATIVE_VERB_NAMES
 ] as const
 
-export type MobileWebShellGrant = (typeof MOBILE_WEB_SHELL_GRANTS)[number]
-
 function implementsGrant(name: string): boolean {
   return MOBILE_WEB_SHELL_GRANTS.some((grant) => grant === name)
 }

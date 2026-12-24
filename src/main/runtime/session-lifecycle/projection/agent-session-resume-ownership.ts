@@ -7,11 +7,16 @@ import {
   paneResumeHintRecord,
   type PaneResumeHint
 } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  isEquivalentPaneKey,
+  makePaneKey
+} from '../../../../shared/workspace-layout/stable-pane-id'
 import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithApplyMobileSessionTabNavigation } from './apply-mobile-session-tab-navigation'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { PreKillPaneResume } from '../../terminal/recovery/restored-pane-start'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type {
   MobileTerminalResumeCommand,
@@ -78,15 +83,24 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
     clientHint?: PaneResumeHint,
-    reboot?: ResumedAgentSession
+    reboot?: ResumedAgentSession,
+    preKillResume?: PreKillPaneResume
   ): Promise<PaneResumeStartup | Record<string, never> | undefined> {
     const stored = this.getPaneSleepingAgentRecord(worktreeId, tab)
     const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
     const identity = this.readPaneAgentIdentity(stablePaneKey, stored)
-    if (refusesPaneResume(identity)) {
+    if (refusesPaneResume(identity) || (preKillResume && 'refused' in preKillResume)) {
       return {}
     }
-    const rows = this.getAgentProviderSessionRowsForPaneFn?.(stablePaneKey) ?? []
+    const captured = preKillResume && !('refused' in preKillResume) ? preKillResume : undefined
+    const liveRows = this.getAgentProviderSessionRowsForPaneFn?.(stablePaneKey) ?? []
+    const hasLiveSessionRow = liveRows.some(
+      (candidate) =>
+        !candidate.paneSleep &&
+        candidate.providerSession !== undefined &&
+        isPaneLocalHookRow(candidate, worktreeId)
+    )
+    const rows = hasLiveSessionRow ? liveRows : (captured?.rows ?? liveRows)
     const fromHookRows = stored
       ? null
       : // Resume the hook store's conversation, never replay the pane's original launch.
@@ -95,7 +109,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
           worktreeId,
           tab: this.getWorkspaceSessionForWorktree(worktreeId)?.tabsByWorktree?.[worktreeId]?.find(
             (candidate) => candidate.id === tab.parentTabId
-          )
+          ),
+          ...(captured?.launchConfig ? { matchedLaunchConfig: captured.launchConfig } : {})
         })
     // Why last, and only with no provider row at all: a host that lost its own state (#9827) still
     // resumes what the opening client saved, but any row it holds (relayed, ineligible) outranks it.
@@ -148,7 +163,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       worktreeId,
       stablePaneKey,
       record,
-      record === fromHookRows
+      record === fromHookRows,
+      captured?.rows
     ).catch(() => null)
     if (!resume) {
       resumeClaim.settleFailure(false)
@@ -161,11 +177,12 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     worktreeId: string,
     stablePaneKey: string,
     record: SleepingAgentSessionRecord,
-    fromHookRows: boolean
+    fromHookRows: boolean,
+    preKillRows?: readonly AgentStatusIpcPayload[]
   ): Promise<MobileTerminalResumeCommand | null> {
     if (
       (await this.isProviderSessionLiveInAnotherPane(record, stablePaneKey, record.paneKey)) ||
-      this.hookStoreNamesAnotherSessionForPane(stablePaneKey, record, fromHookRows)
+      this.hookStoreNamesAnotherSessionForPane(stablePaneKey, record, fromHookRows, preKillRows)
     ) {
       return null
     }
@@ -194,9 +211,9 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
   /** The hook store names the held session in its pane, from a row since the claim. */
   private hookStoreReportsResumeHold(hold: AgentSessionResumeHold): boolean {
     // Why since the claim: the pane's earlier agent may have named the same session.
-    return (this.getAgentProviderSessionRowsForPaneFn?.(hold.paneKey) ?? []).some(
+    return this.getAgentRowsForProviderSession(hold.agent, hold.providerSession).some(
       (row) =>
-        row.paneKey === hold.paneKey &&
+        isEquivalentPaneKey(row.paneKey, hold.paneKey) &&
         agentProviderSessionsEqual(hold.agent, row.providerSession, hold.providerSession) &&
         (row.evidenceObservedAt ?? row.receivedAt) >= hold.claimedAt
     )
@@ -216,8 +233,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
         .filter(
           (row) =>
             !row.paneSleep &&
-            row.paneKey !== ownPaneKey &&
-            row.paneKey !== legacyOwnPaneKey &&
+            (!ownPaneKey || !isEquivalentPaneKey(row.paneKey, ownPaneKey)) &&
+            (!legacyOwnPaneKey || !isEquivalentPaneKey(row.paneKey, legacyOwnPaneKey)) &&
             agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
         )
         .map((row) => row.paneKey)
@@ -266,10 +283,11 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
   private hookStoreNamesAnotherSessionForPane(
     stablePaneKey: string,
     record: SleepingAgentSessionRecord,
-    fromHookRows: boolean
+    fromHookRows: boolean,
+    preKillRows?: readonly AgentStatusIpcPayload[]
   ): boolean {
-    const rowNamesAnother = (paneKey: string): boolean =>
-      (this.getAgentProviderSessionRowsForPaneFn?.(paneKey) ?? []).some(
+    const rowsNameAnother = (rows: readonly AgentStatusIpcPayload[]): boolean =>
+      rows.some(
         (row) =>
           row.providerSession !== undefined &&
           // Judge a hook-read record by the rows it was read from.
@@ -277,8 +295,10 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
           !agentProviderSessionsEqual(record.agent, row.providerSession, record.providerSession)
       )
     return (
-      rowNamesAnother(stablePaneKey) ||
-      (record.paneKey !== stablePaneKey && rowNamesAnother(record.paneKey))
+      rowsNameAnother(this.getAgentProviderSessionRowsForPaneFn?.(stablePaneKey) ?? []) ||
+      (preKillRows !== undefined && rowsNameAnother(preKillRows)) ||
+      (record.paneKey !== stablePaneKey &&
+        rowsNameAnother(this.getAgentProviderSessionRowsForPaneFn?.(record.paneKey) ?? []))
     )
   }
 
