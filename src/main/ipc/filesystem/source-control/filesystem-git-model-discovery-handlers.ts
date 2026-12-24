@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/execution/commit-message-agent-environment'
 import { discoverCommitMessageModelsLocal } from '../../../text-generation/commit-message-text-generation'
 import type { DiscoverCommitMessageModelsResult } from '../../../text-generation/source-control-text-generation-types'
@@ -88,6 +89,6 @@ async function wslStoppedModelDiscovery(
     )
     return null
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : String(error) }
+    return { success: false, error: errorMessage(error) }
   }
 }

@@ -15,7 +15,7 @@ import {
 import { looksLikeAuthError } from './linear-cache'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { detachLinearIssuePublication } from './linear-issue-write-publication'
-import { getLinearReadScope, isCurrentLinearRuntimeContext } from './linear-slice-scope'
+import { isCurrentLinearRuntimeContext, type LinearReadScope } from './linear-slice-scope'
 import {
   acknowledgeLinearAccount,
   publishLinearAccountStatus,
@@ -24,23 +24,29 @@ import {
 } from './linear-slice-status-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
-export function createLinearConnectionActions(
-  set: AppStoreSet,
-  get: AppStoreGet
-): Pick<
-  LinearSlice,
+type LinearConnectionAction =
   | 'testLinearConnection'
   | 'connectLinear'
   | 'selectLinearWorkspace'
   | 'disconnectLinear'
   | 'disconnectLinearWorkspace'
-> {
-  const begin = () => {
-    const scope = getLinearReadScope(get().settings)
+
+/** Each body takes the scope read when the user acted: the default host can change while this chunk loads. */
+type LinearConnectionBodies = {
+  [K in LinearConnectionAction]: (
+    scope: LinearReadScope,
+    ...args: Parameters<LinearSlice[K]>
+  ) => ReturnType<LinearSlice[K]>
+}
+
+export function createLinearConnectionActions(
+  set: AppStoreSet,
+  get: AppStoreGet
+): LinearConnectionBodies {
+  const begin = (scope: LinearReadScope) => {
     const mutation = beginLinearMutation()
     const generation = getLinearStatusReadGeneration()
     return {
-      scope,
       current: () =>
         isCurrentLinearMutation(mutation) &&
         isCurrentLinearStatusRead(generation) &&
@@ -48,8 +54,8 @@ export function createLinearConnectionActions(
     }
   }
   return {
-    testLinearConnection: async (workspaceId) => {
-      const { scope, current } = begin()
+    testLinearConnection: async (scope, workspaceId) => {
+      const { current } = begin(scope)
       try {
         const result = await linearTestConnection(scope.settings, workspaceId)
         if (current()) {
@@ -67,8 +73,8 @@ export function createLinearConnectionActions(
         return { ok: false as const, error: error instanceof Error ? error.message : 'Test failed' }
       }
     },
-    connectLinear: async (apiKey) => {
-      const { scope, current } = begin()
+    connectLinear: async (scope, apiKey) => {
+      const { current } = begin(scope)
       try {
         const result = await linearConnect(scope.settings, apiKey)
         if (current()) {
@@ -89,23 +95,23 @@ export function createLinearConnectionActions(
         }
       }
     },
-    selectLinearWorkspace: async (workspaceId) => {
-      const { scope, current } = begin()
+    selectLinearWorkspace: async (scope, workspaceId) => {
+      const { current } = begin(scope)
       const status = await linearSelectWorkspace(scope.settings, workspaceId)
       if (current()) {
         publishLinearAccountStatus(set, get, scope, status)
       }
     },
-    disconnectLinear: async () => {
-      const { scope, current } = begin()
+    disconnectLinear: async (scope) => {
+      const { current } = begin(scope)
       detachLinearIssuePublication(scope, true)
       await linearDisconnect(scope.settings)
       if (current()) {
         publishLinearAccountStatus(set, get, scope, { connected: false, viewer: null })
       }
     },
-    disconnectLinearWorkspace: async (workspaceId) => {
-      const { scope, current } = begin()
+    disconnectLinearWorkspace: async (scope, workspaceId) => {
+      const { current } = begin(scope)
       await linearDisconnectWorkspace(scope.settings, workspaceId)
       if (current()) {
         removeLinearAccountWorkspaces(set, get, scope, [workspaceId])

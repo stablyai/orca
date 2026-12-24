@@ -25613,6 +25613,8 @@
           "noWorkspaces": "Keine Arbeitsbereiche gefunden.",
           "fallbackRepository": "ein Repository",
           "gitListFailed": "Git konnte die Worktrees nicht auflisten",
+          "sharedReasonWithMore_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}, +{{moreCount}} weitere): {{reason}}. Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
+          "sharedReasonWithMore_other": "{{count}} Repositorys konnten nicht geprüft werden ({{names}}, +{{moreCount}} weitere): {{reason}}. Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsWithMore_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}, +{{moreCount}} weitere). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsWithMore_other": "{{count}} Repositorys konnten nicht geprüft werden ({{names}}, +{{moreCount}} weitere). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
           "multipleErrorsCount_one": "{{count}} Repository konnte nicht geprüft werden ({{names}}). Einige Arbeitsbereiche fehlen möglicherweise. Zum erneuten Versuchen aktualisieren.",
@@ -29097,7 +29099,7 @@
     "wslMoveInstallHeld": "Ein Projekt wird auf seinen WSL-Host verschoben. Das Update nach Abschluss des Verschiebens installieren.",
     "wslMoveUndoInstallHeld": "Ein Projekt wird von seinem WSL-Host zurückgeholt. Das Update danach installieren.",
     "failure": {
-      "automaticInstallTerminalBusy": "Einige Terminals würden beim Neustart beendet. Orca versucht es bei einer späteren Update-Prüfung erneut.",
+      "automaticInstallTerminalBusy": "Ein Neustart würde laufende Vorgänge unterbrechen. Orca versucht es bei einer späteren Updateprüfung erneut.",
       "macStagingTimeout": "macOS bereitet das Update noch vor. Falls es dabei bleibt, beende Orca und öffne es erneut.",
       "automaticInstallCheckpointFailed": "Orca konnte das aktuelle Fenster vor dem Neustart nicht sichern. Versuche erneut, das Update zu installieren.",
       "releaseNotReady": "Für dieses Gerät ist noch keine neuere Version verfügbar. Später erneut prüfen.",
@@ -30870,6 +30872,9 @@
       "firstUse": "Wähle dein erstes Gerät. Orca merkt sich erfolgreiche Auswahlen auf diesem Computer.",
       "missingOnServer": "Das gespeicherte Gerät ist auf {{host}} nicht mehr vorhanden. Wähle ein anderes Gerät aus.",
       "firstUseOnServer": "Wähle dein erstes Gerät aus. Orca merkt sich erfolgreiche Auswahlen auf {{host}}."
+    },
+    "menu": {
+      "chooseDevice": "Emulator-Gerät auswählen…"
     },
     "picker": {
       "choose": "Emulator auswählen",
@@ -34849,6 +34854,7 @@
         "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App.",
         "manualGeneric": "Verbindung zu {{service}} fehlgeschlagen. Versuche es erneut.",
         "apiRefused": "{{service}} hat die Verbindung abgelehnt: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Korrigiere oder entferne diese Umgebungsvariable auf {{host}} und starte Orca dann neu.",
         "platformPolicy": "{{service}} hat diese App blockiert (Plattformrichtlinie).",
         "botFeatureDisabled": "Aktiviere die Bot-Funktion für diese App in der {{service}} Developer Console.",
         "network": "{{service}} konnte nicht erreicht werden (Netzwerk oder Proxy)."

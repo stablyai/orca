@@ -6,6 +6,7 @@ import {
   startBrowserPageAttach
 } from '../../browser/guest-lifecycle/browser-page-memory'
 import { app, session, type BrowserWindow } from 'electron'
+import { sendToSenderWindow } from '../app-window-routing'
 import { join } from 'node:path'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import {
@@ -274,6 +275,13 @@ export function installBrowserWebviewHostPolicy(
     // Chromium copies the host's disable_non_proxied_udp into new webviews; restore default only for direct local profiles.
     if (!routeGuest) {
       syncLocalBrowserWebRtcPolicyForGuest(guest)
+    } else {
+      // A detached webview stops receiving Electron's destroyed event.
+      const host = mainWindow.webContents
+      const id = guest.id
+      guest.once('destroyed', () =>
+        sendToSenderWindow(host, 'browser:clientPageGuestDestroyed', id)
+      )
     }
     let domReadyFired = false
     const onEarlyDomReady = (): void => {

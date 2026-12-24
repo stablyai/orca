@@ -24,6 +24,7 @@ import {
 import type {
   ApplyLayoutResult,
   LayoutQueueEntry,
+  PendingRestoreTimer,
   PendingSoftLeaverEntry,
   PtyLayoutState,
   PtyLayoutTarget,
@@ -56,6 +57,7 @@ import { readSavedBrowserPageAnnotations } from '../../browser/tabs/browser-tab-
 import type { ServeBrowserPageState } from '../../browser/headless/serve-browser-tab-layout'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { EmulatorBridge } from '../../../emulator/emulator-bridge'
+import type { EmulatorTabsHost } from '../../emulator/emulator-tabs'
 import { createRuntimeEmulatorCommandHost } from '../../emulator/runtime-emulator-command-host'
 
 export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitOverrideListeners {
@@ -130,6 +132,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
     serializedHostScope: string | null
   ): Promise<'live' | 'exited' | 'unverifiable'>
   abstract closeTerminal(handle: string): Promise<RuntimeTerminalClose>
+  protected abstract emulatorTabsHost(): EmulatorTabsHost
   abstract getExactWorkerProviderSession(
     handle: string,
     observedAfter: number
@@ -265,8 +268,8 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
       ownerWindowKeyForWorkspace: (worktreeId) => this.ownerWindowKeyForWorkspaceKey(worktreeId),
       getNotifier: () => this.notifier,
-      onConnectionClosed: (key, cleanup, connectionId) =>
-        this.registerSubscriptionCleanup(key, cleanup, connectionId),
+      getEmulatorTabs: () => this.emulatorTabsHost(),
+      onConnectionClosed: (key, cleanup, id) => this.registerSubscriptionCleanup(key, cleanup, id),
       getStore: () => this.requireStore()
     })
   })
@@ -310,10 +313,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   protected resizeSuppressedUntil = 0
 
   // Delay restore 300ms to avoid tab-switch thrashing; key by PTY so one client leaving two terminals retains both timers.
-  protected pendingRestoreTimers = new Map<
-    string,
-    { timer: ReturnType<typeof setTimeout>; clientId: string }
-  >()
+  protected pendingRestoreTimers = new Map<string, PendingRestoreTimer>()
 
   // Inline resized events carry fresh scrollback and monotonic layout seq so mobile drops stale transitions.
   protected resizeListeners = new Map<string, Set<(event: TerminalResizeEvent) => void>>()

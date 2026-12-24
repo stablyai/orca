@@ -24,6 +24,7 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
@@ -152,7 +153,7 @@ export class AgentBrowserCaptureCommands {
           }
           throw new BrowserError(
             'browser_error',
-            `Failed to evaluate in browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+            `Failed to evaluate in browser page ${target.browserPageId}: ${errorMessage(error)}`
           )
         } finally {
           releaseDebugger()
@@ -206,10 +207,7 @@ async function encodeInCssPixels(
     if (error instanceof BrowserError) {
       throw error
     }
-    throw new BrowserError(
-      'browser_error',
-      `Screenshot failed: ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw new BrowserError('browser_error', `Screenshot failed: ${errorMessage(error)}`)
   } finally {
     release()
   }

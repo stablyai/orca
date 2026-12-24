@@ -22,6 +22,7 @@ import { mergeProjectCompatibilityForHostRepoChange } from '../repos/repo-catalo
 import { applyProjectGroupDeleteCascade } from './project-group-removal-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { notifyProjectMoveFailed } from './project-move-failure-toast'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
@@ -35,12 +36,6 @@ function notifyProjectGroupOnOtherHost(): void {
       )
     }
   )
-}
-
-function notifyProjectMoveFailed(error?: unknown): void {
-  toast.error(translate('auto.store.slices.repos.moveProjectFailed', 'Could not move project'), {
-    description: readIpcErrorMessage(error)
-  })
 }
 
 export function createProjectGroupMutationActions(
@@ -290,7 +285,7 @@ export function createProjectGroupMutationActions(
         return true
       } catch (err) {
         console.error('Failed to move repo to group:', err)
-        return fail(() => notifyProjectMoveFailed(err))
+        return fail(() => notifyProjectMoveFailed(readIpcErrorMessage(err)))
       }
     }
   }
