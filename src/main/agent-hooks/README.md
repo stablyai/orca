@@ -82,6 +82,11 @@ Not today. OSC 7501 has no field for the prompt, tool input, assistant reply, mo
 session id. Native chat, resume, sidebar previews and notification text all need those. An agent
 can move to OSC 7501 only once its OSC 7501 output, or another channel, carries the same data.
 
+Events Orca no longer installs, because the rows are the same without them: Copilot `subagentStart`,
+`subagentStop` and `preCompact`. The listener still accepts them from older installs. Copilot's
+`permissionRequest` looks redundant and is not: when tools run in parallel, it is what puts the tool
+awaiting approval on the row.
+
 ## Keeping this table current
 
 When an agent ships OSC 7501 support, or changes what it reports:
