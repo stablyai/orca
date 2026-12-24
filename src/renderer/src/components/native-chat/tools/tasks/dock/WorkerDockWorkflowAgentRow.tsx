@@ -58,7 +58,7 @@ export function WorkerDockWorkflowAgentRow({
     <li data-worker-dock-workflow-agent={state}>
       <WorkerDockRowHoverCard
         details={
-          facts || activity || agent.error
+          open && (facts || activity || agent.error)
             ? {
                 title: agent.label,
                 state: word,
@@ -91,7 +91,7 @@ export function WorkerDockWorkflowAgentRow({
           title={
             <WorkerDockRowLine
               title={agent.label}
-              detail={agent.error || activity}
+              detail={open && agent.error ? agent.error : activity}
               failed={Boolean(agent.error)}
             />
           }
@@ -101,6 +101,12 @@ export function WorkerDockWorkflowAgentRow({
               {!plain && time ? ' · ' : null}
               {time}
             </>
+          }
+          detail={
+            // Nothing opens to say it, so it stays in full.
+            agent.error && !open ? (
+              <span className="block break-words text-2xs text-destructive">{agent.error}</span>
+            ) : undefined
           }
         />
       </WorkerDockRowHoverCard>
