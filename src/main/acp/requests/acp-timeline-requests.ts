@@ -64,7 +64,7 @@ export function acpPermissionPresentationFromRequest(
       detail: toolInputDetail(input),
       options: options.map((option) => ({
         id: option.optionId,
-        label: option.name,
+        label: dialect?.permissionOptionLabel?.(option) ?? option.name,
         ...(isAgentJournalPromptIntent(option.kind) ? { intent: option.kind } : {})
       })),
       resolution: pendingAcpResolution

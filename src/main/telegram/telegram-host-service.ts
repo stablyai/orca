@@ -20,6 +20,7 @@ import {
   type TelegramBotCredential
 } from './telegram-credential-store'
 import { applyTelegramDefaultSettings } from './telegram-group-privacy'
+import { unclaimedTelegramUpdate } from './telegram-message-claims'
 import { TelegramPollerManager } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -95,9 +96,10 @@ export class TelegramHostService {
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
       onStateChange: () => deps.onStateChanged?.(),
-      onUpdate: async (target, update, signal) => {
-        const cred = this.botsCache.get(target.telegramBotId)
-        if (!cred) {
+      onUpdate: async ({ telegramBotId }, received, signal) => {
+        const cred = this.botsCache.get(telegramBotId)
+        const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)
+        if (!cred || !update) {
           return
         }
         let d: TelegramRouteDecision | undefined
@@ -166,7 +168,6 @@ export class TelegramHostService {
     this.replies.clear()
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
-      this.router.clearTeammateContext(id)
     }
   }
 
@@ -284,7 +285,6 @@ export class TelegramHostService {
     this.bridge.clearBot(telegramBotId)
     ;[this.clients, this.retries, this.botsCache].forEach((m) => m.delete(telegramBotId))
     this.recentContext.clearBot(telegramBotId)
-    this.router.clearTeammateContext(telegramBotId)
     await this.replies.runWithDiscard(telegramBotId, async () => {
       await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
       await this.credentialStore.deleteBot(telegramBotId)
