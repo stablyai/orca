@@ -173,7 +173,11 @@ function soleListedCopy(
   fits: (authority: HostAuthority) => boolean
 ): OwnerMatch {
   const copies = new Map<string, HostAuthority>()
-  for (const record of findIndexedWorktreeOwners(selectWorktreesByRepo(state), workspaceId)) {
+  const records = [
+    ...findIndexedWorktreeOwners(selectWorktreesByRepo(state), workspaceId),
+    ...findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), workspaceId)
+  ]
+  for (const record of records) {
     const owner = resolveRecordOwner(state, record)
     if (owner.kind === 'ambiguous') {
       return owner

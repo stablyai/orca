@@ -1,14 +1,12 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { findCopyRows } from './worktree-diff-comments-selector'
+import { findCopyRows, updateWorktreeCommentRows } from './worktree-diff-comments-selector'
 import { diffCommentOwnerKey, findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import type { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { writeDiffCommentsToHost } from './diff-comment-host-write'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { latestReconciled, recordReconciledSwap } from './diff-comment-reconciled-arrays'
 import {
   clearDiffCommentFailureOwner,
@@ -264,9 +262,8 @@ export function mutateDiffComments(
     if (owner.kind !== 'worktree') {
       return s
     }
-    const repoList = s.worktreesByRepo[repoId]
     const rows = findCopyRows(s, worktreeId, owner.authority)
-    if (!repoList || rows.length === 0) {
+    if (rows.length === 0) {
       return s
     }
     previous = rows.at(-1)?.diffComments
@@ -274,11 +271,12 @@ export function mutateDiffComments(
     if (computed === null) {
       return s
     }
+    const patch = updateWorktreeCommentRows(s, repoId, rows, computed)
+    if (!patch) {
+      return s
+    }
     next = computed
-    const nextList: Worktree[] = repoList.map((w) =>
-      rows.includes(w) ? { ...w, diffComments: computed } : w
-    )
-    return { worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextList]]) }
+    return patch
   })
   if (next === null) {
     return null
@@ -311,10 +309,6 @@ function rollback(
         )
       }
     }
-    const repoList = s.worktreesByRepo[repoId]
-    if (!repoList) {
-      return s
-    }
     // Rollback only rows still holding this mutation’s array; later mutations and untouched twins must survive.
     const targets =
       owner.kind === 'worktree'
@@ -326,9 +320,6 @@ function rollback(
     if (targets.length === 0) {
       return s
     }
-    const nextList: Worktree[] = repoList.map((w) =>
-      targets.includes(w) ? { ...w, diffComments: previous } : w
-    )
-    return { worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextList]]) }
+    return updateWorktreeCommentRows(s, repoId, targets, previous) ?? s
   })
 }
