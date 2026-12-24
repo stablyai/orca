@@ -1,4 +1,5 @@
 import remend from 'remend'
+import { replaceInlineCodeSpans } from '../../../../../src/shared/markdown/markdown-inline-code-spans'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import { mathClosed } from '../math/mobile-markdown-math-nodes'
 import { formingTableRows } from './mobile-markdown-forming-table'
@@ -108,6 +109,39 @@ function withoutFormingTail(
   return { text: all.slice(offset, offset + Math.max(0, kept)).join('\n'), inTable: false }
 }
 
+/** Whether `text` still has a chat-math opener outside inline code. `\(` cannot cross a line. */
+function hasUnclosedChatMath(text: string): boolean {
+  const prose = replaceInlineCodeSpans(text, () => ' ')
+  for (let index = 0; index < prose.length; index += 1) {
+    if (prose[index] !== '\\') {
+      continue
+    }
+    const open = prose[index + 1]
+    if (open !== '(' && open !== '[') {
+      continue
+    }
+    const close = open === '(' ? ')' : ']'
+    let at = index + 2
+    let found = false
+    while (at < prose.length) {
+      if (open === '(' && prose[at] === '\n') {
+        break
+      }
+      if (prose[at] === '\\' && prose[at + 1] === close) {
+        found = true
+        at += 2
+        break
+      }
+      at += 1
+    }
+    if (!found) {
+      return true
+    }
+    index = at - 1
+  }
+  return false
+}
+
 /** The text with the markup its last top-level block leaves open closed, as desktop closes it,
  *  and without a table or list item still forming there. Only that block: a lone `*` earlier in
  *  the reply is no opener, and remend would close it. */
@@ -130,9 +164,10 @@ export function withLastBlockClosed(
   const lastBlock = last?.map?.[0] ?? 0
   const lines = source.split('\n')
   const tail = lastBlock === 0 ? source : lines.slice(lastBlock).join('\n')
-  // Like desktop, unfinished math stays as typed: remend would rewrite TeX as Markdown.
+  // Unfinished math stays as typed: remend drops `[` from an open `\[` and escapes `~` inside an open `\(`.
+  // A finished formula, or the same characters inside code, must not block emphasis after them.
   const tailTokens = !last ? [] : lastIndex === 0 ? tokens : tokens.slice(lastIndex)
-  if (tailTokens.some((token) => !mathClosed(token)) || (chatMath && /\\[[(]/.test(tail))) {
+  if (tailTokens.some((token) => !mathClosed(token)) || (chatMath && hasUnclosedChatMath(tail))) {
     return source
   }
   const trimmed = withoutFormingTail(lines, tailTokens, lastBlock, tail, hasBlockTableAt)

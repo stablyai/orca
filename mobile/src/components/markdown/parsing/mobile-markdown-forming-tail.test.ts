@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { Nodes } from 'mdast'
 import { parseMobileMarkdownTree } from './mobile-markdown-tree'
 
-function drawn(source: string, growing: boolean): { types: string[]; text: string } {
+function drawn(
+  source: string,
+  growing: boolean,
+  chatMath = false
+): { types: string[]; text: string } {
   const types: string[] = []
   let text = ''
   const walk = (node: Nodes): void => {
@@ -14,7 +18,7 @@ function drawn(source: string, growing: boolean): { types: string[]; text: strin
       node.children.forEach(walk)
     }
   }
-  walk(parseMobileMarkdownTree(source, growing))
+  walk(parseMobileMarkdownTree(source, growing, chatMath))
   return { types, text }
 }
 
@@ -128,6 +132,52 @@ describe('forming tail while a reply grows', () => {
 
   it('keeps the last line when a lone CR earlier shifts the line maps', () => {
     expect(drawn('A\rB\n\n- first\n\n  | A |\n\n  words', true).text).toContain('words')
+  })
+
+  it('closes forming emphasis after finished math and after math-like code', () => {
+    const plain = drawn('Plain prefix **partial', true, true)
+    expect(plain.types).toContain('strong')
+    expect(plain.text).not.toContain('**partial')
+
+    const closed = drawn('Earlier \\(x\\) **partial', true, true)
+    expect(closed.types).toContain('inlineMath')
+    expect(closed.types).toContain('strong')
+    expect(closed.text).not.toContain('**partial')
+
+    const subscript = drawn('See \\(x_i\\) **partial', true, true)
+    expect(subscript.types).toContain('inlineMath')
+    expect(subscript.types).toContain('strong')
+    expect(subscript.text).toContain('x_i')
+
+    const display = drawn('Earlier \\[x\\] **partial', true, true)
+    expect(display.types).toContain('strong')
+    expect(display.text).not.toContain('**partial')
+
+    const coded = drawn('Earlier `\\(foo` **partial', true, true)
+    expect(coded.types).toContain('strong')
+    expect(coded.text).toContain('foo')
+    expect(coded.text).not.toContain('**partial')
+  })
+
+  it('leaves an unfinished chat formula as typed while emphasis is still open', () => {
+    const inline = drawn('Earlier \\(x_i **partial', true, true)
+    expect(inline.types).not.toContain('strong')
+    expect(inline.text).toContain('x_i')
+    expect(inline.text).toContain('**partial')
+
+    const tilde = drawn('Earlier \\(20~25 **partial', true, true)
+    expect(tilde.text).toContain('20~25')
+    expect(tilde.text).not.toContain('20\\~25')
+
+    const display = drawn('Earlier \\[x_i **partial', true, true)
+    expect(display.types).not.toContain('strong')
+    expect(display.text).toContain('[x_i')
+    expect(display.text).toContain('**partial')
+
+    const escaped = drawn('text \\\\[not **bold', true, true)
+    expect(escaped.types).not.toContain('strong')
+    expect(escaped.text).toContain('[not')
+    expect(escaped.text).toContain('**bold')
   })
 
   it('never drops text from a settled reply', () => {
