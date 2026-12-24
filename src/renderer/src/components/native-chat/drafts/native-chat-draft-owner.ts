@@ -1,14 +1,17 @@
 import {
   nativeChatDraftScopeTabId,
+  parseDraftPane,
+  pendingCreationId,
   structuredAgentSessionIdOfDraftScope
 } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
   chatWorkspaceByTabId,
+  structuredChatTabBySessionId,
   structuredChatWorkspacesBySessionId
 } from '../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { resolveWorktreeOperationRoute } from '../../../lib/workspace/ownership/worktree-operation-route'
 import type { AppState } from '../../../store/types'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
 import type { NativeChatComposerDraftOwner } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
 
 function workspaceOfDraftScope(
@@ -26,14 +29,26 @@ export function resolveNativeChatDraftOwner(
   state: AppState,
   scopeKey: string
 ): NativeChatComposerDraftOwner | undefined {
+  const creationId = pendingCreationId(scopeKey)
+  if (creationId) {
+    const { hostId, sourceWorktreeId } = pendingChatAccountOwner(state, creationId)
+    const workspaceId = state.pendingWorktreeCreations[creationId]?.worktreeId ?? sourceWorktreeId
+    return workspaceId && hostId ? { workspaceId, executionHostId: hostId } : undefined
+  }
   const workspaceId = workspaceOfDraftScope(state, scopeKey)
-  const executionHostId = workspaceId
-    ? resolveWorktreeOperationRoute(state, workspaceId)?.executionHostId
-    : null
-  if (!workspaceId || !executionHostId) {
+  if (!workspaceId) {
     return undefined
   }
-  const pane = parsePaneKey(scopeKey)
+  const id = structuredAgentSessionIdOfDraftScope(scopeKey)
+  const tab = id
+    ? structuredChatTabBySessionId(state.unifiedTabsByWorktree, workspaceId, id)
+    : undefined
+  const executionHostId =
+    tab?.executionHostId ?? resolveWorktreeOperationRoute(state, workspaceId)?.executionHostId
+  if (!executionHostId) {
+    return undefined
+  }
+  const pane = parseDraftPane(scopeKey)
   const panePtyId = pane && state.terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId?.[pane.leafId]
   return { workspaceId, executionHostId, ...(panePtyId ? { panePtyId } : {}) }
 }
