@@ -112,6 +112,13 @@ describe('resolveProjectPrimaryMembersForWorktree', () => {
       '한글',
       `${'한글'.normalize('NFD')}-2`
     ])
+    expect(memberFolders(['straße', 'strasse', 'STRAẞE', 'ﬁle', 'file'])).toEqual([
+      'straße',
+      'strasse-2',
+      'STRAẞE-3',
+      'ﬁle',
+      'file-2'
+    ])
     expect(memberFolders(['搜'.repeat(100), '搜'.repeat(101)])).toEqual([
       '搜'.repeat(80),
       `${'搜'.repeat(80)}-2`

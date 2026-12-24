@@ -21,7 +21,8 @@ function sanitizeSegment(name: string, fallback: string): string {
 
 /** Two names with one key share a folder on disks that ignore letter case or Unicode form. */
 export function memberPathKey(memberPath: string): string {
-  return memberPath.normalize('NFC').toLowerCase()
+  // Lower then upper case, on decomposed text, folds what macOS does: `straße` is `STRASSE` there.
+  return memberPath.normalize('NFD').toLowerCase().toUpperCase()
 }
 
 /** Names each member's folder in the workspace after the member, unique within `members`. */
