@@ -6,6 +6,14 @@ type RecordsChangedListener = (sessionIds: readonly string[], tabsChanged: boole
  *  chats have tabs. */
 export class AgentSessionRecordsChanged {
   readonly listeners = new Set<RecordsChangedListener>()
+  /** Counts the commits that wrote or removed a record. */
+  revision = 0
+
+  count({ records }: AgentSessionStoreRowWrites): void {
+    if (records.upsert.length > 0 || records.remove.length > 0) {
+      this.revision += 1
+    }
+  }
 
   notify(writes: AgentSessionStoreRowWrites): void {
     const changedIds = [...writes.records.upsert.map(([id]) => id), ...writes.records.remove]

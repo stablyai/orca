@@ -198,6 +198,53 @@ it("tells the bot when its chat's tab moves to or from the background, and not o
   index.dispose()
 })
 
+it('still finds a commit it never heard after hearing a later one', () => {
+  const orchestration = new OrchestrationDb(':memory:')
+  db = orchestration
+  const bot = makeTestBot()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const records = new Map<string, AgentSessionConversationView>()
+  const write = (sessionId: typeof CHAT, conversationName: string) => {
+    const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+    const location = { ...base.location, workspaceId: home }
+    records.set(sessionId, agentSessionConversationView({ ...base, conversationName, location }))
+  }
+  write(CHAT, 'Before')
+  write(KEPT, 'Before')
+  let revision = 0
+  let committed: (ids: readonly string[], tabsChanged: boolean) => void = () => {}
+  const reader = {
+    getRecord: (id: string) => records.get(id) ?? null,
+    listRecords: () => [...records.values()],
+    lineageRevision: () => records,
+    recordStamp: (id: string) => records.get(id),
+    recordsRevision: () => revision,
+    onRecordsChanged: (listener: typeof committed) => {
+      committed = listener
+      return () => {}
+    }
+  }
+  const index = createBotChatTreeIndex({
+    bots: () => [bot],
+    records: () => reader,
+    db: () => orchestration,
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+    inputs: () => ({ bot, workspaceId: home, links: [], automationById: new Map(), runs: [] }),
+    changed: () => {}
+  })
+  index.base(bot)
+
+  for (const name of ['Unheard', 'Unheard again']) {
+    write(CHAT, name)
+    revision += 1
+    write(KEPT, name)
+    revision += 1
+    committed([KEPT], false)
+    expect(index.base(bot).chats.get(CHAT)?.title).toBe(name)
+  }
+  index.dispose()
+})
+
 it('matches deduplicated home worker chats by chat title, preview, and transcript without duplicating shown chats', async () => {
   dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-search-'))
   const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))

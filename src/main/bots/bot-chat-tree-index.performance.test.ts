@@ -391,7 +391,7 @@ it('rebuilds only the bot whose home record became a look-around run', () => {
   }
 })
 
-// #77471: #76723 scanned retained chats for Activity and queried origins per changed record.
+// #77471, STA-32572: #76723 scanned retained chats for Activity and queried origins per changed record.
 it.each(['added', 'dirty'])(
   'batches origins for %s chats and skips retained chats in Activity',
   async (action) => {
@@ -405,14 +405,22 @@ it.each(['added', 'dirty'])(
           const inputs = { bot, workspaceId, links: [], automationById: new Map(), runs: [] }
           const records = new Map<string, AgentSessionConversationView>()
           const closed = new Set<string>()
-          let commit: (ids: readonly string[], tabs: boolean) => void = () => {}
+          let listener: (ids: readonly string[], tabs: boolean) => void = () => {}
+          let revision = 0
+          const commit: typeof listener = (changed, tabs) => {
+            revision += 1
+            listener(changed, tabs)
+          }
+          const recordStamp = vi.fn((id: string) => records.get(id))
           const reader = {
             getRecord: (id: string) => records.get(id) ?? null,
             listRecords: () => [...records.values()],
             lineageRevision: () => records,
             isSessionTabRetired: (id: string) => closed.has(id),
-            onRecordsChanged: (listener: typeof commit) => {
-              commit = listener
+            recordStamp,
+            recordsRevision: () => revision,
+            onRecordsChanged: (next: typeof listener) => {
+              listener = next
               return () => {}
             }
           }
@@ -457,9 +465,9 @@ it.each(['added', 'dirty'])(
             }
           }
           io.spy('sql', db, 'listBotConversationActsFor')
-          return { db, index, base, bot, inputs, commit, ids }
+          return { db, index, base, bot, inputs, commit, ids, recordStamp }
         },
-        ({ base, commit, ids, index, inputs, bot }) => {
+        ({ base, commit, ids, index, inputs, bot, recordStamp }) => {
           const visits = [
             vi.spyOn(base.chats, 'values'),
             vi.spyOn(base.chats, 'keys'),
@@ -479,7 +487,9 @@ it.each(['added', 'dirty'])(
                   [ids[2], 'Original']
                 ]
           )
+          recordStamp.mockClear()
           expect(index.base(bot)).toBe(base)
+          expect(recordStamp).not.toHaveBeenCalled()
           for (const visit of visits) {
             expect(visit).not.toHaveBeenCalled()
           }
