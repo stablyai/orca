@@ -76,8 +76,8 @@ export function useBotTreeAvatarReveal(
       onLayout: (folded) => {
         if (folded === undefined || (sawUnfolded && folded) || !isCurrent()) {
           cancel()
-        } else {
-          sawUnfolded ||= !folded
+        } else if (!folded) {
+          sawUnfolded = true
         }
       },
       onMount: (row) => {
