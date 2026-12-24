@@ -6,6 +6,10 @@ import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 const QUIET_MS = 20_000
 // Running calls may be slow commands; past this they continue as background tasks.
 const CALL_QUIET_MS = 120_000
+// A stuck model still counts as busy, so its silence must end too.
+const BUSY_QUIET_LIMIT_MS = 600_000
+// The last text can trail the idle answer.
+const IDLE_SETTLE_MS = 1_000
 const PASSIVE_TURN_EVENTS = new Set(['context.usage', 'turn.end', 'session.ended'])
 
 type AcpAgentTurnLane = {
@@ -19,6 +23,7 @@ type AcpAgentTurnLane = {
 
 /** Unprompted agent work has no end of its own; quiet, Stop or the next send ends it. */
 export class AcpAgentTurnQuiet {
+  probe?: () => Promise<boolean>
   private timer: ReturnType<typeof setTimeout> | null = null
   private asking = false
   private disposed = false
@@ -29,24 +34,36 @@ export class AcpAgentTurnQuiet {
   ) {}
 
   /** Lane activity restarts the quiet period; an open request waits for its person. */
-  restart(calls = this.lane.translator.agentTurnCalls()): void {
+  restart(calls = this.lane.translator.agentTurnCalls(), waited = 0): void {
     this.stop()
     if (calls === null || this.asking || this.disposed) {
       return
     }
     const at = this.now()
-    this.timer = setTimeout(
-      () => {
-        this.timer = null
-        const events = this.lane.translator.endAgentTurn(at)
-        this.lane.apply(events)
-        if (events.length > 0) {
-          this.lane.agentTurnEnded?.()
-          this.retireLostSession()
+    const quietMs = calls.running ? CALL_QUIET_MS : QUIET_MS
+    const timer = setTimeout(async () => {
+      if (this.probe && waited + quietMs < BUSY_QUIET_LIMIT_MS) {
+        const busy = await this.probe()
+        if (!busy) {
+          await new Promise((resolve) => setTimeout(resolve, IDLE_SETTLE_MS))
         }
-      },
-      calls.running ? CALL_QUIET_MS : QUIET_MS
-    )
+        if (this.timer !== timer) {
+          return
+        }
+        if (busy) {
+          this.restart(undefined, waited + quietMs)
+          return
+        }
+      }
+      this.timer = null
+      const events = this.lane.translator.endAgentTurn(at)
+      this.lane.apply(events)
+      if (events.length > 0) {
+        this.lane.agentTurnEnded?.()
+        this.retireLostSession()
+      }
+    }, quietMs)
+    this.timer = timer
   }
 
   /** Only substantive updates refresh an open agent turn; metadata and usage frames do not. */

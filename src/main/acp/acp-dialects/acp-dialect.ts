@@ -21,7 +21,7 @@ import type { ProviderTimelineRequestBody } from '../../native-chat/agent-sessio
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
-import type { AcpSessionSteering } from './acp-steering-dialect'
+import type { AcpSessionSteering, AcpUnpromptedTurnDialect } from './acp-steering-dialect'
 import type { AcpAgentTaskKill, AcpBackgroundTaskStop } from './acp-background-task-kill-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -232,7 +232,7 @@ export type AcpListedChatModel = {
   thinking: 'true' | 'false'
 }
 
-type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect
+type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpUnpromptedTurnDialect
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
 export type AcpDialect = AcpDialectBase & {

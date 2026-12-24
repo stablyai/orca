@@ -12,6 +12,7 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
+import { opencodeTurnProbe } from './opencode-turn-probe'
 import {
   opencodeToolBackgroundTasks,
   opencodeToolReceiptRunning
@@ -223,6 +224,7 @@ export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
   ...OPENCODE_ACP_DIALECT,
   pinInitialModel: true,
   reactiveWakeups: true,
+  unpromptedTurnProbe: opencodeTurnProbe,
   // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
   wakeSettlesBackgroundTasks: true,
   toolBackgroundTasks: opencodeToolBackgroundTasks,

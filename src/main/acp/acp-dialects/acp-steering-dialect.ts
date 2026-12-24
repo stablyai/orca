@@ -25,6 +25,13 @@ export type AcpSessionSteering = SteeringSupport & {
   ): Promise<AcpSteeringOutcome | undefined>
 }
 
+export type AcpUnpromptedTurnDialect = {
+  unpromptedTurnProbe?(
+    connection: AcpStructuredConnection,
+    sessionId: string
+  ): () => Promise<boolean>
+}
+
 const steeringSupportSchema = lazyZodSchema(() =>
   z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
 )

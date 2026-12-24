@@ -63,6 +63,18 @@ async function savedCommandRun(
     : null
 }
 
+async function attachUnpromptedTurnProbe({
+  connection,
+  lane,
+  spec
+}: AcpStructuredChild): Promise<void> {
+  if (lane) {
+    const { providerSessionId } = lane.translator
+    lane.agentTurn.probe = spec.dialect.unpromptedTurnProbe?.(connection, providerSessionId)
+    await lane.agentTurn.probe?.()
+  }
+}
+
 /**
  * After a kept agent's chat opened: the prompt or `/compact` turn the earlier app left running
  * carries on (the agent's answer to that prompt ends it), then the output held since the last ack is let through in order.
@@ -78,6 +90,8 @@ export async function carryOnKeptAcpAgent<Opened>(
 ): Promise<Opened> {
   const { kept } = child.connection
   if (!kept) {
+    await attachUnpromptedTurnProbe(child)
+    assertAcpStartingSession(child, () => signal.aborted)
     return opened
   }
   const work = (await deps.keptWork?.(child.sessionId).catch(() => null)) ?? null
@@ -159,6 +173,7 @@ export async function carryOnKeptAcpAgent<Opened>(
   }
   kept.releaseOutput()
   // Probed once output flows: a paused agent couldn't answer within the probe's deadline.
+  void attachUnpromptedTurnProbe(child)
   void child.connection
     .initialize()
     .then((initialized) =>
