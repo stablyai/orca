@@ -1,7 +1,12 @@
 import { useRef, useCallback, useEffect, useMemo } from 'react'
 import { sessionTerminalListRead } from '../mobile-session-terminal-operations'
 import type { TerminalRecord as Terminal } from './mobile-terminal-records'
-import { mergeTerminalListWithKnownRecords, terminalRecordsEqual } from './mobile-terminal-records'
+import {
+  getTerminalRecordsFromSessionTabs,
+  mergeTerminalListWithKnownRecords,
+  terminalRecordsEqual
+} from './mobile-terminal-records'
+import { unlistedCreatedTab } from '../../../session/tabs/pending-session-selection'
 import {
   createTerminalPrunePredicate,
   pruneTerminalHandleMap
@@ -9,7 +14,6 @@ import {
 import type { MobileSessionTerminalStreamDisplayModel } from '../streaming/use-mobile-session-terminal-stream-display'
 import { MobileTerminalInventoryRequest } from './mobile-terminal-inventory-request'
 import type { MobileTerminalInventoryRefreshOptions } from './use-mobile-terminal-inventory-recovery'
-import { pendingCreatedHandle } from '../../../session/tabs/pending-session-selection'
 import { recomputeOn } from '../../../hooks/recompute-on'
 
 type MobileSessionTerminalListScope = Pick<
@@ -105,13 +109,15 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalListSco
               return true
             }
 
-            const liveHandles = new Set(result.terminals.map((terminal) => terminal.handle))
-            const createdHandle = pendingCreatedHandle(pendingSelectionRef.current)
+            const created = unlistedCreatedTab(pendingSelectionRef.current)
+            const terminals = created
+              ? [...result.terminals, ...getTerminalRecordsFromSessionTabs([created])]
+              : result.terminals
+            const liveHandles = new Set(terminals.map((terminal) => terminal.handle))
             const pruneContext = {
               liveHandles,
               showNativeChat: showNativeChatRef.current,
-              activeHandle: activeHandleRef.current,
-              pendingCreatedHandle: createdHandle
+              activeHandle: activeHandleRef.current
             }
             const shouldPrune = createTerminalPrunePredicate(pruneContext)
             for (const handle of Array.from(terminalUnsubsRef.current.keys())) {
@@ -155,7 +161,7 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalListSco
             lastKnownTerminalCountRef.current = result.terminals.length
             // Dedupe handles from rename/split races before React sees duplicate keys; preserve first-seen strip order.
             const seen = new Set<string>()
-            const deduped = result.terminals.filter((t) => {
+            const deduped = terminals.filter((t) => {
               if (seen.has(t.handle)) {
                 return false
               }
@@ -163,19 +169,11 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalListSco
               return true
             })
 
-            const mergedFromList = mergeTerminalListWithKnownRecords(
+            const mergedTerminals = mergeTerminalListWithKnownRecords(
               deduped,
               terminalsRef.current,
               sessionTabsRef.current
             )
-            // Keep a newly created terminal record across lagging terminal.list replies until host publication catches up.
-            const pendingCreatedRecord =
-              createdHandle && !mergedFromList.some((terminal) => terminal.handle === createdHandle)
-                ? terminalsRef.current.find((terminal) => terminal.handle === createdHandle)
-                : undefined
-            const mergedTerminals = pendingCreatedRecord
-              ? [...mergedFromList, pendingCreatedRecord]
-              : mergedFromList
             setTerminals((prev) =>
               terminalRecordsEqual(prev, mergedTerminals) ? prev : mergedTerminals
             )

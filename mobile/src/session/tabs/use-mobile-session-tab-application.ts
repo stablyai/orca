@@ -4,12 +4,14 @@ import {
 } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orphaned-markdown-drafts'
 import {
+  keepUnlistedCreatedTab,
   pendingSelectionHandle,
   pendingSelectionTabId,
+  unlistedCreatedTab,
   withoutPendingHandle,
   withoutPendingTabId
 } from './pending-session-selection'
-import { applyPendingSessionSelection } from './pending-session-tab-application'
+import { applyLandedLaunch } from './pending-session-tab-application'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
   getTerminalRecordsFromSessionTabs,
@@ -87,19 +89,28 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         return { accepted: false }
       }
       applySenderResult(result, source, listFence)
-      const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
+      const followsHost = result.navigationIntent === 'follow'
+      const kept = keepUnlistedCreatedTab(
+        followsHost ? null : pendingSelectionRef.current,
+        keepChatsHostCannotRead(result, sessionTabsRef.current)
+      )
+      if (!followsHost) {
+        if (pendingSelectionRef.current && !kept.selection) {
+          selectedSessionTabIdRef.current = null
+        }
+        pendingSelectionRef.current = kept.selection
+      }
       const applicationRevision = ++s.appliedSessionTabsRevisionRef.current
       const now = Date.now()
       let nextTabs = withRememberedNativeChatIdentity(
         withSessionTabStatusReceipts(
-          applyClosedTabTombstones(hostTabs, s.closedTabTombstonesRef.current, now),
+          applyClosedTabTombstones(kept.tabs, s.closedTabTombstonesRef.current, now),
           sessionTabsRef.current,
           now
         ),
         sessionTabsRef.current
       )
       const currentSessionTabs = sessionTabsRef.current
-      const followsHost = result.navigationIntent === 'follow'
       const orphanedDraftTabs = mergeOrphanedMarkdownTabs(nextTabs, currentSessionTabs)
       if (orphanedDraftTabs.length > 0) {
         nextTabs = [
@@ -187,8 +198,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         s.tabSwitchSeqRef.current += 1
         clearPendingTerminalSelection(s, true)
         s.pendingBrowserFocusPageIdRef.current = null
-      } else if (applyPendingSessionSelection(s, result, nextTabs)) {
-        return outcome
+      } else {
+        applyLandedLaunch(s, result, nextTabs)
       }
       const pendingActiveSessionTabId = pendingSelectionTabId(pendingSelectionRef.current)
       const pendingActiveTerminalHandle = pendingSelectionHandle(pendingSelectionRef.current)
@@ -245,6 +256,10 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         } else {
           clearPendingTerminalSelection(s)
         }
+      }
+      if (unlistedCreatedTab(kept.selection)) {
+        // The strip shows this tab, but no host snapshot has confirmed it.
+        pendingSelectionRef.current = kept.selection
       }
       s.terminalDiagnosticsRef.current.tabsApplied(result, nextTabs, active, selectionSource)
       if (!resolved.retainSelectedSessionTabId || active !== resolved.activeTab) {

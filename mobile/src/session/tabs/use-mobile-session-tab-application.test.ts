@@ -13,10 +13,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
-import {
-  LAUNCHED_SELECTION_SNAPSHOT_BUDGET,
-  type PendingSessionSelection
-} from './pending-session-selection'
+import type { PendingSessionSelection } from './pending-session-selection'
 import { useMobileSessionTabApplication } from './use-mobile-session-tab-application'
 import { useMobileSessionTerminalCreateActions } from '../../terminal/session/creation/use-mobile-session-terminal-create-actions'
 import { useMobileSessionTerminalList } from '../../terminal/session/inventory/use-mobile-session-terminal-list'
@@ -65,19 +62,19 @@ function mountCreateAndApplyHarness(onRequest: (method: string) => Promise<RpcRe
     onStateChange: () => () => {},
     getLastConnectedAt: () => 0
   })
-  const state = {
-    activeSessionTabId: null as string | null,
-    activeHandle: null as string | null,
-    sessionTabs: [] as MobileSessionTab[],
-    terminals: [] as TerminalRecord[]
-  }
-  const activeSessionTabIdRef = { current: null as string | null }
-  const selectedSessionTabIdRef = { current: null as string | null }
-  const activeHandleRef = { current: null as string | null }
-  const activeSessionTabTypeRef = { current: null as MobileSessionTab['type'] | null }
-  const pendingSelectionRef = { current: null as PendingSessionSelection | null }
-  const sessionTabsRef = { current: [] as MobileSessionTab[] }
-  const terminalsRef = { current: [] as TerminalRecord[] }
+  const state: {
+    activeSessionTabId: string | null
+    activeHandle: string | null
+    sessionTabs: MobileSessionTab[]
+    terminals: TerminalRecord[]
+  } = { activeSessionTabId: null, activeHandle: null, sessionTabs: [], terminals: [] }
+  const activeSessionTabIdRef: { current: string | null } = { current: null }
+  const selectedSessionTabIdRef: { current: string | null } = { current: null }
+  const activeHandleRef: { current: string | null } = { current: null }
+  const activeSessionTabTypeRef: { current: MobileSessionTab['type'] | null } = { current: null }
+  const pendingSelectionRef: { current: PendingSessionSelection | null } = { current: null }
+  const sessionTabsRef: { current: MobileSessionTab[] } = { current: [] }
+  const terminalsRef: { current: TerminalRecord[] } = { current: [] }
   const terminalUnsubsRef = { current: new Map<string, () => void>() }
   const subscribeToTerminal = vi.fn((handle: string) => {
     terminalUnsubsRef.current.set(handle, () => {})
@@ -187,168 +184,121 @@ function mountCreateAndApplyHarness(onRequest: (method: string) => Promise<RpcRe
   return {
     model,
     state,
-    activeSessionTabIdRef,
     selectedSessionTabIdRef,
-    activeHandleRef,
     pendingSelectionRef,
-    terminalsRef,
-    subscribeToTerminal,
     unsubscribeTerminal
   }
 }
 
-describe('useMobileSessionTabApplication newly created terminal selection', () => {
-  it('does not bounce back to the previous chat tab when stale tab/terminal snapshots arrive before the new terminal is published', async () => {
-    const initialTabs = [terminalTab('tab-1', 'pty-1', false), chatTab('chat-1', true)]
-    const harness = mountCreateAndApplyHarness(async (method) => {
-      if (method === 'session.tabs.createTerminal') {
-        return {
-          id: '1',
-          ok: true,
-          result: { tab: terminalTab('tab-3', 'pty-3', true) }
-        }
-      }
-      if (method === 'terminal.list') {
-        // Stale terminal inventory that does not list the brand-new PTY yet.
-        return {
-          id: '2',
-          ok: true,
-          result: {
-            terminals: [{ handle: 'pty-1', title: 'orca', isActive: false }]
-          }
-        }
-      }
-      throw new Error(`Unexpected RPC ${method}`)
-    })
-
-    act(() => {
-      harness.model.applySessionTabs(snapshot(1, initialTabs))
-    })
-    expect(harness.state.activeSessionTabId).toBe('chat-1')
-    expect(harness.selectedSessionTabIdRef.current).toBe('chat-1')
-
-    await act(async () => {
-      await harness.model.handleCreateTerminal()
-    })
-    expect(harness.state.activeSessionTabId).toBe('tab-3')
-    expect(harness.selectedSessionTabIdRef.current).toBe('tab-3')
-    expect(harness.state.activeHandle).toBe('pty-3')
-    expect(harness.terminalsRef.current.some((t) => t.handle === 'pty-3')).toBe(true)
-
-    // A lagging terminal.list must not prune or delete the newly created PTY.
-    await act(async () => {
-      await harness.model.fetchTerminals()
-    })
-    expect(harness.unsubscribeTerminal).not.toHaveBeenCalledWith('pty-3')
-    expect(harness.terminalsRef.current.some((t) => t.handle === 'pty-3')).toBe(true)
-
-    // A lagging 2-tab snapshot must not bounce back to chat-1 or clear pendingSelection.
-    act(() => {
-      harness.model.applySessionTabs(snapshot(2, initialTabs))
-    })
-    expect(harness.state.activeSessionTabId).toBe('tab-3')
-    expect(harness.selectedSessionTabIdRef.current).toBe('tab-3')
-    expect(harness.state.activeHandle).toBe('pty-3')
-    expect(harness.unsubscribeTerminal).not.toHaveBeenCalledWith('pty-3')
-
-    // When the real 3-tab snapshot arrives, mobile lands cleanly on tab-3 and stays there.
-    act(() => {
-      harness.model.applySessionTabs(
-        snapshot(3, [
-          terminalTab('tab-1', 'pty-1', false),
-          chatTab('chat-1', false),
-          terminalTab('tab-3', 'pty-3', true)
-        ])
-      )
-    })
-    expect(harness.state.activeSessionTabId).toBe('tab-3')
-    expect(harness.selectedSessionTabIdRef.current).toBe('tab-3')
-    expect(harness.state.activeHandle).toBe('pty-3')
-    expect(harness.pendingSelectionRef.current).toBeNull()
-  })
-
-  it('holds a newly created pending-handle terminal (terminal: null) across a stale snapshot until it lands', async () => {
-    const initialTabs = [chatTab('chat-1', true)]
-    const harness = mountCreateAndApplyHarness(async (method) => {
-      if (method === 'session.tabs.createTerminal') {
-        return {
-          id: '1',
-          ok: true,
-          result: { tab: terminalTab('tab-2', null, true) }
-        }
-      }
-      throw new Error(`Unexpected RPC ${method}`)
-    })
-
-    act(() => {
-      harness.model.applySessionTabs(snapshot(1, initialTabs))
-    })
-    await act(async () => {
-      await harness.model.handleCreateTerminal()
-    })
-    expect(harness.state.activeSessionTabId).toBe('tab-2')
-
-    act(() => {
-      harness.model.applySessionTabs(snapshot(2, initialTabs))
-    })
-    expect(harness.state.activeSessionTabId).toBe('tab-2')
-    expect(harness.selectedSessionTabIdRef.current).toBe('tab-2')
-
-    act(() => {
-      harness.model.applySessionTabs(
-        snapshot(3, [chatTab('chat-1', false), terminalTab('tab-2', 'pty-2', true)])
-      )
-    })
-    expect(harness.state.activeSessionTabId).toBe('tab-2')
-    expect(harness.state.activeHandle).toBe('pty-2')
-    expect(harness.pendingSelectionRef.current).toBeNull()
-  })
-
-  it('falls back cleanly when a created terminal never appears within the snapshot budget or host commands follow', async () => {
-    const initialTabs = [chatTab('chat-1', true)]
-    const harness = mountCreateAndApplyHarness(async (method) => {
-      if (method === 'session.tabs.createTerminal') {
-        return {
-          id: '1',
-          ok: true,
-          result: { tab: terminalTab('tab-ghost', 'pty-ghost', true) }
-        }
-      }
-      throw new Error(`Unexpected RPC ${method}`)
-    })
-
-    act(() => {
-      harness.model.applySessionTabs(snapshot(1, initialTabs))
-    })
-    await act(async () => {
-      await harness.model.handleCreateTerminal()
-    })
-
-    for (let i = 0; i < LAUNCHED_SELECTION_SNAPSHOT_BUDGET - 1; i += 1) {
-      act(() => {
-        harness.model.applySessionTabs(snapshot(2 + i, initialTabs))
-      })
-      expect(harness.state.activeSessionTabId).toBe('tab-ghost')
+function createReplies(tab: MobileSessionTab, listedHandles: string[] = []) {
+  return async (method: string): Promise<RpcResponse> => {
+    if (method === 'session.tabs.createTerminal') {
+      return { id: '1', ok: true, result: { tab } }
     }
-    // Exhausting the snapshot budget releases the ghost hold back to host truth.
-    act(() => {
-      harness.model.applySessionTabs(snapshot(2 + LAUNCHED_SELECTION_SNAPSHOT_BUDGET, initialTabs))
-    })
-    expect(harness.state.activeSessionTabId).toBe('chat-1')
-    expect(harness.selectedSessionTabIdRef.current).toBe('chat-1')
-    expect(harness.pendingSelectionRef.current).toBeNull()
+    if (method === 'terminal.list') {
+      const terminals = listedHandles.map((handle) => ({ handle, title: 'orca', isActive: false }))
+      return { id: '2', ok: true, result: { terminals } }
+    }
+    throw new Error(`Unexpected RPC ${method}`)
+  }
+}
 
-    // Explicit host follow supersedes an active creation hold immediately.
+describe('a newly created terminal the host has not listed yet', () => {
+  it.each(['pty-3', null])(
+    'stays open across lagging snapshots and inventories (handle %s)',
+    async (handle) => {
+      const stale = [terminalTab('tab-1', 'pty-1', false), chatTab('chat-1', true)]
+      const harness = mountCreateAndApplyHarness(
+        createReplies(terminalTab('tab-3', handle, true), ['pty-1'])
+      )
+      act(() => void harness.model.applySessionTabs(snapshot(1, stale)))
+      expect(harness.state.activeSessionTabId).toBe('chat-1')
+
+      await act(async () => {
+        await harness.model.handleCreateTerminal()
+      })
+      for (const version of [2, 3]) {
+        await act(async () => {
+          await harness.model.fetchTerminals()
+        })
+        act(() => void harness.model.applySessionTabs(snapshot(version, stale)))
+        expect(harness.state.activeSessionTabId).toBe('tab-3')
+        expect(harness.state.activeHandle).toBe(handle)
+        // Terminal input is refused unless the active tab is in the strip.
+        expect(harness.state.sessionTabs.map((tab) => tab.id)).toEqual(['tab-1', 'chat-1', 'tab-3'])
+        expect(harness.state.terminals.map((terminal) => terminal.handle)).toEqual(
+          handle ? ['pty-1', handle] : ['pty-1']
+        )
+      }
+      expect(harness.unsubscribeTerminal).not.toHaveBeenCalledWith(handle)
+
+      act(
+        () =>
+          void harness.model.applySessionTabs(
+            snapshot(4, [
+              terminalTab('tab-1', 'pty-1', false),
+              chatTab('chat-1', false),
+              terminalTab('tab-3', 'pty-3', true)
+            ])
+          )
+      )
+      expect(harness.state.activeSessionTabId).toBe('tab-3')
+      expect(harness.state.activeHandle).toBe('pty-3')
+      expect(harness.pendingSelectionRef.current).toBeNull()
+    }
+  )
+
+  it.each([
+    { stale: [chatTab('chat-1', true)], fallback: 'chat-1', handle: 'pty-ghost' },
+    { stale: [], fallback: null, handle: 'pty-ghost' },
+    { stale: [], fallback: null, handle: null }
+  ])(
+    'is released when it never appears (falls back to $fallback, handle $handle)',
+    async ({ stale, fallback, handle }) => {
+      const harness = mountCreateAndApplyHarness(
+        createReplies(terminalTab('tab-ghost', handle, true))
+      )
+      act(() => void harness.model.applySessionTabs(snapshot(1, stale)))
+      await act(async () => {
+        await harness.model.handleCreateTerminal()
+      })
+      for (let version = 2; version <= 5; version += 1) {
+        act(() => void harness.model.applySessionTabs(snapshot(version, stale)))
+        expect(harness.state.activeSessionTabId).toBe('tab-ghost')
+      }
+      act(() => void harness.model.applySessionTabs(snapshot(6, stale)))
+      expect(harness.state.activeSessionTabId).toBe(fallback)
+      expect(harness.selectedSessionTabIdRef.current).toBe(fallback)
+      expect(harness.state.activeHandle).toBeNull()
+      expect(harness.state.sessionTabs).toEqual(stale)
+      expect(harness.pendingSelectionRef.current).toBeNull()
+    }
+  )
+
+  it('yields to an explicit host follow', async () => {
+    const stale = [chatTab('chat-1', true)]
+    const harness = mountCreateAndApplyHarness(
+      createReplies(terminalTab('tab-ghost', 'pty-ghost', true))
+    )
+    act(() => void harness.model.applySessionTabs(snapshot(1, stale)))
     await act(async () => {
       await harness.model.handleCreateTerminal()
     })
-    expect(harness.state.activeSessionTabId).toBe('tab-ghost')
-    act(() => {
-      harness.model.applySessionTabs(
-        snapshot(10 + LAUNCHED_SELECTION_SNAPSHOT_BUDGET, initialTabs, 'follow')
-      )
-    })
+    act(() => void harness.model.applySessionTabs(snapshot(2, stale, 'follow')))
     expect(harness.state.activeSessionTabId).toBe('chat-1')
     expect(harness.pendingSelectionRef.current).toBeNull()
+  })
+
+  it('is not kept once the host has listed it and it exits', async () => {
+    const chat = chatTab('chat-1', true)
+    const created = terminalTab('tab-3', 'pty-3', false)
+    const harness = mountCreateAndApplyHarness(createReplies(created))
+    act(() => void harness.model.applySessionTabs(snapshot(1, [chat, created])))
+    await act(async () => {
+      await harness.model.handleCreateTerminal()
+    })
+    act(() => void harness.model.applySessionTabs(snapshot(2, [])))
+    expect(harness.state.sessionTabs).toEqual([])
+    expect(harness.state.activeHandle).toBeNull()
   })
 })

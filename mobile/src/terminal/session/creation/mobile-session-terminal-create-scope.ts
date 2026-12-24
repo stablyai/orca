@@ -13,8 +13,6 @@ export type MobileSessionTerminalCreateScope = Pick<
   | 'setSessionTabs'
   | 'setActiveHandle'
   | 'activeSessionTabId'
-  | 'activeSessionTabIdRef'
-  | 'selectedSessionTabIdRef'
   | 'setActiveSessionTabId'
   | 'setCreating'
   | 'creatingTerminalRef'

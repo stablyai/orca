@@ -1,24 +1,18 @@
 import { releaseTerminalCreateLock } from '../../terminal/session/creation/terminal-create-lock'
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
-import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import type { MobileSessionTabApplicationScope } from './mobile-session-tab-application-scope'
-import {
-  pendingSelectionHandle,
-  pendingSelectionTabId,
-  pinsLaunchedTerminal,
-  resolveLaunchedSelection,
-  retainUnpublishedPendingSelection
-} from './pending-session-selection'
+import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
+import { pinsLaunchedTerminal, resolveLaunchedSelection } from './pending-session-selection'
 
-/** Resolve pending launch/create picks against incoming tabs; returns true when holding an unpublished create. */
-export function applyPendingSessionSelection(
+/** Turns a pending launch into a tab selection once a snapshot lists its tab. */
+export function applyLandedLaunch(
   scope: MobileSessionTabApplicationScope,
   result: SessionTabsResult,
-  nextTabs: readonly MobileSessionTab[]
-): boolean {
+  tabs: readonly MobileSessionTab[]
+): void {
   const pending = scope.pendingSelectionRef.current
-  const launch = resolveLaunchedSelection(pending, nextTabs)
+  const launch = resolveLaunchedSelection(pending, tabs)
   scope.pendingSelectionRef.current = launch.selection
   if (launch.landed && pending?.kind === 'launched') {
     // Release creation when its tab lands; prompt delivery can delay the reply by a minute.
@@ -39,27 +33,4 @@ export function applyPendingSessionSelection(
       intent: 'user'
     }).catch(() => {})
   }
-  const retained = retainUnpublishedPendingSelection(scope.pendingSelectionRef.current, nextTabs)
-  scope.pendingSelectionRef.current = retained.selection
-  if (retained.expiredTabId && scope.selectedSessionTabIdRef.current === retained.expiredTabId) {
-    scope.selectedSessionTabIdRef.current = null
-  }
-  if (!retained.holding) {
-    return false
-  }
-  const heldTabId = pendingSelectionTabId(retained.selection)
-  const heldHandle = pendingSelectionHandle(retained.selection)
-  if (heldTabId) {
-    scope.selectedSessionTabIdRef.current = heldTabId
-    scope.activeSessionTabIdRef.current = heldTabId
-    scope.setActiveSessionTabId(heldTabId)
-  }
-  scope.activeSessionTabTypeRef.current = 'terminal'
-  if (heldHandle) {
-    scope.activeHandleRef.current = heldHandle
-    scope.setActiveHandle(heldHandle)
-    scope.subscribeToTerminal(heldHandle)
-  }
-  scope.terminalDiagnosticsRef.current.tabsApplied(result, nextTabs, null, 'pending-created-hold')
-  return true
 }

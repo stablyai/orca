@@ -4,9 +4,8 @@ export function shouldPruneTerminalHandle(args: {
   liveHandles: ReadonlySet<string>
   showNativeChat: boolean
   activeHandle: string | null
-  pendingCreatedHandle?: string | null
 }): boolean {
-  if (args.liveHandles.has(args.handle) || args.handle === args.pendingCreatedHandle) {
+  if (args.liveHandles.has(args.handle)) {
     return false
   }
   return !(args.showNativeChat && args.handle === args.activeHandle)
@@ -16,7 +15,6 @@ export function createTerminalPrunePredicate(context: {
   liveHandles: ReadonlySet<string>
   showNativeChat: boolean
   activeHandle: string | null
-  pendingCreatedHandle?: string | null
 }): (handle: string) => boolean {
   return (handle) => shouldPruneTerminalHandle({ handle, ...context })
 }
