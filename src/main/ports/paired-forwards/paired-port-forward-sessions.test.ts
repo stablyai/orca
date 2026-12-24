@@ -1,4 +1,5 @@
-import { createServer, type Server } from 'node:net'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { useVouchingSocketOwnerHelper } from '../../browser/network/tunnels/darwin-socket-owner-helper.test-fixture'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -21,14 +22,22 @@ const connection: PairedRuntimeConnection = {
 }
 
 async function freePort(): Promise<number> {
-  const server: Server = createServer()
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const address = server.address()
-  await new Promise<void>((resolve) => server.close(() => resolve()))
-  if (!address || typeof address === 'string') {
-    throw new Error('no port')
+  // Keep the simulated helper below the default ephemeral range so listen(0) can't reuse it.
+  const start = 10_000 + Math.floor(Math.random() * 20_000)
+  for (let port = start; port < start + 20; port++) {
+    const server = createServer()
+    try {
+      await once(server.listen(port, '127.0.0.1'), 'listening')
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'EADDRINUSE') {
+        continue
+      }
+      throw error
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+    return port
   }
-  return address.port
+  throw new Error('No free helper port')
 }
 
 function configure(saved: Map<string, unknown>): void {
