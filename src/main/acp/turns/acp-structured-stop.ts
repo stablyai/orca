@@ -3,6 +3,7 @@ import {
   type AcpStructuredChild
 } from '../session/children/acp-structured-child'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { AgentSessionCancelOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
@@ -44,6 +45,32 @@ export function interruptAcpTurn(
   session.prompts.withdrawAll(reason === 'close' ? 'agentEnded' : 'turnEnded')
   void session.connection.cancel().catch(() => undefined)
   session.lane.agentTurn.end('cancelled', reason)
+}
+
+/** Cancels only the named running turn, keeping queued prompts, pending input and the child alive. */
+export function interruptAcpTurnOnly(
+  session: AcpStructuredChild | undefined,
+  input: { turnId: string; fence: number }
+): AgentSessionCancelOutcome {
+  if (
+    !isAcpReadySession(session) ||
+    session.ended ||
+    session.closeRequested ||
+    session.journalClosed !== null ||
+    session.fence !== input.fence ||
+    session.lane.openTurnId !== input.turnId
+  ) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  if (session.turns.running) {
+    // The active-turn cancel stops only the running prompt and keeps earlier admitted steers queued.
+    session.turns.interruptForPermissionTransition()
+  } else {
+    session.prompts.withdrawAll('turnEnded')
+    void session.connection.cancel().catch(() => undefined)
+    session.lane.agentTurn.end('cancelled', 'stop')
+  }
+  return { cancelled: true, turnId: input.turnId }
 }
 
 /** Wait for turn completion or grace expiry using the Date.now clock. */
