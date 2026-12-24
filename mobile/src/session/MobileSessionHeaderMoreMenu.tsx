@@ -260,7 +260,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
             onPress: () =>
               tab.type === 'markdown'
                 ? controller.discardMarkdownLocalContent(tab)
-                : void controller.readFileTab(tab)
+                : void controller.readFileTab(tab, true)
           }
         ]
       }

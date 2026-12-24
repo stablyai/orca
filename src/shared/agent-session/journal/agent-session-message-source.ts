@@ -53,6 +53,9 @@ export type OrchestrationMailMessage = Readonly<{
   messageId: string
   runId: string
   from: string
+  /** Its sender's place in `senders`, written only when several of them share `from`'s address (a
+   *  reused terminal). Host-written; absent from older hosts. */
+  senderIndex?: number
   /** Exact field ranges in the canonical text; avoids duplicating large messages in bounded frames. */
   content?: OrchestrationMailContent
   /** Orca-authored item mail whose changes were all made by the owner; clears the outside-source
@@ -137,6 +140,7 @@ const mailNoticeSchema = lazyZodSchema(() =>
         messageId: z.string(),
         runId: z.string(),
         from: z.string(),
+        senderIndex: salvagedOptional('senderIndex', z.number().int().nonnegative()),
         content: salvagedOptional('content', mailContentSchema),
         ownerSourced: salvagedOptional('ownerSourced', z.literal(true))
       })

@@ -103,8 +103,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   BrowserLinkOpeningSettings &
   BrowserExtensionGlobalSettings &
   PluginAppearanceSettings &
-  EditorTypographySettings &
-  PluginFileTypeSuggestionSettings &
+  EditorTypographySettings & {
+    /** Defaults on for older profiles. Markdown always skips ambiguous character highlighting. */
+    editorHighlightAmbiguousCharacters?: boolean
+  } & PluginFileTypeSuggestionSettings &
   PluginUpdatePolicySettings &
   PluginSystemSettings &
   TerminalScrollSettings &
@@ -144,6 +146,9 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     experimentalBunAotRuntimeOptOut?: boolean
     /** Channel-scoped flag set once a remote rollout policy enrolls this install so disabled profiles skip boot disk I/O. */
     bunAotRolloutEnrolledChannels?: Partial<Record<'next' | 'stable', boolean>>
+    /** Experimental, macOS: the terminal host answers for its terminals, so they keep Local Network
+     *  access. Unset means no choice, so a later default can still apply. */
+    experimentalMacTerminalHostIdentity?: boolean
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
   } & WslDriveRuntimeAskSetting &
