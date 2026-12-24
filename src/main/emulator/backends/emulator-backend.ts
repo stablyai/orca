@@ -1,4 +1,5 @@
 import type { AxOrientation } from '../serve-sim-ax-normalization'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type {
@@ -88,6 +89,8 @@ export type EmulatorBackend = {
   rotate(deviceId: string, orientation: string): Promise<void>
   exec(deviceId: string, command: string): Promise<unknown>
 
+  /** Installs an app, or saves the file to the device's photo library or downloads. */
+  addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile>
   installApp?(deviceId: string, appPath: string, options?: { reinstall?: boolean }): Promise<void>
   /** `appId` is an Android package or an iOS bundle id. */
   launchApp?(deviceId: string, appId: string, activity?: string): Promise<void>

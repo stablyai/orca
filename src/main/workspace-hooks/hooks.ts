@@ -1,9 +1,11 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
-import { access, readFile } from 'node:fs/promises'
+import { access } from 'node:fs/promises'
+import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { parseOrcaYaml, parseOrcaYamlFile } from '../../shared/workspace-setup/orca-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
@@ -85,18 +87,30 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
 
 /** Single async read returning both presence and parsed hooks; only ENOENT means no file. */
 export async function readHooksFileAsync(
-  repoPath: string
-): Promise<{ exists: boolean; hooks: OrcaHooks | null }> {
+  repoPath: string,
+  beforeOpen?: () => void,
+  invalidVersion?: string
+) {
   if (wslBridgeOfflineDistroOfPath(repoPath)) {
     return { exists: false, hooks: null }
   }
   try {
-    return {
-      exists: true,
-      hooks: parseOrcaYaml(await readFile(orcaYamlPath(repoPath), 'utf-8'))
-    }
+    const options = { regularFileOnly: true, beforeOpen }
+    const { buffer, stats } = await readNodeFileWithinLimit(
+      orcaYamlPath(repoPath),
+      MAX_ORCA_YAML_BYTES,
+      options
+    )
+    const version = [stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(':')
+    const hooks =
+      invalidVersion === version ? undefined : parseOrcaYamlFile(buffer.toString('utf-8'))
+    return hooks === undefined
+      ? { exists: true, hooks: null, unreadable: true as const, invalidVersion: version }
+      : { exists: true, hooks }
   } catch (error) {
-    return { exists: !isENOENT(error), hooks: null }
+    return isENOENT(error)
+      ? { exists: false, hooks: null }
+      : { exists: true, hooks: null, unreadable: true as const }
   }
 }
 
