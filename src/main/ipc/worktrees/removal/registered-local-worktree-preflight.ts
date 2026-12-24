@@ -44,7 +44,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { formatWorktreeRemovalError } from '../../../workspaces/paths/worktree-logic'
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+import { isAlreadyRemovedWorktreePath } from '../../../workspaces/removal/worktree-removal-filesystem'
 
 export function assertPreflightUnlocked(
   row: GitWorktreeInfo,

@@ -53,6 +53,13 @@ export type MobileNativeChatSavedQueuedSend = {
   targetSelection?: StructuredAgentSessionTargetSelection
 }
 
+// A group post that failed and came back to the box; sent again unchanged, it keeps this id.
+export type MobileNativeChatUnconfirmedPost = {
+  id: string
+  text: string
+  images: readonly MobileNativeChatSavedImage[]
+}
+
 export type MobileNativeChatSavedDraft = {
   text: string
   skills: readonly AgentJournalSkillRef[]
@@ -62,6 +69,7 @@ export type MobileNativeChatSavedDraft = {
   inFlight: readonly MobileNativeChatInFlightSend[]
   queued?: readonly MobileNativeChatSavedQueuedSend[]
   targetSelection?: MobileNativeChatSavedTargetSelection
+  unconfirmedPost?: MobileNativeChatUnconfirmedPost
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -171,6 +179,11 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
   }
 }
 
+const parseUnconfirmedPost = (value: unknown): MobileNativeChatUnconfirmedPost | undefined =>
+  isRecord(value) && typeof value.id === 'string' && typeof value.text === 'string'
+    ? { id: value.id, text: value.text, images: parseList(value.images, parseImage) }
+    : undefined
+
 // Anything else, including an older build's terminal drafts, reads as no drafts.
 export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSavedDraft> {
   const saved = new Map<string, MobileNativeChatSavedDraft>()
@@ -182,6 +195,7 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
       continue
     }
     const targetSelection = parseSavedTarget(draft.targetSelection)
+    const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),
@@ -190,7 +204,8 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
       files: parseList(draft.files, parseFile),
       inFlight: parseList(draft.inFlight, parseInFlight),
       queued: parseList(draft.queued, parseQueued),
-      ...(targetSelection ? { targetSelection } : {})
+      ...(targetSelection ? { targetSelection } : {}),
+      ...(unconfirmedPost ? { unconfirmedPost } : {})
     }
     if (isSavedDraftKept(parsed)) {
       saved.set(tabId, parsed)
