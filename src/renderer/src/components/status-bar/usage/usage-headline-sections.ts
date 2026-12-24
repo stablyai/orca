@@ -131,6 +131,10 @@ function headlineSections(
   return scope === 'all' ? usedSections(p, t) : primarySections(p, t)
 }
 
+function boundedUsedPercent(usedPercent: number): number {
+  return Number.isFinite(usedPercent) ? Math.max(0, Math.min(100, usedPercent)) : 0
+}
+
 /** Most-consumed window within the scope. */
 export function getTightestUsageSection(
   p: ProviderRateLimits,
@@ -142,8 +146,10 @@ export function getTightestUsageSection(
     return null
   }
   // Rank by consumption even when the displayed percentage means remaining allowance.
+  // Compare unrounded values so windows that display the same percentage still order correctly.
   const tightest = sections.reduce((current, candidate) =>
-    clampUsedPercent(candidate.window.usedPercent) > clampUsedPercent(current.window.usedPercent)
+    boundedUsedPercent(candidate.window.usedPercent) >
+    boundedUsedPercent(current.window.usedPercent)
       ? candidate
       : current
   )
