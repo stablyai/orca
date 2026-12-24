@@ -229,17 +229,24 @@ export abstract class BrowserManagerGuestPolicy extends BrowserManagerGuestClean
     host: Electron.WebContents
   ): void {
     const disposeDocPolicy = installDocPreviewGuestPolicy(guest, host)
-    const publishProtection = (): void => {
+    const publishProtection = (rearmIdle?: boolean): void => {
       const pageId = readDocPreviewGuestBoundPageId(guest)
       if (!pageId || host.isDestroyed() || getWorkspaceDocPageGuest(pageId, host.id) !== guest) {
         return
+      }
+      if (rearmIdle && readBrowserGuestSemanticVisibility(guest) === false) {
+        getBrowserPageIdleDiscard().rearm(pageId)
       }
       host.send('browser:guest-discard-protection-changed', {
         browserPageId: pageId,
         ...readBrowserGuestDiscardProtection(guest)
       })
     }
-    const disposeDiscardProtection = installBrowserGuestDiscardProtection(guest, publishProtection)
+    const disposeDiscardProtection = installBrowserGuestDiscardProtection(
+      guest,
+      publishProtection,
+      'document'
+    )
     publishProtection()
     const disposeInput = attachWorkspaceDocGuestInput({
       guest,
