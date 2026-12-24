@@ -179,6 +179,9 @@ async function verifyLinuxListener(
     const links = await Promise.all(
       slice.map((fd) => readlink(`/proc/${pid}/fd/${fd}`).catch(() => null))
     )
+    if (signal?.aborted) {
+      return false
+    }
     for (const target of links) {
       if (!target) {
         continue

@@ -1,6 +1,11 @@
+import { mkdtemp, rm } from 'node:fs/promises'
 import http from 'node:http'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { build } from 'esbuild'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
+import * as workers from '../worker-threads/worker-thread-entry-path'
 import { createDarwinListenerVerifier } from './darwin-listener-verify'
 import { isCompletedTargetedListenerLsof } from './darwin-lsof-completion'
 import { scanPlatformListeningPorts } from './local-workspace-platform-port-scanner'
@@ -27,18 +32,38 @@ async function scanOwnSocketId(port: number): Promise<string | undefined> {
 describe('probeWorkspacePortPage listener verification', () => {
   const servers: http.Server[] = []
 
+  beforeAll(async () => {
+    if ('Bun' in globalThis) {
+      return
+    }
+    // Node needs the worker's built entry when running tests from source.
+    const dir = await mkdtemp(join(tmpdir(), 'orca-port-probe-'))
+    const entry = join(__dirname, '../network/page-metadata/page-metadata-worker-entry.ts')
+    await build({ entryPoints: [entry], outdir: dir, bundle: true, platform: 'node' })
+    const layout = workers.currentWorkerEntryLayout(dir)
+    const worker = vi.spyOn(workers, 'currentWorkerEntryLayout').mockReturnValue(layout)
+    return async () => {
+      worker.mockRestore()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  let runPortScanSpy: { mockRestore: () => void } | undefined
+
   beforeEach(() => {
     // Unit tests run without a built worker bundle; execute real lsof in-process on macOS CI without tight deadline flake.
     if (process.platform === 'darwin') {
-      vi.spyOn(portScanCommandClient, 'runPortScanCommand').mockImplementation(
-        (command, args, darwinOperation, linuxSocketInodes) =>
+      runPortScanSpy = vi
+        .spyOn(portScanCommandClient, 'runPortScanCommand')
+        .mockImplementation((command, args, darwinOperation, linuxSocketInodes) =>
           runPortScanCommandInProcess(command, args, darwinOperation, linuxSocketInodes)
-      )
+        )
     }
   })
 
   afterEach(async () => {
-    vi.restoreAllMocks()
+    runPortScanSpy?.mockRestore()
+    runPortScanSpy = undefined
     await Promise.all(
       servers.splice(0).map(
         (server) =>
