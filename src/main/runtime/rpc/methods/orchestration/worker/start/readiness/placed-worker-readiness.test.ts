@@ -67,6 +67,7 @@ function structuredStart() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a structured start reads no session field before hand-over.
     structuredSession: {} as never,
     workerChat: false,
+    inStartupTerminal: false,
     setupStage: {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait records and reads only the stage faked above.
       db: db as unknown as OrchestrationDb,
@@ -108,8 +109,9 @@ function structuredStart() {
 }
 
 /** A terminal worker whose launch waits behind a running wait-for-setup Setup; `print` is its pane.
- *  `reload`: the window reloads at once, ending every exit wait bound to the renderer. */
-function terminalStart({ reload = false } = {}) {
+ *  `reload`: the window reloads at once, ending every exit wait bound to the renderer.
+ *  `inStartupTerminal`: false when the agent was opened later, so no wrapper runs in its pane. */
+function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
   const listeners = new Set<(data: string) => void>()
   let output = `\x1b]133;C\x07${SETUP_WAIT_MESSAGE}\r\n`
   const print = (data: string): void => {
@@ -162,6 +164,7 @@ function terminalStart({ reload = false } = {}) {
     runtime: runtime as unknown as OrcaRuntimeService,
     structuredSession: null,
     workerChat: false,
+    inStartupTerminal,
     setupStage: {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait records and reads only the stage faked above.
       db: db as unknown as OrchestrationDb,
@@ -275,6 +278,14 @@ describe('a terminal worker start behind wait-for-setup', () => {
     const worker = terminalStart()
     worker.print(`${SETUP_COMPLETE_MESSAGE}\r\n`)
     worker.print(`> hello${' '.repeat(5_000)}`)
+    expect(await worker.start).toBe('brief delivered')
+  })
+
+  it('hands over at once to an agent outside the startup terminal, which no wrapper holds', async () => {
+    vi.useFakeTimers()
+    const worker = terminalStart({ inStartupTerminal: false })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(worker.handOver).toHaveBeenCalledTimes(1)
     expect(await worker.start).toBe('brief delivered')
   })
 

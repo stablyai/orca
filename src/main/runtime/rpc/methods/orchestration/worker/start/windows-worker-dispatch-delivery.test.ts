@@ -609,6 +609,7 @@ describe('Windows worker dispatch brief pointer launch and delivery', () => {
           runtime,
           structuredSession: null,
           workerChat: false,
+          inStartupTerminal: false,
           setupStage: {
             db,
             dispatchId: dispatch.id,

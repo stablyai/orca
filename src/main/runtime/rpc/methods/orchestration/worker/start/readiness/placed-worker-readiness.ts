@@ -23,6 +23,8 @@ type PlacedWorkerReadiness = {
   runtime: OrcaRuntimeService
   structuredSession: Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
   workerChat: boolean
+  /** False for an agent opened after its worktree was made, which no wait-for-setup wrapper holds. */
+  inStartupTerminal: boolean
   setupStage: WorkerSetupStageArgs
   readiness: WorkerReadinessWaitArgs
   timeoutMs: number
@@ -106,6 +108,7 @@ function watchLaunchSetupEnd(args: PlacedWorkerReadiness): SetupEndWatch | null 
   if (
     args.structuredSession ||
     args.workerChat ||
+    !args.inStartupTerminal ||
     setup.startupPolicy !== 'wait-for-setup' ||
     setup.state !== 'running'
   ) {

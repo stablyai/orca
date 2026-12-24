@@ -46,6 +46,8 @@ export type WorkerAgentPlacement = {
   extraSpec?: string
   /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
   startupPromptCarried?: boolean
+  /** True when the agent runs in its new worktree's startup terminal, the only one wait-for-setup wraps. */
+  inStartupTerminal?: boolean
 }
 
 type WorkerAgentPlacementArgs = {
@@ -244,6 +246,7 @@ async function launchWorkerAgent(
     structuredSession,
     setupReceipt: created?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
     ...(startupPromptCarried ? { startupPromptCarried: true } : {}),
+    ...(created?.terminalHandle ? { inStartupTerminal: true } : {}),
     ...(warning ? { warning } : {})
   }
 }
