@@ -11,7 +11,8 @@ const LABEL_MAX_CHARS = 30
 const PROMPT_MAX_CHARS = 300
 const REASON_MAX_CHARS = 80
 
-const ENDS_IN_FENCE = /[`~]{3}$/
+// One kind of mark on a line of its own: the tracker also closes on a mixed run, which Markdown doesn't.
+const ENDS_IN_FENCE = /(?:^|[\r\n]) {0,3}(?:`{3,}|~{3,})$/
 // Unindented, so a fence inside a list item or a quotation is never taken as the reply's own.
 const NEXT_FENCE_OPENER = /^(?:`{3,}|~{3,})[ \t]*next[ \t]*$/
 // Controls and line breaks, plus the direction overrides that make text read unlike what is sent.

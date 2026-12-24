@@ -26,6 +26,7 @@ describe('splitNativeChatFollowUps', () => {
 
   it.each([
     ['unclosed', `Done.\n\n\`\`\`next\n${TWO}`],
+    ['closed by mixed marks', fence(TWO, '```next', '```~~~')],
     ['followed by prose', `${fence(TWO)}\n\nAnything else?`],
     ['quoted', `> ${fence(TWO).replaceAll('\n', '\n> ')}`],
     ['in a list item', `- Later:\n  ${fence(TWO).replaceAll('\n', '\n  ')}`],
