@@ -115,7 +115,6 @@ let settingSequence = 0
 export const readSettingsEpoch = (): number => settingSequence
 const settingMethods = new Map<string, Setting>([
   ['Emulation.setTouchEmulationEnabled', 'touch'],
-  ['Emulation.setEmitTouchEventsForMouse', 'touch'],
   ['Emulation.setUserAgentOverride', 'identity'],
   ['Network.setUserAgentOverride', 'identity']
 ])

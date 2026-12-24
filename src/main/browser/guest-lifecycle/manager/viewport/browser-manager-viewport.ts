@@ -256,9 +256,10 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     const touchApplied =
       metricsApplied &&
       (await cdp.applyViewportSetting(guest, 'touch', settingOptions, () =>
-        applyTouchEmulation(mobile, (name, method, params) =>
-          step(name, () => sendDebuggerCommand(guest.debugger, method, params))
-        )
+        applyTouchEmulation(mobile, (name, method, params) => {
+          assertRemoteCliBrowserAccess(webContentsId)
+          return step(name, () => sendDebuggerCommand(guest.debugger, method, params))
+        })
       ))
     if (!current()) {
       return false
