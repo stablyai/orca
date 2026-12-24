@@ -58,21 +58,21 @@ import { getTitlebarSidebarToggle } from '@/app-shell/chrome/titlebar-sidebar-to
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 /** Icon-only app navigation below the left titlebar; one tab stop, arrow keys move within it. */
-export function AppRail({
-  listVisible,
-  style
-}: {
+export function AppRail(props: {
   listVisible: boolean
   style?: React.CSSProperties
 }): React.JSX.Element {
+  const { listVisible, style } = props
   const t = useTranslate()
   const railListState = useAppStore(selectRailListState)
   const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
     decodeRailListState(railListState)
   const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
-  const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
-    isWorkspaceBoardAvailable(settings)
+  const skillsPageAvailable = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skillsPageAvailable === true
   )
+  const workspaceBoardAvailable = useAppStoreKey('settings', isWorkspaceBoardAvailable)
   const autoHide = useAppStore(selectAppRailAutoHide)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
@@ -275,9 +275,8 @@ export function AppRail({
     }
   }
   const shownDestinationSet = new Set<AppRailDestinationId>(shownDestinations)
-  // Every page but Workspaces, in rail order, shown or not.
   const customizeRows: AppRailCustomizeRow[] = APP_RAIL_DESTINATION_IDS.filter(
-    (id) => id !== 'plugins' || !isWebClientLocation()
+    (id) => (id !== 'plugins' || !isWebClientLocation()) && (id !== 'skills' || skillsPageAvailable)
   ).map((id) => ({
     id,
     label: destinationLabel(id),

@@ -13,6 +13,7 @@ export type AndroidAdbDevice = {
   isEmulator: boolean
   model?: string
   product?: string
+  transportId?: string
 }
 
 const DEVICES_HEADER = 'List of devices attached'
@@ -60,6 +61,8 @@ export function parseAdbDevices(stdout: string): AndroidAdbDevice[] {
         device.model = value
       } else if (key === 'product') {
         device.product = value
+      } else if (key === 'transport_id') {
+        device.transportId = value
       }
     }
 
@@ -82,6 +85,11 @@ export function parseWmSize(stdout: string): { width: number; height: number } |
 
 export function isBootCompleted(getpropStdout: string): boolean {
   return getpropStdout.trim() === '1'
+}
+
+/** adb reuses an exited emulator's serial, but numbers each connection anew. */
+export function adbConnectionKey(device: AndroidAdbDevice): string {
+  return `${device.serial} ${device.transportId ?? ''}`
 }
 
 export const adbDevicesArgs: readonly string[] = ['devices', '-l']

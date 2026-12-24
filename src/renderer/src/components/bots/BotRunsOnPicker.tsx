@@ -5,7 +5,10 @@ import { botCreateDefaultUnavailableHint } from './bot-create-default-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
-import type { BotAgent } from '../../../../shared/bot-types'
+import { UNRESOLVED_OWNER_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isBotAgent, type BotAgent } from '../../../../shared/bot-types'
+import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { COMBOBOX_FIELD_SHELL } from '../new-workspace/type-ahead/type-ahead-combobox-styles'
 import {
@@ -114,6 +117,10 @@ export function BotRunsOnPicker({
   // A sleeping, waking or unreachable host's agents are unknown, not missing.
   const hostWaking = Boolean(host.sleeping || host.waking)
   const wslNoAgent = noAgents && !settingUp && !hostWaking && !host.blocked && wslDistro !== null
+  const tooOldAgent =
+    model.state === 'settled'
+      ? model.rows.find((row) => isBotAgent(row.agent) && agentMenuRowTooOld(row))?.agent
+      : undefined
   const agentInvalid = showSubmitFeedback && !host.blocked && noAgents && !settingUp
   const findingAgents = showSubmitFeedback && !host.blocked && model.state === 'loading'
   const agentLabel = t('bots.new.agent', 'Agent')
@@ -168,12 +175,15 @@ export function BotRunsOnPicker({
                       ? t('bots.new.wslNoAgent.field', 'No agent in {{distro}}', {
                           distro: wslDistro
                         })
-                      : t('bots.new.validation.noAgents', 'No agents')}
+                      : tooOldAgent
+                        ? `${getAgentLabel(tooOldAgent)} · ${chatUnavailableLabel('too-old', t)}`
+                        : t('bots.new.validation.noAgents', 'No agents')}
               </span>
             </div>
           ) : (
             <BotAgentLaunchPicker
               key={host.hostId}
+              disabled={host.hostId === UNRESOLVED_OWNER_HOST_ID}
               hostId={host.hostId}
               model={model}
               choices={choices.length ? choices : [chosen]}

@@ -11,6 +11,7 @@ import { getProviderDisplayName } from '../../../../shared/agent-usage/display/u
 import { UsageIndicatorMenu } from './UsageIndicatorMenu'
 import {
   USAGE_PACE_BAND_BG_CLASS,
+  USAGE_PACE_BAND_TEXT_CLASS,
   usageIndicatorAccessibleLabel,
   usageResetLabel,
   usageWindowLengthLabel
@@ -52,7 +53,7 @@ export function ComposerUsageMeter({
         aria-label={label}
         title={label}
         data-composer-usage-meter={reading.provider}
-        className="inline-flex h-6 items-center gap-1.5 rounded-md px-1.5 text-[11px] text-muted-foreground tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent"
+        className="inline-flex h-6 items-center gap-1.5 rounded-md px-1.5 text-2xs text-muted-foreground tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent"
       >
         <span aria-hidden>{chipLabel}</span>
         <span aria-hidden className="relative flex h-3 w-14 items-center">
@@ -69,7 +70,15 @@ export function ComposerUsageMeter({
             />
           ) : null}
         </span>
-        <span aria-hidden className="font-semibold text-foreground">
+        <span
+          aria-hidden
+          className={cn(
+            'font-semibold',
+            shown === 0 && window.usedPercent >= 100
+              ? USAGE_PACE_BAND_TEXT_CLASS[band]
+              : 'text-foreground'
+          )}
+        >
           {shown}%
         </span>
       </button>

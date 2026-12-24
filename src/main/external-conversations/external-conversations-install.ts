@@ -1,9 +1,11 @@
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
   installLeaveLines,
+  leaveLineReplyId,
   leaveLines,
   type LeaveLinesCloud
 } from './external-conversation-leave-lines'
+import { localLeaveLineJournalDeps } from './local-connector-replies'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
 import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
@@ -121,6 +123,12 @@ export function installExternalConversations(
     const lines = leaveLines({
       store,
       cloud: () => runtime.getConnectorCloud?.() ?? null,
+      ...localLeaveLineJournalDeps(
+        () => Promise.resolve(runtime.ensureStructuredAgentSessionHost?.()),
+        () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+        () => wakeReplyDrainers(runtime),
+        leaveLineReplyId
+      ),
       ...(store.flushPendingOrThrowAsync
         ? {
             flush: () =>
@@ -129,16 +137,7 @@ export function installExternalConversations(
                 trackedOnly: true
               })
           }
-        : {}),
-      answerPending: (link, turnId) =>
-        // At startup the chat host may not be in yet: read the outbox only once it is. A read that
-        // fails rejects, so the line tries again rather than going before an answer.
-        Promise.resolve(runtime.ensureStructuredAgentSessionHost?.()).then(
-          async () =>
-            (await getStructuredAgentSessionHost()
-              ?.deps.store.connectorReplies()
-              ?.unsentAnswer(link.sessionId, link, turnId)) === true
-        )
+        : {})
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
