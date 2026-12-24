@@ -6,6 +6,7 @@ import {
   deriveAdvertisedTotalPages,
   resolveEmptyPageOutcome
 } from '../../../../src/shared/work-items/work-item-empty-page'
+import { hasRepoWithFullPage } from '../../../../src/shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
 import { githubRowsPerRepo } from './github-task-order'
@@ -15,21 +16,6 @@ import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import { linearAccountConnect } from './mobile-task-list-operations'
 import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
-
-function hasRepoWithFullPage(
-  page: readonly Extract<TaskItem, { provider: 'github' }>[],
-  perRepoLimit: number
-): boolean {
-  const rowsByRepo = new Map<string, number>()
-  for (const item of page) {
-    const rows = (rowsByRepo.get(item.source.repoId) ?? 0) + 1
-    if (rows >= perRepoLimit) {
-      return true
-    }
-    rowsByRepo.set(item.source.repoId, rows)
-  }
-  return false
-}
 
 export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel) {
   const {
@@ -184,7 +170,10 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
   const githubCanLoadUncountedNextPage =
     !githubCountedTotalPages &&
     (provenPageLimit === null || githubPages.length < provenPageLimit) &&
-    hasRepoWithFullPage(githubPages.at(-1) ?? [], githubPerRepoLimit)
+    hasRepoWithFullPage(
+      (githubPages.at(-1) ?? []).map((item) => item.source.repoId),
+      githubPerRepoLimit
+    )
   // Pages kept or left from another filter stand in while a list loads; paging from them would mix old and new rows.
   // The end of this read, whatever the count said; Refresh starts a new read.
   const [stoppedAt, setStoppedAt] = useState<{ generation: number; page: number } | null>(null)

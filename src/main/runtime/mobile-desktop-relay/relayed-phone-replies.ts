@@ -28,6 +28,7 @@ export class RelayedPhoneReplies {
       swallow: boolean
       redemption?: RelayRedemption
       method?: string
+      onBinaryChannel?: boolean
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
       settle?: (reply: unknown) => void
@@ -46,6 +47,7 @@ export class RelayedPhoneReplies {
     requestId: string,
     options: {
       method?: string
+      onBinaryChannel?: boolean // its binary frames keep the host's stream ids, so its events do
       swallowReplies?: boolean
       browserScreencast?: () => boolean
       rewriteStatusResult?: (result: Record<string, unknown>) => boolean
@@ -68,6 +70,7 @@ export class RelayedPhoneReplies {
       redemption,
       swallow: false,
       method: options.method,
+      onBinaryChannel: options.onBinaryChannel,
       browserScreencast: options.browserScreencast,
       rewriteStatusResult: options.rewriteStatusResult
     })
@@ -216,7 +219,7 @@ export class RelayedPhoneReplies {
     if (parsed.ok === true && isPlainRecord(result) && open.rewriteStatusResult?.(result)) {
       rewritten = true
     }
-    if (isPlainRecord(result) && typeof result.streamId === 'number') {
+    if (!open.onBinaryChannel && isPlainRecord(result) && typeof result.streamId === 'number') {
       result.streamId = this.desktopStreamId(result.streamId, open.hostStreamIds)
       rewritten = true
     }

@@ -116,7 +116,7 @@ export function useFloatingWorkspacePanel() {
             )
           )
         }
-        // W11: summon floating terminal into this window (attach, not restart) before opening the panel.
+        // Summon floating terminal into this window (attach, not restart) before opening the panel.
         void claimFloatingTerminalForThisWindow()
           .then((claimed) => {
             if (claimRequestSeqRef.current !== seq) {
@@ -157,7 +157,7 @@ export function useFloatingWorkspacePanel() {
         restoreReturnFocus()
       }
       setOpen(resolvedOpen)
-      // Persist open only in main (secondary W11 summons are ephemeral), while any window may persist close.
+      // Persist open only in main (summons into a secondary window are ephemeral), while any window may persist close.
       if (enabledInSettings && (!resolvedOpen || isMainWindow())) {
         persistFloatingTerminalPanelOpen(resolvedOpen)
       }
@@ -165,7 +165,7 @@ export function useFloatingWorkspacePanel() {
     [enabledInSettings, effectiveOpen, setOpen, rememberReturnFocus, restoreReturnFocus]
   )
 
-  // W11: close locally (without persisting closed) when another window claims the floating terminal.
+  // Close locally (without persisting closed) when another window claims the floating terminal.
   useEffect(() => {
     if (!isOwnedByThisWindow && open) {
       setOpen(false)

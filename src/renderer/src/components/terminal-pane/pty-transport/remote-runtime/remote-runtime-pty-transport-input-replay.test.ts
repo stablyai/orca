@@ -7,7 +7,6 @@ import {
 } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
-import './recovery/remote-runtime-pty-recovery-state'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START

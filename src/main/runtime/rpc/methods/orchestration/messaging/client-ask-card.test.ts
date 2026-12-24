@@ -63,6 +63,12 @@ describe('a paired-computer ask card', () => {
   it('names the agent its answer came from', () => {
     db.db
       .prepare(
+        `INSERT INTO peer_questions_out (message_id, conversation_id, environment_id, peer_fingerprint, asker)
+         VALUES ('msg_ask', 'c', 'e', 'f', 'a')`
+      )
+      .run()
+    db.db
+      .prepare(
         `INSERT INTO messages (id, from_handle, to_handle, subject, body, thread_id, payload)
          VALUES ('msg_answer', 'peer', 'asker', 'Re', 'Hello', 'msg_ask', ?)`
       )
