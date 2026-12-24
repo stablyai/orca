@@ -4,6 +4,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   useNativeChatWorktreeForkOffered,
   type NativeChatWorktreeForkMode
@@ -12,12 +13,17 @@ import { requestNativeChatWorktreeFork } from './native-chat-worktree-fork-reque
 
 /** Shows the chat tab, then asks its pane to fork it into a new worktree. */
 export function openNativeChatWorktreeFork(
-  tab: { id: string; worktreeId: string },
+  tab: { id: string; worktreeId: string; executionHostId?: ExecutionHostId },
   mode: NativeChatWorktreeForkMode = 'worktree'
 ): void {
-  // The sidebar can name a chat in another workspace; activateTab alone leaves that one hidden.
-  if (useAppStore.getState().activeWorktreeId !== tab.worktreeId) {
-    activateAndRevealWorktree(tab.worktreeId)
+  // The sidebar can name a chat in another workspace, or a host's twin of this one; activateTab alone leaves it hidden.
+  const state = useAppStore.getState()
+  const host = tab.executionHostId
+  if (
+    state.activeWorktreeId !== tab.worktreeId ||
+    (host !== undefined && state.activeWorkspaceExecutionHostId !== host)
+  ) {
+    activateAndRevealWorktree(tab.worktreeId, host ? { executionHostId: host } : undefined)
   }
   useAppStore.getState().activateTab(tab.id, { worktreeId: tab.worktreeId })
   requestNativeChatWorktreeFork(tab.id, mode)

@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { openNativeChatWorktreeFork } from '../../../native-chat/messages/actions/NativeChatWorktreeForkMenuItem'
 import { useNativeChatWorktreeForkOffered } from '../../../native-chat/messages/actions/native-chat-worktree-fork'
@@ -24,9 +25,11 @@ function workspaceChats(tabs: readonly Tab[]): Tab[] {
 /** "Fork Chat into New Worktree": the only chat directly, or a pick of the workspace's chats. */
 export function WorktreeChatForkMenuItems({
   worktreeId,
+  executionHostId,
   disabled
 }: {
   worktreeId: string
+  executionHostId?: ExecutionHostId
   disabled: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -44,7 +47,9 @@ export function WorktreeChatForkMenuItems({
     return (
       <DropdownMenuItem
         disabled={disabled}
-        onSelect={() => openNativeChatWorktreeFork({ id: chats[0].id, worktreeId })}
+        onSelect={() =>
+          openNativeChatWorktreeFork({ id: chats[0].id, worktreeId, executionHostId })
+        }
       >
         <GitBranchPlus className="size-3.5" />
         {`${label}…`}
@@ -61,7 +66,9 @@ export function WorktreeChatForkMenuItems({
         {chats.map((chat) => (
           <DropdownMenuItem
             key={chat.id}
-            onSelect={() => openNativeChatWorktreeFork({ id: chat.id, worktreeId })}
+            onSelect={() =>
+              openNativeChatWorktreeFork({ id: chat.id, worktreeId, executionHostId })
+            }
           >
             <span className="truncate">{chat.customLabel || chat.label}</span>
           </DropdownMenuItem>
