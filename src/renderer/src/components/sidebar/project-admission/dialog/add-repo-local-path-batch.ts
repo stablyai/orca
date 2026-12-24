@@ -5,6 +5,7 @@ import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/te
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WslMoveRowRef } from '../../../../../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { showSkippedBatchFoldersToast } from '../completion/add-repo-skipped-folders-toast'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 
@@ -127,7 +128,7 @@ async function runPickedLocalPathsBatch({
       onUnsettled?.()
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : String(err))
+    toast.error(errorMessage(err))
     if (isCurrentGen()) {
       onUnsettled?.()
     }
