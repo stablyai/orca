@@ -8,13 +8,19 @@ import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate
 import {
   formatPoolGroupLabel,
   formatPoolWindowName,
-  isGroupedUsagePool
+  isGroupedUsagePool,
+  type PoolGroupLabelContext
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
 
 // Mid-sentence name: the window word is lowercased, a pool's group name keeps its case.
-function formatBlockerName(p: ProviderRateLimits, blocker: RateLimitWindow, t: Translate): string {
+function formatBlockerName(
+  p: ProviderRateLimits,
+  blocker: RateLimitWindow,
+  t: Translate,
+  poolLabels: PoolGroupLabelContext
+): string {
   const weekly = (): string => t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
   const word =
     blocker === p.monthly
@@ -32,7 +38,7 @@ function formatBlockerName(p: ProviderRateLimits, blocker: RateLimitWindow, t: T
   // German capitalizes nouns, so its label keeps the case it is given.
   const lower = locale.startsWith('de') ? word : word.toLocaleLowerCase(locale)
   return isGroupedUsagePool(blocker)
-    ? `${formatPoolGroupLabel(blocker.group, p.buckets ?? [])} ${lower}`.trim()
+    ? `${formatPoolGroupLabel(blocker.group, poolLabels)} ${lower}`.trim()
     : lower
 }
 
@@ -41,7 +47,8 @@ export function formatBlockedUsageReason(
   p: ProviderRateLimits,
   blocker: RateLimitWindow | undefined,
   now: number,
-  t: Translate
+  t: Translate,
+  poolLabels: PoolGroupLabelContext = p.buckets ?? []
 ): string | null {
   if (!blocker) {
     return null
@@ -50,7 +57,7 @@ export function formatBlockedUsageReason(
   if (resetsAt !== null && resetsAt <= now) {
     return null
   }
-  const window = formatBlockerName(p, blocker, t)
+  const window = formatBlockerName(p, blocker, t, poolLabels)
   return resetsAt === null
     ? t('statusBar.usage.blockedUntilResetUnknown', 'Blocked until the {{window}} limit resets', {
         window

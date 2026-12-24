@@ -9,8 +9,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { ProviderIcon } from './provider-usage-labels'
-import { UsageRefreshButton } from './UsageRefreshButton'
-import { UsageProviderRefreshContext } from './ProviderDetailsMenu'
+import { UsageProviderRefreshContext, UsageRefreshButton } from './UsageRefreshButton'
 import { needsUsageRefresh } from './usage-row-actions'
 import {
   getUsageWindowSections,
