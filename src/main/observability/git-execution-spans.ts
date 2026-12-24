@@ -137,17 +137,15 @@ function gitCommandVariant(args: readonly string[]): string {
   }
 }
 
-// Why: execFile errors carry the exit status in `code` and the kill signal in `signal`. stderr is
-// left out on purpose because it can hold paths and branch names.
-export function describeGitFailure(cause: unknown): string {
+// stderr stays out: it can hold paths and branch names.
+function describeGitFailure(cause: unknown): string {
   const details: string[] = []
   if (cause && typeof cause === 'object') {
-    const { code, signal } = cause as { code?: unknown; signal?: unknown }
-    if (typeof code === 'number') {
-      details.push(`exit ${code}`)
+    if ('code' in cause && typeof cause.code === 'number') {
+      details.push(`exit ${cause.code}`)
     }
-    if (typeof signal === 'string' && signal) {
-      details.push(`signal ${signal}`)
+    if ('signal' in cause && typeof cause.signal === 'string') {
+      details.push(`signal ${cause.signal}`)
     }
   }
   return details.length > 0 ? `Git command failed (${details.join(', ')})` : 'Git command failed'
