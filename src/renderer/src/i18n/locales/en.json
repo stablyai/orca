@@ -31152,7 +31152,7 @@
       "serveSimUnavailable": "serve-sim is unavailable.",
       "serveSimNoEndpoints": "serve-sim did not return stream endpoints.",
       "serveSimEndpointUnreachable": "serve-sim started but its stream endpoint is not reachable.",
-      "deviceHubInputBlocked": "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+      "deviceHubInputBlocked": "Xcode's Device Hub or another automation tool has taken over input for this simulator, so taps and typing may not reach it. Quit that tool and attach the simulator again, or use Repair input in the emulator pane.",
       "androidSdkMissing": "Android SDK not found. Install Android Studio and set ANDROID_HOME.",
       "adbUnavailable": "adb is unavailable.",
       "noAndroidDevices": "No Android devices or AVDs found. Create one in Android Studio.",
@@ -31245,7 +31245,8 @@
       "title": "Repair input on {{device}}?",
       "description": "This restarts the simulator's system UI and closes its running apps, so unsaved app state may be lost. The simulator stays on.",
       "action": "Repair input",
-      "alreadyClear": "Device Hub is no longer blocking input, so nothing was restarted.",
+      "shared": "Other workspaces are using this simulator too. They will disconnect and need to connect again.",
+      "restarted": "Restarted the simulator's input services. Try a tap to check that input works.",
       "failed": "Couldn't repair the simulator's input.",
       "working": "Repairing input and reconnecting…",
       "open": "Repair input…"

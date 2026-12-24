@@ -31465,7 +31465,7 @@
       "serveSimUnavailable": "serve-sim no está disponible.",
       "serveSimNoEndpoints": "serve-sim no devolvió puntos de conexión de transmisión.",
       "serveSimEndpointUnreachable": "serve-sim se inició, pero no se puede acceder a su punto de conexión de transmisión.",
-      "deviceHubInputBlocked": "Device Hub de Xcode ha tomado el control de la entrada de este simulador, así que los toques y lo que escribas no le llegarán. Cierra Device Hub y vuelve a conectar el simulador.",
+      "deviceHubInputBlocked": "Device Hub de Xcode u otra herramienta de automatización ha tomado el control de la entrada de este simulador, así que es posible que los toques y lo que escribas no le lleguen. Cierra esa herramienta y vuelve a conectar el simulador, o usa Reparar entrada en el panel del emulador.",
       "androidSdkMissing": "No se encontró el SDK de Android. Instala Android Studio y configura ANDROID_HOME.",
       "adbUnavailable": "adb no está disponible.",
       "noAndroidDevices": "No se encontraron dispositivos Android ni AVD. Crea uno en Android Studio.",
@@ -31589,7 +31589,8 @@
       "title": "¿Reparar la entrada en {{device}}?",
       "description": "Esto reinicia la interfaz del sistema del simulador y cierra las apps en ejecución, por lo que se puede perder el estado sin guardar. El simulador sigue encendido.",
       "action": "Reparar entrada",
-      "alreadyClear": "Device Hub ya no bloquea la entrada, así que no se reinició nada.",
+      "shared": "Otros espacios de trabajo también usan este simulador. Se desconectarán y tendrán que volver a conectarse.",
+      "restarted": "Se reiniciaron los servicios de entrada del simulador. Prueba a tocar la pantalla para comprobar que la entrada funciona.",
       "failed": "No se pudo reparar la entrada del simulador.",
       "working": "Reparando la entrada y reconectando…",
       "open": "Reparar entrada…"

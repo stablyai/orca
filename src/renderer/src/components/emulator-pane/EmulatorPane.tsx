@@ -56,7 +56,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     tabId: tab?.id,
     autoAttachOnMount: isActive
   })
-  const { inputError, checkOnInteraction, checkNow } = useEmulatorInputCheck(
+  const { inputError, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
     isLive ? (previewUrl ?? null) : null,
     streamKey
@@ -86,9 +86,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   const { repairing, repairError, dismissRepairError, repairInput } = useSimulatorInputRepair({
     worktreeId,
     deviceId,
+    selectedUdid,
     deviceName: displayName,
-    reattach: attach,
-    recheck: checkNow
+    reattach: attach
   })
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
@@ -140,7 +140,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           onShake: canShake ? shake : undefined,
           onScreenshot: takeScreenshot,
           onOpenUrl: openUrl,
-          onRepairInput: isAndroid ? undefined : () => void repairInput(true)
+          onRepairInput: isAndroid ? undefined : () => void repairInput()
         }}
         keyboard={{
           worktreeId,
@@ -158,7 +158,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
       <EmulatorPaneNotice
         error={[repairError, error ?? inputError].filter(Boolean).join('\n') || null}
         repairing={repairing}
-        onRepairInput={!error && inputError && !loading ? () => void repairInput(false) : undefined}
+        onRepairInput={!error && inputError && !loading ? () => void repairInput() : undefined}
       />
 
       <div

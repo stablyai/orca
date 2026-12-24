@@ -61,7 +61,6 @@ export function useEmulatorInputCheck(
     // A new attach may reuse the stream address, and starts unblocked until its own check answers.
     inputError:
       blocked?.target === liveTarget && blocked.attachKey === attachKey ? blocked.message : null,
-    checkOnInteraction,
-    checkNow: runCheck
+    checkOnInteraction
   }
 }

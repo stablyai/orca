@@ -3,21 +3,19 @@ import type { EmulatorRepairInputParams } from '../../../shared/rpc-contract/emu
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { EmulatorBridge, EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
-import {
-  isDeviceHubInputActive,
-  restartSimulatorInputServices
-} from '../../emulator/simulator-device-hub-input'
+import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
+import { restartSimulatorInputServices } from '../../emulator/simulator-device-hub-input'
 
 export type SimulatorRepairParams = z.infer<typeof EmulatorRepairInputParams>
 
-type SimulatorBridge = Pick<EmulatorBridge, 'exec' | 'getActiveForWorktree' | 'kill'>
+type SimulatorBridge = Pick<EmulatorBridge, 'endSession' | 'getActiveForWorktree'>
 
-/** Throws unless the workspace is still on the simulator the user confirmed. */
+/** The workspace's session; throws unless it is still on the simulator the user confirmed. */
 function requireActiveSimulator(
   bridge: SimulatorBridge,
   worktreeId: string | undefined,
   device: string
-): void {
+): EmulatorSessionInfo {
   const active = bridge.getActiveForWorktree(worktreeId)
   if (!active) {
     throw new EmulatorError('emulator_no_active', emulatorFailureText('noSession'))
@@ -28,53 +26,45 @@ function requireActiveSimulator(
   if (active.deviceUdid !== device) {
     throw new EmulatorError('emulator_no_active', emulatorFailureText('simulatorChanged'))
   }
+  return active
 }
 
 /** Restarts one simulator's input services on the user's confirmation, never on its own. */
 export class SimulatorInputRepair {
-  private readonly pending = new Map<string, Promise<{ repaired: boolean }>>()
+  private readonly pending = new Map<string, Promise<EmulatorEndedSession>>()
 
   constructor(private readonly onSessionEnded: (ended: EmulatorEndedSession) => void) {}
 
+  /** `reconnect` is false when the workspace left that simulator, or got a new helper, meanwhile. */
   async repair(
     bridge: SimulatorBridge,
     worktreeId: string | undefined,
-    { device, force }: SimulatorRepairParams
-  ): Promise<{ repaired: boolean }> {
-    requireActiveSimulator(bridge, worktreeId, device)
+    { device }: SimulatorRepairParams
+  ): Promise<{ reconnect: boolean }> {
+    const session = requireActiveSimulator(bridge, worktreeId, device)
     // Two panes, or two clicks, share one restart: a second would close the reopened apps again.
-    const pending = this.pending.get(device)
-    if (pending) {
-      return pending
+    let repair = this.pending.get(device)
+    if (!repair) {
+      repair = this.repairNow(bridge, session).finally(() => this.pending.delete(device))
+      this.pending.set(device, repair)
     }
-    const repair = this.repairNow(bridge, worktreeId, device, force === true).finally(() =>
-      this.pending.delete(device)
-    )
-    this.pending.set(device, repair)
-    return repair
+    const { worktreeIds } = await repair
+    return { reconnect: worktreeIds.some((id) => id === worktreeId) }
   }
 
   private async repairNow(
     bridge: SimulatorBridge,
-    worktreeId: string | undefined,
-    device: string,
-    force: boolean
-  ): Promise<{ repaired: boolean }> {
-    const blocked = await isDeviceHubInputActive(device)
-    if (!blocked && !force) {
-      return { repaired: false }
-    }
-    // The flag read takes a moment, long enough to switch simulators.
-    requireActiveSimulator(bridge, worktreeId, device)
+    session: EmulatorSessionInfo
+  ): Promise<EmulatorEndedSession> {
+    let ended: EmulatorEndedSession
     try {
-      await (blocked
-        ? bridge.exec('repair-input', { device })
-        : restartSimulatorInputServices(device))
+      await restartSimulatorInputServices(session.deviceUdid)
     } finally {
-      // The helper's connections died with the old services, which can restart even when the command
+      // The helper's connections die with the old services, which can restart even when the command
       // reports an error; the caller attaches again for a new one.
-      this.onSessionEnded(await bridge.kill(device))
+      ended = await bridge.endSession(session)
+      this.onSessionEnded(ended)
     }
-    return { repaired: true }
+    return ended
   }
 }

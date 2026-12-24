@@ -116,9 +116,10 @@ and retry.
 - Do not end with `kill` on a device you booted. Orca loses track of it, so closing the pane or
   quitting Orca no longer shuts it down and it keeps using memory.
 - The iOS backend drives private simulator APIs, so an Xcode update can change its behavior.
-- While Xcode's Device Hub is running, the simulator drops Orca's touch and keyboard input, so
-  `tap`, `type`, `key`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which shuts
-  the simulator down, then attach again. If Device Hub must stay open, run
+- Xcode's Device Hub, or another automation tool, can take over a simulator's touch and keyboard
+  input. `tap`, `type`, `key`, and `gesture` then fail with `emulator_input_blocked`. Quit Device Hub,
+  which shuts the simulator down, then attach again. If the tool must stay open, or input stays dead
+  without that error, run
   `xcrun simctl spawn <udid> notifyutil -s com.apple.coredevice.dtuhidd.active 0` and
   `xcrun simctl spawn <udid> launchctl kickstart -k system/com.apple.backboardd` (this closes
   running apps), then `kill` and attach again. A user can do the same in the emulator pane with

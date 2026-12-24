@@ -138,7 +138,7 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorRepairInput(params: SimulatorRepairParams): Promise<{ repaired: boolean }> {
+  async emulatorRepairInput(params: SimulatorRepairParams): Promise<{ reconnect: boolean }> {
     const bridge = this.requireEmulatorBridge()
     return this.inputRepair.repair(bridge, await this.resolveWorktreeId(params.worktree), params)
   }
