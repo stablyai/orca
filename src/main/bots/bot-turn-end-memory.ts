@@ -28,6 +28,7 @@ import {
   type BotTurnBeside,
   eligibleTurnPeers,
   peerTurnRows,
+  realTurnCompleted,
   turnOpenedAt,
   turnRows,
   turnSettledAt
@@ -143,6 +144,7 @@ export function endBotTurnMemory(
     memoryAtStart: null,
     topicsAtStart: null,
     receiptAtStart: null,
+    firstEndAfterRestart: false,
     turnEpoch: endEpoch,
     turnActive: true
   })
@@ -156,10 +158,11 @@ export function endBotTurnMemory(
         const turn = since === null ? items : items.filter((item) => item.sequence > since)
         // The other conversations, read only when this end can take a fact into the shared
         // baseline: their outside turns may have written it.
-        const own = { sessionId, scannedThrough: since, turn }
+        const resumedTurnId =
+          entry.firstEndAfterRestart && realTurnCompleted(journal, turnId) ? turnId : undefined
         const opened = turnOpenedAt(items, turnId)
         const { label, alone, alongside } = besideTurn(
-          own,
+          { sessionId, scannedThrough: since, turn, resumedTurnId },
           opened,
           chats,
           () => eligibleTurnPeers(given, sessionId, entry.botId, opened),

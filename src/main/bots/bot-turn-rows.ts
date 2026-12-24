@@ -141,9 +141,12 @@ export function ownerOnlyTurns(
 
 /** A bot's conversations as a turn end reads them, never more of a chat than the end needs. */
 export type BotChatJournal = {
-  /** Where the chat's person messages after `after` came from; all of them when null (a chat's
-   *  first end since Orca started can't tell where its last end read through). Never its rows. */
-  sourcesAfter: (sessionId: string, after: number | null) => Promise<BotMemorySources>
+  /** Sources since the last scan, or since a previous completed turn on a cold resume. */
+  sourcesAfter: (
+    sessionId: string,
+    after: number | null,
+    resumedTurnId?: string
+  ) => Promise<BotMemorySources>
   /** Batched multi-session `sourcesAfter` for peers in one host database read. */
   sourcesAfterMany: (
     sessions: readonly { sessionId: string; after: number | null }[]
@@ -227,10 +230,9 @@ export function eligibleTurnPeers(
 
 /** The bot's other conversations at a turn end, each read once and only when asked: where the facts
  *  the turn's window wrote came from, and whether no other turn ran beside it since `opened`. The
- *  ended chat's first end since start reads its whole history's sources, as its window opens there;
- *  `turn` is its rows after its last end otherwise. */
+ *  first end also checks history for sources outside the rows of the ending turn. */
 export function besideTurn(
-  own: BotTurnBeside & { turn: readonly AgentJournalRenderItem[] },
+  own: BotTurnBeside & { turn: readonly AgentJournalRenderItem[]; resumedTurnId?: string },
   opened: number | null,
   chats: BotChatJournal,
   conversations: () => readonly BotTurnBeside[],
@@ -284,7 +286,9 @@ export function besideTurn(
           // Unread history may hold an outside source: no label beats crediting the owner. The turn's
           // own rows, already in that history, come after it.
           const [ownHistory, peerSources] = await Promise.all([
-            own.scannedThrough === null ? chats.sourcesAfter(own.sessionId, null) : null,
+            own.scannedThrough === null
+              ? chats.sourcesAfter(own.sessionId, null, own.resumedTurnId)
+              : null,
             peerBatch.length > 0 ? chats.sourcesAfterMany(peerBatch) : NO_BOT_MEMORY_SOURCES
           ])
           return botMemorySourceLabel([
