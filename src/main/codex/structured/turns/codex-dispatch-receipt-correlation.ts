@@ -206,7 +206,7 @@ export function createCodexDispatchReceiptCorrelation(
       }
       return id ?? null
     },
-    takeReady: function* () {
+    *takeReady() {
       for (const [key, echo] of waiting) {
         const id = resolve(echo)
         if (id === undefined) {

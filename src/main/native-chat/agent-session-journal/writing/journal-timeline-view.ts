@@ -44,7 +44,7 @@ export function journalTimelineItemsView(
     itemBody: (itemId) => item(itemId)?.body ?? null,
     hasVisibleProviderItemKey: (key) => hasProviderItemKey(items(), key),
     newestTurn: () => newestJournalTimelineTurn(items()),
-    withKeyPrefix: function* (prefix) {
+    *withKeyPrefix(prefix) {
       for (const item of items()) {
         if (item.itemId.startsWith(prefix)) {
           yield item

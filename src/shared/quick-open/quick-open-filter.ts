@@ -57,7 +57,7 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
       end = len
     }
     if (
-      (path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.substring(start, end))) ||
+      (path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.slice(start, end))) ||
       (end - start === NON_DOTTED_PRUNE.length && path.startsWith(NON_DOTTED_PRUNE, start))
     ) {
       return false
@@ -237,7 +237,7 @@ export function normalizeQuickOpenRgLine(rawLine: string, outputMode: RgOutputMo
   const root = windowsPath ? outputMode.rootPath.replace(/\\/g, '/') : outputMode.rootPath
   const normalizedRoot = `${root.replace(/\/+$/, '')}/`
   if (normalized.startsWith(normalizedRoot)) {
-    const rel = normalized.substring(normalizedRoot.length)
+    const rel = normalized.slice(normalizedRoot.length)
     if (!rel || isParentRelativePath(rel) || rel.startsWith('/')) {
       return null
     }

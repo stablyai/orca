@@ -27,10 +27,8 @@ export function useNativeChatRestartOffer(enabled: boolean, store = localNativeC
   // Launch reads the resume preference once, so it waits until settings have loaded.
   const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
   useEffect(() => {
-    if (enabled && settingsLoaded && store.target.kind === 'local') {
-      if (launch == null) {
-        launch = loadNativeChatLaunchOffer(store).finally(markNativeChatLaunchResumeDecided)
-      }
+    if (enabled && settingsLoaded && store.target.kind === 'local' && launch == null) {
+      launch = loadNativeChatLaunchOffer(store).finally(markNativeChatLaunchResumeDecided)
     }
   }, [enabled, settingsLoaded, store])
   return useSyncExternalStore(

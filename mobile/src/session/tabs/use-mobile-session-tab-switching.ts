@@ -77,10 +77,12 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       const prev = activeHandleRef.current
       activeHandleRef.current = handle
       setActiveHandle(handle)
-      if (prev && prev !== handle) {
-        if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-          unsubscribeTerminal(prev)
-        }
+      if (
+        prev &&
+        prev !== handle &&
+        !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)
+      ) {
+        unsubscribeTerminal(prev)
       }
       // Force a fresh subscribe even if eagerly subscribed without viewport
       if (
@@ -90,18 +92,16 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         unsubscribeTerminal(handle)
       }
       subscribeToTerminal(handle, { intent: 'user' })
-      if (client) {
-        if (matchingTab) {
-          void activateMobileSessionTab(client, {
-            worktree: `id:${worktreeId}`,
-            tabId: matchingTab.id,
-            notifyClients: false,
-            navigation: 'caller',
-            intent: 'user'
-          })
-            .then(reportActivation)
-            .catch(() => {})
-        }
+      if (client && matchingTab) {
+        void activateMobileSessionTab(client, {
+          worktree: `id:${worktreeId}`,
+          tabId: matchingTab.id,
+          notifyClients: false,
+          navigation: 'caller',
+          intent: 'user'
+        })
+          .then(reportActivation)
+          .catch(() => {})
       }
     },
     [
@@ -143,10 +143,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
         activeSessionTabTypeRef.current = 'terminal'
         setActiveSessionTabId(tab.id)
         const prev = activeHandleRef.current
-        if (prev) {
-          if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-            unsubscribeTerminal(prev)
-          }
+        if (prev && !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
+          unsubscribeTerminal(prev)
         }
         activeHandleRef.current = null
         setActiveHandle(null)
@@ -173,10 +171,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       activeSessionTabTypeRef.current = tab.type
       setActiveSessionTabId(tab.id)
       const prev = activeHandleRef.current
-      if (prev) {
-        if (!keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
-          unsubscribeTerminal(prev)
-        }
+      if (prev && !keepsTerminalPaneVisible(prev, visibleTerminalHandlesRef?.current)) {
+        unsubscribeTerminal(prev)
       }
       activeHandleRef.current = null
       setActiveHandle(null)

@@ -83,12 +83,10 @@ export function settlePRPendingObligations(
   verified: readonly { action: PRChatAction; movedAt: number | null }[]
 ): void {
   requireTransaction(db)
-  {
-    for (const { action, movedAt } of verified) {
-      insertActionWithHead(db, action, movedAt)
-    }
-    markPRPendingObligationsDone(db, row, indices)
+  for (const { action, movedAt } of verified) {
+    insertActionWithHead(db, action, movedAt)
   }
+  markPRPendingObligationsDone(db, row, indices)
 }
 
 /**
