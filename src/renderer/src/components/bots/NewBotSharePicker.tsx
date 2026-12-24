@@ -1,6 +1,6 @@
 // The owner's choice when creating a bot: start it with copies of another bot's soul and memory.
 // Nothing is shared until a bot is picked, so a new bot starts blank as it always has.
-import { useEffect, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Select,
@@ -96,18 +96,17 @@ function NewBotSharePicker({
 /** The owner's choice for a new bot made on `hostId`, among that computer's bots: `shareFrom` for
  *  the create call and `picker`, the control to render (null where the computer has no bots and
  *  nothing is picked, or an Orca too old to share). `initial` is what the choice starts at, and
- *  what closing puts back; `dirty` says the owner changed it. The choice belongs to the computer
- *  it was made on, so switching computers starts over. `sourceHostId` is a second computer that
- *  must take the choice too: the offer's source, which reserves the create and may be older. */
+ *  what `reset` puts back when the dialog closes; `dirty` says the owner changed it. The choice
+ *  belongs to the computer it was made on, so switching computers starts over. `sourceHostId` is
+ *  a second computer that must take the choice too: the offer's source, which reserves the create
+ *  and may be older. */
 export function useNewBotShare({
-  open,
   hostId,
   bots,
   initial,
   sourceHostId,
   disabled
 }: {
-  open: boolean
   hostId: ExecutionHostId
   bots: readonly Bot[]
   initial?: NewBotShareChoice | null
@@ -117,6 +116,7 @@ export function useNewBotShare({
   choice: NewBotShareChoice | null
   shareFrom: BotCreateParams['shareFrom']
   dirty: boolean
+  reset: () => void
   picker: React.ReactNode
 } {
   const [picked, setPicked] = useState<{
@@ -129,22 +129,19 @@ export function useNewBotShare({
     BOTS_CREATE_SHARE_FROM_RUNTIME_CAPABILITY
   )
   const supported = hostSupports && sourceSupports
-  // Never the choice made for another computer, not even for the render before the effect clears it.
+  // Another computer: its bots are the only ones to share from, so the pick starts over.
+  if (picked.hostId !== hostId) {
+    setPicked({ hostId, choice: null })
+  }
+  // Never the choice made for another computer, not even for the render before it is cleared.
   const choice = picked.hostId === hostId ? picked.choice : null
-  useEffect(() => {
-    setPicked((current) => {
-      if (!open) {
-        return { hostId, choice: initial ?? null }
-      }
-      return current.hostId === hostId ? current : { hostId, choice: null }
-    })
-  }, [open, hostId, initial])
   return {
     choice,
     // A bot that is gone since it was picked stays the owner's choice: the host refuses it, rather
     // than making a bot without what was asked for.
     shareFrom: supported && choice && (choice.soul || choice.memory) ? choice : undefined,
     dirty: JSON.stringify(choice ?? null) !== JSON.stringify(initial ?? null),
+    reset: () => setPicked({ hostId, choice: initial ?? null }),
     // Kept while something is picked, so a bot that was the last one can still be cleared.
     picker:
       supported && (bots.length > 0 || choice !== null) ? (

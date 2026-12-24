@@ -124,7 +124,6 @@ export function useBotOfferCard({
   const explicit = offer.proposal.destination
   // The owner's own choice, among the bots on the computer that would make it.
   const share = useNewBotShare({
-    open: true,
     hostId: proposer.hostId,
     bots: useHostBots(proposer.hostId),
     disabled: creating

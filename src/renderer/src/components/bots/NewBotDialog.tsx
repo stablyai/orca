@@ -165,6 +165,7 @@ export function NewBotDialogBody({
     setName(fromShare ? null : (proposal?.name ?? ''))
     setAddHostMode(null)
     projectField.reset()
+    offer.shareReset()
     setDraft(draftOf(proposal, initialPurpose))
     agentSetup.reset()
     picture.reset()

@@ -39,7 +39,6 @@ export function useBotOfferHostChoice(
   // The offer's source reserves the create too, so it must take the choice as well as the computer
   // making the bot.
   const share = useNewBotShare({
-    open,
     hostId: raw.host.hostId,
     bots: hostBots,
     initial: offer?.share,
@@ -75,6 +74,7 @@ export function useBotOfferHostChoice(
     setCreating,
     sharePicker: share.picker,
     shareDirty: share.dirty,
+    shareReset: share.reset,
     create: (hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot | null> =>
       offer ? offer.submit(route, withShare(params)) : createBot(hostId, withShare(params)),
     reveal: (bot: Bot) =>
