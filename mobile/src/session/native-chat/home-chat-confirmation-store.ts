@@ -31,3 +31,34 @@ export function useHomeChatCheck(sessionId: string | null | undefined): HomeChat
   const read = () => (sessionId ? (checks.get(sessionId) ?? null) : null)
   return useSyncExternalStore(subscribe, read, read)
 }
+
+export const TRACKED_AGENT_SESSION_READS = new Set([
+  'agentSession.history',
+  'agentSession.options',
+  'agentSession.currentRequests',
+  'agentSession.modelCatalog',
+  'agentSession.accountUsage'
+])
+
+// Everything else could reach a chat that is no longer the bot's Home Chat.
+const UNCONFIRMED_CHAT_READS = new Set([
+  ...TRACKED_AGENT_SESSION_READS,
+  'agentSession.hold',
+  'agentSession.release',
+  'agentSession.liveTextShown'
+])
+
+function sessionIdOf(params: unknown): string | null {
+  if (typeof params !== 'object' || params === null) {
+    return null
+  }
+  if ('envelope' in params) {
+    return sessionIdOf(params.envelope)
+  }
+  return 'sessionId' in params && typeof params.sessionId === 'string' ? params.sessionId : null
+}
+
+/** The chat a call could change; null for a read of it, or a call that names no chat. */
+export function chatWrittenBy(method: string, params: unknown): string | null {
+  return UNCONFIRMED_CHAT_READS.has(method) ? null : sessionIdOf(params)
+}

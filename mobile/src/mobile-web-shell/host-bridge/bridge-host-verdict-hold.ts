@@ -8,7 +8,12 @@ import {
 import { bridgePendingRequestCap } from '../bridge/protocol/bridge-caps'
 import { isPhoneOnlyNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
-import { BridgeCapExceededError, BridgeHostDisposedError } from './bridge-host-errors'
+import { chatWrittenBy } from '../../session/native-chat/home-chat-confirmation-store'
+import {
+  BridgeCapExceededError,
+  BridgeChatReplacedError,
+  BridgeHostDisposedError
+} from './bridge-host-errors'
 
 export type DesktopBound = Extract<BridgeClientMessage, { type: 'request' | 'subscribe' }>
 
@@ -28,6 +33,8 @@ export type BridgeVerdictHold = {
   publish: (resendInit: () => void, dispatch: (message: DesktopBound) => void) => void
   // Sends the waiting frames `bypassesVerdict` now names (it names more once it has loaded).
   releaseBypassing: (dispatch: (message: DesktopBound) => void) => void
+  // Fails the waiting writes to a chat that was replaced meanwhile, so none is sent late.
+  refuseWritesTo: (sessionId: string) => void
   // The document ended; parked frames never left the phone, so a disposal fails them definitely.
   settle: (notify: boolean) => void
   noteInit: () => void
@@ -104,6 +111,16 @@ export function createBridgeVerdictHold(
       const leaving = parked.filter(bypassesVerdict)
       parked = parked.filter((message) => !leaving.includes(message))
       leaving.forEach(dispatch)
+    },
+    refuseWritesTo: (sessionId) => {
+      const refused = parked.filter(
+        (message) =>
+          message.type === 'request' && chatWrittenBy(message.method, message.params) === sessionId
+      )
+      parked = parked.filter((message) => !refused.includes(message))
+      for (const message of refused) {
+        sendError(message.id, new BridgeChatReplacedError())
+      }
     },
     settle: (notify) => {
       replays.clear()

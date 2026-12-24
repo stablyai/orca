@@ -252,6 +252,7 @@ export function MobileWebShellScreen({
   const bridge = useMobileWebShellBridge({
     hostId,
     hostStatus: openTarget.hostStatus,
+    replacedChat: openTarget.replacedChat,
     route: pageRoute,
     safeAreaInsets: pageInsets,
     keyboardInset,

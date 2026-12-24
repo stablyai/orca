@@ -67,6 +67,8 @@ export function useOlderPageHomeChat(args: {
   route: BridgeInitRoute
   held: boolean
   hostStatus: HostStatusReply | null
+  /** The listed chat once the host didn't confirm it: nothing held may be sent there. */
+  replacedChat: string | null
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
   const { route, hostId, pageVersion } = args
@@ -75,7 +77,7 @@ export function useOlderPageHomeChat(args: {
   const older = pageVersion !== null && pageVersion < MOBILE_WEB_PAGE_VERSION_CONFIRMS_HOME_CHAT
   const { params } = sessionRequest(route)
   const homeChat = older ? params.homeChat : undefined
-  const botId = homeChat?.split('/')[0]
+  const [botId, listedId = null] = homeChat?.split('/') ?? []
   const request = homeChat ? `${homeChat}\0${params.paneIntent ?? ''}` : null
   const executionHost =
     parseRoutableExecutionHostId(params.executionHost)?.id ?? LOCAL_EXECUTION_HOST_ID
@@ -111,6 +113,7 @@ export function useOlderPageHomeChat(args: {
   return {
     route: pageRoute,
     held,
+    replacedChat: confirmed && listedId !== confirmed.sessionId ? listedId : null,
     hostStatus: held ? null : args.hostStatus,
     onRouteParamClear: (param, value) => {
       const asked = route.params?.[param]

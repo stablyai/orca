@@ -337,6 +337,31 @@ it('brings the draft along when the retry names yet another chat', async () => {
   expect(readMobileNativeChatDraftText(draftOf('new-home'))).toBe('')
 })
 
+it.each([
+  ['a third chat', 'newer-home'],
+  ['the listed chat after all', 'old-home']
+])('keeps the newest draft and staged choice when the retry names %s', async (_name, named) => {
+  const stage = (agent: string) =>
+    updateMobileNativeChatDraftInputs(draftOf('old-home'), (inputs) => ({
+      ...inputs,
+      targetSelection: { agent, pickedFromAgent: 'claude' }
+    }))
+  await show('old-home')
+  setMobileNativeChatDraftText(draftOf('old-home'), 'half a thought')
+  stage('codex')
+  await answer('new-home')
+  await show('new-home')
+  await show('new-home', 'reconnecting')
+  // The host never heard of the switch, so the old chat is back and another agent is picked in it.
+  await show('old-home')
+  stage('gemini')
+  await answer(named)
+  await show(named)
+  expect(readMobileNativeChatDraftInputs(draftOf(named)).targetSelection?.agent).toBe('gemini')
+  expect(readMobileNativeChatDraftText(draftOf(named))).toBe('half a thought')
+  expect(readMobileNativeChatDraftText(draftOf('new-home'))).toBe('')
+})
+
 it('still holds after its page reloads before the answer', async () => {
   await show('old-home')
   await act(async () => renderer?.unmount())

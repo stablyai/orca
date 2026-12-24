@@ -10,10 +10,8 @@ import {
   updateMobileNativeChatDraftInputs
 } from './native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { saveMobileNativeChatDraft } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
-import {
-  readMobileNativeChatDraftText,
-  setMobileNativeChatDraftText
-} from './native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { setMobileNativeChatDraftText } from './native-chat/composer/drafts/mobile-native-chat-draft-store'
+import { readMobileNativeChatDraft } from './native-chat/composer/drafts/mobile-native-chat-draft-table'
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
 import { setHomeChatCheck } from './native-chat/home-chat-confirmation-store'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
@@ -35,14 +33,20 @@ function targetOf(value: string | undefined): Target | null {
   return value && at > 0 ? { botId: value.slice(0, at), sessionId: value.slice(at + 1) } : null
 }
 
+const withLast = (ids: readonly string[], id: string): string[] => [
+  ...ids.filter((other) => other !== id),
+  id
+]
+
 /** Hands everything waiting in one chat's composer to another's, uploads still on their way included. */
-function moveDraft(from: string, to: string): void {
-  const text = readMobileNativeChatDraftText(from)
+function moveDraft(from: string, to: string, keepPick: boolean): void {
+  // The chat's own message: an answer being typed to one of its questions stays with the question.
+  const text = readMobileNativeChatDraft(from, null)?.text ?? ''
   const { targetSelection, targetSelectionTouched } = readMobileNativeChatDraftInputs(from)
   setMobileNativeChatDraftText(to, (current) => appendReturnedDraftText(current, text))
   closeMobileNativeChatEditInputs(from, to)
-  // The latest pick is the one made here; with none made, the other chat keeps its own.
-  if (targetSelection || targetSelectionTouched) {
+  // The later pick stays; with none made here, the other chat keeps its own.
+  if (!keepPick && (targetSelection || targetSelectionTouched)) {
     updateMobileNativeChatDraftInputs(to, (current) => ({
       ...current,
       targetSelection,
@@ -80,7 +84,8 @@ export function useHomeChatConfirmation(scope: {
   } | null>(null)
   const settled = useRef<Target | null>(null)
   const landed = useRef<{ target: Target; dropped: boolean } | null>(null)
-  // `tabIds`: every tab this tap's draft may be in, the listed chat's and any replacement's.
+  // `tabIds`: every tab this tap's draft may be in, the listed chat's and any replacement's,
+  // last used last, so its staged choice is the one that stays.
   const shown = useRef<{ target: Target; tabIds: string[] } | null>(null)
   const active = sessionTabs.find((tab) => tab.id === activeSessionTabId)
   const activeSessionId = active?.type === 'agent-session' ? active.sessionId : null
@@ -97,7 +102,7 @@ export function useHomeChatConfirmation(scope: {
   useEffect(() => {
     if (target && active && activeSessionId === target.sessionId) {
       const tabIds = shown.current?.target === target ? shown.current.tabIds : []
-      shown.current = { target, tabIds: [...new Set([...tabIds, active.id])] }
+      shown.current = { target, tabIds: withLast(tabIds, active.id) }
     }
   }, [active, activeSessionId, target])
 
@@ -111,18 +116,18 @@ export function useHomeChatConfirmation(scope: {
       }
     })
   )
-  const land = useEffectEvent((checked: Target, draftTo: MobileSessionTab) => {
-    landed.current = { target: checked, dropped: false }
+  const scopeOf = (tabId: string) => mobileNativeChatScopeKey(hostId, worktreeId, tabId)
+  const gatherDraft = useEffectEvent((checked: Target, draftTo: MobileSessionTab) => {
     const tabIds = shown.current?.target === checked ? shown.current.tabIds : []
+    const own = readMobileNativeChatDraftInputs(scopeOf(draftTo.id))
+    const keepPick =
+      tabIds.at(-1) === draftTo.id && Boolean(own.targetSelection || own.targetSelectionTouched)
     for (const from of tabIds) {
       if (hostId && from !== draftTo.id) {
-        moveDraft(
-          mobileNativeChatScopeKey(hostId, worktreeId, from)!,
-          mobileNativeChatScopeKey(hostId, worktreeId, draftTo.id)!
-        )
+        moveDraft(scopeOf(from)!, scopeOf(draftTo.id)!, keepPick)
       }
     }
-    shown.current = { target: checked, tabIds: [...new Set([...tabIds, draftTo.id])] }
+    shown.current = { target: checked, tabIds: withLast(tabIds, draftTo.id) }
   })
   const settle = useEffectEvent((checked: Target) => {
     settled.current = checked
@@ -131,6 +136,13 @@ export function useHomeChatConfirmation(scope: {
   })
   const answer = useEffectEvent((checked: Target, sessionId: string) => {
     if (sessionId === checked.sessionId) {
+      // An earlier answer may have moved the draft to a chat that is no longer the current one.
+      const listed = sessionTabs.find(
+        (tab) => tab.type === 'agent-session' && tab.sessionId === sessionId
+      )
+      if (listed) {
+        gatherDraft(checked, listed)
+      }
       settle(checked)
       return
     }
@@ -182,7 +194,8 @@ export function useHomeChatConfirmation(scope: {
     const landing = landed.current?.target === target ? landed.current : null
     if (arrived && active) {
       if (!landing) {
-        land(target, active)
+        landed.current = { target, dropped: false }
+        gatherDraft(target, active)
       }
       // The phone switches before the host does, so until then the old chat can come back.
       if (connState !== 'connected') {

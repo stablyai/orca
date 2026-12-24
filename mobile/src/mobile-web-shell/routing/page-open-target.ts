@@ -46,6 +46,7 @@ export function usePageOpenTarget(args: {
   /** The shell is confirming the Home Chat for an older page: nobody may use the page until then. */
   held: boolean
   hostStatus: HostStatusReply | null
+  replacedChat: string | null
   recordLocation: (href: string) => void
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
@@ -131,6 +132,7 @@ export function usePageOpenTarget(args: {
   return {
     pageRoute: homeChat.route,
     held: homeChat.held,
+    replacedChat: homeChat.replacedChat,
     hostStatus: homeChat.hostStatus,
     recordLocation: (rawHref) => {
       const href = stripOpenIntentParam(rawHref)

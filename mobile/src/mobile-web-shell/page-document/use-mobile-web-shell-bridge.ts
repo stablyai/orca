@@ -112,6 +112,8 @@ export type MobileWebShellBridgeArgs = {
   ownsHostArea?: boolean
   /** The status this connection's verdict proved for the shown document; null holds desktop-bound frames. */
   hostStatus?: HostStatusReply | null
+  /** The chat an older page was held from, once the host didn't confirm it: nothing held is sent there. */
+  replacedChat?: string | null
   onNavigate: (href: string, replace: boolean) => void
   onExternalLink: (url: string) => void
   onHaptic: (kind: BridgeHapticsKind) => void
@@ -236,6 +238,14 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
       mounted.host.publishPageGeometry(args.pageGeometry)
     }
   }, [buildId, client, sessionId, snapshot, args.pageGeometry])
+
+  // Declared before the verdict's publish, which sends what still waits.
+  const { replacedChat } = args
+  useEffect(() => {
+    if (replacedChat && hostRef.current?.sessionId === sessionId) {
+      hostRef.current.host.refuseHeldWritesTo(replacedChat)
+    }
+  }, [replacedChat, sessionId])
 
   // A rebuilt host already starts from the latest scheme, language and verdict; each publish re-sends init only when its value changed under a live page.
   const { colorScheme, uiLocale } = args

@@ -137,7 +137,11 @@ it('leaves the request to a page that holds sends itself', async () => {
   expect(page.route).toBe(inHostDocument)
 })
 
-it('lets nothing an older page sends reach the host while its chat is unconfirmed', async () => {
+it.each([
+  ['is refused when another chat is confirmed', { sessionId: 'new-home' }, []],
+  ['is refused when none is', null, []],
+  ['goes out when its own chat is confirmed', { sessionId: 'old-home' }, ['agentSession.send']]
+])('what an older page sent while held %s', async (_name, result, delivered) => {
   await load(inOwnScreen, 7)
   const client = createFakeRpcClient()
   const noop = () => undefined
@@ -181,6 +185,21 @@ it('lets nothing an older page sends reach the host while its chat is unconfirme
   expect(client.requests).toEqual([])
   // The page is told it isn't connected, so its composer and offline queue wait too.
   expect(JSON.parse(posted[0]!).connection.state).toBe('handshaking')
+
+  await answer(
+    result ? { ok: true, result } : { ok: false, error: { code: 'bots_disabled', message: 'off' } }
+  )
+  // As the bridge hook does when the hold ends.
+  if (page.replacedChat) {
+    bridge.refuseHeldWritesTo(page.replacedChat)
+  }
+  bridge.publishHostStatus()
+  expect(client.requests.map((request) => request.method)).toEqual(delivered)
+  // A definite failure, so the page puts the text back instead of treating it as maybe sent.
+  const errors = posted.map((json) => JSON.parse(json)).filter((frame) => frame.type === 'error')
+  expect(errors.map((frame) => [frame.id, frame.error.isRpcDeliveryUnknown])).toEqual(
+    delivered.length ? [] : [[bridgeId(1), false]]
+  )
   bridge.dispose()
 })
 
