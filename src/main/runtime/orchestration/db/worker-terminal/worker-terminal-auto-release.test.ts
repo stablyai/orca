@@ -98,7 +98,7 @@ it('lets Keep open end the recheck of a working chat', () => {
     db.claimDueWorkerTerminalAutoReleases(1_120_000, () => true)
     expect(db.keepWorkerTerminalOpen(row.pane_key!)).toBe(1)
     expect(db.nextWorkerTerminalAutoReleaseAtMs()).toBeNull()
-    expect(db.claimDueWorkerTerminalAutoReleases(Date.now() + 600_000)).toBe(0)
+    expect(db.claimDueWorkerTerminalAutoReleases(4_000_000_000_000)).toBe(0)
     expect(db.getWorkerTerminalResource(row.id)?.retained_reason).toBe('user_kept')
   } finally {
     db.close()
