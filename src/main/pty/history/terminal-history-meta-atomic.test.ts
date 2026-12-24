@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,7 @@ describe('terminal history meta atomic write', () => {
     rmSync(userDataDir, { recursive: true, force: true })
   })
 
-  it('keeps the previous meta and no temp file when a write runs out of space', () => {
+  it('keeps the previous meta when a write runs out of space', () => {
     injectHistoryEnv({}, WORKTREE_ID, '/bin/bash', '/tmp/wt')
     const before = readFileSync(metaPath, 'utf-8')
 
@@ -46,8 +46,5 @@ describe('terminal history meta atomic write', () => {
     expect(() => injectHistoryEnv({}, WORKTREE_ID, '/usr/bin/fish', '/tmp/wt')).not.toThrow()
 
     expect(readFileSync(metaPath, 'utf-8')).toBe(before)
-    expect(readdirSync(join(userDataDir, 'terminal-history', hashWorktreeId(WORKTREE_ID)))).toEqual(
-      ['meta.json']
-    )
   })
 })

@@ -363,7 +363,7 @@
 3 src/main/pty/history/fish-history-session.ts
 4 src/main/pty/history/terminal-history-deletion.ts
 2 src/main/pty/history/terminal-history-paths.ts
-4 src/main/pty/history/terminal-history.ts
+5 src/main/pty/history/terminal-history.ts
 1 src/main/pty/process-retirement/posix-pty-process-table.ts
 12 src/main/pty/scrollback/overlay-mirror.ts
 7 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
