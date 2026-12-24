@@ -17,6 +17,7 @@ import * as cut from '../../../native-chat/agent-session-journal/journal-tool-ou
 export type CodexHelperToolWrite = timeline.JournalResolvedItem & {
   kind: 'codex-kept-tool'
   capture?: boolean | string
+  guarded?: 'capture' | 'recover' | 'running'
   hasArguments?: boolean
   appData?: boolean
   retainedRevision?: number
@@ -55,22 +56,34 @@ export function resolveCodexHelperTool(
   item: CodexHelperToolWrite,
   reservedBytes: number
 ): timeline.JournalTimelineItemResult {
-  const incoming = item.body
+  const { body: raw, retainedRevision: expected } = item
   const id = agentJournalItemKey(item.identity)
   const row = view.item(id, 'stored')
   const saved = row?.body
   const write = { kind: 'resolved', item } as const
   const skip = { kind: 'dropped' } as const
-  const expected = item.retainedRevision
-  if (incoming.kind !== 'tool-call' || (expected !== undefined && row?.revision !== expected)) {
+  if (raw.kind !== 'tool-call' || (expected !== undefined && row?.revision !== expected)) {
     return skip
   }
+  const merge = (body: AgentJournalToolCallItem, refresh = false) => {
+    const bytes = estimateStructuredAgentSessionItemBytes(item.identity, body)
+    const revision = row?.revision ?? 0
+    if (bytes > reservedBytes) {
+      return { ...skip, retainedOutput: { revision, bytes } }
+    }
+    const retainedOutput = refresh ? { revision: revision + 1, bytes, refresh } : undefined
+    return { ...write, item: { ...item, body }, retainedOutput }
+  }
+  let incoming = raw
   const snapshot = () =>
-    isCommand(incoming)
-      ? { ...write, item: { ...item, body: { ...incoming, codexHelperSnapshot: true as const } } }
+    isCommand(incoming) || item.guarded === 'recover'
+      ? merge({ ...incoming, codexHelperSnapshot: true })
       : write
+  if (item.guarded === 'running' && !(saved?.kind === 'tool-call' && saved.state === 'running')) {
+    return skip
+  }
   if (!row || saved?.kind !== 'tool-call') {
-    return incoming.mcpApp ? skip : snapshot()
+    return incoming.mcpApp || item.guarded === 'capture' ? skip : snapshot()
   }
   // Bind an untagged result once, without rewriting its blob. A new revision invalidates the binding.
   const key = saved.codexHelperTurnId ? undefined : codexToolTurnKey(row)
@@ -78,6 +91,10 @@ export function resolveCodexHelperTool(
   const { output: before, mcpApp: old } = saved
   const changed = typeof item.capture === 'string' && old?.resourceUri !== item.capture
   const command = isCommand(saved)
+  const matching = command && matchesOldCall(saved, incoming)
+  if (item.guarded && matching && incoming.name === 'shell') {
+    incoming = { ...incoming, name: saved.name, input: saved.input }
+  }
   const sparse = incoming.exitCode == null && incoming.state === 'completed'
   const revoked = changed && old
   const compatible =
@@ -90,26 +107,59 @@ export function resolveCodexHelperTool(
   const sameName = sameCall && saved.state === incoming.state && saved.name === incoming.name
   const sameTool = sameName && isDeepStrictEqual(saved.input, incoming.input)
   const sameResult = sameTool && before?.digest === after?.digest
+  // An app attachment must keep a partial result eligible for the next full import.
+  const marker = saved.codexHelperSnapshot ? { codexHelperSnapshot: true as const } : {}
+  const retained = (keepText: boolean): JournalRetainedOutput => ({
+    revision: row.revision,
+    bytes:
+      keepText && before
+        ? Buffer.byteLength(JSON.stringify({ output: before })) +
+          (view.storedTextJsonBytes?.(row) ?? 0)
+        : 0,
+    app: old,
+    refresh: (!!item.guarded && !!old && changed) || (item.appData && !old?.hasAppData)
+  })
+  // A known invocation can use the normal completion rules, including filling absent text.
+  const recover = item.guarded !== 'capture' && (!owner || owner === turnId)
+  const equivalent = sameTool || (matching && saved.state !== 'running')
+  if (item.guarded && !(recover && owner && equivalent && compatible)) {
+    if (recover && saved.state === 'running' && matchesOldCall(saved, incoming)) {
+      const prior = before && cut.lessOutput(before, after) ? view.item(id)?.body : null
+      const output = prior?.kind === 'tool-call' ? prior.output : undefined
+      if (!output || (after && !cut.matchesSavedPrefix(output, after.head))) {
+        return snapshot()
+      }
+      return merge({
+        ...incoming,
+        output,
+        codexHelperSnapshot: true,
+        codexHelperPreview: true
+      })
+    }
+    if (!sameTool || !((sameResult && before) || (owner === turnId && !after))) {
+      return skip
+    }
+    return { ...skip, reason: 'item-settled', retainedOutput: retained(!after) }
+  }
   if (app) {
-    const moved =
-      old &&
-      (old.server !== app.server || old.tool !== app.tool || old.resourceUri !== app.resourceUri)
+    const changedUri = expected === undefined && old?.resourceUri !== app.resourceUri
+    const moved = old && (old.server !== app.server || old.tool !== app.tool || changedUri)
     if (!sameTool || moved || isDeepStrictEqual(old, app)) {
       return skip
     }
     if (sameResult || expected === undefined) {
-      return sameResult ? write : skip
+      return sameResult ? { ...write, item: { ...item, body: { ...incoming, ...marker } } } : skip
     }
     const body = view.item(id)?.body
     return body?.kind === 'tool-call' && body.output
-      ? { kind: 'resolved', item: { ...item, body: { ...incoming, output: body.output } } }
+      ? { ...write, item: { ...item, body: { ...incoming, ...marker, output: body.output } } }
       : skip
   }
   const timed = saved.durationMs == null && incoming.durationMs != null
   if (!sameCall || (!before && !old) || saved.state === 'running' || saved.endedAs) {
     return snapshot()
   }
-  const matches = command && (!owner || matchesOldCall(saved, incoming))
+  const matches = command && (!owner || matching)
   const reportsStatus =
     saved.exitCode == null &&
     (incoming.exitCode != null ||
@@ -130,15 +180,6 @@ export function resolveCodexHelperTool(
   }
   const preview = saved.codexHelperPreview || legacy
   const provisional = preview || saved.codexHelperSnapshot
-  const merge = (body: AgentJournalToolCallItem, refresh = false) => {
-    const bytes = estimateStructuredAgentSessionItemBytes(item.identity, body)
-    const revision = row.revision
-    if (bytes > reservedBytes) {
-      return { ...skip, retainedOutput: { revision, bytes } }
-    }
-    const retainedOutput = refresh ? { revision: revision + 1, bytes, refresh } : undefined
-    return { ...write, item: { ...item, body }, retainedOutput }
-  }
   const finalizes =
     reportsStatus && (provisional || saved.state === 'completed' || incoming.state === 'failed')
   const shorter = cut.lessOutput(legacy?.output ?? before, after)
@@ -226,15 +267,7 @@ export function resolveCodexHelperTool(
       }
     }
     result.reason = 'item-settled'
-    result.retainedOutput = {
-      revision: row.revision,
-      bytes: keepOutput
-        ? Buffer.byteLength(JSON.stringify({ output: before })) +
-          (view.storedTextJsonBytes?.(row) ?? 0)
-        : 0,
-      app: old,
-      refresh: item.appData && !old?.hasAppData
-    }
+    result.retainedOutput = retained(!!keepOutput)
   }
   return result
 }
@@ -243,17 +276,10 @@ export function codexHistoryBody(
   body: AgentJournalItemBody,
   saved: AgentJournalRenderItem | null,
   turnId: string | undefined,
-  order: ReadonlyMap<string, number> | undefined,
   adopt: Map<string, string>
 ) {
   const previous = saved?.body
   const owner = previous?.kind === 'tool-call' && previous.codexHelperTurnId
-  if (owner && turnId && owner !== turnId) {
-    const rank = order?.get(owner) ?? (previous.output ? Infinity : -1)
-    if (rank >= (order?.get(turnId) ?? 0)) {
-      return previous
-    }
-  }
   let result = cut.withSavedCutOutput(body, saved)
   if (result.kind !== 'tool-call' || result.state === 'running' || !turnId) {
     return result
@@ -263,8 +289,9 @@ export function codexHistoryBody(
     previous.state !== 'running' &&
     previous.output &&
     (previous.codexHelperPreview
-      ? (previous.exitCode === result.exitCode && previous.state === result.state) ||
-        (result.output && cut.matchesSavedPrefix(previous.output, result.output.head))
+      ? result.output
+        ? cut.matchesSavedPrefix(previous.output, result.output.head)
+        : previous.exitCode === result.exitCode && previous.state === result.state
       : previous.codexHelperSnapshot || cut.isCapCut(previous.output)) &&
     previous.output.digest !== result.output?.digest &&
     cut.lessOutput(previous.output, result.output) &&

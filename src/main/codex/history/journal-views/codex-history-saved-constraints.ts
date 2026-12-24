@@ -1,3 +1,4 @@
+import { acceptsOutputChange, newHelperInvocation } from './codex-history-helper-import'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   AgentJournalBoundedPayload,
@@ -88,6 +89,10 @@ export function constrainSavedHistoryItem(
     }
   }
   if (body.kind === 'tool-call') {
+    const fresh = newHelperInvocation(saved, item, turnId)
+    if (fresh !== undefined) {
+      return fresh
+    }
     const fields = readRecord(body.input)
     const keys =
       item.type === 'commandExecution'
@@ -103,7 +108,10 @@ export function constrainSavedHistoryItem(
         item[key] = fields[key]
       }
     }
-    if (item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') {
+    if (
+      ['mcpToolCall', 'dynamicToolCall'].includes(item.type) &&
+      !(body.codexHelperSnapshot && body.input === undefined)
+    ) {
       if (Object.hasOwn(item, 'arguments') && !isDeepStrictEqual(body.input, item.arguments)) {
         return null
       }
@@ -126,11 +134,7 @@ export function constrainSavedHistoryItem(
     if (item.type === 'fileChange' && item.changes === undefined && fields.changes !== undefined) {
       item.changes = fields.changes
     }
-    const invocation = codexItemBody({
-      ...historyInvocationFields(item),
-      type: item.type,
-      id: item.id
-    })
+    const invocation = invocationBody(item)
     if (
       body.mcpIdentity &&
       (invocation?.kind !== 'tool-call' ||
@@ -232,7 +236,7 @@ export function constrainSavedHistoryItem(
       }
       if (body.output && !body.output.truncated) {
         const changed = output !== null && output !== body.output.head
-        if (changed && body.state !== 'running' && !preview) {
+        if (changed && !acceptsOutputChange(body, output, !!preview)) {
           return null
         }
         if (!changed) {
@@ -256,6 +260,10 @@ export function constrainSavedHistoryItem(
 }
 
 /** Restore sparse dynamicToolCall namespace/tool from saved name and reject conflicting identity. */
+function invocationBody(item: CodexThreadItem) {
+  return codexItemBody({ ...historyInvocationFields(item), type: item.type, id: item.id })
+}
+
 function constrainDynamicToolIdentity(item: CodexThreadItem, savedName: string): boolean {
   const slash = savedName.indexOf('/')
   const savedNamespace =
@@ -268,11 +276,7 @@ function constrainDynamicToolIdentity(item: CodexThreadItem, savedName: string):
   if (item.tool === undefined && savedTool !== null) {
     item.tool = savedTool
   }
-  const projected = codexItemBody({
-    ...historyInvocationFields(item),
-    type: item.type,
-    id: item.id
-  })
+  const projected = invocationBody(item)
   return (
     projected?.kind === 'tool-call' &&
     (projected.name === savedName ||

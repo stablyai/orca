@@ -137,9 +137,10 @@ export async function readCodexHistoryItems(
     ordinal,
     last
   )
+  const limit = input.helper?.partial ? last : Infinity
   const added: string[] = []
   for (const { index, slot, preserve, structured } of replies) {
-    if (!preserve || structured) {
+    if (slot <= limit && (!preserve || structured)) {
       slots.set(index, identity(slot))
       added.push(key(slot))
     }

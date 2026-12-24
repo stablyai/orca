@@ -145,7 +145,8 @@ export class CodexMcpAppCapture {
       }
       let output = result.retainedOutput
       const app = output?.refresh && result.kind === 'committed' ? undefined : output?.app
-      if (app && (app.resourceUri !== uri || app.server !== server || app.tool !== tool)) {
+      const wrongUri = app?.resourceUri !== uri && !output?.refresh
+      if (app && (wrongUri || app.server !== server || app.tool !== tool)) {
         return
       }
       const writer = { live: previous.live }

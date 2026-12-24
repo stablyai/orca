@@ -56,6 +56,12 @@ function prepareHistoryEntry(entry: HistoryCatchUpBatchEntry) {
   return { key, serialized, expected, expectedText, cost }
 }
 
+function prepareGuard(key: string, guard: Omit<ExpectedHistoryItem, 'key'>) {
+  const expected = { ...guard, key }
+  const serialized = JSON.stringify(expected)
+  return { key: null, serialized, expected, ...measure(serialized) }
+}
+
 type MeasuredEntry = Omit<ReturnType<typeof prepareHistoryEntry>, 'key'> & { key: string | null }
 type GroupState = { entries: MeasuredEntry[]; bytes: number; compacted: boolean }
 
@@ -116,9 +122,7 @@ export class HistoryCatchUpGroup {
   }
 
   expectItem(key: string, guard: Omit<ExpectedHistoryItem, 'key'>) {
-    const expected = { ...guard, key }
-    const serialized = JSON.stringify(expected)
-    stageEntry(groupState(this), { key: null, serialized, expected, ...measure(serialized) })
+    stageEntry(groupState(this), prepareGuard(key, guard))
   }
 }
 
@@ -136,45 +140,41 @@ export function createHistoryCatchUpBatch(revisions?: 'latest') {
   const fits = (addedAdmissions: number, addedBytes: number): boolean =>
     admissions + addedAdmissions <= HISTORY_CATCH_UP_MAX_OPERATIONS &&
     bytes + addedBytes + HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES <= HISTORY_CATCH_UP_MAX_BYTES
-  const record = (
-    serialized: string,
-    expectedText: string,
-    cost: number,
-    expected?: ExpectedHistoryItem
-  ) => {
+  const record = ({ serialized, expectedText, cost, expected, key }: MeasuredEntry) => {
     bytes += cost
     admissions++
     content.update(serialized).update('\n').update(expectedText).update('\n')
+    if (key !== null) {
+      if (revised) {
+        // Replacements still count against the import bounds. Never combine different guards.
+        const id = expectedText || key
+        const at = revised.get(id)
+        if (at !== undefined) {
+          serializedMutations[at] = serialized
+          return
+        }
+        revised.set(id, keys.length)
+      }
+      serializedMutations.push(serialized)
+      keys.push(key)
+    }
     if (expected) {
       expectedItems.push(expected)
     }
   }
-  const admit = (serialized: string, expected?: ExpectedHistoryItem) => {
-    const { expectedText, cost } = measure(serialized, expected)
-    if (!fits(1, cost)) {
+  const admit = (entry: MeasuredEntry) => {
+    if (!fits(1, entry.cost)) {
       throw new Error('too-large')
     }
-    record(serialized, expectedText, cost, expected)
+    record(entry)
   }
-  const stage = (
-    mutation: JournalLifecycleIdentityMutationInput,
-    expected?: ExpectedHistoryItem
-  ) => {
-    const serialized = JSON.stringify(mutation)
-    if (expected && revised) {
-      const guard = JSON.stringify(expected)
-      const at = revised.get(guard)
-      if (at !== undefined) {
-        admit(serialized)
-        serializedMutations[at] = serialized
-        return
-      }
-      revised.set(guard, keys.length)
+  const stage = (entry: HistoryCatchUpBatchEntry) => {
+    const prepared = prepareHistoryEntry(entry)
+    if (prepared.expected && revised?.has(prepared.expectedText)) {
+      prepared.cost -= Buffer.byteLength(prepared.expectedText) + 1
     }
-    admit(serialized, expected)
-    compacted ||= importsCompaction(mutation, expected)
-    serializedMutations.push(serialized)
-    keys.push(expected?.key ?? agentJournalItemKey(mutation.identity))
+    admit(prepared)
+    compacted ||= importsCompaction(entry.mutation, entry.expected)
   }
   return {
     get size(): number {
@@ -186,16 +186,13 @@ export function createHistoryCatchUpBatch(revisions?: 'latest') {
     /** What this commit staged, in order; read once, at the end. */
     contentDigest: (): string => content.digest('hex'),
     push(mutation: JournalLifecycleIdentityMutationInput) {
-      stage(mutation)
+      stage({ mutation })
     },
     revise(
       mutation: JournalLifecycleIdentityMutationInput,
       expected: Omit<ExpectedHistoryItem, 'key'>
     ) {
-      stage(mutation, {
-        ...expected,
-        key: agentJournalItemKey(mutation.identity)
-      })
+      stage({ mutation, expected })
     },
     /** Stage entries together so an interrupted multi-batch import never splits required pairs. */
     pushGroup(entries: readonly HistoryCatchUpBatchEntry[] | HistoryCatchUpGroup) {
@@ -205,17 +202,11 @@ export function createHistoryCatchUpBatch(revisions?: 'latest') {
       }
       compacted ||= group.compacted
       for (const entry of group.entries) {
-        record(entry.serialized, entry.expectedText, entry.cost, entry.expected)
-        if (entry.key !== null) {
-          serializedMutations.push(entry.serialized)
-          keys.push(entry.key)
-        }
+        record(entry)
       }
     },
     expectItem(key: string, expected: Omit<ExpectedHistoryItem, 'key'>) {
-      const item = { ...expected, key }
-      admit(JSON.stringify(item))
-      expectedItems.push(item)
+      admit(prepareGuard(key, expected))
     },
     /** Digest imported identity so retries share one settlement ID. */
     finish(

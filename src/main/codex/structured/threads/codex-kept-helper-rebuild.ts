@@ -124,7 +124,7 @@ export async function rebuildKeptCodexHelpers(input: {
   }
   /** Each thread's turns as its history lists them (a child spawned with its context repeats them). */
   const turnIdsOf = new Map<string, ReadonlySet<string>>(
-    input.primaryTurnIds ? [[primary, new Set(input.primaryTurnIds)]] : []
+    input.primaryTurnIds?.length ? [[primary, new Set(input.primaryTurnIds)]] : []
   )
   const relay = input.connection.relay
   const inheritedBy = (id: string) => turnIdsOf.get(parentOf.get(id) ?? primary)
@@ -149,7 +149,7 @@ export async function rebuildKeptCodexHelpers(input: {
       return
     }
     const inherited = inheritedBy(threadId)
-    // Without its parent's turns, copied context would import as its own: the snapshot settles it.
+    // Wait for the parent's turn IDs before treating copied context as the helper's own.
     if (!inherited) {
       unrebuilt.add(threadId)
       return
@@ -168,7 +168,7 @@ export async function rebuildKeptCodexHelpers(input: {
         input.onError(threadId, error)
         return false
       })
-    if (!caughtUp) {
+    if (!caughtUp && (!helper.partial || helper.partial === 'empty')) {
       unrebuilt.add(threadId)
     }
   }
