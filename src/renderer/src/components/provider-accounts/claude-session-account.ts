@@ -3,7 +3,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getClaudeAccountSyncKey } from '../status-bar/accounts/provider-account-sync-key'
+import { getClaudeAccountRosterSyncKey } from '../status-bar/accounts/provider-account-sync-key'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   CLAUDE_SESSION_ACCOUNT_CAPABILITY,
@@ -139,7 +139,7 @@ export function useClaudeSessionAccount(target: RuntimeClientTarget, sessionId: 
     return current
   }, [key, target, sessionId])
   const syncKey = useAppStoreKey('settings', (settings) =>
-    target.kind === 'local' ? getClaudeAccountSyncKey(settings) : ''
+    target.kind === 'local' ? getClaudeAccountRosterSyncKey(settings) : ''
   )
   useEffect(() => {
     void resource.load()

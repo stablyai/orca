@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useProviderAccountList } from '../status-bar/accounts/use-provider-account-list'
-import { getClaudeAccountSyncKey } from '../status-bar/accounts/provider-account-sync-key'
+import { getClaudeAccountRosterSyncKey } from '../status-bar/accounts/provider-account-sync-key'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
@@ -28,7 +28,7 @@ const EMPTY = emptyClaudeAccountsState()
 
 function useAccounts(target: RuntimeClientTarget) {
   const syncKey = useAppStoreKey('settings', (settings) =>
-    target.kind === 'local' ? getClaudeAccountSyncKey(settings) : ''
+    target.kind === 'local' ? getClaudeAccountRosterSyncKey(settings) : ''
   )
   const { accounts } = useProviderAccountList('claude', target, syncKey, EMPTY)
   return useMemo(
@@ -60,6 +60,12 @@ export function ClaudeTerminalAccountMenu({
   ) : null
 }
 
+async function requireAccountChoice(target: RuntimeClientTarget): Promise<void> {
+  if (!(await runtimeTargetSupportsCapability(target, CLAUDE_SESSION_ACCOUNT_CAPABILITY))) {
+    throw new Error('unsupported')
+  }
+}
+
 function AccountMenu({
   target,
   worktreeId,
@@ -77,9 +83,7 @@ function AccountMenu({
   const launch = async (accountId: string) => {
     setLaunching(true)
     try {
-      if (!(await runtimeTargetSupportsCapability(target, CLAUDE_SESSION_ACCOUNT_CAPABILITY))) {
-        throw new Error('unsupported')
-      }
+      await requireAccountChoice(target)
       await callRuntimeRpc(target, 'agent.launch', {
         operationId: createAgentSessionOperationId(),
         agent: 'claude',
