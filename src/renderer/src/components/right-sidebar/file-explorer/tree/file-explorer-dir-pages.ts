@@ -20,7 +20,7 @@ import {
 export function fileExplorerDirDepth(worktreePath: string | null, dirPath: string): number {
   return !worktreePath || dirPath === worktreePath
     ? -1
-    : splitPathSegments(dirPath.slice(worktreePath.length + 1)).length - 1
+    : splitPathSegments(dirPath.slice(worktreePath.length + 1), worktreePath).length - 1
 }
 
 export function fileExplorerListingToDirCache(

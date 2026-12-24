@@ -9,7 +9,14 @@ import type {
 } from './bot-item-note'
 import { botItemStatusName } from './bot-item-status-name'
 import {
+  actKey,
   botAct,
+  byItem,
+  chipOf,
+  lineResult,
+  short,
+  statusResult,
+  separateBotQuestions,
   botItemNoteAskPreview,
   NOTE_LINE_CHAT as CHAT,
   NOTE_LINE_ITEMS as ITEMS,
@@ -17,12 +24,12 @@ import {
   splitNoteLineAround as around,
   type BotAct,
   type BotItemNoteAskPreview,
+  type BotItemNoteLineResult,
   type BotItemNoteLineChat,
   type BotItemNoteLineLink,
   type NoteLineAround as Around
 } from './bot-item-note-acts'
 import type { BotItemCommentImage } from './bot-items'
-import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export type { BotItemNoteAskPreview, BotItemNoteLineChat, BotItemNoteLineLink }
 
@@ -35,31 +42,12 @@ export type BotItemNoteLine =
       chat?: BotItemNoteLineChat
       link?: BotItemNoteLineLink
       items: BotItemNoteItem[]
+      result: BotItemNoteLineResult
       tail?: string
       detail?: string
       askPreview?: BotItemNoteAskPreview
     }
   | { kind: 'comment'; item: BotItemNoteItem; text: string; images?: BotItemCommentImage[] }
-
-const ITEM_TEXT_MAX = 240
-
-function short(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length > ITEM_TEXT_MAX ? `${sliceAtCodeUnitLimit(line, ITEM_TEXT_MAX - 1)}…` : line
-}
-
-function byItem(entries: readonly BotItemNoteEntry[]): BotItemNoteEntry[][] {
-  const items = new Map<string, BotItemNoteEntry[]>()
-  for (const entry of entries) {
-    items.set(entry.uid, [...(items.get(entry.uid) ?? []), entry])
-  }
-  return [...items.values()]
-}
-
-function chipOf(entries: readonly BotItemNoteEntry[]): BotItemNoteItem {
-  const last = entries.at(-1)!
-  return { uid: last.uid, number: last.number, title: last.title, status: last.status }
-}
 
 /** The line's words: one whole-sentence key per result. */
 function botSentence({ added, ...act }: { added: boolean } & BotAct, t: Translate): Around {
@@ -163,18 +151,13 @@ function chatName(chat: BotItemNoteChat | 'other-agent' | null, t: Translate): s
     : chat?.title || t('bots.items.chat.anotherChat', 'Another chat')
 }
 
-/** One act and destination, whatever language draws it. */
-function actKey({ added, ...act }: { added: boolean } & BotAct): string {
-  const to = act.act === 'move' ? act.to : act.act === 'link' ? JSON.stringify(act.link) : ''
-  return `${added}|${act.act}|${to}`
-}
-
 /** The bot's own changes (or, with `by`, another of its chats'): each item once, at its final state;
  *  items that ended the same way share a line, in the order they first appear. */
 function botLines(
   entries: readonly BotItemNoteEntry[],
   t: Translate,
-  by?: BotItemNoteChat | 'other-agent' | null
+  by?: BotItemNoteChat | 'other-agent' | null,
+  separateQuestions = false
 ): BotItemNoteLine[] {
   const sentence = (act: { added: boolean } & BotAct): Around => {
     if (by === undefined) {
@@ -193,6 +176,13 @@ function botLines(
   const lines = new Map<string, BotItemNoteLine & { kind: 'line' }>()
   for (const itemEntries of byItem(entries)) {
     const act = botAct(itemEntries)
+    const questions = separateQuestions && separateBotQuestions(itemEntries, act, sentence)
+    if (questions && questions.length) {
+      questions.forEach((line, index) =>
+        lines.set(`ask:${line.items[0]!.uid}:${index}`, { ...line, result: { kind: 'ask' } })
+      )
+      continue
+    }
     const key = actKey(act)
     const same = lines.get(key)
     if (same) {
@@ -204,6 +194,7 @@ function botLines(
         kind: 'line',
         ...sentence(act),
         items: [chipOf(itemEntries)],
+        result: lineResult(act),
         ...(askPreview ? { askPreview } : {})
       })
     }
@@ -242,6 +233,7 @@ function ownerLines(entries: readonly BotItemNoteEntry[], t: Translate): BotItem
               )
             )),
       items: moves.map((entry) => chipOf([entry])),
+      result: statusResult(to),
       ...(moves[0]!.note ? { detail: short(moves[0]!.note) } : {})
     })
   } else {
@@ -261,6 +253,7 @@ function ownerLines(entries: readonly BotItemNoteEntry[], t: Translate): BotItem
                 })
               )),
         items: [chipOf([entry])],
+        result: statusResult(entry.to),
         ...note
       })
     }
@@ -278,14 +271,18 @@ function ownerLines(entries: readonly BotItemNoteEntry[], t: Translate): BotItem
   return lines
 }
 
-export function botItemNoteLines(note: BotItemNoteView, t: Translate): BotItemNoteLine[] {
+export function botItemNoteLines(
+  note: BotItemNoteView,
+  t: Translate,
+  options?: { separateQuestions: boolean }
+): BotItemNoteLine[] {
   const { by } = note
   if (by === 'owner') {
     return ownerLines(note.entries, t)
   }
-  return by === 'bot'
-    ? botLines(note.entries, t)
-    : botLines(note.entries, t, typeof by === 'object' || by === 'other-agent' ? by : null)
+  const author =
+    by === 'bot' ? undefined : typeof by === 'object' || by === 'other-agent' ? by : null
+  return botLines(note.entries, t, author, options?.separateQuestions)
 }
 
 /** A folded run of the owner's quick changes to one item: first → last status and how many. */
@@ -300,6 +297,7 @@ export function botItemNoteRunLine(
     kind: 'line',
     ...around(t('bots.items.chat.youChanged', 'You changed {{items}}', { items: ITEMS })),
     items: [chipOf([last])],
+    result: { kind: 'changed' },
     detail: t('bots.items.chat.changes', '{{from}} → {{to}} · {{count}} changes', {
       from: botItemStatusName(from, t),
       to: botItemStatusName(last.status, t),

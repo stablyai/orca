@@ -18,3 +18,12 @@ export function claudeSubagentTranscriptPath(
       )
     : null
 }
+
+/** Where Claude notes what that agent was launched to do, once its SubagentStart hook returns. */
+export function claudeSubagentMetadataPath(
+  sessionTranscriptPath: string,
+  agentId: string
+): string | null {
+  const transcriptPath = claudeSubagentTranscriptPath(sessionTranscriptPath, agentId)
+  return transcriptPath && transcriptPath.replace(/\.jsonl$/, '.meta.json')
+}

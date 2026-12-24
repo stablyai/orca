@@ -8,7 +8,12 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotOwnTool, BotToolContext, BotToolDetails } from '../../../../shared/bot-tools'
+import type {
+  BotOwnTool,
+  BotToolContext,
+  BotToolDetails,
+  BotTools
+} from '../../../../shared/bot-tools'
 import {
   botToolErrorMessage,
   readBotToolContext,
@@ -21,6 +26,7 @@ import { useBotHostLabel } from './use-bot-host-label'
 
 /** The tool editor once the bot's tool context (and a saved tool) is read; Add by URL hosts it too. */
 export function LoadedEditor({
+  heading,
   bot,
   name,
   close,
@@ -29,6 +35,7 @@ export function LoadedEditor({
 }: {
   bot: Bot
   name?: string
+  heading?: React.ReactNode
   close: () => void
   /** After a save, with the tool as the host keeps it; defaults to close. */
   onSaved?: (tool: BotOwnTool) => void
@@ -37,6 +44,11 @@ export function LoadedEditor({
   const t = useTranslate()
   // Names only, to keep a new one free: no check starts the servers.
   const { view } = useBotTools(bot, 'none')
+  // The last list read: a re-read must not unmount the editor and its unsaved text.
+  const [tools, setTools] = useState<BotTools | null>(null)
+  if (view.status === 'ready' && view.tools !== tools) {
+    setTools(view.tools)
+  }
   const [loaded, setLoaded] = useState<{ context: BotToolContext; saved?: BotToolDetails } | null>(
     null
   )
@@ -64,26 +76,30 @@ export function LoadedEditor({
       live = false
     }
   }, [hostId, botId, name])
-  if (!loaded || view.status !== 'ready') {
+  if (!loaded || !tools) {
     return (
-      <p className="text-xs text-muted-foreground" role="status">
-        {error ??
-          (view.status === 'error'
-            ? view.message
-            : t('settings.bots.tools.details.reading', 'Reading tool details…'))}
-      </p>
+      <div className="scrollbar-sleek min-h-0 overflow-y-auto wrap-anywhere">
+        {heading}
+        <p className="text-xs text-muted-foreground" role="status">
+          {error ??
+            (view.status === 'error'
+              ? view.message
+              : t('settings.bots.tools.details.reading', 'Reading tool details…'))}
+        </p>
+      </div>
     )
   }
   const taken = new Set(
-    'own' in view.tools
+    'own' in tools
       ? [
-          ...view.tools.own.filter((tool) => tool.name !== name).map((tool) => tool.name),
-          ...view.tools.inherited.filter((tool) => !tool.plugin).map((tool) => tool.name)
+          ...tools.own.filter((tool) => tool.name !== name).map((tool) => tool.name),
+          ...tools.inherited.filter((tool) => !tool.plugin).map((tool) => tool.name)
         ]
       : []
   )
   return (
     <BotToolEditor
+      heading={heading}
       {...loaded}
       host={host}
       taken={taken}
@@ -109,12 +125,15 @@ export function AddBotToolDialog({
   bot,
   open,
   onOpenChange,
-  name
+  name,
+  onSaved
 }: {
   bot: Bot
   open: boolean
   onOpenChange: (open: boolean) => void
   name?: string
+  /** After a save, with the saved tool; the host closes the dialog. Defaults to closing it. */
+  onSaved?: (tool: BotOwnTool) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
@@ -148,6 +167,7 @@ export function AddBotToolDialog({
             bot={bot}
             name={name}
             close={() => onOpenChange(false)}
+            onSaved={onSaved}
             onSavingChange={setSaving}
           />
         ) : null}

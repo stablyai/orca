@@ -7,7 +7,7 @@ import type {
 export type BrowserImportDestinationRoute =
   | { kind: 'local' }
   | { kind: 'ssh'; sshTargetId: string; hostLabel: string }
-  | { kind: 'remote-runtime'; hostLabel: string }
+  | { kind: 'remote-runtime'; hostLabel: string; environmentId: string }
 
 export type DetectedImportBrowser = {
   family: string
@@ -24,6 +24,9 @@ export type BrowserImportSourceOption = {
   profileName: string
   account?: string
 }
+
+/** A started import: the source and sites a Retry repeats. */
+export type BrowserImportRun = { source: BrowserImportSourceOption; sites: string[] | undefined }
 
 const CHROMIUM_DATA_IMPORT_FAMILIES = new Set([
   'chrome',

@@ -13,7 +13,8 @@ import {
 import { CodexSubagentExecutions } from './codex-subagent-executions'
 import {
   CodexBackgroundCommandTracker,
-  type CodexBackgroundCommandChange
+  type CodexBackgroundCommandChange,
+  type CodexListedBackgroundTerminals
 } from './codex-background-command-tracker'
 import { CodexChildWorkEvidence } from './codex-child-work-evidence'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
@@ -182,13 +183,28 @@ export class CodexBackgroundTaskTracker {
     this.commands.markUnproven(threadId, itemIds)
   }
 
+  hasPendingSubagentEffort(threadId: string): boolean {
+    return this.executions.find(threadId)?.unresolvedEffort != null
+  }
+
+  takePendingSubagentEfforts(): readonly string[] {
+    return this.childWork.effortChecks.take()
+  }
+
+  /** Applies the child thread's configured effort (or falls back when null); callers then publish. */
+  settleSubagentEffort(threadId: string, configuredEffort: string | null): void {
+    if (this.executions.settleEffort(threadId, configuredEffort)) {
+      this.childWork.restateChild(threadId)
+    }
+  }
+
   /** Codex drops some commands' completions (openai/codex#53488); unlisted ones have ended. */
   endUnlisted(
     threadId: string,
     itemIds: readonly string[],
-    listedItems: ReadonlySet<string>
+    listed: CodexListedBackgroundTerminals
   ): void {
-    const ended = this.commands.endUnlisted(threadId, itemIds, listedItems)
+    const ended = this.commands.endUnlisted(threadId, itemIds, listed)
     this.childWork.restateCommands(ended)
     if (this.updateProjection([], ended)) {
       this.refresh()

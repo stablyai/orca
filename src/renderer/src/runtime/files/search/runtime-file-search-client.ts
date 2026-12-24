@@ -20,6 +20,7 @@ import {
 } from './runtime-file-search-bounds'
 import {
   hasCachedLegacyQuickOpenInventory,
+  invalidateLegacyQuickOpenInventory,
   searchLegacyQuickOpenInventory,
   validateLegacyQuickOpenRecentCandidates
 } from './runtime-legacy-quick-open-inventory'
@@ -64,7 +65,7 @@ export async function searchRuntimeFiles(
       signal?.removeEventListener('abort', cancel)
     }
   }
-  const { rootPath: _rootPath, ...runtimeOptions } = options
+  const { rootPath: _rootPath, searchLane: _searchLane, ...runtimeOptions } = options
   return callRuntimeRpc<SearchResult>(
     target,
     'files.search',
@@ -133,12 +134,10 @@ export async function listRuntimeFiles(
     ) {
       includeIgnored = undefined
     }
-    if (
-      !(
-        typeof capability?.quickOpenSearchVersion === 'number' &&
-        capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
-      )
-    ) {
+    if (!(
+      typeof capability?.quickOpenSearchVersion === 'number' &&
+      capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
+    )) {
       if (args.candidatePaths !== undefined && includeIgnored !== false && !args.followSymlinks) {
         return validateLegacyQuickOpenRecentCandidates({
           target,
@@ -181,6 +180,7 @@ export async function searchRuntimeFilePaths(
     excludePaths?: string[]
     requestToken?: string
     signal?: AbortSignal
+    refresh?: boolean
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
@@ -227,11 +227,15 @@ export async function searchRuntimeFilePaths(
       throw error
     }
   }
-  if (
-    args.includeIgnored !== false &&
-    !args.followSymlinks &&
-    hasCachedLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
-  ) {
+  const hadCachedLegacyInventory = hasCachedLegacyQuickOpenInventory(
+    target,
+    worktreeSelector,
+    context.worktreePath
+  )
+  if (args.refresh) {
+    invalidateLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
+  }
+  if (args.includeIgnored !== false && !args.followSymlinks && hadCachedLegacyInventory) {
     return searchLegacy()
   }
   let result: RuntimeFileListResult

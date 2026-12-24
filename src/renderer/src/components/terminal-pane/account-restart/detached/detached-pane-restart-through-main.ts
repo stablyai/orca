@@ -5,9 +5,9 @@ import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-fram
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { releaseReplacedCodexPanePty } from './detached-pane-restart-pty-release'
+import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 
@@ -20,9 +20,6 @@ export function mainRestartsDetachedPane(
   tab: TerminalTab,
   leafId: string
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const owner = paneStartOwner(makePaneKey(tab.id, leafId))
   if (owner === 'window') {
     return false
@@ -45,19 +42,23 @@ export async function restartsDetachedPaneInMain(
   tab: TerminalTab,
   leafId: string,
   replacedPtyId: string,
-  onRefused: () => void
+  onRefused: () => void,
+  agent?: AccountRestartAgent
 ): Promise<boolean> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   if (!mainRestartsDetachedPane(state, tab, leafId)) {
     return false
   }
+  const launchAgent = agent === 'codex' || agent === 'antigravity' ? agent : undefined
   const outcome = await new Promise<'restarted' | 'refused' | 'as-today'>((resolve) => {
     const sent = sendLayoutApply(
       useAppStore.getState(),
       tab.worktreeId,
-      { type: 'restartPane', tabId: tab.id, paneKey: makePaneKey(tab.id, leafId) },
+      {
+        type: 'restartPane',
+        tabId: tab.id,
+        paneKey: makePaneKey(tab.id, leafId),
+        ...(launchAgent ? { launchAgent } : {})
+      },
       {
         apply: () => resolve('restarted'),
         asToday: () => resolve('as-today'),
