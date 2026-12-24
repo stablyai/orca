@@ -93,6 +93,7 @@ import {
 import { runtimeTerminalErrorMessage } from '../../../../runtime/hosted-terminals/streams/runtime-terminal-error-message'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { relistRelayedWslHostAfterWake } from '../../../../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import { getRemoteRuntimeTerminalMultiplexer } from '../../../../runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry'
 import { REMOTE_TERMINAL_SNAPSHOT_TOO_LARGE } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-policy'
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
@@ -179,6 +180,9 @@ type HostHandleReplacementPolicy = 'reuse' | 'prefer-replacement' | 'require-rep
 
 /** The host closed this pane's surface for good (its process ended or it was closed); never reattach it. */
 type RetiredHostSurface = { retiredHandle: string; ptyId: string; incarnationId?: string }
+
+/** What a call says of who asked, for a relayed WSL host; empty for any other host. */
+type RelayedCallTags = { wake?: true; personAsked?: true; background?: true }
 
 type PersistedHostPaneResolution =
   | { kind: 'resolved'; terminal: RuntimeTerminalResolvePane }
@@ -385,13 +389,21 @@ export function createRemoteRuntimePtyTransport(
   // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
   let userWakeRequested = false
   let userAskedReconnect = false
+  // A new open over a recovering pane may be the user's or the pane's own, so it claims neither.
+  let reopened = false
   let resubscribeWokeForUse = false
+  // The user asked and waits for an answer: a refusal ends the attempt rather than retry for minutes.
+  let wakeStopsWhenRefused = false
+  // Why the user's last try failed, in the host's own words; shown once the pane stops retrying.
+  let wakeFailure: string | null = null
   // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
   let sleptWakeHandle: string | null = null
   // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
   const clearUserWake = (): void => {
     userWakeRequested = false
     userAskedReconnect = false
+    reopened = false
+    wakeStopsWhenRefused = false
     resubscribeWokeForUse = false
     sleptWakeHandle = null
   }
@@ -451,6 +463,9 @@ export function createRemoteRuntimePtyTransport(
     inputReadySubscription = null
     const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
     previousRecoveryPhase = recovery.currentPhase
+    if (leftLatchForRetry || recovery.currentPhase === 'idle') {
+      wakeFailure = null
+    }
     // Why: a wake belongs to the attempt it started; a failed or parked one must not wake a later reconnect.
     if (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger) {
       clearUserWake()
@@ -745,6 +760,7 @@ export function createRemoteRuntimePtyTransport(
       ...(recoveryCause && recovery.currentPhase !== 'idle' ? { cause: recoveryCause } : {}),
       ...(recovery.awaitingExternalTrigger ? { waiting: true as const } : {}),
       ...(noPtyParkActive() ? { waitReason: 'no-pty' as const } : {}),
+      ...(wakeFailure && phase === 'disconnected' ? { failure: wakeFailure } : {}),
       ...(ownership
         ? { reason: 'ownership' as const }
         : awaitingSignIn
@@ -755,7 +771,7 @@ export function createRemoteRuntimePtyTransport(
 
   function emitRecoveryState(force = false): void {
     const state = getRecoveryState()
-    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}:${state.waitReason ?? ''}`
+    const key = `${state.phase}:${state.epoch}:${state.attempt}:${state.reason ?? ''}:${state.cause ?? ''}:${state.waiting ?? ''}:${state.waitReason ?? ''}:${state.failure ?? ''}`
     if (!force && key === lastRecoveryStateKey) {
       return
     }
@@ -1353,7 +1369,7 @@ export function createRemoteRuntimePtyTransport(
       }
       if (recovery.currentPhase === 'disconnected') {
         // Why: a bounded wait still in flight at the cutoff stays revivable; a settled single-shot retry wait does not.
-        if (waitOutcome.boundedWaitEnded) {
+        if (waitOutcome.boundedWaitEnded || wakeFailure) {
           recovery.parkRetryAfterDeadline(replayAttach)
         }
       } else {
@@ -1442,17 +1458,37 @@ export function createRemoteRuntimePtyTransport(
   }
 
   // Why relayed only: this computer's own WSL hosts wake just for calls tagged `wake`, and a background call can't wait on one.
-  function unaskedOnRelayedHost(): boolean {
-    return (
-      !userWakeRequested &&
-      !userAskedReconnect &&
-      parseRelayedWslHostEnvironmentId(currentRuntimeEnvironmentId) !== null
-    )
+  function onRelayedHost(): boolean {
+    return parseRelayedWslHostEnvironmentId(currentRuntimeEnvironmentId) !== null
   }
 
-  // The first open is the user's; once it fails, every repeat is the pane's own until they ask again.
-  function retriesUnaskedOnRelayedHost(): boolean {
-    return recovery.currentPhase !== 'idle' && unaskedOnRelayedHost()
+  // Only the user wakes a host; only their Reconnect may also reconnect one that went down, as Connect does.
+  function relayedCallTags(automatic: boolean): RelayedCallTags {
+    if (!onRelayedHost()) {
+      return {}
+    }
+    if (userAskedReconnect) {
+      return { wake: true, personAsked: true }
+    }
+    if (userWakeRequested) {
+      return { wake: true }
+    }
+    return automatic && !reopened ? { background: true } : {}
+  }
+
+  // A host still starting (a timeout) keeps its retries; one that refused the user would only be refused again.
+  function noteUserWakeFailure(error: unknown, recoveryEpoch: number): void {
+    if (
+      !(error instanceof RuntimeRpcCallError) ||
+      !isRecoverableRemoteRuntimeConnectionError(error) ||
+      !recovery.isCurrent(recoveryEpoch)
+    ) {
+      return
+    }
+    wakeFailure = error.message
+    if (wakeStopsWhenRefused && error.code === 'remote_runtime_unavailable') {
+      recovery.markDisconnected()
+    }
   }
 
   async function callRuntimeForEnvironment<TResult>(
@@ -1460,20 +1496,29 @@ export function createRemoteRuntimePtyTransport(
     method: string,
     params?: unknown,
     timeoutMs = 15_000,
-    background = retriesUnaskedOnRelayedHost()
+    // The first open is the user's; once it fails, every repeat is the pane's own until they ask again.
+    tags = relayedCallTags(recovery.currentPhase !== 'idle')
   ): Promise<TResult> {
+    const recoveryEpoch = recovery.currentEpoch
     const response = await window.api.runtimeEnvironments.call({
       selector: environmentId,
       method,
       params,
       timeoutMs,
-      ...(background ? { background } : {}),
+      ...tags,
       expectedEnvironmentPairingRevision: pairing.requireCurrentRevision()
     })
     pairing.requireCurrentRevision()
     try {
-      return unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
+      const result = unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
+      if (tags.wake) {
+        void relistRelayedWslHostAfterWake(environmentId)
+      }
+      return result
     } catch (error) {
+      if (tags.wake) {
+        noteUserWakeFailure(error, recoveryEpoch)
+      }
       // Why await: the caller's retry must read the new revision, not race the catalog re-read.
       await refreshRuntimeEnvironmentsAfterPairingChange(error)
       throw error
@@ -1499,7 +1544,7 @@ export function createRemoteRuntimePtyTransport(
       method,
       params,
       timeoutMs,
-      unaskedOnRelayedHost()
+      relayedCallTags(true)
     )
   }
 
@@ -1982,7 +2027,7 @@ export function createRemoteRuntimePtyTransport(
         'terminal.close',
         { terminal: targetHandle },
         undefined,
-        false
+        {}
       )
     } catch {
       // Best-effort parity with local disconnect/kill.
@@ -2130,7 +2175,7 @@ export function createRemoteRuntimePtyTransport(
     return opts.bufferInputUntilConnect === true && opts.releasePreconnectInput?.() !== false
   }
 
-  function requestUserWake(): void {
+  function requestUserWake(from: 'key' | 'reveal' | 'reconnect'): void {
     if (
       destroyed ||
       terminalEnded ||
@@ -2139,6 +2184,10 @@ export function createRemoteRuntimePtyTransport(
     ) {
       return
     }
+    userAskedReconnect ||= from === 'reconnect'
+    // Why not a key: stopping at each refusal would flap the banner while the user types.
+    wakeStopsWhenRefused ||=
+      userAskedReconnect || (from === 'reveal' && recovery.currentPhase === 'disconnected')
     // Why the edge only: one wake per gesture; a retry per key would cancel backoff and flap the banner.
     if (userWakeRequested) {
       return
@@ -3819,8 +3868,7 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<PtyConnectResult | undefined> {
     if (!replay) {
       settleSignInConnectWait()
-      // Why: a new open (Restart on a parked pane) is the user's, unlike the parked retry it replaces.
-      userAskedReconnect ||= recovery.currentPhase !== 'idle'
+      reopened ||= recovery.currentPhase !== 'idle'
     }
     // Why: a brand-new pane shows no old screen, so its typing belongs to the terminal it creates.
     const newTerminal =
@@ -3904,7 +3952,7 @@ export function createRemoteRuntimePtyTransport(
         )
       }
 
-      if (retriesUnaskedOnRelayedHost()) {
+      if (recovery.currentPhase !== 'idle' && onRelayedHost()) {
         // Why: the launch's own capability probes are untagged, so prove the host is up before any runs.
         await callRuntime('status.get', undefined, 5_000)
         if (destroyed || lifecycleEpoch !== connectLifecycleEpoch) {
@@ -4423,7 +4471,7 @@ export function createRemoteRuntimePtyTransport(
     // Why: the kind only gates the local hold; terminal.send gets no kind, so the host classifies desktop bytes itself.
     sendInput(data, inputKind): boolean {
       if (inputKind === 'driving') {
-        requestUserWake()
+        requestUserWake('key')
       }
       if (releaseThenShouldHold(inputKind)) {
         if (!data) {
@@ -4445,7 +4493,7 @@ export function createRemoteRuntimePtyTransport(
 
     sendInputAccepted(data, inputKind, options) {
       if (inputKind === 'driving') {
-        requestUserWake()
+        requestUserWake('key')
       }
       if (releaseThenShouldHold(inputKind) && data) {
         if (inputBatcher.hasPendingValidation()) {
@@ -4559,7 +4607,7 @@ export function createRemoteRuntimePtyTransport(
       surfacedErrorMessages.clear()
     },
 
-    wakeForUse: requestUserWake,
+    wakeForUse: (askedToReconnect) => requestUserWake(askedToReconnect ? 'reconnect' : 'reveal'),
 
     reopenAfterHostReturned() {
       // Why only an idle pane: one already retrying or connected owns its own path back.
@@ -4571,6 +4619,7 @@ export function createRemoteRuntimePtyTransport(
 
     retryRecovery(askedByUser) {
       userAskedReconnect ||= askedByUser === true
+      wakeStopsWhenRefused ||= userAskedReconnect
       if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
         const started = recovery.retryNow()
         if (!started) {

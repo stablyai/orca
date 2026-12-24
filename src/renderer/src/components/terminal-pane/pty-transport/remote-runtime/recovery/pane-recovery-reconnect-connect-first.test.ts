@@ -21,9 +21,9 @@ it('wakes the pane as the user before retrying it, so a parked retry fires', () 
   const calls: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Reconnect only wakes and retries it
   const transport = {
-    wakeForUse: () => calls.push('wake'),
-    retryRecovery: () => calls.push('retry')
+    wakeForUse: (asked?: boolean) => calls.push(`wake ${asked}`),
+    retryRecovery: (asked?: boolean) => calls.push(`retry ${asked}`)
   } as unknown as PtyTransport
   createPaneRecoveryReconnect(() => transport, null)()
-  expect(calls).toEqual(['wake', 'retry'])
+  expect(calls).toEqual(['wake true', 'retry true'])
 })

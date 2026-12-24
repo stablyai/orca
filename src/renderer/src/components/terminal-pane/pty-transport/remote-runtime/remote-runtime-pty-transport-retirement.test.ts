@@ -87,9 +87,13 @@ it('lets only the user, not its own reattach, wake an idle-stopped host', async 
   await vi.waitFor(() => expect(wakes).not.toEqual([]))
   expect(wakes).not.toContain(true)
 
-  transport.wakeForUse?.()
+  transport.wakeForUse?.(true)
   transport.retryRecovery?.(true)
-  await vi.waitFor(() => expect(wakes).toContain(true))
+  await vi.waitFor(() =>
+    expect(bridge.runtimeCall).toHaveBeenCalledWith(
+      expect.objectContaining({ wake: true, personAsked: true })
+    )
+  )
 })
 
 it.each([
@@ -118,10 +122,15 @@ it.each([
     expect(wakes[0]).toBe(true)
     expect(wakes.lastIndexOf(true)).toBeLessThan(wakes.indexOf(false))
 
-    wakes.length = 0
-    transport.wakeForUse?.()
+    transport.wakeForUse?.(true)
     transport.retryRecovery?.(true)
-    await vi.waitFor(() => expect(wakes).toContain(true), 5_000)
+    await vi.waitFor(
+      () =>
+        expect(bridge.runtimeCall).toHaveBeenCalledWith(
+          expect.objectContaining({ wake: true, personAsked: true })
+        ),
+      5_000
+    )
   }
 )
 
