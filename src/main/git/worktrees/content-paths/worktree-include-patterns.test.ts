@@ -140,4 +140,7 @@ it('includes files inside gitignored subdirectories under a named parent', async
   expect(await resolveLines('apps/*/.env')).toEqual(['apps/web/.env'])
   expect(await resolveLines('apps/**/.env')).toEqual(['apps/web/.env'])
   expect(await resolveLines('packages/*/.env')).toEqual(['packages/ui/.env'])
+  write('.gitignore', '/config/\n')
+  write('config/config/a.json')
+  expect(await resolveLines('*/config/*.json')).toEqual(['config/config/a.json'])
 })

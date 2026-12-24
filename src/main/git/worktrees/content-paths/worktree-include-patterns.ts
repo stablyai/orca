@@ -43,53 +43,26 @@ async function listUntracked(
     .filter(({ path }) => !parents.has(path))
 }
 
-type PatternFolder = { prefix: string; suffix: string; anyDepth: boolean }
+type NamedFolder = { prefix: string; suffix: string; maxDepth: number }
 
-/** Folders each pattern names before its last segment, as literal text around any wildcards. */
-function patternFolders(patterns: readonly string[]): PatternFolder[][] {
+/** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
+function namedFolders(patterns: readonly string[]): NamedFolder[] {
   return patterns
     .filter((pattern) => !pattern.startsWith('!'))
-    .map((pattern) =>
-      pattern
+    .flatMap((pattern) => {
+      const folders = pattern
         .replace(/^\/|\/+$/g, '')
         .split('/')
         .slice(0, -1)
-        .map((segment) => ({
-          prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
-          suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
-          anyDepth: segment === '**'
-        }))
-    )
-    .filter((folders) => folders.some(isNamed))
-}
-
-function isNamed({ prefix, suffix }: PatternFolder): boolean {
-  return prefix !== '' || suffix !== ''
-}
-
-function matchesName({ prefix, suffix }: PatternFolder, name: string): boolean {
-  return name.startsWith(prefix) && name.endsWith(suffix)
-}
-
-/** Whether a pattern can match below the path once a folder it names is part of that path. */
-function canMatchInside(folders: readonly PatternFolder[], names: readonly string[]): boolean {
-  let positions = new Set([0])
-  for (const name of names) {
-    const next = new Set<number>()
-    for (let position of positions) {
-      for (; folders[position]?.anyDepth; position++) {
-        next.add(position)
-      }
-      if (position < folders.length && matchesName(folders[position], name)) {
-        next.add(position + 1)
-      }
-    }
-    if (next.size === 0) {
-      return false
-    }
-    positions = next
-  }
-  return Math.max(...positions) > folders.findIndex(isNamed)
+      // Without `**`, a pattern never matches inside a folder deeper than the ones it lists.
+      const maxDepth = folders.some((segment) => segment.includes('**')) ? Infinity : folders.length
+      return folders.map((segment) => ({
+        prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
+        suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
+        maxDepth
+      }))
+    })
+    .filter(({ prefix, suffix }) => prefix || suffix)
 }
 
 /** Git for Windows turns a pathspec backslash into a slash, so wildcards are escaped as one-character classes. */
@@ -103,31 +76,34 @@ function searchScope(
   patterns: readonly string[],
   budget: number
 ): string[] {
-  const folders = patternFolders(patterns)
+  const named = namedFolders(patterns)
+  const isNamed = (path: string): boolean => {
+    const names = path.toLowerCase().split('/')
+    return named.some(
+      ({ prefix, suffix, maxDepth }) =>
+        names.length <= maxDepth &&
+        names.some((name) => name.startsWith(prefix) && name.endsWith(suffix))
+    )
+  }
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.
-  const namesNodeModules = folders
-    .flat()
-    .some((folder) => isNamed(folder) && matchesName(folder, NODE_MODULES))
-  const excludes = namesNodeModules ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
-  const isReachable = (path: string): boolean => {
-    const names = path.toLowerCase().split('/')
-    return folders.some((pattern) => canMatchInside(pattern, names))
-  }
-  let remaining = budget - excludes.join('').length - 3
+  const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
   for (const { path, isDirectory } of ignored) {
-    if (!isDirectory || isNodeModules(path) || isReachable(path)) {
-      continue
+    if (isDirectory && !isNodeModules(path) && !isNamed(path)) {
+      excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/**`)
     }
-    const exclude = `:(exclude,glob)${escapeGlobPath(path)}/**`
+  }
+  const scope = ['--', '.']
+  let remaining = budget
+  for (const exclude of excludes) {
     remaining -= exclude.length + 3
     if (remaining < 0) {
       // Fewer excludes only makes the search slower, never wrong.
       break
     }
-    excludes.push(exclude)
+    scope.push(exclude)
   }
-  return ['--', '.', ...excludes]
+  return scope
 }
 
 /** Paths both listings cover: either side may name a whole folder where the other names its contents. */
