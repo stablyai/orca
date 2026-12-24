@@ -10,6 +10,7 @@ import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-te
 import {
   DAY_NAMES,
   MONTH_NAMES,
+  hasNeighboringCronHours,
   isCronFieldRestricted,
   parseCronField,
   type CronParseOptions
@@ -35,14 +36,14 @@ export type ParsedCron = {
   daysOfWeek: Set<number>
   dayOfMonthRestricted: boolean
   dayOfWeekRestricted: boolean
-  /** No `*` term in minute or hour: each time names one wall-clock moment, so DST must not skip or repeat it. */
+  /** Names wall-clock moments, not an interval: no `*` term in minute or hour, or a stepped minute in separate hours. DST must not skip or repeat them. */
   fixedTime: boolean
 }
 
 export type ParsedSchedule = ParsedRrule | ParsedCron
 export type { CronParseOptions }
 
-const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const
+const DAY_CODES: readonly string[] = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
 const WEEKDAY_CODES = ['MO', 'TU', 'WE', 'TH', 'FR'] as const
 const RRULE_PARTS_BY_FREQ = {
   HOURLY: ['FREQ', 'BYMINUTE'],
@@ -100,12 +101,13 @@ function parseRrule(rrule: string): ParsedRrule {
   if (!Number.isInteger(byMinute) || byMinute < 0 || byMinute > 59) {
     throw new Error('Invalid recurrence minute.')
   }
-  const byDay = (entries.get('BYDAY') ?? '').split(',').filter(Boolean)
-  if (
-    freq === 'WEEKLY' &&
-    (byDay.length === 0 ||
-      byDay.some((day) => !DAY_CODES.includes(day as (typeof DAY_CODES)[number])))
-  ) {
+  const byDayEntries = entries.get('BYDAY')?.split(',') ?? []
+  const byDay = byDayEntries.filter(Boolean)
+  // Stored rules still run on the remaining days, but new input must not silently drop a day.
+  if (byDayEntries.includes('')) {
+    ignoredPart ??= `BYDAY=${byDayEntries.join(',')}`
+  }
+  if (freq === 'WEEKLY' && (!byDay.length || byDay.some((day) => !DAY_CODES.includes(day)))) {
     throw new Error('Invalid recurrence day.')
   }
   return { kind: 'rrule', freq, byDay, byHour, byMinute, ignoredPart }
@@ -121,16 +123,12 @@ export function parseCronExpression(
   }
   const [minute, hour, dayOfMonth, month, dayOfWeek] = parts
   const strictInput = options.strictInput ?? false
+  const minutes = parseCronField({ value: minute, min: 0, max: 59, field: 'minute', strictInput })
+  const hours = parseCronField({ value: hour, min: 0, max: 23, field: 'hour', strictInput })
   return {
     kind: 'cron',
-    minutes: parseCronField({
-      value: minute,
-      min: 0,
-      max: 59,
-      field: 'minute',
-      strictInput
-    }),
-    hours: parseCronField({ value: hour, min: 0, max: 23, field: 'hour', strictInput }),
+    minutes,
+    hours,
     daysOfMonth: parseCronField({
       value: dayOfMonth,
       min: 1,
@@ -158,7 +156,10 @@ export function parseCronExpression(
     }),
     dayOfMonthRestricted: isCronFieldRestricted(dayOfMonth),
     dayOfWeekRestricted: isCronFieldRestricted(dayOfWeek),
-    fixedTime: isCronFieldRestricted(minute) && isCronFieldRestricted(hour)
+    // `*/30 2` names 02:00 and 02:30 like `0,30 2` does; `*/30 0-6` keeps its interval across hours.
+    fixedTime:
+      isCronFieldRestricted(hour) &&
+      (isCronFieldRestricted(minute) || (minutes.size < 60 && !hasNeighboringCronHours(hours)))
   }
 }
 
@@ -307,7 +308,7 @@ export function parseAutomationRrule(rrule: string): {
     throw new Error('Invalid recurrence day.')
   }
   const dayCode = rule.byDay[0]
-  const dayOfWeek = DAY_CODES.indexOf(dayCode as (typeof DAY_CODES)[number])
+  const dayOfWeek = DAY_CODES.indexOf(dayCode)
   if (dayOfWeek === -1) {
     throw new Error('Invalid recurrence day.')
   }

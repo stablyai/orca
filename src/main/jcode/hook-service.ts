@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
@@ -7,6 +6,7 @@ import type {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
@@ -25,7 +25,7 @@ import {
   applyJcodeManagedHooks,
   parseJcodeHooksTable,
   removeJcodeManagedHooks,
-  type JcodeHooksTable
+  type JcodeHooksResult
 } from './hook-config'
 import {
   getJcodeConfigPath,
@@ -101,12 +101,13 @@ export class JcodeHookService {
     const configPath = getJcodeConfigPath()
     const scriptPath = getJcodeManagedScriptPath()
     const table = readJcodeHooksTable(configPath)
-    if (table === null) {
+    if (typeof table === 'string') {
       return {
         agent: 'jcode',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind: table,
         detail: 'Could not parse jcode config.toml [hooks] table'
       }
     }
@@ -159,19 +160,20 @@ export class JcodeHookService {
       }
       detail = parts.join('; ')
     }
-    return { agent: 'jcode', state, configPath, managedHooksPresent, detail }
+    return { agent: 'jcode', state, configPath, managedHooksPresent, hasManagedEntries, detail }
   }
 
   install(): AgentHookInstallStatus {
     const configPath = getJcodeConfigPath()
     const scriptPath = getJcodeManagedScriptPath()
     const table = readJcodeHooksTable(configPath)
-    if (table === null) {
+    if (typeof table === 'string') {
       return {
         agent: 'jcode',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind: table,
         detail: 'Could not parse jcode config.toml [hooks] table'
       }
     }
@@ -201,7 +203,7 @@ export class JcodeHookService {
       const body = await readTextFileRemote(sftp, remoteConfigPath)
       const content = body === null ? '' : body
       const parsed = parseJcodeHooksTable(content)
-      if (parsed === null) {
+      if (typeof parsed === 'string') {
         return {
           agent: 'jcode',
           state: 'error',
@@ -253,14 +255,14 @@ export class JcodeHookService {
 
 export const jcodeHookService = new JcodeHookService()
 
-function readJcodeHooksTable(configPath: string): JcodeHooksTable | null {
+function readJcodeHooksTable(configPath: string): JcodeHooksResult {
   if (!existsSync(configPath)) {
     return {}
   }
   try {
     return parseJcodeHooksTable(readFileSync(configPath, 'utf-8'))
   } catch {
-    return null
+    return 'read'
   }
 }
 
@@ -272,10 +274,7 @@ function readConfigContent(configPath: string): string {
   }
 }
 
+// Temp file + rename: a failed write (disk full, crash) must not truncate the user's config.toml.
 function writeConfigContent(configPath: string, content: string): void {
-  if (readConfigContent(configPath) === content) {
-    return
-  }
-  mkdirSync(dirname(configPath), { recursive: true })
-  writeFileSync(configPath, content, 'utf-8')
+  writeHooksJson(configPath, {}, { serialized: content })
 }

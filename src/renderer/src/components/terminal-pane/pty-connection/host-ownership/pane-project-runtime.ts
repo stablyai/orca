@@ -1,27 +1,36 @@
+import type { AppState } from '@/store/types'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
-import {
-  getCachedWindowsTerminalCapabilities,
-  hasCachedWindowsTerminalCapabilities
-} from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
+import { getCachedLocalProjectRuntimeWslContext } from '@/runtime/hosts/preflight/local-preflight-context-cache'
+import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
+import type { resolveTerminalPaneOwnerContext } from '../../host-state/terminal-pane-owner-context'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-export function bindPaneProjectRuntime(session: ConnectPanePtySession): void {
-  session.localWindowsTerminalCapabilities = hasCachedWindowsTerminalCapabilities()
-    ? getCachedWindowsTerminalCapabilities()
-    : null
-  session.projectRuntime =
-    !session.tab?.forceHostRuntime &&
-    session.runtimeEnvironmentId === null &&
-    (!session.ownerContext.selectedHost || session.ownerContext.projectRuntimeTarget)
-      ? getLocalProjectExecutionRuntimeContext(
-          session.state,
-          session.deps.worktreeId,
-          undefined,
-          {
-            wslAvailable: session.localWindowsTerminalCapabilities?.wslAvailable,
-            availableWslDistros: session.localWindowsTerminalCapabilities?.wslDistros ?? null
-          },
-          session.ownerContext.projectRuntimeTarget
-        )
-      : undefined
+/** Undefined when the tab's own shell decides; host-qualified panes need an unambiguous target. */
+export function resolvePaneProjectRuntime(
+  state: AppState,
+  worktreeId: string,
+  owner: ReturnType<typeof resolveTerminalPaneOwnerContext>
+): ProjectExecutionRuntimeResolution | undefined {
+  return !owner.tab?.forceHostRuntime &&
+    owner.runtimeEnvironmentId === null &&
+    (!owner.selectedHost || owner.projectRuntimeTarget)
+    ? getLocalProjectExecutionRuntimeContext(
+        state,
+        worktreeId,
+        undefined,
+        getCachedLocalProjectRuntimeWslContext(),
+        owner.projectRuntimeTarget
+      )
+    : undefined
+}
+
+export function bindPaneProjectRuntime(
+  session: ConnectPanePtySession,
+  initialState: AppState
+): void {
+  session.projectRuntime = resolvePaneProjectRuntime(
+    initialState,
+    session.deps.worktreeId,
+    session.ownerContext
+  )
 }

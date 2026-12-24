@@ -1,6 +1,7 @@
 // @protected-copy: notebook trust and kernel setup copy.
-import { Copy, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -126,23 +127,13 @@ export function IpynbKernelSetupDialog({
           <code className="min-w-0 flex-1 py-0.5 font-mono text-xs break-all text-foreground select-all">
             {command}
           </code>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('auto.components.editor.IpynbViewer.copyCommand', 'Copy command')}
-            onClick={() =>
-              void window.api.ui
-                .writeClipboardText(command)
-                .then(() =>
-                  toast.success(
-                    t('auto.components.editor.IpynbViewer.commandCopied', 'Command copied')
-                  )
-                )
+          <CopyTextButton
+            text={command}
+            label={t('auto.components.editor.IpynbViewer.copyCommand', 'Copy command')}
+            onCopyError={() =>
+              toast.error(t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy"))
             }
-          >
-            <Copy />
-          </Button>
+          />
         </div>
         <DialogFooter className="sm:justify-between">
           <Button

@@ -135,7 +135,7 @@ export async function scanNestedRepos(args: {
     isSelectedPathGitRepo: async (path: string) =>
       (await mayNeedGitDiscovery(path, args.signal)) &&
       !args.signal?.aborted &&
-      ((await inspectGitRepoAccessAsync(path)).isRepo || (await hasGitMarker(path)))
+      (await inspectGitRepoAccessAsync(path)).isRepo
   }
   const buildResult = (selectedPathKind: NestedRepoScanResult['selectedPathKind']) => ({
     selectedPath: args.path,
@@ -160,7 +160,7 @@ export async function scanNestedRepos(args: {
     args.onProgress?.(buildResult('non_git_folder'))
   }
 
-  if (await filesystem.isSelectedPathGitRepo(args.path)) {
+  if (await filesystem.hasGitMarker(args.path)) {
     return buildResult('git_repo')
   }
   if (noteAbort()) {
@@ -266,5 +266,8 @@ export async function scanNestedRepos(args: {
     }
   }
 
-  return buildResult('non_git_folder')
+  // A plain folder in a repo holding repos of its own offers those; otherwise it stands for the repo around it.
+  const usesEnclosingRepo =
+    repos.length === 0 && (await filesystem.isSelectedPathGitRepo(args.path))
+  return buildResult(usesEnclosingRepo ? 'git_repo' : 'non_git_folder')
 }

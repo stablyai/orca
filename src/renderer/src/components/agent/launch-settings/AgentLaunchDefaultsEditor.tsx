@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
@@ -48,13 +49,14 @@ export function AgentCommandOverrideInput({
     }
   }
 
+  const commandLabel = t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')
+
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
-        {t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')}
-      </span>
+      <span className="text-xs text-muted-foreground">{commandLabel}</span>
       <div className="flex items-center gap-2">
         <Input
+          aria-label={commandLabel}
           value={cmdDraft}
           disabled={disabled}
           readOnly={pending}
@@ -69,7 +71,9 @@ export function AgentCommandOverrideInput({
               event.currentTarget.blur()
             }
             if (event.key === 'Escape') {
-              setCmdDraft(draftSeed)
+              event.preventDefault()
+              // Why: blur() runs onBlur at once; without the flush it saves the edit.
+              flushSync(() => setCmdDraft(draftSeed))
               event.currentTarget.blur()
             }
           }}
@@ -216,6 +220,7 @@ export function AgentDefaultArgsInput({
           ) : null}
           <Textarea
             variant="composite"
+            dir="ltr"
             ref={inputRef}
             rows={1}
             value={argsDraft}
@@ -329,13 +334,14 @@ export function AgentDefaultEnvInput({
     }
   }
 
+  const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
+
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-muted-foreground">
-        {t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')}
-      </span>
+      <span className="text-xs text-muted-foreground">{environmentLabel}</span>
       <div className="flex items-center gap-2">
         <Input
+          aria-label={environmentLabel}
           value={envDraft}
           readOnly={pending}
           onChange={(event) => {

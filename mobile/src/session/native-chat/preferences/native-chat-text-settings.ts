@@ -260,7 +260,7 @@ export function useNativeChatProseText(
   const face = mine ? 'system' : font
   return {
     ramp: 'chat',
-    // The chat ramp's 17 pt is the size a serif reply always took, so every face reads at it.
+    // Every face reads at the chat ramp's one size.
     textScale: fontScale,
     fontFamily: nativeChatFontFamily(face),
     lineSpacing: LINE_SPACING[lineSpacing]

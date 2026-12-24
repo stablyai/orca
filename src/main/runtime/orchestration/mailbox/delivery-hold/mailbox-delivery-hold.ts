@@ -24,6 +24,8 @@ export type MailboxDeliveryHold =
   | { kind: 'prompt' }
   /** agy's feedback survey replaced its composer and would take typed mail as its answer. */
   | { kind: 'feedback-survey' }
+  /** Claude's agent-view plugin shows a background subagent's transcript, which would take the typed wake. */
+  | { kind: 'open-subagent' }
   /** Typed text in the worker's terminal that delivery would submit with the mail. */
   | { kind: 'draft' }
   /** The worker's terminal is still restoring after a restart, so a draft cannot be ruled out yet. */
@@ -134,6 +136,8 @@ export function describeMailboxDeliveryHold(
       return `Queued. ${recipient} is at a prompt that needs a person; delivery is held while it stays open.`
     case 'feedback-survey':
       return `Queued. ${recipient} is showing agy's feedback survey, which would take typed input as its answer; delivery is held until a person answers or skips it.`
+    case 'open-subagent':
+      return `Queued. ${recipient} is showing a Claude background subagent's transcript; delivery is held until it returns to the main conversation.`
     case 'draft':
       return `Queued. ${recipient}'s terminal has typed text that is not sent yet; delivery is held until it is sent or cleared.`
     case 'restoring':
@@ -197,6 +201,7 @@ const STATIC_IMMEDIATE_HOLD_REASONS = {
   stopping: 'it is stopping its current turn',
   'unreadable-chat': 'its chat session state could not be verified as idle',
   prompt: 'it is waiting at a prompt that needs a person',
+  'open-subagent': "it is showing a Claude background subagent's transcript",
   'feedback-survey': 'its terminal is showing a feedback survey',
   draft: 'its terminal has unsent typed text',
   restoring: 'its terminal is still restoring',
@@ -230,6 +235,7 @@ export function describeImmediateDeliveryRefusal(
 const CORROBORATED_TERMINAL_HOLDS = new Set<MailboxDeliveryHold['kind']>([
   'prompt',
   'feedback-survey',
+  'open-subagent',
   'draft',
   'blocked',
   'overlay'
@@ -286,9 +292,6 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     const at = formatUsageLimitResetClock(limit.continueAt ?? limit.resetsAt)
     return `Queued. ${recipient} stopped at its usage limit; Orca continues it at ${at}, then delivers this.`
   }
-  if (limit.state === 'none') {
-    return `Queued. ${recipient} stopped at its usage limit and Orca has no reset time to promise; delivery waits until the chat continues.`
-  }
   if (limit.state === 'off' && limit.off === 'asleep') {
     return `Queued. ${recipient} stopped at its usage limit while its workspace sleeps; Orca can continue it once the workspace wakes, then delivers this.`
   }
@@ -296,9 +299,10 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     return `Queued. ${recipient} stopped at its usage limit and Orca has not scheduled a continue for it; delivery waits until the chat continues.`
   }
   const why = {
+    none: 'Orca has no reset time to promise',
     off: 'automatic continue is off in Settings',
     cancelled: 'automatic continue was cancelled for this chat',
     failed: 'automatic continue gave up on this chat'
   }[limit.state]
-  return `Queued. ${recipient} stopped at its usage limit and Orca will not continue it on its own (${why}); delivery waits until a person continues the chat.`
+  return `Queued. ${recipient} stopped at its usage limit and ${why}. If delivery still waits once the workspace is awake and quota is available, a person may need to continue the chat.`
 }

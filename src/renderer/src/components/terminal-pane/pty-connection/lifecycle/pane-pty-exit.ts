@@ -20,9 +20,8 @@ import {
 } from '../../pty-transport/delivery/pty-exit-delivery'
 import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
-import { expectExitedSplitPaneClose } from './exited-split-pane-close'
+import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
@@ -220,11 +219,10 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       exitCode !== 0 &&
       session.spawnedFreshPtyId === ptyId &&
       !processExitState.inputAttempt.attempted &&
-      processExitState.detector.detected()
+      processExitState.detector?.detected()
     if (gitBashConsoleCapacityFailure && session.deps.onPaneProcessDied) {
       session.deps.onPaneProcessDied({
         paneId: session.pane.id,
-        exitCode,
         startup: processExitState.startup,
         reason: 'git-bash-console-capacity'
       })
@@ -232,11 +230,42 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     }
     const panes = session.manager.getPanes()
     if (panes.length <= 1) {
-      // Keep sole fresh, never-typed shell failures visible for diagnostics instead of closing the tab and deactivating the workspace; explicit exit and dead reattach still close.
-      if (keepsUntouchedFreshPane(session, ptyId)) {
+      const runFallback = (): void => {
+        const activeTransport = session.deps.paneTransportsRef.current.get(session.pane.id)
+        const activePtyId = session.transport.getPtyId()
+        if (
+          session.disposed ||
+          (activeTransport && activeTransport !== session.transport) ||
+          (activePtyId !== null && activePtyId !== ptyId)
+        ) {
+          return
+        }
+        if (keepsUntouchedFreshPane(session, ptyId)) {
+          session.deps.onPaneProcessDied?.({
+            paneId: session.pane.id,
+            startup: processExitState.startup,
+            reason: 'ended'
+          })
+          return
+        }
+        session.deps.onPtyExitRef.current(ptyId, exitCode)
+      }
+      // Main owns local sole-pane exit close/keep rulings; defer to its frame with a bounded fallback.
+      if (
+        expectExitedSolePaneClose(
+          {
+            worktreeId: session.deps.worktreeId,
+            tabId: session.deps.tabId,
+            leafId: session.manager.getLeafId(session.pane.id),
+            exitedPtyId: ptyId
+          },
+          runFallback,
+          session.waitTeardowns
+        )
+      ) {
         return
       }
-      session.deps.onPtyExitRef.current(ptyId, exitCode)
+      runFallback()
       return
     }
     if (
@@ -250,14 +279,16 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       session.focusSurvivingPtyPaneAfterKeptExit()
       return
     }
-    // Switch point: main closes the exited pane; the window removes it when main's frame does.
+    // Main closes the exited pane; the window removes it when main's frame does.
     if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      expectExitedSplitPaneClose({
-        worktreeId: session.deps.worktreeId,
-        tabId: session.deps.tabId,
-        leafId: session.manager.getLeafId(session.pane.id)
-      })
+      expectExitedSplitPaneClose(
+        {
+          worktreeId: session.deps.worktreeId,
+          tabId: session.deps.tabId,
+          leafId: session.manager.getLeafId(session.pane.id)
+        },
+        session.waitTeardowns
+      )
     ) {
       return
     }

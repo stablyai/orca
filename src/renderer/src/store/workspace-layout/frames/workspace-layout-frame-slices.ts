@@ -7,31 +7,32 @@ import type {
   LayoutContentFacts
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { workspaceLayoutModelFromPublished } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type {
-  PublishedTab,
-  PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { saveWorkspaceLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { projectHydratedBrowserSession } from '../../slices/browser/hydration/browser-hydration-state'
 import { buildHydratedEditorSessionState } from '../../slices/editor/hydration/hydrated-editor-session-state'
 import { editorPlacementIndex } from '../../slices/editor/tabs/workspace-editor-files'
-import { openFileOfLayoutEditorView } from '../../slices/editor/tabs/open-file-layout-view'
-import type { OpenFile } from '../../slices/editor/types/open-file'
-import { editorTabLabelOf } from '../../slices/editor/tabs/editor-tab-label'
-import {
-  buildRestoredPullRequestFrameFile,
-  defaultPullRequestTabLabel,
-  isEditorTabContentType
-} from '../../slices/editor/tabs/editor-tab-content-type'
-import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
 import { migrateHydratedEditorTabsAndGroups } from '../../slices/editor/file-ids/hydrated-editor-file-ids'
 import { buildHydratedTabState } from '../../slices/tabs/tabs-hydration'
 import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
 import { restoreActiveTabIdByWorktree } from '../../terminals/hydration/workspace-terminal-active-tabs'
 import { buildWorkspaceTerminalLayoutPlan } from '../../terminals/hydration/workspace-terminal-layout-plan'
 import { buildWorkspaceTerminalRowPlan } from '../../terminals/hydration/workspace-terminal-row-plan'
+import { withFrameBrowserHydration } from './frame-browser-hydration'
+import {
+  frameEditorFileKey,
+  framedViewFiles,
+  withEditorTabLabels,
+  withFrameEditorDrafts,
+  withFramedViewFiles
+} from './frame-slice-editor-views'
+import {
+  focusRetitles,
+  liveTitlesByTabId,
+  withLiveTitles,
+  type FocusOf
+} from './frame-slice-live-titles'
 import type { AppState } from '../../types'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
@@ -69,41 +70,6 @@ const NOTHING_CARRIED: CarriedSessionFields = {
   unplacedClosedTabs: {}
 }
 
-/** A terminal's title is the live title of the pane this view focuses, when main reports one. */
-export function shownLiveTitle(
-  tab: PublishedTab,
-  focusedLeafId: string | null | undefined
-): string | undefined {
-  const panes = tab.terminal?.panes ?? []
-  return (panes.find((pane) => pane.leafId === focusedLeafId) ?? panes[0])?.liveTitle
-}
-
-/** Terminal entity id → the live title main reports for the pane this view focuses. */
-function liveTitlesByTabId(
-  layouts: WorkspaceLayoutCache,
-  view: DesktopLayoutView
-): Map<string, string> {
-  const titles = new Map<string, string>()
-  for (const tab of Object.values(layouts).flatMap((layout) => layout.tabs)) {
-    const liveTitle = shownLiveTitle(tab, view.panes[tab.entityId]?.activeLeafId)
-    if (liveTitle !== undefined) {
-      titles.set(tab.entityId, liveTitle)
-    }
-  }
-  return titles
-}
-
-function withLiveTitles(
-  facts: LayoutContentFacts,
-  liveTitles: ReadonlyMap<string, string>
-): LayoutContentFacts {
-  const terminalRows = { ...facts.terminalRows }
-  for (const [tabId, title] of liveTitles) {
-    terminalRows[tabId] = { ...terminalRows[tabId], title }
-  }
-  return { ...facts, terminalRows }
-}
-
 /** Each tab-bar entry names the host its frame names, which the frame alone knows per tab. */
 function stampExecutionHosts(
   unifiedTabs: NonNullable<WorkspaceSessionState['unifiedTabs']>,
@@ -123,7 +89,7 @@ function stampExecutionHosts(
   )
 }
 
-/** A group shows the view's tab, else its first, as the startup reconcile picks today. */
+/** A group shows the view's tab, else its most recently active surviving tab, else its first. */
 function withShownTabs(
   groupsByWorktree: AppState['groupsByWorktree']
 ): AppState['groupsByWorktree'] {
@@ -134,8 +100,8 @@ function withShownTabs(
         if (group.activeTabId !== null || group.tabOrder.length === 0) {
           return group
         }
-        const activeTabId = group.tabOrder[0]!
         const recent = group.recentTabIds ?? []
+        const activeTabId = recent.at(-1) ?? group.tabOrder[0]!
         const recentTabIds =
           recent.at(-1) === activeTabId
             ? recent
@@ -146,108 +112,33 @@ function withShownTabs(
   )
 }
 
-const fileKey = (worktreeId: string, fileId: string): string => `${worktreeId}\0${fileId}`
-
-type FramedViewFile = { view: EditorTabView; file: OpenFile }
-
-/** Each editor tab's open file as its frame's view rebuilds it, by workspace and file id. */
-function framedViewFiles(
-  layouts: WorkspaceLayoutCache,
-  tabLabels: LayoutContentFacts['tabLabels']
-): Map<string, FramedViewFile> {
-  const files = new Map<string, FramedViewFile>()
-  for (const [key, layout] of Object.entries(layouts)) {
-    for (const tab of layout.tabs) {
-      if (tab.editorView) {
-        const k = fileKey(tab.editorView.file.worktreeId ?? key, tab.entityId)
-        if (!files.has(k)) {
-          files.set(k, {
-            view: tab.editorView.view,
-            file: openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key })
-          })
-        }
-      } else if (tab.kind === 'pull-request') {
-        const entry = buildRestoredPullRequestFrameFile(tab.entityId, key, tabLabels[key]?.[tab.id])
-        const k = fileKey(entry.owner, tab.entityId)
-        if (!files.has(k)) {
-          files.set(k, entry)
-        }
-      }
-    }
-  }
-  return files
+/** A tab shows the live title of the pane its drawn layout focuses. Focus resolves after titles
+ *  (closing or unbinding the focused pane moves it), so a moved focus that shows another title
+ *  builds once more with it. */
+export function buildLayoutFrameSlices(input: LayoutFrameSliceInput): LayoutFrameSlices {
+  const viewFocus: FocusOf = (tabId) => input.view.panes[tabId]?.activeLeafId
+  const slices = buildLayoutFrameSlicesTitledBy(input, viewFocus)
+  const layouts = slices.terminalLayoutsByTabId
+  const drawnFocus: FocusOf = (tabId) =>
+    Object.hasOwn(layouts, tabId) ? layouts[tabId]!.activeLeafId : viewFocus(tabId)
+  return focusRetitles(input.layouts, viewFocus, drawnFocus)
+    ? buildLayoutFrameSlicesTitledBy(input, drawnFocus)
+    : slices
 }
 
-/** A file a frame's view shows: its saved record takes the view, else the view rebuilds it. */
-function withFramedViewFiles(
-  openFiles: OpenFile[],
-  framed: ReadonlyMap<string, FramedViewFile>
-): OpenFile[] {
-  if (framed.size === 0) {
-    return openFiles
-  }
-  const placed = new Set<string>()
-  const files = openFiles.map((file) => {
-    const framedFile = framed.get(fileKey(file.worktreeId, file.id))
-    if (!framedFile) {
-      return file
-    }
-    placed.add(fileKey(file.worktreeId, file.id))
-    // An edit tab on a conflicted file: the saved record is the file, the view its conflict.
-    return { ...file, ...framedFile.view }
-  })
-  const rebuilt = [...framed].flatMap(([key, { file }]) => (placed.has(key) ? [] : [file]))
-  return [...files, ...rebuilt]
-}
-
-/** The label the window's own open gives a frame's editor tab, from its view or its file record. */
-function frameEditorTabLabel(tab: PublishedTab, layout: PublishedWorkspaceLayout): string | null {
-  if (tab.editorView) {
-    return editorTabLabelOf({
-      mode: tab.editorView.view.mode,
-      relativePath: tab.editorView.file.relativePath
-    })
-  }
-  const file = layout.editorFiles.find((e) =>
-    editorTabShowsFile(tab.entityId, e, layout.worktreeId)
-  )
-  if (file) {
-    return file.relativePath
-  }
-  return tab.kind === 'pull-request' ? defaultPullRequestTabLabel() : null
-}
-
-/** An editor tab only a frame drew (the window never opened it) takes the label its open would. */
-function withEditorTabLabels(
-  facts: LayoutContentFacts,
-  layouts: WorkspaceLayoutCache
-): LayoutContentFacts {
-  const tabLabels = { ...facts.tabLabels }
-  for (const [key, layout] of Object.entries(layouts)) {
-    for (const tab of layout.tabs) {
-      const label =
-        isEditorTabContentType(tab.kind) && !tabLabels[key]?.[tab.id]
-          ? frameEditorTabLabel(tab, layout)
-          : null
-      if (label) {
-        tabLabels[key] = { ...tabLabels[key], [tab.id]: label }
-      }
-    }
-  }
-  return { ...facts, tabLabels }
-}
-
-export function buildLayoutFrameSlices({
-  layouts,
-  facts,
-  view
-}: LayoutFrameSliceInput): LayoutFrameSlices {
-  const liveTitles = liveTitlesByTabId(layouts, view)
+function buildLayoutFrameSlicesTitledBy(
+  { layouts, facts, view }: LayoutFrameSliceInput,
+  focusOf: FocusOf
+): LayoutFrameSlices {
+  const liveTitles = liveTitlesByTabId(layouts, focusOf)
   const saved = saveWorkspaceLayout(
     {
       layout: workspaceLayoutModelFromPublished(LOCAL_EXECUTION_HOST_ID, layouts),
-      desktopView: view,
-      facts: withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
+      desktopView: withFrameEditorDrafts(view, layouts),
+      facts: withFrameBrowserHydration(
+        withEditorTabLabels(withLiveTitles(facts, liveTitles), layouts),
+        layouts
+      ),
       carried: NOTHING_CARRIED
     },
     // Main's empty split groups are drawn until their first tab.
@@ -262,6 +153,7 @@ export function buildLayoutFrameSlices({
   const terminalLayoutsByTabId = buildWorkspaceTerminalLayoutPlan({
     ownershipTransfersByTabId: new Map(),
     ownershipTransferTabIds: new Set(),
+    publishedLayouts: layouts,
     releasedPtyIdsByTabId: rows.releasedPtyIdsByTabId,
     session,
     tabById: buildByIdIndex(Object.values(rows.tabsByWorktree).flat()),
@@ -290,7 +182,7 @@ export function buildLayoutFrameSlices({
     session,
     workspaceKeys,
     (worktreeId, fileId) =>
-      framed.has(fileKey(worktreeId, fileId)) ||
+      framed.has(frameEditorFileKey(worktreeId, fileId)) ||
       (viewEntities.has(fileId) &&
         (placementIndex.workspacesByEntityId.get(fileId)?.has(worktreeId) ?? false)),
     undefined,

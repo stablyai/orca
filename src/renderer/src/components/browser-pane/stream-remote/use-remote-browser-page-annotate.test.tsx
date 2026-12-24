@@ -61,32 +61,20 @@ vi.mock('../annotate/capture/markup-base-image', () => ({
   flattenCapturedPage: async (capture: unknown) => capture
 }))
 
-const mockStoreState = {
-  keybindings: {},
-  recordFeatureInteraction: () => {},
-  addBrowserPageAnnotation: () => {},
-  browserAnnotationsByPageId: {},
-  browserAnnotationMarkerIdsByPageId: {},
-  invalidateBrowserPageAnnotationGeometry: () => {},
-  clearBrowserPageAnnotations: () => {},
-  deleteBrowserPageAnnotation: () => {},
-  updateBrowserPageAnnotation: () => {},
-  closeAgentSendPopoverTargetMode: () => {},
-  activeGroupIdByWorktree: {}
-}
-
-vi.mock('@/store', () => ({
-  useAppStore: Object.assign(
-    (select: (state: typeof mockStoreState) => unknown) => select(mockStoreState),
-    { getState: () => mockStoreState }
-  )
-}))
-
-vi.mock('@/store/index', () => ({
-  useAppStore: Object.assign(
-    (select: (state: typeof mockStoreState) => unknown) => select(mockStoreState),
-    { getState: () => mockStoreState }
-  )
+vi.mock('@/store', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    keybindings: {},
+    recordFeatureInteraction: () => {},
+    addBrowserPageAnnotation: () => {},
+    browserAnnotationsByPageId: {},
+    browserAnnotationMarkerIdsByPageId: {},
+    invalidateBrowserPageAnnotationGeometry: () => {},
+    clearBrowserPageAnnotations: () => {},
+    deleteBrowserPageAnnotation: () => {},
+    updateBrowserPageAnnotation: () => {},
+    closeAgentSendPopoverTargetMode: () => {},
+    activeGroupIdByWorktree: {}
+  }))
 }))
 
 vi.mock('sonner', () => ({

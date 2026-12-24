@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, assert, expect, it, vi } from 'vitest'
 import { SshEgressIndicator } from '@/components/browser-pane/assemble-chrome/feedback/browser-egress-indicator'
@@ -11,21 +12,45 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import type { Bot } from '../../../shared/bot-types'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
+import { setWindowOwnershipSnapshot } from './workspace/ownership/window-ownership-client'
 import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
 import { openWorkspaceBrowserTab } from './browser/workspace/workspace-browser-tab-open'
 import { openConnectorPageIn } from './connector-page-browser-open'
 
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 vi.mock('@/runtime/browser/creation/web-runtime-browser-creation', () => ({
   createWebRuntimeSessionBrowserTab: vi.fn(async () => true)
 }))
 
+let drawn: TabsDrawnFromMain | null = null
+
 afterEach(() => {
+  setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+  drawn?.close()
+  drawn = null
   cleanup()
   vi.clearAllMocks()
   setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
@@ -130,11 +155,55 @@ it('keeps a paired bot connector tab on the desktop profile inside its bot works
   expect(useAppStore.getState().browserTabsByWorktree[workspaceId]).toHaveLength(1)
 })
 
+it('confirms the install page in Settings when another window owns the listed bot home', async () => {
+  const bot = triageBot()
+  const home = folderWorkspaceKey(bot.folderWorkspaceId)
+  const url = 'https://example.com/github/install'
+  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
+  publishBots([bot])
+  setWindowOwnershipSnapshot({
+    claims: [],
+    ownerByWorkspace: { [workspaceIdentityOf('local', home)]: 'other' }
+  })
+  useAppStore.setState({
+    activeView: 'settings',
+    folderWorkspaces: [
+      makeFolderWorkspace({
+        id: bot.folderWorkspaceId,
+        folderPath: bot.folder,
+        executionHostId: 'local'
+      })
+    ],
+    settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
+  })
+  drawn = await drawTabsFromMain(useAppStore)
+  const pages: string[] = []
+  await expect(
+    openConnectorPageIn('local', bot, url, new AbortController().signal, {
+      keepViewForForeignHome: true,
+      onOpenedInOrca: (page) => {
+        if (page) {
+          pages.push(page.browserPageId)
+        }
+      }
+    })
+  ).resolves.toBe(true)
+  const state = useAppStore.getState()
+  expect(state.activeView).toBe('settings')
+  expect(state.floatingWorkspacePanelOpen).toBe(true)
+  expect(state.browserTabsByWorktree[home] ?? []).toHaveLength(0)
+  const tab = state.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.[0]
+  assert(tab)
+  expect(pages).toEqual([tab.activePageId])
+  expect(state.browserPagesByWorkspace[tab.id]).toMatchObject([{ url }])
+})
+
 it('keeps the invoking view in place when falling back to the floating browser', async () => {
   useAppStore.setState({
     activeView: 'settings',
     settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
   })
+  drawn = await drawTabsFromMain(useAppStore)
   const controller = new AbortController()
   const result = await openConnectorPageIn(
     'local',
@@ -157,6 +226,7 @@ it('opens a local loopback page without replacing the view that owns setup', asy
     activeView: 'settings',
     settings: { ...getDefaultSettings('/home/fixture'), floatingTerminalEnabled: false }
   })
+  drawn = await drawTabsFromMain(useAppStore)
 
   await expect(
     openConnectorPageIn(

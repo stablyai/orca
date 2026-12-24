@@ -1,10 +1,9 @@
-// A new bot's first run: its rules ride every turn of its Chat until a turn its owner opened there ends.
+// A new bot's first run: its rules ride Home Chat's setup turns until a real turn completes there.
 import type { Bot } from '../../shared/bot-types'
-import { BOT_FIRST_RUN_RULES } from './bot-preamble'
 import type { BotFirstRun } from './bot-turn-context-types'
-import { ownerOpened } from './bot-turn-rows'
+import { realTurnCompleted } from './bot-turn-rows'
 
-type FirstRunBot = Pick<Bot, 'firstRun' | 'chatSessionId' | 'shares'>
+type FirstRunBot = Pick<Bot, 'firstRun' | 'chatSessionId'>
 
 export function botFirstRun(
   botById: (botId: string) => FirstRunBot | undefined,
@@ -14,16 +13,14 @@ export function botFirstRun(
   const inFirstRun = (bot: FirstRunBot | undefined, sessionId: string): bot is FirstRunBot =>
     bot?.firstRun === true && bot.chatSessionId === sessionId
   return {
-    rules: (botId, sessionId) =>
-      inFirstRun(botById(botId), sessionId) ? BOT_FIRST_RUN_RULES : null,
-    // Ended by the same turns that are sent the rules, less those whose opener isn't the owner.
+    active: (botId, sessionId) => inFirstRun(botById(botId), sessionId),
     turnReplied: (botId, sessionId, turnId, readItems) => {
       const bot = botById(botId)
       if (!inFirstRun(bot, sessionId)) {
         return null
       }
       return readItems(null)
-        .then((journal) => (ownerOpened(journal, turnId, bot) ? endFirstRun(botId) : undefined))
+        .then((journal) => (realTurnCompleted(journal, turnId) ? endFirstRun(botId) : undefined))
         .catch(() => {})
     }
   }

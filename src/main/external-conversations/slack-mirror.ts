@@ -96,7 +96,7 @@ export class SlackMirror extends SlackMirrorLinks {
     const mirror = slackMirrorDefault(
       opener,
       asker.place.kind,
-      link.externalId,
+      link,
       this.deps.botSetting(link.bot.botId)
     )
     const next = { ...link, opener, mirror }

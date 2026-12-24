@@ -4,12 +4,15 @@ import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 
-// An empty selector used to read as "flag omitted": --parent created a root item, linear --workspace
+// An empty selector used to read as "flag omitted": --parent created a root item, linear create --team
+// used the parent's team while --project/--assignee left the issue without them, linear --workspace
 // wrote in whichever workspace held the issue, --worktree started the worker in the caller's workspace,
 // --on started it on this machine, --bot acted on the caller's bot, and bot item --for/--chat sent the
 // item to the wrong bot or chat, jira --site / --reference-site used the selected Jira site, and
 // orchestration task --deps dropped a dependency edge while --run/--status/--id widened the scope,
 // orchestration check --run/--types widened what it read and --ack skipped the acknowledgment,
+// orchestration worker-start --task started a new task, --deps dropped a dependency edge and --run
+// used the caller's Run,
 // slack find --workspace / --search and slack read --before / --download / --out were dropped,
 // drive/docs/sheets --tab used the first tab and --folder put the file in My Drive's root,
 // computer --window-id / --window-index acted on the app's last window, bot tools add --name used the
@@ -37,6 +40,17 @@ describe('empty selector flags', () => {
   it.each([
     ['linear create', 'parent', ['linear', 'create'], [['title', 'Follow-up']]],
     ['linear create', 'workspace', ['linear', 'create'], [['title', 'Follow-up']]],
+    [
+      'linear create (under a parent)',
+      'team',
+      ['linear', 'create'],
+      [
+        ['title', 'Follow-up'],
+        ['parent', 'ENG-1']
+      ]
+    ],
+    ['linear create', 'project', ['linear', 'create'], [['title', 'Follow-up']]],
+    ['linear create', 'assignee', ['linear', 'create'], [['title', 'Follow-up']]],
     [
       'linear status set',
       'workspace',
@@ -80,6 +94,16 @@ describe('empty selector flags', () => {
     // A whitespace-only --question passed the server's presence check and delivered a blank question.
     ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']]],
     ['orchestration ask', 'question', ['orchestration', 'ask'], [['from', 'term_1']], '   '],
+    ['orchestration worker-start', 'task', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'deps', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    ['orchestration worker-start', 'run', ['orchestration', 'worker-start'], [['spec', 'x']]],
+    [
+      'orchestration worker-start',
+      'run',
+      ['orchestration', 'worker-start'],
+      [['spec', 'x']],
+      '   '
+    ],
     ['orchestration worker-start', 'parent', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'worktree', ['orchestration', 'worker-start'], [['spec', 'x']]],
     ['orchestration worker-start', 'on', ['orchestration', 'worker-start'], [['spec', 'x']]],
@@ -128,24 +152,42 @@ describe('empty selector flags', () => {
     [
       'cookie set',
       'domain',
-      ['cookie', 'set'],
+      ['browser', 'cookie', 'set'],
       [
         ['name', 'n'],
         ['value', 'v']
       ]
     ],
-    ['cookie delete', 'domain', ['cookie', 'delete'], [['name', 'n']]],
-    ['cookie delete', 'url', ['cookie', 'delete'], [['name', 'n']]],
+    [
+      'cookie set',
+      'path',
+      ['browser', 'cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
+    [
+      'cookie set',
+      'sameSite',
+      ['browser', 'cookie', 'set'],
+      [
+        ['name', 'n'],
+        ['value', 'v']
+      ]
+    ],
+    ['cookie delete', 'domain', ['browser', 'cookie', 'delete'], [['name', 'n']]],
+    ['cookie delete', 'url', ['browser', 'cookie', 'delete'], [['name', 'n']]],
     // A blank entry among --domain values used to import fewer sites than named.
-    ['cookie import', 'domain', ['cookie', 'import'], [['from', 'chrome']]],
+    ['cookie import', 'domain', ['browser', 'cookie', 'import'], [['from', 'chrome']]],
     [
       'cookie import (blank among domains)',
       'domain',
-      ['cookie', 'import'],
+      ['browser', 'cookie', 'import'],
       [['from', 'chrome']],
       `github.com${REPEATED_FLAG_SEPARATOR}`
     ],
-    ['set offline', 'state', ['set', 'offline'], []],
+    ['set offline', 'state', ['browser', 'set', 'offline'], []],
     ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']]],
     ['webhooks calls', 'call', ['webhooks', 'calls'], [['hook', 'hk_1']], '   '],
     [
@@ -169,6 +211,14 @@ describe('empty selector flags', () => {
     ['emulator kill', 'device', ['emulator', 'kill'], []],
     ['emulator list', 'worktree', ['emulator', 'list'], []],
     ['emulator attach', 'device', ['emulator', 'attach'], []],
+    ['emulator launch', 'activity', ['emulator', 'launch'], [['package', 'com.example.app']]],
+    [
+      'emulator launch',
+      'activity',
+      ['emulator', 'launch'],
+      [['package', 'com.example.app']],
+      '   '
+    ],
     ['jira issue', 'site', ['jira', 'issue'], [['key', 'PROJ-1']]],
     ['jira list', 'site', ['jira', 'list'], []],
     [
@@ -178,6 +228,16 @@ describe('empty selector flags', () => {
       [
         ['key', 'PROJ-1'],
         ['body', 'x']
+      ]
+    ],
+    [
+      'jira create',
+      'fields-json',
+      ['jira', 'create'],
+      [
+        ['project', 'PROJ'],
+        ['type', '10001'],
+        ['title', 'T']
       ]
     ],
     ['reference add', 'url', ['reference', 'add'], [['worktree', 'name:api']]],
@@ -219,6 +279,35 @@ describe('empty selector flags', () => {
         ['worktree', 'name:api']
       ]
     ],
+    // mcp --workspace started the server for the cwd's workspace instead of the one named.
+    [
+      'mcp exec',
+      'workspace',
+      ['mcp', 'exec'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ]
+    ],
+    [
+      'mcp env',
+      'workspace',
+      ['mcp', 'env'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ],
+      '   '
+    ],
+    [
+      'mcp connect',
+      'workspace',
+      ['mcp', 'connect'],
+      [
+        ['id', 'pg'],
+        ['agent', 'claude']
+      ]
+    ],
     ['terminal create', 'command', ['terminal', 'create'], []],
     ['terminal create', 'shell', ['terminal', 'create'], []],
     ['terminal split', 'command', ['terminal', 'split'], []],
@@ -231,6 +320,13 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
+    // google connect --account signed in whichever account Google offered, --services asked for
+    // every service, and gmail/drive read --out saved the download beside the cwd.
+    ['google connect', 'account', ['google', 'connect'], []],
+    ['google connect', 'account', ['google', 'connect'], [], '   '],
+    ['google connect', 'services', ['google', 'connect'], []],
+    ['gmail read', 'out', ['gmail', 'read'], [['download', 'gmail:att:1']]],
+    ['drive read', 'out', ['drive', 'read'], [['download', 'f1']]],
     ['sheets read', 'tab', ['sheets', 'read'], [['ref', 's1']]],
     [
       'sheets append',
@@ -260,11 +356,11 @@ describe('empty selector flags', () => {
         ['text', 'hi']
       ]
     ],
-    ['snapshot', 'selector', ['snapshot'], [['page', 'page-1']]],
+    ['snapshot', 'selector', ['browser', 'snapshot'], [['page', 'page-1']]],
     [
       'wait',
       'selector',
-      ['wait'],
+      ['browser', 'wait'],
       [
         ['page', 'page-1'],
         ['timeout', '5000']
@@ -303,6 +399,15 @@ describe('empty selector flags', () => {
         ['text', 'Report is attached']
       ],
       MIXED_FILES
+    ],
+    [
+      'orchestration send',
+      'payload',
+      ['orchestration', 'send'],
+      [
+        ['to', 'term_1'],
+        ['subject', 'Report']
+      ]
     ],
     [
       'orchestration send (blank among files)',
@@ -439,7 +544,7 @@ describe('empty selector flags', () => {
   it('set offline without --state still toggles', async () => {
     const { client, call } = clientWithSpy()
     const flags = new Map<string, string | boolean>([['page', 'page-1']])
-    await dispatch(['set', 'offline'], { flags, client, cwd: '/tmp', json: true })
+    await dispatch(['browser', 'set', 'offline'], { flags, client, cwd: '/tmp', json: true })
     expect(call).toHaveBeenCalledWith('browser.setOffline', { state: undefined, page: 'page-1' })
   })
 
