@@ -63,6 +63,7 @@ export function createTables(this: OrchestrationDb): void {
     ['remote_placements', 'creator_handle'],
     ['remote_placements', 'creator_turn_source'],
     ['remote_placements', 'room_operation_id'],
+    ['remote_placements', 'room_request_key'],
     ['remote_dispatches', 'creator_handle'],
     ['remote_dispatches', 'creator_turn_source'],
     ['remote_dispatches', 'worktree_id'],

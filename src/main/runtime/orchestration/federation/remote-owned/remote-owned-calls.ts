@@ -1,3 +1,4 @@
+import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { createHash } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrchestrationError } from '../../orchestration-error'
@@ -36,6 +37,7 @@ export async function callRemoteOwnedServer(
     method: string
     params: unknown
     timeoutMs: number
+    replayOnly?: boolean
     requestId?: string
     asPerson?: boolean
     whileLink: readonly RemoteRunLinkRow['state'][]
@@ -115,6 +117,9 @@ export async function callRemoteOwnedServer(
     call.params,
     call.timeoutMs,
     {
+      ...(call.replayOnly
+        ? { orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION }
+        : {}),
       ...(call.requestId ? { orchestrationRequestId: call.requestId } : {}),
       orchestrationPeerRun: call.asPerson
         ? undefined

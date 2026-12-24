@@ -76,14 +76,11 @@ export function reserveRemotePlacement(
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
-      resendRemoteReservation(db, existing, params.creator, params)
-      const sendAttempt = existing.send_attempt + 1
-      db.db
-        .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
-        .run(sendAttempt, params.taskId)
+      const placement = resendRemoteReservation(db, existing, params.creator, params)
+      const sendAttempt = placement.send_attempt
       commitLifecycleWriteTransaction(db.db, transaction)
       return {
-        placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
+        placement,
         task: writtenRow(db.getTask(params.taskId), `Task ${params.taskId}`),
         nothingSent: existing.never_sent_at !== null,
         sendAttempt
@@ -108,8 +105,8 @@ export function reserveRemotePlacement(
         `INSERT INTO remote_placements (
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
            dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
-           creator_turn_source, room_operation_id
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?)
+           creator_turn_source, room_operation_id, room_request_key
+         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
            conversation_id = excluded.conversation_id, state = 'reserved', asker_unproven = 0,
@@ -117,7 +114,8 @@ export function reserveRemotePlacement(
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
-           (creator_turn_source, room_operation_id) = (excluded.creator_turn_source, excluded.room_operation_id)`
+           creator_turn_source = excluded.creator_turn_source, room_operation_id = excluded.room_operation_id,
+           room_request_key = excluded.room_request_key`
       )
       .run(
         task.id,
@@ -132,7 +130,8 @@ export function reserveRemotePlacement(
         creator.creatorPaneKey,
         creator.creatorHandle,
         creator.creatorTurnSource,
-        params.roomOperationId ?? null
+        params.roomOperationId ?? null,
+        params.roomOperationId ? params.requestKey : null
       )
     transitionLifecycleWithDb(db.db, {
       entity: 'task',

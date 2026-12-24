@@ -18,6 +18,7 @@ export type RemotePlacementRow = {
   state: 'reserved' | 'accepted'
   request_key: string
   room_operation_id: string | null
+  room_request_key: string | null
   prior_task_status: TaskStatus
   dispatch_id: string | null
   created_at: string
@@ -42,6 +43,7 @@ const REMOTE_PLACEMENT_COLUMNS = everyColumnOf<RemotePlacementRow>()([
   'state',
   'request_key',
   'room_operation_id',
+  'room_request_key',
   'prior_task_status',
   'dispatch_id',
   'created_at',
@@ -64,19 +66,9 @@ export function getRemotePlacement(
     .get(taskId) as RemotePlacementRow | undefined
 }
 
-/** An accepted attempt already has a Dispatch. Its retry only recovers the server's receipt. */
-export function isAcceptedRemoteStartRetry(
-  db: OrchestrationDb,
-  taskId: string,
-  key: string,
-  environmentId: string
-): boolean {
-  const prior = getRemotePlacement(db, taskId)
-  return (
-    prior?.state === 'accepted' &&
-    prior.request_key === key &&
-    prior.environment_id === environmentId
-  )
+// Older writers can replace a reservation in place without clearing columns they do not know.
+export function placementRoom(placement: RemotePlacementRow): string | null {
+  return placement.room_request_key === placement.request_key ? placement.room_operation_id : null
 }
 
 export function noteRemoteRunLinkPeerRun(
@@ -149,8 +141,8 @@ export function resendRemoteReservation(
   db: OrchestrationDb,
   existing: RemotePlacementRow,
   creator: DispatchCreator,
-  retry?: { retryOf?: string; retriesAttemptHere?: boolean }
-): void {
+  retry: { retryOf?: string; retriesAttemptHere?: boolean; roomOperationId?: string | null }
+): RemotePlacementRow {
   const asker = resolveRemotePlacementCreator(db, existing.run_id, {
     creator,
     retryOf: retry?.retryOf,
@@ -165,9 +157,14 @@ export function resendRemoteReservation(
       .prepare('UPDATE remote_placements SET asker_unproven = 1 WHERE task_id = ?')
       .run(existing.task_id)
   }
+  // Only a proven unsent attempt may change rooms on the next send.
+  const room =
+    existing.never_sent_at === null ? placementRoom(existing) : (retry.roomOperationId ?? null)
   db.db
-    .prepare('UPDATE remote_placements SET never_sent_at = NULL WHERE task_id = ?')
-    .run(existing.task_id)
+    .prepare(`UPDATE remote_placements SET never_sent_at = NULL, send_attempt = send_attempt + 1,
+      room_operation_id = ?, room_request_key = ? WHERE task_id = ?`)
+    .run(room, room ? existing.request_key : null, existing.task_id)
+  return getRemotePlacement(db, existing.task_id)!
 }
 
 /**
@@ -263,7 +260,8 @@ export function acceptRemotePlacement(
     .run(dispatchId, placement.task_id)
   // The relay can be our only answer. Bind the first Dispatch in the same transaction,
   // before its mail is routed. Later attempts must not inherit this room turn.
-  if (placement.state === 'reserved' && placement.room_operation_id) {
-    db.bindBotGroupWorker(dispatchId, placement.room_operation_id)
+  const room = placementRoom(placement)
+  if (placement.state === 'reserved' && room) {
+    db.bindBotGroupWorker(dispatchId, room)
   }
 }

@@ -86,6 +86,21 @@ export function dispatchWorkerStarted(
   return { ready, dispatchId, taskId: task.id, workerAddress, task: task.spec, agent }
 }
 
+/** Receipt recovery restores bot work without publishing another card or capturing a later room. */
+export function prepareWorkerBotWork(
+  runtime: OrcaRuntimeService,
+  caller: OrchestrationEntryCaller | undefined
+) {
+  return prepareBotWorkerStart(
+    {
+      bots: runtime.bots,
+      botWork: runtime.botWork,
+      hostOf: (dispatchId) => botWorkHostOf(runtime.getOrchestrationDb(), dispatchId)
+    },
+    sessionCallerOf(caller)
+  )
+}
+
 /** A started worker's card in its caller's chat, and a bot caller's work record. */
 export async function prepareWorkerStartCard(
   runtime: OrcaRuntimeService,
@@ -104,14 +119,7 @@ export async function prepareWorkerStartCard(
     )
   }
   const publish = prepareAgentCreationCard(sessionId)
-  const botWork = prepareBotWorkerStart(
-    {
-      bots: runtime.bots,
-      botWork: runtime.botWork,
-      hostOf: (dispatchId) => botWorkHostOf(runtime.getOrchestrationDb(), dispatchId)
-    },
-    callerSession
-  )
+  const botWork = prepareWorkerBotWork(runtime, caller)
   let operationId: string | null = null
   if (groups && sessionId) {
     try {

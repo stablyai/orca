@@ -197,6 +197,7 @@ function pairedRun(coordinator?: DispatchCreator) {
   }).run_id
   server.createTask({ id: TASK, spec: 'work', runId: peerRunId })
   return {
+    home,
     roomOf: (dispatchId: string) => home.getBotGroupWorkerOperation(dispatchId),
     /** worker-start --on as `creator` asks it; nothing reaches the server yet. */
     reserve(
@@ -617,4 +618,27 @@ it('binds a worker to the original room when the relay beats a lost start receip
   run.reserve(BOT_THREAD_TURN, KEY, undefined, 'later-turn')
   run.receive(id)
   expect(run.roomOf(id)).toBe('original-turn')
+})
+
+it('ignores room columns left by a legacy writer replacing a reservation', () => {
+  const run = pairedRun(BOT_THREAD_TURN)
+  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'original-turn')
+  run.home.db
+    .prepare('UPDATE remote_placements SET request_key = ? WHERE task_id = ?')
+    .run('new-key', TASK)
+  const id = run.start()
+  run.fail(id, 'never-ready')
+  run.pull()
+  expect(getRemotePlacement(run.home, TASK)?.dispatch_id).toBe(id)
+  expect(run.roomOf(id)).toBeNull()
+})
+
+it('captures a fresh turn on the first actual send after a never-sent attempt', () => {
+  const run = pairedRun(BOT_THREAD_TURN)
+  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'original-turn')
+  run.neverSent()
+  run.reserve(BOT_THREAD_TURN, KEY, undefined, 'sending-turn')
+  const id = run.start()
+  run.receive(id)
+  expect(run.roomOf(id)).toBe('sending-turn')
 })

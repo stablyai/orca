@@ -22,7 +22,10 @@ import {
 import { resolveFederatedWorkerStartBudgets } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
-import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
+import {
+  prepareWorkerBotWork,
+  prepareWorkerStartCard
+} from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import {
@@ -31,7 +34,8 @@ import {
   reserveRemotePlacement
 } from '../../db/remote-owned/remote-placements'
 import {
-  isAcceptedRemoteStartRetry,
+  getLiveRemotePlacement,
+  placementRoom,
   markRemotePlacementNeverSent,
   refuseTaskOfClosedPairing
 } from '../../db/remote-owned/remote-placement-hold'
@@ -138,10 +142,15 @@ export async function startRemoteOwnedWorker(
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
   const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
-  // A completed retry recovers its receipt even after the room turn ends. Never attach
-  // that worker to a later turn. Admit new work before binding the Run or reserving the Task.
+  // Even a reserved start may have reached the peer. Only a receipt may answer for
+  // an earlier room turn, never a fresh launch after the peer prunes its receipts.
+  const prior = callerRequestId ? getLiveRemotePlacement(db, taskId) : undefined
   const replay =
-    callerRequestId && isAcceptedRemoteStartRetry(db, taskId, forward.key, server.environmentId)
+    prior?.request_key === forward.key &&
+    prior.environment_id === server.environmentId &&
+    prior.never_sent_at === null &&
+    (prior.state === 'accepted' || Boolean(placementRoom(prior)))
+  const recoverBotWork = replay ? prepareWorkerBotWork(runtime, ctx.orchestrationCaller) : undefined
   const startCard = replay
     ? undefined
     : await prepareWorkerStartCard(runtime, ctx.orchestrationCaller)
@@ -152,26 +161,28 @@ export async function startRemoteOwnedWorker(
   const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
-  const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
-    link,
-    taskId,
-    requestKey: forward.key,
-    roomOperationId: startCard?.roomOperationId,
-    retryOf: params.retryOf,
-    retriesAttemptHere: attemptHere !== undefined,
-    creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
-    create: existingTask
-      ? undefined
-      : {
-          spec: params.spec!,
-          taskTitle: params.taskTitle,
-          deps: taskDeps,
-          parentId: params.parent,
-          createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
-          createdByPaneKey: coordinator?.paneKey ?? undefined,
-          createdByRunGeneration: run.consumer_generation
-        }
-  })
+  const { task, nothingSent, sendAttempt } = replay
+    ? { task: db.getTask(taskId)!, nothingSent: false, sendAttempt: prior.send_attempt }
+    : reserveRemotePlacement(db, {
+        link,
+        taskId,
+        requestKey: forward.key,
+        roomOperationId: startCard?.roomOperationId,
+        retryOf: params.retryOf,
+        retriesAttemptHere: attemptHere !== undefined,
+        creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
+        create: existingTask
+          ? undefined
+          : {
+              spec: params.spec!,
+              taskTitle: params.taskTitle,
+              deps: taskDeps,
+              parentId: params.parent,
+              createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
+              createdByPaneKey: coordinator?.paneKey ?? undefined,
+              createdByRunGeneration: run.consumer_generation
+            }
+      })
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.ensureOrchestrationFederationRelay(run.id)
   const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
@@ -210,22 +221,25 @@ export async function startRemoteOwnedWorker(
           params: { ...baseParams, model, effort },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
+          replayOnly: replay,
           whileLink: ['open']
         })
     })
     receipt = called.result
     retryWarning = called.droppedWarning ?? retryWarning
   } catch (error) {
-    settleUnansweredStart(
-      runtime,
-      link.conversation_id,
-      taskId,
-      forward.key,
-      error,
-      !existingTask,
-      nothingSent,
-      sendAttempt
-    )
+    if (!replay) {
+      settleUnansweredStart(
+        runtime,
+        link.conversation_id,
+        taskId,
+        forward.key,
+        error,
+        !existingTask,
+        nothingSent,
+        sendAttempt
+      )
+    }
     throw nameRefusingComputer(inServerTerms(error, { server: server.name, forward }), server.name)
   }
   const started = StartedOnServer.safeParse(receipt)
@@ -251,6 +265,7 @@ export async function startRemoteOwnedWorker(
         { server: server.name }
       )
     }
+    void recoverBotWork?.({ taskId, dispatchId: started.data.dispatchId })
     startCard?.recordStart({
       // As local and attached starts do: a start the server could not ready leaves no card.
       ready: started.data.state === 'ready',

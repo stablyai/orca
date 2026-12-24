@@ -135,6 +135,34 @@ describe('worker_done retry after a possibly delivered timeout', () => {
     }
   }
 
+  it('refuses a peer worker start without a retained receipt before creating a Task', async () => {
+    const { dispatcher, db, activeRunId } = setupWorker()
+    const adoptTaskId = 'task_123456abcdef'
+    const result = await dispatcher.dispatch(
+      {
+        id: 'retry',
+        authToken: '',
+        method: 'orchestration.workerStart',
+        params: {
+          adoptTaskId,
+          spec: 'recover only',
+          agent: 'codex',
+          worktree: 'id:repo::worktree'
+        },
+        orchestrationPeerRun: {
+          runId: activeRunId,
+          conversationId: 'peerconv_123456abcdef',
+          label: 'home'
+        },
+        orchestrationRequestId: 'peer-start',
+        orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION
+      },
+      { clientKind: 'runtime', pairedDeviceId: 'paired', authenticatedCallerFingerprint: 'fp_home' }
+    )
+    expect(result).toMatchObject({ ok: false, error: { code: 'retry_not_replayable' } })
+    expect(db.getTask(adoptTaskId)).toBeUndefined()
+  })
+
   it('replays the original report when the receipt is still retained', async () => {
     const { db, taskId, dispatchId, workerDone, dispatcher, workerMessages } = setupWorker()
 

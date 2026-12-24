@@ -1,3 +1,11 @@
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY,
+  ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY
+} from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
+import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { UnsentRequestError } from './unsent-request-error'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { INTERRUPT_UNAVAILABLE } from '../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { OrchestrationError } from '../orchestration-error'
@@ -65,4 +73,34 @@ export function sendResult(response: RuntimeRpcResponse<unknown>): unknown {
     throw new OrchestrationError(response.error.code, response.error.message, response.error.data)
   }
   return response.result
+}
+
+export function verifiedFederationCapabilities(
+  statusResponse: RuntimeRpcResponse<unknown>,
+  replayOnly: boolean
+) {
+  if (statusResponse.ok === false) {
+    throw new UnsentRequestError(
+      statusResponse.error.code,
+      statusResponse.error.message,
+      statusResponse.error.data
+    )
+  }
+  const status = statusResponse.result as RuntimeStatus
+  if (
+    !status.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY) ||
+    (replayOnly &&
+      !status.capabilities.includes(ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY))
+  ) {
+    throw new OrchestrationError(
+      'orchestration_migration_required',
+      'The connected worker server does not support the current orchestration contract. No effects were applied.',
+      orchestrationMigrationData('runtime_capability_missing')
+    )
+  }
+  const runtimeId = statusResponse._meta.runtimeId
+  const supportsSendInterrupt =
+    status.capabilities?.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY) ===
+    true
+  return { runtimeId, supportsSendInterrupt }
 }

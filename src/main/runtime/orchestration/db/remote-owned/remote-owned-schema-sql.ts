@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS remote_placements (
   creator_turn_source TEXT,
   -- Local room turn to bind when either the receipt or relay first identifies this worker.
   room_operation_id TEXT,
+  room_request_key TEXT,
   -- 1 after a same-key resend once the server had answered: its next answer proves no asker.
   asker_unproven     INTEGER NOT NULL DEFAULT 0
 );
