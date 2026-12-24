@@ -297,11 +297,10 @@ export class SettingsFileService {
     try {
       await withSettingsFileLock(this.path, () => this.writeLatest(create))
     } catch (error) {
-      // The changes stay pending in the profile and are retried.
-      // Old names keep working, so failing to rename them is nothing to report.
+      // Changes stay pending and are retried. Old names keep working, so that is no error.
       this.status = {
         ...this.status,
-        writeError: create || hasPending ? errorMessage(error) : undefined
+        writeError: hasPending || !this.content ? errorMessage(error) : undefined
       }
     }
   }
@@ -322,21 +321,19 @@ export class SettingsFileService {
       if (edits.size > 0 || renames.length > 0 || mustCreate) {
         const current = read.text ?? null
         const text = editSettingsFile(current ?? '', settingsFileEdits(edits), renames)
+        const parsed = parseSettingsFile(text)
+        if (!parsed.ok) {
+          throw new Error('Orca could not edit settings.json')
+        }
         if (!(await replaceSettingsFile(this.path, text, current))) {
           // Another program wrote the file meanwhile: read its version and patch that instead.
           continue
         }
-        const parsed = parseSettingsFile(text)
-        this.content = parsed.ok ? settingsFileContent(text, parsed.entries) : null
-        this.setFileStatus({ state: 'ok', ...this.content?.unused })
+        this.content = settingsFileContent(text, parsed.entries)
+        this.setFileStatus({ state: 'ok', ...this.content.unused })
       }
-      this.saveState(
-        settlePendingSettings(
-          this.readState(),
-          this.store.getSettings(),
-          this.content?.values ?? values
-        )
-      )
+      const held = this.content?.values ?? values
+      this.saveState(settlePendingSettings(this.readState(), this.store.getSettings(), held))
       this.status = { ...this.status, writeError: undefined }
       return
     }

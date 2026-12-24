@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
   applyEdits,
+  createScanner,
   findNodeAtLocation,
   getNodeValue,
   modify,
@@ -64,6 +65,42 @@ function renameEntry(text: string, { from, to, value }: SettingsFileRename): str
   return applyEdits(text, edits)
 }
 
+/** Removes one entry and its comma, and the line if nothing else is on it. Comments stay. */
+function removeEntry(text: string, key: string): string {
+  const root = parseTree(text, [], { allowTrailingComma: true })
+  const entry = root && findNodeAtLocation(root, [key])?.parent
+  if (!entry) {
+    return text
+  }
+  const tokenAfter = (offset: number): number => {
+    const scanner = createScanner(text, true)
+    scanner.setPosition(offset)
+    scanner.scan()
+    return scanner.getTokenOffset()
+  }
+  let start = entry.offset
+  let end = start + entry.length
+  const cuts: { offset: number; length: number; content: string }[] = []
+  const next = tokenAfter(end)
+  const previous = root.children?.[root.children.indexOf(entry) - 1]
+  if (text[next] === ',') {
+    if (text.slice(end, next).trim() === '') {
+      end = next + 1
+    } else {
+      cuts.push({ offset: next, length: 1, content: '' })
+    }
+  } else if (previous) {
+    cuts.push({ offset: tokenAfter(previous.offset + previous.length), length: 1, content: '' })
+  }
+  const before = /(?:^|\n)([ \t]*)$/.exec(text.slice(0, start))
+  const after = /^[ \t]*\r?\n/.exec(text.slice(end))
+  if (before && after) {
+    start -= before[1]?.length ?? 0
+    end += after[0].length
+  }
+  return applyEdits(text, [...cuts, { offset: start, length: end - start, content: '' }])
+}
+
 /** Changes only the given entries, keeping comments, order, indentation and line endings. */
 export function editSettingsFile(
   raw: string,
@@ -83,7 +120,10 @@ export function editSettingsFile(
     tabSize: indent.includes('\t') ? 1 : indent.length
   }
   const set = (key: string, value: unknown): void => {
-    text = applyEdits(text, modify(text, [key], value, { formattingOptions }))
+    text =
+      value === undefined
+        ? removeEntry(text, key)
+        : applyEdits(text, modify(text, [key], value, { formattingOptions }))
   }
   for (const rename of renames) {
     const renamed = renameEntry(text, rename)

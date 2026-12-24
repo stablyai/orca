@@ -29,7 +29,7 @@ After step 5, add the flag to `BAKED_ON` so remote servers and offline installs,
 
 ## Setting names
 
-The file has its own names, such as `terminal.fontSize`, set in `portable-settings.ts`; the profile database, remote servers and mobile keep Orca's keys. Lines written with those keys by earlier builds still work, and Orca renames them where they stand. An earlier build that opens a renamed file shows defaults until it is updated; the file keeps the settings.
+The file has its own names, such as `terminal.fontSize`, set in `portable-settings.ts`; the profile database, remote servers and mobile keep Orca's keys. Lines written with those keys by earlier builds still work, and Orca renames them where they stand. An earlier prerelease build that opens a renamed file shows defaults, and changes made in it are dropped, until it is updated; the file keeps the settings. Don't turn the flag off for someone in that state, because the profile then holds the defaults.
 
 ## Go or stop
 

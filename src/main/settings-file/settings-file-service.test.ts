@@ -123,6 +123,23 @@ describe('settings.json', () => {
     expect(service.getStatus().ignoredKeys).toEqual(['fromNewerOrca'])
   })
 
+  it('leaves valid JSON when the last setting of a file with trailing commas is cleared', async () => {
+    writeFileSync(path, '{\n  "editor.fontSize": 20, // big, bold\n}\n')
+    const { store, service } = await launch()
+
+    store.updateSettings({ editorFontSize: undefined })
+    await service.flush()
+
+    expect(fileText()).toBe('{\n   // big, bold\n}\n')
+    expect(service.getStatus()).toMatchObject({ state: 'ok', pendingCount: 0 })
+    store.updateSettings({ terminalFontSize: 15 })
+    await service.flush()
+    expect(parseSettingsFile(fileText())).toEqual({
+      ok: true,
+      entries: new Map([['terminal.fontSize', 15]])
+    })
+  })
+
   it('applies outside edits and resets a removed line to its default', async () => {
     writeFileSync(path, '{"terminal.fontSize": 12, "appearance.theme": "dark"}')
     const { store, service } = await launch()
@@ -437,6 +454,34 @@ describe('settings.json with old names', () => {
     expect((await launch()).store.getSettings().editorFontSize).toBeUndefined()
   })
 
+  it('applies a new word on an old line at once, not at the next launch', async () => {
+    writeFileSync(path, '{"ctrlTabOrderMode": "position", "defaultTuiAgent": "none"}')
+    const { store } = await launch()
+
+    expect(store.getSettings()).toMatchObject({
+      ctrlTabOrderMode: 'sequential',
+      defaultTuiAgent: 'blank'
+    })
+    expect(fileValues()).toEqual({ 'tab.switchOrder': 'position', 'agents.defaultAgent': 'none' })
+  })
+
+  it('keeps a usable old line while the new one is a mistake', async () => {
+    const both = '{"terminalFontSize": 18, "terminal.fontSize": "huge"}'
+    writeFileSync(path, both)
+    const { store, service } = await launch()
+
+    expect(store.getSettings().terminalFontSize).toBe(18)
+    expect(fileText()).toBe(both)
+    expect(service.getStatus()).toMatchObject({
+      ignoredKeys: [],
+      invalidKeys: ['terminal.fontSize']
+    })
+
+    store.updateSettings({ terminalFontSize: 22 })
+    await service.flush()
+    expect(fileValues()).toEqual({ 'terminal.fontSize': 22 })
+  })
+
   // Root ignores file permissions.
   it.skipIf(process.getuid?.() === 0)('still reads a file that cannot be renamed', async () => {
     await openedByOlderBuild()
@@ -446,7 +491,7 @@ describe('settings.json with old names', () => {
 
     expect(store.getSettings()).toMatchObject(upgraded)
     expect(fileText()).toBe(oldFile)
-    expect(service.getStatus().writeError).toBeUndefined()
+    expect((await service.ensureFile()).writeError).toBeUndefined()
     chmodSync(path, 0o644)
   })
 })

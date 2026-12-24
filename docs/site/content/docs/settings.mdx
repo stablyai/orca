@@ -281,44 +281,45 @@ A missing line means the default.
 
 ### Terminal
 
-| Name                                | Values                                        | Default                        |
-| ----------------------------------- | --------------------------------------------- | ------------------------------ |
-| `terminal.fontFamily`               | Font name                                     | Depends on the system          |
-| `terminal.fontSize`                 | Pixels                                        | `14`                           |
-| `terminal.fontWeight`               | 1–1000                                        | Depends on the system          |
-| `terminal.boldFontWeight`           | 1–1000                                        | `700`                          |
-| `terminal.lineHeight`               | Multiple of the font size                     | `1`                            |
-| `terminal.ligatures`                | `"auto"`, `"on"`, `"off"`                     | `"auto"`                       |
-| `terminal.darkTheme`                | Theme name                                    | `"Ghostty Default Style Dark"` |
-| `terminal.lightTheme`               | Theme name                                    | `"Builtin Tango Light"`        |
-| `terminal.separateLightTheme`       | `false` uses the dark theme in light mode too | `true`                         |
-| `terminal.backgroundOpacity`        | 0–1                                           | From the theme                 |
-| `terminal.minimumContrastRatio`     | 1–21; 1 keeps the app's own colors            | Automatic                      |
-| `terminal.cursorStyle`              | `"block"`, `"bar"`, `"underline"`             | `"block"`                      |
-| `terminal.cursorBlink`              | `true`, `false`                               | `true`                         |
-| `terminal.cursorOpacity`            | 0–1                                           | From the theme                 |
-| `terminal.paddingX`                 | Pixels on each side                           | Automatic                      |
-| `terminal.paddingY`                 | Pixels above and below                        | Automatic                      |
-| `terminal.darkDividerColor`         | Color                                         | `"#3f3f46"`                    |
-| `terminal.lightDividerColor`        | Color                                         | `"#d4d4d8"`                    |
-| `terminal.dividerThickness`         | Pixels                                        | `3`                            |
-| `terminal.activePaneOpacity`        | 0–1                                           | `1`                            |
-| `terminal.inactivePaneOpacity`      | 0–1                                           | `0.9`                          |
-| `terminal.paneFadeMs`               | Milliseconds                                  | `140`                          |
-| `terminal.scrollSpeed`              | Multiplier                                    | `1.15`                         |
-| `terminal.fastScrollSpeed`          | Multiplier                                    | `5`                            |
-| `terminal.tuiScrollSpeed`           | Multiplier for full-screen terminal apps      | `1`                            |
-| `terminal.scrollbackRows`           | Rows kept                                     | `5000`                         |
-| `terminal.scrollToBottomOnInput`    | `true`, `false`                               | `true`                         |
-| `terminal.copyOnSelect`             | `true`, `false`; also applies to chats        | `false`                        |
-| `terminal.trimIndentationOnCopy`    | `true`, `false`                               | `true`                         |
-| `terminal.wordSeparators`           | Characters that end a double-click selection  | Automatic                      |
-| `terminal.hideMouseWhileTyping`     | `true`, `false`                               | `false`                        |
-| `terminal.focusFollowsMouse`        | `true`, `false`                               | `false`                        |
-| `terminal.inlineImages`             | `true`, `false`                               | `true`                         |
-| `terminal.headerImagePreviews`      | `true`, `false`                               | `true`                         |
-| `terminal.shortcutPriority`         | `"orca"`, `"terminal"`                        | `"orca"`                       |
-| `terminal.shellHistoryPerWorkspace` | `true`, `false`                               | `true`                         |
+| Name                                | Values                                             | Default                        |
+| ----------------------------------- | -------------------------------------------------- | ------------------------------ |
+| `terminal.fontFamily`               | Font name                                          | Depends on the system          |
+| `terminal.fontSize`                 | Pixels                                             | `14`                           |
+| `terminal.fontWeight`               | 1–1000                                             | Depends on the system          |
+| `terminal.boldFontWeight`           | 1–1000                                             | `700`                          |
+| `terminal.lineHeight`               | Multiple of the font size                          | `1`                            |
+| `terminal.ligatures`                | `"auto"`, `"on"`, `"off"`                          | `"auto"`                       |
+| `terminal.darkTheme`                | Theme name                                         | `"Ghostty Default Style Dark"` |
+| `terminal.lightTheme`               | Theme name                                         | `"Builtin Tango Light"`        |
+| `terminal.separateLightTheme`       | `false` uses the dark theme in light mode too      | `true`                         |
+| `terminal.backgroundOpacity`        | 0–1                                                | From the theme                 |
+| `terminal.minimumContrastRatio`     | 1–21; 1 keeps the app's own colors                 | Automatic                      |
+| `terminal.cursorStyle`              | `"block"`, `"bar"`, `"underline"`                  | `"block"`                      |
+| `terminal.cursorBlink`              | `true`, `false`                                    | `true`                         |
+| `terminal.cursorOpacity`            | 0–1                                                | From the theme                 |
+| `terminal.paddingX`                 | Pixels on each side                                | `4`                            |
+| `terminal.paddingY`                 | Pixels above and below                             | `4`                            |
+| `terminal.darkDividerColor`         | Color                                              | `"#3f3f46"`                    |
+| `terminal.lightDividerColor`        | Color                                              | `"#d4d4d8"`                    |
+| `terminal.dividerThickness`         | 1–32 pixels                                        | `3`                            |
+| `terminal.activePaneOpacity`        | 0–1                                                | `1`                            |
+| `terminal.inactivePaneOpacity`      | 0–1                                                | `0.9`                          |
+| `terminal.paneFadeMs`               | 0–5000 milliseconds                                | `140`                          |
+| `terminal.scrollSpeed`              | 0.1–10                                             | `1.15`                         |
+| `terminal.fastScrollSpeed`          | 1–20                                               | `5`                            |
+| `terminal.tuiScrollSpeed`           | Whole number from 1, for full-screen terminal apps | `1`                            |
+| `terminal.scrollbackRows`           | 1000–50000 rows                                    | `5000`                         |
+| `terminal.scrollToBottomOnInput`    | `true`, `false`                                    | `true`                         |
+| `terminal.copyOnSelect`             | `true`, `false`; also applies to chats             | `false`                        |
+| `terminal.trimIndentationOnCopy`    | `true`, `false`                                    | `true`                         |
+| `terminal.wordSeparators`           | Characters that end a double-click selection       | Automatic                      |
+| `terminal.linkMiddleClickAction`    | `"open"`, `"menu"`, `"none"`                       | `"open"`                       |
+| `terminal.hideMouseWhileTyping`     | `true`, `false`                                    | `false`                        |
+| `terminal.focusFollowsMouse`        | `true`, `false`                                    | `false`                        |
+| `terminal.inlineImages`             | `true`, `false`                                    | `true`                         |
+| `terminal.headerImagePreviews`      | `true`, `false`                                    | `true`                         |
+| `terminal.shortcutPriority`         | `"orca"`, `"terminal"`                             | `"orca"`                       |
+| `terminal.shellHistoryPerWorkspace` | `true`, `false`                                    | `true`                         |
 
 ### Editor, Markdown, and diffs
 
@@ -356,32 +357,31 @@ A missing line means the default.
 | `files.followSymlinks`      | `true`, `false`                                          | `false`           |
 | `git.branchPrefix`          | `"git-username"`, `"custom"`, `"none"`                   | `"git-username"`  |
 | `git.customBranchPrefix`    | Used when `git.branchPrefix` is `"custom"`               | `""`              |
-| `git.autoRenameBranches`    | `true`, `false`                                          | `true`            |
+| `git.autoRenameBranches`    | `true`, `false`; also renames the workspace              | `true`            |
 | `git.jiraKeyCase`           | `"lowercase"`, `"preserve"`                              | `"lowercase"`     |
-| `git.keepLocalMainUpToDate` | `true`, `false`                                          | `false`           |
+| `git.updateLocalBaseBranch` | `true` updates it when you create a workspace            | `false`           |
 | `git.compareWithUpstream`   | `true`, `false`                                          | `false`           |
 | `git.changesView`           | `"list"`, `"tree"`                                       | `"list"`          |
 | `git.changesGroupOrder`     | `"changes-first"`, `"staged-first"`, `"untracked-first"` | `"changes-first"` |
-| `git.prAutoRefresh`         | `"normal"`, `"reduced"`, `"minimal"`, `"off"`            | `"normal"`        |
+| `git.prUpdates`             | `"automatic"`, `"less-often"`, `"rarely"`, `"manual"`    | `"automatic"`     |
 
 ### Tabs, links, and confirmations
 
-| Name                       | Values                          | Default    |
-| -------------------------- | ------------------------------- | ---------- |
-| `tab.switchOrder`          | `"recent"`, `"position"`        | `"recent"` |
-| `tab.autoName`             | `true`, `false`                 | `false`    |
-| `links.openInOrca`         | `true`, `false`                 | `false`    |
-| `links.openInBackground`   | `true`, `false`                 | `false`    |
-| `links.invertWithShift`    | Shift opens links the other way | `false`    |
-| `links.clickAction`        | `"menu"`, `"open"`, `"none"`    | `"menu"`   |
-| `links.middleClickAction`  | `"open"`, `"menu"`, `"none"`    | `"open"`   |
-| `links.previews`           | `true`, `false`                 | `true`     |
-| `confirm.closePinnedTab`   | `true`, `false`                 | `true`     |
-| `confirm.closeRunningWork` | `true`, `false`                 | `true`     |
-| `confirm.deleteWorkspace`  | `true`, `false`                 | `true`     |
-| `confirm.deleteChat`       | `true`, `false`                 | `true`     |
-| `confirm.deleteAutomation` | `true`, `false`                 | `true`     |
-| `confirm.deleteArtifact`   | `true`, `false`                 | `true`     |
+| Name                       | Values                                                                              | Default    |
+| -------------------------- | ----------------------------------------------------------------------------------- | ---------- |
+| `tab.switchOrder`          | `"recent"`, `"position"`                                                            | `"recent"` |
+| `tab.autoName`             | `true`, `false`                                                                     | `false`    |
+| `links.openInOrca`         | `true`, `false`                                                                     | `false`    |
+| `links.openInBackground`   | `true`, `false`                                                                     | `false`    |
+| `links.invertWithShift`    | Shift opens links the other way                                                     | `false`    |
+| `links.clickAction`        | `"menu"`, `"open"`, or `"none"` to require Cmd/Ctrl. Web links in chats always open | `"menu"`   |
+| `links.previews`           | `true`, `false`                                                                     | `true`     |
+| `confirm.closePinnedTab`   | `true`, `false`                                                                     | `true`     |
+| `confirm.closeRunningWork` | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteWorkspace`  | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteChat`       | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteAutomation` | `true`, `false`                                                                     | `true`     |
+| `confirm.deleteArtifact`   | `true`, `false`                                                                     | `true`     |
 
 ### Agents and chat
 

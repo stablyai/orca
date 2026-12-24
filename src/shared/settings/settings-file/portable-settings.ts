@@ -139,7 +139,7 @@ const PORTABLE_SETTINGS = {
     words(['actions', 'menu'])
   ),
   terminalUrlMiddleClickBehavior: setting(
-    'links.middleClickAction',
+    'terminal.linkMiddleClickAction',
     oneOf('terminalUrlMiddleClickBehavior')('open', 'actions', 'none'),
     words(['actions', 'menu'])
   ),
@@ -195,11 +195,16 @@ const PORTABLE_SETTINGS = {
     oneOf('jiraIssueKeyCasing')('lowercase', 'preserve')
   ),
   autoRenameBranchFromWork: setting('git.autoRenameBranches', bool),
-  refreshLocalBaseRefOnWorktreeCreate: setting('git.keepLocalMainUpToDate', bool),
+  refreshLocalBaseRefOnWorktreeCreate: setting('git.updateLocalBaseBranch', bool),
   prAutoRefresh: setting(
-    'git.prAutoRefresh',
+    'git.prUpdates',
     oneOf('prAutoRefresh')('default', 'off', 'reduced', 'minimal'),
-    words(['default', 'normal'])
+    words(
+      ['default', 'automatic'],
+      ['reduced', 'less-often'],
+      ['minimal', 'rarely'],
+      ['off', 'manual']
+    )
   ),
 
   // Tabs, links and confirmations
