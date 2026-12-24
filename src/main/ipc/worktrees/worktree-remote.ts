@@ -207,6 +207,7 @@ import {
 import {
   getBranchNameOverrideCandidate,
   getGeneratedWorktreeCreateCandidate,
+  getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../workspaces/creation/worktree-create-candidates'
@@ -1267,16 +1268,14 @@ async function performLocalWorktreeCreate(
         }
       }
     }
-  } else {
-    if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
-      legacyFetchPromise = gitExecFileAsync(['fetch', 'origin'], {
-        ...localGitExecOptions,
-        timeout: CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS
-      })
-        .then(() => undefined)
-        .catch(() => undefined)
-      emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
-    }
+  } else if (!(await hasLocalWorktreeBaseRef(repo.path, baseBranch, localGitExecOptions))) {
+    legacyFetchPromise = gitExecFileAsync(['fetch', 'origin'], {
+      ...localGitExecOptions,
+      timeout: CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS
+    })
+      .then(() => undefined)
+      .catch(() => undefined)
+    emitCreateWorktreeProgress(mainWindow, 'fetching', args.creationId)
   }
   const workspaceRoot =
     taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, worktreePathSettings))
@@ -1429,14 +1428,22 @@ async function performLocalWorktreeCreate(
       const isRetiredName = retiredNameRegistry
         ? createRetiredNameLookup(retiredNameRegistry)
         : null
+      const maxAttempts =
+        shouldRetireGeneratedName || selectedReuseBranchName || args.branchNameOverride
+          ? WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+          : WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS * 2
       // Existing review branches need matching branch/path suffixes rather than blocking creation.
-      for (
-        let suffix = 1, attempts = 0;
-        attempts < WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS;
-        suffix += 1
-      ) {
+      for (let suffix = 1, attempts = 0; attempts < maxAttempts; suffix += 1) {
         if (exactName && suffix > 1) {
           throw exactNameTakenError(requestedName)
+        }
+        if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
+          suffix = await getSuffixAfterHighestTakenBranch(
+            repo.path,
+            branchName,
+            suffix - 1,
+            localWorktreeGitOptions
+          )
         }
         effectiveSanitizedName = shouldRetireGeneratedName
           ? getGeneratedWorktreeCreateCandidate(
@@ -1530,43 +1537,41 @@ async function performLocalWorktreeCreate(
           !exactName &&
           lastBranchConflictKind &&
           isAllowedPushTargetRemoteConflict(lastBranchConflictKind, branchName, args)
-        if (lastBranchConflictKind) {
-          if (allowedPushTargetRemoteConflict) {
-            lastExistingPR = null
-            let lookupFailed = false
-            const selectedReview = getSelectedReviewBranch(args)
-            if (selectedReview?.provider === 'github') {
-              try {
-                lastExistingPR = await getLocalGitHubPrForBranch(
-                  repo.path,
-                  branchName,
-                  localWorktreeGitOptions,
-                  {
-                    number: selectedReview.number,
-                    request: args,
-                    preference: repo.issueSourcePreference
-                  }
-                )
-              } catch {
-                lookupFailed = true
-              }
-              if (!lookupFailed && isMatchingSelectedGitHubPr(lastExistingPR, args, branchName)) {
-                lastBranchConflictKind = null
-              } else if (lastExistingPR) {
-                lastExistingReviewNumber = lastExistingPR.number
-              }
-            } else if (selectedReview) {
-              let hostedReview: Awaited<ReturnType<typeof getSelectedHostedReviewForBranch>> = null
-              try {
-                hostedReview = await getSelectedHostedReviewForBranch(repo, branchName, args)
-              } catch {
-                lookupFailed = true
-              }
-              if (!lookupFailed && hostedReview?.matchesSelected) {
-                lastBranchConflictKind = null
-              } else if (hostedReview) {
-                lastExistingReviewNumber = hostedReview.number
-              }
+        if (lastBranchConflictKind && allowedPushTargetRemoteConflict) {
+          lastExistingPR = null
+          let lookupFailed = false
+          const selectedReview = getSelectedReviewBranch(args)
+          if (selectedReview?.provider === 'github') {
+            try {
+              lastExistingPR = await getLocalGitHubPrForBranch(
+                repo.path,
+                branchName,
+                localWorktreeGitOptions,
+                {
+                  number: selectedReview.number,
+                  request: args,
+                  preference: repo.issueSourcePreference
+                }
+              )
+            } catch {
+              lookupFailed = true
+            }
+            if (!lookupFailed && isMatchingSelectedGitHubPr(lastExistingPR, args, branchName)) {
+              lastBranchConflictKind = null
+            } else if (lastExistingPR) {
+              lastExistingReviewNumber = lastExistingPR.number
+            }
+          } else if (selectedReview) {
+            let hostedReview: Awaited<ReturnType<typeof getSelectedHostedReviewForBranch>> = null
+            try {
+              hostedReview = await getSelectedHostedReviewForBranch(repo, branchName, args)
+            } catch {
+              lookupFailed = true
+            }
+            if (!lookupFailed && hostedReview?.matchesSelected) {
+              lastBranchConflictKind = null
+            } else if (hostedReview) {
+              lastExistingReviewNumber = hostedReview.number
             }
           }
         }

@@ -1,13 +1,14 @@
 import { useSyncExternalStore } from 'react'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { FsWatchPausedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 // Local watch roots whose auto-reload main reports paused, plus roots whose watch request failed here.
 const pausedByMain = new Set<string>()
 const failedRequests = new Set<string>()
 // Roots this renderer holds a watch on; a push that lands after release must not resurrect an entry.
 const heldRoots = new Set<string>()
-const subscribers = new Set<() => void>()
+const subscribers = createListenerSet()
 
 function rootKey(rootPath: string): string {
   return normalizeRuntimePathForComparison(rootPath)
@@ -23,9 +24,7 @@ function update(set: Set<string>, rootPath: string, on: boolean): void {
   } else {
     set.delete(key)
   }
-  for (const notify of subscribers) {
-    notify()
-  }
+  subscribers.notify()
 }
 
 export function applyLocalWatchPausedPayload(payload: FsWatchPausedPayload): void {
@@ -55,11 +54,6 @@ export function forgetLocalWatchRoot(rootPath: string): void {
   update(failedRequests, rootPath, false)
 }
 
-function subscribe(notify: () => void): () => void {
-  subscribers.add(notify)
-  return () => subscribers.delete(notify)
-}
-
 /** The deepest held root containing the file is the watch that serves it (worktree, folder or tab-folder watch). */
 export function isLocalFileWatchPaused(filePath: string | null | undefined): boolean {
   if (!filePath) {
@@ -79,7 +73,7 @@ export function isLocalFileWatchPaused(filePath: string | null | undefined): boo
 export function useLocalFileWatchPaused(filePath: string | null | undefined): boolean {
   // A boolean snapshot: unrelated roots changing state don't re-render this file's header.
   return useSyncExternalStore(
-    subscribe,
+    subscribers.subscribe,
     () => isLocalFileWatchPaused(filePath),
     () => false
   )
