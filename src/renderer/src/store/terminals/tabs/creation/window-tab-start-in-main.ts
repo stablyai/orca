@@ -9,6 +9,7 @@ import type { WindowTabCreateReply } from '../../../../../../shared/rpc-contract
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isSupportedWindowsShellOverride } from '../../../../../../shared/shell/launch/windows-terminal-shell'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AppState } from '../../../types'
 import { getRemoteConnectionIdForWorktree, worktreeUsesWslPath } from './terminal-workspace-routing'
 import { askMainToStartPane, settlePaneStartOwner } from './pane-start-owner'
@@ -138,7 +139,7 @@ export function createWindowTabInMain(
       return { ...written, frameSeq }
     },
     (error: unknown): LayoutApplyReply => {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (message === 'host_not_owned') {
         // Main wrote and started nothing: a twin's paired server may hold it (the window starts it), else it closes.
         return { ok: false, code: 'host_not_owned' }
