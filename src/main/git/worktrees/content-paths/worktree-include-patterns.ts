@@ -1,5 +1,5 @@
 import { readdir, realpath } from 'node:fs/promises'
-import { isAbsolute, join, relative, sep } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -127,37 +127,69 @@ async function expandAroundLiterals(
   return expanded.flat()
 }
 
-function isInside(folder: string, path: string): boolean {
-  const fromFolder = relative(folder, path)
-  return fromFolder !== '..' && !fromFolder.startsWith(`..${sep}`) && !isAbsolute(fromFolder)
+function pathKey(path: string): string {
+  const absolute = resolve(path)
+  return process.platform === 'win32' ? absolute.toLowerCase() : absolute
+}
+
+function* ancestors(path: string): Generator<string> {
+  let current = pathKey(path)
+  while (true) {
+    yield current
+    const parent = dirname(current)
+    if (parent === current) {
+      return
+    }
+    current = parent
+  }
 }
 
 /** Copying a linked worktree would leave two checkouts claiming one registration. */
-async function withoutLinkedWorktrees(
+export async function withoutLinkedWorktrees(
   repoPath: string,
-  entries: readonly IgnoredEntry[]
-): Promise<IgnoredEntry[]> {
+  sortedPaths: readonly string[],
+  limit: number
+): Promise<string[]> {
   const root = await realpath(repoPath)
   const worktrees = await Promise.all(
     (await listLinkedWorktreePaths(repoPath)).map((path) => realpath(path).catch(() => path))
   )
-  const allowed = await mapWithConcurrency(entries, PATH_CONCURRENCY, async (entry) => {
-    const path = join(root, entry.path)
-    // Copies follow a top-level link, so its target counts; the repo itself is a checkout too.
-    const target = await realpath(path).catch(() => path)
-    const holdsWorktree =
-      [root, ...worktrees].some((worktree) => isInside(target, worktree)) ||
-      worktrees.some((worktree) => isInside(worktree, path))
-    if (holdsWorktree) {
-      console.warn(`[worktree-include] Skipping "${entry.path}": it contains another worktree`)
+  const linked = new Set(worktrees.map(pathKey))
+  const containers = new Set<string>()
+  for (const checkout of [root, ...worktrees]) {
+    for (const ancestor of ancestors(checkout)) {
+      containers.add(ancestor)
     }
-    return !holdsWorktree
-  })
-  return entries.filter((_, index) => allowed[index])
+  }
+
+  const allowed: string[] = []
+  for (let start = 0; start < sortedPaths.length; start += PATH_CONCURRENCY) {
+    const batch = sortedPaths.slice(start, start + PATH_CONCURRENCY)
+    const safe = await Promise.all(
+      batch.map(async (entry) => {
+        const path = join(root, entry)
+        // The copier follows top-level links, but the entry itself can also be inside a checkout.
+        const target = await realpath(path).catch(() => path)
+        if (
+          containers.has(pathKey(target)) ||
+          [...ancestors(path)].some((parent) => linked.has(parent))
+        ) {
+          console.warn(`[worktree-include] Skipping "${entry}": it contains another worktree`)
+          return false
+        }
+        return true
+      })
+    )
+    allowed.push(...batch.filter((_, index) => safe[index]))
+    if (allowed.length >= limit) {
+      return allowed.slice(0, limit)
+    }
+  }
+  return allowed
 }
 
 /** Gitignored paths matching .gitignore-style patterns, minus the literal entries; git does the matching so the rules are exactly its own. */
-export async function findWorktreeIncludePatternPaths(
+export async function listWorktreeIncludePatternCandidates(
   repoPath: string,
   patterns: readonly string[],
   literalPaths: readonly string[] = [],
@@ -190,5 +222,5 @@ export async function findWorktreeIncludePatternPaths(
   const entries = await mapWithConcurrency(intersect(matches, ignored), PATH_CONCURRENCY, (entry) =>
     expandAroundLiterals(repoPath, entry, literals)
   )
-  return (await withoutLinkedWorktrees(repoPath, entries.flat())).map((entry) => entry.path)
+  return entries.flat().map((entry) => entry.path)
 }
