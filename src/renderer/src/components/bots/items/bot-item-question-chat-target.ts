@@ -28,6 +28,7 @@ export const useBotItemQuestionChatTarget = create<{
 
 let latestRequest = 0
 let stopOwnershipWatch: (() => void) | undefined
+let targetTimeout: ReturnType<typeof setTimeout> | undefined
 let ownershipLoss: { target: BotItemQuestionChatTarget; release: () => void } | undefined
 
 export function onQuestionOwnershipLoss(
@@ -57,6 +58,8 @@ export function questionOwnershipUnavailable(requestId: number): void {
 
 export function cancelBotItemQuestionOpen(): void {
   latestRequest += 1
+  clearTimeout(targetTimeout)
+  targetTimeout = undefined
   stopOwnershipWatch?.()
   stopOwnershipWatch = undefined
   useBotItemQuestionChatTarget.setState({ target: null, claimed: false })
@@ -76,6 +79,8 @@ export function targetBotItemQuestion(target: BotItemQuestionChatTarget): void {
     return
   }
   stopOwnershipWatch?.()
+  clearTimeout(targetTimeout)
+  targetTimeout = undefined
   useBotItemQuestionChatTarget.setState({ target, claimed: false })
   const checkOwner = (): void => {
     if (
@@ -92,13 +97,21 @@ export function targetBotItemQuestion(target: BotItemQuestionChatTarget): void {
   }
   stopOwnershipWatch = subscribeWindowOwnershipSnapshot(checkOwner)
   checkOwner()
-  setTimeout(() => {
+  if (useBotItemQuestionChatTarget.getState().target !== target) {
+    return
+  }
+  const timeout = setTimeout(() => {
+    if (targetTimeout !== timeout) {
+      return
+    }
+    targetTimeout = undefined
     const state = useBotItemQuestionChatTarget.getState()
     if (state.target === target && !state.claimed) {
       consumeBotItemQuestion(target)
       toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
     }
   }, 30_000)
+  targetTimeout = timeout
 }
 
 export function claimBotItemQuestion(target: BotItemQuestionChatTarget): void {
@@ -109,6 +122,8 @@ export function claimBotItemQuestion(target: BotItemQuestionChatTarget): void {
 
 export function consumeBotItemQuestion(target: BotItemQuestionChatTarget): void {
   if (useBotItemQuestionChatTarget.getState().target === target) {
+    clearTimeout(targetTimeout)
+    targetTimeout = undefined
     stopOwnershipWatch?.()
     stopOwnershipWatch = undefined
     useBotItemQuestionChatTarget.setState({ target: null })

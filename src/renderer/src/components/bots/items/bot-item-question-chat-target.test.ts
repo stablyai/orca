@@ -79,6 +79,39 @@ it('reports a current ownership loss before a target is published only once', ()
   notice.mockRestore()
 })
 
+it('clears a replaced question timer without affecting the newer target', () => {
+  vi.useFakeTimers()
+  const notice = vi.spyOn(toast, 'info').mockImplementation(() => '')
+  try {
+    const first = beginBotItemQuestionOpen()
+    targetBotItemQuestion({
+      requestId: first,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceId: 'folder:home',
+      sessionId: 'chat',
+      itemUid: 'one',
+      questionId: 'one'
+    })
+    const second = beginBotItemQuestionOpen()
+    targetBotItemQuestion({
+      requestId: second,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceId: 'folder:home',
+      sessionId: 'chat',
+      itemUid: 'two',
+      questionId: 'two'
+    })
+    expect(vi.getTimerCount()).toBe(1)
+    expect(useBotItemQuestionChatTarget.getState().target?.requestId).toBe(second)
+    cancelBotItemQuestionOpen()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(notice).not.toHaveBeenCalled()
+  } finally {
+    notice.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
 it('retires only the question in the navigating transcript', () => {
   const requestId = beginBotItemQuestionOpen()
   const target: BotItemQuestionChatTarget = {
