@@ -8,6 +8,7 @@ import {
 } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { sendGuestCdpCommand } from '../../../cdp/debugger/guest-cdp-command'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
+import { settingRollbacks } from './browser-manager-viewport-recovery'
 import { BrowserManagerQueries } from '../browser-manager-queries'
 import type {
   HeldAgentViewport,
@@ -106,8 +107,8 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerQueries 
                 // A late retry can finish a newer desktop preset whose metrics timed out.
                 rollback: finishPreset
                   ? finishLegacy
-                    ? { touch: start, identity: start, ...attempt, ...(device ? { device } : {}) }
-                    : { ...attempt, touch: stale?.touch, identity: stale?.identity, device }
+                    ? { ...settingRollbacks(start), ...attempt, ...(device ? { device } : {}) }
+                    : { ...attempt, ...settingRollbacks(stale), device }
                   : device
                     ? { ...attempt, device }
                     : attempt,

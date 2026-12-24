@@ -693,3 +693,46 @@ it('retains a newer stale epoch and a mid-operation deferred touch failure acros
   recordViewportRecoveryOutcome(presets, PAGE_ID, guest, wrapped, true, true, true, true)
   expect(presets.get(PAGE_ID)?.stale).toEqual({ touch: 6 })
 })
+
+it('emits mouse touch events in mobile viewport and disables them on desktop', async () => {
+  const emitCalls: (Record<string, unknown> | undefined)[] = []
+  guest.setCdpHook((method, params) => {
+    if (method === 'Emulation.setEmitTouchEventsForMouse') {
+      emitCalls.push(params)
+    }
+    return null
+  })
+
+  expect(await manager.setViewportOverride(PAGE_ID, MOBILE, { source: 'agent' })).toBe(true)
+  expect(await manager.setViewportOverride(PAGE_ID, DESKTOP, { source: 'agent' })).toBe(true)
+  expect(emitCalls).toEqual([{ enabled: true, configuration: 'mobile' }, { enabled: false }])
+})
+
+it('rolls back mouse touch emulation even after a newer third-party touch write', async () => {
+  const viewerMetrics = await connectSizedViewer()
+  const emitCalls: (Record<string, unknown> | undefined)[] = []
+  let failUaOnce = true
+  guest.setCdpHook((method, params) => {
+    if (method === 'Emulation.setEmitTouchEventsForMouse') {
+      emitCalls.push(params)
+    }
+    if (method === 'Emulation.setUserAgentOverride' && failUaOnce) {
+      failUaOnce = false
+      return new Error('transient UA write failure')
+    }
+    return null
+  })
+
+  expect(await manager.setViewportOverride(PAGE_ID, MOBILE, { source: 'agent' })).toBe(false)
+  await sendGuestCdpCommand(
+    guest,
+    'Emulation.setTouchEmulationEnabled',
+    { enabled: true, maxTouchPoints: 5 },
+    undefined,
+    { fromDebugger: true }
+  )
+  await disconnectSizedViewer(viewerMetrics)
+
+  expect(guest.cdpState.touchEnabled).toBe(true)
+  expect(emitCalls.at(-1)).toEqual({ enabled: false })
+})

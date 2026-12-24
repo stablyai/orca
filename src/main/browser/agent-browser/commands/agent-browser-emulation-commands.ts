@@ -7,7 +7,7 @@ import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { BrowserWindow } from 'electron'
 import { applyAgentViewport, parseAgentDevice } from './agent-browser-viewport'
-import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
+import { sendTouchEmulation } from '../../cdp/input/guest-touch-emulation'
 import { agentBrowserSetMediaArguments } from '../protocol/agent-browser-set-media-arguments'
 import { setBrowserGuestHttpAuthCredentials } from '../../guest-lifecycle/prompts/browser-http-auth-credentials'
 import { agentBrowserOfflineCommand } from '../protocol/agent-browser-offline'
@@ -107,7 +107,7 @@ export class AgentBrowserEmulationCommands {
         const mobile =
           !!size && typeof size === 'object' && 'mobile' in size && size.mobile === true
         if (!metrics) {
-          await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touchParams(mobile))
+          await sendTouchEmulation(wc, mobile, sendGuestCdpCommand)
         }
         const device = parseAgentDevice(size, !!metrics)
         if (device) {
