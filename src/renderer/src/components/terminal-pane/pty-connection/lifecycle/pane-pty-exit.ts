@@ -2,6 +2,7 @@ import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
 } from '../../provider-notices/terminal-notice-lifetime'
+import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
 import {
@@ -47,7 +48,10 @@ export function initializePanePtyExit(session: ConnectPanePtySession): void {
     if (targetPaneId !== null) {
       // Retain newborn split failures for diagnostics, moving focus to a sibling with a live PTY.
       session.manager.setActivePane(targetPaneId, {
-        focus: session.deps.isActiveRef.current && session.deps.isVisibleRef.current
+        focus:
+          session.deps.isActiveRef.current &&
+          session.deps.isVisibleRef.current &&
+          isFocusInsideOrUnclaimed(session.pane.container)
       })
     }
   }

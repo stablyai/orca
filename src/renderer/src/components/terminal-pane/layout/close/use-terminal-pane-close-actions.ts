@@ -88,7 +88,7 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
       } else {
         syncPanePtyLayoutBinding(paneId, null)
       }
-      manager.closePane(paneId)
+      manager.closePane(paneId, reason === 'user')
     },
     [
       clearSessionRestoredBannerForPane,

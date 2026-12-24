@@ -202,3 +202,65 @@ describe("panes main's frame adds to the tab the user is typing in", () => {
     expect(focusAfterSplit(newLeafId)).toEqual(expected)
   })
 })
+
+describe('a split pane that goes away', () => {
+  let manager: InstanceType<typeof PaneManager>
+  let endingPaneId: number
+
+  const keyboardIn = (): string | undefined =>
+    manager.getPanes().find((pane) => pane.container.contains(document.activeElement))?.leafId
+
+  beforeEach(() => {
+    vi.stubGlobal('requestAnimationFrame', () => 1)
+    vi.stubGlobal('cancelAnimationFrame', () => {})
+    manager = new PaneManager(document.body.appendChild(document.createElement('div')), {
+      linkOpenHint: () => ''
+    })
+    const survivor = manager.createInitialPane({ leafId: LEAF_A, focus: false })
+    endingPaneId = manager.splitPane(survivor.id, 'vertical', { leafId: LEAF_B })?.id ?? -1
+  })
+
+  afterEach(() => {
+    manager.destroy()
+    document.body.replaceChildren()
+    vi.unstubAllGlobals()
+  })
+
+  function moveKeyboardTo(html: string): Element | null {
+    document.body.insertAdjacentHTML('beforeend', html)
+    document.querySelector<HTMLElement>('[data-user-is-here]')?.focus()
+    return document.activeElement
+  }
+
+  it.each([
+    ['a commit message', '<textarea data-user-is-here></textarea>'],
+    ['a dialog field', '<div role="dialog"><input data-user-is-here /></div>'],
+    ['the code editor', '<div class="native-edit-context" tabindex="0" data-user-is-here></div>'],
+    ['another terminal', '<textarea class="xterm-helper-textarea" data-user-is-here></textarea>'],
+    ['a file row', '<button data-user-is-here>README.md</button>']
+  ])('ending by itself leaves the keyboard in %s', (_place, html) => {
+    const typingIn = moveKeyboardTo(html)
+    expect(typingIn?.hasAttribute('data-user-is-here')).toBe(true)
+
+    manager.closePane(endingPaneId)
+
+    expect(manager.getActivePane()?.leafId).toBe(LEAF_A)
+    expect(document.activeElement).toBe(typingIn)
+  })
+
+  it('ending by itself hands the keyboard it held to the pane beside it', () => {
+    expect(keyboardIn()).toBe(LEAF_B)
+
+    manager.closePane(endingPaneId)
+
+    expect(keyboardIn()).toBe(LEAF_A)
+  })
+
+  it('closed by the user from a button moves the keyboard to the pane beside it', () => {
+    moveKeyboardTo('<button data-user-is-here>Close Pane</button>')
+
+    manager.closePane(endingPaneId, true)
+
+    expect(keyboardIn()).toBe(LEAF_A)
+  })
+})
