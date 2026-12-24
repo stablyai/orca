@@ -41,6 +41,14 @@ export function useNativeChatMcpAppAsksShown(sessionId: string, showing: boolean
   }, [sessionId, showing])
 }
 
+/** Whether the chat shows such a permission card. */
+export function useNativeChatPairedAsksShown(sessionId: string | null): boolean {
+  return useSyncExternalStore(
+    askListeners.subscribe,
+    () => sessionId !== null && askingChats.has(sessionId)
+  )
+}
+
 /** Null without a transport: a chat that can't send, such as a resolved one, offers its apps nothing. */
 export function useNativeChatMcpAppChat(
   transport: NativeChatStructuredComposerTransport | undefined,
@@ -48,10 +56,7 @@ export function useNativeChatMcpAppChat(
   hostWork: { actionablePromptIds?: readonly string[] } | null | undefined,
   sessionId: string | null
 ): NativeChatMcpAppChat | null {
-  const asks = useSyncExternalStore(
-    askListeners.subscribe,
-    () => sessionId !== null && askingChats.has(sessionId)
-  )
+  const asks = useNativeChatPairedAsksShown(sessionId)
   const latest = useRef({ transport, agent })
   useLayoutEffect(() => {
     latest.current = { transport, agent }
