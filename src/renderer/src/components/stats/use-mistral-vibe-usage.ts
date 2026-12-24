@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -51,9 +52,9 @@ async function refreshMistralVibeUsage(
 
 export function useMistralVibeUsage(): MistralVibeUsage {
   const t = useTranslate()
-  const host = useAppStore((s) => s.statsHost)
-  const localReading = useAppStore((s) => s.rateLimits.mistralVibe)
-  const localConfigured = useAppStore((s) => s.rateLimits.mistralVibeAuthConfigured)
+  const host = useAppStoreKey('statsHost')
+  const localReading = useAppStoreKey('rateLimits', (limits) => limits.mistralVibe)
+  const localConfigured = useAppStoreKey('rateLimits', (limits) => limits.mistralVibeAuthConfigured)
   const [remote, setRemote] = useState<RateLimitState | null>(null)
   const [pending, setPending] = useState(false)
   const [known, setKnown] = useState(false)
@@ -68,7 +69,7 @@ export function useMistralVibeUsage(): MistralVibeUsage {
       onReading: (rateLimits) => {
         setKnown(rateLimits?.mistralVibeAuthConfigured !== undefined)
         if (host.kind === 'local' && rateLimits) {
-          useAppStore.setState({ rateLimits })
+          appStoreActions.setRateLimitsFromPush(rateLimits)
         } else {
           setRemote(rateLimits)
         }
@@ -103,14 +104,13 @@ export function useMistralVibeUsage(): MistralVibeUsage {
     error,
     refresh,
     openAccounts: () => {
-      const store = useAppStore.getState()
-      store.openSettingsTarget({
+      appStoreActions.openSettingsTarget({
         pane: 'accounts',
         repoId: null,
         sectionId: 'accounts-mistral-vibe',
         hostScope: host
       })
-      store.openSettingsPage()
+      appStoreActions.openSettingsPage()
     }
   }
 }

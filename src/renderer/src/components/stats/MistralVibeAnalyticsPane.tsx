@@ -6,7 +6,7 @@ import type {
   MistralVibeUsageRange,
   MistralVibeUsageScope
 } from '../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { MistralVibeUsageDetails } from './MistralVibeUsageDetails'
@@ -53,16 +53,16 @@ const RANGE_LABELS: Record<MistralVibeUsageRange, string> = {
 export function MistralVibeAnalyticsPane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const scanState = useAppStore((state) => state.mistralVibeUsageScanState)
-  const failure = useAppStore((state) => state.mistralVibeUsageFailure)
+  const scanState = useAppStoreKey('mistralVibeUsageScanState')
+  const failure = useAppStoreKey('mistralVibeUsageFailure')
   const failureMessage = usageFailureMessage(failure, t)
-  const summary = useAppStore((state) => state.mistralVibeUsageSummary)
-  const daily = useAppStore((state) => state.mistralVibeUsageDaily)
-  const modelBreakdown = useAppStore((state) => state.mistralVibeUsageModelBreakdown)
-  const projectBreakdown = useAppStore((state) => state.mistralVibeUsageProjectBreakdown)
-  const recentSessions = useAppStore((state) => state.mistralVibeUsageRecentSessions)
-  const scope = useAppStore((state) => state.mistralVibeUsageScope)
-  const range = useAppStore((state) => state.mistralVibeUsageRange)
+  const summary = useAppStoreKey('mistralVibeUsageSummary')
+  const daily = useAppStoreKey('mistralVibeUsageDaily')
+  const modelBreakdown = useAppStoreKey('mistralVibeUsageModelBreakdown')
+  const projectBreakdown = useAppStoreKey('mistralVibeUsageProjectBreakdown')
+  const recentSessions = useAppStoreKey('mistralVibeUsageRecentSessions')
+  const scope = useAppStoreKey('mistralVibeUsageScope')
+  const range = useAppStoreKey('mistralVibeUsageRange')
   const observeMistralVibeUsage = appStoreActions.observeMistralVibeUsage
   const setMistralVibeUsageEnabled = appStoreActions.setMistralVibeUsageEnabled
   const refreshMistralVibeUsage = appStoreActions.refreshMistralVibeUsage

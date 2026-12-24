@@ -34,11 +34,11 @@ import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './ope
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 
 /** Mutate host-local PTY environment only for local execution; SSH cannot use these loopback endpoints or filesystem paths. */
-export async function buildPtyHostEnv(
+export function buildPtyHostEnv(
   id: string,
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions & PtyHookSelection
-): Promise<Record<string, string>> {
+): Record<string, string> | Promise<Record<string, string>> {
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildLaunchProxyEnv(opts.networkProxySettings, opts.explicitEnv))
 
@@ -117,7 +117,6 @@ export async function buildPtyHostEnv(
   if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv(opts.awaitingHookDecision))
     if (opts.agentStatusHooksEnabled) {
-      await enableVibeTerminalHooks(baseEnv, opts)
       agentHookServer.recordPaneLaunchToken(baseEnv.ORCA_PANE_KEY, baseEnv.ORCA_AGENT_LAUNCH_TOKEN)
     }
     if (claudeAllowed) {
@@ -327,6 +326,9 @@ export async function buildPtyHostEnv(
 
   if (!opts.isWsl) {
     ensureOpenCodeStartupPromptForLaunch(baseEnv)
+  }
+  if (opts.agentStatusHooksEnabled && opts.launchAgent === 'mistral-vibe') {
+    return enableVibeTerminalHooks(baseEnv, opts).then(() => baseEnv)
   }
   return baseEnv
 }
