@@ -5619,6 +5619,7 @@
       "discardButton": "Descartar",
       "discardConfirmMessage": "Descartar alterações em \"{{path}}\"? Esta ação não pode ser desfeita.",
       "discardTitle": "Descartar alteração?",
+      "loadBranchesFailed": "Não foi possível carregar as branches",
       "openPrMessage": "Abrir no seu navegador?",
       "openPrWithWarning": "Abrir no seu navegador?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request Criado",
