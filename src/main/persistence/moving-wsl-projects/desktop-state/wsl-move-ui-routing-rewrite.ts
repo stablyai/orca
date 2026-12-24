@@ -22,6 +22,7 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
+import { addHostProjectGroups, type WslMoveFoldCatalog } from './wsl-move-project-fold-rewrite'
 import type { WslMoveRewriteScope } from './wsl-move-rewrite-scope'
 
 export type WslMoveUiRoutingState = Pick<
@@ -49,7 +50,8 @@ const CLEANUP_IDENTITY_SEPARATOR = '\0'
 /** Only the fields that change; empty when the UI already routes to the host. */
 export function rewriteWslMoveUiRouting(
   ui: WslMoveUiRoutingState,
-  scope: WslMoveRewriteScope
+  scope: WslMoveRewriteScope,
+  catalog: WslMoveFoldCatalog
 ): Partial<WslMoveUiRoutingState> {
   const updates: Partial<WslMoveUiRoutingState> = { ...wslMoveLastActiveWorktreeUpdate(ui, scope) }
   const hostWorktreeKey = (key: string): string =>
@@ -123,7 +125,9 @@ export function rewriteWslMoveUiRouting(
   if (setupDismissals) {
     updates.setupScriptPromptDismissedRepoIds = setupDismissals
   }
-  const collapsed = addHostLineageGroups(ui.collapsedGroups, scope)
+  const withLineage = addHostLineageGroups(ui.collapsedGroups, scope)
+  const collapsed =
+    addHostProjectGroups(withLineage ?? ui.collapsedGroups, scope, catalog) ?? withLineage
   if (collapsed) {
     updates.collapsedGroups = collapsed
   }

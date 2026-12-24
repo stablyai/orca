@@ -48,7 +48,7 @@ function sectionHeaderHasChildRows(
 
 const collapsibleHeaderKeysCache = new WeakMap<readonly RenderRow[], ReadonlySet<string>>()
 
-/** Collapse keys with rows to hide; host-section copies share a key, so any copy's rows count. */
+/** Collapse keys with rows to hide; copies on one host share a key, so any of their rows count. */
 export function getCollapsibleSectionHeaderKeys(rows: readonly RenderRow[]): ReadonlySet<string> {
   let keys = collapsibleHeaderKeysCache.get(rows)
   if (!keys) {

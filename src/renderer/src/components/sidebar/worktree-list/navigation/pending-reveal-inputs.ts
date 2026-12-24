@@ -1,6 +1,14 @@
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { getSidebarRowRevealAncestorKeys } from './reveal-ancestors'
+import {
+  getCollapseKeyHostId,
+  getHostSectionCollapseKey
+} from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import {
+  getHeaderRowTargetHostIds,
+  getSidebarRowRevealAncestorKeys,
+  unfoldTargetHostSection
+} from './reveal-ancestors'
 import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type { RefObject } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
@@ -15,7 +23,10 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { RenderRow } from '../listing/render-row'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import type {
@@ -55,6 +66,8 @@ export type PendingSidebarRevealArgs = {
   scrollRef: RefObject<HTMLDivElement | null>
   worktrees: Worktree[]
   folderWorkspaces: readonly FolderWorkspace[]
+  /** The folders the rows were planned from: no bot-listed ones, no hidden hosts. */
+  visibleFolderWorkspaces: readonly FolderWorkspace[]
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>
   worktreeLineageById: Record<string, WorktreeLineage>
@@ -229,7 +242,19 @@ export function resolvePendingWorktreeRevealTarget(
 }
 
 export function preparePendingSidebarRowReveal(
-  args: PendingSidebarRevealArgs,
+  args: Pick<
+    PendingSidebarRevealArgs,
+    | 'collapsedGroups'
+    | 'defaultHostId'
+    | 'groupBy'
+    | 'projectGrouping'
+    | 'projectGroups'
+    | 'renderRows'
+    | 'repoMap'
+    | 'scrollRef'
+    | 'toggleGroup'
+    | 'visibleFolderWorkspaces'
+  >,
   request: PendingSidebarRowReveal
 ): boolean {
   const isProjectHeaderTarget = isProjectSectionGroupKey(request.rowKey)
@@ -245,13 +270,32 @@ export function preparePendingSidebarRowReveal(
     return true
   }
 
-  let toggledAncestor = false
-  for (const groupKey of getSidebarRowRevealAncestorKeys({
+  const ancestorKeys = getSidebarRowRevealAncestorKeys({
     rowKey: request.rowKey,
     repoMap: args.repoMap,
     projectGroups: args.projectGroups,
     projectGrouping: args.projectGrouping
-  })) {
+  })
+  // Unfold one host's folded ancestor copies, the target's host first; a same-named group on
+  // another host stays folded. A local copy carries no collapseKey, so its row key is its key.
+  const foldedCopyHostIds = args.renderRows.flatMap((row) => {
+    const collapseKey = row.type === 'header' ? (row.collapseKey ?? row.key) : null
+    return row.type === 'header' &&
+      collapseKey &&
+      ancestorKeys.includes(row.key) &&
+      args.collapsedGroups.has(collapseKey)
+      ? [getCollapseKeyHostId(row.key, collapseKey)]
+      : []
+  })
+  const targetHostIds = getHeaderRowTargetHostIds({ ...args, rowKey: request.rowKey })
+  const foldedTargetHostId = foldedCopyHostIds.find((hostId) => targetHostIds.has(hostId))
+  if (!foldedTargetHostId && unfoldTargetHostSection(args, request.rowKey, targetHostIds)) {
+    return false
+  }
+  const foldedHostId = foldedTargetHostId ?? foldedCopyHostIds[0] ?? LOCAL_EXECUTION_HOST_ID
+  let toggledAncestor = false
+  for (const ancestorKey of ancestorKeys) {
+    const groupKey = getHostSectionCollapseKey(ancestorKey, foldedHostId)
     if (args.collapsedGroups.has(groupKey)) {
       args.toggleGroup(groupKey)
       toggledAncestor = true

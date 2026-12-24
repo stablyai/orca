@@ -3,7 +3,7 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
 import { buildRows } from '../grouping/build-rows.test-fixture'
-import { addHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { layoutHostSectionRows } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { getCollapsibleSectionHeaderKeys, toggleSectionHeaderCollapse } from './header-event-guards'
 import type { RenderRow } from '../listing/render-row'
@@ -89,7 +89,7 @@ describe('getCollapsibleSectionHeaderKeys', () => {
       creationId: 'c1',
       repo: local
     }
-    const rows = addHostSectionRows({
+    const rows = layoutHostSectionRows({
       rows: [header, pending],
       hostOptions: [
         { id: 'local', kind: 'local', label: 'Local', detail: '', health: 'local' },
@@ -99,7 +99,7 @@ describe('getCollapsibleSectionHeaderKeys', () => {
       visibleWorkspaceHostIds: ['local', 'ssh:box'],
       defaultHostId: 'local',
       localHostLabel: 'Local'
-    })
+    }).rows
     expect(rows.map((row) => row.type)).toEqual([
       'host-header',
       'header',

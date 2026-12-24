@@ -57,7 +57,7 @@ it.each(['flat', 'nested'])(
 )
 
 it('folds open SSH Pinned with an already folded project and preserves Local Pinned', () => {
-  const collapsedGroups = new Set(['pinned', 'project:repo:repo-remote'])
+  const collapsedGroups = new Set(['pinned', 'project:repo:repo-remote:host:ssh:gpu-vm'])
   const remote = { ...remoteWorktree, hostId: 'ssh:gpu-vm' } as const
   useAppStore.setState({
     groupBy: 'repo',
@@ -75,7 +75,9 @@ it('folds open SSH Pinned with an already folded project and preserves Local Pin
   const keys = getRenderedProjectCollapseKeys(computeUnmountedSidebarRows())
   const collapse = !areAllProjectsCollapsed(keys, collapsedGroups)
   const folded = setAllProjectsCollapsed(collapsedGroups, keys, collapse)
-  expect(folded).toEqual(new Set(['pinned', 'project:repo:repo-remote', 'pinned:host:ssh:gpu-vm']))
+  expect(folded).toEqual(
+    new Set(['pinned', 'project:repo:repo-remote:host:ssh:gpu-vm', 'pinned:host:ssh:gpu-vm'])
+  )
   expect(setAllProjectsCollapsed(folded, keys, false)).toEqual(new Set(['pinned']))
 })
 

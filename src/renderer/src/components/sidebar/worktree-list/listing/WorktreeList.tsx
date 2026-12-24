@@ -348,6 +348,7 @@ const WorktreeList = React.memo(function WorktreeList({
         agentSendTargetWorktreeId={agentSendTargetWorktreeId}
         worktrees={visibleWorktrees}
         folderWorkspaces={folderWorkspaces}
+        visibleFolderWorkspaces={visibleScope.visibleFolderWorkspacesForRows}
         selectedWorktreeIds={selection.selectedWorktreeIds}
         selectedWorktrees={selection.selectedWorktrees}
         focusedWorktree={selection.focusedWorktree}
