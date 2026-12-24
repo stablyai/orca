@@ -408,6 +408,15 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "Автоматизация обновлена: {{name}}",
+      "automationCreated": "Автоматизация создана: {{name}}",
+      "title": "Что изменилось",
+      "remembered_one": "Сохранена {{count}} запись в памяти",
+      "remembered_few": "Сохранено {{count}} записи в памяти",
+      "remembered_many": "Сохранено {{count}} записей в памяти",
+      "remembered_other": "Сохранено {{count}} записи в памяти"
+    },
     "card": {
       "savedForLater": "{{what}} · сохранено на потом",
       "moreOptions": "Дополнительные параметры",
@@ -8473,6 +8482,28 @@
         "sending": "Отправка…"
       },
       "chat": {
+        "card": {
+          "byYou": "изменено вами",
+          "byAnotherAgent": "изменено другим агентом",
+          "inChat": "в чате «{{chat}}»",
+          "newStatus": "Новый · {{status}}",
+          "forOwner": "для {{name}}",
+          "commented": "Добавлен комментарий · {{status}}",
+          "linkedTo": "Добавлена связь с «{{name}}» · {{status}}",
+          "linked": "Добавлена связь · {{status}}",
+          "itemsAdded_one": "Добавлен {{count}} элемент",
+          "itemsAdded_few": "Добавлено {{count}} элемента",
+          "itemsAdded_many": "Добавлено {{count}} элементов",
+          "itemsAdded_other": "Добавлено {{count}} элемента",
+          "itemsDone_one": "Завершён {{count}} элемент",
+          "itemsDone_few": "Завершено {{count}} элемента",
+          "itemsDone_many": "Завершено {{count}} элементов",
+          "itemsDone_other": "Завершено {{count}} элемента",
+          "itemsUpdated_one": "Обновлён {{count}} элемент",
+          "itemsUpdated_few": "Обновлено {{count}} элемента",
+          "itemsUpdated_many": "Обновлено {{count}} элементов",
+          "itemsUpdated_other": "Обновлено {{count}} элемента"
+        },
         "opensInItems": "Открывается в «Элементах»",
         "marked": "Выполнено: {{items}}",
         "canceled": "Отменено: {{items}}",

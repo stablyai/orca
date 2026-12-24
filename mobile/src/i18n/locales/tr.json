@@ -394,6 +394,13 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} güncellendi",
+      "automationCreated": "{{name}} oluşturuldu",
+      "title": "Neler değişti?",
+      "remembered_other": "{{count}} bilgi belleğe kaydedildi",
+      "remembered_one": "{{count}} bilgi belleğe kaydedildi"
+    },
     "card": {
       "savedForLater": "{{what}} · daha sonra bakmak üzere kaydedildi",
       "moreOptions": "Diğer seçenekler",
@@ -8727,6 +8734,22 @@
       "readFailedClosedPage": "Daha fazla kapalı öğe okunamadı.",
       "skillLimit": "Mesaj gönderilmedi. En fazla {{limit}} beceri dosyası seçip yeniden deneyin.",
       "chat": {
+        "card": {
+          "byYou": "sizin tarafınızdan",
+          "byAnotherAgent": "başka bir ajan tarafından",
+          "inChat": "{{chat}} sohbetinde",
+          "newStatus": "Yeni · {{status}}",
+          "forOwner": "{{name}} için",
+          "commented": "Yorum eklendi · {{status}}",
+          "linkedTo": "{{name}} bağlandı · {{status}}",
+          "linked": "Bağlantı eklendi · {{status}}",
+          "itemsAdded_other": "{{count}} öğe eklendi",
+          "itemsAdded_one": "{{count}} öğe eklendi",
+          "itemsDone_other": "{{count}} öğe tamamlandı",
+          "itemsDone_one": "{{count}} öğe tamamlandı",
+          "itemsUpdated_other": "{{count}} öğe güncellendi",
+          "itemsUpdated_one": "{{count}} öğe güncellendi"
+        },
         "opensInItems": "Öğeler bölümünde açılır",
         "marked": "Tamamlandı olarak işaretledi: {{items}}",
         "canceled": "İptal edilenler: {{items}}",
