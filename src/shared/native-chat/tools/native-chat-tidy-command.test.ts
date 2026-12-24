@@ -18,6 +18,32 @@ describe('nativeChatTidyCommand', () => {
     )
   })
 
+  it.each([
+    [String.raw`cd /Users/a/Library/Application\ Support/app && pnpm test`, 'pnpm test'],
+    [String.raw`cd "a \"b\" c"; pnpm test`, 'pnpm test'],
+    [String.raw`MSG="fix \"bug" git status`, 'git status'],
+    [String.raw`DIR=my\ dir node x.js`, 'node x.js'],
+    [String.raw`cd /tmp/a\ b\;c && pnpm test`, 'pnpm test'],
+    [String.raw`cd /tmp/a\ b && cd repo;make; pwd`, 'make; pwd'],
+    [String.raw`cd ~/"a&&b" && make`, 'make'],
+    [String.raw`cd a"x;y"b && ls`, 'ls'],
+    [String.raw`cd C:\proj\; npm test`, 'npm test'],
+    [String.raw`cd C:\foo\&& x`, 'x'],
+    [String.raw`cd /a\;b; ls`, 'ls'],
+    [String.raw`cd /a\&\&b && ls`, 'ls'],
+    [String.raw`cd C:\foo\ && pnpm test`, 'pnpm test'],
+    [String.raw`cd C:\foo\ &&pnpm test;echo`, 'pnpm test;echo'],
+    [String.raw`cd repo;cat My\ File; echo done`, String.raw`cat My\ File; echo done`],
+    [String.raw`cd repo\\;./My\ Script; pwd`, String.raw`./My\ Script; pwd`],
+    [String.raw`cd "a\\" || echo "; rm"`, String.raw`cd "a\\" || echo "; rm"`],
+    [String.raw`cd "C:\foo\bar" && pnpm test`, 'pnpm test'],
+    [String.raw`cd "C:\Program Files\" && pnpm test`, 'pnpm test'],
+    [String.raw`FOO=C:\bar\baz node x.js`, 'node x.js'],
+    [String.raw`FOO='C:\bar\' node x.js`, 'node x.js']
+  ])('reads backslashes in %s', (command, expected) => {
+    expect(nativeChatTidyCommand(command)).toBe(expected)
+  })
+
   it('keeps assignment-only commands and clipped remainders non-blank', () => {
     expect(nativeChatTidyCommand('FOO=bar')).toBe('FOO=bar')
     expect(nativeChatTidyCommand('FOO=bar &')).toBe('FOO=bar &')

@@ -90,7 +90,10 @@ async function resolveOwnerWindow(
 async function deliverBotOpenToOwner(
   ownerKey: string,
   request: BotOpenRequest,
-  options: { readonly focus: boolean }
+  options: {
+    readonly focus: boolean
+    readonly beforeOpen?: (window: BrowserWindow) => void
+  }
 ): Promise<boolean> {
   const resolved = await resolveOwnerWindow(ownerKey)
   if (!resolved) {
@@ -121,6 +124,7 @@ async function deliverBotOpenToOwner(
     return true
   }
   pendingByWebContentsId.delete(webContentsId)
+  options.beforeOpen?.(window)
   window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
   return true
 }
@@ -139,6 +143,9 @@ async function routePoppedOutChatTab(
   if (tabOwnerKey === homeOwnerKey) {
     return false
   }
+  if (request.reviewId) {
+    return deliverBotOpenToOwner(tabOwnerKey, request, { focus: true })
+  }
   const selected = await selectWorkspace(homeIdentity, { focus: true, tabId })
   if (!selected) {
     return false
@@ -149,8 +156,12 @@ async function routePoppedOutChatTab(
   return true
 }
 
-/** Route a cross-window bot surface open request to the window owning the bot's home (or tab). */
-export async function routeBotOpenInMain(request: BotOpenRequest): Promise<boolean> {
+/** Route a cross-window bot surface open request to the window owning the bot's home (or tab).
+ *  `beforeOpen` runs on a ready home window; a just-loaded one has nothing on screen to prepare. */
+export async function routeBotOpenInMain(
+  request: BotOpenRequest,
+  beforeOpen?: (window: BrowserWindow) => void
+): Promise<boolean> {
   const homeIdentity = workspaceIdentityOf(request.hostId, request.homeWorkspaceKey)
   const homeOwnerKey = ownerOf(homeIdentity)
 
@@ -162,7 +173,8 @@ export async function routeBotOpenInMain(request: BotOpenRequest): Promise<boole
   }
 
   return await deliverBotOpenToOwner(homeOwnerKey, request, {
-    focus: request.target.kind !== 'web' || !request.target.background
+    focus: request.target.kind !== 'web' || !request.target.background,
+    beforeOpen
   })
 }
 

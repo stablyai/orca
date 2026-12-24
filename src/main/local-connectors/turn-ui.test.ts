@@ -115,4 +115,39 @@ describe('LocalTurnUi', () => {
     await ui.sweepOrphans('acc', journal, 'acct:acc')
     expect(removed).toEqual(['card_orphan'])
   })
+
+  it('sweeps past the cards of its account that show, are being posted, or stand under a delivery', async () => {
+    const removed: string[] = []
+    const posting: (() => void)[] = []
+    const ui = new LocalTurnUi<null, string>({
+      postStatus: () => new Promise((resolve) => posting.push(() => resolve(undefined))),
+      removeStatus: async (_acct, ref) => void removed.push(ref),
+      listPersistedStatuses: () => [
+        { statusRef: 'shown', deliveryIds: ['d_gone'] },
+        { statusRef: 'older_of_shown', deliveryIds: ['d_shown'] },
+        { statusRef: 'opening', deliveryIds: ['d_opening'] },
+        { statusRef: 'unposted', deliveryIds: ['d_recalled', 'd_joined'] },
+        { statusRef: 'other_shown', deliveryIds: ['d_other_shown'] },
+        { statusRef: 'other_opening', deliveryIds: ['d_other_opening'] }
+      ]
+    })
+    const open = (accountId: string, name: string, existingStatusRef?: string) =>
+      ui.open({
+        accountId,
+        externalId: `${accountId}:${name}`,
+        deliveryId: `d_${name}`,
+        existingStatusRef,
+        meta: null
+      })
+    await open('acc', 'shown', 'shown')
+    await open('other', 'other_shown', 'other_shown')
+    const unposted = open('acc', 'unposted')
+    posting.shift()!()
+    ;(await unposted).deliveryIds.push('d_joined')
+    const opening = [open('acc', 'opening'), open('other', 'other_opening')]
+    await ui.sweepOrphans('acc', { read: async () => [] }, 'acct:acc')
+    expect(removed).toEqual(['older_of_shown', 'other_shown', 'other_opening'])
+    posting.forEach((posted) => posted())
+    await Promise.all(opening)
+  })
 })

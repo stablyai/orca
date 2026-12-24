@@ -20,6 +20,7 @@ import {
   type AutomationListResult
 } from '../../../../shared/automations/ownership/automation-list-scope'
 import type { AutomationService } from '../../../automations/automation-service'
+import type { MoveRunChat } from '../../../automations/run-history/run-writer'
 import type { RuntimeAutomationController } from '../../integrations/automations/runtime-automation-controller'
 import type { RuntimeAutomationBatchUpdate } from '../../integrations/automations/runtime-automation-batch-update'
 import type { AutomationBatchUpdateResult } from '../../../persistence/scheduling-automations/automation-definition-update'
@@ -134,15 +135,17 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     beforeWrite?: () => void,
     pendingOfferBotId?: string
   ): Promise<Automation> {
-    return this.withAutomationProbePriority(() =>
-      this.automation
-        .create(input, destination, beforeWrite, pendingOfferBotId)
-        .then((automation) => {
-          const selector = this.automationChangeSelector(automation.id)
-          this.publishAutomationDefinitionChange(selector, selector)
-          return automation
-        })
-    )
+    return this.withAutomationProbePriority(async () => {
+      const automation = await this.automation.create(
+        input,
+        destination,
+        beforeWrite,
+        pendingOfferBotId
+      )
+      const selector = this.automationChangeSelector(automation.id)
+      this.publishAutomationDefinitionChange(selector, selector)
+      return automation
+    })
   }
 
   updateAutomation(
@@ -193,9 +196,21 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     id: string,
     expectedOwner?: AutomationOwnerPrecondition
   ): Promise<{ removed: boolean; id: string }> {
+    return this.removeAutomationWith(id, () => this.automation.delete(id, expectedOwner))
+  }
+
+  /** Removes a wait that ended on its own: a Run now of it still queued in its chat goes as before. */
+  removeEndedWait(id: string): Promise<{ removed: boolean; id: string }> {
+    return this.removeAutomationWith(id, () => this.automation.removeEndedWait(id))
+  }
+
+  private removeAutomationWith(
+    id: string,
+    remove: () => Promise<{ removed: boolean; id: string }>
+  ): Promise<{ removed: boolean; id: string }> {
     return this.withAutomationProbePriority(() => {
       const selector = this.automationChangeSelector(id)
-      return this.automation.delete(id, expectedOwner).then((result) => {
+      return remove().then((result) => {
         this.publishAutomationDefinitionChange(selector, selector)
         return result
       })
@@ -239,6 +254,10 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
       this.automation.assertOwner(id, expectedOwner, 'mutate')
       return cancelAutomationRun(service, id, runId)
     })
+  }
+
+  moveAutomationRunChat(...args: Parameters<MoveRunChat>): Promise<void> {
+    return this.automation.service?.moveRunChat(...args) ?? Promise.resolve()
   }
 
   listAutomationsForScope(params = {}): AutomationListResult {

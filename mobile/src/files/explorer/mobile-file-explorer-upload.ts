@@ -8,6 +8,7 @@ import { BRIDGE_MEDIA_READ_MAX_BYTES } from '../../mobile-web-shell/bridge/nativ
 import type { StagedMobileFile } from '../../platform/media-picking/media-picker-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { captureMobileFileMutationOwnership } from '../mutation-ownership/mobile-file-mutation-ownership'
 import { isFileExistsErrorMessage } from '../mutation-ownership/file-exists-error'
@@ -130,11 +131,14 @@ export async function uploadStagedFile(
     if (offset !== file.byteLength) {
       throw new Error('The file changed on the phone while it was uploading')
     }
-    // A reply, even a refusal, is the host's answer; no reply leaves the file's fate open.
+    // Only a commit that reached the wire can leave the upload unconfirmed.
     const committed = await uploadCommit
       .request(client, { saveId }, { timeoutMs: COMMIT_TIMEOUT_MS })
       .catch((error: unknown) => {
-        throw new UploadUnconfirmedError(error)
+        if (isRpcDeliveryUnknown(error)) {
+          throw new UploadUnconfirmedError(error)
+        }
+        throw error
       })
     uploadCommit.interpret(committed)
   } catch (error) {

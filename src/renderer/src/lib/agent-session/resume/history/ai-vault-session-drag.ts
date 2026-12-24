@@ -1,6 +1,7 @@
 import {
   isAiVaultAgent,
-  type AiVaultAgent
+  type AiVaultAgent,
+  type AiVaultSessionTitleKind
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { measureUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
@@ -17,6 +18,8 @@ export const AI_VAULT_SESSION_DRAG_PAYLOAD_MAX_BYTES = 16 * 1024
 export type AiVaultSessionDragPayload = {
   agent: AiVaultAgent
   sessionId: string
+  sessionTitle?: string
+  sessionTitleKind?: AiVaultSessionTitleKind
   structuredSession?: { sessionId: string; workspaceId: string }
   title: string
   command: string
@@ -99,6 +102,10 @@ function isSerializedPayload(value: unknown): value is SerializedAiVaultSessionD
     isNonEmptyString(payload.sessionId) &&
     (payload.structuredSession === undefined || isStructuredSession(payload.structuredSession)) &&
     isNonEmptyString(payload.title) &&
+    (payload.sessionTitle === undefined || isNonEmptyString(payload.sessionTitle)) &&
+    (payload.sessionTitleKind === undefined ||
+      (isNonEmptyString(payload.sessionTitle) &&
+        (payload.sessionTitleKind === 'named' || payload.sessionTitleKind === 'fallback'))) &&
     (payload.structuredSession
       ? typeof payload.command === 'string'
       : isNonEmptyString(payload.command)) &&
@@ -137,14 +144,24 @@ export function writeAiVaultSessionDragData(
   dataTransfer: DataTransfer,
   payload: AiVaultSessionDragPayload
 ): void {
-  const serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...payload })
+  let effectivePayload = payload
+  let serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...effectivePayload })
+  if (
+    isAiVaultSessionDragPayloadTooLarge(serialized) &&
+    (payload.sessionTitle !== undefined || payload.sessionTitleKind !== undefined)
+  ) {
+    // Optional title seeding must not push an otherwise valid drag launch over the 16 KiB cap.
+    const { sessionTitle: _title, sessionTitleKind: _kind, ...withoutSessionTitle } = payload
+    effectivePayload = withoutSessionTitle
+    serialized = JSON.stringify({ kind: 'ai-vault-session', version: 1, ...effectivePayload })
+  }
   if (isAiVaultSessionDragPayloadTooLarge(serialized)) {
     activeAiVaultSessionDragPayload = null
     dataTransfer.effectAllowed = 'copy'
     dataTransfer.setData(AI_VAULT_SESSION_DRAG_TYPE, '')
     return
   }
-  activeAiVaultSessionDragPayload = { ...payload }
+  activeAiVaultSessionDragPayload = { ...effectivePayload }
   dataTransfer.effectAllowed = 'copy'
   // Avoid text/plain so native terminal drops cannot paste the resume command before Orca handles it.
   dataTransfer.setData(AI_VAULT_SESSION_DRAG_TYPE, serialized)
@@ -177,6 +194,8 @@ export function readAiVaultSessionDragData(
     const {
       agent,
       sessionId,
+      sessionTitle,
+      sessionTitleKind,
       structuredSession,
       title,
       command,
@@ -192,6 +211,7 @@ export function readAiVaultSessionDragData(
     return {
       agent,
       sessionId,
+      ...(sessionTitle ? { sessionTitle, ...(sessionTitleKind ? { sessionTitleKind } : {}) } : {}),
       ...(structuredSession ? { structuredSession } : {}),
       title,
       command,

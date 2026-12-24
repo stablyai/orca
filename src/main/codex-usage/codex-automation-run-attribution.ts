@@ -125,12 +125,12 @@ export async function resolveCodexAutomationRunUsage(
   const scopedModelRows = session.locationModelBreakdown.filter((entry) =>
     isRunWorktreeEntry(input.worktreeId, entry)
   )
-  const modelRows = scopedModelRows.length > 0 ? scopedModelRows : session.modelBreakdown
+  const modelRows = scopedLocations.length > 0 ? scopedModelRows : session.modelBreakdown
   const modelLabels = [...new Set(modelRows.map((entry) => entry.modelLabel))]
   let estimatedCostUsd = 0
   let hasKnownCost = false
-  if (scopedModelRows.length > 0) {
-    for (const modelRow of scopedModelRows) {
+  if (modelRows.length > 0) {
+    for (const modelRow of modelRows) {
       const cost = estimateCostUsd(modelRow.modelKey, modelRow)
       if (cost !== null) {
         hasKnownCost = true

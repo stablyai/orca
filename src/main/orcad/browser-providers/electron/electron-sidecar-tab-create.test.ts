@@ -4,6 +4,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import { ServeBrowserTabs } from '../../../runtime/browser/headless/serve-browser-tabs'
 import { ElectronServeBrowserProcess } from './electron-serve-browser-process'
+import { ElectronSidecarDefaultProfileCache } from './electron-sidecar-default-profile'
 import { inMemoryLayoutSession } from './in-memory-layout-session.test-fixture'
 import * as sidecarClient from '../orcad-sidecar-runtime-client'
 
@@ -101,6 +102,28 @@ describe('orcad Electron sidecar browser tab create', () => {
 
     expect(closed).toEqual({ closed: true })
     expect(orcad.savedPageIds()).toEqual([])
-    expect(orcad.sidecarMethods).toEqual(['browser.tabCreate'])
+    expect(orcad.sidecarMethods).toEqual(['browser.profileList', 'browser.tabCreate'])
+  })
+
+  it('waits for in-flight profile deletes before resolving or caching the default profile', async () => {
+    const cache = new ElectronSidecarDefaultProfileCache()
+    const meta = { runtimeId: 'rt', pid: 1, transports: [], authToken: 't', startedAt: 1 }
+    let hostDefault: string | null = 'work'
+    let finishDelete!: (res: { deleted: boolean }) => void
+    const del = cache.trackRpc('browserProfileDelete', () => new Promise((r) => (finishDelete = r)))
+    await cache.trackRpc('browserProfileList', async () => ({ defaultProfileId: hostDefault }))
+    const calls: string[] = []
+    const resolved = cache.resolve(
+      meta,
+      true,
+      async (_m, m) => (calls.push(m), { defaultProfileId: hostDefault })
+    )
+    await Promise.resolve()
+    expect(calls).toEqual([])
+    hostDefault = null
+    finishDelete({ deleted: true })
+    await del
+    expect(await resolved).toBeNull()
+    expect(calls).toEqual(['browser.profileList'])
   })
 })
