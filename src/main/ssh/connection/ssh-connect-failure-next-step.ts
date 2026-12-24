@@ -25,15 +25,15 @@ const NEXT_STEPS: Record<FailureKind, string> = {
   timeout:
     'The connection didn’t finish in time. Check that the host is reachable from this computer (network, VPN, firewall), then connect again.',
   'proxy-command-missing':
-    'SSH couldn’t start this host’s ProxyCommand or jump host. Check that the command it runs is installed and on your PATH, or use its full path, then connect again.',
+    'A command this host’s ProxyCommand or jump host needs wasn’t found. Check that it is installed and on the PATH where it runs (this computer or the jump host), then connect again.',
   'proxy-closed':
     'The connection through this host’s ProxyCommand or jump host closed before sign-in finished. Check that the proxy or jump host is working and can reach this host, then connect again.'
 }
 
-// OpenSSH prints this for any connection closed through a proxy, even when the proxy itself ran.
-const PROXY_CLOSED = /\bUNKNOWN port 65535\b/
+// A proxied peer has no address, hence UNKNOWN; negotiation and signature failures name it too, so match only closes.
+const PROXY_CLOSED = /\bConnection (?:closed|reset) by UNKNOWN port 65535\b/
 // Windows OpenSSH's own report that a ProxyCommand didn't start; "ssh_askpass: posix_spawnp:" is not about a proxy.
-const PROXY_SPAWN_FAILED = /(?:^|stderr: )posix_spawnp: /m
+const PROXY_SPAWN_FAILED = /(?:^|stderr: )posix_spawnp: No such file or directory/m
 const SHELL_COMMAND_MISSING =
   /\bexec: .+: not found|command not found|is not recognized as an internal or external command/
 
