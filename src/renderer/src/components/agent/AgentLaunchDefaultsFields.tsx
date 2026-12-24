@@ -104,6 +104,8 @@ export function AgentLaunchDefaultsFields({
     },
     argumentsView.context
   )
+  const offeredPermissions = agentPickerPermissions(entry.agent, draft.surface)
+  const fallbackPermission = offeredPermissions[0] ?? 'own'
   return (
     <div className="grid min-w-0 grid-cols-1 gap-2">
       <AgentPermissionMenu
@@ -120,9 +122,9 @@ export function AgentLaunchDefaultsFields({
           (entry.surfaces.includes('terminal') && !argumentsKnown)
         }
         permission={{
-          choice: argumentsView.selectedPermission ?? 'own',
-          defaultChoice: argumentsView.selectedPermission ?? 'own',
-          choices: agentPickerPermissions(entry.agent, draft.surface),
+          choice: argumentsView.selectedPermission ?? fallbackPermission,
+          defaultChoice: argumentsView.selectedPermission ?? fallbackPermission,
+          choices: offeredPermissions,
           source: 'agent',
           flag: '',
           argsSetPermission: false,

@@ -19,7 +19,10 @@ import {
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentChoicePatch, AgentDedicatedChoices } from '../choices/agent-launch-choices'
 import type { AgentSessionModelOption } from '../../agent-session/options/model-catalog/agent-session-model-option'
-import { agentChatPermissionModes } from '../permissions/agent-chat-permission-support'
+import {
+  agentChatPermissionModes,
+  savedChatPermissionMode
+} from '../permissions/agent-chat-permission-support'
 import type { AgentPickerEntry, AgentPickerModel, AgentPickerSurface } from './agent-launch-picker'
 import { classifyAgentModels } from '../../agent-session/options/model-catalog/legacy-agent-models'
 
@@ -133,10 +136,10 @@ export function agentPickerEntryOptions(
 }
 
 export function agentPickerPermissions(agent: TuiAgent, surface: AgentPickerSurface) {
-  const chatModes = agentChatPermissionModes(agent)?.modes
+  const support = agentChatPermissionModes(agent)
   return agentPermissionChoices(agent).filter((choice) =>
     surface === 'chat'
-      ? choice === 'own' || !chatModes || chatModes.some((mode) => mode === choice)
+      ? !support || savedChatPermissionMode(support, choice) === choice
       : agentPermissionHasTerminalChoice(agent, choice)
   )
 }

@@ -6,6 +6,7 @@ import {
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
+import { parseZcodeModelOption } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-zcode'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import {
   launchAcceptsChoice,
@@ -37,7 +38,8 @@ export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolea
 }
 
 export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
-  return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
+  const flags = agent === 'zcode' ? '--model' : '--model and --effort'
+  return `Agent ${agent} only supports ${flags} in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
 }
 
 export function checkAgentLaunchModelPreferences(args: {
@@ -80,6 +82,12 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
   }
 
+  if (args.agent === 'zcode' && !parseZcodeModelOption(args.model)) {
+    return refuse(
+      'invalid_argument',
+      'ZCode requires a provider/model ID. Use orca agent models --agent zcode to list available models.'
+    )
+  }
   const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
   if (piRefusal) {
     return refuse('invalid_argument', piRefusal)

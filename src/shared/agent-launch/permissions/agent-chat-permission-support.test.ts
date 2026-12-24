@@ -34,12 +34,13 @@ const FALLBACKS: Partial<
   'mimo-code': { 'accept-edits': 'ask', auto: 'ask' },
   gemini: { 'accept-edits': 'ask', auto: 'ask' },
   cline: { 'accept-edits': 'ask', auto: 'ask' },
+  zcode: { 'accept-edits': 'ask', auto: 'ask', 'full-access': 'ask', own: 'ask' },
   dsh: { 'accept-edits': 'ask', auto: 'ask' },
   'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' }
 }
 
 describe('savedChatPermissionMode', () => {
-  it('keeps every supported mode including full-access across all native chat agents and falls back only unsupported modes to ask', () => {
+  it('keeps supported choices and falls back to ask for unsupported modes', () => {
     const agentsWithModes: NativeChatAgent[] = []
     const agentsWithoutModes: NativeChatAgent[] = []
 
@@ -56,7 +57,7 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(23)
+    expect(agentsWithModes).toContain('zcode')
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })

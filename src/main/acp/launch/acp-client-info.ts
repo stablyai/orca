@@ -17,10 +17,12 @@ export function acpConnectionProtocolOptions(
   spec: Pick<AcpLaunchSpec, 'clientInfo' | 'dialect'>,
   fallback: Implementation = ORCA_ACP_CLIENT_INFO
 ): {
+  bridge?: AcpSessionRuntimeOptions['bridge']
   clientInfo: Implementation
   nonAuthServerError?: AcpSessionRuntimeOptions['nonAuthServerError']
 } {
   return {
+    ...(spec.dialect.bridge ? { bridge: spec.dialect.bridge } : {}),
     clientInfo: acpClientInfo(spec, fallback),
     nonAuthServerError: spec.dialect.nonAuthServerError
   }

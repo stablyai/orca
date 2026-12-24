@@ -45,7 +45,7 @@ export function switchedChatPermissionMode(
     : undefined
   const acceptsPick =
     isAgentChatPermissionChoice(pickedMode) &&
-    (pickedMode === 'own' || support.modes.some((mode) => mode === pickedMode)) &&
+    savedChatPermissionMode(support, pickedMode) === pickedMode &&
     !(
       agent !== current.provider &&
       configured?.agentOverride &&

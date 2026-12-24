@@ -3,6 +3,36 @@ import { checkAgentLaunchModelPreferences } from './agent-launch-model-preferenc
 import { resolveAgentSessionOptionLaunch } from '../../agent-session/options/launch/agent-session-option-launch'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import { sourceControlActionOptions } from '../../source-control/ai/recipes/source-control-action-options'
+import { parseZcodeModelOption } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-zcode'
+
+describe('ZCode model selection', () => {
+  const model = 'account:bigmodel-individual-coding-plan/GLM-5.4'
+  const chat = { agent: 'zcode', surface: 'chat', model } as const
+
+  it('preserves the ACP account route without emitting terminal arguments', () => {
+    expect(parseZcodeModelOption(model)).toEqual({
+      providerId: 'account:bigmodel-individual-coding-plan',
+      modelId: 'GLM-5.4'
+    })
+    expect(checkAgentLaunchModelPreferences(chat)).toEqual({ preferences: { model } })
+    expect(resolveAgentSessionOptionLaunch('zcode', { model }).args).toEqual([])
+  })
+
+  it('rejects invalid routes, terminal overrides and effort', () => {
+    for (const request of [
+      { ...chat, surface: 'terminal' as const },
+      { ...chat, effort: 'high' },
+      ...['GLM-5.4', '/model', 'provider/', 'provider//id', 'a/b c'].map((id) => ({
+        ...chat,
+        model: id
+      }))
+    ]) {
+      expect(checkAgentLaunchModelPreferences(request)).toMatchObject({
+        refusal: { code: 'invalid_argument' }
+      })
+    }
+  })
+})
 
 // Codex advertises these for gpt-6.3-astra; Orca's seed lists no such model, so its ladder is the whole vocabulary.
 const ADVERTISED_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']

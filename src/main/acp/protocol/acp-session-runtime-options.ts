@@ -1,3 +1,4 @@
+import type { Readable, Writable } from 'node:stream'
 import {
   ACP_PROTOCOL_VERSION,
   type ClientCapabilities,
@@ -9,6 +10,7 @@ import type { AcpPermissionHandler } from './acp-permission-requests'
 import type { AcpAgentError } from '../transport/acp-errors'
 
 export type AcpSessionRuntimeOptions = {
+  bridge?: (input: Readable, output: Writable) => { input: Readable; output: Writable }
   /** A typed busy refusal confirms this prompt never ran. */
   promptBusy?: (error: AcpAgentError) => boolean
   /** A `-32000` error the agent sends for non-auth failures, kept as `AcpAgentError`. */
@@ -34,7 +36,7 @@ export type AcpSessionRuntimeOptions = {
 
 export type AcpProtocolDialect = Pick<
   AcpSessionRuntimeOptions,
-  'clientCapabilities' | 'promptBusy' | 'nonAuthServerError'
+  'bridge' | 'clientCapabilities' | 'promptBusy' | 'nonAuthServerError'
 >
 
 export function acpInitializeRequest(

@@ -62,9 +62,10 @@ export class AcpSessionRuntime {
     protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
     this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
+    const streams = options.bridge?.(input, output)
     this.peer = new AcpJsonRpcPeer(
-      input,
-      output,
+      streams?.input ?? input,
+      streams?.output ?? output,
       {
         onRequest: (method, params, context) => this.handleRequest(method, params, context),
         onNotification: (method, params) => this.handleNotification(method, params),

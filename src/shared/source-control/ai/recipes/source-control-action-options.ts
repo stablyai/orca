@@ -11,7 +11,10 @@ import {
   agentPermissionHasTerminalChoice,
   type AgentPermissionChoice
 } from '../../../agent-launch/permissions/tui-agent-permission-choice'
-import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
+import {
+  agentChatPermissionModes,
+  savedChatPermissionMode
+} from '../../../agent-launch/permissions/agent-chat-permission-support'
 
 /** Agents whose model an action can pick: the ones whose session catalog lists models. */
 export function sourceControlActionAgentPicksModel(
@@ -32,10 +35,8 @@ export function sourceControlActionPermissionModeRoute(
   if (!agentPermissionHasTerminalChoice(agent, mode)) {
     return 'chats'
   }
-  const chatModes = agentChatPermissionModes(agent)?.modes
-  return mode !== 'own' && chatModes && !chatModes.some((offered) => offered === mode)
-    ? 'terminals'
-    : null
+  const support = agentChatPermissionModes(agent)
+  return support && savedChatPermissionMode(support, mode) !== mode ? 'terminals' : null
 }
 
 function optionReachesChats(agent: TuiAgent, option: CatalogOption): boolean {

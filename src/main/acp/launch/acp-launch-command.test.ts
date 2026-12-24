@@ -232,3 +232,36 @@ describe('OpenCode Command override resolution', () => {
     }
   })
 })
+
+describe('ZCode Command override resolution', () => {
+  it('preserves wrapper script args while stripping terminal flags before app-server', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'acp-zcode-override-'))
+    try {
+      const program = join(dir, process.platform === 'win32' ? 'node.cmd' : 'node')
+      writeFileSync(program, process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\n')
+      chmodSync(program, 0o755)
+      const spec = acpLaunchSpecFor('zcode')
+      if (!spec) {
+        throw new Error('no ACP launch spec for zcode')
+      }
+      const env = { HOME: dir, USERPROFILE: dir, PATH: join(dir, 'empty-bin') }
+      const settings = {
+        agentCmdOverrides: {
+          zcode: `"${program}" zcode.cjs --mode yolo --continue --resume s1`
+        }
+      }
+      const options = { commandSettings: settings, dataDirectory: null }
+      const args = spec.args({ fullAccess: false, pluginDirs: [] })
+
+      for (const resolved of [
+        resolveAcpLaunchCommand(spec, env, options),
+        await resolveAcpLaunchCommandAsync(spec, env, options)
+      ]) {
+        expect(resolved.command).toBe(program)
+        expect([...resolved.prefixArgs, ...args]).toEqual(['zcode.cjs', 'app-server', '--stdio'])
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})

@@ -7,6 +7,7 @@ import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../shared/ag
 import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { finishedListingIds } from '../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
+import { parseZcodeModelOption } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-zcode'
 import { getAgentSessionOptionLaunchCatalog } from '../../shared/agent-session/options/agent-session-option-catalog'
 import {
   parseRoutableExecutionHostId,
@@ -107,7 +108,9 @@ function listedCatalog(agent: string, catalog: AgentSessionModelCatalogResult) {
   if (
     catalog.origin !== 'unknown' &&
     !catalog.waitExpired &&
-    finishedListingIds(catalog)?.every((id) => id.trim())
+    finishedListingIds(catalog)?.every((id) =>
+      agent === 'zcode' ? parseZcodeModelOption(id) !== null : id.trim().length > 0
+    )
   ) {
     return { agent, ...catalog }
   }

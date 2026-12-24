@@ -69,7 +69,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
   reportedPermissionMode?: string | null
 }): SessionOptionDescriptor | null {
   const support = agentChatPermissionModes(state.record.agent)
-  const own = state.permissionMode === 'own'
+  const own = state.permissionMode === 'own' && support?.allowOwn !== false
   if (!support || (!own && !support.modes.some((mode) => mode === state.permissionMode))) {
     return null
   }

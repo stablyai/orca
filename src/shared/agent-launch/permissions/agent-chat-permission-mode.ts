@@ -102,6 +102,10 @@ export function preModeChatGetsFullAccess(
     >,
   platform: NodeJS.Platform
 ): boolean {
+  const support = agentChatPermissionModes(agent)
+  if (support && !support.modes.includes('full-access')) {
+    return false
+  }
   return agent in YOLO_TUI_AGENT_ARGS
     ? resolvedTuiAgentArgsBypassPermissions(agent, settings, platform)
     : settings.nativeChatPermissionMode === 'full-access'

@@ -136,9 +136,7 @@ export function resolveCompatiblePermissionMode(
     return undefined
   }
   const accepts = (mode: string | undefined): mode is string =>
-    typeof mode === 'string' &&
-    mode.length > 0 &&
-    (mode === 'own' || supported.modes.some((candidate) => candidate === mode))
+    typeof mode === 'string' && mode.length > 0 && savedChatPermissionMode(supported, mode) === mode
   if (accepts(explicitMode)) {
     return explicitMode
   }

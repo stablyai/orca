@@ -5,6 +5,7 @@ import type {
 /** The modes one agent's chats offer. */
 export type AgentChatPermissionModeSupport = {
   modes: readonly AgentChatPermissionMode[]
+  allowOwn?: boolean
 }
 
 const CLAUDE_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
@@ -56,6 +57,7 @@ export const NATIVE_CHAT_AGENTS = [
   'devin',
   'codebuddy',
   'dsh',
+  'zcode',
   'qoder-cn'
 ] as const
 
@@ -96,6 +98,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
+  zcode: { modes: ['ask'], allowOwn: false },
   'qoder-cn': ACP_CHAT_PERMISSION_MODES
 }
 
@@ -126,7 +129,7 @@ export function savedChatPermissionMode(
   support: AgentChatPermissionModeSupport,
   intent: unknown
 ): AgentChatPermissionChoice {
-  if (intent === 'own') {
+  if (intent === 'own' && support.allowOwn !== false) {
     return 'own'
   }
   return support.modes.find((mode) => mode === intent) ?? 'ask'
