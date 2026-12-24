@@ -264,7 +264,7 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
     return false
   }
   const evidence = value as Partial<AgentSessionDeathEvidence>
-  const { observedAt, lastProvenAliveAt, ownerFence, runtimeEnd } = evidence
+  const { evictedIdle, hostDiskFull, lastProvenAliveAt, observedAt, resumeByMail } = evidence
   return (
     (evidence.kind === 'exit-observed' ||
       evidence.kind === 'kill-delivered' ||
@@ -272,11 +272,11 @@ function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeath
       evidence.kind === 'identity-mismatch') &&
     isBoundedString(evidence.detail, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS) &&
     isNonNegativeSafeInteger(observedAt) &&
-    (ownerFence === undefined || isNonNegativeSafeInteger(ownerFence)) &&
-    [evidence.resumeByMail, evidence.evictedIdle].every((v) => v === undefined || v === true) &&
+    (evidence.ownerFence === undefined || isNonNegativeSafeInteger(evidence.ownerFence)) &&
+    [resumeByMail, evictedIdle, hostDiskFull].every((v) => v === undefined || v === true) &&
     (lastProvenAliveAt === undefined ||
       (isNonNegativeSafeInteger(lastProvenAliveAt) && lastProvenAliveAt <= observedAt)) &&
-    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH))
+    (evidence.runtimeEnd === undefined || isBoundedString(evidence.runtimeEnd, MAX_ID_LENGTH))
   )
 }
 
