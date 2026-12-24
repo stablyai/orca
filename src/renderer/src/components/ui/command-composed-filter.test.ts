@@ -23,6 +23,14 @@ describe('composedCommandFilter', () => {
     expect(composedCommandFilter(decomposed, 'cafe')).toBe(defaultFilter(decomposed, 'cafe'))
   })
 
+  it('finds an all-caps Greek name whose word-final sigma is typed as σ', () => {
+    expect(composedCommandFilter('ΟΔΗΓΙΕ\u03a3', 'οδηγιε\u03c3')).toBeGreaterThan(0)
+    expect(composedCommandFilter('42', 'οδηγιε\u03c3', ['ΟΔΗΓΙΕ\u03a3'])).toBeGreaterThan(0)
+    // The query folds ς, so the decomposed name must fold too or this composed spelling stops matching.
+    const decomposed = 'Οδηγίε\u03c2'.normalize('NFD')
+    expect(composedCommandFilter(decomposed, 'οδηγίε\u03c2')).toBeGreaterThan(0)
+  })
+
   it('keeps cmdk scores identical whenever the plain match hits', () => {
     const cases: [string, string, string[]?][] = [
       ['Sprint Board', 'SB'],
