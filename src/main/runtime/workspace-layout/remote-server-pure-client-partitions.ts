@@ -34,7 +34,7 @@ export type { PureClientPartitionsHooks }
 
 export class RemoteServerPureClientPartitions {
   private readonly lastSeen = new RemoteServerLastSeenStore()
-  private readonly overlay = new RemoteServerDesktopOverlayStore()
+  private readonly overlay = new RemoteServerDesktopOverlayStore(undefined, this.lastSeen.hasGroup)
   readonly activePureEnvs = new Set<string>()
   private readonly handoverSettledEnvs = new Set<string>()
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()

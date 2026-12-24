@@ -12,6 +12,7 @@ import {
   showPaneTerminalEnded,
   waitsForMainPaneStart
 } from './main-pane-start-wait'
+import { paneVmWait } from './pane-vm-wake-wait'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import {
   holdsDeletedWorkspaceRestore,
@@ -35,6 +36,8 @@ type MainPaneStartHandlers = {
   refused?: () => void
   /** Main started nothing: the pane's start ran its course and its terminal ended. */
   exited?: () => void
+  /** The start waits for its sleeping recipe VM, or no longer does. */
+  vmWait?: (waiting: boolean) => void
 }
 
 /** Ask main and attach after its start; false preserves paired-server ownership for the caller. */
@@ -72,6 +75,8 @@ export function startPaneThroughMain(
     handlers.attach()
   }
   const refused = (code: string): void => {
+    // Replaces the message of a start that timed out before its refusal came.
+    clearPaneStartFailure(session, 'terminal_not_started')
     showPaneStartFailure(session, code)
     retry()
   }
@@ -109,13 +114,14 @@ export function startPaneThroughMain(
           }
         }
       },
-      refused
+      refused,
+      awaitVm: paneVmWait(session, handlers.vmWait)
     }
   )
   return sent || fallback()
 }
 
-/** Bounded wait for a paired server startPane to deliver a handle before surfacing failure (S3). */
+/** Bounded wait for a paired server startPane to deliver a handle before surfacing failure. */
 export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
 
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
@@ -135,6 +141,7 @@ export function startPaneThroughMainThenAttach(
     let resolved = false
     let timedOut = false
     let attached = false
+    let waitsForVm = false
     let timeout: ReturnType<typeof setTimeout> | null = null
     let stopStartWatch: (() => void) | null = null
     const clearTimer = (): void => {
@@ -159,12 +166,13 @@ export function startPaneThroughMainThenAttach(
     }
     const teardown = (): void => finish(null)
     session.waitTeardowns.push(teardown)
-    const syncTimer = (status: string | undefined): void => {
+    const syncTimer = (): void => {
       if (resolved || session.runtimeEnvironmentId === null) {
         return
       }
-      // Do not count time the server actively reports the pane as starting/resuming (R3-1).
-      if (status === 'starting' || status === 'resuming') {
+      const status = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
+      // Do not count the VM's wake, or time the server reports the pane as starting/resuming.
+      if (waitsForVm || status === 'starting' || status === 'resuming') {
         clearTimer()
         return
       }
@@ -197,8 +205,8 @@ export function startPaneThroughMainThenAttach(
         }
         const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
         if (ptyId) {
-          // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal (R3-1)
-          // and clears the timeout failure card (S7).
+          // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal
+          // and clears the timeout failure card.
           attached = true
           if (timedOut) {
             clearPaneStartFailure(session, 'terminal_not_started')
@@ -213,6 +221,10 @@ export function startPaneThroughMainThenAttach(
       },
       today: startToday,
       refused: teardown,
+      vmWait: (waiting) => {
+        waitsForVm = waiting
+        syncTimer()
+      },
       // Main never reruns a spent start: the pane shows it exited, and a user Restart starts in the window.
       exited: () => {
         if (session.deps.restartsPane) {
@@ -228,10 +240,8 @@ export function startPaneThroughMainThenAttach(
       return
     }
     if (!resolved && session.runtimeEnvironmentId !== null) {
-      syncTimer(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)
-      stopStartWatch = subscribeAppStoreKeys(['terminalPaneStartsByPaneKey'], () => {
-        syncTimer(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)
-      })
+      syncTimer()
+      stopStartWatch = subscribeAppStoreKeys(['terminalPaneStartsByPaneKey'], syncTimer)
     }
   })
 }

@@ -1,5 +1,6 @@
 import { LogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { useCallback } from 'react'
+import { peerBoundRpcClient } from '../../worktree/execution-hosts/peer-bound-rpc-client'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -28,7 +29,7 @@ import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { readBotItemNumberTarget } from '../items/bot-item-number-open'
 
 /** Where a bot runs: the paired computer that reaches it, and the server it relays, if any. */
-export type BotHomePlace = { pairedHostId: string; executionHost: ExecutionHostId }
+export type BotHomePlace = { pairedHostId: string; executionHost: ExecutionHostId; peer?: string }
 
 /** The route to a computer: its paired host's client, scoped to the server it relays. */
 export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClient {
@@ -84,6 +85,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
           hostId: place.pairedHostId,
           expectedBotRuntimeId: source?.runtimeId,
           expectedBotSourceId: source?.sourceId,
+          expectedPeerFingerprint: place.peer,
           worktreeId: botHomeWorktreeId(home),
           name: home.name,
           ...(itemUid
@@ -119,7 +121,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
         openHome()
         return
       }
-      const scoped = botPlaceClient(client, place)
+      const server = botPlaceClient(client, place)
+      const scoped = place.peer ? peerBoundRpcClient(server, place.peer) : server
       if (item !== undefined) {
         const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
         void readBotItemNumberTarget(scoped, hostKey, item, bot, () => hostBots, translate).then(
@@ -151,7 +154,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
       }
       void ensureBotHomeChat(scoped, bot.id, guarded).then(({ sessionId, unverified }) => {
         if (current?.() !== false) {
-          if (source && (unverified || !connected())) {
+          if ((unverified && (source || place.peer)) || (source && !connected())) {
             Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
             return
           }

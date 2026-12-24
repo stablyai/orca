@@ -5,7 +5,7 @@ import {
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
-import { hasMarkdownExtension } from '../link-routing/markdown-internal-links'
+import { hasMarkdownExtension } from '@/lib/editor/markdown/markdown-internal-links'
 import { MARKDOWN_DOCUMENT_LIST_JOIN_WINDOW_MS } from './markdown-document-list-request'
 
 const DOCUMENT_WATCH_DEBOUNCE_MS = 125
