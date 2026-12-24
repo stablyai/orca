@@ -20,8 +20,6 @@ import type {
   AutomationOwnerRef
 } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
-import { AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE } from '../../../../../shared/automations/automation-runtime-capabilities'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { translate } from '@/i18n/i18n'
 import type {
   AutomationActionAvailability,
@@ -199,13 +197,7 @@ export async function rerunOwnedAutomation(
   id: string,
   runId: string
 ): Promise<AutomationActionResult<AutomationRun>> {
-  return await attempt(availability, (owner) =>
-    rerunAutomationForOwner(owner, id, runId).catch((error: unknown) => {
-      throw hasRuntimeRpcErrorCode(error, 'method_not_found')
-        ? new AutomationHostScopeUnsupportedError(AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE)
-        : error
-    })
-  )
+  return await attempt(availability, (owner) => rerunAutomationForOwner(owner, id, runId))
 }
 
 /** Re-read edit data within its captured scope so a moved row cannot silently become another authority’s same-ID record. */

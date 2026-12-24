@@ -3,7 +3,7 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import type { BotReadAuthority } from '@/components/bots/bot-read-authority'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { prepareAutomationLaunchSetup } from './automation-capability-probe'
+import { prepareAutomationLaunchSetup, rethrowRerunError } from './automation-capability-probe'
 import type {
   Automation,
   AutomationCreateInput,
@@ -285,6 +285,6 @@ export async function rerunAutomationForTarget(
     'automation.rerun',
     { automationId: automation.id, runId },
     { timeoutMs: 15_000 }
-  )
+  ).catch(rethrowRerunError)
   return result.run
 }

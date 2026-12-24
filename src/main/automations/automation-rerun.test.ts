@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { withAutomationRerunContext } from './automation-rerun'
 import { AutomationService } from './automation-service'
 import { storeWith } from './automation-launch.test-fixture'
 import type { AutomationLauncher } from './launch/automation-launch'
@@ -72,4 +73,15 @@ it('keeps a rerun, and a rerun of that rerun, on the selected occurrence', async
   await vi.waitFor(() => expect(row(now.id)?.status).toBe('dispatch_failed'))
   expect(launch.mock.calls[2]?.[0].automation.prompt).toBe('Summarize yesterday.')
   service.stop()
+})
+
+it('never adds the note to a slash command, whose arguments it would become', () => {
+  const run = {
+    rerun: { sourceRunId: 'r-1', originalRunId: 'r-1' },
+    scheduledFor: MONDAY,
+    scheduledTimezone: 'UTC'
+  }
+  expect(withAutomationRerunContext('/goal clear', run)).toBe('/goal clear')
+  expect(withAutomationRerunContext(' /goal clear', run)).toBe(' /goal clear')
+  expect(withAutomationRerunContext('/tmp/report.md is stale', run)).toContain('this retries run')
 })

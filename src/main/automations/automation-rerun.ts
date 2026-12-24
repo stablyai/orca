@@ -6,6 +6,7 @@ import {
   type AutomationRunStarter
 } from '../../shared/automations/history/automation-run'
 import type { Store } from '../persistence/loading-store/store'
+import { isSlashCommandPrompt } from './automation-event-prompt'
 import { latestAutomationEvent } from './automation-trigger-runs'
 import type { AutomationRunWriter } from './run-history/run-writer'
 
@@ -48,9 +49,10 @@ function automationRerunSource(
 /** Appended, so the sent text still starts with the saved prompt (captureAutomationRunMessage). */
 export function withAutomationRerunContext(
   text: string,
-  run: Pick<AutomationRun, 'rerun' | 'scheduledFor' | 'scheduledTimezone'>
+  run: Pick<AutomationRun, 'rerun' | 'event' | 'scheduledFor' | 'scheduledTimezone'>
 ): string {
-  if (!run.rerun) {
+  // Trimmed as a terminal launch sends it.
+  if (!run.rerun || (!run.event && isSlashCommandPrompt(text.trimStart()))) {
     return text
   }
   const due = new Date(run.scheduledFor).toISOString()

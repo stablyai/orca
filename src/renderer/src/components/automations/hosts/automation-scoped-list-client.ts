@@ -36,6 +36,7 @@ import {
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
   AutomationHostScopeUnsupportedError,
+  rethrowRerunError,
   REQUEST_TIMEOUT_MS
 } from './automation-capability-probe'
 import {
@@ -318,7 +319,7 @@ export async function rerunAutomationForOwner(
     automationId,
     runId,
     expectedOwner: ownerPrecondition(owner)
-  })
+  }).catch(rethrowRerunError)
   return result.run
 }
 
