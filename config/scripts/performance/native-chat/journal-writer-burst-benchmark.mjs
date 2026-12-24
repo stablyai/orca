@@ -59,11 +59,11 @@ async function bundleArm(name, ref) {
   mkdirSync(out, { recursive: true })
   const source = mkdtempSync(join(tmpdir(), `journal-burst-${name}-`))
   execFileSync('sh', ['-c', `git -C '${root}' archive '${ref}' src | tar -x -C '${source}'`])
-  const gapSource = join(source, journal, 'journal-sql-reader-wal-gap.ts')
+  const gapSource = join(source, journal, 'sql-reader/journal-sql-reader-wal-gap.ts')
   const hasGapHelper = existsSync(gapSource)
   await build({
     entryPoints: {
-      owner: join(source, journal, 'journal-sql-owner.ts'),
+      owner: join(source, journal, 'sql-writer/journal-sql-owner.ts'),
       schema: join(source, journal, 'database/journal-domain-database.ts'),
       'journal-sql-worker-entry': join(source, journal, 'journal-sql-worker-entry.ts'),
       ...(hasGapHelper ? { 'reader-wal-gap': gapSource } : {})

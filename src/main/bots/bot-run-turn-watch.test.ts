@@ -3,16 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
-import { applyJournalDomainItem } from '../native-chat/agent-session-journal/journal-domain-item'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import { applyJournalDomainItem } from '../native-chat/agent-session-journal/items/journal-domain-item'
 import {
   readJournalDomainOperationWindow,
   type JournalOperationWindowAnchors
-} from '../native-chat/agent-session-journal/journal-domain-operation-window'
-import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
+} from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
+import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import type { ResolveDispatchInput } from '../native-chat/agent-session-journal/journal-store-contracts'
 import {
   codexAcceptedSend,

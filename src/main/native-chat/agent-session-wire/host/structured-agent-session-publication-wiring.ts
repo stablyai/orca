@@ -2,7 +2,7 @@ import { forgetProviderRelayRunVerdict } from '../../../provider-relay/app-provi
 import { takeProviderRelayFrontRefused } from '../../../provider-relay/provider-relay-front-pins'
 import { observeNativeChatPromptSubmissions } from '../../../telemetry/native-chat-prompt-submissions'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'

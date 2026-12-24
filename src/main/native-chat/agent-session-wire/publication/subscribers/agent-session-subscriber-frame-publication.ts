@@ -10,7 +10,7 @@ import {
   deliverToSubscriber,
   type SubscriberDeliveryPort
 } from './agent-session-subscriber-catch-up'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import { SubscriberFrameSuperseded } from './agent-session-subscriber-frame-capture'
 import { forgetEndedTurnRows } from './agent-session-subscriber-live-text'

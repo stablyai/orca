@@ -9,7 +9,7 @@ import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journ
 import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
-import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/journal-turn-opener-rows'
+import { readJournalTurnOpenerRows } from '../native-chat/agent-session-journal/items/journal-turn-opener-rows'
 import { readAutomationRunMessage } from '../../shared/automations/automation-run-message'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 

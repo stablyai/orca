@@ -2014,7 +2014,7 @@ M 916 src/main/ai-vault/scanners/jcode/session-scanner-jcode-parser.ts
 F 916 0 b0 - 1:1
 M 917 src/main/ai-vault/scanners/cursor/session-scanner-cursor-acp-sessions.ts
 F 917 0 b0 - 1:1
-M 918 src/main/native-chat/agent-session-journal/journal-read-snapshot-span.ts
+M 918 src/main/native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span.ts
 F 918 0 b0 - 1:1
 M 919 src/main/ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker.ts
 F 919 0 b0 - 1:1
@@ -3937,9 +3937,9 @@ M 1250 src/shared/bots/bot-request-card-view.ts
 F 1250 0 b0 - 1:1
 M 1251 src/shared/native-chat/transcript/events/sent-session-request.ts
 F 1251 0 b0 - 1:1
-M 1252 src/main/native-chat/agent-session-journal/journal-storage-bot-setup-schema.ts
+M 1252 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-bot-setup-schema.ts
 F 1252 0 b0 - 1:1
-M 1253 src/main/native-chat/agent-session-journal/journal-storage-bot-schema.ts
+M 1253 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-bot-schema.ts
 F 1253 0 b0 - 1:1
 M 1254 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-schema.ts
 F 1254 0 b0 - 1:1
@@ -3959,13 +3959,13 @@ M 1261 src/shared/native-chat/transcript/notices/native-chat-pull-request-event.
 F 1261 0 b0 - 1:1
 M 1262 src/main/github/pr-watch/pr-watch-tables.ts
 F 1262 0 b0 - 1:1
-M 1263 src/main/native-chat/agent-session-journal/journal-fork-stage-state.ts
+M 1263 src/main/native-chat/agent-session-journal/forks/journal-fork-stage-state.ts
 F 1263 0 b0 - 1:1
 M 1264 src/main/native-chat/agent-session-journal/database/journal-retire-pending.ts
 F 1264 0 b0 - 1:1
-M 1265 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts
+M 1265 src/main/native-chat/agent-session-journal/maintenance/journal-domain-maintenance.ts
 F 1265 0 b0 - 1:1
-M 1266 src/main/native-chat/agent-session-journal/journal-forgotten-chats.ts
+M 1266 src/main/native-chat/agent-session-journal/maintenance/journal-forgotten-chats.ts
 F 1266 0 b0 - 1:1
 M 1267 src/main/native-chat/agent-session-journal/queued-messages/queued-message-schema.ts
 F 1267 0 b0 - 1:1
@@ -3981,23 +3981,23 @@ M 1272 src/main/native-chat/agent-session-journal/writing/command-receipt-table.
 F 1272 0 b0 - 1:1
 M 1273 src/main/native-chat/agent-session-journal/writing/command-receipt-transaction.ts
 F 1273 0 b0 - 1:1
-M 1274 src/main/native-chat/agent-session-journal/journal-writer-host-facts.ts
+M 1274 src/main/native-chat/agent-session-journal/writing/journal-writer-host-facts.ts
 F 1274 0 b0 - 1:1
 M 1275 src/main/native-chat/agent-session-journal/queued-messages/queued-message-consume-error.ts
 F 1275 0 b0 - 1:1
-M 1276 src/main/native-chat/agent-session-journal/journal-sql-failure.ts
+M 1276 src/main/native-chat/agent-session-journal/sql-writer/journal-sql-failure.ts
 F 1276 0 b0 - 1:1
-M 1277 src/main/native-chat/agent-session-journal/journal-sql-reader-reply-limit.ts
+M 1277 src/main/native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-limit.ts
 F 1277 0 b0 - 1:1
-M 1278 src/main/native-chat/agent-session-journal/journal-provider-history-pages.ts
+M 1278 src/main/native-chat/agent-session-journal/provider-history/journal-provider-history-pages.ts
 F 1278 0 b0 - 1:1
 M 1279 src/shared/telemetry/schemas/telemetry-legacy-journal-retirement-schema.ts
 F 1279 0 b0 - 1:1
-M 1280 src/main/native-chat/agent-session-journal/journal-legacy-retention-error.ts
+M 1280 src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-retention-error.ts
 F 1280 0 b0 - 1:1
 M 1281 src/main/native-chat/agent-session-journal/database/journal-domain-profile-columns.ts
 F 1281 0 b0 - 1:1
-M 1282 src/main/native-chat/agent-session-journal/journal-legacy-source-columns.ts
+M 1282 src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-source-columns.ts
 F 1282 0 b0 - 1:1
 F 1282 3 b0 - 29:37
 M 1283 src/shared/agent-session/journal/agent-session-reply-boundary.ts
@@ -4022,20 +4022,20 @@ M 1292 src/main/native-chat/agent-session-journal/database/journal-legacy-source
 F 1292 0 b0 - 1:1
 M 1293 src/main/native-chat/agent-session-journal/database/journal-legacy-reconcile-marks.ts
 F 1293 0 b0 - 1:1
-M 1294 src/main/native-chat/agent-session-journal/journal-legacy-proof-copies.ts
+M 1294 src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-proof-copies.ts
 F 1294 0 b0 - 1:1
 M 1295 src/main/native-chat/agent-session-journal/queued-messages/queued-message-table.ts
 F 1295 0 b0 - 1:1
-M 1296 src/main/native-chat/agent-session-journal/journal-legacy-original-version.ts
+M 1296 src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-original-version.ts
 F 1296 0 b0 - 1:1
-M 1297 src/main/native-chat/agent-session-journal/journal-legacy-content-proof.ts
+M 1297 src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-content-proof.ts
 F 1297 0 b0 - 1:1
-M 1298 src/main/native-chat/agent-session-journal/journal-legacy-retirement-state.ts
+M 1298 src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-state.ts
 F 1298 0 b0 - 1:1
-M 1299 src/main/native-chat/agent-session-journal/journal-legacy-source-proof.ts
+M 1299 src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-source-proof.ts
 F 1299 0 b0 - 1:1
 F 1299 4 b0 - 25:40
-M 1300 src/main/native-chat/agent-session-journal/journal-conversion-storage.ts
+M 1300 src/main/native-chat/agent-session-journal/conversion/journal-conversion-storage.ts
 F 1300 0 b0 - 1:1
 M 1301 src/shared/native-chat/transcript/subagents/native-chat-subagent-summary.ts
 F 1301 0 b0 - 1:1
@@ -4063,9 +4063,9 @@ M 1312 src/main/native-chat/agent-session-wire/publication/history/json-string-s
 F 1312 0 b0 - 1:1
 M 1313 src/main/native-chat/agent-session-wire/publication/history/agent-session-item-wire-form.ts
 F 1313 0 b0 - 1:1
-M 1314 src/main/native-chat/agent-session-journal/journal-item-detail-limit.ts
+M 1314 src/main/native-chat/agent-session-journal/items/journal-item-detail-limit.ts
 F 1314 0 b0 - 1:1
-M 1315 src/main/native-chat/agent-session-journal/journal-domain-item-wire.ts
+M 1315 src/main/native-chat/agent-session-journal/items/journal-domain-item-wire.ts
 F 1315 0 b0 - 1:1
 M 1316 src/shared/agent-session/view/structured-agent-session-stop-note-identity.ts
 F 1316 0 b0 - 1:1
@@ -4264,27 +4264,27 @@ M 1409 src/shared/agent-session/view/structured-agent-session-unread-steers.ts
 F 1409 0 b0 - 1:1
 M 1410 src/shared/agent-session/view/messages/agent-session-conversation-outline.ts
 F 1410 0 b0 - 1:1
-M 1411 src/main/native-chat/agent-session-journal/journal-domain-item-read-columns.ts
+M 1411 src/main/native-chat/agent-session-journal/items/journal-domain-item-read-columns.ts
 F 1411 0 b0 - 1:1
 M 1412 src/shared/native-chat/tools/native-chat-edit-patch-files.ts
 F 1412 0 b0 - 1:1
 M 1413 src/shared/native-chat/tools/native-chat-edit-normalize.ts
 F 1413 0 b0 - 1:1
-M 1414 src/main/native-chat/agent-session-journal/journal-stored-output.ts
+M 1414 src/main/native-chat/agent-session-journal/output/journal-stored-output.ts
 F 1414 0 b0 - 1:1
-M 1415 src/main/native-chat/agent-session-journal/journal-text-tail-writes.ts
+M 1415 src/main/native-chat/agent-session-journal/text-tail/journal-text-tail-writes.ts
 F 1415 0 b0 - 1:1
-M 1416 src/main/native-chat/agent-session-journal/journal-text-tail.ts
+M 1416 src/main/native-chat/agent-session-journal/text-tail/journal-text-tail.ts
 F 1416 0 b0 - 1:1
-M 1417 src/main/native-chat/agent-session-journal/journal-stored-output-rows.ts
+M 1417 src/main/native-chat/agent-session-journal/items/journal-stored-output-rows.ts
 F 1417 0 b0 - 1:1
-M 1418 src/main/native-chat/agent-session-journal/journal-fork-capture.ts
+M 1418 src/main/native-chat/agent-session-journal/forks/journal-fork-capture.ts
 F 1418 0 b0 - 1:1
 M 1419 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batch.ts
 F 1419 0 b0 - 1:1
 M 1420 src/main/native-chat/agent-session-timeline/provider-timeline-identity.ts
 F 1420 0 b0 - 1:1
-M 1421 src/main/native-chat/agent-session-journal/journal-fork-presentation.ts
+M 1421 src/main/native-chat/agent-session-journal/forks/journal-fork-presentation.ts
 F 1421 0 b0 - 1:1
 M 1422 src/shared/agent-session/lifecycle/records/agent-session-last-turn.ts
 F 1422 0 b0 - 1:1
@@ -4301,23 +4301,23 @@ M 1427 src/main/native-chat/agent-session-journal/database/journal-producer-ordi
 F 1427 0 b0 - 1:1
 M 1428 src/main/native-chat/agent-session-journal/database/journal-submission-window-indexes.ts
 F 1428 0 b0 - 1:1
-M 1429 src/main/native-chat/agent-session-journal/journal-sql-index-presence.ts
+M 1429 src/main/native-chat/agent-session-journal/database/journal-sql-index-presence.ts
 F 1429 0 b0 - 1:1
 M 1430 src/main/native-chat/agent-session-journal/journal-sql-continuation-payload.ts
 F 1430 0 b0 - 1:1
 F 1430 9 e0 - 12:5
 F 1430 9 b0 - 12:5
 F 1430 10 b0 - 46:26
-M 1431 src/main/native-chat/agent-session-journal/journal-stored-output-continuation.ts
+M 1431 src/main/native-chat/agent-session-journal/output/journal-stored-output-continuation.ts
 F 1431 0 b0 - 1:1
 F 1431 9 e0 - 27:7
 F 1431 9 b0 - 27:7
-M 1432 src/main/native-chat/agent-session-journal/journal-sql-history-existence.ts
+M 1432 src/main/native-chat/agent-session-journal/history/journal-sql-history-existence.ts
 F 1432 0 b0 - 1:1
-M 1433 src/main/native-chat/agent-session-journal/journal-sql-continuation-message.ts
+M 1433 src/main/native-chat/agent-session-journal/continuation/journal-sql-continuation-message.ts
 F 1433 0 b0 - 1:1
 F 1312 1 b0 - 11:1
-M 1434 src/main/native-chat/agent-session-journal/journal-sql-continuation-fallback.ts
+M 1434 src/main/native-chat/agent-session-journal/continuation/journal-sql-continuation-fallback.ts
 F 1434 0 b0 - 1:1
 M 1435 src/main/native-chat/agent-session-journal/database/journal-prompt-eligibility.ts
 F 1435 0 b0 - 1:1
@@ -4326,13 +4326,13 @@ F 1435 8 o1 - 15:24
 F 1435 8 b0 - 15:24
 M 1436 src/main/native-chat/agent-session-journal/journal-reads.ts
 F 1436 0 b0 - 1:1
-M 1437 src/main/native-chat/agent-session-journal/journal-stored-output-excerpt.ts
+M 1437 src/main/native-chat/agent-session-journal/output/journal-stored-output-excerpt.ts
 F 1437 0 b0 - 1:1
-M 1438 src/main/native-chat/agent-session-journal/journal-sql-continuation-context.ts
+M 1438 src/main/native-chat/agent-session-journal/continuation/journal-sql-continuation-context.ts
 F 1438 0 b0 - 1:1
-M 1439 src/main/native-chat/agent-session-journal/journal-sql-scope.ts
+M 1439 src/main/native-chat/agent-session-journal/chat-reads/journal-sql-scope.ts
 F 1439 0 b0 - 1:1
-M 1440 src/main/native-chat/agent-session-journal/journal-fork-preparation.ts
+M 1440 src/main/native-chat/agent-session-journal/forks/journal-fork-preparation.ts
 F 1440 0 b0 - 1:1
 M 1441 src/main/native-chat/agent-session-journal/input-order/journal-input-place-index.ts
 F 1441 0 b0 - 1:1
@@ -4342,9 +4342,9 @@ M 1443 src/main/native-chat/agent-session-journal/input-order/journal-submission
 F 1443 0 b0 - 1:1
 M 1444 src/main/native-chat/agent-session-journal/input-order/journal-newest-turn-tree.ts
 F 1444 0 b0 - 1:1
-M 1445 src/main/native-chat/agent-session-journal/journal-memory-turn-sources.ts
+M 1445 src/main/native-chat/agent-session-journal/in-memory/journal-memory-turn-sources.ts
 F 1445 0 b0 - 1:1
-M 1446 src/main/native-chat/agent-session-journal/journal-memory-input-index-storage.ts
+M 1446 src/main/native-chat/agent-session-journal/in-memory/journal-memory-input-index-storage.ts
 F 1446 0 b0 - 1:1
 M 1447 src/main/native-chat/agent-session-journal/queued-messages/journal-queue-failure-policy.ts
 F 1447 0 b0 - 1:1
@@ -4385,9 +4385,9 @@ M 1462 src/main/native-chat/agent-session-journal/context-epochs/journal-stop-tu
 F 1462 0 b0 - 1:1
 M 1463 src/shared/native-chat/transcript/continuation/native-chat-usage-limit-cut.ts
 F 1463 0 b0 - 1:1
-M 1464 src/main/native-chat/agent-session-journal/journal-memory-state-queries.ts
+M 1464 src/main/native-chat/agent-session-journal/in-memory/journal-memory-state-queries.ts
 F 1464 0 b0 - 1:1
-M 1465 src/main/native-chat/agent-session-journal/journal-memory-index-storage.ts
+M 1465 src/main/native-chat/agent-session-journal/in-memory/journal-memory-index-storage.ts
 F 1465 0 b0 - 1:1
 M 1466 src/main/native-chat/agent-session-journal/context-epochs/journal-history-origin.ts
 F 1466 0 b0 - 1:1
@@ -4405,7 +4405,7 @@ M 1472 src/main/native-chat/agent-session-journal/journal-outcome-scalars.ts
 F 1472 0 b0 - 1:1
 M 1473 src/main/native-chat/agent-session-journal/outcomes/journal-outcome-codec.ts
 F 1473 0 b0 - 1:1
-M 1474 src/main/native-chat/agent-session-journal/journal-domain-submission-columns.ts
+M 1474 src/main/native-chat/agent-session-journal/submissions/journal-domain-submission-columns.ts
 F 1474 0 b0 - 1:1
 M 1475 src/main/native-chat/agent-session-journal/input-order/journal-input-source-schema.ts
 F 1475 0 b0 - 1:1
@@ -4471,51 +4471,51 @@ M 1504 src/main/native-chat/agent-session-journal/database/journal-legacy-source
 F 1504 0 b0 - 1:1
 M 1505 src/main/native-chat/agent-session-journal/database/journal-legacy-reconcile.ts
 F 1505 0 b0 - 1:1
-M 1506 src/main/native-chat/agent-session-journal/journal-deleted-chats.ts
+M 1506 src/main/native-chat/agent-session-journal/maintenance/journal-deleted-chats.ts
 F 1506 0 b0 - 1:1
 M 1507 src/shared/agent-session/journal/journal-connector-reply.ts
 F 1507 0 b0 - 1:1
 M 1508 src/main/native-chat/agent-session-journal/connector-replies/journal-connector-replies-read.ts
 F 1508 0 b0 - 1:1
-M 1509 src/main/native-chat/agent-session-journal/journal-item-record-bytes.ts
+M 1509 src/main/native-chat/agent-session-journal/items/journal-item-record-bytes.ts
 F 1509 0 b0 - 1:1
-M 1510 src/main/native-chat/agent-session-journal/journal-stored-output-rewrite.ts
+M 1510 src/main/native-chat/agent-session-journal/output/journal-stored-output-rewrite.ts
 F 1510 0 b0 - 1:1
-M 1511 src/main/native-chat/agent-session-journal/journal-stored-output-oversized.ts
+M 1511 src/main/native-chat/agent-session-journal/output/journal-stored-output-oversized.ts
 F 1511 0 b0 - 1:1
-M 1512 src/main/native-chat/agent-session-journal/journal-sql-continuation-boundary.ts
+M 1512 src/main/native-chat/agent-session-journal/continuation/journal-sql-continuation-boundary.ts
 F 1512 0 b0 - 1:1
-M 1513 src/main/native-chat/agent-session-journal/journal-sql-usage-limit-lookup.ts
+M 1513 src/main/native-chat/agent-session-journal/status/journal-sql-usage-limit-lookup.ts
 F 1513 0 b0 - 1:1
 M 1514 src/shared/bots/bot-memory-source.ts
 F 1514 0 b0 - 1:1
-M 1515 src/main/native-chat/agent-session-journal/journal-domain-bot-memory-sources.ts
+M 1515 src/main/native-chat/agent-session-journal/chat-reads/journal-domain-bot-memory-sources.ts
 F 1515 0 b0 - 1:1
 M 1516 src/main/native-chat/agent-session-journal/journal-domain-queue-rows.ts
 F 1516 0 b0 - 1:1
-M 1517 src/main/native-chat/agent-session-journal/journal-operation-window-sends.ts
+M 1517 src/main/native-chat/agent-session-journal/operation-window/journal-operation-window-sends.ts
 F 1517 0 b0 - 1:1
-M 1518 src/main/native-chat/agent-session-journal/journal-stored-json-bounds.ts
+M 1518 src/main/native-chat/agent-session-journal/output/journal-stored-json-bounds.ts
 F 1518 0 b0 - 1:1
 M 1519 src/main/native-chat/agent-session-journal/database/journal-ended-turn-counts.ts
 F 1519 0 b0 - 1:1
-M 1520 src/main/native-chat/agent-session-journal/journal-domain-send-and-prompt-reads.ts
+M 1520 src/main/native-chat/agent-session-journal/chat-reads/journal-domain-send-and-prompt-reads.ts
 F 1520 0 b0 - 1:1
-M 1521 src/main/native-chat/agent-session-journal/journal-sql-database-read.ts
+M 1521 src/main/native-chat/agent-session-journal/chat-reads/journal-sql-database-read.ts
 F 1521 0 b0 - 1:1
-M 1522 src/main/native-chat/agent-session-journal/journal-domain-item-presentation.ts
+M 1522 src/main/native-chat/agent-session-journal/items/journal-domain-item-presentation.ts
 F 1522 0 b0 - 1:1
-M 1523 src/main/native-chat/agent-session-journal/journal-domain-entity-read.ts
+M 1523 src/main/native-chat/agent-session-journal/chat-reads/journal-domain-entity-read.ts
 F 1523 0 b0 - 1:1
-M 1524 src/main/native-chat/agent-session-journal/journal-domain-codex-history.ts
+M 1524 src/main/native-chat/agent-session-journal/provider-history/journal-domain-codex-history.ts
 F 1524 0 b0 - 1:1
-M 1525 src/main/native-chat/agent-session-journal/journal-domain-input-populations.ts
+M 1525 src/main/native-chat/agent-session-journal/input-order/journal-domain-input-populations.ts
 F 1525 0 b0 - 1:1
-M 1526 src/main/native-chat/agent-session-journal/journal-domain-stopped-inputs.ts
+M 1526 src/main/native-chat/agent-session-journal/stops/journal-domain-stopped-inputs.ts
 F 1526 0 b0 - 1:1
-M 1527 src/main/native-chat/agent-session-journal/journal-domain-rewind-membership.ts
+M 1527 src/main/native-chat/agent-session-journal/rewind/journal-domain-rewind-membership.ts
 F 1527 0 b0 - 1:1
-M 1528 src/main/native-chat/agent-session-journal/journal-sql-accepted-inputs.ts
+M 1528 src/main/native-chat/agent-session-journal/submissions/journal-sql-accepted-inputs.ts
 F 1528 0 b0 - 1:1
 M 1529 src/main/native-chat/agent-session-timeline/provider-timeline-history.ts
 F 1529 0 b0 - 1:1
@@ -4524,17 +4524,17 @@ M 1530 src/shared/native-chat/input/questions/codex-async-question-input.ts
 F 1530 0 b0 - 1:1
 M 1531 src/main/native-chat/agent-session-journal/database/journal-async-question-index.ts
 F 1531 0 b0 - 1:1
-M 1532 src/main/native-chat/agent-session-journal/journal-sql-status-items.ts
+M 1532 src/main/native-chat/agent-session-journal/status/journal-sql-status-items.ts
 F 1532 0 b0 - 1:1
-M 1533 src/main/native-chat/agent-session-journal/journal-sql-status-request-items.ts
+M 1533 src/main/native-chat/agent-session-journal/status/journal-sql-status-request-items.ts
 F 1533 0 b0 - 1:1
-M 1534 src/main/native-chat/agent-session-journal/journal-sql-status-context.ts
+M 1534 src/main/native-chat/agent-session-journal/status/journal-sql-status-context.ts
 F 1534 0 b0 - 1:1
-M 1535 src/main/native-chat/agent-session-journal/journal-find-reads.ts
+M 1535 src/main/native-chat/agent-session-journal/find/journal-find-reads.ts
 F 1535 0 b0 - 1:1
-M 1536 src/main/native-chat/agent-session-journal/journal-key-batches.ts
+M 1536 src/main/native-chat/agent-session-journal/history/journal-key-batches.ts
 F 1536 0 b0 - 1:1
-M 1537 src/main/native-chat/agent-session-journal/journal-history-items.ts
+M 1537 src/main/native-chat/agent-session-journal/history/journal-history-items.ts
 F 1537 0 b0 - 1:1
 M 1538 src/main/native-chat/agent-session-journal/journal-sql-reads.ts
 F 1538 0 b0 - 1:1
@@ -4542,11 +4542,11 @@ M 1539 src/main/native-chat/agent-session-wire/recovery/structured-agent-session
 F 1539 0 b0 - 1:1
 M 1540 src/main/native-chat/agent-session-journal/writing/mail-withdrawal-receipts.ts
 F 1540 0 b0 - 1:1
-M 1541 src/main/native-chat/agent-session-journal/journal-outline-budget.ts
+M 1541 src/main/native-chat/agent-session-journal/outline/journal-outline-budget.ts
 F 1541 0 b0 - 1:1
-M 1542 src/main/native-chat/agent-session-journal/journal-domain-item-normalization.ts
+M 1542 src/main/native-chat/agent-session-journal/items/journal-domain-item-normalization.ts
 F 1542 0 b0 - 1:1
-M 1543 src/main/native-chat/agent-session-journal/journal-domain-request-failure.ts
+M 1543 src/main/native-chat/agent-session-journal/request-failures/journal-domain-request-failure.ts
 F 1543 0 b0 - 1:1
 M 1544 src/main/native-chat/agent-session-journal/journal-domain-latest-task-list.ts
 F 1544 0 b0 - 1:1
@@ -4586,16 +4586,16 @@ M 1561 src/shared/bots/bot-mention-context.ts
 F 1561 0 b0 - 1:1
 M 1562 src/shared/agent-session/requests/structured-agent-session-first-prompt.ts
 F 1562 0 b0 - 1:1
-M 1563 src/main/native-chat/agent-session-journal/journal-operation-window-rows.ts
+M 1563 src/main/native-chat/agent-session-journal/operation-window/journal-operation-window-rows.ts
 F 1563 0 b0 - 1:1
 F 1563 4 b0 - 19:67
-M 1564 src/main/native-chat/agent-session-journal/journal-operation-window-held-sends.ts
+M 1564 src/main/native-chat/agent-session-journal/operation-window/journal-operation-window-held-sends.ts
 F 1564 0 b0 - 1:1
-M 1565 src/main/native-chat/agent-session-journal/journal-domain-first-submitted-prompt.ts
+M 1565 src/main/native-chat/agent-session-journal/chat-reads/journal-domain-first-submitted-prompt.ts
 F 1565 0 b0 - 1:1
-M 1566 src/main/native-chat/agent-session-journal/journal-preview-item-projection.ts
+M 1566 src/main/native-chat/agent-session-journal/items/journal-preview-item-projection.ts
 F 1566 0 b0 - 1:1
-M 1567 src/main/native-chat/agent-session-journal/journal-items-by-kind-page.ts
+M 1567 src/main/native-chat/agent-session-journal/items/journal-items-by-kind-page.ts
 F 1567 0 b0 - 1:1
 F 1518 2 b0 - 15:1
 F 1518 3 b0 - 34:1
@@ -4604,17 +4604,17 @@ M 1568 src/main/claude/structured/dispatch/claude-structured-dispatch-waiters.ts
 F 1568 0 b0 - 1:1
 M 1569 src/shared/cli/orca-cli-invocations.ts
 F 1569 0 b0 - 1:1
-M 1570 src/main/native-chat/agent-session-journal/journal-sql-item-reads.ts
+M 1570 src/main/native-chat/agent-session-journal/history/journal-sql-item-reads.ts
 F 1570 0 b0 - 1:1
-M 1571 src/main/native-chat/agent-session-journal/journal-domain-bot-asks.ts
+M 1571 src/main/native-chat/agent-session-journal/chat-reads/journal-domain-bot-asks.ts
 F 1571 0 b0 - 1:1
 M 1572 src/main/native-chat/agent-session-wire/observations/structured-agent-session-work-policy.ts
 F 1572 0 b0 - 1:1
 M 1573 src/main/native-chat/agent-session-journal/queued-messages/journal-queue-mail-eligibility.ts
 F 1573 0 b0 - 1:1
-M 1574 src/main/native-chat/agent-session-journal/journal-domain-submission-consume.ts
+M 1574 src/main/native-chat/agent-session-journal/submissions/journal-domain-submission-consume.ts
 F 1574 0 b0 - 1:1
-M 1575 src/main/native-chat/agent-session-journal/journal-domain-input-eligibility.ts
+M 1575 src/main/native-chat/agent-session-journal/input-order/journal-domain-input-eligibility.ts
 F 1575 0 b0 - 1:1
 M 1576 src/shared/text/html-entities.ts
 F 1576 0 b0 - 1:1
@@ -4628,13 +4628,13 @@ M 1580 src/shared/native-chat/input/questions/native-chat-ask-answer.ts
 F 1580 0 b0 - 1:1
 M 1581 src/shared/native-chat/input/native-chat-ask.ts
 F 1581 0 b0 - 1:1
-M 1582 src/main/native-chat/agent-session-journal/journal-sql-status-inputs.ts
+M 1582 src/main/native-chat/agent-session-journal/status/journal-sql-status-inputs.ts
 F 1582 0 b0 - 1:1
-M 1583 src/main/native-chat/agent-session-journal/journal-sql-signed-out-continue.ts
+M 1583 src/main/native-chat/agent-session-journal/continuation/journal-sql-signed-out-continue.ts
 F 1583 0 b0 - 1:1
-M 1584 src/main/native-chat/agent-session-journal/journal-domain-find.ts
+M 1584 src/main/native-chat/agent-session-journal/find/journal-domain-find.ts
 F 1584 0 b0 - 1:1
-M 1585 src/main/native-chat/agent-session-journal/journal-domain-acp-history.ts
+M 1585 src/main/native-chat/agent-session-journal/provider-history/journal-domain-acp-history.ts
 F 1585 0 b0 - 1:1
 M 1586 src/shared/agent-session/requests/approvals/codex-auto-review-denial.ts
 F 1586 0 b0 - 1:1
@@ -4666,21 +4666,21 @@ M 1599 src/main/native-chat/agent-session-wire/operations/structured-agent-sessi
 F 1599 0 b0 - 1:1
 M 1600 src/main/native-chat/agent-session-wire/publication/history/agent-session-journal-batch.ts
 F 1600 0 b0 - 1:1
-M 1601 src/main/native-chat/agent-session-journal/journal-domain-history-window.ts
+M 1601 src/main/native-chat/agent-session-journal/history/journal-domain-history-window.ts
 F 1601 0 b0 - 1:1
-M 1602 src/main/native-chat/agent-session-journal/journal-domain-history-image-admission.ts
+M 1602 src/main/native-chat/agent-session-journal/history/journal-domain-history-image-admission.ts
 F 1602 0 b0 - 1:1
-M 1603 src/main/native-chat/agent-session-journal/journal-domain-history-after.ts
+M 1603 src/main/native-chat/agent-session-journal/history/journal-domain-history-after.ts
 F 1603 0 b0 - 1:1
 M 1604 src/main/native-chat/agent-session-wire/publication/history/agent-session-history-subagent-roster.ts
 F 1604 0 b0 - 1:1
-M 1605 src/main/native-chat/agent-session-journal/journal-domain-history-roster.ts
+M 1605 src/main/native-chat/agent-session-journal/history/journal-domain-history-roster.ts
 F 1605 0 b0 - 1:1
-M 1606 src/main/native-chat/agent-session-journal/journal-domain-history-groups.ts
+M 1606 src/main/native-chat/agent-session-journal/history/journal-domain-history-groups.ts
 F 1606 0 b0 - 1:1
-M 1607 src/main/native-chat/agent-session-journal/journal-sql-reader-reply-credit.ts
+M 1607 src/main/native-chat/agent-session-journal/sql-reader/journal-sql-reader-reply-credit.ts
 F 1607 0 b0 - 1:1
-M 1608 src/main/native-chat/agent-session-journal/journal-sql-reader-wal-gap.ts
+M 1608 src/main/native-chat/agent-session-journal/sql-reader/journal-sql-reader-wal-gap.ts
 F 1608 0 b0 - 1:1
 M 1609 src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts
 F 1609 0 b0 - 1:1

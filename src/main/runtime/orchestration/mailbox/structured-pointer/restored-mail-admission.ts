@@ -4,7 +4,7 @@
 import { liftStructuredQueueRestartHold } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-pause'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { holdsOnlyAgentMail } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-lease-release'
-import type { AgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../../../native-chat/agent-session-journal/store/journal-store'
 
 const restoredMailboxes = new Set<string>()
 

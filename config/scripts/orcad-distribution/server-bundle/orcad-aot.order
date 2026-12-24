@@ -623,9 +623,9 @@ M 243 src/shared/bots/bot-request-card-view.ts
 F 243 0 b0 - 1:1
 M 244 src/shared/native-chat/transcript/events/sent-session-request.ts
 F 244 0 b0 - 1:1
-M 245 src/main/native-chat/agent-session-journal/journal-storage-bot-setup-schema.ts
+M 245 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-bot-setup-schema.ts
 F 245 0 b0 - 1:1
-M 246 src/main/native-chat/agent-session-journal/journal-storage-bot-schema.ts
+M 246 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-bot-schema.ts
 F 246 0 b0 - 1:1
 M 247 src/main/native-chat/agent-session-journal/durable-rows/journal-storage-schema.ts
 F 247 0 b0 - 1:1
@@ -708,13 +708,13 @@ F 283 0 b0 - 1:1
 M 284 src/main/native-chat/agent-session-journal/replay/journal-open-failure.ts
 F 284 0 b0 - 1:1
 F 283 14 b0 - 302:10
-M 285 src/main/native-chat/agent-session-journal/journal-fork-stage-state.ts
+M 285 src/main/native-chat/agent-session-journal/forks/journal-fork-stage-state.ts
 F 285 0 b0 - 1:1
 M 286 src/main/native-chat/agent-session-journal/database/journal-retire-pending.ts
 F 286 0 b0 - 1:1
-M 287 src/main/native-chat/agent-session-journal/journal-domain-maintenance.ts
+M 287 src/main/native-chat/agent-session-journal/maintenance/journal-domain-maintenance.ts
 F 287 0 b0 - 1:1
-M 288 src/main/native-chat/agent-session-journal/journal-forgotten-chats.ts
+M 288 src/main/native-chat/agent-session-journal/maintenance/journal-forgotten-chats.ts
 F 288 0 b0 - 1:1
 M 289 src/main/native-chat/agent-session-journal/queued-messages/queued-message-schema.ts
 F 289 0 b0 - 1:1
@@ -4121,11 +4121,11 @@ M 1876 src/shared/workspace-cleanup/workspace-cleanup-run.ts
 F 1876 0 b0 - 1:1
 M 1877 src/main/workspaces/cleanup/workspace-cleanup-run-summary.ts
 F 1877 0 b0 - 1:1
-M 1878 src/main/native-chat/agent-session-journal/journal-find-reads.ts
+M 1878 src/main/native-chat/agent-session-journal/find/journal-find-reads.ts
 F 1878 0 b0 - 1:1
-M 1879 src/main/native-chat/agent-session-journal/journal-key-batches.ts
+M 1879 src/main/native-chat/agent-session-journal/history/journal-key-batches.ts
 F 1879 0 b0 - 1:1
-M 1880 src/main/native-chat/agent-session-journal/journal-history-items.ts
+M 1880 src/main/native-chat/agent-session-journal/history/journal-history-items.ts
 F 1880 0 b0 - 1:1
 M 1881 src/main/native-chat/agent-session-journal/journal-sql-reads.ts
 F 1881 0 b0 - 1:1
@@ -4301,19 +4301,19 @@ M 1963 src/main/native-chat/agent-session-journal/writing/command-receipt-table.
 F 1963 0 b0 - 1:1
 M 1964 src/main/native-chat/agent-session-journal/writing/command-receipt-transaction.ts
 F 1964 0 b0 - 1:1
-M 1965 src/main/native-chat/agent-session-journal/journal-writer-host-facts.ts
+M 1965 src/main/native-chat/agent-session-journal/writing/journal-writer-host-facts.ts
 F 1965 0 b0 - 1:1
 M 1966 src/main/native-chat/agent-session-journal/queued-messages/queued-message-consume-error.ts
 F 1966 0 b0 - 1:1
-M 1967 src/main/native-chat/agent-session-journal/journal-sql-failure.ts
+M 1967 src/main/native-chat/agent-session-journal/sql-writer/journal-sql-failure.ts
 F 1967 0 b0 - 1:1
-M 1968 src/main/native-chat/agent-session-journal/journal-stored-output-rollout.ts
+M 1968 src/main/native-chat/agent-session-journal/output/journal-stored-output-rollout.ts
 F 1968 0 b0 - 1:1
-M 1969 src/main/native-chat/agent-session-journal/journal-text-tail-rollout.ts
+M 1969 src/main/native-chat/agent-session-journal/text-tail/journal-text-tail-rollout.ts
 F 1969 0 b0 - 1:1
-M 1970 src/main/native-chat/agent-session-journal/journal-text-tail-writes.ts
+M 1970 src/main/native-chat/agent-session-journal/text-tail/journal-text-tail-writes.ts
 F 1970 0 b0 - 1:1
-M 1971 src/main/native-chat/agent-session-journal/journal-sql-owner-worker.ts
+M 1971 src/main/native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker.ts
 F 1971 0 b0 - 1:1
 M 1972 src/main/native-chat/conversation-files/native-chat-scratch-folder.ts
 F 1972 0 b0 - 1:1

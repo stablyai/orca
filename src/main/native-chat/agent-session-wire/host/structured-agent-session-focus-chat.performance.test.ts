@@ -8,7 +8,7 @@ import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle
 import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
-import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
+import { JournalSqlReaderPool } from '../../agent-session-journal/sql-reader/journal-sql-reader-pool'
 import { scaleRecord } from '../../../runtime/agent-session/records/agent-session-scale.test-fixture'
 import { seedTestAgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'

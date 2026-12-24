@@ -1,4 +1,4 @@
-import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads-types'
+import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-reads-types'
 import type {
   AgentJournalProducerLinkage,
   AgentJournalRenderItem

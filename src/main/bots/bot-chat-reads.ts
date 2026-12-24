@@ -11,11 +11,11 @@ import type {
 } from '../../shared/bots/bot-group-turn-takeovers'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { requireStructuredHost } from './bot-chat-session'
-import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/journal-domain-operation-window'
+import type { JournalOperationWindowAnchors } from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
-import type { JournalSqlReaderPool } from '../native-chat/agent-session-journal/journal-sql-reader-pool'
+import type { JournalSqlReaderPool } from '../native-chat/agent-session-journal/sql-reader/journal-sql-reader-pool'
 import { gatherBotMemorySources } from '../../shared/bots/bot-memory-source'
 
 export type BotChatReads = {

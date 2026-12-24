@@ -1,4 +1,4 @@
-import { journalSqlSourceFailure } from '../../agent-session-journal/journal-sql-failure'
+import { journalSqlSourceFailure } from '../../agent-session-journal/sql-writer/journal-sql-failure'
 import * as journalOpen from '../../agent-session-journal/replay/journal-open-failure'
 import { JournalOutcomeDecodeError } from '../../agent-session-journal/writing/journal-write-guards'
 

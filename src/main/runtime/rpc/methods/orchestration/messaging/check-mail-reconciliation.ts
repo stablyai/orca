@@ -14,7 +14,7 @@ import { createStructuredMailboxPointerHost } from '../../../../orchestration/ma
 import { reconcileLifecycleMessage } from '../../../../orchestration/workers/lifecycle/lifecycle-reconciliation'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredMailSourceHold } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-mail-sources'
-import type { JournalMailObservation } from '../../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { JournalMailObservation } from '../../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { MessageWake } from '../../../../orchestration/mailbox/runtime-message-waiters'
 import { ORCHESTRATION_MAIL_RECONCILIATION_TIMEOUT_MS } from '../../../../../../shared/orchestration/orchestration-timing-budgets'
 
