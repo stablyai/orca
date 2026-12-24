@@ -488,6 +488,29 @@ describe('Feishu / Lark local actions', () => {
     expect(client.sendMessage).toHaveBeenCalledTimes(3)
   })
 
+  it('never takes a group name as the only one when a later page of groups fails to load', async () => {
+    const { context, client } = makeFakeRig({
+      listChats: vi.fn(async ({ pageToken }: { pageToken?: string } = {}) => {
+        if (pageToken) {
+          throw new Error('listing failed')
+        }
+        return { items: [{ chatId: CHAT_ID, name: 'Launch' }], hasMore: true, pageToken: 'more' }
+      })
+    })
+    const post = (ref: string) =>
+      larkChatActions.act({ verb: 'post', ref, args: { text: 'hi team' } }, context)
+
+    const named = await post('Launch')
+    expect(named).toMatchObject({ ok: false, refusal: 'ambiguous' })
+    expect(named).toMatchObject({
+      message: expect.stringContaining(`lark:${APP_ID}:${CHAT_ID}`)
+    })
+    expect(client.sendMessage).not.toHaveBeenCalled()
+
+    expect(await post(`lark:${APP_ID}:${CHAT_ID}`)).toMatchObject({ ok: true })
+    expect(client.sendMessage).toHaveBeenCalledTimes(1)
+  })
+
   it('still sends to a bare person name when only the member lists are partial', async () => {
     const { context, client } = makeFakeRig({
       listChats: vi.fn(async () => ({
