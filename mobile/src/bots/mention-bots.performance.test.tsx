@@ -38,6 +38,9 @@ vi.mock('../i18n/use-mobile-translation', () => {
   const translate = (_key: string, fallback: string) => fallback
   return { useMobileTranslation: () => translate }
 })
+vi.mock('../host-catalog/host-store', () => ({
+  loadHostCatalog: async () => []
+}))
 vi.mock('../session/native-chat/composer/menus/mobile-native-chat-recent-mentions', () => ({
   useMobileNativeChatRecentMentions: () => []
 }))

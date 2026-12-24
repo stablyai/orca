@@ -288,11 +288,12 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
         !this.isWithinRefetchLimit(this.fetchThrewAt) &&
         this.getActiveWindowRefreshPlan(now).kind === 'full',
       fetchProvider: (p) =>
-        p === 'claude'
-          ? this.fetchClaudeOnly({ force: true })
-          : p === 'codex'
-            ? this.fetchCodexOnly({ force: true })
-            : this.fetchKimiOnly({ force: true })
+        ({
+          claude: () => this.fetchClaudeOnly({ force: true }),
+          codex: () => this.fetchCodexOnly({ force: true }),
+          grok: () => this.fetchGrokOnly({ force: true }),
+          kimi: () => this.fetchKimiOnly({ force: true })
+        })[p]()
     })
   }
 

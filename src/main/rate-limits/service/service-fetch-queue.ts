@@ -6,8 +6,12 @@ import * as cf from './service-claude-freshness'
 
 type FetchCycle = (signal: AbortSignal) => Promise<void>
 type GatedFetchOptions = cf.FullFetchOptions & { allowDisabled?: boolean }
-type BooleanQueuedFlag =
+type GatedQueuedFlag =
+  | 'codexOnlyFetchQueued'
+  | 'claudeOnlyFetchQueued'
+  | 'kimiOnlyFetchQueued'
   | 'grokOnlyFetchQueued'
+type BooleanQueuedFlag =
   | 'cursorOnlyFetchQueued'
   | 'copilotOnlyFetchQueued'
   | 'openCodeGoOnlyFetchQueued'
@@ -79,11 +83,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return this.runFetchQueue((signal) => this.runFetchAllCycle(signal, opts))
   }
 
-  private fetchGatedProvider(
-    flag: 'codexOnlyFetchQueued' | 'claudeOnlyFetchQueued' | 'kimiOnlyFetchQueued',
-    run: FetchCycle,
-    o?: GatedFetchOptions
-  ): Promise<void> {
+  private fetchGated(flag: GatedQueuedFlag, run: FetchCycle, o?: GatedFetchOptions): Promise<void> {
     if (this.isFetching) {
       if (o?.force) {
         const scope = flag === 'claudeOnlyFetchQueued' ? this.claudeScope() : null
@@ -96,16 +96,17 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   }
 
   protected fetchCodexOnly(o?: GatedFetchOptions): Promise<void> {
-    const run: FetchCycle = (s) =>
-      this.runFetchCodexOnlyCycle(s, { allowDisabled: o?.allowDisabled ?? false })
-    return this.fetchGatedProvider('codexOnlyFetchQueued', run, o)
+    return this.fetchGated('codexOnlyFetchQueued', (s) => this.runFetchCodexOnlyCycle(s, o), o)
   }
 
   protected fetchClaudeOnly(options?: GatedFetchOptions): Promise<void> {
     const requestedAt = options?.requestedAt ?? (options?.force ? Date.now() : undefined)
     const o = { force: false, explicit: false, allowDisabled: false, ...options, requestedAt }
-    const run: FetchCycle = (s) => this.runFetchClaudeOnlyCycle(s, o)
-    return this.fetchGatedProvider('claudeOnlyFetchQueued', run, options)
+    return this.fetchGated(
+      'claudeOnlyFetchQueued',
+      (s) => this.runFetchClaudeOnlyCycle(s, o),
+      options
+    )
   }
 
   private fetchQueuedProvider(
@@ -123,20 +124,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return this.runFetchQueue(run)
   }
 
-  protected fetchGrokOnly(options?: { force?: boolean }): Promise<void> {
-    return this.fetchQueuedProvider(
-      'grokOnlyFetchQueued',
-      (s) => this.runFetchGrokOnlyCycle(s, { force: options?.force ?? false }),
-      options?.force
-    )
+  protected fetchGrokOnly(o?: GatedFetchOptions): Promise<void> {
+    return this.fetchGated('grokOnlyFetchQueued', (s) => this.runFetchGrokOnlyCycle(s, o), o)
   }
 
-  protected fetchKimiOnly(options?: { force?: boolean; allowDisabled?: boolean }): Promise<void> {
-    return this.fetchGatedProvider(
-      'kimiOnlyFetchQueued',
-      (s) => this.runFetchKimiOnlyCycle(s, { allowDisabled: options?.allowDisabled ?? false }),
-      options
-    )
+  protected fetchKimiOnly(o?: GatedFetchOptions): Promise<void> {
+    return this.fetchGated('kimiOnlyFetchQueued', (s) => this.runFetchKimiOnlyCycle(s, o), o)
   }
 
   protected fetchCursorOnly(options?: { force?: boolean }): Promise<void> {
@@ -303,8 +296,12 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       this.missingKimiFetchQueued = false
       return (signal) => this.runFetchKimiOnlyCycle(signal, { allowDisabled })
     }
+    if (this.grokOnlyFetchQueued) {
+      const { allowDisabled } = this.grokOnlyFetchQueued
+      this.grokOnlyFetchQueued = false
+      return (signal) => this.runFetchGrokOnlyCycle(signal, { allowDisabled })
+    }
     const booleanQueued: readonly [BooleanQueuedFlag, FetchCycle][] = [
-      ['grokOnlyFetchQueued', (s) => this.runFetchGrokOnlyCycle(s, { force: true })],
       ['cursorOnlyFetchQueued', (s) => this.runFetchCursorOnlyCycle(s, { force: true })],
       ['copilotOnlyFetchQueued', (s) => this.runFetchCopilotOnlyCycle(s, { force: true })],
       ['openCodeGoOnlyFetchQueued', (s) => this.runFetchOpenCodeGoOnlyCycle(s, { force: true })],

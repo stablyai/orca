@@ -1,0 +1,43 @@
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+
+export type MobileInputFloorClaimHolder = {
+  current: ReturnType<OrcaRuntimeService['beginMobileInputFloor']>
+}
+
+export async function commitMobileInputFloorClaim(
+  claim: MobileInputFloorClaimHolder
+): Promise<void> {
+  const current = claim.current
+  if (!current) {
+    return
+  }
+  try {
+    await current.commit()
+  } finally {
+    // After runtime yields, reserve again if desktop reclaimed the floor before the next write.
+    if (claim.current === current) {
+      claim.current = null
+    }
+  }
+}
+
+export function reserveTerminalSendInput(
+  runtime: Pick<OrcaRuntimeService, 'beginMobileInputFloor'>,
+  claim: MobileInputFloorClaimHolder,
+  mobileClientId: string | null | undefined,
+  reserveReply?: (ptyId: string) => void
+): ((ptyId: string) => void) | undefined {
+  if (!reserveReply && !mobileClientId) {
+    return undefined
+  }
+  return (ptyId) => {
+    reserveReply?.(ptyId)
+    if (mobileClientId) {
+      const next = runtime.beginMobileInputFloor(ptyId, mobileClientId)
+      if (!next) {
+        throw new Error('mobile_input_floor_unavailable')
+      }
+      claim.current = next
+    }
+  }
+}

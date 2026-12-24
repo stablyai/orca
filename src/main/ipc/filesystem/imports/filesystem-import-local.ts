@@ -32,8 +32,10 @@ export async function importOneSource(
   }
 
   const originalName = basename(resolvedSource)
-  const finalName = await deconflictCopyName(originalName, (n) =>
-    nameExists(destDir, n).then((exists) => exists || reservedNames.has(n))
+  const finalName = await deconflictCopyName(
+    originalName,
+    (n) => nameExists(destDir, n).then((exists) => exists || reservedNames.has(n)),
+    { isDirectory: isDir }
   )
   const destPath = join(destDir, finalName)
   const renamed = finalName !== originalName

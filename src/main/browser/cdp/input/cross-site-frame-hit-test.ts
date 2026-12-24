@@ -70,7 +70,7 @@ export async function crossSiteFrameAt(
   send: GuestSessionCdpSender,
   sessionId: string | undefined,
   point: Point
-): Promise<{ frameId: string; mapping: FrameMapping } | null> {
+): Promise<{ frameId: string; mapping: FrameMapping; pageScale: number } | null> {
   // getNodeForLocation takes document coordinates, while input is relative to the viewport.
   const metrics = await probeLayout(webContents, send, sessionId)
   assertFrameAnswered(metrics.outcome, sessionId)
@@ -112,7 +112,8 @@ export async function crossSiteFrameAt(
   }
   const { timedOut, mapping } = await frameOwnerMapping(send, sessionId, backendNodeId)
   assertFrameAnswered(timedOut ? 'timeout' : 'ok', sessionId)
-  return mapping ? { frameId, mapping } : null
+  const pageScale = typeof viewport?.scale === 'number' && viewport.scale > 0 ? viewport.scale : 1
+  return mapping ? { frameId, mapping, pageScale } : null
 }
 
 const hostsFrameByTargets = new WeakMap<CrossSiteFrameTargets, Promise<boolean>>()

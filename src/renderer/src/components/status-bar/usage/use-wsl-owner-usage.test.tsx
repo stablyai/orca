@@ -718,7 +718,7 @@ describe('WSL host owner usage', () => {
 
     // Policy gating, 30m stable-unavailable cooldown, 90s null TTL, and transient gh ok-preservation + 3m backoff.
     mocks.distro = 'Arch-CopilotPolicy'
-    mocks.settings = { disabledTuiAgents: ['copilot'] }
+    mocks.settings = { disabledTuiAgents: [] }
     mocks.statusBarItems = ['claude', 'codex']
     mocks.readUsageForRuntimeTarget
       .mockReset()

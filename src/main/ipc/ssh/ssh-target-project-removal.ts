@@ -4,7 +4,8 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getRepoIdFromWorktreeId,
   getRepoMainWorktreeId,
-  splitWorktreeId
+  splitWorktreeId,
+  worktreeIdentityKey
 } from '../../../shared/worktree/id'
 import {
   beginWorkspaceCleanupRemovalSnapshotPruneBatch,
@@ -14,17 +15,25 @@ import {
   getRepoExecutionHostId,
   toSshExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { isRuntimeOwnedSshTarget } from '../../ssh/targets/ssh-target-runtime-ownership'
 import { currentRuntime, persistedStore } from './ssh-ipc-context'
 
-export type ConfirmedSshProjects = { projectIds: string[]; worktreeIds: string[] }
+export type ConfirmedSshProjects = {
+  projectIds: string[]
+  worktreeIds: string[]
+  workspaceDisplayNames?: Record<string, string>
+}
 
 // Called inside the SSH target lifecycle. Retire confirmed workspaces only once their project is gone.
 export function prepareSshProjectRemoval(
   targetId: string,
   selection?: ConfirmedSshProjects
 ): { remaining: () => string[]; remove: () => Promise<void> } {
-  const { projectIds, worktreeIds } = selection ?? { projectIds: [], worktreeIds: [] }
+  const { projectIds, worktreeIds, workspaceDisplayNames } = selection ?? {
+    projectIds: [],
+    worktreeIds: []
+  }
   const store = persistedStore
   const runtime = currentRuntime
   const target = store?.getSshTarget(targetId)
@@ -34,13 +43,22 @@ export function prepareSshProjectRemoval(
   if (
     [projectIds, worktreeIds].some(
       (ids) => !Array.isArray(ids) || ids.some((id) => typeof id !== 'string' || !id)
-    )
+    ) ||
+    (workspaceDisplayNames !== undefined &&
+      (typeof workspaceDisplayNames !== 'object' ||
+        workspaceDisplayNames === null ||
+        Array.isArray(workspaceDisplayNames) ||
+        Object.values(workspaceDisplayNames).some((name) => typeof name !== 'string')))
   ) {
     throw new Error('Invalid SSH project selection')
   }
   const hostId = toSshExecutionHostId(targetId)
   const owned = () =>
     selection ? store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === hostId) : []
+  const confirmed = new Set(projectIds)
+  const initial = new Map(
+    owned().map((repo) => [repo.id, { addedAt: repo.addedAt, path: repo.path }])
+  )
   let generation = target.generation
   let pending = target.pendingWorkspaceCleanup
   const isCurrentRegistration = () => {
@@ -62,7 +80,6 @@ export function prepareSshProjectRemoval(
   }
   const remove = async () => {
     const projects = owned()
-    const confirmed = new Set(projectIds)
     // The window may still list projects already gone, but it cannot confirm a newly added one.
     if (projects.some((repo) => !confirmed.has(repo.id))) {
       return
@@ -92,6 +109,43 @@ export function prepareSshProjectRemoval(
     // After a restart the dialog can only list surviving roots. Save its scope before deleting any.
     await savePending([...selected, ...unselected])
     const byProject = Map.groupBy(selected, getRepoIdFromWorktreeId)
+    const displayNamesByRepo = new Map<string, Map<string, string>>()
+    const rememberDisplayName = (repoId: string, worktreeId: string, name: unknown) => {
+      const trimmed = typeof name === 'string' ? name.trim() : ''
+      if (!trimmed) {
+        return
+      }
+      let names = displayNamesByRepo.get(repoId)
+      if (!names) {
+        names = new Map()
+        displayNamesByRepo.set(repoId, names)
+      }
+      names.set(worktreeId, trimmed)
+    }
+    if (workspaceDisplayNames) {
+      for (const id of selected) {
+        if (Object.hasOwn(workspaceDisplayNames, id)) {
+          rememberDisplayName(getRepoIdFromWorktreeId(id), id, workspaceDisplayNames[id])
+        }
+      }
+    }
+    const repoOwnerCounts = new Map<string, number>()
+    for (const repo of store.getRepos()) {
+      repoOwnerCounts.set(repo.id, (repoOwnerCounts.get(repo.id) ?? 0) + 1)
+    }
+    // Capture persisted pinned names before removeProjectForHost prunes worktreeMeta.
+    for (const repoId of byProject.keys()) {
+      const soleHostOwner =
+        repoOwnerCounts.get(repoId) === 1 && store.getRepoForHost(repoId, hostId) !== undefined
+      for (const [id, meta] of Object.entries(store.getAllWorktreeMetaForHost(hostId, repoId))) {
+        if (!meta.hostId && !soleHostOwner) {
+          continue
+        }
+        if (meta.displayNameIsPinned !== false) {
+          rememberDisplayName(repoId, id, meta.displayName)
+        }
+      }
+    }
     const directory = store.getProfileStorageDirectory()
     let failure: string | undefined
     const recordFailure = (error: unknown) => {
@@ -103,6 +157,20 @@ export function prepareSshProjectRemoval(
         return
       }
       byProject.delete(repoId)
+      const displayNames = displayNamesByRepo.get(repoId)
+      displayNamesByRepo.delete(repoId)
+      if (displayNames && isCurrentRegistration() && !store.getRepoForHost(repoId, hostId)) {
+        for (const [id, displayName] of displayNames) {
+          try {
+            store.snapshotAutomationRunWorkspaceDisplayName(
+              hostWorktreeTarget({ id, hostId }),
+              displayName
+            )
+          } catch (error) {
+            console.warn('[ssh] Could not snapshot automation workspace name', error)
+          }
+        }
+      }
       const batch = { batchId: randomUUID() }
       beginWorkspaceCleanupRemovalSnapshotPruneBatch(directory, batch)
       try {
@@ -154,5 +222,38 @@ export function prepareSshProjectRemoval(
       throw new Error(failure)
     }
   }
-  return { remaining: () => owned().map((repo) => repo.id), remove }
+  const remaining = (): string[] => {
+    const surviving = owned()
+    if (!surviving.length) {
+      return []
+    }
+    const unchanged = new Set<string>()
+    const byKey = new Map<string, string>()
+    const add = (id: string) => {
+      const key = worktreeIdentityKey(id)
+      if (!byKey.has(key)) {
+        byKey.set(key, id)
+      }
+    }
+    for (const repo of surviving) {
+      add(getRepoMainWorktreeId(repo))
+      const prior = initial.get(repo.id)
+      if (
+        confirmed.has(repo.id) &&
+        prior &&
+        prior.addedAt === repo.addedAt &&
+        prior.path === repo.path
+      ) {
+        unchanged.add(repo.id)
+      }
+    }
+    for (const id of worktreeIds) {
+      const parsed = splitWorktreeId(id)
+      if (parsed?.repoId && parsed.worktreePath && unchanged.has(parsed.repoId)) {
+        add(id)
+      }
+    }
+    return [...byKey.values()]
+  }
+  return { remaining, remove }
 }
