@@ -9,6 +9,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import type { CursorAccountStatus } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
@@ -47,6 +48,7 @@ export function CursorAccountsSection(): React.JSX.Element {
   const t = useTranslate()
   const refreshCursorRateLimits = appStoreActions.refreshCursorRateLimits
   const cursorUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.cursor)
+  const { limits: drawnUsage } = useUsageAfterReset(cursorUsage)
   const statusRevision = useAppStoreKey('rateLimits', (state) => state.cursorStatusRevision ?? 0)
   const [status, setStatus] = useState<CursorAccountStatus | null>(null)
   const [loading, setLoading] = useState(true)
@@ -99,8 +101,8 @@ export function CursorAccountsSection(): React.JSX.Element {
   const signedIn = status?.signedIn === true
   const tokenFresh = status?.tokenFresh === true
   const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null, t)
-  const pools = cursorUsage?.buckets ?? []
-  const monthly = cursorUsage?.monthly ?? null
+  const pools = drawnUsage?.buckets ?? []
+  const monthly = drawnUsage?.monthly ?? null
   // Explain unknown/failed usage rather than hiding the signed-in account or implying healthy allowance.
   const unavailableReason =
     signedIn && pools.length === 0 && !monthly

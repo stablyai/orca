@@ -4,7 +4,9 @@ import { UsageBar } from './usage/UsageBar'
 import { getUsageBarState, getWindowResetLabel } from './usage/usage-selectors'
 import { resolveUsageWindowRows } from './usage/usage-window-rows'
 import type { ProviderRateLimits } from './accounts-snapshot'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { usageAfterReset } from '../../../src/shared/agent-usage/display/usage-after-reset'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
@@ -23,7 +25,10 @@ export function ProviderUsageWindows({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const rows = resolveUsageWindowRows(limits, t, { showEmptyWindows })
+  const locale = intlLocaleFor(useMobileUiLocale())
+  const rows = resolveUsageWindowRows(limits && usageAfterReset(limits, now), t, {
+    showEmptyWindows
+  })
   if (rows.length === 0 && limits?.prepaidBalance) {
     return <ProviderBalanceRows balance={limits.prepaidBalance} />
   }
@@ -38,7 +43,7 @@ export function ProviderUsageWindows({
             usedPercent={bar.usedPercent}
             unavailable={bar.unavailable}
             loading={bar.loading}
-            resetText={getWindowResetLabel(row.window, now)}
+            resetText={getWindowResetLabel(row.window, now, t, locale)}
             wideLabel={row.wide}
             style={row.wide ? styles.wideWindow : styles.window}
           />

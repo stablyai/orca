@@ -5,7 +5,8 @@ import { formatUsageBarValue, usageBarFill } from '../../accounts/usage/UsageBar
 import { useUsagePercentageDisplay } from '../../accounts/usage/usage-percentage-display-preference'
 import { getUsageBarState, getWindowResetLabel } from '../../accounts/usage/usage-selectors'
 import type { ProviderRateLimits, RateLimitWindow } from '../../accounts/accounts-snapshot'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_EASE_OUT } from './home-tabs'
@@ -23,10 +24,11 @@ export function MobileHomeUsageMeter(props: {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const bar = getUsageBarState(props.limits, props.usageWindow, props.fetching)
   const display = useUsagePercentageDisplay()
   const { shown, color } = usageBarFill(bar.usedPercent, bar.unavailable, display, colors)
-  const reset = getWindowResetLabel(props.usageWindow, props.now)
+  const reset = getWindowResetLabel(props.usageWindow, props.now, t, locale)
   const width = useSharedValue(props.reducedMotion ? (shown ?? 0) : 0)
 
   useEffect(() => {
