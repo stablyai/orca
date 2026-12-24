@@ -21,7 +21,6 @@ import type { IpynbCell } from '../document/ipynb-parse'
 import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/MarkdownPreviewBody'
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
-import { useEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 
@@ -206,7 +205,6 @@ function IpynbSourceEditor({
     }),
     [typography]
   )
-  const unicodeHighlight = useEditorUnicodeHighlightOptions(cell.language)
   const containerRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
   const callbacksRef = useRef({ onChange, onDeactivate })
@@ -262,8 +260,7 @@ function IpynbSourceEditor({
       scrollBeyondLastLine: false,
       // Auto-sized cells must yield wheel scrolling to the notebook.
       scrollbar: { alwaysConsumeMouseWheel: false },
-      wordWrap: cell.kind === 'code' ? 'off' : 'on',
-      unicodeHighlight
+      wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
     installIpynbSelectionScroll(editorInstance, container)
     editorRef.current = editorInstance
@@ -367,8 +364,7 @@ function IpynbSourceEditor({
     editorInstance.updateOptions({
       ...typographyOptions,
       readOnly: !cell.editable,
-      wordWrap: cell.kind === 'code' ? 'off' : 'on',
-      unicodeHighlight
+      wordWrap: cell.kind === 'code' ? 'off' : 'on'
     })
     syncingSourceRef.current = true
     try {
@@ -377,7 +373,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, cell.editable, typographyOptions, unicodeHighlight])
+  }, [source, cell.language, cell.kind, cell.editable, typographyOptions])
 
   return <div ref={containerRef} />
 }
