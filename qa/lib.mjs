@@ -39,7 +39,7 @@ export async function startApp(tag = 'a', extra = {}) {
   const f = openSync(join(out, `app-${tag}-${Date.now()}.log`), 'a')
   const p = spawn(join(root, 'node_modules/electron/dist/electron.exe'), [root, `--remote-debugging-port=${CDP}`, `--inspect=${INSP}`, `--user-data-dir=${ud}`], { cwd: root, env, detached: true, stdio: ['ignore', f, f] })
   p.unref(); writeFileSync(join(tmp, 'app.pid'), String(p.pid))
-  for (let i = 0; i < 180; i++) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`)).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { await sleep(6000); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
+  const end = Date.now() + 120000; while (Date.now() < end) { try { const l = await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(4000) })).json(); if (l.some((x) => x.type === 'page' && /index\.html/.test(x.url))) { await sleep(6000); return `page up pid=${p.pid}` } } catch {} if (p.exitCode !== null) return `EXITED ${p.exitCode}`; await sleep(1000) }
   return 'NO PAGE'
 }
 export async function quitApp() {
@@ -49,7 +49,7 @@ export async function quitApp() {
   return 'forced: ' + sh('taskkill', ['/PID', pid, '/T', '/F'])
 }
 async function session(port, pick) {
-  const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); const t = pick(list); if (!t) throw new Error('no target')
+  const list = await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(8000) })).json(); const t = pick(list); if (!t) throw new Error('no target')
   const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r, j) => { ws.onopen = r; ws.onerror = j })
   const w = new Map(); let id = 0; ws.onmessage = (m) => { const d = JSON.parse(m.data); w.get(d.id)?.(d) }
   return { send: (method, params = {}) => new Promise((r, j) => { const i = ++id; w.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); setTimeout(() => j(new Error(`${method} timed out`)), 300000).unref() }), close: () => ws.close() }
@@ -116,3 +116,6 @@ export const buildOpencode = () => sh(join(root, 'node_modules', 'bun', 'bin', '
 export const opencodeLog = () => existsSync(join(bin, 'opencode.log')) ? readFileSync(join(bin, 'opencode.log'), 'utf8').trim() : '(never called)'
 export const winSnap = () => ps("Get-ChildItem C:\\decoy\\home\\u\\w4 -Directory | % { \"win $($_.Name): $((Get-ChildItem $_ -Name) -join ' ') | a.txt=$((Get-Content \"$_\\a.txt\") -join ',')\" }")
 export const allSnap = () => 'files\n' + snap('qarun', 'qastop') + '\n' + winSnap()
+export const letter = (l = 'R') => sh('pwsh', ['-NoProfile', '-File', join(here, 'letters.ps1'), l]) + ' | net use: ' + cmd('net use').split(/\r?\n/).filter((x) => /[A-Z]:/.test(x)).join(' ; ') + ' | subst: ' + cmd('subst')
+export async function clear(l) { const o = []; for (let i = 0; i < 6; i++) { const r = cmd(`net use ${l}: /delete /y`).replace(/\s+/g, ' '); o.push(r); if (/2250/.test(r)) break } o.push(cmd(`subst ${l}: /d`)); return o }
+export async function killApp() { const pid = readFileSync(join(tmp, 'app.pid'), 'utf8'); return sh('taskkill', ['/PID', pid, '/T', '/F']) }
