@@ -1,68 +1,45 @@
 import { track } from '@/diagnostics/telemetry/telemetry'
-import {
-  TERMINAL_END_ALL_FAILED_REASONS,
-  TERMINAL_END_ALL_SOME_LEFT_REASONS,
-  type TerminalEndAllFailedReason,
-  type TerminalEndAllSomeLeftReason
-} from '../../../../../../shared/telemetry/schemas/telemetry-end-all-sent-request-event-schemas'
+import * as schemas from '../../../../../../shared/telemetry/schemas/telemetry-end-all-sent-request-event-schemas'
 import {
   isPtyFencedTerminationUnverifiableCause,
   type PtyFencedTerminationOutcome
 } from '../../../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 
-export type EndAllTelemetryOptions = { askedFirst: boolean }
-
-export type EndAllTelemetryTracker = {
-  record: (outcome: PtyFencedTerminationOutcome | 'ipc_error') => void
-  emit: () => void
-}
-
-const SOME_LEFT_BY_REASON: Record<
-  'claimed' | 'running_work' | 'attached',
-  TerminalEndAllSomeLeftReason
-> = {
+const SOME_LEFT = {
   claimed: 'agent_running',
   running_work: 'work_started',
   attached: 'open_elsewhere'
-}
+} as const
 
 const pick = <T extends string>(cur: T | null, next: T, order: readonly T[]): T =>
   cur === null || order.indexOf(next) < order.indexOf(cur) ? next : cur
 
-export function createEndAllTelemetryTracker(askedFirst: boolean): EndAllTelemetryTracker {
-  let failed: TerminalEndAllFailedReason | null = null
-  let someLeft: TerminalEndAllSomeLeftReason | null = null
-  let emitted = false
+export function createEndAllTelemetryTracker(askedFirst: boolean) {
+  let failed: schemas.TerminalEndAllFailedReason | null = null
+  let someLeft: schemas.TerminalEndAllSomeLeftReason | null = null
   return {
-    record(outcome) {
+    record(outcome: PtyFencedTerminationOutcome | 'ipc_error') {
       if (outcome === 'ipc_error') {
-        failed = pick(failed, 'host_no_answer', TERMINAL_END_ALL_FAILED_REASONS)
-        return
+        failed = pick(failed, 'host_no_answer', schemas.TERMINAL_END_ALL_FAILED_REASONS)
+      } else if (outcome.outcome === 'refused' && outcome.reason !== 'replaced') {
+        if (outcome.reason === 'unsupported' || outcome.reason === 'unverifiable') {
+          const reason =
+            outcome.reason === 'unsupported'
+              ? 'not_supported'
+              : isPtyFencedTerminationUnverifiableCause(outcome.cause)
+                ? outcome.cause
+                : 'not_confirmed'
+          failed = pick(failed, reason, schemas.TERMINAL_END_ALL_FAILED_REASONS)
+        } else {
+          someLeft = pick(
+            someLeft,
+            SOME_LEFT[outcome.reason],
+            schemas.TERMINAL_END_ALL_SOME_LEFT_REASONS
+          )
+        }
       }
-      if (outcome.outcome !== 'refused' || outcome.reason === 'replaced') {
-        return
-      }
-      if (outcome.reason === 'unsupported' || outcome.reason === 'unverifiable') {
-        const reason =
-          outcome.reason === 'unsupported'
-            ? 'not_supported'
-            : isPtyFencedTerminationUnverifiableCause(outcome.cause)
-              ? outcome.cause
-              : 'not_confirmed'
-        failed = pick(failed, reason, TERMINAL_END_ALL_FAILED_REASONS)
-        return
-      }
-      someLeft = pick(
-        someLeft,
-        SOME_LEFT_BY_REASON[outcome.reason],
-        TERMINAL_END_ALL_SOME_LEFT_REASONS
-      )
     },
     emit() {
-      if (emitted) {
-        return
-      }
-      emitted = true
       track(
         'terminal_end_all_finished',
         failed

@@ -67,16 +67,14 @@ export function stageSentSessionRequest(
       logPublicationFailure(error)
     }
   }
-  let reported = false
   return {
     messageId: publication.messageId,
     notify: (nudge) => nudge(),
     finish: async (receipt) => {
-      const outcome = await publishSentSessionRequest(publication)
-      if (!reported) {
-        reported = true
-        trackChatSentRequestRecorded(publication.card.purpose, outcome)
-      }
+      trackChatSentRequestRecorded(
+        publication.card.purpose,
+        await publishSentSessionRequest(publication)
+      )
       return receipt
     }
   }
@@ -110,7 +108,6 @@ function sentSessionRequestRecovery(
 ): SentSessionRequestRecovery {
   let notified = stored.mailNudged
   let retryPending = false
-  let reported = false
   const noteNotification = () => {
     try {
       noteSentSessionRequestMailNudged(db, key, stored.publication)
@@ -134,8 +131,7 @@ function sentSessionRequestRecovery(
       const result = await receipt
       try {
         const outcome = await publishSentSessionRequest(publication)
-        if (reportTelemetry && !reported) {
-          reported = true
+        if (reportTelemetry) {
           trackChatSentRequestRecorded(publication.card.purpose, outcome)
         }
         if (outcome === 'written' || outcome === 'chat_cleared') {

@@ -256,11 +256,13 @@ export function ResourcePtyPanel({
       if (!active) {
         return
       }
+      const rows = targets.filter((row) => isStillInGroup(group.key, row))
       if (unverifiable) {
-        trackTerminalEndAllNotStarted(inventory.rereading, false)
+        if (rows.length > 0) {
+          trackTerminalEndAllNotStarted(inventory.rereading, false)
+        }
         return
       }
-      const rows = targets.filter((row) => isStillInGroup(group.key, row))
       const protectAgents = group.kind === 'unbound'
       const { runningCount, unverifiableCount } = countEndAllRunningWork(
         rows,

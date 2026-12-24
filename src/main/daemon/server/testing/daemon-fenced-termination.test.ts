@@ -8,6 +8,7 @@ import { DaemonPtyRouter } from '../../providers/routing/daemon-pty-router'
 import { DaemonServer } from '../daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
+import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../../protocol/daemon-errors'
 import { IDLE_FENCED_TERMINATION_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { createProcessTableSnapshotReader } from '../../../../shared/process-observation/tables/process-snapshot-cache'
 import { inspectSpawnFileChildProcessesFromRows } from '../../pty-subprocess/spawn-file-child-processes'
@@ -382,7 +383,7 @@ describe('fenced daemon kill protocol', () => {
     expect(kill).not.toHaveBeenCalled()
   })
 
-  it('distinguishes still_running, host_no_answer and post-ended adapter errors on unverifiable outcomes', async () => {
+  it('distinguishes still_running, explicit daemon error replies, timeouts/socket loss, and post-ended adapter errors on unverifiable outcomes', async () => {
     const handle = createMockSubprocess()
     harness = await startDaemonAdapterHarness(() => handle)
     const created = await harness.adapter.spawn({ sessionId: 'pty', cols: 80, rows: 24 })
@@ -413,13 +414,44 @@ describe('fenced daemon kill protocol', () => {
       })
     }
 
+    // Explicit { ok: false, error } RPC reply from a throwing route -> not_confirmed.
+    const stateDesc = Object.getOwnPropertyDescriptor(harness.server.host, 'fencedTerminationState')
+    Object.defineProperty(harness.server.host, 'fencedTerminationState', {
+      configurable: true,
+      get() {
+        throw new Error('route boom')
+      }
+    })
+    try {
+      await expect(harness.adapter.killFenced(request)).resolves.toEqual({
+        outcome: 'refused',
+        reason: 'unverifiable',
+        cause: 'not_confirmed'
+      })
+    } finally {
+      if (stateDesc) {
+        Object.defineProperty(harness.server.host, 'fencedTerminationState', stateDesc)
+      }
+    }
+
     const adapter = harness.adapter as unknown as {
       client: { request: (type: string, payload: unknown) => Promise<unknown> }
       completeShutdownWithHistoryLock: (id: string, opts: unknown) => Promise<void>
     }
+    // Timeout and lost connection -> host_no_answer.
+    const timeoutSpy = vi
+      .spyOn(adapter.client, 'request')
+      .mockRejectedValueOnce(new DaemonRequestTimeoutError('Request kill timed out'))
+    await expect(harness.adapter.killFenced(request)).resolves.toEqual({
+      outcome: 'refused',
+      reason: 'unverifiable',
+      cause: 'host_no_answer'
+    })
+    timeoutSpy.mockRestore()
+
     const noAnswerSpy = vi
       .spyOn(adapter.client, 'request')
-      .mockRejectedValueOnce(new Error('socket closed'))
+      .mockRejectedValueOnce(new DaemonConnectionLostError('Connection lost'))
     await expect(harness.adapter.killFenced(request)).resolves.toEqual({
       outcome: 'refused',
       reason: 'unverifiable',

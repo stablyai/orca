@@ -9,12 +9,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { ResourcePtyActionStatus, type ResourcePtyEndError } from './resource-pty-action-status'
-import {
-  createEndAllTelemetryTracker,
-  trackTerminalEndAllNotStarted,
-  type EndAllTelemetryOptions,
-  type EndAllTelemetryTracker
-} from './resource-pty-end-all-telemetry'
+import * as endAllTelemetry from './resource-pty-end-all-telemetry'
 
 const COMPLETION_FLUSH_MS = 50
 const MAX_CONCURRENT_TERMINATIONS = 4
@@ -24,7 +19,7 @@ type TerminationBatch = {
   pending: number
   unpublished: number
   resolve: () => void
-  endAll?: EndAllTelemetryTracker
+  endAll?: ReturnType<typeof endAllTelemetry.createEndAllTelemetryTracker>
 }
 type QueuedTermination = TerminationTarget & { batch: TerminationBatch; protectAgent: boolean }
 type TerminationCompletion = QueuedTermination & { remove: boolean; error?: ResourcePtyEndError }
@@ -72,8 +67,8 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
     active: 0
   })
   const mounted = useMountedRef()
-  const { removeSessions, invalidate, hasSession, subscribeRemoval, rereading } = inventory
-  const unverifiable = inventory.sessionsError || rereading
+  const { removeSessions, invalidate, hasSession, subscribeRemoval } = inventory
+  const unverifiable = inventory.sessionsError || inventory.rereading
   useEffect(
     () => subscribeRemoval(status.retireError, status.hasRefusals),
     [status, subscribeRemoval]
@@ -179,11 +174,14 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
   const endMany = useCallback(
     async (
       rows: readonly ResourcePtyRow[],
-      options: { idle?: boolean; protectAgents?: boolean; endAll?: EndAllTelemetryOptions } = {}
+      options: { idle?: boolean; protectAgents?: boolean; endAll?: { askedFirst: boolean } } = {}
     ): Promise<void> => {
       if (unverifiable || !mounted.current) {
         if (options.endAll && unverifiable && rows.length > 0) {
-          trackTerminalEndAllNotStarted(rereading, options.endAll.askedFirst)
+          endAllTelemetry.trackTerminalEndAllNotStarted(
+            inventory.rereading,
+            options.endAll.askedFirst
+          )
         }
         return
       }
@@ -222,7 +220,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
           unpublished: targets.length,
           resolve,
           ...(options.endAll
-            ? { endAll: createEndAllTelemetryTracker(options.endAll.askedFirst) }
+            ? { endAll: endAllTelemetry.createEndAllTelemetryTracker(options.endAll.askedFirst) }
             : {})
         }
         for (const target of targets) {
@@ -231,7 +229,7 @@ export function useResourcePtyActions(inventory: ReturnType<typeof useResourceSe
         drain()
       })
     },
-    [drain, mounted, rereading, unverifiable, status]
+    [drain, inventory.rereading, mounted, unverifiable, status]
   )
   const end = useCallback((row: ResourcePtyRow): void => void endMany([row]), [endMany])
   return { status, end, endMany }

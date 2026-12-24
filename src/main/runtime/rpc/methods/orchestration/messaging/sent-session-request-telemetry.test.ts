@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import {
   CHAT_SENT_REQUEST_RECORDED_RESULTS,
@@ -17,6 +18,7 @@ import {
 } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import * as telemetryClient from '../../../../../telemetry/client'
 import { telemetryEventSampleRate } from '../../../../../telemetry/event-sampling'
+import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
@@ -114,17 +116,35 @@ describe('chat_sent_request_recorded telemetry', () => {
     ])
   })
 
-  it('records chat_read_failed, recipient_unreadable and chat_host_not_ready', async () => {
-    const { chat, runtime, from, to, send, recorded } = await setupChats()
+  it('records recipient_unreadable and chat_host_not_ready, and stays silent when capture fails', async () => {
+    const { chat, db, runtime, from, to, send, recorded } = await setupChats()
     const base = { from, to, subject: 'Check this', body: 'Details', type: 'question' }
 
-    // Capture fails twice -> chat_read_failed.
+    // Capture failing twice emits nothing on accepted or refused sends.
     const readFail = vi
       .spyOn(chat.host, 'captureAgentStartDestination')
       .mockRejectedValueOnce(new Error('db busy'))
       .mockRejectedValueOnce(new Error('db busy'))
     await expect(send('q-read-fail', base)).resolves.toMatchObject({ ok: true })
+    const run = db.createRun({
+      objective: 'Refused send check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: parseOrcaSessionAddress(from)
+    })
+    const task = db.createTask({ runId: run.id, spec: 'Check' })
+    const dispatch = createRootDispatch(db, task.id, to)
+    readFail
+      .mockImplementationOnce(async () => {
+        db.completeDispatch(dispatch.id)
+        throw new Error('db busy')
+      })
+      .mockRejectedValueOnce(new Error('db busy'))
+    await expect(
+      send('q-read-fail-refused', { ...base, to: `dispatch:${dispatch.id}` })
+    ).resolves.toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
     readFail.mockRestore()
+    expect(recorded).toEqual([])
 
     // Recipient name unreadable when preparing card -> recipient_unreadable.
     const unreadName = vi
@@ -142,7 +162,6 @@ describe('chat_sent_request_recorded telemetry', () => {
     await expect(send('q-host-gone', base)).resolves.toMatchObject({ ok: true })
 
     expect(recorded).toEqual([
-      { kind: 'question', result: 'chat_read_failed' },
       { kind: 'question', result: 'recipient_unreadable' },
       { kind: 'question', result: 'chat_host_not_ready' }
     ])

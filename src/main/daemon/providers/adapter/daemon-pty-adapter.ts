@@ -1,12 +1,10 @@
-import type {
-  PtyFencedTerminationRequest,
-  PtyFencedTerminationOutcome
+import {
+  isPtyFencedTerminationOutcome,
+  type PtyFencedTerminationRequest,
+  type PtyFencedTerminationOutcome
 } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
-import {
-  executeDaemonFencedKill,
-  supportsDaemonFencedTermination
-} from '../../protocol/daemon-fenced-kill-request'
+import * as fencedKill from '../../protocol/daemon-fenced-kill-request'
 import { emitPtyListeners, createPtyExitPayload } from './daemon-pty-listener-emission'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import { logWslPaneDiagnostic } from '../wsl/daemon-wsl-diagnostic-log'
@@ -42,17 +40,37 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   supportsFencedTermination(_id: string, requireIdle?: true): boolean {
-    return supportsDaemonFencedTermination(this.protocolVersion, requireIdle)
+    return fencedKill.supportsDaemonFencedTermination(this.protocolVersion, requireIdle)
   }
 
   async killFenced(request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> {
-    return executeDaemonFencedKill(request, this.protocolVersion, {
-      withLock: (id, fn) => this.withHistorySpawnLock(id, fn),
-      currentIncarnation: (id) => this.sessionIncarnations.get(id),
-      ensureConnected: () => this.ensureConnected(),
-      sendKill: (payload) => this.client.request<unknown>('kill', payload),
-      completeShutdown: (id) => this.completeShutdownWithHistoryLock(id, {})
-    })
+    const payload = fencedKill.daemonFencedKillPayload(request, this.protocolVersion)
+    if (!payload) {
+      return { outcome: 'refused', reason: 'unsupported' }
+    }
+    // Capture the checked identity before waiting on connection or lifecycle locks.
+    const { id, expectedIncarnationId: exp } = request
+    let phase: 'connecting' | 'sent' | 'answered' = 'connecting'
+    try {
+      return await this.withHistorySpawnLock(id, async () => {
+        const before = this.sessionIncarnations.get(id)
+        await this.ensureConnected()
+        phase = 'sent'
+        const result = await this.client.request<unknown>('kill', payload)
+        phase = 'answered'
+        if (!isPtyFencedTerminationOutcome(result)) {
+          return { outcome: 'refused', reason: 'unverifiable', cause: 'not_confirmed' }
+        }
+        const after = this.sessionIncarnations.get(id)
+        if (fencedKill.shouldCompleteFencedShutdown(result, exp, before, after)) {
+          // Exit may clear the incarnation first; hold the spawn lock through removal to protect replacement sessions.
+          await this.completeShutdownWithHistoryLock(id, {})
+        }
+        return result
+      })
+    } catch (error) {
+      return fencedKill.daemonFencedKillCatchOutcome(phase, error)
+    }
   }
 
   async getAsyncIoHealth(): Promise<DaemonAsyncIoStatus> {

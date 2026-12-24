@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 
+import type { ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PtyFencedTerminationOutcome } from '../../../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { terminalEndAllFinishedSchema } from '../../../../../../shared/telemetry/schemas/telemetry-end-all-sent-request-event-schemas'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { useResourceSessionInventory } from '../inventory/use-resource-session-inventory'
 import { ResourcePtyPanel, type ResourcePtyEndAllConfirmation } from './ResourcePtyPanel'
@@ -21,6 +23,7 @@ const EMPTY_TAB_BINDINGS = {
 const EMPTY_STAMPS = {
   table: { byKey: new Map<string, number>(), keysById: new Map<string, Set<string>>() }
 }
+const EMPTY_WORKTREES: never[] = []
 
 function makeSession(id: string): PtyListedSession {
   return {
@@ -223,34 +226,55 @@ describe('terminal_end_all_finished telemetry', () => {
     ])
   })
 
-  it('records dropped End all clicks when the list refreshes or fails during the check, and sends nothing on cancel or close during check', async () => {
-    let resolveInspect: ((v: { runningWork: 'idle' | 'running' | 'unverifiable' }) => void) | null =
-      null
+  it('records dropped End all clicks when the list refreshes or fails during the check, skips empty groups, and sends nothing on cancel or close during check', async () => {
+    const pendingInspects: ((v: { runningWork: 'idle' | 'running' | 'unverifiable' }) => void)[] =
+      []
     const tracked = setupWindowApi({
       killFenced: async () => ({ outcome: 'ended' }),
       inspectProcess: () =>
         new Promise((resolve) => {
-          resolveInspect = resolve
+          pendingInspects.push(resolve)
         })
     })
-    const finishInspect = async (runningWork: 'idle' | 'running' | 'unverifiable') => {
-      await waitFor(() => expect(resolveInspect).not.toBeNull())
-      const resolve = resolveInspect!
-      resolveInspect = null
+    const killFencedMock = (
+      window as unknown as { api: { pty: { killFenced: ReturnType<typeof vi.fn> } } }
+    ).api.pty.killFenced
+    const finishInspect = async (runningWork: 'idle' | 'running' | 'unverifiable', count = 1) => {
+      await waitFor(() => expect(pendingInspects.length).toBeGreaterThanOrEqual(count))
+      const resolvers = pendingInspects.splice(0)
       await act(async () => {
-        resolve({ runningWork })
+        for (const resolve of resolvers) {
+          resolve({ runningWork })
+        }
       })
     }
+    const wt1 = makeWorktree({ id: 'repo::/wt1', repoId: 'repo', lastActivityAt: 2 })
+    const wt2 = makeWorktree({ id: 'repo::/wt2', repoId: 'repo', lastActivityAt: 1 })
+    const makeTab = (id: string, ptyId: string, worktreeId: string) => ({
+      id,
+      ptyId,
+      worktreeId,
+      title: ptyId,
+      customTitle: null,
+      color: null,
+      sortOrder: 0,
+      createdAt: 1
+    })
     const session = makeSession('p1')
+    const session2 = makeSession('p2')
     let inventory = makeInventory([session])
     let confirmation: ResourcePtyEndAllConfirmation | null = null
 
     function Harness({
       active,
-      inv
+      inv,
+      bindings = EMPTY_TAB_BINDINGS,
+      worktrees = EMPTY_WORKTREES
     }: {
       active: boolean
       inv: ReturnType<typeof useResourceSessionInventory>
+      bindings?: ComponentProps<typeof ResourcePtyPanel>['bindings']
+      worktrees?: ComponentProps<typeof ResourcePtyPanel>['worktrees']
     }) {
       const actions = useResourcePtyActions(inv)
       return (
@@ -259,12 +283,12 @@ describe('terminal_end_all_finished telemetry', () => {
             active={active}
             inventory={inv}
             actions={actions}
-            bindings={EMPTY_TAB_BINDINGS}
-            worktrees={[]}
+            bindings={bindings}
+            worktrees={worktrees}
             repos={[]}
             projectGroups={[]}
             runtimePaneTitlesByTabId={{}}
-            liveTabs={{}}
+            liveTabs={bindings.tabsByWorktree}
             activityStamps={{
               worktreeActivityStamps: EMPTY_STAMPS,
               folderActivityStamps: EMPTY_STAMPS
@@ -307,26 +331,86 @@ describe('terminal_end_all_finished telemetry', () => {
       asked_first: false
     })
 
-    // 3. Closing panel during check sends nothing.
+    // 3. Delayed check + last terminal moved to another workspace + refreshing list -> no event.
+    const singleInWt1 = {
+      tabsByWorktree: { [wt1.id]: [makeTab('tab-p1', 'p1', wt1.id)], [wt2.id]: [] },
+      ptyIdsByTabId: { 'tab-p1': ['p1'] },
+      terminalLayoutsByTabId: {},
+      workspaceSessionReady: true
+    }
+    const movedToWt2 = {
+      tabsByWorktree: { [wt1.id]: [], [wt2.id]: [makeTab('tab-p1', 'p1', wt2.id)] },
+      ptyIdsByTabId: { 'tab-p1': ['p1'] },
+      terminalLayoutsByTabId: {},
+      workspaceSessionReady: true
+    }
     inventory = makeInventory([session])
-    view.rerender(<Harness active inv={inventory} />)
+    view.rerender(<Harness active inv={inventory} bindings={singleInWt1} worktrees={[wt1, wt2]} />)
     fireEvent.click(getEndAllButton())
-    await waitFor(() => expect(resolveInspect).not.toBeNull())
-    view.rerender(<Harness active={false} inv={inventory} />)
+    inventory = makeInventory([session], { rereading: true })
+    view.rerender(<Harness active inv={inventory} bindings={movedToWt2} worktrees={[wt1, wt2]} />)
     await finishInspect('idle')
     expect(tracked).toHaveLength(2)
 
-    // 4. Running work triggers confirmation; cancelling sends nothing, confirming sends asked_first: true.
+    // 4. Delayed check + one terminal moved away, one left in group + refreshing list -> one list_refreshing.
+    const twoInWt1 = {
+      tabsByWorktree: {
+        [wt1.id]: [makeTab('tab-p1', 'p1', wt1.id), makeTab('tab-p2', 'p2', wt1.id)],
+        [wt2.id]: []
+      },
+      ptyIdsByTabId: { 'tab-p1': ['p1'], 'tab-p2': ['p2'] },
+      terminalLayoutsByTabId: {},
+      workspaceSessionReady: true
+    }
+    const oneLeftInWt1 = {
+      tabsByWorktree: {
+        [wt1.id]: [makeTab('tab-p2', 'p2', wt1.id)],
+        [wt2.id]: [makeTab('tab-p1', 'p1', wt2.id)]
+      },
+      ptyIdsByTabId: { 'tab-p1': ['p1'], 'tab-p2': ['p2'] },
+      terminalLayoutsByTabId: {},
+      workspaceSessionReady: true
+    }
+    inventory = makeInventory([session, session2])
+    view.rerender(<Harness active inv={inventory} bindings={twoInWt1} worktrees={[wt1, wt2]} />)
+    fireEvent.click(getEndAllButton())
+    inventory = makeInventory([session, session2], { rereading: true })
+    view.rerender(<Harness active inv={inventory} bindings={oneLeftInWt1} worktrees={[wt1, wt2]} />)
+    await finishInspect('idle', 2)
+    await waitFor(() => expect(tracked).toHaveLength(3))
+    expect(tracked[2]?.props).toEqual({
+      result: 'not_started',
+      reason: 'list_refreshing',
+      asked_first: false
+    })
+
+    // 5. Closing panel during check sends nothing.
+    inventory = makeInventory([session])
+    view.rerender(<Harness active inv={inventory} />)
+    fireEvent.click(getEndAllButton())
+    await waitFor(() => expect(pendingInspects.length).toBeGreaterThan(0))
+    view.rerender(<Harness active={false} inv={inventory} />)
+    await finishInspect('idle')
+    expect(tracked).toHaveLength(3)
+
+    // 6. Running work triggers confirmation; cancelling (dismissing without confirm) sends nothing.
     view.rerender(<Harness active inv={inventory} />)
     fireEvent.click(getEndAllButton())
     await finishInspect('running')
     await waitFor(() => expect(confirmation).not.toBeNull())
-    expect(tracked).toHaveLength(2)
+    confirmation = null
+    expect(killFencedMock).not.toHaveBeenCalled()
+    expect(tracked).toHaveLength(3)
+
+    // 7. Pressing End all again and confirming sends asked_first: true.
+    fireEvent.click(getEndAllButton())
+    await finishInspect('running')
+    await waitFor(() => expect(confirmation).not.toBeNull())
     await act(async () => {
       confirmation!.confirm()
     })
-    await waitFor(() => expect(tracked).toHaveLength(3))
-    expect(tracked[2]?.props).toEqual({ result: 'all_ended', asked_first: true })
+    await waitFor(() => expect(tracked).toHaveLength(4))
+    expect(tracked[3]?.props).toEqual({ result: 'all_ended', asked_first: true })
 
     for (const event of tracked) {
       expect(terminalEndAllFinishedSchema.safeParse(event.props).success).toBe(true)

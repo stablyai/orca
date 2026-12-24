@@ -27,16 +27,13 @@ export type PtyFencedTerminationOutcome =
       cause?: PtyFencedTerminationUnverifiableCause
     }
 
-export function isPtyFencedTerminationUnverifiableCause(
+export const isPtyFencedTerminationUnverifiableCause = (
   value: unknown
-): value is PtyFencedTerminationUnverifiableCause {
-  return (
-    value === 'host_no_answer' ||
-    value === 'still_running' ||
-    value === 'check_failed' ||
-    value === 'not_confirmed'
-  )
-}
+): value is PtyFencedTerminationUnverifiableCause =>
+  value === 'host_no_answer' ||
+  value === 'still_running' ||
+  value === 'check_failed' ||
+  value === 'not_confirmed'
 
 export function isPtyFencedTerminationOutcome(
   value: unknown

@@ -119,7 +119,6 @@ function captureSentSessionRequest(
           )
           .catch((error: unknown) => {
             logPublicationFailure(error)
-            trackChatSentRequestRecorded(source.purpose, 'chat_read_failed')
             return null
           })
       : null
