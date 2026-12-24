@@ -35856,6 +35856,8 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
+    "looseFilesAcrossDrives": "ドライブが異なるため、Orca は Git 管理外の一部のファイルをリンクできませんでした。プロジェクトフォルダーで開くか、プロジェクトと同じドライブにワークスペースを作成してください。",
+    "looseFilesUnavailable": "Orca は Git 管理外の一部のファイルをこのワークスペースにリンクできませんでした。プロジェクトフォルダーで開いてください。",
     "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
   },
   "orchestration": {

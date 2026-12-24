@@ -36019,6 +36019,8 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
+    "looseFilesAcrossDrives": "由於磁碟機不同，Orca 無法為部分未受 Git 管理的檔案建立連結。請在專案資料夾中開啟這些檔案，或在專案所在的磁碟機上建立工作區。",
+    "looseFilesUnavailable": "Orca 無法在此工作區中為部分未受 Git 管理的檔案建立連結。請在專案資料夾中開啟這些檔案。",
     "memberOnOtherFilesystem": "「{{member}}」位於 {{memberPlace}}，但此工作區的資料夾位於 {{rootPlace}}，其檢出在那裡無法正常運作。請在此專案的設定中選擇 {{memberPlace}} 上的工作區資料夾，或不包含「{{member}}」，然後再試一次。"
   },
   "orchestration": {
