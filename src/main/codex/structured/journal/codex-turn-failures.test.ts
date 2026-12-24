@@ -97,6 +97,20 @@ describe('CodexTurnFailures modelNotFound', () => {
           codexErrorInfo: 'modelNotFound'
         },
         'gpt-6'
+      ],
+      [
+        {
+          message: "Model gpt-6 does not exist. Use the 'gpt-5' model instead.",
+          codexErrorInfo: 'modelNotFound'
+        },
+        'gpt-6'
+      ],
+      [
+        {
+          message: '`gpt-6` model is not supported.',
+          codexErrorInfo: 'modelNotFound'
+        },
+        'gpt-6'
       ]
     ]
 
@@ -116,6 +130,8 @@ describe('CodexTurnFailures modelNotFound', () => {
       'Model unavailable',
       'The selected model is not supported for your account.',
       "The selected model is not supported. Use model 'gpt-5' instead.",
+      "Unavailable. Try the 'gpt-5' model instead.",
+      'Unavailable. Try the `gpt-5` model instead.',
       "The 'not a valid model with spaces' model is not supported.",
       "The 'https://evil.example/login' model is not supported.",
       'The model `../etc/passwd` does not exist.',

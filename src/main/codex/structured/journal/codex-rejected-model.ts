@@ -7,13 +7,13 @@ const UNQUOTED_MODEL_ID_MARKER = /[0-9._:/-]/
 const UNSAFE_MODEL_ID_PREFIX = /^(?:https?|ftp|file|mailto|data|javascript):|^www\./i
 
 const QUOTED_MODEL_PATTERNS: readonly RegExp[] = [
-  /\bthe\s+(['"`])([^\s'"`]+)\1\s+model\b/i,
-  /\bmodel(?:\s+(?:id|name))?\s+(['"`])([^\s'"`]+)\1\s+(?:does\s+not\s+exist|was\s+not\s+found|not\s+found|is\s+not\s+(?:supported|available|found|valid|accessible|enabled)|is\s+unavailable|cannot\s+be\s+used|has\s+been\s+deprecated)\b/i,
+  /(?:^|[\s(])(?:the\s+)?(['"`])([^\s'"`]+)\1\s+model\s+(?:does\s+not\s+exist|was\s+not\s+found|not\s+found|is\s+not\s+(?:supported|available|found|valid|accessible|enabled)|is\s+(?:unavailable|unsupported)|cannot\s+be\s+used|has\s+been\s+deprecated)\b/i,
+  /\bmodel(?:\s+(?:id|name))?\s+(['"`])([^\s'"`]+)\1\s+(?:does\s+not\s+exist|was\s+not\s+found|not\s+found|is\s+not\s+(?:supported|available|found|valid|accessible|enabled)|is\s+(?:unavailable|unsupported)|cannot\s+be\s+used|has\s+been\s+deprecated)\b/i,
   /\b(?:(?:unknown|invalid|unsupported|unavailable|unrecognized|missing|no\s+such|(?:cannot|could\s+not|couldn't)\s+(?:find|use))\s+model|model(?:\s+(?:id|name))?\s*(?:not\s+found\s*)?[:=])\s*(['"`])([^\s'"`]+)\1/i
 ]
 
 const UNQUOTED_MODEL_PATTERNS: readonly RegExp[] = [
-  /\bmodel\s+(\S+)\s+(?:does\s+not\s+exist|was\s+not\s+found|not\s+found|is\s+not\s+(?:supported|available|found|valid|accessible|enabled)|is\s+unavailable|cannot\s+be\s+used|has\s+been\s+deprecated)\b/i,
+  /\bmodel\s+(\S+)\s+(?:does\s+not\s+exist|was\s+not\s+found|not\s+found|is\s+not\s+(?:supported|available|found|valid|accessible|enabled)|is\s+(?:unavailable|unsupported)|cannot\s+be\s+used|has\s+been\s+deprecated)\b/i,
   /\b(?:(?:unknown|invalid|unsupported|unavailable|unrecognized)\s+model|model\s+not\s+found)\s*[:=]\s*([^\s,;!?)\]]+)/i
 ]
 
