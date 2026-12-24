@@ -305,11 +305,3 @@ export async function parseRestPRCommentPage(
   }
   return { comments, rawIds: rows.map((row) => row.id), hasMore: rows.length >= 100 }
 }
-
-export async function parseRestPRComments(
-  stdout: string,
-  reviews: boolean,
-  viewerLogin: string | null
-): Promise<PRComment[]> {
-  return (await parseRestPRCommentPage(stdout, reviews, viewerLogin)).comments
-}
