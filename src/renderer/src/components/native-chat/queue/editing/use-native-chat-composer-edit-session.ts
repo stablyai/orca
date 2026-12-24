@@ -13,14 +13,16 @@ import {
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 import { prepareQueuedMessageEditText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-command'
 import { translate } from '@/i18n/i18n'
 import { registerDictationComposerTarget } from '../../../dictation/dictation-insertion-target'
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
 import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
 import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
-import type { NativeChatComposerInput } from '../../composer/editor/native-chat-composer-input'
+import {
+  textAfterPickedCommand,
+  type NativeChatComposerInput
+} from '../../composer/editor/native-chat-composer-input'
 import type { NativeChatComposerSendIntent } from '../../composer/submit/native-chat-composer-send-intent'
 import type {
   NativeChatComposerProps,
@@ -55,7 +57,7 @@ export function useNativeChatComposerEditSession({
   structuredTransport: NativeChatStructuredComposerTransport | undefined
   sendStructured: (text: string) => void
   ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0] & {
-    textareaRef?: RefObject<NativeChatComposerInput | null>
+    textareaRef: RefObject<NativeChatComposerInput | null>
   }
   setNotice: (text: string) => void
   disabled: boolean
@@ -188,17 +190,10 @@ export function useNativeChatComposerEditSession({
   const dispatchPtyPickerCommand = useNativeChatPickerCommandDispatch(ptyCommandRouting)
   const dispatchPickerCommand = useCallback(
     (command: Parameters<typeof dispatchPtyPickerCommand>[0]) => {
-      // Why: Enter on a suggestion must not drop the text already typed after the command.
-      const input = textareaRef?.current
-      if (input) {
-        const { value, selectionStart } = input
-        const result = applyPickerSuggestion(value, selectionStart ?? value.length, command)
-        if (result.draft.slice(result.caret).trim()) {
-          completeItem(command)
-          return
-        }
-      }
-      if (structuredTransport) {
+      // A send clears the whole draft, so with text past the command Enter completes it, as Tab does.
+      if (textAfterPickedCommand(textareaRef.current, command).trim()) {
+        completeItem(command)
+      } else if (structuredTransport) {
         sendStructured(`/${command.name}`)
       } else {
         dispatchPtyPickerCommand(command)
