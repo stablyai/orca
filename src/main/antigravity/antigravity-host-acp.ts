@@ -38,6 +38,7 @@ import {
   setActiveAntigravityHostAcpInvocation,
   setLatestAntigravityHostAcpCheck
 } from './antigravity-host-acp-version'
+import { createListenerSet } from '../../shared/collections/listener-set'
 
 export { readyAntigravityHostAcpVersion, setActiveAntigravityHostAcpInvocation }
 
@@ -120,11 +121,11 @@ const compatibilityChecks = new Map<string, HostCheck>()
 class IncompatibleHostAcp extends Error {}
 
 let answersRevision = 0
-const answerListeners = new Set<() => void>()
+const answerListeners = createListenerSet()
 
 function answersChanged(): void {
   answersRevision += 1
-  answerListeners.forEach((listener) => listener())
+  answerListeners.notify()
 }
 
 /** After agy's login changes, the next check asks again instead of trusting the last answer. */
@@ -139,10 +140,7 @@ export function antigravityHostAcpChecksRevision(): number {
   return answersRevision
 }
 
-export function onAntigravityHostAcpAnswersChanged(listener: () => void): () => void {
-  answerListeners.add(listener)
-  return () => answerListeners.delete(listener)
-}
+export const onAntigravityHostAcpAnswersChanged = answerListeners.subscribe
 
 type ProbeInput = Pick<
   AcpHostBackendInput,
