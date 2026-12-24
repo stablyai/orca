@@ -1,6 +1,8 @@
 // Whether a person asked for a scope's list now. The panel's entry list also runs when the scope
-// follows the active workspace (navigation, a launch restoring History) or its worktrees change
-// under it; none of those is a person's use of an idle host, so each goes as a poll.
+// follows the active workspace or its worktrees change under it. Navigation without a gesture, a
+// launch restoring History, or a worktree change is no person's use of an idle host: a poll. A
+// click into a workspace on that host is a person's gesture and may wake it, as renderer RPC's
+// app-wide gesture rule (runtime-rpc-call.ts) lets any call made then.
 import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import {
   parseExecutionHostId,

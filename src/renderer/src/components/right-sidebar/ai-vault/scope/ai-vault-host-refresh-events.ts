@@ -1,7 +1,7 @@
 // The panel's automatic refreshes: each is a poll, which never wakes or keeps awake an idle host.
 import { useEffect, useRef } from 'react'
 import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   runtimeHostContactRegainedSince,
   subscribeRuntimeHostContactRegained
@@ -50,7 +50,7 @@ export function useAiVaultSessionHostRefreshEvents(
   refresh: AiVaultAutomaticRefresh,
   runtimeHostIssueContacts: RuntimeHostContacts | undefined
 ): void {
-  const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
+  const sshConnectedGeneration = useAppStoreKey('sshConnectedGeneration')
   const sshGenerationRef = useRef(sshConnectedGeneration)
   useEffect(() => {
     if (sshConnectedGeneration <= sshGenerationRef.current) {

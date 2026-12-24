@@ -27,17 +27,17 @@ function fitDownloadFilename(filename: string, limit: FilenameLimit): string {
   return insertBoundedFilenameSuffix(filename, downloadStemEnd(filename), '', limit)
 }
 
-/** Where a numbered copy's suffix goes: before `.tar.gz` as a whole, as Chrome does. */
+/** Chrome keeps compound extensions like `.tar.gz` and `.user.js` intact. */
 function downloadStemEnd(filename: string): number {
   const lastDot = filename.lastIndexOf('.')
   const innerDot = lastDot > 0 ? filename.lastIndexOf('.', lastDot - 1) : -1
   const innerExtensionLength = lastDot - innerDot - 1
-  const hasCompressedDoubleExtension =
+  const hasDoubleExtension =
     innerDot > 0 &&
     innerExtensionLength >= 1 &&
     innerExtensionLength <= 4 &&
-    COMPRESSED_EXTENSION.test(filename.slice(lastDot + 1))
-  const dot = hasCompressedDoubleExtension ? innerDot : lastDot
+    (COMPRESSED_EXTENSION.test(filename.slice(lastDot + 1)) || /\.user\.js$/i.test(filename))
+  const dot = hasDoubleExtension ? innerDot : lastDot
   return dot > 0 ? dot : filename.length
 }
 

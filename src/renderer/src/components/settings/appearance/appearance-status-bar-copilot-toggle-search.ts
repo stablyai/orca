@@ -45,7 +45,7 @@ export function getCopilotStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.copilotToggleDescription',
-      'Show remaining AI credits for your GitHub Copilot CLI account.'
+      'AI credits remaining on your Copilot CLI account.'
     )
   }
 }

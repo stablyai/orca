@@ -11,7 +11,7 @@ export type FcmTransport = (request: FcmRequest) => Promise<FcmResponse>
 
 export type FcmClientOptions = {
   projectId: string
-  accessToken: () => Promise<string>
+  accessToken: (options?: { forceRefresh?: boolean }) => Promise<string>
   transport: FcmTransport
   channelId?: string
   now?: () => number
@@ -80,19 +80,39 @@ export class FcmClient {
       return { status: 'error', reason: 'expired' }
     let response: FcmResponse
     try {
-      const accessToken = await this.options.accessToken()
-      const now = (this.options.now ?? Date.now)()
-      if (delivery.expiresAt <= now) return { status: 'error', reason: 'expired' }
-      response = await this.options.transport({
-        url: `https://fcm.googleapis.com/v1/projects/${this.options.projectId}/messages:send`,
-        accessToken,
-        body: fcmMessageBody({
-          delivery,
-          token: device.token,
-          channelId: this.channelId,
-          now
+      const sendOnce = async (forceRefresh: boolean): Promise<FcmResponse | null> => {
+        const accessToken = await this.options.accessToken(
+          forceRefresh ? { forceRefresh: true } : undefined
+        )
+        const now = (this.options.now ?? Date.now)()
+        if (delivery.expiresAt <= now) {
+          return null
+        }
+        return await this.options.transport({
+          url: `https://fcm.googleapis.com/v1/projects/${this.options.projectId}/messages:send`,
+          accessToken,
+          body: fcmMessageBody({
+            delivery,
+            token: device.token,
+            channelId: this.channelId,
+            now
+          })
         })
-      })
+      }
+      const first = await sendOnce(false)
+      if (!first) {
+        return { status: 'error', reason: 'expired' }
+      }
+      // A cached OAuth2 token can be revoked early or rejected on skew; clear cache and retry once on 401.
+      if (first.status === 401) {
+        const retried = await sendOnce(true)
+        if (!retried) {
+          return { status: 'error', reason: 'expired' }
+        }
+        response = retried
+      } else {
+        response = first
+      }
     } catch (error) {
       return {
         status: 'error',
