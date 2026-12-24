@@ -24,11 +24,11 @@ import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/g
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 
-/** Shared operation token so work started in an old worktree cannot finish the current one. */
+/** Owns the panel's busy state and selection; `begin` returns null for a worktree the panel no longer shows. */
 export type SourceControlBulkOperation = {
-  begin: () => number
-  finish: (operation: number) => void
-  clearSelection: (operation: number) => void
+  begin: (worktreeId: string | null) => number | null
+  finish: (operation: number | null) => void
+  clearSelection: (operation: number | null) => void
 }
 
 /** Handlers run with void; catch Git failures to avoid silent unhandled rejections. */
@@ -85,7 +85,10 @@ export function useSourceControlBulkActions({
   }, [activeWorktreeId])
   const bulkOperation = useMemo<SourceControlBulkOperation>(
     () => ({
-      begin: () => {
+      begin: (worktreeId) => {
+        if (bulkWorktreeIdRef.current !== worktreeId) {
+          return null
+        }
         const operation = ++bulkOperationRef.current
         setIsExecutingBulk(true)
         return operation
@@ -111,7 +114,7 @@ export function useSourceControlBulkActions({
       if (!worktreePath || isExecutingBulk) {
         return
       }
-      const operation = bulkOperation.begin()
+      const operation = bulkOperation.begin(activeWorktreeId)
       await runWithFinally(
         async () => {
           try {

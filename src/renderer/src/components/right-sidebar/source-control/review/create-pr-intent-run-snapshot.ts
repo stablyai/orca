@@ -128,7 +128,7 @@ export function createCreatePrIntentRunSnapshot({
     if (stagePaths.length === 0) {
       return true
     }
-    const operation = bulkOperation.begin()
+    const operation = bulkOperation.begin(operationTarget.worktreeId)
     try {
       await bulkStageRuntimeGitPaths(operationGitContext(operationTarget), stagePaths)
     } finally {

@@ -1,175 +1,150 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
 import { cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { BulkDiscardResult } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'
-import type { FlatEntry } from '../listing/use-selection'
+import { createCreatePrIntentRunSnapshot } from '../review/create-pr-intent-run-snapshot'
 import { useSourceControlBulkActions } from './use-bulk-actions'
+import { useSourceControlDiscardConfirmation } from './use-discard-confirmation'
 
-const mocks = vi.hoisted(() => ({
-  bulkStage: vi.fn(),
-  bulkUnstage: vi.fn(),
-  stageScope: vi.fn()
-}))
+const git = vi.hoisted(() => ({ bulkStage: vi.fn() }))
 
 vi.mock('@/runtime/source-control/git/runtime-git-working-tree-client', () => ({
-  bulkStageRuntimeGitPaths: mocks.bulkStage,
-  bulkUnstageRuntimeGitPaths: mocks.bulkUnstage,
-  stageRuntimeGitWorktreeScope: mocks.stageScope
+  bulkStageRuntimeGitPaths: git.bulkStage
 }))
 
-function deferred<T = void>() {
-  let resolve: (value: T) => void = () => {}
-  let reject: (error: unknown) => void = () => {}
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
+const ENTRY: GitStatusEntry = { path: 'file.ts', status: 'modified', area: 'unstaged' }
+const GROUPED = { unstaged: [ENTRY], staged: [], untracked: [] }
+const SELECTED = new Set(['file'])
+const ENTRIES_BY_KEY = new Map([['file', { key: 'file', area: 'unstaged' as const, entry: ENTRY }]])
+const LOCAL = { kind: 'local' as const }
+const clearSelection = vi.fn()
+const refresh = vi.fn(async () => {})
+const discardMany = vi.fn<(paths: string[]) => Promise<BulkDiscardResult>>()
+
+beforeEach(() => vi.clearAllMocks())
+afterEach(cleanup)
+
+function renderPanel() {
+  return renderHook(
+    ({ worktreeId }) => {
+      const bulk = useSourceControlBulkActions({
+        selectedKeys: SELECTED,
+        flatEntriesByKey: ENTRIES_BY_KEY,
+        activeRepoTarget: LOCAL,
+        activeWorktreeId: worktreeId,
+        worktreePath: `/repo/${worktreeId}`,
+        grouped: GROUPED,
+        isStatusTruncated: false,
+        clearSelection,
+        refreshActiveGitStatusAfterMutation: refresh
+      })
+      const discard = useSourceControlDiscardConfirmation({
+        activeRepoTarget: LOCAL,
+        activeWorktreeId: worktreeId,
+        worktreePath: `/repo/${worktreeId}`,
+        grouped: GROUPED,
+        isExecutingBulk: bulk.isExecutingBulk,
+        bulkOperation: bulk.bulkOperation,
+        discardMany,
+        discardSingle: async () => {},
+        refreshActiveGitStatusAfterMutation: refresh
+      })
+      return { bulk, discard }
+    },
+    { initialProps: { worktreeId: 'wt-a' } }
+  )
 }
 
-const EMPTY_GROUPS: SourceControlEntryGroups = { unstaged: [], staged: [], untracked: [] }
+type Panel = ReturnType<typeof renderPanel>['result']
 
-function makeEntry(path: string, area: GitStatusEntry['area'] = 'unstaged'): FlatEntry {
-  return {
-    key: `key:${path}`,
-    area,
-    entry: { path, status: 'modified', area }
-  }
+function stageAll(panel: Panel): () => Promise<void> {
+  const reply = Promise.withResolvers<void>()
+  git.bulkStage.mockReturnValueOnce(reply.promise)
+  act(() => void panel.current.bulk.handleStageAllPaths(['file.ts']))
+  return () => act(async () => reply.resolve())
 }
 
-afterEach(() => {
-  cleanup()
-  mocks.bulkStage.mockReset()
-  mocks.bulkUnstage.mockReset()
-  mocks.stageScope.mockReset()
+function discardAll(panel: Panel): () => Promise<void> {
+  const reply = Promise.withResolvers<BulkDiscardResult>()
+  discardMany.mockReturnValueOnce(reply.promise)
+  act(() => panel.current.discard.requestDiscardAllInArea('unstaged'))
+  act(() => panel.current.discard.confirmPendingDiscard())
+  return () => act(async () => reply.resolve({ refused: [] }))
+}
+
+it.each([
+  ['stage', stageAll],
+  ['discard', discardAll]
+])('ignores a bulk %s left running in another worktree', async (_name, start) => {
+  const { result, rerender } = renderPanel()
+  const finishA = start(result)
+  expect(result.current.bulk.isExecutingBulk).toBe(true)
+
+  rerender({ worktreeId: 'wt-b' })
+  expect(result.current.bulk.isExecutingBulk).toBe(false)
+  const finishB = start(result)
+  await finishA()
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(clearSelection).not.toHaveBeenCalled()
+  expect(result.current.bulk.isExecutingBulk).toBe(true)
+
+  await finishB()
+  expect(clearSelection).toHaveBeenCalledTimes(1)
+  expect(result.current.bulk.isExecutingBulk).toBe(false)
 })
 
-describe('useSourceControlBulkActions', () => {
-  it('keeps the new worktree selection and busy state when a previous worktree stage finishes', async () => {
-    const stageA = deferred()
-    const stageB = deferred()
-    mocks.bulkStage.mockImplementationOnce(() => stageA.promise)
-    mocks.bulkStage.mockImplementationOnce(() => stageB.promise)
+it.each([
+  ['stage', stageAll],
+  ['discard', discardAll]
+])('keeps a new selection when an old bulk %s ends after A to B to A', async (_name, start) => {
+  const { result, rerender } = renderPanel()
+  const finishOld = start(result)
+  rerender({ worktreeId: 'wt-b' })
+  rerender({ worktreeId: 'wt-a' })
+  await finishOld()
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(clearSelection).not.toHaveBeenCalled()
+  expect(result.current.bulk.isExecutingBulk).toBe(false)
+})
 
-    const clearSelection = vi.fn()
-    const entryB = makeEntry('b.ts')
-    const selectedB = new Set([entryB.key])
-    const flatB = new Map([[entryB.key, entryB]])
-
-    const { result, rerender } = renderHook(
-      ({ worktreeId, selectedKeys, flatEntriesByKey, refresh }) =>
-        useSourceControlBulkActions({
-          selectedKeys,
-          flatEntriesByKey,
-          activeRepoTarget: { kind: 'local' },
-          activeWorktreeId: worktreeId,
-          worktreePath: `/repo/${worktreeId}`,
-          grouped: EMPTY_GROUPS,
-          isStatusTruncated: false,
-          clearSelection,
-          refreshActiveGitStatusAfterMutation: refresh
-        }),
-      {
-        initialProps: {
-          worktreeId: 'wt-a',
-          selectedKeys: new Set<string>(),
-          flatEntriesByKey: new Map<string, FlatEntry>(),
-          refresh: vi.fn(async () => {})
-        }
-      }
-    )
-
-    let pendingA: Promise<void> = Promise.resolve()
-    act(() => {
-      pendingA = result.current.handleStageAllPaths(['a.ts'])
-    })
-    expect(result.current.isExecutingBulk).toBe(true)
-
-    rerender({
-      worktreeId: 'wt-b',
-      selectedKeys: selectedB,
-      flatEntriesByKey: flatB,
-      refresh: vi.fn(async () => {})
-    })
-    expect(result.current.isExecutingBulk).toBe(false)
-
-    let pendingB: Promise<void> = Promise.resolve()
-    act(() => {
-      pendingB = result.current.handleBulkStage()
-    })
-    expect(result.current.isExecutingBulk).toBe(true)
-
-    await act(async () => {
-      stageA.resolve()
-      await pendingA
-    })
-
-    expect(clearSelection).not.toHaveBeenCalled()
-    expect(result.current.isExecutingBulk).toBe(true)
-
-    await act(async () => {
-      stageB.resolve()
-      await pendingB
-    })
-
-    expect(clearSelection).toHaveBeenCalledTimes(1)
-    expect(result.current.isExecutingBulk).toBe(false)
+it('does not let a Create PR run stage for a worktree the panel left', async () => {
+  const { result, rerender } = renderPanel()
+  const run = createCreatePrIntentRunSnapshot({
+    initialEntries: [ENTRY],
+    initialHead: 'head',
+    initialUpstreamStatus: undefined,
+    operationTarget: { worktreeId: 'wt-a', worktreePath: '/repo/wt-a', target: LOCAL },
+    refreshGitStatusForCreatePrIntent: async () => null,
+    runIsCurrent: () => true,
+    bulkOperation: result.current.bulk.bulkOperation,
+    token: {
+      repoId: 'repo',
+      worktreeId: 'wt-a',
+      worktreePath: '/repo/wt-a',
+      branch: 'feature',
+      provider: 'github',
+      baseRef: 'main',
+      pinnedCopy: null,
+      startedAt: 1
+    }
   })
-
-  it('keeps the reselected worktree selection when an old operation finishes after A to B to A', async () => {
-    const stageA = deferred()
-    mocks.bulkStage.mockImplementationOnce(() => stageA.promise)
-
-    const clearSelection = vi.fn()
-    const entryA = makeEntry('a.ts')
-    const selectedA = new Set([entryA.key])
-    const flatA = new Map([[entryA.key, entryA]])
-    const refresh = vi.fn(async () => {})
-
-    const { result, rerender } = renderHook(
-      ({ worktreeId, selectedKeys, flatEntriesByKey }) =>
-        useSourceControlBulkActions({
-          selectedKeys,
-          flatEntriesByKey,
-          activeRepoTarget: { kind: 'local' },
-          activeWorktreeId: worktreeId,
-          worktreePath: `/repo/${worktreeId}`,
-          grouped: EMPTY_GROUPS,
-          isStatusTruncated: false,
-          clearSelection,
-          refreshActiveGitStatusAfterMutation: refresh
-        }),
-      {
-        initialProps: {
-          worktreeId: 'wt-a',
-          selectedKeys: new Set<string>(),
-          flatEntriesByKey: new Map<string, FlatEntry>()
-        }
-      }
-    )
-
-    let pendingA: Promise<void> = Promise.resolve()
-    act(() => {
-      pendingA = result.current.handleStageAllPaths(['a.ts'])
-    })
-    expect(result.current.isExecutingBulk).toBe(true)
-
-    rerender({
-      worktreeId: 'wt-b',
-      selectedKeys: new Set<string>(),
-      flatEntriesByKey: new Map<string, FlatEntry>()
-    })
-    rerender({ worktreeId: 'wt-a', selectedKeys: selectedA, flatEntriesByKey: flatA })
-    expect(result.current.isExecutingBulk).toBe(false)
-
-    await act(async () => {
-      stageA.resolve()
-      await pendingA
-    })
-
-    expect(clearSelection).not.toHaveBeenCalled()
-    expect(result.current.isExecutingBulk).toBe(false)
+  rerender({ worktreeId: 'wt-b' })
+  git.bulkStage.mockResolvedValueOnce(undefined)
+  let staged: Promise<boolean> = Promise.resolve(true)
+  act(() => {
+    staged = run.stageLatestIntentPaths()
   })
+  expect(git.bulkStage).toHaveBeenCalledTimes(1)
+  expect(result.current.bulk.isExecutingBulk).toBe(false)
+  await act(async () => void (await staged))
+
+  const finishB = stageAll(result)
+  const late = run.stageLatestIntentPaths()
+  await act(async () => void (await late))
+  expect(result.current.bulk.isExecutingBulk).toBe(true)
+  await finishB()
+  expect(clearSelection).toHaveBeenCalledTimes(1)
+  expect(result.current.bulk.isExecutingBulk).toBe(false)
 })

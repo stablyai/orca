@@ -89,7 +89,7 @@ export function useSourceControlDiscardConfirmation({
       if (paths.length === 0) {
         return
       }
-      const operation = bulkOperation.begin()
+      const operation = bulkOperation.begin(activeWorktreeId)
       await runWithFinally(
         async () => {
           const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
