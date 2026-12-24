@@ -12,6 +12,10 @@ export const MOBILE_WEB_PAGE_VERSION_SHOWS_CLIENT_HOST_ROWS = 4
 
 export const MOBILE_WEB_PAGE_VERSION_DECODES_ACCOUNT_USAGE_UPDATES = 5
 
+export const MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT = 6
+
+export const MOBILE_WEB_PAGE_VERSION_TASK_FILES = 7
+
 // Widen supported schemas only with a shell release; the writer’s current schema may be newer than this shell.
 export const SUPPORTED_MOBILE_WEB_BUNDLE_SCHEMA_VERSIONS = [1] as const
 
@@ -28,6 +32,8 @@ export type MobileWebBundleCompatManifest = {
   minCompatibleRuntimeProtocolVersion: number
   /** Absent from a desktop older than the field, which reads as 0: below every floor. */
   pageVersion?: number
+  /** The desktop that built the page; a page crash report names it. */
+  desktopVersion?: string
 }
 
 export type MobileWebBundleCompatVerdict =

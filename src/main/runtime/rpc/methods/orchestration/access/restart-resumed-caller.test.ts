@@ -76,6 +76,18 @@ describe('restartResumedCallerHandle', () => {
     ).toBeNull()
   })
 
+  it('lets an in-place replacement-rebound worker report under its brief’s old handle', () => {
+    const orchestrationDb = resumedWorker('input_accepted')
+    orchestrationDb.db
+      .prepare('UPDATE dispatch_contexts SET consumer_generation = consumer_generation + 1')
+      .run()
+    expect(
+      restartResumedCallerHandle(runtime(orchestrationDb), 'term_brief_handle', {
+        paneKey: 'tab_new:leaf_new'
+      })
+    ).toBe('term_resumed')
+  })
+
   it('leaves a worker that was never resumed as it names itself', () => {
     const orchestrationDb = resumedWorker('input_accepted')
     expect(

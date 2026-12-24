@@ -4,8 +4,8 @@ import * as Linking from 'expo-linking'
 import { parseConnectorLinkUrl } from '../../../src/shared/connectors/connector-return-link-url'
 import { extractPairingCodeFromUrl } from '../pairing/pairing'
 import { consumeInitialLaunchIntent } from './initial-launch-intent'
-import { parseBotLinkTarget } from '../bots/bot-link-target'
-import { publishBotLink } from '../bots/pending-bot-link'
+import { parseBotLinkTarget } from '../bots/links/bot-link-target'
+import { publishBotLink } from '../bots/links/pending-bot-link'
 import { deliverConnectorReturn } from '../bots/connectors/connector-return-link'
 import { forwardConnectorReturnToShell } from '../mobile-web-shell/session/shell-connector-returns'
 
@@ -32,7 +32,7 @@ export function usePairingLinks(): void {
       }
       const botLink = parseBotLinkTarget(url)
       if (botLink) {
-        // Leave the unmatched orca://bot route for Home; the bot opens from there once a host claims it.
+        // Return to Home; the bot opens from there once a host claims it.
         router.dismissTo('/')
         publishBotLink(botLink)
       }

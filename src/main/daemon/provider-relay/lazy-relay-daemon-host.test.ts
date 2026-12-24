@@ -46,6 +46,7 @@ async function startFakeRelayServer(
     omitLiveRelaysField?: boolean
     failListSessionsOnce?: boolean
     onShutdownIfIdle?: () => boolean
+    onShutdown?: () => void
   } = {}
 ): Promise<{
   close: () => Promise<void>
@@ -115,6 +116,9 @@ async function startFakeRelayServer(
               ? options.onShutdownIfIdle()
               : (options.liveRelays?.() ?? 0) === 0
             socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { retiring } })}\n`)
+          } else if (msg?.type === 'shutdown' && msg.id !== undefined) {
+            options.onShutdown?.()
+            socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
           } else if (msg?.id !== undefined) {
             socket.write(`${JSON.stringify({ id: msg.id, ok: true, payload: {} })}\n`)
           }
@@ -161,14 +165,18 @@ describeUnix('lazy-relay-daemon-host', () => {
     tempDirs.push(primaryDir)
     const relayDir = relayRuntimeDirFor(primaryDir)
 
-    const client = await ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
-      // Directory must already exist when the launcher runs.
-      const dirStat = await stat(relayDir)
-      expect(dirStat.isDirectory()).toBe(true)
-      const srv = await startFakeRelayServer(socketPath, tokenPath)
-      closers.push(srv.close)
-      return { shutdown: srv.close }
-    })
+    const client = await ensureLazyRelayClient(
+      primaryDir,
+      () =>
+        async ({ socketPath, tokenPath }) => {
+          // Directory must already exist when the launcher runs.
+          const dirStat = await stat(relayDir)
+          expect(dirStat.isDirectory()).toBe(true)
+          const srv = await startFakeRelayServer(socketPath, tokenPath)
+          closers.push(srv.close)
+          return { shutdown: srv.close }
+        }
+    )
 
     expect(client?.getDaemonIdentity()?.providerRelay).toBe(true)
     expect(client?.getDaemonIdentity()?.providerSpawn).toBe(true)
@@ -190,8 +198,8 @@ describeUnix('lazy-relay-daemon-host', () => {
     ])
     expect(adopted.every((c) => c.getDaemonIdentity()?.providerRelay === true)).toBe(true)
 
-    // Shutdown disconnects every adopted client (current and legacy).
-    await shutdownLazyRelayClient({ killDaemon: false })
+    // Shutdown disconnects every adopted client (current and legacy) and returns the current one.
+    await expect(shutdownLazyRelayClient({ killDaemon: false })).resolves.toBe(adopted[0])
     expect(adopted.every((c) => !c.isConnected())).toBe(true)
   })
 
@@ -200,12 +208,16 @@ describeUnix('lazy-relay-daemon-host', () => {
     tempDirs.push(primaryDir)
     let launchCount = 0
 
-    const first = await ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
-      launchCount += 1
-      const srv = await startFakeRelayServer(socketPath, tokenPath)
-      closers.push(srv.close)
-      return { shutdown: srv.close }
-    })
+    const first = await ensureLazyRelayClient(
+      primaryDir,
+      () =>
+        async ({ socketPath, tokenPath }) => {
+          launchCount += 1
+          const srv = await startFakeRelayServer(socketPath, tokenPath)
+          closers.push(srv.close)
+          return { shutdown: srv.close }
+        }
+    )
     expect(first?.isConnected()).toBe(true)
     expect(launchCount).toBe(1)
 
@@ -400,7 +412,7 @@ describeUnix('lazy-relay-daemon-host', () => {
     let releaseLauncher!: () => void
     let shutdownCalled = false
 
-    const inFlight = ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
+    const inFlight = ensureLazyRelayClient(primaryDir, () => async ({ socketPath, tokenPath }) => {
       markLauncherStarted()
       await new Promise<void>((resolve) => {
         releaseLauncher = resolve
@@ -421,5 +433,64 @@ describeUnix('lazy-relay-daemon-host', () => {
 
     await expect(inFlight).resolves.toBeNull()
     expect(shutdownCalled).toBe(true)
+  })
+
+  it('releases the temporary adoption lease once ensureLazyRelayClient connects', async () => {
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-lease-'))
+    tempDirs.push(primaryDir)
+    const releaseAdoptionLease = vi.fn()
+
+    const client = await ensureLazyRelayClient(
+      primaryDir,
+      () =>
+        async ({ socketPath, tokenPath }) => {
+          const srv = await startFakeRelayServer(socketPath, tokenPath)
+          closers.push(srv.close)
+          return {
+            releaseAdoptionLease,
+            shutdown: srv.close
+          }
+        }
+    )
+
+    expect(client?.isConnected()).toBe(true)
+    expect(releaseAdoptionLease).toHaveBeenCalledTimes(1)
+  })
+
+  it('still shuts down a launched relay daemon whose client never connected', async () => {
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lr-noconn-'))
+    tempDirs.push(primaryDir)
+    const releaseAdoptionLease = vi.fn()
+    const shutdown = vi.fn(async () => {})
+
+    // No server listens at the endpoint, so the connect fails after the launcher returns.
+    const client = await ensureLazyRelayClient(primaryDir, () => async () => ({
+      releaseAdoptionLease,
+      shutdown
+    }))
+    expect(client).toBeNull()
+    expect(releaseAdoptionLease).toHaveBeenCalledTimes(1)
+
+    await shutdownLazyRelayClient({ killDaemon: true })
+    expect(shutdown).toHaveBeenCalledTimes(1)
+  })
+
+  it('kills an unadopted relay daemon on cold shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir })', async () => {
+    const primaryDir = await mkdtemp(join(os.tmpdir(), 'orca-lr-cold-'))
+    tempDirs.push(primaryDir)
+    const relayDir = relayRuntimeDirFor(primaryDir)
+    await mkdir(relayDir, { recursive: true, mode: 0o700 })
+    const socketPath = getDaemonSocketPath(relayDir, PROTOCOL_VERSION)
+    const tokenPath = getDaemonTokenPath(relayDir, PROTOCOL_VERSION)
+    let shutdownReceived = false
+    const srv = await startFakeRelayServer(socketPath, tokenPath, {
+      onShutdown: () => {
+        shutdownReceived = true
+      }
+    })
+    closers.push(srv.close)
+
+    await shutdownLazyRelayClient({ killDaemon: true, primaryRuntimeDir: primaryDir })
+    expect(shutdownReceived).toBe(true)
   })
 })

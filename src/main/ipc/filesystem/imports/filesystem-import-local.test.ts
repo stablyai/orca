@@ -74,6 +74,7 @@ vi.mock('../../../filesystem/asar-transparent-fs', () => ({
       close: async () => {}
     }
   }),
+  lstatBigInt: vi.fn(async () => ({ ino: 0n, dev: 0n })),
   rm: vi.fn(async (path: string) => {
     for (const entry of destEntries) {
       if (entry === path || entry.startsWith(`${path}\\`)) {

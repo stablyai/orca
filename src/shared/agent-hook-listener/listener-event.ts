@@ -39,6 +39,8 @@ export type AgentHookEventPayload = {
   promptInteractionKey?: string
   /** Raw agent hook event name, used by main-process transition guards. */
   hookEventName?: string
+  /** The agent's end hook named a user's quit, so its conversation ended too; in-process only. */
+  endedByUser?: true
   /** Provider-owned turn identity (Claude UUID or opaque Grok prompt id). */
   providerPromptId?: string
   /** This row belongs to an observed Grok prompt boundary even when its opaque id is absent. */
@@ -59,6 +61,10 @@ export type AgentHookEventPayload = {
   providerSession?: AgentProviderSessionMetadata
   /** In-process status correlation only; never a new locator, persisted field or relay field. */
   statusAdmissionSession?: string
+  /** Explicit same-process session continuation (Claude /clear); stripped before storage or replay. */
+  continuesOwnerSession?: true
+  /** Session id replaced by a /clear continuation; stripped before storage or replay. */
+  continuesFromSession?: string
   /** Session identity update with no turn-state transition; refreshes durable resume metadata without a fake status row. */
   providerSessionOnly?: boolean
   /** A relay had no row for this Pi change, so the client applies it to its own; never stored. */
@@ -118,4 +124,6 @@ export type AntigravityChildWork = {
   swarmWaitParked?: boolean
   /** Child conversations whose current turn called swarm_wait without error; their parking Stop does not open helpersIdleAt. */
   swarmWaitParkedChildren?: Set<string>
+  /** Open feedback tool calls (`ask_question` / `ask_permission`) awaiting their own PostToolUse. */
+  openFeedbackTools?: Map<string, { toolName: string; stepIdx?: number; toolInput?: string }>
 }

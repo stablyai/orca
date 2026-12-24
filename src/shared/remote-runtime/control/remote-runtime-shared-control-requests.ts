@@ -34,7 +34,7 @@ export class SharedControlRequests {
     signal?: AbortSignal,
     send?: Pick<
       Parameters<typeof requestSharedControl>[0],
-      'beforeSend' | 'prepareRequest' | 'idlePassive' | 'binaryChannel'
+      'beforeSend' | 'onDispatched' | 'prepareRequest' | 'idlePassive' | 'binaryChannel'
     > & {
       prepareGuard?: RuntimeRequestGuard
       /** Bounds the whole request while socket readiness keeps timeoutMs, so an unreachable host fails fast. */
@@ -83,13 +83,14 @@ export class SharedControlRequests {
     timeoutMs: number,
     callbacks: SharedControlTypes.SharedControlSubscriptionCallbacks<TResult>,
     signal?: AbortSignal,
-    /** A stream that would otherwise need a socket of its own: it gets a binary channel. */
+    /** `binaryChannel`: a stream that would otherwise need a socket of its own gets a channel.
+     *  `idlePassive`: background traffic; neither its opening nor its cleanup is use of an idle host. */
     stream?: Pick<
       SharedControlTypes.SharedControlLogicalSubscription<unknown>,
-      'channelCapabilities' | 'idlePassive' | 'executionHost'
-    > & { binaryChannel: true }
+      'channelCapabilities' | 'idlePassive' | 'personAsked' | 'executionHost'
+    > & { binaryChannel?: true }
   ): Promise<SharedControlTypes.RemoteRuntimeSharedSubscription> {
-    const binaryChannels = stream ? this.host.binaryChannels() : null
+    const binaryChannels = stream?.binaryChannel ? this.host.binaryChannels() : null
     // A relayed stream must ride a channel: one replayed on a reconnect would skip the relay check.
     if (stream?.executionHost && !binaryChannels) {
       throw remoteRuntimeUnavailableError('Relayed streams need a connection with binary channels.')
@@ -111,6 +112,8 @@ export class SharedControlRequests {
         }),
       closeSubscription: (requestId) => this.host.closeSubscription(requestId),
       executionHost: stream?.executionHost,
+      idlePassive: stream?.idlePassive,
+      personAsked: stream?.personAsked,
       binaryChannel: binaryChannels
         ? {
             assign: (subscription) => binaryChannels.assign(subscription, stream!),

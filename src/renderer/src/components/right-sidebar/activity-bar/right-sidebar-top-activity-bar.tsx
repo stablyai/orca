@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import type {
   ActiveRightSidebarTab,
   ActivityBarPosition
@@ -54,11 +54,12 @@ export function RightSidebarTopActivityBar({
   const contextPlugin = useActivityBarContextPlugin()
   const [contextMenuOpen, setContextMenuOpen] = useState(false)
   const pillGap = topActivityLayout.visibleItems.some((item) => item.labeledTab) && 'gap-0.5'
+  const visibleItemIds = useMemo(
+    () => topActivityLayout.visibleItems.map((item) => item.id),
+    [topActivityLayout.visibleItems]
+  )
   const tabs = (
-    <SortableContext
-      items={topActivityLayout.visibleItems.map((item) => item.id)}
-      strategy={horizontalListSortingStrategy}
-    >
+    <SortableContext items={visibleItemIds} strategy={horizontalListSortingStrategy}>
       {topActivityLayout.visibleItems.map((item) => (
         <SortableActivityButton
           key={item.id}
@@ -91,7 +92,7 @@ export function RightSidebarTopActivityBar({
   )
   if (hasDesktopWindowChrome && placement === 'titlebar') {
     return (
-      <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden right-sidebar-header-inset right-sidebar-header-drag">
+      <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-sidebar-border right-sidebar-header-inset right-sidebar-header-drag">
         <TooltipProvider>
           <div
             className={cn(
@@ -125,7 +126,7 @@ export function RightSidebarTopActivityBar({
           </ContextMenuTrigger>
         </TooltipProvider>
       ) : (
-        <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden right-sidebar-header-inset right-sidebar-header-drag">
+        <div className="flex h-(--app-header-height) min-h-(--app-header-height) items-center overflow-hidden border-b border-sidebar-border right-sidebar-header-inset right-sidebar-header-drag">
           <TooltipProvider>
             <ContextMenuTrigger
               asChild

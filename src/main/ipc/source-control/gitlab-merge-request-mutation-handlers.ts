@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   GitLabMRInlineCommentInput,
@@ -34,7 +33,7 @@ type GitLabMRMutationArgs = GitLabRepoSelectorArgs & {
 
 export function registerGitLabMergeRequestMutationHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('gitlab:closeMR', async (_event, args: GitLabMRMutationArgs) => {
     const repo = assertRegisteredRepo(args, store)
@@ -120,7 +119,7 @@ export function registerGitLabMergeRequestMutationHandlers(
 
   ipc.handle(
     'gitlab:addMRComment',
-    async (_event, args: GitLabRepoSelectorArgs & { iid: number; body: string }) => {
+    async (_event, args: GitLabMRMutationArgs & { body: string }) => {
       const repo = assertRegisteredRepo(args, store)
       return addMRComment(
         repo.path,
@@ -128,7 +127,7 @@ export function registerGitLabMergeRequestMutationHandlers(
         args.body,
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        undefined,
+        args.projectRef,
         ...localGitOptionArgs(store, repo)
       )
     }

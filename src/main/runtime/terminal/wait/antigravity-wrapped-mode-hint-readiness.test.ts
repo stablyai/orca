@@ -3,6 +3,7 @@ import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
 import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
 import { findAntigravityComposerIndex } from '../../agent-state-rules/antigravity-text-composer'
+import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 
 const LONG_MODE_HINT = '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)'
@@ -18,6 +19,26 @@ const LISTED_MODE_CYCLE_DRAFT =
   '> Auto mode: fix the help dialog for the shortcut (shift+tab to cycle)'
 
 describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts', () => {
+  const readDraft = async (
+    cols: number,
+    composer: string,
+    footer: string,
+    cursorCol: number
+  ): Promise<boolean> => {
+    const em = new HeadlessEmulator({ cols, rows: 24, scrollback: 200 })
+    try {
+      const divider = '─'.repeat(cols)
+      await em.write(
+        `\x1b[2J\x1b[H${[divider, composer, divider, footer].join('\r\n')}\x1b[2;${cursorCol}H`
+      )
+      const ctx = em.getCursorLineContext()
+      expect(ctx).not.toBeNull()
+      return antigravityComposerHoldsDraft(ctx!)
+    } finally {
+      em.dispose()
+    }
+  }
+
   it('matches 20-col 4-row wrapped mode placeholders with ? for shortcuts while holding drafts, busy tips, pickers, and banners', async () => {
     const rule20 = '─'.repeat(20)
     const rule60 = '─'.repeat(60)
@@ -225,26 +246,6 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
 
     // Draft detector: 20-col 4-row un-dimmed mode placeholder with cursor at `>` is not a draft;
     // a wrapped mode-prefixed user draft is a draft both mid-text and when recalled back to col 3.
-    const readDraft = async (
-      cols: number,
-      composer: string,
-      footer: string,
-      cursorCol: number
-    ): Promise<boolean> => {
-      const em = new HeadlessEmulator({ cols, rows: 24, scrollback: 200 })
-      try {
-        const divider = '─'.repeat(cols)
-        await em.write(
-          `\x1b[2J\x1b[H${[divider, composer, divider, footer].join('\r\n')}\x1b[2;${cursorCol}H`
-        )
-        const ctx = em.getCursorLineContext()
-        expect(ctx).not.toBeNull()
-        return antigravityComposerHoldsDraft(ctx!)
-      } finally {
-        em.dispose()
-      }
-    }
-
     expect(await readDraft(20, LONG_MODE_HINT, '? for shortcuts', 3)).toBe(false)
     expect(await readDraft(20, ACCEPT_EDITS_MODE_HINT, '? for shortcuts', 3)).toBe(false)
     expect(await readDraft(20, PLAN_MODE_HINT, '? for shortcuts', 3)).toBe(false)
@@ -321,5 +322,54 @@ describe('Antigravity narrow-pane wrapped mode-hint rules, banners, and drafts',
     expect(
       findAntigravityComposerIndex(wrappedTail(['> Auto mode: fix the login bug in auth.ts']))
     ).toBeNull()
+  })
+
+  // agy 1.5.27 ellipsizes the placeholder onto one row instead of wrapping it (#61853).
+  it('treats the single-row ellipsized mode placeholder as an idle composer, not a draft', async () => {
+    const rule = (cols: number) => '─'.repeat(cols)
+    const footer = '? for shortcuts             auto · Gemini 4 Neon · medium'
+    const screen = (cols: number, body: string) => [rule(cols), body, rule(cols), footer]
+    const truncated = [
+      [57, '> Auto mode: edits & safe commands auto-approved (shi...'],
+      [66, '> Auto mode: edits & safe commands auto-approved (shift+tab to...'],
+      [30, '> Auto mode: edits & safe ...'],
+      [25, '> Accept-edits mode: ...'],
+      [20, '> Plan mode: res...'],
+      [22, '> Accept-edits mod...'],
+      [20, '> Accept-edits m...']
+    ] as const
+    const drafts = [
+      [57, '> Auto mode: fix the login bug in auth.ts and then...'],
+      [57, '> plan...'],
+      [57, '> Auto mode: edits & safe commands auto-approved (shi...', 'more']
+    ] as const
+
+    for (const [cols, body] of truncated) {
+      expect(
+        evaluateAgentStateRules('antigravity', { readScreenLines: () => screen(cols, body) })
+      ).toMatchObject({ state: 'idle', ruleId: 'composer_ready' })
+      expect(providerVisibleScreenHasComposerDraft({ lines: screen(cols, body) }, true, true)).toBe(
+        false
+      )
+      expect(
+        findAntigravityComposerIndex(
+          ['Antigravity CLI 1.5.27', '~', ...screen(cols, body)].join('\n').toLowerCase()
+        )
+      ).not.toBeNull()
+    }
+    for (const [cols, ...body] of drafts) {
+      const lines = [rule(cols), ...body, rule(cols), footer]
+      expect(
+        evaluateAgentStateRules('antigravity', { readScreenLines: () => lines })
+      ).toMatchObject({ state: 'hold', ruleId: 'composer_not_shown' })
+      expect(providerVisibleScreenHasComposerDraft({ lines }, true, true)).toBe(true)
+    }
+
+    // agy paints the placeholder in bright black (SGR 90), not dim, so it reaches typedRows.
+    const placeholder = truncated[0][1]
+    const sgrPlaceholder = `\x1b[94m>\x1b[39m \x1b[90m${placeholder.slice(2)}\x1b[39m`
+    expect(await readDraft(57, sgrPlaceholder, footer, 3)).toBe(false)
+    expect(await readDraft(57, drafts[0][1], footer, 3)).toBe(true)
+    expect(await readDraft(57, placeholder, footer, 57)).toBe(true)
   })
 })

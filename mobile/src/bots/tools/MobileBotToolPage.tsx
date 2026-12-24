@@ -3,7 +3,11 @@
 import { useState, type ReactNode } from 'react'
 import { Text } from 'react-native'
 import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
-import type { BotToolProblem } from '../../../../src/shared/bot-tools'
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotToolProblem
+} from '../../../../src/shared/bot-tools'
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { LIST_ROW_PADDING, ListGroup, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -15,7 +19,7 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import { botToolRemove, type PhoneOwnTool } from './bot-tool-operations'
 import { MobileBotToolSignInPage } from './MobileBotToolSignInPage'
 import {
@@ -26,6 +30,7 @@ import {
 } from './bot-tool-words'
 import { useBotToolPhoneSignIn } from './use-bot-tool-phone-sign-in'
 import { botMcpAppLine } from '../../../../src/shared/bots/bot-app-lines'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 export function MobileBotToolPage(props: {
@@ -132,7 +137,7 @@ export function MobileBotToolPage(props: {
               })
               .catch((caught: unknown) => {
                 setBusy(false)
-                setError(caught instanceof Error ? caught.message : String(caught))
+                setError(errorMessage(caught))
               })
           }}
         />
@@ -143,6 +148,9 @@ export function MobileBotToolPage(props: {
       trouble?.kind === 'failed'
         ? t('bots.tools.wontStart', 'Won’t start')
         : t('bots.tools.unconfirmed', 'Not confirmed')
+    const troubleText = botToolProblemText(trouble, t)
+    // Orca's own sentence is the whole message: show it in full, with nothing to open.
+    const ownWords = botToolProblemOwnWords(trouble) && troubleText !== undefined
     if (trouble && readingProblem) {
       return (
         <>
@@ -153,7 +161,7 @@ export function MobileBotToolPage(props: {
           />
           <ListGroup style={styles.detail}>
             <Text selectable style={styles.detailText}>
-              {trouble.detail}
+              {troubleText}
             </Text>
           </ListGroup>
         </>
@@ -203,10 +211,20 @@ export function MobileBotToolPage(props: {
             <ListRow
               key="problem"
               title={troubleLabel}
-              subtitle={trouble.detail?.trim().split('\n')[0]}
-              subtitleLines={1}
-              navigates={trouble.detail !== undefined}
-              onPress={trouble.detail === undefined ? undefined : () => setReadingProblem(true)}
+              {...(ownWords
+                ? {
+                    subtitle: troubleText,
+                    wrapTitle: true,
+                    subtitleLines: 0,
+                    accessible: true,
+                    accessibilityLabel: `${troubleLabel}, ${troubleText}`
+                  }
+                : {
+                    subtitle: troubleText?.trim().split('\n')[0],
+                    subtitleLines: 1,
+                    navigates: troubleText !== undefined,
+                    onPress: troubleText === undefined ? undefined : () => setReadingProblem(true)
+                  })}
             />
             <ListRow
               key="check"

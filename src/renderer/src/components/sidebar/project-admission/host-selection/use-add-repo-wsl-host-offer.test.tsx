@@ -127,11 +127,11 @@ describe('useAddRepoWslHostOffer', () => {
     }
   })
 
-  it('keeps a dismissed offer dismissed with the setting on', async () => {
+  it('keeps a dismissed offer dismissed with the setting off', async () => {
     setOfferState({
       settings: {
         ...getDefaultSettings('/home/test'),
-        experimentalWslHosts: true,
+        experimentalWslHosts: false,
         wslHostOfferDismissed: true
       }
     })
@@ -144,6 +144,26 @@ describe('useAddRepoWslHostOffer', () => {
       )
     })
     expect(held).toBe(false)
+  })
+
+  it('still offers the host after an old dismissal while the setting is on', async () => {
+    // An earlier "Add on this computer" keeps only that project on Windows, not every later add.
+    setOfferState({
+      settings: {
+        ...getDefaultSettings('/home/test'),
+        experimentalWslHosts: true,
+        wslHostOfferDismissed: true
+      }
+    })
+    const { result } = renderOffer()
+    let held = false
+    await act(async () => {
+      held = await result.current.offer(
+        '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo',
+        'local_folder_picker'
+      )
+    })
+    expect(held).toBe(true)
   })
 
   it('offers the saved host of the mapped distro with its Linux path', async () => {

@@ -8,7 +8,10 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { useAppStore } from '@/store/index'
-import { createCodexBackfillErrorDetector } from '../provider-notices/codex-backfill/codex-backfill-error-detector'
+import {
+  createCodexBackfillErrorDetector,
+  type CodexBackfillErrorDetector
+} from '../provider-notices/codex-backfill/codex-backfill-error-detector'
 import {
   hasWorktreeSleepIntent,
   onWorktreeSleepIntentCleared
@@ -59,7 +62,21 @@ import {
 } from './output/reattach-live-data-deferral'
 import { bindParkRevealSnapshotVerdictActions } from './output-restore/park-reveal-snapshot-verdict'
 import { bindRemoteProgramRedraw } from './geometry/remote-program-redraw'
+import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+
+export type RunDeferredConnect = {
+  runDeferredConnect: () => void
+  connectFallbackTimer: ReturnType<typeof setTimeout> | null
+  connectFrame: number | null
+  connectStarted: boolean
+  cols: number
+  rows: number
+  reportError: (message: string, options?: TerminalPaneErrorOptions) => void
+  codexBackfillErrorDetector: CodexBackfillErrorDetector | null
+  canUseMainBufferSnapshot: (ptyId: string | null) => ptyId is string
+  canUseHiddenOutputSnapshot: (ptyId: string | null) => ptyId is string
+}
 
 // Preserve WebGL hook registration before deferred connection setup.
 
@@ -201,7 +218,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       )
     }
 
-    session.reportError = (message: string): void => {
+    session.reportError = (message: string, options?: TerminalPaneErrorOptions): void => {
       // Drop async connect errors after disposal so teardown cannot race a user-facing toast.
       if (session.disposed) {
         return
@@ -210,14 +227,14 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
         // Removal fences, including overlapping parent/child roots, are expected teardown; never flash their raw spawn/reattach errors.
         return
       }
-      session.deps.onPtyErrorRef?.current?.(session.pane.id, message)
+      session.deps.onPtyErrorRef?.current?.(session.pane.id, message, options)
     }
     session.codexBackfillErrorDetector =
       session.paneStartup?.launchAgent === 'codex' || session.tab?.launchAgent === 'codex'
         ? createCodexBackfillErrorDetector()
         : null
 
-    // Share serializer/title registration across spawn and reattach, wiring one disposal path for mobile parity (docs/mobile-prefer-renderer-scrollback.md).
+    // Share serializer/title registration across spawn and reattach, wiring one disposal path for mobile parity.
     bindRegisterPaneSerializer(session)
     bindPaneSerializerReadiness(session)
     bindStartupDraftPaste(session)

@@ -4,6 +4,7 @@ import {
 } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { STRUCTURED_AGENT_SESSION_CANCEL_METHOD } from '../structured-agent-session-cancel-method'
 import { STRUCTURED_AGENT_SESSION_MCP_METHODS } from './catalog/structured-agent-session-mcp'
+import { STRUCTURED_AGENT_SESSION_MCP_APP_METHODS } from './catalog/structured-agent-session-mcp-app'
 import { STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS } from './conversation/structured-agent-session-auto-review-approval'
 import { STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS } from './catalog/structured-agent-session-account-usage'
 import { STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS } from './catalog/structured-agent-session-sign-in-env'
@@ -66,14 +67,10 @@ import {
   SleepWorkspaceParams,
   UnsubscribeParams
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { sendStructuredAgentSessionForClient } from './conversation/structured-agent-session-send-compatibility'
 import { runConversationCommandForClient } from './conversation/structured-agent-session-conversation-command'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { refusingStructuredAgentSessionCreatesClosedFirst } from './creation/structured-agent-session-close-before-create'
 import * as queuedImages from './attachments/structured-agent-session-queued-image-capability'
 import { projectReceiptDeviceHistory } from './subscriptions/structured-agent-session-receipt-devices'
@@ -125,9 +122,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: CreateParams,
-    handler: ORCA_LAYOUT_OWNER_IS_MAIN
-      ? refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
-      : handleStructuredAgentSessionCreate
+    handler: refusingStructuredAgentSessionCreatesClosedFirst(handleStructuredAgentSessionCreate)
   }),
   defineMethod({
     name: 'agentSession.ensure',
@@ -234,15 +229,17 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     params: HistoryParams,
     handler: async (params, ctx) => {
       const host = await requireInstalledHost(ctx, params.sessionId)
+      const readsCurrentRequests = clientReadsCurrentRequests(ctx)
+      const scope = ctx.clientKind === 'mobile' && readsCurrentRequests ? 'own-agent' : undefined
       return projectReceiptDeviceHistory(
         projectTurnItemHistory(
           queuedImages.projectQueuedImageCardHistory(
             projectBackgroundTaskHistory(
               await host.history(
                 params,
-                undefined,
+                scope,
                 queuedImages.queuedImageHistoryReader(ctx),
-                clientSupportsSnapshotCatchUp(ctx) && clientReadsCurrentRequests(ctx)
+                clientSupportsSnapshotCatchUp(ctx) && readsCurrentRequests
               ),
               ctx
             ),
@@ -293,6 +290,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
   ...STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS,
   ...STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS,
   ...STRUCTURED_AGENT_SESSION_MCP_METHODS,
+  ...STRUCTURED_AGENT_SESSION_MCP_APP_METHODS,
   ...STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS,
   ...STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS
 ]

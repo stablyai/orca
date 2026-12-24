@@ -1,9 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import {
-  useAppStateValue,
-  useAppStateView,
-  useAppViewExternalStore
-} from '@/store/retained-views/app-state-view'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStateView, useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import {
   getAppLiveTabTitleStore,
   readLiveRuntimePaneTitle
@@ -16,6 +14,8 @@ import { readAgentAttentionUnreadReason } from '@/attention/agent-attention-cont
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { terminalTabActivityToAgentDotState } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
+import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
+import { isProgramStatusRow } from '../../../../../shared/program-status/program-status-row'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   resolvePaneHeaderTitle,
@@ -36,8 +36,10 @@ export type PaneHeaderTabSources = {
 
 export type PaneHeaderTitleView = PaneHeaderTitleResult & {
   agentType: AgentType | null
+  isProgramStatus: boolean
   /** Null while idle: the header shows a glyph only for live or settled agent states. */
   dotState: AgentDotState | null
+  progress: number | undefined
   unread: boolean
 }
 
@@ -54,15 +56,21 @@ export function usePaneHeaderTabSources(tabId: string, worktreeId: string): Pane
     `terminal-types\0${tabId}`,
     useCallback((projection) => projection.terminalLeafAgentTypes(tabId), [tabId])
   )
-  const autoGenerateTitle = useAppStateValue((s) => s.settings?.tabAutoGenerateTitle === true)
-  const sessionTitle = useAppStateValue(
-    (s) => s.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.aiVaultTitle ?? null
+  const autoGenerateTitle = useAppStoreKey(
+    'settings',
+    (settings) => settings?.tabAutoGenerateTitle === true
   )
-  const shell = useAppStateValue(
-    (s) => s.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.shellOverride
-  )
-  const defaultTitle = useAppStateValue(
-    (s) => s.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.defaultTitle
+  const { sessionTitle, shell, defaultTitle } = useAppStoreEntry(
+    'tabsByWorktree',
+    worktreeId,
+    useShallow((tabs) => {
+      const tab = tabs?.find((candidate) => candidate.id === tabId)
+      return {
+        sessionTitle: tab?.aiVaultTitle ?? null,
+        shell: tab?.shellOverride,
+        defaultTitle: tab?.defaultTitle
+      }
+    })
   )
   return useMemo(
     () => ({ autoGenerateTitle, sessionTitle, shell, defaultTitle, leafAgentTypes }),
@@ -91,10 +99,10 @@ export function usePaneHeaderTitle({
   const stableRow = useWorktreeAgentRow(paneKey)
   const legacyRow = useWorktreeAgentRow(`${tabId}:${paneId}`)
   const row = stableRow ?? legacyRow
-  const unread = useAppStateValue(
-    (s) =>
-      readAgentAttentionUnreadReason(s.unreadAgentCompletionPanes[paneKey]) !== null ||
-      readAgentAttentionUnreadReason(s.unreadTerminalPanes[paneKey]) !== null
+  const unread = useAppStoreEntry(
+    'unreadAgentCompletionPanes',
+    paneKey,
+    (marker) => readAgentAttentionUnreadReason(marker) !== null
   )
 
   const agentType = row?.agentType ?? tabSources.leafAgentTypes[leafId] ?? null
@@ -147,10 +155,17 @@ export function usePaneHeaderTitle({
     }
   }, [resolved, conversationIdentity, status])
 
+  const programStatus = row ? resolveRowProgramStatus(row) : null
+  const displayDotState = row
+    ? (programStatus?.dotStateOverride ?? agentRowDisplayDotState(row))
+    : null
+
   return {
     ...resolved,
     agentType,
-    dotState: row ? terminalTabActivityToAgentDotState(agentRowDisplayDotState(row)) : null,
+    isProgramStatus: Boolean(row && isProgramStatusRow(row.entry)),
+    dotState: displayDotState ? terminalTabActivityToAgentDotState(displayDotState) : null,
+    progress: programStatus?.presentation.progress,
     unread
   }
 }

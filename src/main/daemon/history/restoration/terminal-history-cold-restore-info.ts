@@ -6,8 +6,9 @@ import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-fi
 import type { TerminalHistoryLogContents } from '../storage/terminal-history-log'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
-import { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
+import type { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
 import { replayIncrementalLogBatches } from './terminal-history-probe'
 
 export type ColdRestoreInfo = {
@@ -104,6 +105,7 @@ export function coldRestoreInfoFromSnapshot(
 
 // Replay through the daemon emulator to preserve modes, alternate screens and snapshot normalization.
 export async function coldRestoreInfoFromIncrementalLog(opts: {
+  sessionId: string
   meta: SessionMeta
   checkpoint: TerminalCheckpointFile | null
   log: TerminalHistoryLogContents
@@ -111,7 +113,11 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   continueLogReplay?: IncrementalLogReplayContinuation
 }): Promise<IncrementalLogRestore> {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
-  const emulator = new DurableHistoryReplayEmulator({
+  const emulation = await loadHeadlessEmulator().catch(() => null)
+  if (!emulation) {
+    return { restoreInfo: null, readFailed: true }
+  }
+  const emulator = new emulation.DurableHistoryReplayEmulator({
     cols: checkpoint?.cols ?? meta.cols,
     rows: checkpoint?.rows ?? meta.rows,
     scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
@@ -172,6 +178,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     // Degrade to checkpoint-only restore instead of failing spawn.
     return { restoreInfo: null, readFailed: true }
   } finally {
+    replay.reportIfSlow(opts.sessionId)
     emulator.dispose()
   }
 }

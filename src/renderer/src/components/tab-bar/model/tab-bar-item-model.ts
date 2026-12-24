@@ -15,6 +15,7 @@ import { getPathDecoration } from '../../../../../shared/git/status/git-path-dec
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { DropIndicator } from '../strip/drop-indicator'
 import { reconcileTabOrder } from '../../../lib/workspace/tabs/order/reconcile-tab-order'
+import { pinnedFirst } from './pinned-home-tab'
 import { resolveTabIndicatorEdges } from '../../tab-group/drag/tab-insertion'
 import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 
@@ -64,14 +65,18 @@ export function resolveTerminalItemTab(
 }
 
 export function resolveEditorTabGitStatus(
-  file: Pick<OpenFile, 'mode' | 'relativePath'>,
+  file: Pick<OpenFile, 'mode' | 'relativePath' | 'filePath'>,
   statusByRelativePath: Map<string, GitFileStatus>
 ): GitFileStatus | null {
   // Why: a virtual tab's relativePath is its title, which can collide with a real file's path.
   if (file.relativePath === 'All Changes' || isVirtualEditorFile(file)) {
     return null
   }
-  return getPathDecoration(statusByRelativePath, normalizeRelativePath(file.relativePath))
+  // Git paths use '/'; only a Windows tab path's backslashes are separators.
+  return getPathDecoration(
+    statusByRelativePath,
+    normalizeRelativePath(file.relativePath, file.filePath)
+  )
 }
 
 export function createUnifiedTabLookup(tabs: readonly Tab[], groupId: string): Map<string, Tab> {
@@ -183,7 +188,7 @@ export function buildOrderedTabItems({
       })
     }
   }
-  return items
+  return pinnedFirst(items, (item) => item.isPinned)
 }
 
 export function buildTabDropIndicators(

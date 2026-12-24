@@ -19,6 +19,7 @@ import {
   loadWindowsNativeRegistry,
   type WindowsNativeRegistryValue
 } from '../../windows/windows-native-registry'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 const OS_TOOL_TIMEOUT_MS = 4_000
 
@@ -61,15 +62,6 @@ async function readDevOverrideManagedPolicy(
   return null
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
-
 async function readMacOsManagedPolicy(
   paths: readonly string[] = getMacOsManagedPreferencesPaths(safeUsername())
 ): Promise<OrcaManagedPolicyLoadState> {
@@ -78,7 +70,7 @@ async function readMacOsManagedPolicy(
     try {
       stats = await lstat(plistPath)
     } catch (error) {
-      if (isMissingFileError(error)) {
+      if (isDefinitiveAbsence(error)) {
         continue
       }
       return {
@@ -105,7 +97,7 @@ async function readMacOsManagedPolicy(
         args: ['-convert', 'json', '-o', '-', plistPath],
         timeoutMs: OS_TOOL_TIMEOUT_MS
       })
-      if (result.code !== 0 || result.timedOut) {
+      if (result.code !== 0 || result.timedOut || result.outputTruncated) {
         return {
           status: 'invalid',
           source: 'macos-mdm',
@@ -136,6 +128,7 @@ export type WindowsRegQueryResult = {
   code: number | null
   stdout: string
   timedOut: boolean
+  outputTruncated?: boolean
 }
 
 export type WindowsNativeRegKeyReader = (
@@ -185,7 +178,12 @@ export async function readWindowsManagedPolicy(
       args: ['query', key],
       timeoutMs: OS_TOOL_TIMEOUT_MS
     })
-    return { code: result.code, stdout: result.stdout, timedOut: result.timedOut }
+    return {
+      code: result.code,
+      stdout: result.stdout,
+      timedOut: result.timedOut,
+      outputTruncated: result.outputTruncated === true
+    }
   },
   readNativeKey: WindowsNativeRegKeyReader = (path) => {
     const registry = loadWindowsNativeRegistry()
@@ -194,7 +192,7 @@ export async function readWindowsManagedPolicy(
 ): Promise<OrcaManagedPolicyLoadState> {
   try {
     const result = await queryKey(regKey)
-    if (!result.timedOut && result.code === 0) {
+    if (!result.timedOut && !result.outputTruncated && result.code === 0) {
       const parsed = parseWindowsRegQueryOutput(result.stdout)
       if (Object.keys(parsed).length === 0) {
         return invalidWindowsPolicy(
@@ -203,26 +201,30 @@ export async function readWindowsManagedPolicy(
       }
       return parseRawManagedPolicy(parsed, 'windows-registry')
     }
-    if (!result.timedOut) {
+    if (!result.timedOut && !result.outputTruncated) {
       // Locale-independent absence check: verify HKLM\SOFTWARE\Policies is readable and neither
       // StablyAI nor StablyAI\Orca exists as a subkey (restricted ACL on an existing key fails closed).
       const policiesRoot = await queryKey('HKLM\\SOFTWARE\\Policies')
-      if (policiesRoot.code === 0 && !policiesRoot.timedOut) {
-        if (!hasWindowsSubkey(policiesRoot.stdout, 'StablyAI')) {
+      if (policiesRoot.code === 0 && !policiesRoot.timedOut && !policiesRoot.outputTruncated) {
+        if (!hasWindowsSubkey(policiesRoot.stdout, 'StablyAI', 'HKLM\\SOFTWARE\\Policies')) {
           return { status: 'none' }
         }
         const vendorKey = await queryKey('HKLM\\SOFTWARE\\Policies\\StablyAI')
-        if (vendorKey.code !== 0 || vendorKey.timedOut) {
+        if (!vendorKey.outputTruncated) {
+          if (vendorKey.code !== 0 || vendorKey.timedOut) {
+            return invalidWindowsPolicy(
+              'Windows StablyAI managed policy key exists but could not be read.'
+            )
+          }
+          if (!hasWindowsSubkey(vendorKey.stdout, 'Orca', 'HKLM\\SOFTWARE\\Policies\\StablyAI')) {
+            return { status: 'none' }
+          }
           return invalidWindowsPolicy(
-            'Windows StablyAI managed policy key exists but could not be read.'
+            'Windows Orca managed policy key exists but could not be read.'
           )
         }
-        if (!hasWindowsSubkey(vendorKey.stdout, 'Orca')) {
-          return { status: 'none' }
-        }
-        return invalidWindowsPolicy('Windows Orca managed policy key exists but could not be read.')
       }
-      // The always-present, world-readable Policies root failed too: reg.exe itself is unusable.
+      // The Policies root failed or output was truncated: fall back to the native registry API.
     }
   } catch {
     // reg.exe could not be spawned at all.
@@ -239,7 +241,7 @@ export async function readLinuxManagedPolicyFromPath(
   try {
     stats = await lstat(policyPath)
   } catch (error) {
-    if (isMissingFileError(error)) {
+    if (isDefinitiveAbsence(error)) {
       return { status: 'none' }
     }
     return {

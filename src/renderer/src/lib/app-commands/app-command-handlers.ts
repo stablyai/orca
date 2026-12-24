@@ -1,4 +1,4 @@
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
@@ -31,7 +31,6 @@ import type {
   PhysicalModifierToken
 } from '../../../../shared/keybindings/types'
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'
-import '../../hooks/app-commands/use-app-shortcut-actions'
 import type { useAppShortcutActions } from '../../hooks/app-commands/use-app-shortcut-actions'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
@@ -39,6 +38,7 @@ type AppStoreState = ReturnType<typeof useAppStore.getState>
 // Share dispatch between KeyboardEvent and synthetic double-tap input.
 export type ShortcutDispatchInput = {
   isComposing?: boolean
+  keyCode?: number
   altGraph?: boolean
   key?: string
   code?: string
@@ -97,7 +97,7 @@ export function createAppCommandHandlers(
     workspaceChromeActive
   } = state
   const floatingWorkspaceFocused = isFloatingWorkspacePanelFocused()
-  const canRevealRightSidebar = !creationLayoutActive && canShowRightSidebarForView(activeView)
+  const rightSidebarRevealable = rightSidebarVisibility.canRevealRightSidebar(state)
   const claim = (actionId: KeybindingActionId, run: () => void): boolean => {
     input?.preventDefault()
     if (
@@ -123,7 +123,7 @@ export function createAppCommandHandlers(
     actionId: KeybindingActionId,
     tab: Parameters<AppShortcutActions['setRightSidebarTab']>[0]
   ): boolean =>
-    canRevealRightSidebar
+    rightSidebarRevealable
       ? claim(actionId, () => {
           actions.setRightSidebarTab(tab)
           actions.setRightSidebarOpen(true)
@@ -285,21 +285,21 @@ export function createAppCommandHandlers(
     [
       'sidebar.right.toggle',
       () =>
-        canShowRightSidebarForView(activeView)
+        rightSidebarVisibility.canShowRightSidebarForView(activeView)
           ? claim('sidebar.right.toggle', () => actions.toggleRightSidebar())
           : false
     ],
     [
       'sidebar.explorer.toggle',
       () =>
-        canRevealRightSidebar
+        rightSidebarRevealable
           ? claim('sidebar.explorer.toggle', () => actions.showRightSidebarFiles())
           : false
     ],
     [
       'sidebar.search.toggle',
       () =>
-        canRevealRightSidebar
+        rightSidebarRevealable
           ? claim('sidebar.search.toggle', () => actions.showRightSidebarSearch())
           : false
     ],

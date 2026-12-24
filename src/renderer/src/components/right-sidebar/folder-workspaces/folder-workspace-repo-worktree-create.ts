@@ -2,6 +2,9 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getRepoWorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
 import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store/index'
@@ -12,11 +15,12 @@ import { WORKTREE_CREATE_EXACT_NAME_RUNTIME_CAPABILITY } from '../../../../../sh
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
 
 const pendingCreates = new Set<string>()
-const pendingListeners = new Set<() => void>()
+const pendingListeners = createListenerSet()
 let pendingVersion = 0
 
 function pendingKey(folderWorkspace: FolderWorkspace, repo: Repo): string {
@@ -30,13 +34,10 @@ function setPending(key: string, pending: boolean): void {
     pendingCreates.delete(key)
   }
   pendingVersion += 1
-  pendingListeners.forEach((listener) => listener())
+  pendingListeners.notify()
 }
 
-export function subscribeFolderRepoCreates(listener: () => void): () => void {
-  pendingListeners.add(listener)
-  return () => pendingListeners.delete(listener)
-}
+export const subscribeFolderRepoCreates = pendingListeners.subscribe
 
 export function getFolderRepoCreatesVersion(): number {
   return pendingVersion
@@ -106,12 +107,24 @@ async function createWhileStillInFolder(
     openComposer()
     return
   }
+  const confirmedSetup = await confirmWorkspaceSetupDecision(
+    useAppStore.getState,
+    repo.id,
+    'inherit',
+    hostId,
+    () => !stillInFolder(),
+    undefined,
+    setupHooksCreateSource({})
+  )
+  if (confirmedSetup === 'cancelled' || !stillInFolder()) {
+    return
+  }
   try {
     await store.createWorktree(
       repo.id,
       name,
       undefined,
-      'inherit',
+      confirmedSetup.setupDecision,
       undefined,
       'sidebar',
       undefined,
@@ -133,7 +146,11 @@ async function createWhileStillInFolder(
       undefined,
       undefined,
       undefined,
-      { executionHostId: hostId, branchIntent: 'create-exact' }
+      {
+        executionHostId: hostId,
+        branchIntent: 'create-exact',
+        ...pickApprovedSetupHashes(confirmedSetup)
+      }
     )
     toast.success(
       translate(
@@ -153,13 +170,12 @@ async function createWhileStillInFolder(
       return
     }
     toast.error(
-      error instanceof Error && error.message
-        ? error.message
-        : translate(
-            'auto.components.rightSidebar.FolderWorkspaceEmptyState.createFailed',
-            'Could not create a worktree in {{repo}}.',
-            { repo: repo.displayName }
-          )
+      readIpcErrorDetail(error) ||
+        translate(
+          'auto.components.rightSidebar.FolderWorkspaceEmptyState.createFailed',
+          'Could not create a worktree in {{repo}}.',
+          { repo: repo.displayName }
+        )
     )
   }
 }

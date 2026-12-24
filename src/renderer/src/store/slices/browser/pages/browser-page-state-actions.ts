@@ -1,13 +1,12 @@
 import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
 import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
-import type { AppState } from '../../../types'
+import type { BrowserSlice } from '../browser-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {
   assignBrowserPageLoadingOwner,
   preserveBrowserPageLoadingOwner,
   revokeBrowserPageLoadingOwner
 } from '@/lib/browser/browser-page-loading-ownership'
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import {
   browserWorkspaceMirrorFieldsEqual,
@@ -31,8 +30,8 @@ import {
 // change journal lets journal readers (the bot sidebar attention reader) skip a scan of every
 // browser workspace; the spread keeps surviving keys in order, as linkRecordWrite requires.
 export function createBrowserPageStateActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'updateBrowserTabPageState'
@@ -127,8 +126,9 @@ export function createBrowserPageStateActions(
           }
         }
         if (updates.faviconUrl !== undefined && updates.faviconUrl !== page.faviconUrl) {
+          const normalizedPageUrl = normalizeBrowserHistoryUrl(page.url)
           const historyIndex = s.browserUrlHistory.findIndex(
-            (entry) => entry.normalizedUrl === normalizeBrowserHistoryUrl(page.url)
+            (entry) => entry.normalizedUrl === normalizedPageUrl
           )
           const historyEntry = s.browserUrlHistory[historyIndex]
           if (historyEntry && historyEntry.faviconUrl !== updates.faviconUrl) {
@@ -151,18 +151,17 @@ export function createBrowserPageStateActions(
         if (
           workspace.activePageId === pageId &&
           updates.title !== undefined &&
-          unifiedIndex !== -1
+          unifiedIndex !== -1 &&
+          (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title)
         ) {
-          if (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title) {
-            nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
-              [
-                workspace.worktreeId,
-                unifiedTabs.map((entry, index) =>
-                  index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
-                )
-              ]
-            ])
-          }
+          nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
+            [
+              workspace.worktreeId,
+              unifiedTabs.map((entry, index) =>
+                index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
+              )
+            ]
+          ])
         }
         return nextState
       })

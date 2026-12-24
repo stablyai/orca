@@ -17,6 +17,8 @@ const RECENT_DELIVERY_SKIP: Duration = Duration::from_secs(10);
 const MAX_CONSECUTIVE_MISSES: u32 = 2;
 // Match the Node watcher canary: bound persistent stalls with a crash-fuse-limited restart.
 const STALL_RESTART_AFTER: Duration = Duration::from_secs(15 * 60);
+// Shared with parcel-watcher-child-launch.ts so planned stall restarts do not latch Node fallback.
+const CANARY_STALL_RESTART_EXIT_CODE: i32 = 2;
 
 #[derive(Debug, PartialEq, Eq)]
 enum CanaryMissAction {
@@ -144,6 +146,8 @@ impl DeliveryCanary {
     }
 
     fn start_in_dir(canary_dir: PathBuf, emitter: NdjsonEmitter) -> Option<Self> {
+        // Resolve symlinked canary dirs once so Linux ONLYDIR | DONT_FOLLOW watches the real directory.
+        let canary_dir = std::fs::canonicalize(&canary_dir).ok()?;
         if !canary_dir.is_dir() {
             return None;
         }
@@ -194,7 +198,9 @@ impl DeliveryCanary {
             let mask = WatchMask::CREATE
                 | WatchMask::MODIFY
                 | WatchMask::CLOSE_WRITE
-                | WatchMask::ATTRIB;
+                | WatchMask::ATTRIB
+                | WatchMask::ONLYDIR
+                | WatchMask::DONT_FOLLOW;
             if inotify.watches().add(&canary_dir, mask).is_err() {
                 return None;
             }
@@ -414,12 +420,25 @@ fn run_linux_canary_reader(
         if stop.load(Ordering::Acquire) || (pfds[1].revents & libc::POLLIN) != 0 {
             break;
         }
-        if (pfds[0].revents & libc::POLLIN) != 0 && inotify.read_events(&mut buf).is_ok() {
-            last_delivery_ms.store(elapsed_ms(epoch), Ordering::Release);
-            canary_delivery_seq.fetch_add(1, Ordering::AcqRel);
-            let (lock, cv) = &*shared;
-            if let Ok(_g) = lock.lock() {
-                cv.notify_all();
+        if (pfds[0].revents & (libc::POLLERR | libc::POLLNVAL)) != 0 {
+            break;
+        }
+        if (pfds[0].revents & libc::POLLIN) != 0 {
+            match inotify.read_events(&mut buf) {
+                Ok(_) => {
+                    last_delivery_ms.store(elapsed_ms(epoch), Ordering::Release);
+                    canary_delivery_seq.fetch_add(1, Ordering::AcqRel);
+                    let (lock, cv) = &*shared;
+                    if let Ok(_g) = lock.lock() {
+                        cv.notify_all();
+                    }
+                }
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    ) => {}
+                Err(_) => break,
             }
         }
     }
@@ -565,7 +584,7 @@ fn run_canary_loop(
                 eprintln!(
                     "[orca-sidecar] event delivery wedged (stalled for {secs}s); restarting watcher process"
                 );
-                std::process::exit(2);
+                std::process::exit(CANARY_STALL_RESTART_EXIT_CODE);
             }
             continue;
         }

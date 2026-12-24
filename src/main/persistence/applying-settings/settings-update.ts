@@ -1,3 +1,4 @@
+import { applySidebarIntroUpdate } from '../../../shared/settings/sidebar-sections-intro'
 import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
@@ -61,12 +62,13 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  applySidebarIntroUpdate(operations.state.settings, sanitizedUpdates)
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
-    'providerAccountOrder' in updates &&
-    sanitizedUpdates.providerAccountOrder === undefined &&
-    Object.keys(updates).length === 1
+    Object.keys(updates).length === 1 &&
+    (('providerAccountOrder' in updates && sanitizedUpdates.providerAccountOrder === undefined) ||
+      ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined))
   ) {
     return operations.state.settings
   }
@@ -82,6 +84,9 @@ export function updateSettings(
     sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
   }
   // Normalize at the store boundary so every writer rejects truthy non-booleans.
+  if ('keepScreenOn' in updates) {
+    sanitizedUpdates.keepScreenOn = updates.keepScreenOn === true
+  }
   if ('minimizeToTrayOnClose' in updates) {
     sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true
   }

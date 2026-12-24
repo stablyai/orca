@@ -1,4 +1,5 @@
 import { useCallback, type MutableRefObject } from 'react'
+import { translate } from '../../../../i18n/mobile-i18n'
 import { nativeChatAskRequiresTerminal } from '../../../../../../src/shared/native-chat/native-chat-agent-support'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { sendMobileNativeChatMessageWithOutcome } from '../../composer/delivery/mobile-native-chat-send'
@@ -17,12 +18,16 @@ export function useMobileNativeChatCancelAsk(args: {
   return useCallback(async (): Promise<boolean> => {
     if (nativeChatAskRequiresTerminal(agentRef.current)) {
       cancelPending()
-      onSendError('Answer this question in terminal view')
+      onSendError(
+        translate('chat.promptSend.answerInTerminalView', 'Answer this question in terminal view')
+      )
       return false
     }
     const handle = handleRef.current
     if (!client || !handle || !enabled) {
-      onSendError('Cancel not sent (disconnected)')
+      onSendError(
+        translate('chat.promptSend.cancelNotSentDisconnected', 'Cancel not sent (disconnected)')
+      )
       return false
     }
     cancelPending()
@@ -40,9 +45,14 @@ export function useMobileNativeChatCancelAsk(args: {
     })
     if (outcome === 'unknown') {
       // Lost-ack/cutover Escape may have changed the prompt; never invite another with a definite not-sent verdict.
-      onSendError('Cancel unconfirmed — check chat before retrying')
+      onSendError(
+        translate(
+          'chat.promptSend.cancelUnconfirmed',
+          'Cancel unconfirmed — check chat before retrying'
+        )
+      )
     } else if (outcome === 'rejected') {
-      onSendError('Cancel not sent')
+      onSendError(translate('chat.promptSend.cancelNotSent', 'Cancel not sent'))
     }
     return outcome === 'accepted'
   }, [agentRef, cancelPending, client, deviceTokenRef, enabled, handleRef, onSendError])

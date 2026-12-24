@@ -1,6 +1,5 @@
 // Stopped WSL hosts still list their projects after a restart: seed rows from the desktop's saved answer.
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { HostRepoCatalogSnapshot } from '../../../../shared/execution-host/host-repo-catalog-snapshot'
 import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
@@ -8,7 +7,11 @@ import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getRepoRowIdentity } from './repo-host-identity'
 import { isRemovedRuntimeHostId } from '../host-catalog/removed-runtime-host-rows'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { hasLiveRepoCatalogApplied, markSavedHostCatalogRow } from './saved-host-catalog-rows'
+import {
+  hasLiveRepoCatalogApplied,
+  markSavedHostCatalogRow,
+  noteSavedRepoCatalogSeeded
+} from './saved-host-catalog-rows'
 
 /** Adds saved rows the store lacks; the host's next live list replaces them like any other row. */
 export function withHostCatalogSnapshotRepos(
@@ -40,8 +43,8 @@ export function withHostCatalogSnapshotRepos(
 
 /** Run before any live host catalog request, so that answer can drop a project deleted on the host. */
 export async function seedReposFromHostCatalogSnapshots(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Promise<void> {
   const list = window.api?.repos?.listHostCatalogSnapshots
   if (typeof list !== 'function') {
@@ -56,6 +59,12 @@ export async function seedReposFromHostCatalogSnapshots(
     return
   }
   set((s) => {
+    for (const environmentId of Object.keys(snapshots)) {
+      const hostId = toRuntimeExecutionHostId(environmentId)
+      if (!isRemovedRuntimeHostId(hostId, s.removedRuntimeEnvironmentIds)) {
+        noteSavedRepoCatalogSeeded(get, hostId)
+      }
+    }
     const repos = withHostCatalogSnapshotRepos(
       s.repos,
       snapshots,

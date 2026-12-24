@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { buildWorktreeOccurrencePlan } from '../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
@@ -17,6 +18,7 @@ import {
   seedWorkspaces,
   type WorkspaceSeed
 } from './worktree-card-slot-fixture-seeds'
+import { appStoreActions } from '@/store/actions'
 
 const seeds: WorkspaceSeed[] = [
   { id: 'root', name: 'dependency-audit', agents: [] },
@@ -60,8 +62,8 @@ const plan = buildWorktreeOccurrencePlan({
 })
 
 function Preview({ newCardStyle }: { newCardStyle: boolean }): React.JSX.Element {
-  const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const collapsedGroups = useAppStoreKey('collapsedGroups')
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const rows: Row[] = []
   appendWorktreeRows(rows, () => FIXTURE_REPO, plan, {
     collapsedGroups,

@@ -1,6 +1,6 @@
 import WebSocket from 'ws'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type BrowserSessionUaCdpRequest = Readonly<{
   targetType: string
@@ -18,7 +18,7 @@ type PendingRequest = {
 }
 
 function readRecord(value: unknown): Record<string, unknown> | undefined {
-  return isRecord(value) ? value : undefined
+  return isPlainRecord(value) ? value : undefined
 }
 
 function readString(record: Record<string, unknown> | undefined, key: string): string | undefined {
@@ -75,10 +75,23 @@ export class BrowserSessionUaCdpCollector {
     if (!webSocketDebuggerUrl) {
       throw new Error('cdp_version_missing_websocket_debugger_url')
     }
-    const socket = new WebSocket(webSocketDebuggerUrl)
+    const socket = new WebSocket(webSocketDebuggerUrl, {
+      perMessageDeflate: false,
+      handshakeTimeout: 10_000
+    })
     await new Promise<void>((resolve, reject) => {
-      socket.once('open', resolve)
-      socket.once('error', reject)
+      let settled = false
+      socket.once('open', () => {
+        settled = true
+        resolve()
+      })
+      // Keep a persistent error listener so post-open transport errors never become uncaught exceptions.
+      socket.on('error', (error) => {
+        if (!settled) {
+          settled = true
+          reject(error)
+        }
+      })
     })
     return new BrowserSessionUaCdpCollector(socket)
   }

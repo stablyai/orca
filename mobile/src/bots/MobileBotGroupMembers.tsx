@@ -1,4 +1,5 @@
-import { botFailureMessage, botFailureOutdatedPeer } from './bot-failure-message'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { botFailureMessage, botFailureOutdatedPeer } from './core/bot-failure-message'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
@@ -9,14 +10,14 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListGroup, ListRow } from '../components/list/ListGroup'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { TextField } from '../components/composer-input/TextField'
-import { MobileBotAvatar } from './MobileBotAvatar'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { MobileBotAvatar } from './avatars/MobileBotAvatar'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import type { PhoneBot } from './host-bots-operations'
+import type { PhoneBot } from './core/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import { groupCreate, groupUpdate } from './bot-group-operations'
-import { useBotPurposes } from './use-bot-purposes'
+import { useBotPurposes } from './create/use-bot-purposes'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import {
   BOT_GROUP_NAME_MAX_LENGTH,
@@ -25,6 +26,7 @@ import {
   botGroupPickOrder,
   botGroupUnchanged
 } from '../../../src/shared/bots/bot-group-pick'
+import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -33,6 +35,7 @@ export function MobileBotGroupMembers({
   group,
   bots,
   client,
+  place,
   hostName,
   onClose,
   onSaved
@@ -40,6 +43,7 @@ export function MobileBotGroupMembers({
   group?: BotGroup
   bots: readonly PhoneBot[]
   client: RpcClient
+  place: { pairedHostId: string; executionHost?: ExecutionHostId }
   /** The computer the group runs on, which its own bots are on. */
   hostName: string
   onClose: () => void
@@ -56,7 +60,7 @@ export function MobileBotGroupMembers({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
-  const purposes = useBotPurposes(client)
+  const purposes = useBotPurposes(client, place.pairedHostId, place.executionHost)
   const savedIds = group?.members.map((member) => member.botId) ?? []
   const picked = botGroupPickOrder(savedIds, selected).flatMap(
     (id) => bots.find((bot) => bot.id === id) ?? []
@@ -278,5 +282,5 @@ function suggestName(
       : suggestion.key === 'suggestThree'
         ? t('bots.groups.suggestThree', '{{a}}, {{b}} & {{c}}', suggestion.values)
         : t('bots.groups.suggestMore', '{{a}}, {{b}} & {{count}} more', suggestion.values)
-  return text.slice(0, BOT_GROUP_NAME_MAX_LENGTH)
+  return sliceAtCodeUnitLimit(text, BOT_GROUP_NAME_MAX_LENGTH)
 }

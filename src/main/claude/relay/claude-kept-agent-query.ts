@@ -6,6 +6,7 @@ import {
   QUERY_CLOSED_MESSAGE,
   type ClaudeControlQuery
 } from '../sdk-transport/claude-agent-sdk-control-requests'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 type ControlAnswer = { subtype?: unknown; response?: unknown; error?: unknown }
 type ControlRequest = Record<string, unknown> & { subtype: string }
@@ -26,12 +27,8 @@ class ClaudeControlTransportError extends Error {
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function responseField(answer: ControlAnswer, key: string): unknown {
-  return isRecord(answer.response) ? answer.response[key] : undefined
+  return isPlainRecord(answer.response) ? answer.response[key] : undefined
 }
 
 type Initialization = Awaited<ReturnType<Query['initializationResult']>>
@@ -49,6 +46,11 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
 
   initializationResult(): ReturnType<Query['initializationResult']> {
     return this.initialization
+  }
+
+  /** A raw control request, as the SDK's query sends one it has no method for (`mcp_call`). */
+  request(request: ControlRequest): Promise<ControlAnswer> {
+    return this.sendControl(request)
   }
 
   async supportedModels(): ReturnType<Query['supportedModels']> {
@@ -73,8 +75,12 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
     }
   }
 
-  async setPermissionMode(mode: Parameters<Query['setPermissionMode']>[0]): Promise<void> {
-    await this.sendControl({ subtype: 'set_permission_mode', mode })
+  async setPermissionMode(
+    mode: Parameters<Query['setPermissionMode']>[0]
+  ): ReturnType<Query['setPermissionMode']> {
+    const answer = await this.sendControl({ subtype: 'set_permission_mode', mode })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own answer, returned as the SDK returns it.
+    return answer.response as Awaited<ReturnType<Query['setPermissionMode']>>
   }
 
   async setModel(model?: string): Promise<void> {
@@ -119,6 +125,17 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
 
   async toggleMcpServer(serverName: string, enabled: boolean): Promise<void> {
     await this.sendControl({ subtype: 'mcp_toggle', serverName, enabled })
+  }
+
+  async readMcpResource(serverName: string, uri: string): ReturnType<Query['readMcpResource']> {
+    const contents = responseField(
+      await this.sendControl({ subtype: 'mcp_read_resource', serverName, uri }),
+      'contents'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own reply, returned as the SDK returns it.
+    return { contents: Array.isArray(contents) ? contents : [] } as Awaited<
+      ReturnType<Query['readMcpResource']>
+    >
   }
 
   async mcpAuthenticate(serverName: string, redirectUri?: string): Promise<unknown> {
@@ -178,7 +195,8 @@ export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
     }
     try {
       const message: unknown = JSON.parse(line)
-      const response = isRecord(message) && isRecord(message.response) ? message.response : null
+      const response =
+        isPlainRecord(message) && isPlainRecord(message.response) ? message.response : null
       return typeof response?.request_id === 'string' && this.pending.has(response.request_id)
     } catch {
       return false
@@ -187,7 +205,7 @@ export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
 
   /** Consume control responses, including late answers and replies to a previous app. */
   observe(message: Record<string, unknown>): boolean {
-    if (message.type !== 'control_response' || !isRecord(message.response)) {
+    if (message.type !== 'control_response' || !isPlainRecord(message.response)) {
       return false
     }
     const answer = message.response

@@ -16,7 +16,7 @@ import { botsCloudClient } from '../../connector-cloud/bots-cloud-client'
 import type { ConnectorCloudFeature } from '../../../shared/connectors/connector-cloud-contract'
 import { cloudTriggerPeopleSearch } from '../../automations/bot-trigger-people'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
-import { installExternalConversations } from '../../external-conversations/external-conversations-install'
+import { deferredExternalConversations } from './deferred-external-conversations'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -32,10 +32,9 @@ import { createRuntimeTerminalWorkerApprovals } from '../orchestration/workers/a
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { resolveStructuredWorkerIdentity } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
-  chatStatusInTurn,
+  openChatInTurn,
   terminalPhaseInTurn
 } from '../orchestration/terminal-authority/release/worker-auto-release-activity'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
@@ -44,6 +43,7 @@ import {
   TerminalAgentPhonePush,
   type TerminalAgentWorkspaceLabels
 } from '../push/notifications/terminal-agent-phone-push'
+import { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-limit'
 
 /** All hosts/builds own transition detection and windowless phone pushes. */
 export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTerminalWorkerRestartResume {
@@ -52,7 +52,17 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     subscribeToPtyExit: (ptyId, listener) => this.subscribeToPtyExit(ptyId, listener),
     now: Date.now
   })
-  private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
+  readonly terminalUsageLimit = new TerminalUsageLimit({
+    isSwitchingEnabled: () => this.store?.getSettings().automaticAccountSwitching === true,
+    adapters: () => this.getAutomaticSwitchRuntime().adapters,
+    paneMover: () => this.getAutomaticSwitchRuntime().paneMover,
+    hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
+    readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
+    readCooldowns: (provider, now) => this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
+    now: Date.now
+  })
+  protected readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
     // Pending desktop windows seed missed state without announcing it; do not duplicate their phone pushes.
     hasWindow: () =>
       this.authoritativeWindowId === null
@@ -64,7 +74,10 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     isWorkspaceMuted: (worktreeId) => this.isWorkspaceNotificationMuted(worktreeId),
     readBotWorkspacePlace: (id, host) => this.readBotWorkspacePlace(id, host),
     readOrchestration: (paneKey) => this.getAgentStatusOrchestrationContextForPaneKey(paneKey),
-    readTerminalTitle: (paneKey) => this.getPtyRecordForPaneKey(paneKey)?.lastOscTitle ?? null,
+    readTerminalTitle: (paneKey) => {
+      const pty = this.getPtyRecordForPaneKey(paneKey)
+      return pty?.titleDisplayClear?.title ?? pty?.lastOscTitle ?? null
+    },
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     translate: (key, fallback) =>
       getRuntimeDesktopSurface().translateNotification?.(key, fallback) ?? fallback,
@@ -90,10 +103,12 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     setTimer: unrefTimer
   })
   // The execution host observes its own panes, so local, SSH and paired-server workers are all seen.
-  protected readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
+  readonly terminalWorkerTurnStops = new TerminalWorkerTurnStops({
     ...this.workerTurnStopReportDeps,
     ...this.terminalWorkerResolution,
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
+    awaitLimitSwitch: (key, at) => this.terminalUsageLimit.awaitLimitSwitch(key, at),
+    classifyLimit: (row, now) => this.terminalUsageLimit.classifyLimit(row, now),
     setTimer: unrefTimer,
     readScreen: (handle) => this.readTerminal(handle, { screen: true, limit: 15 }),
     takeOpenApproval: (paneKey, dispatchId) =>
@@ -101,7 +116,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     markApprovalReported: (approvalId) => this.terminalWorkerApprovals.markReported(approvalId)
   })
 
-  private readonly externalConversations = installExternalConversations(this.store, this)
+  private readonly externalConversations = deferredExternalConversations(this.store, this)
 
   // The sidebar feed's activity facts already announce row changes when it is on.
   private readonly worktreeRowsChanges = ORCA_SIDEBAR_INPUTS_IS_MAIN
@@ -111,6 +126,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   protected override hasOpenApproval(paneKey?: string): boolean {
     return this.terminalWorkerApprovals.hasOpenApproval(paneKey)
   }
+  readonly reconcileHydratedTerminalLimit = (k: string): void =>
+    this.terminalUsageLimit.reconcileHydratedPane(k)
 
   protected onTitleAgentStatusChanged(): void {
     this.worktreeRowsChanges?.changed()
@@ -146,7 +163,6 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
 
   onChatMessageAdmitted(message: AdmittedMessage): void {
     this.externalConversations.current()?.messageAdmitted(message)
-    this.externalConversations.slackMirror()?.admitted(message)
   }
 
   /** Posts the owner's Orca-typed messages to their bot chats' Slack threads; null without a store. */
@@ -157,6 +173,11 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
   /** A bot's new thread shows in its Activity without waiting for an agent to start. */
   onConversationLinked(): void {
     this.botChangeNotices.changed({ kinds: ['threads'] })
+  }
+
+  /** A Slack conversation link was dropped or reassigned: retire open Slack cards by original cycle. */
+  onConversationUnlinked(dropped: { source: string; externalId: string; botId?: string }): void {
+    void this.botItems.slackDrain?.onUnlinked(dropped)
   }
 
   private connectorCloud: ConnectorCloud | null = null
@@ -195,6 +216,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     super(...args)
     this.servedOrcaProfileId = args[2]?.servedOrcaProfileId ?? null
     this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
+    // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
+    this.agentTransitions.subscribe((change) => this.terminalUsageLimit.observe(change))
     this.agentTransitions.subscribeHostLists((change) =>
       this.terminalAgentPhonePush.observe(change)
     )
@@ -264,9 +287,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       this._orchestrationDb
     )
     if (structured) {
-      return chatStatusInTurn(
-        getStructuredAgentSessionHost()?.readStatusSummary(structured.sessionId)?.status
-      )
+      return openChatInTurn(structured.sessionId)
     }
     return (
       resource.pane_key !== null &&

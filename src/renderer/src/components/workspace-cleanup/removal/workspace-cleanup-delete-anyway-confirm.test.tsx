@@ -5,7 +5,6 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useAppStore } from '@/store'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { getWorkspaceCleanupGroup } from '../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
 import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   FACET_NOW,
@@ -14,7 +13,7 @@ import {
 import { CandidateRow } from '../candidate-list/workspace-cleanup-candidate-row'
 import WorkspaceCleanupDialog from '../WorkspaceCleanupDialog'
 import { focusWorkspaceCleanupConfirmOpener } from '../dialog/workspace-cleanup-confirm-opener-focus'
-import { getWorkspaceCleanupGroupTabId } from '../dialog/workspace-cleanup-group-cards'
+import { buildWorkspaceCleanupPickRows } from '../browse/workspace-cleanup-presets'
 import { WorkspaceCleanupRunStep } from './run/workspace-cleanup-run-step'
 import {
   useWorkspaceCleanupRunStore,
@@ -86,7 +85,6 @@ function renderCleanupDialog() {
     activeModal: 'workspace-cleanup',
     workspaceCleanupScan: scan,
     hydrateWorkspaceCleanupFromCache: async () => false,
-    hydrateWorkspaceSpaceFromCache: async () => false,
     scanWorkspaceCleanup: async () => scan,
     removeWorkspaceCleanupCandidates
   })
@@ -116,27 +114,12 @@ describe('Delete anyway confirmation', () => {
     render(
       <TooltipProvider>
         <CandidateRow
-          identity={identity}
-          candidate={candidate}
-          reviewInfo={{ hasReview: false, label: null, state: null, provider: null, title: null }}
-          repo={null}
-          group={getWorkspaceCleanupGroup(candidate)}
-          expanded={false}
-          last
-          lastActivityLabel="9d ago"
-          sizeLabel={null}
-          workspaceStatusLabel={null}
-          removing={false}
+          row={buildWorkspaceCleanupPickRows([candidate], FACET_NOW)[0]}
+          now={FACET_NOW}
           failure={failure}
           selected={false}
-          onIgnore={noop}
-          onRestore={noop}
-          onRemove={noop}
-          onForgetLocally={noop}
-          onDeleteAnyway={onDeleteAnyway}
-          onToggleExpanded={noop}
           onToggleSelected={noop}
-          onView={noop}
+          onDeleteAnyway={onDeleteAnyway}
         />
       </TooltipProvider>
     )
@@ -179,42 +162,48 @@ describe('Delete anyway confirmation', () => {
 })
 
 describe('Back from confirmation', () => {
-  function renderList(): void {
+  function renderList(bulkDisabled = false): void {
     render(
       <div>
-        <button type="button" id={getWorkspaceCleanupGroupTabId('nothing-local')}>
-          Safe tab
+        <input aria-label="Search" data-workspace-cleanup-search />
+        <button type="button" data-workspace-cleanup-retry="other">
+          Retry other
         </button>
-        <button type="button" data-workspace-cleanup-remove="other">
-          Remove other
+        <button type="button" data-workspace-cleanup-retry={identity}>
+          Retry flaky
         </button>
-        <button type="button" data-workspace-cleanup-remove={identity}>
-          Remove flaky
-        </button>
-        <button type="button" data-workspace-cleanup-bulk-delete>
-          Delete 2 workspaces
+        <button type="button" data-workspace-cleanup-bulk-delete disabled={bulkDisabled}>
+          Delete 2
         </button>
       </div>
     )
   }
 
-  it("returns focus to the row's Remove that opened it", async () => {
+  it('returns focus to the retry that opened it', async () => {
     renderList()
-    focusWorkspaceCleanupConfirmOpener({ kind: 'row', identity }, 'nothing-local')
+    focusWorkspaceCleanupConfirmOpener({ kind: 'retry', identity })
     await nextFrame()
-    expect(document.activeElement?.textContent).toBe('Remove flaky')
+    expect(document.activeElement?.textContent).toBe('Retry flaky')
   })
 
   it('returns focus to the bulk Delete that opened it', async () => {
     renderList()
-    focusWorkspaceCleanupConfirmOpener({ kind: 'bulk' }, 'nothing-local')
+    focusWorkspaceCleanupConfirmOpener({ kind: 'bulk' })
     await nextFrame()
-    expect(document.activeElement?.textContent).toBe('Delete 2 workspaces')
+    expect(document.activeElement?.textContent).toBe('Delete 2')
   })
 
-  it('falls back to the group tab when the opener is no longer rendered', async () => {
+  it('falls back to search when neither the opener nor Delete can take focus', async () => {
+    renderList(true)
+    focusWorkspaceCleanupConfirmOpener({ kind: 'retry', identity: 'scrolled-away' })
+    await nextFrame()
+    expect(document.activeElement).toBe(screen.getByLabelText('Search'))
+  })
+
+  it('disables the confirm and deletes nothing when the picked row vanishes', async () => {
     const { scan, removeWorkspaceCleanupCandidates } = renderCleanupDialog()
-    fireEvent.click(screen.getByRole('button', { name: /^Remove flaky-login/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Select flaky-login/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 1' }))
     expect(screen.getByRole('button', { name: 'Delete permanently' })).toHaveProperty(
       'disabled',
       false
@@ -226,14 +215,17 @@ describe('Back from confirmation', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('tab', { selected: true }))
+      expect(document.activeElement).toBe(
+        screen.getByRole('textbox', { name: 'Search workspaces' })
+      )
     )
     expect(removeWorkspaceCleanupCandidates).not.toHaveBeenCalled()
   })
 
   it('returns from Stop agents to the Run retry without submitting it', async () => {
     const { row, removeWorkspaceCleanupCandidates } = renderCleanupDialog()
-    fireEvent.click(screen.getByRole('button', { name: /^Remove flaky-login/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Select flaky-login/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 1' }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete permanently' }))
     const retry = await screen.findByRole('button', { name: 'Delete anyway' })
     act(() => {

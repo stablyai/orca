@@ -16,17 +16,24 @@ import {
 import { SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { useHostBotsEntry } from '../host-bot-store'
-import { memberRemoval } from '../bot-sheet-operations'
-import type { PhoneBot } from '../host-bots-operations'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import { useHostBotsEntry } from '../core/host-bot-store'
+import { memberRemoval } from '../core/bot-sheet-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { useMobileBotWebhookSettings } from '../webhooks/MobileBotWebhooks'
 import { MobileBotConnectorsAddPage } from './MobileBotConnectorsAddPage'
 import { connectorPageDepth, connectorPageLevel, type ConnectorPage } from './connector-pages'
-import type { SettingsFeature } from '../MobileBotSettingsRoot'
+import type { SettingsFeature } from '../settings/MobileBotSettingsRoot'
 import { MobileBotConnectorAccountPage } from './MobileBotConnectorAccountPages'
 import { usePhoneGoogleStatus } from './phone-google-accounts'
-import { usePhoneGitHubAccount, usePhoneLinearAccount } from './use-phone-connector-account'
+import {
+  usePhoneGitHubAccount,
+  usePhoneIMessage,
+  usePhoneLinearAccount
+} from './use-phone-connector-account'
+import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { MobileBotWhoCanAskPage } from '../access/MobileBotWhoCanAskPage'
 import { connectorNames, connectorRows } from './connector-entry-rows'
 import { MobileBotSlackPage } from './MobileBotSlackPage'
 import { MobileBotSlackSetup } from './MobileBotSlackSetup'
@@ -38,7 +45,7 @@ import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 type ConnectorsContext = {
   client: RpcClient | null
-  routeBot: { reads: number; bot: PhoneBot; hostKey: string }
+  routeBot: { reads: number; bot: PhoneBot; hostKey: string; applyBot: (bot: PhoneBot) => void }
   showToast: (message: string, durationMs?: number) => void
   online: boolean
   hostName: string
@@ -51,6 +58,9 @@ type ConnectorsActions = {
   accessBot: Parameters<typeof MobileBotSlackPage>[0]['accessBot']
   /** Settings' own save: a connector's page stops one person asking, turns it on or removes it. */
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  /** Settings' own save state, so a pending save locks the people page too. */
+  locked: boolean
+  setSaving: (saving: boolean) => void
   /** The page Connectors opens on, from outside Settings; read as it mounts. */
   initialPage?: ConnectorPage
 }
@@ -104,11 +114,13 @@ function ConnectorsPage(
   const t = useMobileTranslation()
   const { bot, reads, hostKey } = props.routeBot
   const [page, setPage] = useState<Page>(props.initialPage ?? { kind: 'list' })
+  const chatApps = useRouteCapability(BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY)
+  const iMessage = usePhoneIMessage(props.client, hostKey, chatApps, reads)
   const list = () => setPage({ kind: 'list' })
   useBackClaim(
-    page.kind === 'list'
+    page.kind === 'list' || page.kind === 'people'
       ? () => {
-          props.onBack()
+          ;(page.kind === 'list' ? props.onBack : list)()
           return true
         }
       : null
@@ -119,7 +131,7 @@ function ConnectorsPage(
     hostKey,
     bot.id,
     reads,
-    slackApps.length > 0 || page.kind === 'slack-setup'
+    slackApps.length > 0 || bot.slackPending !== undefined || page.kind === 'slack-setup'
   )
   const linearPages = page.kind === 'linear' || page.kind === 'linear-setup'
   const linear = usePhoneLinearAccount(
@@ -207,6 +219,25 @@ function ConnectorsPage(
         />
       )
     }
+    if (page.kind === 'people') {
+      return (
+        <MobileBotWhoCanAskPage
+          bot={{ ...bot, ...props.accessBot }}
+          client={props.client}
+          access={props.accessRequests}
+          online={props.online}
+          locked={props.locked}
+          banner={props.banner}
+          hostName={props.hostName}
+          only={page.key}
+          routeBot={props.routeBot}
+          onBack={{ label: t('settings.bots.connectors', 'Connectors'), onPress: list }}
+          save={props.save}
+          setSaving={props.setSaving}
+          showToast={props.showToast}
+        />
+      )
+    }
     if (page.kind !== 'list' && page.kind !== 'add') {
       return (
         <MobileBotConnectorAccountPage
@@ -250,6 +281,7 @@ function ConnectorsPage(
       )
     }
 
+    const iMessageCard = iMessage.view.status === 'ready' ? iMessage.view.value : null
     const rows = connectorRows({
       bot,
       slack: slack.view,
@@ -257,6 +289,7 @@ function ConnectorsPage(
       githubState,
       googleEmails: (google.status?.accounts ?? []).map((account) => account.email),
       composio,
+      iMessage: iMessageCard?.botId === bot.id ? iMessageCard : null,
       tools: tools.tools ? { own: tools.tools.own, problems: tools.problems } : null,
       webhooksRow: props.webhooksRow,
       rereadComposio: () => rereadMobileComposio(hostKey, bot.id),

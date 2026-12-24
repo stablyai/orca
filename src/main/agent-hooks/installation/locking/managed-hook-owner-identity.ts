@@ -1,8 +1,13 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { link, lstat, mkdir, readFile, readlink, unlink, writeFile } from 'node:fs/promises'
-import { join, win32 } from 'node:path'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
+import {
+  windowsPowerShellPath,
+  windowsSystem32Binary
+} from '@orca/process-host/windows-system-binary'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 const runtimeHostIdentity = `runtime:${randomUUID()}`
 const runtimeProcessIdentity = `runtime:${randomUUID()}`
@@ -13,21 +18,11 @@ const HOST_TOKEN_PATTERN = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-
 const WINDOWS_PROCESS_IDENTITY_TIMEOUT_MS = 5_000
 
 function getWindowsPowerShellPath(): string {
-  return win32.join(
-    process.env.SystemRoot ?? 'C:\\Windows',
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe'
-  )
+  return windowsPowerShellPath()
 }
 
 function getWindowsRegistryPath(): string {
-  return win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'reg.exe')
-}
-
-function hasCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
+  return windowsSystem32Binary('reg.exe')
 }
 
 export function parseLinuxStartTicks(statLine: string): string | null {
@@ -92,7 +87,7 @@ async function readDurableHostToken(): Promise<string | undefined> {
     try {
       // Publish a complete token atomically across relay processes.
       await link(draftPath, tokenPath).catch((error) => {
-        if (!hasCode(error, 'EEXIST')) {
+        if (!hasErrorCode(error, 'EEXIST')) {
           throw error
         }
       })
@@ -177,16 +172,6 @@ export async function readManagedHookHostIdentity(): Promise<string> {
   return await hostIdentityPromise
 }
 
-/** Bind a stable SSH identity to one execution runtime before comparing its PIDs. */
-export function scopeManagedHookHostIdentity(
-  executionIdentity: string,
-  hostKeyFingerprint?: string
-): string {
-  return hostKeyFingerprint
-    ? `ssh-host-key:${hostKeyFingerprint}:execution:${executionIdentity}`
-    : executionIdentity
-}
-
 /** null means confirmed missing; undefined means the platform probe was unavailable. */
 export async function readManagedHookProcessIdentity(
   pid: number
@@ -211,7 +196,7 @@ async function readProcessIdentity(pid: number): Promise<string | null | undefin
         ? `linux:${pidNamespace ?? 'unknown-namespace'}:${bootIdentity ?? 'unknown-boot'}:${startTicks}`
         : undefined
     } catch (error) {
-      if (hasCode(error, 'ENOENT')) {
+      if (isFileMissing(error)) {
         return null
       }
       return pid === process.pid ? runtimeProcessIdentity : undefined
@@ -240,7 +225,7 @@ async function readProcessIdentity(pid: number): Promise<string | null | undefin
         process.kill(pid, 0)
         return pid === process.pid ? runtimeProcessIdentity : undefined
       } catch (error) {
-        return hasCode(error, 'ESRCH') ? null : undefined
+        return hasErrorCode(error, 'ESRCH') ? null : undefined
       }
     }
   }
@@ -265,7 +250,7 @@ async function readProcessIdentity(pid: number): Promise<string | null | undefin
       process.kill(pid, 0)
       return undefined
     } catch (error) {
-      if (hasCode(error, 'ESRCH')) {
+      if (hasErrorCode(error, 'ESRCH')) {
         return null
       }
       return pid === process.pid ? runtimeProcessIdentity : undefined

@@ -102,8 +102,14 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillNamePrefix: 'skill:',
     readsSkillFoldersOf: ['claude']
   },
-  // Hermes' ACP sends an unregistered `/word` to the model as text, so a picked skill would not load.
-  hermes: null,
+  // Hermes loads ~/.hermes/skills (project roots require explicit trust); its ACP advertises
+  // built-ins only, so running chats keep the folder scan and deduplicate any reported skill rows.
+  hermes: {
+    skillPrefix: '/',
+    skillSourceOwner: 'hermes',
+    skipsSharedSkillFolders: true,
+    keepsScannedSkills: true
+  },
   // Both report their user and project skills as `skill:<name>`, at rest too.
   kimi: null,
   // Kiro loads `.kiro/skills` only (never `.agents/skills`) and reports skills once a session starts.
@@ -117,7 +123,14 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   // Orca knows no skill folders of theirs; their sessions report what they load as commands.
   kilo: null,
   'mimo-code': null,
-  omp: null,
+  // OMP expands `/skill:<name>` from its own roots, `.agents/skills`, and project folders of
+  // Claude, Codex, and OpenCode; once a session reports commands, that list stays authoritative.
+  omp: {
+    skillPrefix: '/',
+    skillSourceOwner: 'omp',
+    skillNamePrefix: 'skill:',
+    readsProjectSkillFoldersOf: ['claude', 'codex', 'opencode']
+  },
   // No folder scan until Gemini's ACP is checked to load a picked skill.
   gemini: null,
   // Droid reports skills only once a session starts, so resting chats rely on the scan.
@@ -125,8 +138,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'droid'
   },
-  // Qwen lists its skills as commands once a session runs; Orca knows none of its skill folders.
-  'qwen-code': null,
+  // Qwen Code reports skills once a session starts, so resting chats rely on the scan.
+  'qwen-code': {
+    skillPrefix: '/',
+    skillSourceOwner: 'qwen-code'
+  },
   // Cline's ACP reports no commands and sends a `/word` to the model as text.
   cline: null,
   // Devin reports skills only once a session starts, so resting chats rely on the scan.
@@ -139,13 +155,16 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
+  muse: null,
   // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
   dsh: {
     skillPrefix: '/',
     skillSourceOwner: 'dsh',
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
-  }
+  },
+  // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
+  'qoder-cn': null
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets
@@ -238,16 +257,4 @@ export function getTextDrivenNativeChatCommands(
   return names.size === 0
     ? []
     : getVerifiedNativeChatCommands(agent).filter((command) => names.has(command.name))
-}
-
-/** Claim catalog commands by default so /clear never becomes literal model input; profiles unclaim only commands the agent handles as text. */
-export function getHostClaimedNativeChatCommands(
-  agent: AgentType
-): readonly SlashCommandSuggestion[] {
-  const profile = getNativeChatAgentProfile(agent)
-  if (profile?.expandsSlashCommandsFromText) {
-    return []
-  }
-  const passedThrough = new Set(profile?.textDrivenCommands ?? [])
-  return getVerifiedNativeChatCommands(agent).filter((command) => !passedThrough.has(command.name))
 }
