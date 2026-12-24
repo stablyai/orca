@@ -1,4 +1,4 @@
-// Layout-owner build: the one connect of a window tab main starts. It attaches to what main holds and never starts.
+// The one connect of a window tab main starts. It attaches to what main holds and never starts.
 
 import { useAppStore } from '@/store/index'
 import {

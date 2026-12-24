@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -98,7 +99,7 @@ export function useWorkerJoin(
     // Per read: a later target or revision makes this one's answers stale.
     let live = true
     const read = <T, R>(
-      method: string,
+      method: RpcMethodName,
       pick: (result: R) => T[],
       set: (list: WorkerJoinList<T>) => void
     ): void => {
@@ -157,7 +158,7 @@ export function useWorkerJoin(
   }, [enabled, hasOnDemand])
 
   const call = useCallback(
-    async <R>(method: string, params: unknown): Promise<{ value: R } | null> => {
+    async <R>(method: RpcMethodName, params: unknown): Promise<{ value: R } | null> => {
       const answer = await callRuntimeRpc<R>(target, method, params).then(
         (value) => ({ value }),
         (error: unknown) => {

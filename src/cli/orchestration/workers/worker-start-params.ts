@@ -87,7 +87,7 @@ export async function buildWorkerStartParams(
     model,
     effort,
     terminal,
-    retryOf: getOptionalStringFlag(flags, 'retry-of'),
+    retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
     account: getOptionalStringFlag(flags, 'account'),
     timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
     run: getPresentNonBlankStringFlag(flags, 'run'),

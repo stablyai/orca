@@ -195,7 +195,10 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca orchestration worker-abandon --dispatch <dispatch_id> [--retry-request <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'retry-request'],
-    notes: ['Retains all possibly-live resources and performs no process or filesystem action.']
+    notes: [
+      'Retains all possibly-live resources and performs no process or filesystem action: a live agent keeps running and can keep changing files.',
+      'To cancel a live worker, run worker-stop instead; it cannot stop a worker already abandoned. The warning names how to check that agent and stop it by hand.'
+    ]
   },
   {
     path: ['orchestration', 'worker-release'],

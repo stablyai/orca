@@ -1216,7 +1216,8 @@
       "handOffToAgent": "To an agent",
       "handOffToBot": "To a bot",
       "moveToComputer": "Move to computer…",
-      "moveToComputerMessage": "The workspace moves there with its uncommitted files, its chats with their history and its terminals; the target is checked first. It is removed here once it opens there, and stays if anything fails."
+      "moveToComputerMessage": "The workspace moves there with its uncommitted files, its chats with their history and its terminals; the target is checked first. It is removed here once it opens there, and stays if anything fails.",
+      "workspaceKept": "Kept \"{{name}}\""
     },
     "workspaceRenameSheet": {
       "title": "Rename Workspace",
@@ -1330,7 +1331,9 @@
       "removeHostFailed": "Could not remove host. Please try again."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Failed to trust archive script."
+      "trustArchiveScriptFailed": "Failed to trust archive script.",
+      "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
+      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace."
     }
   },
   "webShell": {
@@ -11321,6 +11324,18 @@
       "placeholder": "Email",
       "title": "Enter your work email",
       "unknownCompany": "This email isn’t set up for company sign-in."
+    }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Comment by {{author}} marked as abuse",
+      "duplicate": "Comment by {{author}} marked as duplicate",
+      "lowQuality": "Comment by {{author}} marked as low quality",
+      "offTopic": "Comment by {{author}} marked as off-topic",
+      "outdated": "Comment by {{author}} marked as outdated",
+      "resolved": "Comment by {{author}} marked as resolved",
+      "spam": "Comment by {{author}} marked as spam",
+      "hidden": "Hidden comment by {{author}}"
     }
   }
 }

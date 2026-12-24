@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-message-sender'
@@ -46,7 +47,7 @@ export type FleetActions = {
   dialog: FleetDialog | null
   closeDialog: () => void
   /** Runs one coordinator call, toasts its failure, re-reads the snapshot; true when it went through. */
-  run: (method: string, params: unknown) => Promise<boolean>
+  run: (method: RpcMethodName, params: unknown) => Promise<boolean>
   setAway: (host: FleetHost, expected: boolean) => void
   undrain: (host: FleetHost) => void
   openWorker: (worker: FleetHostWorker) => void
@@ -97,8 +98,8 @@ export function useFleetActions(target: RuntimeClientTarget, reload: () => void)
   const t = useTranslate()
   const [dialog, setDialog] = useState<FleetDialog | null>(null)
   const run = useCallback(
-    async (method: string, params: unknown): Promise<boolean> =>
-      callRuntimeRpc(target, method, params)
+    async (method: RpcMethodName, params: unknown): Promise<boolean> =>
+      callRuntimeRpc<unknown>(target, method, params)
         .then(() => true)
         .catch((error: unknown) => {
           toast.error(
