@@ -269,6 +269,8 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         return resolvedPtyId
       })
       .catch(async (error: unknown) => {
+        // A late rejection cannot cancel a newer restart.
+        session.userRestart &&= outputCallbacks.generation !== session.transportStreamGeneration
         const message = error instanceof Error ? error.message : String(error)
         if (claimedReplacedPtyId && codexRestart.isWindowsCodexRestartKeptRunning(message)) {
           paneClosed = true

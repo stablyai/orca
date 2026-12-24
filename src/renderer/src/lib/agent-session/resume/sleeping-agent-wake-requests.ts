@@ -5,10 +5,7 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getWorktreeDeleteStateKey } from '@/store/slices/worktrees/teardown/worktree-delete-state'
 import { onScreenHostId } from '@/store/slices/workspace-attention/workspace-unread-flag-reads'
 import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import * as hosts from '../../../../../shared/execution-host/execution-host'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import {
   parseLegacyNumericPaneKey,
@@ -21,8 +18,8 @@ import {
 } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 
 export type RetainedWake = {
-  host?: ExecutionHostId
-  current: (owner?: ExecutionHostId) => SleepingAgentSessionRecord | undefined
+  host?: hosts.ExecutionHostId
+  current: (owner?: hosts.ExecutionHostId) => SleepingAgentSessionRecord | undefined
   release: () => void
 }
 type TargetedWake = RetainedWake & { claim?: symbol }
@@ -118,7 +115,7 @@ export function mailWakeLaunchToken(
 export function requestPaneWake(
   record: SleepingAgentSessionRecord,
   paneKey: string,
-  owner?: ExecutionHostId
+  owner?: hosts.ExecutionHostId
 ): void {
   const previous = requestedRecords.get(record)
   if (previous && previous !== 'sweep') {
@@ -140,16 +137,16 @@ export function requestPaneWake(
   }
 }
 
-// A host can defer an explicit wake past an entire deletion attempt, including dismissal.
 export function retainSleepingAgentWake(
   record: SleepingAgentSessionRecord,
   paneKey: string,
-  host: ExecutionHostId | undefined,
+  host: hosts.ExecutionHostId | undefined,
   clearRunning?: () => void
 ): RetainedWake | undefined {
+  const { worktreeId } = record
   const removal = () => {
     const state = useAppStore.getState()
-    const key = getWorktreeDeleteStateKey(state, record.worktreeId, host)
+    const key = getWorktreeDeleteStateKey(state, worktreeId, host)
     const entry = state.deleteStateByWorktreeId[key]
     return entry?.phase === 'queued' ? undefined : entry
   }
@@ -172,18 +169,15 @@ export function retainSleepingAgentWake(
       }
     }
   )
-  const held = awaitsWorktreeDeleteRetry(record.worktreeId, host)
+  const held = awaitsWorktreeDeleteRetry(worktreeId, host)
   let active = true
   const request: RetainedWake = {
     host,
     current(owner = host) {
-      if (
-        !active ||
-        useAppStore.getState().getKnownWorktreeById(record.worktreeId, owner)?.removing
-      ) {
+      if (!active || useAppStore.getState().getKnownWorktreeById(worktreeId, owner)?.removing) {
         return
       }
-      return held || !awaitsWorktreeDeleteRetry(record.worktreeId, owner) ? record : undefined
+      return held || !awaitsWorktreeDeleteRetry(worktreeId, owner) ? record : undefined
     },
     release() {
       unsubscribe()
@@ -195,7 +189,7 @@ export function retainSleepingAgentWake(
 }
 
 /** A refused start may be retried by the next mount of this same sleeping pane. */
-export function claimSleepingAgentWake(record: SleepingAgentSessionRecord, host?: ExecutionHostId) {
+export function claimPaneWake(record: SleepingAgentSessionRecord, host?: hosts.ExecutionHostId) {
   const wake = requestedRecords.get(record)
   if (!wake || wake === 'sweep' || wake.claim) {
     return
@@ -213,7 +207,7 @@ export function claimSleepingAgentWake(record: SleepingAgentSessionRecord, host?
       row?.runtimeOwnerEnvironmentId ??
       getRemoteRuntimePtyEnvironmentId(saved ?? '') ??
       getRemoteRuntimePtyEnvironmentId(tab?.ptyId ?? '')
-    if (!runtime || toRuntimeExecutionHostId(runtime) !== host) {
+    if (!runtime || hosts.toRuntimeExecutionHostId(runtime) !== host) {
       return
     }
   }
@@ -240,13 +234,13 @@ export function claimSleepingAgentWake(record: SleepingAgentSessionRecord, host?
 export function takeSleepingAgentWakeRequest(
   record: SleepingAgentSessionRecord,
   targetedOnly = false,
-  host?: ExecutionHostId
+  host?: hosts.ExecutionHostId
 ): boolean | 'sweep' {
   if (!targetedOnly && requestedRecords.get(record) === 'sweep') {
     requestedRecords.delete(record)
     return 'sweep'
   }
-  const wake = claimSleepingAgentWake(record, host)
+  const wake = claimPaneWake(record, host)
   wake?.release()
   return !!wake
 }

@@ -33,15 +33,20 @@ export async function runRequestedPaneWake(
       session.requestedPaneWake = null
     }
   }
-  const request =
-    entry &&
-    wakes.retainSleepingAgentWake(entry.record, entry.paneKey, session.executionHostId, clear)
-  if (!request) {
+  const host = session.executionHostId
+  const request = entry && wakes.retainSleepingAgentWake(entry.record, entry.paneKey, host, clear)
+  if (!entry || !request) {
+    releaseDeferredCwdFence(session)
     return null
   }
   session.requestedPaneWake = request
   try {
-    return await wake()
+    const id = await wake()
+    const retry = !id && !session.deferredSpawn && request.current()
+    if (retry) {
+      wakes.requestPaneWake(retry, entry.paneKey, host)
+    }
+    return id
   } finally {
     if (session.deferredSpawn?.request === request) {
       clear()
@@ -51,10 +56,9 @@ export async function runRequestedPaneWake(
   }
 }
 
-// Before connect, main may hand a requested sleeping start back to the window.
 export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: () => void) {
   const entry = session.getSleepingRecordForPane?.(useAppStore.getState())
-  const request = entry && wakes.claimSleepingAgentWake(entry.record, session.executionHostId)
+  const request = entry && wakes.claimPaneWake(entry.record, session.executionHostId)
   if (!request) {
     return
   }

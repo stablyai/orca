@@ -127,9 +127,8 @@ export function installHibernatedPaneWake(session: ConnectPanePtySession): void 
     }
     // Claim synchronously before spawn because one wake visits multiple aliases of the same provider session.
     claimedProviderSessions?.add(claimKey)
-    const explicit =
-      session.pendingHibernatedWakeTarget?.record === target.record &&
-      wakes.takeSleepingAgentWakeRequest(target.record, true, session.executionHostId)
+    const host = session.executionHostId
+    const explicit = wakes.takeSleepingAgentWakeRequest(currentRecord, true, host)
     session.hibernatedWakeTarget = null
     session.pendingHibernatedWakeTarget = null
     session.hibernatedWakeInFlightClaimKey = claimKey
