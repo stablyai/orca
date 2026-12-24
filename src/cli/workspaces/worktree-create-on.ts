@@ -1,3 +1,4 @@
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   parseWorkspaceTarget,
   type WorkspaceProviderTarget
@@ -16,10 +17,7 @@ export function readWorktreeCreateOn(
   try {
     target = parseWorkspaceTarget(raw)
   } catch (error) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new RuntimeClientError('invalid_argument', errorMessage(error))
   }
   if (typeof target !== 'string') {
     return target

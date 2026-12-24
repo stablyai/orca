@@ -3,6 +3,7 @@ import type {
   WorkspaceProviderTarget
 } from '../../shared/worktree/creation/workspace-provider-target'
 import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
+import { errorMessage } from '../../shared/errors/error-message'
 import { MAX_EPHEMERAL_VM_RECIPE_TIMEOUT_SECONDS } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import {
   getPresentNonBlankStringFlag,
@@ -169,7 +170,7 @@ export async function createWorktreeOnProvider(
       (value) => `${formatProviderWorktree(value)}\n${formatAgentLaunch(value.launch)}`
     )
   } catch (error) {
-    const cause = error instanceof Error ? error.message : String(error)
+    const cause = errorMessage(error)
     const data = error instanceof RuntimeClientError ? error.data : undefined
     const recovery = data && typeof data === 'object' ? data : {}
     throw new RuntimeClientError(
