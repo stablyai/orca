@@ -151,7 +151,7 @@ export type BridgeHostOptions = {
   /** Active chat composer bar bounds for native interactive keyboard dismissal, or null when inactive/document ends. */
   onChatDismissZone?: (zone: BridgeChatDismissZone | null) => void
   /**
-   * The page applied a one-shot route param and is asking for it to be erased (ruling 34), naming
+   * The page applied a one-shot route param and is asking for it to be erased, naming
    * the value it applied. The holder of that param compares before it clears: a tap that has moved
    * on since leaves a newer value here, and a clear naming the older one is not for it.
    */
@@ -172,7 +172,7 @@ export type BridgeHost = {
   /** Holds what would write to a Home Chat the host hasn't confirmed; call before the verdict opens. */
   checkHomeChat: (check: HomeChatWriteCheck) => void
   receive: (json: string) => void
-  // Hold same-screen param updates even when posting fails; repair from the next ready without delivery tracking. Different pathnames require remount; the page clears consumed params (rulings 33.1/34).
+  // Hold same-screen param updates even when posting fails; repair from the next ready without delivery tracking. Different pathnames require remount; the page clears consumed params.
   publishRoute: (next: BridgeInitRoute) => void
   publishSafeAreaInsets: (next: BridgeSafeAreaInsets) => void
   publishKeyboardInset: (next: number) => void

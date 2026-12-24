@@ -214,7 +214,7 @@ describe('a held message through the dispatcher', () => {
       outcome: 'accepted'
     })
     // It won the phone no time: a live call still needs its pass.
-    expect(server['teammatePhones'].refuses(accountPhone, 'agentSession.send')).toBe(true)
+    expect(server['teammateDevices'].phones.refuses(accountPhone, 'agentSession.send')).toBe(true)
 
     teammates.heard(['rtf_alice'])
     expect(await deliverHeld('acct-alice', { sessionId: OWN_CHAT }, 'msg-2')).toEqual({

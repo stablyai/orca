@@ -223,7 +223,7 @@ export async function executeWorktreeCreation(
     return
   }
 
-  // Hand off only if this window owns the workspace and is still viewing creation/new workspace (#9944, §5.5).
+  // Hand off only if this window owns the workspace and is still viewing creation/new workspace (#9944).
   const shouldActivateOnCompletion = isCreatedWorkspaceInView(
     useAppStore.getState(),
     creationId,
