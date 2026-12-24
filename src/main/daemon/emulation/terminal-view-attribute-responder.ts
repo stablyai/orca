@@ -18,15 +18,13 @@ import {
   MODE_2031,
   mode2031StatusReport
 } from '../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
-
-type ViewAttributeParser = Pick<Terminal['parser'], 'registerOscHandler' | 'registerCsiHandler'>
+import { readColorSchemeUpdatesMode } from './headless-emulator-modes'
 
 export type TerminalViewAttributeResponderDeps = {
-  parser: ViewAttributeParser
+  /** Its parser carries the handlers; its own mode-2031 state answers DECRQM at parse time. */
+  terminal: Terminal
   /** No renderer attributes means silence for color/scheme queries; fabricated defaults can report the wrong theme. */
   getBaseAttributes: () => TerminalViewAttributes | null
-  /** The emulator's own mode-2031 state at parse time. */
-  isMode2031Subscribed: () => boolean
   /** Must already be replay/forwarding-window gated by the caller. */
   emitReply: (reply: string) => void
 }
@@ -48,6 +46,7 @@ function isValidColorIndex(value: number): boolean {
 export function installTerminalViewAttributeResponder(
   deps: TerminalViewAttributeResponderDeps
 ): TerminalViewAttributeResponder {
+  const parser = deps.terminal.parser
   // Preserve per-PTY OSC colors across visibility changes even though snapshot replay loses visible palette mutations.
   // null records a reset, so a restore can undo an override the renderer still holds; untouched slots stay unknown.
   const ansiOverrides = new Map<number, TerminalViewRgb | null>()
@@ -82,7 +81,7 @@ export function installTerminalViewAttributeResponder(
     return true
   }
 
-  deps.parser.registerOscHandler(4, (data) => {
+  parser.registerOscHandler(4, (data) => {
     const slots = data.split(';')
     while (slots.length > 1) {
       const idx = slots.shift() as string
@@ -108,13 +107,13 @@ export function installTerminalViewAttributeResponder(
     }
     return true
   })
-  installProgramStatusQueryResponder({ parser: deps.parser, emitReply: deps.emitReply })
-  deps.parser.registerOscHandler(10, (data) => handleSpecialColor(data, 0))
-  deps.parser.registerOscHandler(11, (data) => handleSpecialColor(data, 1))
-  deps.parser.registerOscHandler(12, (data) => handleSpecialColor(data, 2))
+  installProgramStatusQueryResponder({ parser, emitReply: deps.emitReply })
+  parser.registerOscHandler(10, (data) => handleSpecialColor(data, 0))
+  parser.registerOscHandler(11, (data) => handleSpecialColor(data, 1))
+  parser.registerOscHandler(12, (data) => handleSpecialColor(data, 2))
 
   // Removing OSC overrides restores the renderer’s pushed theme colors.
-  deps.parser.registerOscHandler(104, (data) => {
+  parser.registerOscHandler(104, (data) => {
     if (!data) {
       ansiOverrides.clear()
       ansiPaletteReset = true
@@ -130,20 +129,20 @@ export function installTerminalViewAttributeResponder(
     }
     return true
   })
-  deps.parser.registerOscHandler(110, () => {
+  parser.registerOscHandler(110, () => {
     specialOverrides.set('foreground', null)
     return true
   })
-  deps.parser.registerOscHandler(111, () => {
+  parser.registerOscHandler(111, () => {
     specialOverrides.set('background', null)
     return true
   })
-  deps.parser.registerOscHandler(112, () => {
+  parser.registerOscHandler(112, () => {
     specialOverrides.set('cursor', null)
     return true
   })
 
-  deps.parser.registerCsiHandler({ prefix: '?', final: 'n' }, (params) => {
+  parser.registerCsiHandler({ prefix: '?', final: 'n' }, (params) => {
     if (params[0] !== 996) {
       return false
     }
@@ -162,11 +161,11 @@ export function installTerminalViewAttributeResponder(
 
   // xterm reports 2031 as unrecognized though it tracks the mode. That state comes only from live bytes this model parsed:
   // no seed or snapshot carries ?2031h, so a replaced model answers reset until the program subscribes again.
-  deps.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, (params) => {
+  parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, (params) => {
     if (params[0] !== MODE_2031) {
       return false
     }
-    deps.emitReply(mode2031StatusReport(deps.isMode2031Subscribed()))
+    deps.emitReply(mode2031StatusReport(readColorSchemeUpdatesMode(deps.terminal)))
     return true
   })
 

@@ -12,7 +12,6 @@ import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/q
 import {
   canSuspendHeadlessTerminal,
   flushHeadlessParseBarrier,
-  readColorSchemeUpdatesMode,
   trackModifyOtherKeys,
   trackProtectedContent,
   writeHeadlessParseBarrier
@@ -145,9 +144,8 @@ export class HeadlessEmulator {
       return
     }
     this.viewAttributeResponder = installTerminalViewAttributeResponder({
-      parser: this.terminal.parser,
+      terminal: this.terminal,
       getBaseAttributes,
-      isMode2031Subscribed: () => readColorSchemeUpdatesMode(this.terminal),
       emitReply: (reply) => this.emitQueryReply(reply)
     })
   }
