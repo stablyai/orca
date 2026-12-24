@@ -1082,7 +1082,8 @@
         "search": {
           "dock": "程序坞",
           "badge": "角标",
-          "unread": "未读"
+          "unread": "未读",
+          "taskbar": "任务栏"
         }
       }
     },
@@ -6338,7 +6339,9 @@
             "6d0a8cd179": "显示宠物",
             "1fbc51cc77": "隐藏宠物",
             "petFallbackLabel": "宠物",
-            "petHiddenLabel": "{{pet}} 已隐藏"
+            "petHiddenLabel": "{{pet}} 已隐藏",
+            "showOutsideWindow": "在 Orca 窗口外显示",
+            "outsideUnavailable": "Wayland 下不可用"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "未检测到外部端口",
@@ -8385,13 +8388,16 @@
           "34f03eb0de": "看板设置",
           "26cbc92150": "工作区板设置",
           "87d24a0c2f": "同步看板和议题状态",
-          "4c2eaa78cc": "移动已关联的工作区时，如果存在匹配的工作流状态，将更新其 Linear 议题状态"
+          "4c2eaa78cc": "移动已关联的工作区时，如果存在匹配的工作流状态，将更新其 Linear 议题状态",
+          "hostManagedStatuses": "主机管理的状态",
+          "hostManagedStatusesReadOnly": "此处为只读。请在已配对的主机上编辑这些状态。"
         },
         "WorkspaceKanbanStatusLane": {
           "8ad104642b": "空",
           "3611d1ae7f": "调整工作区板列的大小",
           "2df01a03ff": "没有匹配项",
-          "newWorkspaceIn": "在 {{status}} 中新建工作区"
+          "newWorkspaceIn": "在 {{status}} 中新建工作区",
+          "hostManagedReadOnly": "此处为只读。请在已配对的主机上编辑此状态。"
         },
         "WorkspaceStatusAppearancePopover": {
           "514be2f569": "将 {{value0}} 颜色设置为 {{value1}}",
@@ -8986,7 +8992,9 @@
           "f0a1b2c3d4": "已跳过 Linear 议题 {{value0}}：此工作区位于多个主机上",
           "c7d8e9f0a1": "已更新 {{value0}} 个",
           "d8e9f0a1b2": "已跳过 {{value0}} 个",
-          "e9f0a1b2c3": "失败 {{value0}} 个"
+          "e9f0a1b2c3": "失败 {{value0}} 个",
+          "statusDropRefused": "此状态属于其他主机。",
+          "statusDropPartiallyRefused": "部分工作区无法使用来自其他主机的状态。"
         },
         "WorktreeParentPickerPopover": {
           "failedSetParent": "无法设置父工作树",
@@ -14944,7 +14952,8 @@
           "olderTerminals": "由旧版本 Orca 启动的 {{count}} 个终端仍在此主机上运行，且不会自行停止，请在该版本的 Orca 中关闭它们，或在主机上结束它们，然后重新连接",
           "setupFreeHostSpace": "此主机的可用磁盘空间不足，Orca 无法在启动服务器时备份服务器数据，请释放主机上的空间，然后重新连接",
           "setupStopUnmanagedRuntime": "一个并非由此应用启动的 Orca 服务器似乎仍在使用此主机的 Orca 数据，请在主机上停止它，然后重新连接，可在“设置 > SSH 主机”中此主机的“详情”里查看该进程的名称",
-          "setupSeeDetails": "Orca 无法在此主机上启动其服务器，可在“设置 > SSH 主机”中此主机的“详情”里查看原因"
+          "setupSeeDetails": "Orca 无法在此主机上启动其服务器，可在“设置 > SSH 主机”中此主机的“详情”里查看原因",
+          "runtimeMissingLibrary": "此主机缺少 Orca 服务器所需的系统库（通常是 libstdc++）。请在主机上安装后重新连接（Alpine：apk add libstdc++；Debian 或 Ubuntu：apt install libstdc++6）。"
         },
         "deltaMove": {
           "action": "迁移新项目…",
@@ -18780,7 +18789,9 @@
           "f0fd4174b5": "打开文件选项卡以使用富文本 Markdown 编辑",
           "a10d9b8337": "打开文件",
           "2076ecfc9c": "上一个更改",
-          "631dab0df3": "下一个更改"
+          "631dab0df3": "下一个更改",
+          "executableAdded": "已添加可执行权限",
+          "executableRemoved": "已移除可执行权限"
         },
         "EditorPanelMarkdownActionsMenu": {
           "3e0ce48c24": "导出为 PDF",
@@ -20128,7 +20139,9 @@
           "remote": "远程",
           "historyUnavailable_other": "{{count}} 个自动化的运行历史不可用。统计仅包含可用的历史记录",
           "searchLabel": "搜索运行记录",
-          "historyUnavailable_one": "{{count}} 个自动化的运行历史不可用。统计仅包含可用历史。"
+          "historyUnavailable_one": "{{count}} 个自动化的运行历史不可用。统计仅包含可用历史。",
+          "noLoadedMatches": "已加载的运行中没有匹配项",
+          "loadMore": "加载更多运行"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "自动化面包屑导航"
@@ -24952,7 +24965,10 @@
         "backgroundCompactionCopy": "在 Codex、Claude、Pi 和 OpenCode 2.3.1+ 中，智能体工作时会预先生成上下文摘要。即使聊天在压缩前结束，生成摘要也会计入用量。",
         "backgroundCompactionSearchCompact": "压缩",
         "backgroundCompactionSearchBackground": "后台",
-        "backgroundCompactionSearchContext": "上下文"
+        "backgroundCompactionSearchContext": "上下文",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} 已停用。在重新启用该智能体或选择其他用于生成建议的智能体之前，辅助建议已暂停。",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} 在 {{host}} 上已停用。在重新启用该智能体或选择其他用于生成建议的智能体之前，辅助建议已暂停。",
+        "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok"
       },
       "voice": {
         "dictationLanguage": {
@@ -27096,7 +27112,9 @@
       "failed": "无法将工作区移至窗口。",
       "projectOpenFailed": "无法在新窗口中打开项目。",
       "moveBackFailed": "无法将项目移回主窗口。",
-      "thisComputer": "此电脑"
+      "thisComputer": "此电脑",
+      "andMore_one": "以及另外 {{count}} 项",
+      "andMore_other": "以及另外 {{count}} 项"
     },
     "projectWindow": {
       "searchProject": "搜索 {{project}}",
@@ -28824,7 +28842,9 @@
     "hiddenByRepoScope": "因仓库范围限制隐藏了 {{count}} 项",
     "empty": {
       "unmatchedRepos_other": "有 {{count}} 个事项被隐藏，因为对应的仓库尚未添加到 Orca，或无法与 GitHub 远程仓库匹配。",
-      "unselectedRepos_other": "有 {{count}} 个事项被隐藏，因为未在 Orca 中选中对应的仓库。"
+      "unselectedRepos_other": "有 {{count}} 个事项被隐藏，因为未在 Orca 中选中对应的仓库。",
+      "unmatchedRepos_one": "有 {{count}} 个事项被隐藏，因为对应的仓库尚未添加到 Orca，或无法与 GitHub 远程仓库匹配。",
+      "unselectedRepos_one": "有 {{count}} 个事项被隐藏，因为未在 Orca 中选中对应的仓库。"
     },
     "layout": {
       "board": "看板",
@@ -29945,6 +29965,11 @@
       "importKittyConfig": "导入 Kitty 配置",
       "pickAppIcon": "选择应用程序图标",
       "appIconImage": "应用程序图标图片"
+    },
+    "pet": {
+      "openOrca": "打开 Orca",
+      "moveInside": "移回 Orca 窗口内",
+      "hide": "隐藏宠物"
     }
   },
   "taskProviders": {
@@ -32334,7 +32359,8 @@
         "new": "新增 {{count}} 项",
         "showMore": "再显示 {{count}} 项",
         "stale": "长期无活动",
-        "snoozed": "已暂缓"
+        "snoozed": "已暂缓",
+        "showFewer": "收起"
       },
       "homeChat": "主聊天",
       "link": {
@@ -33315,7 +33341,8 @@
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此分组添加到此窗口。",
       "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。",
-      "needsTwoBots": "群组至少需要两个 bot。"
+      "needsTwoBots": "群组至少需要两个 bot。",
+      "noBotAsked": "没有向任何 bot 提问。请使用 @名称 提及一个 bot，或更改“回复”设置。"
     },
     "settingsView": {
       "project": "项目",
@@ -34969,7 +34996,8 @@
       "failed": "无法在新窗口中打开 bot。",
       "moveBackFailed": "无法将 bot 移回主窗口。",
       "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
-      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
+      "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot",
+      "openItemsInNewWindow": "在新窗口中打开 {{count}} 项"
     },
     "batchMenu": {
       "pauseDisabled": "暂停 bots",
@@ -36180,8 +36208,8 @@
     "collapse": "收起对话",
     "reopen": "重新打开对话",
     "moveToDone": "移至“已完成”",
-    "finished": "代理已完成",
-    "finishedUnread": "代理已完成 · 未读",
+    "finished": "智能体已完成",
+    "finishedUnread": "智能体已完成 · 未读",
     "delete": "删除对话",
     "deleteTitle": "删除对话“{{title}}”？",
     "deleteClosed": "此操作会从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
