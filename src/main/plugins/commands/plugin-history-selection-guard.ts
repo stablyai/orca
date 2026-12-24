@@ -13,7 +13,9 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { historySelectionToken } from '../../ai-vault/listing/ai-vault-history-source'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
 import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import type { WorktreeMetaIdentitySource } from '../../persistence/worktree-meta-host-identity'
 import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
+import { pluginAgentWorkspaceListId } from '../events/plugin-event-workspace-id'
 
 function unavailable(): never {
   throw new Error('The selected session is no longer current')
@@ -31,11 +33,10 @@ async function companionLogAvailable(agent: AiVaultAgent, path: string): Promise
   }
 }
 
-export function historySelectionGuard({
-  historyToken,
-  session,
-  sourcePath
-}: PluginSessionHistoryInvocation) {
+export function historySelectionGuard(
+  { historyToken, session, sourcePath }: PluginSessionHistoryInvocation,
+  workspaceIdentities?: WorktreeMetaIdentitySource
+) {
   const journal = splitOrcaJournalSessionPath(sourcePath)
   const { agent, sessionId, chatId } = session
 
@@ -54,6 +55,13 @@ export function historySelectionGuard({
       }
       const chat = store.getConversation(chatId)
       if (!chat || chat.location.executionHostId !== session.hostId || chat.provider !== agent) {
+        unavailable()
+      }
+      if (
+        session.workspaceId !== null &&
+        pluginAgentWorkspaceListId(workspaceIdentities, chat.location.workspaceId, null) !==
+          session.workspaceId
+      ) {
         unavailable()
       }
       // A provider switch can replace the journal's native ID without invalidating the list.

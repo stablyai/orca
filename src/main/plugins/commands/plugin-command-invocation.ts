@@ -1,6 +1,7 @@
 import type { PluginSessionHistoryInvocation } from '../../../shared/plugins/commands/plugin-session-history'
 import { isPluginJsonObject } from '../../../shared/plugins/manifest/plugin-json-object'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import type { PluginServiceOptions } from '../plugin-service-options'
 import type { PluginWorkerController } from '../workers/plugin-worker-controller'
 import { runPluginReplacementWithinDeadline } from './plugin-command-replacement-deadline'
 import { pluginSessionHistoryRevision } from './plugin-session-history-revision'
@@ -32,7 +33,8 @@ export function assertPluginWorkerCommand(
 
 export function createPluginCommandInvoker(
   findApproved: (pluginKey: string) => ValidDiscoveredPlugin | null,
-  workers: Pick<PluginWorkerController, 'ensure'>
+  workers: Pick<PluginWorkerController, 'ensure'>,
+  { workspaceIdentities }: Pick<PluginServiceOptions, 'workspaceIdentities'>
 ) {
   return async function invokeCommand(
     pluginKey: string,
@@ -44,7 +46,10 @@ export function createPluginCommandInvoker(
   ): Promise<unknown> {
     const guard =
       sessionHistory &&
-      (await import('./plugin-history-selection-guard')).historySelectionGuard(sessionHistory)
+      (await import('./plugin-history-selection-guard')).historySelectionGuard(
+        sessionHistory,
+        workspaceIdentities
+      )
     const plugin = findApproved(pluginKey)
     if (!plugin) {
       throw new Error(`plugin ${pluginKey} is not enabled`)

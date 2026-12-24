@@ -156,6 +156,7 @@ export async function initializeMainProcessPlugins(
       getFloatingWorkspaceShortcutsActive: () =>
         core.keybindings?.committedFloatingWorkspaceShortcutsActive() === true,
       getWorkspaceBoardAvailable: () => isWorkspaceBoardAvailable(store.getSettings()),
+      workspaceIdentities: store,
       getPluginKillListEntry: getPluginBlock,
       hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
       getDesktopFrameServices: getPluginDesktopFrameServices,

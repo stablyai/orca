@@ -128,7 +128,7 @@ export class PluginService {
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)
     })
-    this.invokeCommand = createPluginCommandInvoker(resolveApproved, this.workerController)
+    this.invokeCommand = createPluginCommandInvoker(resolveApproved, this.workerController, options)
   }
 
   setRuntimeDelegate(delegate: PluginRuntimeDelegate | null): void {
