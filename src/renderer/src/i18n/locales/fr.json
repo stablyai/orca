@@ -31481,7 +31481,9 @@
       "avdBootTimeout": "L’AVD « {{avdName}} » n’a pas fini de démarrer à temps.",
       "avdExitedBeforeBoot": "L’AVD « {{avdName}} » s’est arrêté avant la fin du démarrage : {{detail}}",
       "scrcpyDownloadFailed": "Impossible de télécharger le serveur scrcpy : {{detail}}",
-      "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué."
+      "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué.",
+      "simulatorNotResponding": "Le simulateur ne répond plus (délai dépassé pour simctl {{command}}). Redémarrez le simulateur, puis réessayez.",
+      "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien."
     },
     "pane": {
       "listDevicesFailed": "Impossible de lister les appareils d’émulation.",
@@ -31529,6 +31531,26 @@
       "keywordClipboard": "presse-papiers",
       "keywordCopy": "copier",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Mettez à jour Orca sur {{host}} pour utiliser cette fonction.",
+      "updateOrca": "Redémarrez Orca pour utiliser cette fonction."
+    },
+    "actions": {
+      "more": "Plus d'actions",
+      "shake": "Secouer",
+      "screenshot": "Faire une capture d'écran",
+      "openUrl": "Ouvrir une URL…",
+      "shakeFailed": "Impossible de secouer l'appareil.",
+      "screenshotFailed": "Impossible de faire une capture d'écran.",
+      "openUrlFailed": "Impossible d'ouvrir le lien."
+    },
+    "openUrl": {
+      "label": "Lien web ou lien profond",
+      "submit": "Ouvrir",
+      "recent": "Liens récents",
+      "clearRecent": "Effacer",
+      "invalid": "Saisissez un lien complet sans espaces, comme https://example.com ou myapp://path."
     }
   },
   "ephemeralVm": {
