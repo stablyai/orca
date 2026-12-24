@@ -26,6 +26,7 @@ import {
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
@@ -53,13 +54,6 @@ function invalid(message: string): {
 
 function queuedReceipt(card: QueuedMessageRow): AgentSessionQueuedSendReceipt {
   return { messageId: card.messageId, position: card.position, state: card.state }
-}
-
-async function submissionFor(
-  ctx: AgentSessionTurnContext,
-  clientMessageId: string
-): Promise<AgentJournalSubmission | undefined> {
-  return ctx.journal.reads.submission(clientMessageId)
 }
 
 function submissionRowReceipt(
@@ -133,7 +127,7 @@ export async function sendQueuedStructuredAgentMessage(
       }
       if (row.state === 'dispatched') {
         const submission =
-          row.consumedAs === null ? undefined : await submissionFor(ctx, row.consumedAs)
+          row.consumedAs === null ? undefined : await ctx.journal.reads.submission(row.consumedAs)
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
@@ -176,7 +170,8 @@ export async function sendQueuedStructuredAgentMessage(
             handoverRecorded: true
           },
           { messageId, expect: row.state, ...(owed && { owed }) },
-          ctx.operationReceipt
+          ctx.operationReceipt,
+          () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
         )
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {

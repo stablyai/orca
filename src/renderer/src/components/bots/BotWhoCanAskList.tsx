@@ -8,6 +8,7 @@ import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
 import type { Bot, BotMember } from '../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
+import type { BotPeopleFound } from '../../../../shared/bots/bot-people-found'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import { botSharedApproves } from '../../../../shared/bots/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
@@ -23,22 +24,6 @@ import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
 import { accessRequestPerson } from '../../../../shared/bots/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
-/** complete is false when the service's people are too many to read whole. */
-export type BotWhoCanAskFound = {
-  /** `app`: another Slack app's bot user; `role`: a Discord role with optional 24-bit RGB color; `group`: a Feishu/Lark group. */
-  members: {
-    id: string
-    name: string
-    handle?: string
-    avatarUrl?: string
-    app?: true
-    role?: true
-    group?: true
-    color?: number
-  }[]
-  complete: boolean
-}
-
 /** One connector's people: who is listed, how to find more, and what the card says around them. */
 export type BotWhoCanAskService = {
   /** The people this connector lets ask the bot; new ones are saved with `stamp`. */
@@ -46,7 +31,7 @@ export type BotWhoCanAskService = {
   stamp: Pick<BotMember, 'source' | 'workspaceId'>
   /** How many people this connector takes, within the bot's BOT_MAX_MEMBERS overall. */
   max: number
-  search: (query: string) => Promise<BotSlackResult<BotWhoCanAskFound>>
+  search: (query: string) => Promise<BotSlackResult<BotPeopleFound>>
   errorMessage: (code: string) => string
   searchPlaceholder: string
   /** The picker's heading over found people, e.g. "People in Globex". */

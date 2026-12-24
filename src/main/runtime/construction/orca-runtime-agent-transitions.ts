@@ -60,7 +60,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
-    readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
+    readCooldowns: (provider, now) => this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
     now: Date.now
   })
   protected readonly terminalAgentPhonePush = new TerminalAgentPhonePush({

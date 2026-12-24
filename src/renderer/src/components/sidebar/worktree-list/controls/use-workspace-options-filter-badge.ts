@@ -1,8 +1,7 @@
 import { useMemo } from 'react'
 import {
   canHidePoppedOut,
-  isProjectWindow,
-  isSingleWorkspaceWindow
+  isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -15,7 +14,7 @@ export function useWorkspaceOptionsFilterBadge(): {
   activeFilterCount: number
   showClearProjectFilter: boolean
 } {
-  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
+  const projectScoped = isSecondaryAppWindow()
   const canHide = canHidePoppedOut()
   const filterState = useAppStore(selectSidebarFilterState)
   const repos = useAppStoreFields(['filterRepoIds', 'repos'], (s) =>

@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest'
 import { markdownToDocText } from './google-docs-markdown'
 
-it('reads a thematic break with spaces between its marks as a break, not a bullet', () => {
+it('reads a thematic break with spaces between its marks as a break, not a bullet', async () => {
   for (const rule of ['* * *', '- - -', '_ _ _', '---', '-  -  -  -']) {
-    expect(markdownToDocText(`Intro\n\n${rule}\n\nNext`)).toMatchObject({
+    expect(await markdownToDocText(`Intro\n\n${rule}\n\nNext`)).toMatchObject({
       text: 'Intro\nNext',
       paragraphs: [
         { start: 0, end: 5 },

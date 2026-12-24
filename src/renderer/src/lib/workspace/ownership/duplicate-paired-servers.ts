@@ -3,7 +3,10 @@
  * any of them is ambiguous until the user removes one entry.
  */
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  getOrcadSshDeployment,
+  type PublicKnownRuntimeEnvironment
+} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { translate } from '@/i18n/i18n'
 import { getWorktreeRemovalAmbiguousError } from '@/store/slices/worktrees/listing/worktree-slice-constants'
@@ -42,6 +45,22 @@ export function duplicatePairedServerNames(
         )
         .map((environment) => environment.name)
     : []
+}
+
+/** Renderer view of `findManagedSshTwin`: `peerFingerprint` hashes the decoded key, so Base64 spelling is irrelevant. */
+export function hasManagedSshTwin(
+  environments: readonly Pick<
+    PublicKnownRuntimeEnvironment,
+    'id' | 'peerFingerprint' | 'orcadDeployment'
+  >[],
+  environmentId: string
+): boolean {
+  const managed = environments.filter((environment) => getOrcadSshDeployment(environment))
+  const key = managed.find((environment) => environment.id === environmentId)?.peerFingerprint
+  return (
+    key !== undefined &&
+    managed.some((other) => other.id !== environmentId && other.peerFingerprint === key)
+  )
 }
 
 type PublisherRow = { hostId?: string | null; runtimeOwnerEnvironmentId?: string }
