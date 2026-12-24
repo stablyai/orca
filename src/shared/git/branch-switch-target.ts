@@ -1,7 +1,6 @@
 export type BranchSwitchTarget = { kind: 'local' | 'remote' | 'new'; name: string }
 export type BranchSwitchCreation = { kind: 'new' } | { kind: 'remote'; startPoint: string }
 
-// Why: Git allows Unicode spaces, but reads a bare "@" as HEAD, so checking it out stays put.
 export function isBranchNameValid(name: string): boolean {
   return (
     name.length > 0 &&
@@ -16,6 +15,11 @@ export function isBranchNameValid(name: string): boolean {
     ) &&
     !name.includes('..') &&
     !name.includes('@{') &&
-    !name.split('/').some((part) => !part || part.startsWith('.') || part.endsWith('.lock'))
+    // Why: Orca trims branch names it reads; check each part, as a remote target has a prefix.
+    !name
+      .split('/')
+      .some(
+        (part) => !part || part !== part.trim() || part.startsWith('.') || part.endsWith('.lock')
+      )
   )
 }

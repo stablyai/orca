@@ -3,6 +3,7 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { BranchSwitchTarget } from '../../../../shared/git/branch-switch-target'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { getStatus } from '../../source-control/status/status-read'
@@ -56,10 +57,10 @@ describe('resolveBranchSwitchTarget against real Git', () => {
     ).resolves.toEqual({ branch: 'main' })
   })
 
-  function switchTo(name: string) {
+  function switchTo(target: BranchSwitchTarget) {
     return switchBranchGuarded(
       repoPath,
-      { kind: 'local', name },
+      target,
       {},
       {
         getStatus: () => getStatus(repoPath, { includeLineStats: false }),
@@ -73,20 +74,27 @@ describe('resolveBranchSwitchTarget against real Git', () => {
     return execFileSync('git', ['symbolic-ref', 'HEAD'], { cwd: repoPath, encoding: 'utf8' })
   }
 
-  it.each(['feat\u3000space', 'feat\u00a0space', 'feat\u3000'])(
-    'switches to the branch %j',
-    async (name) => {
-      git(repoPath, 'branch', '--quiet', '--no-track', name)
+  it.each(['feat\u3000space', 'feat\u00a0space'])('switches to the branch %j', async (name) => {
+    git(repoPath, 'branch', '--quiet', '--no-track', name)
 
-      await expect(switchTo(name)).resolves.toMatchObject({ branch: name })
-      expect(readHeadRef()).toBe(`refs/heads/${name}\n`)
+    await expect(switchTo({ kind: 'local', name })).resolves.toMatchObject({ branch: name })
+    expect(readHeadRef()).toBe(`refs/heads/${name}\n`)
+  })
+
+  it.each<{ target: BranchSwitchTarget; ref: string }>([
+    // Why: git checkout reads @ as HEAD.
+    { target: { kind: 'local', name: '@' }, ref: 'refs/heads/@' },
+    // Why: Orca's current-branch readers trim, so these would be read as the branch feat.
+    { target: { kind: 'local', name: 'feat\u3000' }, ref: 'refs/heads/feat\u3000' },
+    { target: { kind: 'local', name: '\u3000feat' }, ref: 'refs/heads/\u3000feat' },
+    {
+      target: { kind: 'remote', name: 'origin/\u3000feat' },
+      ref: 'refs/remotes/origin/\u3000feat'
     }
-  )
+  ])('refuses to switch to $ref', async ({ target, ref }) => {
+    git(repoPath, 'update-ref', ref, 'HEAD')
 
-  it('refuses the branch @, which git checkout reads as HEAD', async () => {
-    git(repoPath, 'update-ref', 'refs/heads/@', 'HEAD')
-
-    await expect(switchTo('@')).rejects.toThrow(
+    await expect(switchTo(target)).rejects.toThrow(
       'This branch name is invalid. Choose a different name.'
     )
     expect(readHeadRef()).toBe('refs/heads/main\n')

@@ -84,8 +84,10 @@ export async function resolveBranchSwitchTarget(
     target.kind === 'remote' ? 'refs/heads/' : full,
     ...(target.kind === 'remote' ? [full] : [])
   ])
-  // Why: a branch name can end in a Unicode space, which trim() would remove.
-  const rows = stdout.split('\n').map((line) => line.split('\t'))
+  const rows = stdout
+    .trim()
+    .split('\n')
+    .map((line) => line.split('\t'))
   const selected = rows.find((row) => row[0] === full)
   if (!selected || selected[2]) {
     throw new Error(
