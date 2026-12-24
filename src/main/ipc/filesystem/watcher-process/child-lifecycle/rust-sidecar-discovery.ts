@@ -66,7 +66,7 @@ export function rustSidecarCandidates(
   ]
 }
 
-function startRustSidecarProbe(): Promise<string | null> {
+export function startRustSidecarProbe(): Promise<string | null> {
   if (rustSidecarProbePromise) {
     return rustSidecarProbePromise
   }
@@ -141,10 +141,6 @@ export function awaitRustSidecarProbe(): Promise<string | null> {
     return Promise.resolve(process.env.ORCA_SIDECAR_BIN)
   }
   return startRustSidecarProbe()
-}
-
-if (isRustSidecarEnabled()) {
-  void startRustSidecarProbe()
 }
 
 export function resolveRustSidecarPath(allowRustSidecar: boolean): string | null {

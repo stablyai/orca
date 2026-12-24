@@ -11,6 +11,7 @@ mod protocol;
 mod watcher;
 #[cfg(target_os = "windows")]
 mod windows_watcher;
+mod worker;
 
 use std::env;
 use std::process::ExitCode;
@@ -24,6 +25,10 @@ fn main() -> ExitCode {
                 eprintln!("[orca-sidecar] fatal: {err}");
                 ExitCode::FAILURE
             }
+        },
+        Some("worker") => match worker::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
         },
         Some("--version") | Some("-V") => {
             println!("orca-sidecar {}", env!("CARGO_PKG_VERSION"));
