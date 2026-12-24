@@ -86,6 +86,11 @@ export function useStructuredAgentSessionTranscript({
       olderHistoryGeneration: paging.olderHistoryGeneration,
       loadOlder: paging.loadOlder
     },
-    historyWindow: { open: window.open, returnToLive: window.returnToLive, shown: shown !== null }
+    historyWindow: {
+      open: window.open,
+      returnToLive: window.returnToLive,
+      beginQuestionLive: window.beginQuestionLive,
+      shown: shown !== null
+    }
   }
 }

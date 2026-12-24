@@ -33,6 +33,27 @@ let ownershipLoss: { target: BotItemQuestionChatTarget; release: () => void } | 
 let questionHistory:
   | { target: BotItemQuestionChatTarget; finish: (landed: boolean) => void }
   | undefined
+let questionResource: { target: BotItemQuestionChatTarget; dispose: () => void } | undefined
+
+export function retainQuestionResource(
+  target: BotItemQuestionChatTarget,
+  dispose: () => void
+): () => void {
+  questionResource?.dispose()
+  const resource = { target, dispose }
+  questionResource = resource
+  return () => {
+    if (questionResource === resource) {
+      questionResource = undefined
+    }
+  }
+}
+
+function disposeQuestionResource(): void {
+  const resource = questionResource
+  questionResource = undefined
+  resource?.dispose()
+}
 
 export function beginQuestionHistory(
   target: BotItemQuestionChatTarget,
@@ -75,22 +96,40 @@ export function questionOwnershipUnavailable(requestId: number): void {
   if (target && ownershipLoss?.target === target) {
     ownershipLoss.release()
   }
-  cancelBotItemQuestionOpen()
-  toast.info(translate('sidebar.windowMarker.inAnotherWindow', 'In another window'))
+  if (!isCurrentBotItemQuestionOpen(requestId)) {
+    return
+  }
+  const completion = target ? completeBotItemQuestionFailure(target) : cancelQuestion()
+  if (completion !== null && isCurrentBotItemQuestionOpen(completion)) {
+    toast.info(translate('sidebar.windowMarker.inAnotherWindow', 'In another window'))
+  }
 }
 
-export function cancelBotItemQuestionOpen(): void {
+function cancelQuestion(): number {
   latestRequest += 1
+  const token = latestRequest
+  disposeQuestionResource()
   clearTimeout(targetTimeout)
   targetTimeout = undefined
   stopOwnershipWatch?.()
   stopOwnershipWatch = undefined
   useBotItemQuestionChatTarget.setState({ target: null, claimed: false })
+  return token
+}
+
+export function cancelBotItemQuestionOpen(): void {
+  cancelQuestion()
+}
+
+export function completeBotItemQuestionFailure(target: BotItemQuestionChatTarget): number | null {
+  if (useBotItemQuestionChatTarget.getState().target !== target) {
+    return null
+  }
+  return cancelQuestion()
 }
 
 export function beginBotItemQuestionOpen(): number {
-  cancelBotItemQuestionOpen()
-  return latestRequest
+  return cancelQuestion()
 }
 
 export function isCurrentBotItemQuestionOpen(requestId: number): boolean {
@@ -100,6 +139,9 @@ export function isCurrentBotItemQuestionOpen(requestId: number): boolean {
 export function targetBotItemQuestion(target: BotItemQuestionChatTarget): void {
   if (!isCurrentBotItemQuestionOpen(target.requestId)) {
     return
+  }
+  if (questionResource && questionResource.target !== target) {
+    disposeQuestionResource()
   }
   stopOwnershipWatch?.()
   clearTimeout(targetTimeout)
@@ -131,7 +173,9 @@ export function targetBotItemQuestion(target: BotItemQuestionChatTarget): void {
     const state = useBotItemQuestionChatTarget.getState()
     if (state.target === target && !state.claimed) {
       consumeBotItemQuestion(target)
-      toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
+      if (isCurrentBotItemQuestionOpen(target.requestId)) {
+        toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
+      }
     }
   }, 30_000)
   targetTimeout = timeout
@@ -145,6 +189,7 @@ export function claimBotItemQuestion(target: BotItemQuestionChatTarget): void {
 
 export function consumeBotItemQuestion(target: BotItemQuestionChatTarget): void {
   if (useBotItemQuestionChatTarget.getState().target === target) {
+    disposeQuestionResource()
     clearTimeout(targetTimeout)
     targetTimeout = undefined
     stopOwnershipWatch?.()

@@ -52,6 +52,23 @@ function mount() {
   return () => latest
 }
 
+function beginCheckpoint(current: ReturnType<typeof mount>) {
+  const results: NonNullable<
+    ReturnType<ReturnType<typeof useStructuredAgentSessionHistoryWindow>['beginQuestionLive']>
+  >[] = []
+  act(() => {
+    const checkpoint = current().beginQuestionLive()
+    if (checkpoint) {
+      results.push(checkpoint)
+    }
+  })
+  const checkpoint = results[0]
+  if (!checkpoint) {
+    throw new Error('Expected a question history checkpoint')
+  }
+  return checkpoint
+}
+
 it('does not show the history window when open is aborted or superseded before resolving', async () => {
   const first = Promise.withResolvers<AgentSessionHistoryResult>()
   const second = Promise.withResolvers<AgentSessionHistoryResult>()
@@ -79,5 +96,59 @@ it('does not show the history window when open is aborted or superseded before r
     second.resolve(PAGE)
     expect(await secondOpened).toBe(false)
   })
+  expect(current().state).toBeNull()
+})
+
+it('restores only the still-current question checkpoint in a fresh generation', async () => {
+  callMock.mockResolvedValue(PAGE)
+  const current = mount()
+  await act(async () => {
+    expect(await current().open(1)).toBe(true)
+  })
+  const before = current().state
+  const prior = current().generation
+  const firstCheckpoint = beginCheckpoint(current)
+  expect(current().state).toBeNull()
+  let restored: number | null = null
+  act(() => {
+    restored = firstCheckpoint.restore()
+  })
+  expect(restored).toBeGreaterThan(prior)
+  expect(current().state).toBe(before)
+  expect(firstCheckpoint.restore()).toBeNull()
+  const secondCheckpoint = beginCheckpoint(current)
+  act(() => {
+    current().returnToLive()
+  })
+  expect(secondCheckpoint.restore()).toBeNull()
+})
+
+it('invalidates a checkpoint when another history open starts or the epoch changes', async () => {
+  callMock.mockResolvedValue(PAGE)
+  let latest!: ReturnType<typeof useStructuredAgentSessionHistoryWindow>
+  function Harness({ epoch }: { epoch: string }) {
+    latest = useStructuredAgentSessionHistoryWindow({ kind: 'local' }, 's1', epoch)
+    return null
+  }
+  const view = render(<Harness epoch="e1" />)
+  const current = () => latest
+  await act(async () => {
+    expect(await current().open(1)).toBe(true)
+  })
+  const first = beginCheckpoint(current)
+  const laterPage = Promise.withResolvers<AgentSessionHistoryResult>()
+  callMock.mockReturnValueOnce(laterPage.promise)
+  let later!: Promise<boolean>
+  act(() => {
+    later = current().open(1)
+  })
+  expect(first.restore()).toBeNull()
+  await act(async () => {
+    laterPage.resolve(PAGE)
+    expect(await later).toBe(true)
+  })
+  const second = beginCheckpoint(current)
+  view.rerender(<Harness epoch="e2" />)
+  expect(second.restore()).toBeNull()
   expect(current().state).toBeNull()
 })

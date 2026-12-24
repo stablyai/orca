@@ -7,6 +7,7 @@ import {
   beginBotItemQuestionOpen,
   cancelBotItemQuestionOpen,
   claimBotItemQuestion,
+  completeBotItemQuestionFailure,
   consumeBotItemQuestionInChat,
   isCurrentBotItemQuestionOpen,
   onQuestionOwnershipLoss,
@@ -15,6 +16,32 @@ import {
   useBotItemQuestionChatTarget,
   type BotItemQuestionChatTarget
 } from './bot-item-question-chat-target'
+
+it('does not give an older failure the identity of a synchronously started request', () => {
+  const target: BotItemQuestionChatTarget = {
+    requestId: beginBotItemQuestionOpen(),
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    sessionId: 'chat',
+    workspaceId: 'folder:home',
+    itemUid: 'old',
+    questionId: 'old'
+  }
+  targetBotItemQuestion(target)
+  let newer = 0
+  const stop = useBotItemQuestionChatTarget.subscribe((state, previous) => {
+    if (previous.target === target && state.target === null) {
+      newer = beginBotItemQuestionOpen()
+      targetBotItemQuestion({ ...target, requestId: newer, itemUid: 'new' })
+    }
+  })
+  const completed = completeBotItemQuestionFailure(target)
+  stop()
+  expect(completed).not.toBeNull()
+  expect(completed).not.toBe(newer)
+  expect(isCurrentBotItemQuestionOpen(newer)).toBe(true)
+  expect(useBotItemQuestionChatTarget.getState().target?.itemUid).toBe('new')
+  cancelBotItemQuestionOpen()
+})
 
 it('does not restore a superseded question after a newer navigation', () => {
   const older = beginBotItemQuestionOpen()
@@ -66,6 +93,30 @@ it('reports an ownership move once and leaves a newer request untouched', () => 
   stop()
   cancelBotItemQuestionOpen()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+  notice.mockRestore()
+})
+
+it('does not cancel or report an older ownership loss after a replacement starts', () => {
+  const notice = vi.spyOn(toast, 'info').mockImplementation(() => '')
+  const old: BotItemQuestionChatTarget = {
+    requestId: beginBotItemQuestionOpen(),
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    sessionId: 'chat',
+    workspaceId: 'folder:home',
+    itemUid: 'old',
+    questionId: 'old'
+  }
+  targetBotItemQuestion(old)
+  let newer = 0
+  const stop = onQuestionOwnershipLoss(old, () => {
+    newer = beginBotItemQuestionOpen()
+    targetBotItemQuestion({ ...old, requestId: newer, itemUid: 'new' })
+  })
+  questionOwnershipUnavailable(old.requestId)
+  expect(useBotItemQuestionChatTarget.getState().target?.requestId).toBe(newer)
+  expect(notice).not.toHaveBeenCalled()
+  stop()
+  cancelBotItemQuestionOpen()
   notice.mockRestore()
 })
 

@@ -1,15 +1,17 @@
-import { useContext, useEffect, useRef } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   useBotItemQuestionChatTarget,
-  cancelBotItemQuestionOpen,
+  completeBotItemQuestionFailure,
   beginQuestionHistory,
   finishQuestionHistory,
+  isCurrentBotItemQuestionOpen,
   onQuestionOwnershipLoss,
   claimBotItemQuestion,
   consumeBotItemQuestion
 } from '@/components/bots/items/bot-item-question-chat-target'
+import type { BotItemQuestionChatTarget } from '@/components/bots/items/bot-item-question-chat-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { botQuestionMessage } from './bot-question-message'
@@ -23,7 +25,8 @@ export function botQuestionJumpStep(
   target: Extract<NativeChatHistoryJumpTarget, { kind: 'bot-question' }>,
   conversation: readonly NativeChatMessage[],
   slots: readonly NativeChatTranscriptSlot[],
-  request: NativeChatNavigationRequest
+  request: NativeChatNavigationRequest,
+  finishCheckpoint: QuestionCheckpointFinish
 ): 'page' | 'stop' | 'landed' {
   const active = useBotItemQuestionChatTarget.getState().target
   if (active?.requestId !== target.requestId) {
@@ -51,23 +54,35 @@ export function botQuestionJumpStep(
     highlight: true,
     botQuestion: { itemUid: target.itemUid, questionId: target.questionId },
     onLanded: () => {
+      finishCheckpoint(active, false)
       finishQuestionHistory(active, true)
       consumeBotItemQuestion(active)
     },
-    onFailed: () => failQuestion(active)
+    onFailed: () => failQuestion(active, finishCheckpoint)
   })
   return 'landed'
 }
 
+type QuestionCheckpointFinish = (
+  target: BotItemQuestionChatTarget,
+  restore: boolean
+) => ((completionToken: number | null) => void) | undefined
+
 function failQuestion(
-  target: NonNullable<ReturnType<typeof useBotItemQuestionChatTarget.getState>['target']>
+  target: BotItemQuestionChatTarget,
+  finishCheckpoint: QuestionCheckpointFinish,
+  restore = true
 ): void {
   if (useBotItemQuestionChatTarget.getState().target !== target) {
     return
   }
+  const restoreCheckpoint = finishCheckpoint(target, restore)
   finishQuestionHistory(target, false)
-  cancelBotItemQuestionOpen()
-  toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
+  const completionToken = completeBotItemQuestionFailure(target)
+  restoreCheckpoint?.(completionToken)
+  if (completionToken !== null && isCurrentBotItemQuestionOpen(completionToken)) {
+    toast.info(translate('nativeChat.linkedMessageMissing', "Couldn't find that message."))
+  }
 }
 
 export function useNativeChatBotQuestionJump({
@@ -80,6 +95,10 @@ export function useNativeChatBotQuestionJump({
   beginNavigation,
   readerLeavesEnd,
   beginQuestionRetention,
+  beginCheckpoint,
+  attachCheckpoint,
+  finishCheckpoint,
+  ownerKey,
   returnToLive,
   conversation
 }: {
@@ -95,6 +114,10 @@ export function useNativeChatBotQuestionJump({
   beginNavigation: () => void
   readerLeavesEnd: () => void
   beginQuestionRetention?: () => (landed: boolean) => void
+  beginCheckpoint: (target: BotItemQuestionChatTarget) => boolean
+  attachCheckpoint: (target: BotItemQuestionChatTarget) => void
+  finishCheckpoint: QuestionCheckpointFinish
+  ownerKey: string
   returnToLive?: () => void
   conversation: readonly NativeChatMessage[]
 }): void {
@@ -111,21 +134,35 @@ export function useNativeChatBotQuestionJump({
       : null
   )
   const started = useRef<typeof target>(null)
+  const switching = useRef<typeof target>(null)
+  const attempt = useRef<{ target: BotItemQuestionChatTarget; ownerKey: string } | null>(null)
+  useLayoutEffect(() => {
+    const previous = attempt.current
+    if (previous && previous.ownerKey !== ownerKey) {
+      attempt.current = null
+      started.current = null
+      switching.current = null
+      failQuestion(previous.target, finishCheckpoint, false)
+    }
+  }, [finishCheckpoint, ownerKey])
   useEffect(
     () => () => {
       started.current = null
+      switching.current = null
     },
     [isVisible, sessionId]
   )
   useEffect(() => {
-    if (!target) {
+    if (!target || useBotItemQuestionChatTarget.getState().target !== target) {
       return
     }
-    const stopOwnership = onQuestionOwnershipLoss(target, () =>
+    const stopOwnership = onQuestionOwnershipLoss(target, () => {
+      finishCheckpoint(target, false)
       finishQuestionHistory(target, false)
-    )
+    })
     const unsubscribe = useBotItemQuestionChatTarget.subscribe((state, previous) => {
       if (previous.target === target && state.target !== target) {
+        finishCheckpoint(target, false)
         finishQuestionHistory(target, false)
         beginNavigation()
       }
@@ -135,21 +172,35 @@ export function useNativeChatBotQuestionJump({
       unsubscribe()
       finishQuestionHistory(target, false)
     }
-  }, [beginNavigation, target])
+  }, [beginNavigation, finishCheckpoint, target])
   useEffect(() => {
-    if (!target || started.current === target) {
+    if (
+      !target ||
+      useBotItemQuestionChatTarget.getState().target !== target ||
+      started.current === target
+    ) {
       return
     }
     claimBotItemQuestion(target)
+    attachCheckpoint(target)
+    attempt.current = { target, ownerKey }
     beginNavigation()
     if (beginQuestionRetention) {
       beginQuestionHistory(target, beginQuestionRetention)
     }
     readerLeavesEnd()
     if (returnToLive && !botQuestionMessage(conversation, target.itemUid, target.questionId)) {
-      returnToLive()
+      if (switching.current === target) {
+        return
+      }
+      switching.current = target
+      if (!beginCheckpoint(target)) {
+        switching.current = null
+        failQuestion(target, finishCheckpoint, false)
+      }
       return
     }
+    switching.current = null
     started.current = target
     startHistoryJump(
       {
@@ -168,7 +219,7 @@ export function useNativeChatBotQuestionJump({
           result === 'failed' ||
           result === 'budget-exhausted'
         ) {
-          failQuestion(target)
+          failQuestion(target, finishCheckpoint)
         }
       }
     )
@@ -178,6 +229,10 @@ export function useNativeChatBotQuestionJump({
     readerLeavesEnd,
     startHistoryJump,
     beginQuestionRetention,
+    beginCheckpoint,
+    attachCheckpoint,
+    finishCheckpoint,
+    ownerKey,
     returnToLive,
     conversation
   ])

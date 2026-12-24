@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
   type AgentSessionHistoryResult
@@ -25,14 +25,48 @@ export function useStructuredAgentSessionHistoryWindow(
   const [shown, setShown] = useState<HistoryWindow | null>(null)
   const [pending, setPending] = useState<number | null>(null)
   const generation = useRef(0)
+  const host = target.kind === 'local' ? 'local' : target.environmentId
+  useLayoutEffect(
+    () => () => {
+      generation.current++
+    },
+    [host, sessionId, epoch]
+  )
 
   const returnToLive = useCallback(() => {
     generation.current++
     setShown(null)
     setPending(null)
   }, [])
+  const beginQuestionLive = useCallback(() => {
+    if (!shown || shown.generation !== generation.current) {
+      return null
+    }
+    const saved = shown.state
+    const at = ++generation.current
+    setShown(null)
+    setPending(null)
+    let active = true
+    return {
+      restore: (isCurrent: () => boolean = () => true): number | null => {
+        if (!active || generation.current !== at) {
+          return null
+        }
+        active = false
+        const next = ++generation.current
+        setShown((current) =>
+          generation.current === next && isCurrent() ? { generation: next, state: saved } : current
+        )
+        setPending(null)
+        return next
+      },
+      discard: (): void => {
+        active = false
+      }
+    }
+  }, [shown])
   // A new chat or a /clear's new epoch leaves the window's rows behind.
-  useEffect(() => returnToLive, [returnToLive, sessionId, epoch])
+  useEffect(() => returnToLive, [returnToLive, host, sessionId, epoch])
 
   const read = useCallback(
     (cursor: { epoch: string; sequence: number }, signal?: AbortSignal) =>
@@ -112,6 +146,7 @@ export function useStructuredAgentSessionHistoryWindow(
     generation: shown?.generation ?? 0,
     loadOlder,
     open,
-    returnToLive
+    returnToLive,
+    beginQuestionLive
   }
 }

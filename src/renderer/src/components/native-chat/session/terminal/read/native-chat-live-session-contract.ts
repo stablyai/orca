@@ -32,6 +32,10 @@ export type NativeChatLiveSession = NativeChatSession & {
   olderHistoryGeneration: number
   /** Set while an older page shows in place of the live tail: goes back to the tail. */
   returnToLive?: () => void
+  beginQuestionLive?: () => {
+    restore: (isCurrent?: () => boolean) => number | null
+    discard: () => void
+  } | null
   /** Changes when the owning terminal transcript is rebound or replaced. */
   transcriptIdentity?: string
   /** Names the conversation a rewind or /clear replaced, so its kept view state never carries over. */

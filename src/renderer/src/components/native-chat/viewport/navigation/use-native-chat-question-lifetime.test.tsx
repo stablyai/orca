@@ -77,17 +77,20 @@ function startQuestion() {
 
 function mountPendingQuestion(loaded = false, superseded = false) {
   const page = Promise.withResolvers<NativeChatOlderPageResult>()
-  const loadEarlier = vi.fn((): Promise<NativeChatOlderPageResult> =>
-    superseded ? Promise.resolve('superseded') : page.promise
-  )
+  const nextPage = Promise.withResolvers<NativeChatOlderPageResult>()
+  const loadEarlier = vi
+    .fn((): Promise<NativeChatOlderPageResult> =>
+      superseded ? Promise.resolve('superseded') : nextPage.promise
+    )
+    .mockImplementationOnce(() => (superseded ? Promise.resolve('superseded') : page.promise))
   const releaseHistory = vi.fn()
   const finishQuestion = vi.fn()
   const beginQuestionRetention = () => finishQuestion
   const view = renderHook(
-    ({ visible }: { visible: boolean }) => {
+    ({ visible, transcript }: { visible: boolean; transcript: string }) => {
       const scrollRef = useRef<HTMLDivElement>(null)
       const slots = loaded ? questionSlots : []
-      const request = useNativeChatNavigationRequest(slots, 'chat', visible)
+      const request = useNativeChatNavigationRequest(slots, transcript, visible)
       const navigation = useNativeChatNavigation({
         request,
         rail: { items: [], onActivate: noop },
@@ -98,7 +101,7 @@ function mountPendingQuestion(loaded = false, superseded = false) {
         roster: undefined,
         journalItems: undefined,
         subagentId: null,
-        transcriptKey: 'chat',
+        transcriptKey: transcript,
         session: { sessionId: 'chat', readPhase: 'ready' },
         hostId: LOCAL_EXECUTION_HOST_ID,
         workspaceId: 'folder:home',
@@ -115,7 +118,7 @@ function mountPendingQuestion(loaded = false, superseded = false) {
       })
       return { ...navigation, railJump: request.railJump }
     },
-    { initialProps: { visible: true } }
+    { initialProps: { visible: true, transcript: 'chat' } }
   )
   return { ...view, loadEarlier, releaseHistory, finishQuestion, page }
 }
@@ -144,8 +147,8 @@ it('a deliberate navigation retires the pending question across a remount', asyn
     chat.page.resolve('applied')
     await Promise.resolve()
   })
-  chat.rerender({ visible: false })
-  chat.rerender({ visible: true })
+  chat.rerender({ visible: false, transcript: 'chat' })
+  chat.rerender({ visible: true, transcript: 'chat' })
   expect(chat.loadEarlier).toHaveBeenCalledOnce()
   chat.unmount()
 })
@@ -159,8 +162,8 @@ it('a deliberate navigation cancels a question whose row has not landed', async 
   act(() => chat.result.current.beginNavigation())
   expect(chat.result.current.railJump).toBeNull()
   expect(useBotItemQuestionChatTarget.getState().target).toBeNull()
-  chat.rerender({ visible: false })
-  chat.rerender({ visible: true })
+  chat.rerender({ visible: false, transcript: 'chat' })
+  chat.rerender({ visible: true, transcript: 'chat' })
   expect(chat.result.current.railJump).toBeNull()
   chat.unmount()
 })
@@ -169,8 +172,8 @@ it('an unfinished question survives a remount without a newer navigation', async
   const requestId = startQuestion()
   const chat = mountPendingQuestion()
   await waitFor(() => expect(chat.loadEarlier).toHaveBeenCalledOnce())
-  chat.rerender({ visible: false })
-  chat.rerender({ visible: true })
+  chat.rerender({ visible: false, transcript: 'chat' })
+  chat.rerender({ visible: true, transcript: 'chat' })
   await waitFor(() => expect(chat.loadEarlier).toHaveBeenCalledTimes(2))
   expect(useBotItemQuestionChatTarget.getState().target?.requestId).toBe(requestId)
   chat.unmount()
@@ -179,3 +182,32 @@ it('an unfinished question survives a remount without a newer navigation', async
     await Promise.resolve()
   })
 })
+
+it.each([false, true])(
+  'settles a question when its transcript changes during %s',
+  async (loaded) => {
+    const notice = vi.spyOn(toast, 'info').mockImplementation(() => '')
+    startQuestion()
+    const chat = mountPendingQuestion(loaded)
+    await waitFor(() =>
+      loaded
+        ? expect(chat.result.current.railJump?.botQuestion).toBeDefined()
+        : expect(chat.loadEarlier).toHaveBeenCalledOnce()
+    )
+    chat.rerender({ visible: true, transcript: 'cleared' })
+    expect(useBotItemQuestionChatTarget.getState().target).toBeNull()
+    expect(chat.finishQuestion).toHaveBeenCalledExactlyOnceWith(false)
+    expect(notice).toHaveBeenCalledOnce()
+    let newer = 0
+    act(() => {
+      newer = startQuestion()
+    })
+    await act(async () => {
+      chat.page.resolve('exhausted')
+      await Promise.resolve()
+    })
+    expect(useBotItemQuestionChatTarget.getState().target?.requestId).toBe(newer)
+    chat.unmount()
+    notice.mockRestore()
+  }
+)
