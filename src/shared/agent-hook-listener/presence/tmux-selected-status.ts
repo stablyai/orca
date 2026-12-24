@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { TmuxHookPane } from './tmux-client-attachment'
-import { normalizeAgentStatusPayload } from '../../agent-status/contracts/agent-status-types'
+import {
+  normalizeAgentStatusPayload,
+  type ParsedAgentStatusPayload
+} from '../../agent-status/contracts/agent-status-types'
 import type { AgentStatusIpcPayload } from '../../agent-status/contracts/agent-status-ipc-payload'
 import type { AgentHookEventPayload } from '../listener-event'
 import type { AgentStatusStore } from '../../agent-status/store/agent-status-store'
@@ -10,6 +13,39 @@ import {
   type AgentStatusExecutionScope,
   type AgentStatusPtySubject
 } from '../../agent-status/contracts/agent-status-subject'
+
+/** Commit an inner tmux pane observation in its owner's canonical store. */
+export function commitTmuxInnerStatus(
+  store: AgentStatusStore,
+  subject: AgentStatusPtySubject,
+  event: AgentHookEventPayload,
+  payload: ParsedAgentStatusPayload,
+  observedAt: number,
+  stateStartedAt: number,
+  visibleStateStartedAt: number
+): void {
+  const firstObservedAt = store.getParent(subject)?.firstObservedAt ?? observedAt
+  store.applyMutation({
+    parent: {
+      subject,
+      firstObservedAt,
+      status: {
+        ...payload,
+        paneKey: subject.paneKey,
+        tabId: event.tabId,
+        worktreeId: subject.workspaceId,
+        connectionId: null,
+        receivedAt: observedAt,
+        evidenceObservedAt: observedAt,
+        stateStartedAt,
+        visibleStateStartedAt,
+        providerSession: event.providerSession,
+        promptInteractionKey: event.promptInteractionKey,
+        launchToken: event.launchToken
+      }
+    }
+  })
+}
 
 /** Commit the attachment projection in its owner's store, retaining the inner observation clock. */
 export function commitTmuxSelectedStatus(

@@ -59,7 +59,7 @@ export function resolveVisibleStateStartedAt(input: {
   const staysOrExitsChildHold =
     isAgentStatusHeldOpenByChildWork(previous.payload) &&
     (next.state === 'done' || isAgentStatusHeldOpenByChildWork(next))
-  if (!staysOrExitsChildHold && stateStartedAt > previousStartedAt) {
+  if (!forceReset && !staysOrExitsChildHold && stateStartedAt > previousStartedAt) {
     return stateStartedAt
   }
   return Math.max(transitionAt, previousStartedAt)

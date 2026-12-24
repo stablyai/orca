@@ -2,9 +2,17 @@ import type { TmuxManagedPty, TmuxAgentHookOwnerOptions } from './tmux-agent-hoo
 import { normalizeHookPayload } from '../normalization/normalize-hook-payload'
 import { createHookListenerState, type HookListenerState } from '../listener-state'
 import type { AgentHookSource } from '../transport/agent-hook-relay'
-import { continueMainAgentStatus } from '../../agent-status/lifecycle/agent-lead-status-fold'
+import {
+  continueMainAgentStatus,
+  isAgentStatusHeldOpenByChildWork
+} from '../../agent-status/lifecycle/agent-lead-status-fold'
+import { mainAgentState } from '../../agent-status/lifecycle/main-agent-status'
 import { resolveVisibleStateStartedAt } from '../../agent-status/lifecycle/agent-visible-state-started-at'
-import { tmuxCanonicalStatusEvent, tmuxInnerSubject } from './tmux-selected-status'
+import {
+  commitTmuxInnerStatus,
+  tmuxCanonicalStatusEvent,
+  tmuxInnerSubject
+} from './tmux-selected-status'
 import type { AgentStatusPtySubject } from '../../agent-status/contracts/agent-status-subject'
 import {
   readTmuxHookPane,
@@ -90,8 +98,7 @@ export class TmuxAgentHookOwner {
       return true
     }
     const store = this.options.store()
-    const previousParent = store.getParent(inner.subject)
-    const previous = previousParent?.status
+    const previous = store.getParent(inner.subject)?.status
     const event = normalizeHookPayload(inner.normalization, source, body, env, {
       previousOpenCodeMainAgent: previous?.mainAgent
     })
@@ -106,43 +113,36 @@ export class TmuxAgentHookOwner {
     const mainAgent = event.payload.mainAgent
       ? continueMainAgentStatus(previous?.mainAgent, event.payload.mainAgent, observedAt)
       : undefined
+    const next = { ...event.payload, ...(mainAgent ? { mainAgent } : {}) }
+    const leadTurnUnderChildHold =
+      previous !== undefined &&
+      previous.state === 'working' &&
+      next.state === 'working' &&
+      isAgentStatusHeldOpenByChildWork(previous) &&
+      next.sessionBoundary !== true &&
+      mainAgentState(next) !== 'done'
     const visibleStateStartedAt = resolveVisibleStateStartedAt({
-      previous: previous
-        ? {
-            payload: previous,
-            stateStartedAt: previous.stateStartedAt,
-            visibleStateStartedAt: previous.visibleStateStartedAt
-          }
-        : undefined,
-      next: { ...event.payload, ...(mainAgent ? { mainAgent } : {}) },
+      previous: previous && {
+        payload: previous,
+        stateStartedAt: previous.stateStartedAt,
+        visibleStateStartedAt: previous.visibleStateStartedAt
+      },
+      next,
       stateStartedAt,
-      transitionAt: observedAt
+      transitionAt: observedAt,
+      forceReset: leadTurnUnderChildHold
     })
-    store.applyMutation({
-      parent: {
-        subject: inner.subject,
-        firstObservedAt: previousParent?.firstObservedAt ?? observedAt,
-        status: {
-          ...event.payload,
-          ...(mainAgent ? { mainAgent } : {}),
-          paneKey: inner.subject.paneKey,
-          tabId: event.tabId,
-          worktreeId: root.scope.workspaceId,
-          connectionId: null,
-          receivedAt: observedAt,
-          evidenceObservedAt: observedAt,
-          stateStartedAt,
-          visibleStateStartedAt,
-          providerSession: event.providerSession,
-          promptInteractionKey: event.promptInteractionKey,
-          launchToken: event.launchToken
-        }
-      }
-    })
+    commitTmuxInnerStatus(
+      store,
+      inner.subject,
+      event,
+      next,
+      observedAt,
+      stateStartedAt,
+      visibleStateStartedAt
+    )
     if (!this.timer) {
-      this.timer = setInterval(() => {
-        void this.refresh()
-      }, 1000)
+      this.timer = setInterval(() => void this.refresh(), 1000)
       this.timer.unref?.()
     }
     this.project(outer)

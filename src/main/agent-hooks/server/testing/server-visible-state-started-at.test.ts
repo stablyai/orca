@@ -4,7 +4,16 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hook-server'
 import { LAST_STATUS_FILE_VERSION } from '../server-constants'
-import { buildBody, FRESH_PANE, GOOD_PANE, PANE, postHookEvent } from './server.test-fixtures'
+import {
+  buildBody,
+  FRESH_PANE,
+  GOOD_PANE,
+  OLD_PANE,
+  PANE,
+  postHookEvent
+} from './server.test-fixtures'
+import * as tmuxProbe from '../../../../shared/agent-hook-listener/presence/tmux-host-attachment-probe'
+import { resolveVisibleStateStartedAt } from '../../../../shared/agent-status/lifecycle/agent-visible-state-started-at'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentStatusStructuredSessionSubject } from '../../../../shared/agent-status/contracts/agent-status-subject'
@@ -522,10 +531,106 @@ describe('AgentHookServer visibleStateStartedAt across ingestion lanes', () => {
     })
   })
 
+  it('resets tmux visibleStateStartedAt on a new lead turn under child-held work while preserving same-turn events', async () => {
+    const t0 = BASE_TIME
+    const tStop = BASE_TIME + 30_000
+    const tChildHold = BASE_TIME + 60_000
+    const tNewTurn = BASE_TIME + 90_000
+    const tSameTurnBusy = BASE_TIME + 120_000
+    const tSameTurnPart = BASE_TIME + 150_000
+    const tmux = { pane: '%1', socket: '/fixture/tmux' }
+    const tty = { tty: 'pts/1', tpgid: 43, startTime: '1', stat: 'S' }
+    server.setTmuxManagedPtyResolver(async () => ({
+      pid: 42,
+      incarnation: 'fixture',
+      scope: {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: 'wt-1',
+        workspaceKind: 'git-worktree'
+      }
+    }))
+    using _probe = vi.spyOn(tmuxProbe, 'probeTmuxHostAttachments').mockResolvedValue({
+      clients: [{ pid: 43, pane: '%1' }],
+      rows: [
+        { ...tty, pid: 42, ppid: 1, command: 'sh' },
+        { ...tty, pid: 43, ppid: 42, pgid: 43, command: 'tmux' }
+      ]
+    })
+
+    const postTmux = (payload: Record<string, unknown>) => {
+      const body = { ...buildBody(payload), tmux }
+      return postHookEvent(server, body, '/hook/opencode2')
+    }
+
+    await postTmux({ hook_event_name: 'SessionBusy', sessionID: 'oc-1', root_state: 'working' })
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      mainAgent: { state: 'working' },
+      stateStartedAt: t0,
+      visibleStateStartedAt: t0
+    })
+
+    // Lead finishes while child work holds the aggregate state working.
+    vi.setSystemTime(tStop)
+    await postTmux({ hook_event_name: 'SessionBusy', sessionID: 'oc-1', root_state: 'done' })
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      mainAgent: { state: 'done' },
+      stateStartedAt: t0,
+      visibleStateStartedAt: t0
+    })
+
+    // Repeated child-held events while the lead remains done preserve the visible clock.
+    vi.setSystemTime(tChildHold)
+    await postTmux({ hook_event_name: 'SessionBusy', sessionID: 'oc-1', root_state: 'done' })
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      mainAgent: { state: 'done' },
+      stateStartedAt: t0,
+      visibleStateStartedAt: t0
+    })
+
+    // A new lead turn under child-held work resets visibleStateStartedAt to the new turn.
+    vi.setSystemTime(tNewTurn)
+    await postTmux({ hook_event_name: 'SessionBusy', sessionID: 'oc-1', root_state: 'working' })
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      mainAgent: { state: 'working' },
+      stateStartedAt: t0,
+      visibleStateStartedAt: tNewTurn
+    })
+
+    // Repeated events within the same active lead turn preserve visibleStateStartedAt.
+    vi.setSystemTime(tSameTurnBusy)
+    await postTmux({ hook_event_name: 'SessionBusy', sessionID: 'oc-1', root_state: 'working' })
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      mainAgent: { state: 'working' },
+      stateStartedAt: t0,
+      visibleStateStartedAt: tNewTurn
+    })
+
+    vi.setSystemTime(tSameTurnPart)
+    await postTmux({
+      hook_event_name: 'MessagePart',
+      sessionID: 'oc-1',
+      role: 'user',
+      text: 'Follow up'
+    })
+    expect(server.getStatusSnapshotForPane(PANE)[0]).toMatchObject({
+      state: 'working',
+      stateStartedAt: t0,
+      visibleStateStartedAt: tNewTurn
+    })
+  })
+
   it('anchors legacy hydrated monitoring rows on backgroundWait.since while falling back to stateStartedAt for non-monitoring or remote rows', async () => {
     const tRunStart = BASE_TIME - 180_000
     const tMonitoring = BASE_TIME - 60_000
     const tConfirm = BASE_TIME
+    const tReversedStateStart = tMonitoring + 60_000
+    const tReversedNewTurn = tMonitoring + 120_000
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-visible-state-legacy-'))
 
     try {
@@ -585,6 +690,27 @@ describe('AgentHookServer visibleStateStartedAt across ingestion lanes', () => {
                 mainAgent: {
                   state: 'done',
                   stateStartedAt: tConfirm + 300_000,
+                  outcome: 'success'
+                }
+              }
+            },
+            [OLD_PANE]: {
+              paneKey: OLD_PANE,
+              tabId: 'tab-old',
+              worktreeId: 'wt-1',
+              connectionId: null,
+              source: 'claude',
+              receivedAt: tReversedStateStart,
+              stateStartedAt: tReversedStateStart,
+              payload: {
+                state: 'working',
+                workingMode: 'monitoring',
+                prompt: 'Legacy checks',
+                agentType: 'claude',
+                backgroundCommands: ['pnpm test'],
+                mainAgent: {
+                  state: 'done',
+                  stateStartedAt: tMonitoring,
                   outcome: 'success'
                 }
               }
@@ -687,6 +813,44 @@ describe('AgentHookServer visibleStateStartedAt across ingestion lanes', () => {
           stateStartedAt: tRunStart,
           visibleStateStartedAt: tRunStart
         })
+
+        // Forced reset on a legacy child-held row with stateStartedAt > mainAgent.stateStartedAt advances to transitionAt, not the retained aggregate clock.
+        vi.setSystemTime(tReversedNewTurn)
+        await postHookEvent(
+          hydratedServer,
+          buildBody(
+            { hook_event_name: 'UserPromptSubmit', prompt: 'Turn 2', session_id: 'claude-old' },
+            { paneKey: OLD_PANE, tabId: 'tab-old', hookEventName: 'UserPromptSubmit' }
+          )
+        )
+        expect(hydratedServer.getStatusSnapshotForPane(OLD_PANE)[0]).toMatchObject({
+          state: 'working',
+          stateStartedAt: tReversedStateStart,
+          visibleStateStartedAt: tReversedNewTurn
+        })
+
+        // Backward-clock clamp still prevents forced resets from backdating behind legacy monitoring start.
+        expect(
+          resolveVisibleStateStartedAt({
+            previous: {
+              payload: {
+                state: 'working',
+                workingMode: 'monitoring',
+                backgroundCommands: ['pnpm test'],
+                mainAgent: { state: 'done', stateStartedAt: tMonitoring, outcome: 'success' }
+              },
+              stateStartedAt: tReversedStateStart,
+              connectionId: null
+            },
+            next: {
+              state: 'working',
+              mainAgent: { state: 'working', stateStartedAt: tMonitoring - 10_000 }
+            },
+            stateStartedAt: tReversedStateStart,
+            transitionAt: tMonitoring - 10_000,
+            forceReset: true
+          })
+        ).toBe(tMonitoring)
       } finally {
         await hydratedServer.stop()
       }
