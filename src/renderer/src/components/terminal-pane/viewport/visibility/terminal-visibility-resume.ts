@@ -62,16 +62,18 @@ type RecoverVisibleTerminalWindowWakeArgs = {
 }
 
 function needsChatRevealRefresh(pane: ManagedPaneInternal): boolean {
+  const { terminal } = pane
   // A temporary DOM fallback still needs the settled WebGL reattachment.
-  if (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane)) {
+  if (
+    !getActiveDomRenderer(terminal) ||
+    pane.webglDisabledAfterContextLoss ||
+    (pane.gpuRenderingEnabled && shouldUseTerminalWebgl(pane))
+  ) {
     return true
   }
-  const { terminal } = pane
   const buffer = terminal.buffer.active
   return (
-    !getActiveDomRenderer(terminal) ||
-    buffer.viewportY !== buffer.baseY ||
-    getTerminalScrollIntentKind(terminal) !== 'followOutput'
+    buffer.viewportY !== buffer.baseY || getTerminalScrollIntentKind(terminal) !== 'followOutput'
   )
 }
 
