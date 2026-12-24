@@ -82,6 +82,7 @@ export async function newChat(prompt) {
   const o = []
   o.push(await click(rect(`document.querySelector('button[aria-label="New tab"]')`))); await sleep(1500)
   o.push(await click(`const e=[...document.querySelectorAll('*')].find(b=>b.children.length<4&&b.innerText&&b.innerText.trim()==='Claude'&&b.closest('[role=menu],[role=dialog],[role=listbox],[data-radix-popper-content-wrapper]')&&b.offsetParent);if(!e)return pop();const r=e.getBoundingClientRect();return [r.x+r.width-12,r.y+r.height/2]`)); await sleep(2000)
+  if (o.at(-1).includes?.('NaN')) { await sleep(2500); o.push(await click(`const e=[...document.querySelectorAll('*')].find(b=>b.children.length<4&&b.innerText&&b.innerText.trim()==='Claude'&&b.closest('[role=menu],[role=dialog],[role=listbox],[data-radix-popper-content-wrapper]')&&b.offsetParent);if(!e)return pop();const r=e.getBoundingClientRect();return [r.x+r.width-12,r.y+r.height/2]`)); await sleep(2000) }
   o.push(await js(`const c=document.querySelector('[data-agent-launch-card]');if(!c)return 'NOCARD '+JSON.stringify(pop());const e=c.querySelector('[contenteditable=true]');e.focus();document.execCommand('insertText',false,A.prompt);await zz(700);const b=[...c.querySelectorAll('button')].find(b=>/^(Launch )?[Cc]hat/.test(b.innerText.trim()));if(!b)return 'NOCHAT '+c.innerText;b.click();await zz(7000);return {tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label]),tail:document.body.innerText.slice(-300)}`, { prompt }))
   return o
 }
