@@ -141,6 +141,11 @@ function showUnknownTags(node: JSONContent): JSONContent {
   return node.content ? { ...node, content: node.content.map(showUnknownTags) } : node
 }
 
+/** False for an item without a paragraph, say; `check()` would also reject code inside bold, which the editor keeps. */
+function hasValidContent(node: Node): boolean {
+  return node.type.validContent(node.content) && node.children.every(hasValidContent)
+}
+
 function parsePastedMarkdown(
   editor: Editor | null,
   codec: RichMarkdownEditorCodec,
@@ -162,8 +167,9 @@ function parsePastedMarkdown(
       return null
     }
     const document = schema.nodeFromJSON(showUnknownTags(editor.markdown.parse(encoded)))
-    // The reader can return what the schema forbids, such as an item without a paragraph.
-    document.check()
+    if (!hasValidContent(document)) {
+      return null
+    }
     content = document.content
   } catch {
     // The parser recurses per nesting level, so thousands of `> ` overflow the stack.

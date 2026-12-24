@@ -33,7 +33,7 @@ it('keeps pasted Markdown, and shows it as typed when pasted as plain text', asy
   const markdown = [
     '## Plan',
     '',
-    '- keep `old_field`',
+    '- **keep `old_field`**',
     '  - drop it in v3',
     '',
     '1. press **Save**, see [the docs](https://example.com/a_b)',
