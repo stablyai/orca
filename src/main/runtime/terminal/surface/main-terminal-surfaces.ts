@@ -109,7 +109,7 @@ type PaneClaim = {
   surfaceRecordedAtGraphSequence?: number
 }
 
-/** A terminal record's update with no pane claim: main's layout answers for the pane (L80). */
+/** A terminal record's update with no pane claim: main's layout answers for the pane. */
 export function withoutPaneClaim<State extends PaneClaim>(
   state: State
 ): Omit<State, keyof PaneClaim> {

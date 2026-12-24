@@ -2,12 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { _resetPreflightCache, runPreflightCheck } from './agent-detection'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import { WslDistroStoppedError } from '../wsl/filesystem/wsl-unc-access-gate'
-import {
-  findRunnableLocalCommand,
-  isCommandAvailable
-} from '../ipc/preflight/preflight-command-exec'
+import { findRunnableLocalCommand, isCommandAvailable } from './preflight-command-exec'
 
-vi.mock('../ipc/preflight/preflight-command-exec', () => ({
+vi.mock('./preflight-command-exec', () => ({
   findRunnableLocalCommand: vi.fn(),
   isCommandAvailable: vi.fn(),
   execCommandInWslOrThrow: vi.fn(async () => ({ stdout: 'Logged in', stderr: '' })),
