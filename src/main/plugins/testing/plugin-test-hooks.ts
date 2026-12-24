@@ -5,7 +5,7 @@
  * runs. Bundled to resources/plugins/declarative/orca-test-hooks.mjs (see orca-test-register.mjs).
  */
 import liveFs, { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
-import { posix, sep } from 'node:path'
+import { posix, resolve as pathResolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
 import { isPluginWorkerSourcePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
@@ -23,7 +23,7 @@ import {
 type ResolveResult = { url: string; shortCircuit?: boolean; format?: string }
 type MaybePromise<T> = T | Promise<T>
 type NextResolve = (specifier: string, context: ResolveContext) => MaybePromise<ResolveResult>
-type ResolveContext = { parentURL?: string }
+type ResolveContext = { parentURL?: string; conditions?: string[] }
 type LoadResult = {
   format: string
   source?: string | ArrayBuffer | Uint8Array
@@ -64,6 +64,32 @@ function sameDiskFile(a: string, b: string): boolean {
 const isSyntheticUrl = (url: string): boolean =>
   !url.startsWith('file:') && !url.startsWith('node:')
 
+const DEFAULT_RESOLVE_MISS = new Set([
+  'ERR_MODULE_NOT_FOUND',
+  'ERR_UNSUPPORTED_DIR_IMPORT',
+  'ERR_INVALID_FILE_URL_PATH'
+])
+
+const errorCode = (error: unknown): string | undefined =>
+  typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+    ? error.code
+    : undefined
+
+function nodeDefaultResolveUrl(specifier: string, parentURL?: string): string | null {
+  try {
+    if (specifier.startsWith('/')) {
+      const [pathPart] = specifier.split(/[?#]/, 1)
+      return (
+        pathToFileURL(pathResolve('/', decodeURIComponent(pathPart))).href +
+        specifier.slice(pathPart.length)
+      )
+    }
+    return parentURL ? new URL(specifier, parentURL).href : null
+  } catch {
+    return null
+  }
+}
+
 const utf8 = new TextDecoder()
 
 function sourceToString(source: string | ArrayBuffer | Uint8Array): string {
@@ -79,29 +105,32 @@ function loadPluginModule(
   let source: string | undefined
   // Why check `liveFs.readFileSync`: Node's defaultLoad reads through it, so a test mock would poison it.
   if (syncHooks && liveFs.readFileSync === readFileSync) {
+    // Why `format: 'module'`: lets Node's defaultLoad read `.tsx`/`.jsx` and `--no-strip-types`
+    // files for downstream loaders, and keeps loaders like `tsx` in ESM mode.
+    const nextContext =
+      typeof context === 'object' && context !== null
+        ? { ...context, format: 'module' }
+        : { format: 'module' }
+    let loaded: MaybePromise<LoadResult> | undefined
     try {
-      // Why `format: 'module'`: lets Node's defaultLoad read `.tsx`/`.jsx` and `--no-strip-types`
-      // files for downstream loaders, and keeps loaders like `tsx` in ESM mode.
-      const nextContext =
-        typeof context === 'object' && context !== null
-          ? { ...context, format: 'module' }
-          : { format: 'module' }
-      const loaded = nextLoad(url, nextContext)
-      if (!(loaded instanceof Promise)) {
-        if (loaded.format === 'commonjs') {
-          // Plugin sources are always ESM; ignore CommonJS output from a downstream loader.
-        } else if (
-          loaded.format !== 'module' &&
-          loaded.format !== 'module-typescript' &&
-          loaded.format !== 'commonjs-typescript'
-        ) {
-          return loaded
-        } else if (loaded.source !== undefined) {
-          source = sourceToString(loaded.source)
-        }
+      loaded = nextLoad(url, nextContext)
+    } catch (error) {
+      if (errorCode(error) !== 'ERR_UNKNOWN_FILE_EXTENSION') {
+        throw error
       }
-    } catch {
-      // Fall back to reading from disk when downstream load throws.
+    }
+    if (loaded !== undefined && !(loaded instanceof Promise)) {
+      if (loaded.format === 'commonjs') {
+        // Plugin sources are always ESM; ignore CommonJS output from a downstream loader.
+      } else if (
+        loaded.format !== 'module' &&
+        loaded.format !== 'module-typescript' &&
+        loaded.format !== 'commonjs-typescript'
+      ) {
+        return loaded
+      } else if (loaded.source !== undefined) {
+        source = sourceToString(loaded.source)
+      }
     }
   }
   return {
@@ -211,15 +240,16 @@ export function resolve(
   const resolution = resolvePluginModuleSpecifierSync(from, specifier, (candidate) =>
     isFile(`${pluginRoot}${sep}${candidate.split(posix.sep).join(sep)}`)
   )
+  const canDelegate = syncHooks && Array.isArray(context.conditions)
   if (resolution.kind === 'refuse') {
-    if (syncHooks) {
+    if (canDelegate) {
       try {
         const delegated = nextResolve(specifier, context)
         if (!(delegated instanceof Promise) && isSyntheticUrl(delegated.url)) {
           return delegated
         }
       } catch {
-        // No downstream loader intercepted the refused specifier.
+        // Refused imports always fail here; prefer Orca's refusal message over defaultResolve errors.
       }
     }
     throw new Error(`${from}: ${resolution.reason}`)
@@ -232,14 +262,21 @@ export function resolve(
   const target = posix.join(posix.dirname(from), decodeURIComponent(pathPart))
   const orcaUrl =
     pathToFileURL(`${pluginRoot}${sep}${target.split(posix.sep).join(sep)}`).href + suffix
-  if (syncHooks) {
+  if (canDelegate) {
     try {
       const delegated = nextResolve(specifier, context)
-      if (!(delegated instanceof Promise) && !sameDiskFile(delegated.url, orcaUrl)) {
+      const defaultUrl = nodeDefaultResolveUrl(specifier, context.parentURL)
+      if (
+        !(delegated instanceof Promise) &&
+        !sameDiskFile(delegated.url, orcaUrl) &&
+        !(defaultUrl !== null && sameDiskFile(delegated.url, defaultUrl))
+      ) {
         return delegated
       }
-    } catch {
-      // No downstream loader resolved it; fall back to Orca's candidate.
+    } catch (error) {
+      if (!DEFAULT_RESOLVE_MISS.has(errorCode(error) ?? '')) {
+        throw error
+      }
     }
   }
   return { url: orcaUrl, shortCircuit: true }

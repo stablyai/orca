@@ -6,18 +6,15 @@ type NextHook<Context, Result> = (target: string, context?: Partial<Context>) =>
 const hooksUrl = new URL('./orca-test-hooks.mjs', import.meta.url).href
 const registerIsDeprecated = Number(process.versions.node.split('.')[0]) >= 26
 
-function isRequireCall(conditions: readonly string[]): boolean {
-  const requireIndex = conditions.indexOf('require')
-  const importIndex = conditions.indexOf('import')
-  // Why compare indices: `--conditions` appends and hooks may prepend, so `require` before `import` identifies CJS.
-  return requireIndex !== -1 && (importIndex === -1 || requireIndex < importIndex)
-}
+type HookContext = { importAttributes?: unknown }
 
-function asSyncImportHook<Context extends { conditions: string[] }, Result>(
+function asSyncImportHook<Context extends HookContext, Result>(
   hook: (target: string, context: Context, next: NextHook<Context, Result>) => Result
 ): typeof hook {
   const importHook: typeof hook = (target, context, next) => {
-    if (isRequireCall(context.conditions)) {
+    // Why `importAttributes`: Node sets it on ESM imports and omits it on CJS `require()`,
+    // so custom `--conditions` or hooks adding `require` cannot misclassify an import.
+    if (context.importAttributes === undefined) {
       return next(target, context)
     }
     try {
