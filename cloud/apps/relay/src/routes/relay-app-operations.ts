@@ -66,7 +66,7 @@ export type RelayAppOperations = {
   cellIncarnation?: string
   cellSeatFeed?: (sinceSeq: number | null) => CellSeatFeedPage
   cellFlags?: () => AppliedControlFlags<CellFlags>
-  // Step 5 on directors; absent keeps today's path for every request.
+  // Reserve placement on directors; absent keeps today's path for every request.
   reservePlacement?: ReserveAssignment
   // Relay edge on directors; absent (no edge URL) keeps today's path for every request.
   edgeAssignments?: EdgeAssignments
@@ -100,7 +100,7 @@ export type RelayAppOperations = {
   recordStickySlot?: (sample: StickySlotSample) => void
   recordAssignmentUnavailable?: (cause: AssignmentUnavailableCause) => void
   recordRegionRequest?: (region: RelayRegion | undefined) => void
-  // Step 3 shadow directory; absent unless the director polls seat feeds.
+  // Shadow seat directory; absent unless the director polls seat feeds.
   shadowSeats?: ShadowSeatDirectory
   compareShadowSeats?: (
     route: ShadowCompareRoute,

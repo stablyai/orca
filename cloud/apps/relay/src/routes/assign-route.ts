@@ -236,7 +236,7 @@ export function registerAssignRoute(
         })
       }
     }
-    // Step 5: switched-on cells answer from the map; anything else keeps today's path below.
+    // Reserve placement: switched-on cells answer from the map; anything else keeps today's path below.
     let step5: Pick<AssignOptions, 'epochFloor' | 'placeFresh' | 'regionReserve' | 'reserveSpill'> = {}
     if (operations.reservePlacement && body.data.regionCorrection?.action !== 'report') {
       let plan: ReservePlan
