@@ -5244,6 +5244,7 @@
         "keptMany": "Başka sohbetlerin üzerine yazdığı {{count}} satır korundu",
         "keptOne": "Başka bir sohbetin üzerine yazdığı satır korundu",
         "owner": "Siz, Ayarlar üzerinden",
+        "cli": "Orca CLI üzerinden",
         "secret": "{{author}} · Gizli bilgi içerdiği için geri alınamaz",
         "tidied_one": "{{count}} satır düzenlendi",
         "tidied_other": "{{count}} satır düzenlendi",

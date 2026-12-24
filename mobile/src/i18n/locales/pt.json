@@ -5382,6 +5382,7 @@
         "keptMany": "Manteve {{count}} linhas que outros chats sobrescreveram",
         "keptOne": "Manteve uma linha que outro chat sobrescreveu",
         "owner": "Você, em Configurações",
+        "cli": "Pela CLI do Orca",
         "secret": "{{author}} · Não pode ser desfeito: continha um segredo",
         "tidied_one": "Arrumou {{count}} linha",
         "tidied_other": "Arrumou {{count}} linhas",
