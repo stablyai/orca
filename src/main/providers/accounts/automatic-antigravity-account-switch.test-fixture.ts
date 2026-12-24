@@ -1,3 +1,4 @@
+import type { AutomaticSwitchStop } from './automatic-switch-adapter'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect } from 'vitest'
@@ -190,7 +191,7 @@ export async function createAgyHarness(
       }
     }
   }
-  const stops: string[] = []
+  const stops: AutomaticSwitchStop[] = []
   const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
     switchAntigravityAfterLimit(
       {

@@ -139,7 +139,10 @@ export type AutomaticAccountSwitchCut = {
   }
 }
 
-export type AutomaticSwitchStop = AutomaticAccountSwitchReason | 'waiting'
+export type AutomaticSwitchStop =
+  | AutomaticAccountSwitchReason
+  | 'waiting'
+  | { external: ReadonlySet<string> }
 
 export type HostAutomaticAccountSwitchRequest = {
   provider: AutomaticSwitchProvider

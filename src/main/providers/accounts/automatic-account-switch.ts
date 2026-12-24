@@ -57,12 +57,8 @@ import {
 
 export { sameAutomaticSwitchSettings, type AccountSwitchSettings, type ManagedAccountLane }
 export type { AutomaticAccountSwitchCut }
-export type AutomaticAccountSwitchRequest = {
-  stop?: HostAutomaticAccountSwitchRequest['stop']
+export type AutomaticAccountSwitchRequest = Omit<HostAutomaticAccountSwitchRequest, 'hostId'> & {
   provider: OrderedAccountProvider
-  cuts: readonly AutomaticAccountSwitchCut[]
-  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
-  commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
@@ -111,13 +107,11 @@ export async function switchAccountAfterLimit(
   const deadlineAt = now + SWITCH_LOCAL_OP_TIMEOUT_MS
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   let accounts = deps.lane.accounts(settings) ?? []
-  const skipHome =
-    provider === 'claude'
-      ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
-      : undefined
+  const checkHome =
+    provider === 'claude' ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)) : undefined
   settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
     ...deps,
-    skipHome
+    skipHome: checkHome && ((p) => checkHome(p).then((r) => !r.ok || r.value))
   })
   after = automaticAccountSwitchAfter(settings, provider)
   if (after >= now || !deps.canPrepare()) {
@@ -160,8 +154,12 @@ export async function switchAccountAfterLimit(
   )
   const trigger = affected[0]
   const active = accounts.find((account) => account.id === id)
-  if (!trigger || (id !== null && !active) || (skipHome && (await skipHome(launch.path)))) {
-    return stop?.(!trigger || (id !== null && !active) ? 'source_unknown' : 'unnamed')
+  if (!trigger || (id !== null && !active)) {
+    return stop?.('source_unknown')
+  }
+  const billing = checkHome && (await checkHome(launch.path))
+  if (billing && (!billing.ok || billing.value)) {
+    return stop?.(billing.ok ? { external: new Set(affected.map((c) => c.id)) } : 'timeout')
   }
   const { onwardFrom, onwardHop, reasonResult } = onwardSwitchMeta(
     onward,

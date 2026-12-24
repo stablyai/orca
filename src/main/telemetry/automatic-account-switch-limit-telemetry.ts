@@ -181,6 +181,9 @@ export class AutomaticSwitchLimitReachedDeduper {
         this.attempt(c.id, c.cut, now(), 'moved', hop)
       } else if (skip && skip.reason !== 'stays-on-profile') {
         this.attempt(c.id, c.cut, now(), skip.timedOut ? 'timeout' : skip.reason, skip.hop, skip)
+      } else if (typeof stopped === 'object') {
+        const reason = stopped.external.has(c.id) ? 'external_login' : 'source_unknown'
+        this.attempt(c.id, c.cut, now(), reason)
       } else if (stopped !== 'waiting' && !waiting?.has(c.id)) {
         this.attempt(
           c.id,
