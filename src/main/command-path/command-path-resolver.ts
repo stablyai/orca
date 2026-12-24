@@ -5,12 +5,12 @@ import path from 'node:path'
 import {
   getExecutableNames,
   stripWindowsPathQuotes
-} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { isRunnableWindowsAppExecutionAlias } from '../../../shared/shell/command-resolution/windows-app-execution-alias'
-import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { isRunnableWindowsAppExecutionAlias } from '../../shared/shell/command-resolution/windows-app-execution-alias'
+import { forEachWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
 import { directoryNameKey } from './command-path-directory'
 import { readDetectionDirectoryViaWorker } from './command-path-directory-worker-client'
-import { readWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
+import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 
 export type ResolveCommandOptions = {
   /** Defaults to `process.platform`. Lets tests exercise the win32 lookup on posix. */
