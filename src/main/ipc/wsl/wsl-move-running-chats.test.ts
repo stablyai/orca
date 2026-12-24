@@ -158,7 +158,7 @@ it('refuses when the chats cannot be read', async () => {
   expect(sleeps).toBe(0)
 })
 
-it('does not call the move paused when a message restarts a chat after its Sleep', async () => {
+it('lifts the fence instead of pausing when a message restarts a chat after its Sleep', async () => {
   await finishATurn()
   const deps = driverDeps('move')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused quiesce reads only these.
@@ -168,6 +168,7 @@ it('does not call the move paused when a message restarts a chat after its Sleep
     journalKey: 'chat-after-sleep',
     manifest: { source: { distro: 'Ubuntu' } }
   } as unknown as WslMoveCutover
+  const fenced = new Set<string>()
   const result = await quiesceWslMove(
     prepared,
     { ...scope(), panes: [] },
@@ -179,14 +180,16 @@ it('does not call the move paused when a message restarts a chat after its Sleep
         return { hints: [], unreadablePaneKeys: [], noCwdPaneKeys: [], staleCwdPaneKeys: [] }
       },
       proveExited: async () => ({ verdict: 'exited' }),
-      writeCutover: () => {},
-      removeCutover: () => {},
+      writeCutover: (cutover) => fenced.add(cutover.migrationId),
+      removeCutover: (id) => fenced.delete(id),
       now: () => new Date(0)
     }
   )
   expect(result).toMatchObject({
     outcome: 'refused',
     reason: 'terminals-blocked',
-    blockers: blockedByChat().blockers
+    blockers: blockedByChat().blockers,
+    fenceLifted: true
   })
+  expect([...fenced]).toEqual([])
 })

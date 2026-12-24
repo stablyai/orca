@@ -1,3 +1,4 @@
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { showNestedWorktreePreservedBranchesToast } from '@/components/sidebar/workspace-actions/deletion/nested-worktree-preserved-branches-toast'
 import {
@@ -7,10 +8,7 @@ import {
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import {
-  callRuntimeRpc,
-  callRuntimeRpcResponse
-} from '../../../../runtime/rpc/calls/runtime-rpc-call'
+import { callRuntimeRpcResponse } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import type { RemoveWorktreeOptions } from './worktree-removal-options'
@@ -38,7 +36,9 @@ export async function dispatchWorktreeRemoval(args: {
   get: WorktreeSliceGet
   target: RuntimeClientTarget
   options: RemoveWorktreeOptions | undefined
+  recordRuntime?: (runtimeId: string | undefined) => void
   proof?: { runtimeId: string; revision: () => number; samePairing: () => boolean }
+  onRefused?: () => void
   /** Re-checks mid-flight ownership immediately before the destructive call. */
   assertCurrent: () => void
 }): Promise<RemoveWorktreeResult> {
@@ -47,16 +47,27 @@ export async function dispatchWorktreeRemoval(args: {
   try {
     reply = await requestWorktreeRemoval(args, receiptId)
   } catch (error) {
-    // An RPC failure that carries proof is the host's answer, not a lost reply.
+    const lost = isWorktreeRemovalReplyLost(error)
     if (error instanceof RuntimeRpcCallError) {
-      const refusal = readStructuredSessionTeardownRefusal(error.response.error.data)
+      const data = error.response.error.data
+      const refusal = readStructuredSessionTeardownRefusal(data)
+      const retired =
+        data &&
+        typeof data === 'object' &&
+        'branchCleanupRetired' in data &&
+        data.branchCleanupRetired === true
+      if (!retired && (!lost || refusal)) {
+        args.onRefused?.()
+      }
       if (refusal) {
         throw new StructuredSessionTeardownRefusedError(error.message, refusal.observation, {
           cause: error
         })
       }
+    } else if (!lost && args.target.kind === 'local') {
+      args.onRefused?.()
     }
-    if (args.options?.mode === 'forget-local' || !isWorktreeRemovalReplyLost(error)) {
+    if (args.options?.mode === 'forget-local' || !lost) {
       throw error
     }
     const settle = () =>
@@ -85,9 +96,21 @@ export async function dispatchWorktreeRemoval(args: {
     reply = receipt.result
   }
   // The host answered: decode outside recovery, so no reply text can start it.
-  const result = readWorktreeRemovalReply(reply)
+  const result = readWorktreeRemovalReply(reply, args.onRefused)
+  if (result?.replacementCheckoutAtPath === true) {
+    args.onRefused?.()
+  }
   showNestedWorktreePreservedBranchesToast(result?.nestedPreservedBranches)
   warnIfDetachedCommitsNotSaved(result)
+  // An older relay can reconnect to a new runtime without checking which one receives the request.
+  if (
+    result?.preservedBranch &&
+    !result.preservedBranchRuntimeId &&
+    args.target.kind === 'environment' &&
+    parseRelayedWslHostEnvironmentId(args.target.environmentId)
+  ) {
+    return { ...result, preservedBranch: { ...result.preservedBranch, head: undefined } }
+  }
   return result
 }
 
@@ -144,7 +167,8 @@ async function readConfirmedHostRow(
 }
 
 function readWorktreeRemovalReply(
-  reply: RemoveWorktreeResult | WorktreeRemovalRefusedReply
+  reply: RemoveWorktreeResult | WorktreeRemovalRefusedReply,
+  onRefused?: () => void
 ): RemoveWorktreeResult {
   // `!reply`: existing callers already tolerate an undefined reply from stale harnesses.
   if (!reply || !('refused' in reply)) {
@@ -152,6 +176,7 @@ function readWorktreeRemovalReply(
   }
   const refusal = readStructuredSessionTeardownRefusal(reply.refused)
   if (refusal && typeof reply.message === 'string') {
+    onRefused?.()
     throw new StructuredSessionTeardownRefusedError(reply.message, refusal.observation)
   }
   // Malformed proof is no proof: a plain failure, never a session reason and never a lost reply.
@@ -173,8 +198,8 @@ async function requestWorktreeRemoval(
     return window.api.worktrees.forgetLocal({ worktreeId, hostId, ...snapshotPruneBatch })
   }
   const beforeSend = () => {
-    args.assertCurrent()
     options?.assertBeforeDispatch?.()
+    args.assertCurrent()
   }
   if (target.kind === 'local') {
     beforeSend()
@@ -194,7 +219,7 @@ async function requestWorktreeRemoval(
   }
   const selector = toRuntimeWorktreeSelector(worktreeId)
   const effectiveHostId = proof ? hostId : qualifyRuntimeCallHost(target, hostId)
-  return callRuntimeRpc<RemoveWorktreeResult>(
+  const { result, _meta } = await callRuntimeRpcResponse<RemoveWorktreeResult>(
     target,
     'worktree.rm',
     {
@@ -225,6 +250,8 @@ async function requestWorktreeRemoval(
       wake: true
     }
   )
+  args.recordRuntime?.(_meta?.runtimeId)
+  return result
 }
 
 export function qualifyRuntimeCallHost(

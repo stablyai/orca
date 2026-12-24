@@ -3455,6 +3455,19 @@
           "bots": "bots",
           "items": "Einträge"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Lokalen Netzwerkzugriff in Terminals behalten",
+        "description": "Verhindert, dass Terminals auf diesem Mac nach einem Orca-Update oder Absturz den Zugriff auf dein lokales Netzwerk verlieren.",
+        "copy": "Ohne diese Option können Terminals auf diesem Mac den Zugriff auf dein lokales Netzwerk verlieren („No route to host“), nachdem Orca aktualisiert wurde oder der Terminaldienst abgestürzt ist. Das Ein- oder Ausschalten wird erst nach einem Neustart des Terminaldienstes wirksam. Dabei enden laufende Sitzungen; Orca zu beenden reicht nicht aus.",
+        "restartBanner": "Starte den Terminaldienst neu, um die Änderung anzuwenden. Laufende Sitzungen werden dabei beendet.",
+        "restart": "Terminals neu starten",
+        "kw": {
+          "localNetwork": "lokales netzwerk",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
+        }
       }
     },
     "recoverServer": {
@@ -25937,7 +25950,7 @@
         "inlineVisualsToggleLabel": "Eingebettete Grafiken umschalten",
         "followUpBehaviorShortcutCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. {{shortcut}} kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "sendShortcutTitle": "Nachrichten senden mit",
-        "sendShortcutCopy": "Wähle {{shortcut}}, um mit Enter neue Zeilen einzufügen.",
+        "sendShortcutCopy": "Wähle {{shortcut}} oder {{shiftShortcut}}, um mit Enter neue Zeilen einzufügen.",
         "sendShortcutSearchNewLine": "neue Zeile",
         "sendShortcutSearchShortcut": "Tastenkürzel",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
@@ -28644,6 +28657,7 @@
   "fileSearch": {
     "failed": "Suche fehlgeschlagen. Erneut versuchen.",
     "filters": {
+      "textOnlyNote": "Filter und Suchoptionen gelten nur für „Text“, nicht für „Dateien“.",
       "toggle": "Suchdetails ein-/ausblenden",
       "active": "{{count}} aktiv",
       "includeSummary": "Einschließen: {{patterns}}",
@@ -34499,7 +34513,7 @@
       "errors": {
         "capacityReached": "Orca kann derzeit keinen weiteren Discord-Servern hinzugefügt werden. Versuche es später erneut.",
         "off": "Discord ist noch nicht verfügbar.",
-        "notAllowed": "Discord ist für dieses Orca-Konto noch nicht aktiviert.",
+        "notAllowed": "Discord ist für dieses Konto nicht verfügbar.",
         "notLinked": "Verknüpfe zuerst dein Discord-Konto und versuche es dann erneut.",
         "notInstalled": "Orca ist auf diesem Discord-Server nicht installiert.",
         "notConnected": "Dieser Discord-Server ist bereits getrennt.",
