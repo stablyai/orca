@@ -265,6 +265,23 @@ it.each([
   }
 )
 
+it('an expired Monitor owes nothing past its notice, which has no run id', async () => {
+  const { host, send, frame, answer } = await queuedAnswer({ tasks: ['a', 'b', 'x'] })
+  answer('b', 'Second.')
+  await host.flushStreamedEvents(sessionId)
+  const { run } = await send('second')
+  const monitor = { type: 'tool_use', id: 'call-logs', name: 'Monitor', input: {} }
+  frame({ type: 'assistant', uuid: 'monitor', message: { role: 'assistant', content: [monitor] } })
+  frame(taskStarted('logs', 'call-logs', 'local_bash'))
+  const ending = { type: 'system', task_id: 'logs', run_id: 'logs' }
+  frame({ ...ending, subtype: 'task_updated', uuid: 'killed', patch: { status: 'killed' } })
+  frame({ ...taskNotif('expired', 'logs', 'call-logs'), ...ending, status: 'stopped' })
+  frame(taskLine('logs'))
+  frame(assistantText('final', 'Final.'))
+  frame({ ...successResult('sent-second'), num_turns: 3, user_message_uuid: 'second' })
+  expect(await run).toEqual({ outcome: 'success', message: 'Final.' })
+})
+
 it('ten silent minutes release the run and a switch that waited on the answer', async () => {
   // A faked setTimeout would also expire journal reads still in flight.
   vi.useFakeTimers({ toFake: ['performance'], shouldAdvanceTime: true })

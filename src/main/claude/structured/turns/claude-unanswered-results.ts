@@ -77,24 +77,24 @@ export class ClaudeUnansweredResults {
       frame.subtype === 'task_notification' ||
       (frame.subtype === 'task_updated' && terminalClaudeTaskRunState(status) !== null)
     const run = ending && taskAliasId(frame.run_id)
-    if (!run) {
-      const wasOpen = this.turn.isOpen
-      this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, this.soleOrigin(launch))
-      if (ending && (this.pending.size > 0 || (!wasOpen && this.turn.isOpen))) {
-        this.lines.add(launch)
-      }
-      return
-    }
     const id = taskAliasId(frame.task_id)
-    const selection = id ? this.invocations.selection(frame, id) : undefined
+    const selection = run && id ? this.invocations.selection(frame, id) : undefined
     const task = selection?.invocation
+    const stopped = status === 'killed' || status === 'stopped'
     if (
       selection?.replayed ||
       task?.excluded ||
-      (task?.stopRequested &&
-        task.subagent === false &&
-        (status === 'killed' || status === 'stopped'))
+      (task?.stopRequested && task.subagent === false && stopped)
     ) {
+      return
+    }
+    // Claude's notice of an expired Monitor omits the run id. One it stopped itself gets no notice.
+    if (!run || (task?.monitor && stopped)) {
+      const wasOpen = this.turn.isOpen
+      this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, this.soleOrigin(launch))
+      if (ending && ((!run && this.pending.size > 0) || (!wasOpen && this.turn.isOpen))) {
+        this.lines.add(launch)
+      }
       return
     }
     const call = taskAliasId(frame.tool_use_id) ?? task?.toolUseId
