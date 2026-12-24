@@ -85,6 +85,7 @@ async function openRoom(posts: Map<string, BotGroupMessage>) {
   })
   return {
     box: () => draft.text,
+    type: (text: string) => act(async () => draft.edit(text)),
     post: (text: string, reply: 'answered' | 'lost' = 'answered') =>
       act(async () => {
         replyIsLost = reply === 'lost'
@@ -117,6 +118,7 @@ it('gives the bots one post when its reply was lost and it is sent again', async
   // Asked for again on purpose, it is a post of its own.
   await room.post('cut release 2.4', 'lost')
   expect(texts()).toEqual(['cut release 2.4', 'cut release 2.4'])
+  await room.type(' cut release 2.4')
   await room.showPosts()
   expect(room.box()).toBe('')
   await room.post('cut release 2.4')

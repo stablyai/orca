@@ -67,9 +67,11 @@ export function useMobileBotGroupDraft(
     clearReturned: (sent: string) =>
       setMobileNativeChatDraftText(key, (current) => {
         const kept = current.trimEnd()
-        const returned = sent.trimEnd()
-        const inBox = kept === returned || kept.endsWith(`\n\n${returned}`)
-        return inBox ? kept.slice(0, kept.length - returned.length).trimEnd() : current
+        const returned = sent.trim()
+        const before = kept.slice(0, kept.length - returned.length)
+        const words = before.trimEnd()
+        const startsParagraph = words === '' || before.slice(words.length).includes('\n\n')
+        return kept.endsWith(returned) && startsParagraph ? words : current
       })
   }
 }
