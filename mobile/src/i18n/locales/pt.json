@@ -1132,8 +1132,8 @@
       "chip": "Objetivo",
       "exitMode": "Sair do modo de objetivo",
       "placeholder": "Descreva seu objetivo e defina resultados mensuráveis para obter os melhores resultados",
-      "pursuing": "Buscando o objetivo",
-      "set": "Objetivo definido",
+      "pursuing": "Objetivo",
+      "set": "Objetivo",
       "paused": "Objetivo pausado",
       "blocked": "Objetivo bloqueado",
       "limited": "Objetivo limitado",
@@ -5382,6 +5382,7 @@
         "keptMany": "Manteve {{count}} linhas que outros chats sobrescreveram",
         "keptOne": "Manteve uma linha que outro chat sobrescreveu",
         "owner": "Você, em Configurações",
+        "cli": "Pela CLI do Orca",
         "secret": "{{author}} · Não pode ser desfeito: continha um segredo",
         "tidied_one": "Arrumou {{count}} linha",
         "tidied_other": "Arrumou {{count}} linhas",
@@ -7260,6 +7261,11 @@
                 "message": "O uso do Codex será atualizado na próxima vez que ele for executado."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Ainda sem uso nesta janela"
+              }
+            },
             "1804cd8c3f": "Atualizando login",
             "bf2e739f18": "Login indisponível",
             "f8f0f9d8cc": "Problema de rede",
@@ -7306,6 +7312,9 @@
           },
           "StatusBar": {
             "c676918adc": "Padrão do sistema"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Leitura anterior de {{time}}"
           }
         }
       }
@@ -7406,6 +7415,7 @@
           "museApiKeySignIn": "O uso do Muse está indisponível. O Muse está conectado com uma chave de API, não com uma assinatura.",
           "museNoAllowance": "O uso do Muse está indisponível. Esta conta não possui cota de assinatura do Muse.",
           "museAllowanceNotReported": "O uso do Muse está indisponível. O Muse não informou uma cota de assinatura.",
+          "museUsageNotReported": "O Muse ainda não informou o uso nesta janela. Ele aparecerá depois que você usar o Muse novamente.",
           "opencodeGoFailedStatus": "Falha na solicitação de uso do OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Falha na solicitação de uso do OpenCode Go (erro de rede)",
           "opencodeGoFailedErrorName": "Falha na solicitação de uso do OpenCode Go ({{errorName}})",
@@ -7430,6 +7440,7 @@
           "antigravityNoQuotaReported": "O uso do Antigravity não está disponível. O Antigravity CLI não informou nenhuma cota.",
           "antigravityNoQuotaReportedExit": "O uso do Antigravity não está disponível. O Antigravity CLI não informou nenhuma cota (código {{code}}).",
           "antigravitySignedOut": "O uso do Antigravity não está disponível. Faça login com `agy` para informar a cota desta conta.",
+          "antigravityAccountUnconfirmed": "O uso do Antigravity não está disponível. O Orca não conseguiu confirmar a qual conta ele pertence. Atualize o uso para tentar novamente.",
           "antigravityRefreshCancelled": "A atualização de uso do Antigravity foi cancelada.",
           "antigravityCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente (versão encontrada: {{detectedVersion}}). Atualize a agy CLI para mostrar a cota na barra de status.",
           "antigravityCliVersionUnreadable": "O uso do Antigravity não está disponível porque não foi possível ler a versão da agy CLI. Atualize o agy para {{minVersion}} ou mais recente.",

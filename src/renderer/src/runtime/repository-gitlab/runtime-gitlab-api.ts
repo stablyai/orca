@@ -70,8 +70,7 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         }
       }
     },
-    // The host's gitlab.listWorkItems has no WSL gate, so the wake flag is dropped.
-    listWorkItems: ({ wakeWslDistro: _wake, ...args }) =>
+    listWorkItems: (args) =>
       route<GitLabApiResult<'listWorkItems'>>(GITLAB_WEB_RPC_METHODS.listWorkItems, args),
     issue: () => Promise.resolve(null),
     listIssues: async (args) => {
