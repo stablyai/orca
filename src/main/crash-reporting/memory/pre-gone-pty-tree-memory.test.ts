@@ -253,6 +253,25 @@ describe('capturePtyTreeMemoryAtIncident', () => {
     })
   })
 
+  it('leaves an agent older than the terminal whose reused PID it names to the agent total', async () => {
+    const mod = await samplerWithAgents(
+      [150],
+      [
+        proc(150, 200, 'claude', 40),
+        proc(151, 150, 'node', 20),
+        proc(200, 1, 'pwsh', 10),
+        proc(201, 200, 'git', 5)
+      ]
+    )
+
+    expect(await mod.capturePtyTreeMemoryAtIncident(healthyIncident)).toMatchObject({
+      ptyTreeMemoryPreGoneProcessCount: 2,
+      ptyTreeMemoryPreGoneMemoryMB: 15,
+      ptyTreeMemoryPreGoneAgentProcessCount: 2,
+      ptyTreeMemoryPreGoneAgentMemoryMB: 60
+    })
+  })
+
   it('reports a terminal-only host with no agent memory', async () => {
     const mod = await samplerWithAgents([], [proc(200, 1, 'pwsh', 10)])
 

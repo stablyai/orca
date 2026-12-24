@@ -245,7 +245,8 @@ async function collectPtyTreeMemory(
     return null
   }
   const claimed = new Set<number>()
-  const ptys = claimPtyProcessTrees(index, roots.ptys, claimed).flatMap((tree) => tree.rows)
+  // Start order keeps a terminal on a reused PID from taking an older agent's tree.
+  const ptys = claimPtyProcessTrees(index, roots.ptys, claimed, true).flatMap((tree) => tree.rows)
   const agents = roots.agentPids.flatMap((pid) => claimProcessTree(index, pid, claimed, true))
   await readExecutableNames([...ptys, ...agents])
   return summarizePtyTreeMemory(index, roots, daemonPid, { ptys, agents })
