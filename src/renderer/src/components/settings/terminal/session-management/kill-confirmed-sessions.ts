@@ -26,8 +26,9 @@ async function killOneSession(session: PtyManagementSession): Promise<void> {
 }
 
 async function killOlderHostSessions(sessions: PtyManagementSession[]): Promise<void> {
-  const { remainingCount } = await window.api.pty.management.killOlderHostSessions({ sessions })
-  if (remainingCount === 0) {
+  const { remainingCount, listingIncomplete } =
+    await window.api.pty.management.killOlderHostSessions({ sessions })
+  if (remainingCount === 0 && !listingIncomplete) {
     toast.success(
       translate(
         'settings.terminal.manageSessions.olderHostsStopped',

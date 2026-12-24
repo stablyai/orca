@@ -24,7 +24,13 @@ export async function listSessionsOfEveryAdapter(
 ): Promise<DaemonSessionListing> {
   const results = await Promise.allSettled(
     adapters.map(async (adapter) => {
-      const sessions = await adapter.listSessions()
+      const sessions = await adapter.listSessions().catch((error: unknown) => {
+        // A host retires only after proving it owns no sessions, and then stops answering.
+        if (adapter.hasRetiredForIdle()) {
+          return []
+        }
+        throw error
+      })
       return sessions.map<DaemonSessionInfo>((s) => ({
         ...s,
         protocolVersion: adapter.protocolVersion
@@ -61,14 +67,18 @@ export function isConfirmedSession(
   )
 }
 
-/** Stops each session on the host that listed it; returns the ids not proven gone. */
+function hostSessionKey(session: DaemonSessionInfo): string {
+  return `${session.protocolVersion}:${session.sessionId}`
+}
+
+/** Stops each session on the host that listed it; returns the sessions not proven gone. */
 export async function stopDaemonSessions(
   adapters: readonly DaemonPtyAdapter[],
   targets: readonly DaemonSessionInfo[]
-): Promise<Set<string>> {
-  let remainingIds = new Set(targets.map((session) => session.sessionId))
-  if (remainingIds.size === 0) {
-    return remainingIds
+): Promise<DaemonSessionInfo[]> {
+  let remaining = [...targets]
+  if (remaining.length === 0) {
+    return remaining
   }
   // Each session owns its kill ladder; one rejection must not abort the others.
   await Promise.allSettled(
@@ -81,23 +91,21 @@ export async function stopDaemonSessions(
   )
 
   const pollDeadline = Date.now() + POLL_WINDOW_MS
-  while (Date.now() < pollDeadline && remainingIds.size > 0) {
+  while (Date.now() < pollDeadline && remaining.length > 0) {
     await sleep(POLL_INTERVAL_MS)
-    const polled = await listSessionsOfEveryAdapter(adapters)
-    const listedIds = new Set(polled.sessions.map((session) => session.sessionId))
+    const awaitedVersions = new Set(remaining.map((session) => session.protocolVersion))
+    const polled = await listSessionsOfEveryAdapter(
+      adapters.filter((adapter) => awaitedVersions.has(adapter.protocolVersion))
+    )
+    const listedKeys = new Set(polled.sessions.map(hostSessionKey))
     // Per generation: an answer proves its own sessions' state; a failed one keeps the last confirmed state.
-    remainingIds = new Set(
-      targets
-        .filter(
-          (session) =>
-            remainingIds.has(session.sessionId) &&
-            (polled.unlistedVersions.has(session.protocolVersion) ||
-              listedIds.has(session.sessionId))
-        )
-        .map((session) => session.sessionId)
+    remaining = remaining.filter(
+      (session) =>
+        polled.unlistedVersions.has(session.protocolVersion) ||
+        listedKeys.has(hostSessionKey(session))
     )
   }
-  return remainingIds
+  return remaining
 }
 
 /** Stops only confirmed sessions that an older host still owns; the current host is never asked. */
@@ -105,14 +113,15 @@ export async function stopConfirmedOlderHostSessions(
   adapters: readonly DaemonPtyAdapter[],
   currentProtocolVersion: number,
   confirmed: readonly ConfirmedDaemonSession[]
-): Promise<{ killedCount: number; remainingCount: number }> {
+): Promise<{ killedCount: number; remainingCount: number; listingIncomplete?: boolean }> {
   const olderHosts = adapters.filter((a) => a.protocolVersion < currentProtocolVersion)
   const { sessions, unlistedVersions } = await collectOwnerSessions(olderHosts)
   const targets = sessions.filter((live) => confirmed.some((c) => isConfirmedSession(live, c)))
   const uncheckedCount = confirmed.filter((c) => unlistedVersions.has(c.protocolVersion)).length
-  const remainingIds = await stopDaemonSessions(olderHosts, targets)
+  const remaining = await stopDaemonSessions(olderHosts, targets)
   return {
-    killedCount: targets.length - remainingIds.size,
-    remainingCount: remainingIds.size + uncheckedCount
+    killedCount: targets.length - remaining.length,
+    remainingCount: remaining.length + uncheckedCount,
+    ...(unlistedVersions.size > 0 ? { listingIncomplete: true } : {})
   }
 }

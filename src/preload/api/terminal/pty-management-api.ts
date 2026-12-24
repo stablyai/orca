@@ -82,7 +82,7 @@ export type PtyManagementApi = {
   killOne: (session: PtyManagementConfirmedSession) => Promise<{ success: boolean }>
   killOlderHostSessions: (args: {
     sessions: PtyManagementConfirmedSession[]
-  }) => Promise<{ killedCount: number; remainingCount: number }>
+  }) => Promise<{ killedCount: number; remainingCount: number; listingIncomplete?: boolean }>
   restart: (confirmedNonce?: string) => Promise<DaemonRestartResult>
   macTccAttribution: () => Promise<{
     health: PtyManagementMacTccAttributionHealth

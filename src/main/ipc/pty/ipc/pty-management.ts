@@ -243,12 +243,11 @@ export function registerDaemonManagementHandlers(
         return { killedCount: 0, remainingCount: 0, killedSessionIds: [], ...incomplete }
       }
 
-      const remainingOriginalIds = await stopDaemonSessions(adapters, initial)
-      const remainingOriginalCount = remainingOriginalIds.size
-      const killedCount = initialCount - remainingOriginalCount
+      const remaining = await stopDaemonSessions(adapters, initial)
+      const remainingOriginalIds = new Set(remaining.map((s) => s.sessionId))
       return {
-        killedCount,
-        remainingCount: remainingOriginalCount,
+        killedCount: initialCount - remaining.length,
+        remainingCount: remaining.length,
         killedSessionIds: [...initialIds].filter(
           (sessionId) => !remainingOriginalIds.has(sessionId)
         ),
@@ -287,7 +286,7 @@ export function registerDaemonManagementHandlers(
     async (
       _event,
       args: { sessions: ConfirmedDaemonSession[] }
-    ): Promise<{ killedCount: number; remainingCount: number }> => {
+    ): Promise<{ killedCount: number; remainingCount: number; listingIncomplete?: boolean }> => {
       const provider = getDaemonProvider()
       if (!provider || !Array.isArray(args?.sessions)) {
         return { killedCount: 0, remainingCount: 0 }
