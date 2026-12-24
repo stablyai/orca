@@ -219,7 +219,7 @@ export function AgentKanbanBoard({
       <div
         className={cn('relative flex flex-col bg-background text-foreground', containerClassName)}
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
+        <div className="@container flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
           <h1 className="text-[13px] font-semibold">{t('dashboardPopout.title', 'Agents')}</h1>
           <span className="text-[11px] text-muted-foreground">
             {t('dashboardPopout.total', '{{count}} total', {
@@ -227,7 +227,7 @@ export function AgentKanbanBoard({
             })}
           </span>
           {onClose ? (
-            <Badge variant="compactMuted" className="min-w-0 shrink">
+            <Badge variant="compactMuted" className="min-w-0 shrink @max-sm:hidden">
               <span className="truncate">
                 {t('dashboardPopout.overWorkspace', 'Over your workspace')}
               </span>
@@ -236,7 +236,7 @@ export function AgentKanbanBoard({
           {headerActions || onClose ? (
             <div className="ml-auto flex shrink-0 items-center gap-1">
               {onClose ? (
-                <span className="mr-1 flex items-center gap-1 text-2xs text-muted-foreground">
+                <span className="mr-1 flex items-center gap-1 text-2xs text-muted-foreground @max-sm:hidden">
                   <ShortcutKeyCombo keys={['Esc']} size="compact" />
                   {t('dashboardPopout.escClose', 'Close')}
                 </span>
