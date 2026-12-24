@@ -34627,7 +34627,7 @@
       "errors": {
         "capacityReached": "지금은 더 이상 Discord 서버에 Orca를 추가할 수 없습니다. 나중에 다시 시도하세요.",
         "off": "아직 Discord를 사용할 수 없습니다.",
-        "notAllowed": "이 Orca 계정에서는 아직 Discord를 사용할 수 없습니다.",
+        "notAllowed": "이 계정에서는 Discord를 사용할 수 없습니다.",
         "notLinked": "먼저 Discord 계정을 연결한 후 다시 시도하세요.",
         "notInstalled": "해당 Discord 서버에 Orca가 설치되어 있지 않습니다.",
         "notConnected": "해당 Discord 서버는 이미 연결이 해제되었습니다.",
