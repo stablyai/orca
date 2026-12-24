@@ -120,6 +120,8 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       session.predictiveEcho?.setForegroundProgram(null)
     }
     session.handledExitPtyId = ptyId
+    // A replacement can reuse this id, so the notice must go with the process, not the id.
+    session.deps.clearPaneProcessExit?.(session.pane.id, ptyId)
     noteHiddenAgentResumePtyEnded(session)
     const processExitState =
       session.processExitStateByPtyId.get(ptyId) ?? session.currentProcessExitState
