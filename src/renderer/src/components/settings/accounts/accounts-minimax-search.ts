@@ -56,8 +56,26 @@ export const getAccountsMiniMaxSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.9b6ce52c36', 'MiniMax usage'),
     description: translate(
       'auto.components.settings.accounts.search.f8374c3151',
-      'Configure MiniMax usage tracking. Pick the overseas or China endpoint, then paste a session cookie or save an API key that works on either host.'
+      'Choose the overseas or China endpoint, then add a session cookie or API key.'
     ),
     keywords: uniqueKeywords(Object.values(getAccountsMiniMaxRowKeywords()).flat())
+  },
+  {
+    targetSectionId: ACCOUNTS_MINIMAX_SECTION_ID,
+    title: translate('auto.components.settings.AccountsPane.bf160bb6c0', 'Group ID override'),
+    description: translate(
+      'auto.components.settings.AccountsPane.b1e2743313',
+      'Optional. Leave blank to use minimax_group_id_v2 from the cookie.'
+    ),
+    keywords: getAccountsMiniMaxRowKeywords().groupId
+  },
+  {
+    targetSectionId: ACCOUNTS_MINIMAX_SECTION_ID,
+    title: translate('auto.components.settings.AccountsPane.4ff2af7524', 'Usage model names'),
+    description: translate(
+      'auto.components.settings.AccountsPane.5cf4b0f85f',
+      'Optional comma-separated model names. Leave as general unless MiniMax returns a model-specific error.'
+    ),
+    keywords: getAccountsMiniMaxRowKeywords().model
   }
 ])

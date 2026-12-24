@@ -11,7 +11,7 @@ export function getInsertFinalNewlineSearchEntry(t: Translate = translate) {
     title: t('settings.editorInsertFinalNewline.62aa3336d9', 'Insert final newline'),
     description: t(
       'settings.editorInsertFinalNewline.description',
-      'Add a line break when saving a non-empty code file that does not end with one. Off by default.'
+      'End nonempty code files with a line break on save. Off by default.'
     ),
     keywords: [
       ...translateSearchKeyword(

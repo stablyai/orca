@@ -540,7 +540,8 @@ describe('purgeStaleRuntimeHostState', () => {
     const after = store.getState()
     expect(after.folderWorkspaces.map((f) => f.id)).toEqual(['folder-local'])
     expect(after.repos.map((r) => r.id)).toEqual(['repo-local'])
-    expect(after.worktreesByRepo['repo-a']).toEqual([])
+    // repo-a left `repos` with its only host, so no empty row list stays behind for it.
+    expect(after.worktreesByRepo['repo-a']).toBeUndefined()
     expect(after.worktreesByRepo['repo-local']?.map((w) => w.id)).toEqual([wtLocal])
     expect(after.tabsByWorktree[folderA]).toBeUndefined()
     expect(after.unifiedTabsByWorktree[folderA]).toBeUndefined()

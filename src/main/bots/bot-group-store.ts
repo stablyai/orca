@@ -9,47 +9,16 @@ import type {
 } from '../../shared/bots/bot-group'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import {
-  deleteBotGroup,
-  ensureBotGroupTables,
-  getBotGroup,
-  listBotGroupListing,
-  listBotGroups,
-  listLegacyBotGroups,
-  putBotGroup,
-  setBotGroupLatest,
-  setBotGroupSidebarOrder,
+  botGroupStoreConnection,
   type BotGroupLatestOrder,
   type BotGroupStoreDbMethods,
   type PendingGroupTurn
 } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import {
-  appendBotGroupMessage,
-  bindBotGroupWorker,
-  findBotGroupMailLine,
-  getBotGroupMessage,
-  getBotGroupOperationMessage,
-  getBotGroupPendingContext,
-  getBotGroupRemoteAskMessage,
-  getBotGroupWorkerOperation,
-  listBotGroupMessages,
-  listBotGroupRoomMessages,
-  listPendingBotGroupTurns,
-  markBotGroupOperationsDelivered,
-  retargetBotGroupMessage,
-  runBotGroupTransaction,
-  updateBotGroupMessage
-} from '../runtime/orchestration/db/bot-groups/bot-group-messages-db'
-import {
-  bindBotGroupPeerMail,
-  getBotGroupPeerMailOperation
-} from '../runtime/orchestration/db/bot-groups/bot-group-peer-mail-db'
-import {
-  deleteBotGroupReplyIntent,
-  listBotGroupReplyIntents,
-  reserveBotGroupReplyIntent,
-  storedBotGroupReplyOrder
+  MAX_REPLY_ORDER,
+  replyOrderSeed
 } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
-import { botGroupReplyDbMethods } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
+import type { botGroupReplyDbMethods } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
 
@@ -96,53 +65,6 @@ function isBotGroupStoreBackend(
   return 'ensureBotGroupTables' in source && typeof source.ensureBotGroupTables === 'function'
 }
 
-function createRawDatabaseBackend(db: Database): BotGroupStoreBackend {
-  const conn = { db, ...botGroupReplyDbMethods }
-  return {
-    ...conn,
-    ensureBotGroupTables: () => ensureBotGroupTables.call(conn),
-    listBotGroups: () => listBotGroups.call(conn),
-    listBotGroupListing: () => listBotGroupListing.call(conn),
-    setBotGroupSidebarOrder: (groupId, sidebarOrder) =>
-      setBotGroupSidebarOrder.call(conn, groupId, sidebarOrder),
-    setBotGroupLatest: (groupId, latest, order) =>
-      setBotGroupLatest.call(conn, groupId, latest, order),
-    storedBotGroupReplyOrder: () => storedBotGroupReplyOrder.call(conn),
-    reserveBotGroupReplyIntent: (...args) => reserveBotGroupReplyIntent.call(conn, ...args),
-    listBotGroupReplyIntents: (...args) => listBotGroupReplyIntents.call(conn, ...args),
-    deleteBotGroupReplyIntent: (order) => deleteBotGroupReplyIntent.call(conn, order),
-    listLegacyBotGroups: () => listLegacyBotGroups.call(conn),
-    getBotGroup: (id) => getBotGroup.call(conn, id),
-    putBotGroup: (group) => putBotGroup.call(conn, group),
-    deleteBotGroup: (groupId) => deleteBotGroup.call(conn, groupId),
-    listBotGroupMessages: (groupId, limit, beforeSequence) =>
-      listBotGroupMessages.call(conn, groupId, limit, beforeSequence),
-    listBotGroupRoomMessages: (groupId, threadId, limit, beforeSequence) =>
-      listBotGroupRoomMessages.call(conn, groupId, threadId, limit, beforeSequence),
-    getBotGroupMessage: (id) => getBotGroupMessage.call(conn, id),
-    getBotGroupRemoteAskMessage: (requestId) => getBotGroupRemoteAskMessage.call(conn, requestId),
-    getBotGroupOperationMessage: (operationId) =>
-      getBotGroupOperationMessage.call(conn, operationId),
-    appendBotGroupMessage: (message, contexts) =>
-      appendBotGroupMessage.call(conn, message, contexts),
-    retargetBotGroupMessage: (messageId, operationId) =>
-      retargetBotGroupMessage.call(conn, messageId, operationId),
-    bindBotGroupWorker: (dispatchId, operationId) =>
-      bindBotGroupWorker.call(conn, dispatchId, operationId),
-    getBotGroupWorkerOperation: (dispatchId) => getBotGroupWorkerOperation.call(conn, dispatchId),
-    bindBotGroupPeerMail: (messageId, operationId) =>
-      bindBotGroupPeerMail.call(conn, messageId, operationId),
-    getBotGroupPeerMailOperation: (messageId) => getBotGroupPeerMailOperation.call(conn, messageId),
-    listPendingBotGroupTurns: () => listPendingBotGroupTurns.call(conn),
-    getBotGroupPendingContext: (operationId) => getBotGroupPendingContext.call(conn, operationId),
-    markBotGroupOperationsDelivered: (operationIds) =>
-      markBotGroupOperationsDelivered.call(conn, operationIds),
-    runBotGroupTransaction: (work) => runBotGroupTransaction.call(conn, work),
-    updateBotGroupMessage: (message) => updateBotGroupMessage.call(conn, message),
-    findBotGroupMailLine: (sessionId, mailId) => findBotGroupMailLine.call(conn, sessionId, mailId)
-  }
-}
-
 function rawDatabase(source: OrchestrationDb | Database): Database {
   return source instanceof Database ? source : source.db
 }
@@ -152,17 +74,19 @@ export class BotGroupStore {
   readonly remoteAsksIndexed: boolean
   private readonly backend: BotGroupStoreBackend
   private lastReplyOrder: number | undefined
+  private readonly waitingForOrder: { reply: number }[] = []
+  private nextPost = { sequence: Number.MAX_SAFE_INTEGER }
 
   constructor(source: OrchestrationDb | Database | BotGroupStoreBackend) {
     this.backend = isBotGroupStoreBackend(source)
       ? source
-      : createRawDatabaseBackend(rawDatabase(source))
+      : botGroupStoreConnection(rawDatabase(source))
     this.remoteAsksIndexed = this.backend.ensureBotGroupTables()
   }
 
   /** Groups saved with a home; one still to migrate is listed once it has one. */
-  list(): BotGroup[] {
-    return this.backend.listBotGroups()
+  list(options?: { strict: boolean }): BotGroup[] {
+    return this.backend.listBotGroups(options?.strict)
   }
 
   /** The groups as the sidebar lists them: each with its saved place and newest post. */
@@ -175,15 +99,34 @@ export class BotGroupStore {
     this.backend.setBotGroupSidebarOrder(groupId, sidebarOrder)
   }
 
-  /** A reply's place among replies, taken when its turn ends: strictly increasing, and at least
-   *  the clock, so it also stays ahead of places saved before a restart. */
-  reserveReplyOrder(): number {
-    const previous = this.lastReplyOrder ?? this.backend.storedBotGroupReplyOrder()
-    this.lastReplyOrder = Math.max(Date.now(), previous + 1)
-    return this.lastReplyOrder
+  // Capture both boundaries before a busy read can let another post or reply pass this one.
+  captureReply() {
+    const endedAt = Date.now()
+    const next = this.nextPost
+    const turn = { reply: replyOrderSeed(endedAt) }
+    this.waitingForOrder.push(turn)
+    return () => {
+      if (this.waitingForOrder.length) {
+        let previous = this.lastReplyOrder ?? this.backend.storedBotGroupReplyOrder()
+        for (const entry of this.waitingForOrder) {
+          const order = Math.max(entry.reply, previous + 1)
+          if (!Number.isSafeInteger(order) || order > MAX_REPLY_ORDER) {
+            throw new RangeError('Group reply order exhausted.')
+          }
+          previous = entry.reply = order
+        }
+        this.lastReplyOrder = previous
+        this.waitingForOrder.length = 0
+      }
+      return { endedAt, reply: turn.reply, before: next.sequence }
+    }
   }
 
-  pendingReplyIntents(...args: Parameters<typeof listBotGroupReplyIntents>) {
+  reserveReplyOrder(): number {
+    return this.captureReply()().reply
+  }
+
+  pendingReplyIntents(...args: Parameters<BotGroupStoreBackend['listBotGroupReplyIntents']>) {
     return this.backend.listBotGroupReplyIntents(...args)
   }
 
@@ -214,7 +157,7 @@ export class BotGroupStore {
   memberOf(
     sessionId: string
   ): { group: BotGroup; member: BotGroupMember; threadId: string | undefined } | null {
-    for (const group of this.list()) {
+    for (const group of this.backend.listBotGroups(false, sessionId)) {
       for (const threadId of [undefined, ...(group.threads ?? []).map((thread) => thread.id)]) {
         const room = botGroupRoom(group, threadId)
         const member = room.members.find((member) => member.sessionId === sessionId)
@@ -260,7 +203,7 @@ export class BotGroupStore {
   get roomReplies(): Pick<BotGroupStoreBackend, keyof typeof botGroupReplyDbMethods> {
     return this.backend
   }
-  reserveReplyIntent(...args: Parameters<typeof reserveBotGroupReplyIntent>) {
+  reserveReplyIntent(...args: Parameters<BotGroupStoreBackend['reserveBotGroupReplyIntent']>) {
     return this.backend.reserveBotGroupReplyIntent(...args)
   }
 
@@ -278,8 +221,27 @@ export class BotGroupStore {
   }
 
   /** Stores a post with each turn's pending context, owed until native admission. */
-  append(message: Omit<BotGroupMessage, 'sequence'>, contexts = new Map<string, string>()) {
-    return this.backend.appendBotGroupMessage(message, contexts)
+  append(
+    message: Omit<BotGroupMessage, 'sequence'>,
+    contexts = new Map<string, string>(),
+    sidebarPreview?: (post: BotGroupMessage) => string
+  ): BotGroupMessage {
+    if (!sidebarPreview) {
+      const stored = this.backend.appendBotGroupMessage(message, contexts)
+      this.nextPost.sequence = stored.sequence
+      this.nextPost = { sequence: Number.MAX_SAFE_INTEGER }
+      return stored
+    }
+    let stored!: BotGroupMessage
+    this.transaction(() => {
+      stored = this.append(message, contexts)
+      this.setLatest(
+        stored.groupId,
+        { authorName: null, text: sidebarPreview(stored), at: stored.createdAt },
+        { post: stored.sequence }
+      )
+    })
+    return stored
   }
 
   /** A mail line's next attempt: its one turn moves to the new id, linked to the line, and an
@@ -297,12 +259,12 @@ export class BotGroupStore {
     return this.backend.getBotGroupWorkerOperation(dispatchId)
   }
 
-  /** Links a cross-machine message sent by a member to the room turn that sent it. */
+  /** Links a message a member sent to the room turn that sent it. */
   bindPeerMail(messageId: string, operationId: string): void {
     this.backend.bindBotGroupPeerMail(messageId, operationId)
   }
 
-  /** The group operation that sent this cross-machine message. */
+  /** The group operation that sent this member's message. */
   peerMailOperation(messageId: string): string | null {
     return this.backend.getBotGroupPeerMailOperation(messageId)
   }

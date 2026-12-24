@@ -170,7 +170,7 @@ index e2f9bc9131077b53ebc32d207207ad82804ff185..6c63bfaaf75128d88f9a2efece134763
      Terminal.prototype._parseEnv = function (env) {
          var keys = Object.keys(env || {});
 diff --git a/lib/unixTerminal.js b/lib/unixTerminal.js
-index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e7683d890a1 100644
+index 1ec12f796a822c78fba9ad7f6448c3987e325c23..77713d732acace52f73e043efd5c4a1d05b608b0 100644
 --- a/lib/unixTerminal.js
 +++ b/lib/unixTerminal.js
 @@ -28,8 +28,12 @@ var native = utils_1.loadNativeModule('pty');
@@ -188,6 +188,15 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
  var DEFAULT_FILE = 'sh';
  var DEFAULT_NAME = 'xterm';
  var DESTROY_SOCKET_TIMEOUT_MS = 200;
+@@ -94,7 +98,7 @@ var UnixTerminal = /** @class */ (function (_super) {
+         if (encoding !== null) {
+             _this._socket.setEncoding(encoding);
+         }
+-        _this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined));
++        _this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined), _this._socket);
+         // setup
+         _this._socket.on('error', function (err) {
+             // NOTE: fs.ReadStream gets EAGAIN twice at first:
 @@ -229,11 +233,20 @@ var UnixTerminal = /** @class */ (function (_super) {
          }
          catch (e) { /* swallow */ }
@@ -209,19 +218,26 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
              if (process.platform === 'darwin') {
                  var title = pty.process(this._fd);
                  return (title !== 'kernel_task') ? title : this._file;
-@@ -250,6 +263,11 @@ var UnixTerminal = /** @class */ (function (_super) {
+@@ -246,11 +259,16 @@ var UnixTerminal = /** @class */ (function (_super) {
+     /**
+      * TTY
+      */
+-    UnixTerminal.prototype.resize = function (cols, rows) {
++    UnixTerminal.prototype.resize = function (cols, rows, pixels) {
          if (cols <= 0 || rows <= 0 || isNaN(cols) || isNaN(rows) || cols === Infinity || rows === Infinity) {
              throw new Error('resizing must be done using positive cols and rows');
          }
+-        pty.resize(this._fd, cols, rows);
 +        // Orca: a retired master is unreachable rather than EBADF-or-worse; cols
 +        // and rows stay at the last size actually applied instead of a claim.
 +        if (this._fd < 0) {
 +            return;
 +        }
-         pty.resize(this._fd, cols, rows);
++        pty.resize(this._fd, cols, rows, pixels?.[0] ?? 0, pixels?.[1] ?? 0);
          this._cols = cols;
          this._rows = rows;
-@@ -273,6 +291,13 @@ var UnixTerminal = /** @class */ (function (_super) {
+     };
+@@ -273,24 +291,42 @@ var UnixTerminal = /** @class */ (function (_super) {
      return UnixTerminal;
  }(terminal_1.Terminal));
  exports.UnixTerminal = UnixTerminal;
@@ -232,51 +248,120 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..0cda061ad92f2ff85a61ca55818c8e76
 + * agent). Re-measure both before changing.
 + */
 +var EAGAIN_RETRY_DELAY_MS = 1;
++var IMMEDIATE_RETRIES = 3;
++var MAX_WRITE_BYTES = 1024;
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -285,10 +310,17 @@ var CustomWriteStream = /** @class */ (function () {
+  * issues that can occur when using the standard APIs in Node.
+  */
+ var CustomWriteStream = /** @class */ (function () {
+-    function CustomWriteStream(_fd, _encoding) {
++    function CustomWriteStream(_fd, _encoding, _socket) {
+         this._fd = _fd;
+         this._encoding = _encoding;
++        this._socket = _socket;
          this._writeQueue = [];
      }
      CustomWriteStream.prototype.dispose = function () {
 -        clearImmediate(this._writeImmediate);
-+        clearTimeout(this._writeImmediate);
-         this._writeImmediate = undefined;
+-        this._writeImmediate = undefined;
++        clearTimeout(this._writeRetry);
++        clearImmediate(this._writeSoon);
++        this._writeSoon = undefined;
++        this._writeRetry = undefined;
 +        // Orca: retire this stream's own copy of the master fd and drop what has
 +        // not shipped, so nothing queued here reaches a reused descriptor.
 +        this._fd = -1;
 +        this._writeQueue.length = 0;
      };
      CustomWriteStream.prototype.write = function (data) {
-+        if (this._fd < 0) {
+-        // Writes are put in a queue and processed asynchronously in order to handle
+-        // backpressure from the kernel buffer.
++        if (this._fd < 0 || this._socket.destroyed) {
 +            return;
 +        }
-         // Writes are put in a queue and processed asynchronously in order to handle
-         // backpressure from the kernel buffer.
++        // Preserve write order under backpressure.
          var buffer = typeof data === 'string'
-@@ -304,7 +336,8 @@ var CustomWriteStream = /** @class */ (function () {
-     CustomWriteStream.prototype._processWriteQueue = function () {
+             ? Buffer.from(data, this._encoding)
+             : Buffer.from(data);
+@@ -301,45 +337,43 @@ var CustomWriteStream = /** @class */ (function () {
+             }
+         }
+     };
+-    CustomWriteStream.prototype._processWriteQueue = function () {
++    CustomWriteStream.prototype._processWriteQueue = function (misses) {
++        if (misses === void 0) { misses = 0; }
          var _this = this;
-         this._writeImmediate = undefined;
+-        this._writeImmediate = undefined;
 -        if (this._writeQueue.length === 0) {
-+        // Orca: an in-flight fs.write can re-enter here after dispose().
-+        if (this._fd < 0 || this._writeQueue.length === 0) {
++        this._writeRetry = undefined;
++        this._writeSoon = undefined;
++        if (this._fd < 0 || this._socket.destroyed || this._writeQueue.length === 0) {
              return;
          }
          var task = this._writeQueue[0];
-@@ -314,9 +347,9 @@ var CustomWriteStream = /** @class */ (function () {
-         fs.write(this._fd, task.buffer, task.offset, function (err, written) {
-             if (err) {
-                 if ('code' in err && err.code === 'EAGAIN') {
+-        // Write to the underlying file descriptor and handle it directly, rather
+-        // than using the `net.Socket`/`tty.WriteStream` wrappers which swallow and
+-        // mask errors like EAGAIN and can cause the thread to block indefinitely.
+-        fs.write(this._fd, task.buffer, task.offset, function (err, written) {
+-            if (err) {
+-                if ('code' in err && err.code === 'EAGAIN') {
 -                    // `setImmediate` is used to yield to the event loop and re-attempt
 -                    // the write later.
 -                    _this._writeImmediate = setImmediate(function () { return _this._processWriteQueue(); });
-+                    // Paced, not `setImmediate`: a stalled reader keeps this branch EAGAIN-ing, and an
-+                    // immediate re-attempt turns the retry into a busy-loop on the daemon thread.
-+                    _this._writeImmediate = setTimeout(function () { return _this._processWriteQueue(); }, EAGAIN_RETRY_DELAY_MS);
-                 }
-                 else {
-                     // Stop processing immediately on unexpected error and log
+-                }
+-                else {
+-                    // Stop processing immediately on unexpected error and log
+-                    _this._writeQueue.length = 0;
+-                    console.error('Unhandled pty write error', err);
+-                }
++        // Orca: the Unix master is O_NONBLOCK. An async fs.write can run on a recycled fd.
++        var written;
++        try {
++            var length = Math.min(MAX_WRITE_BYTES, task.buffer.length - task.offset);
++            written = fs.writeSync(this._fd, task.buffer, task.offset, length);
++        }
++        catch (err) {
++            if (err.code !== 'EAGAIN' && err.code !== 'EWOULDBLOCK' && err.code !== 'EINTR') {
++                this._writeQueue.length = 0;
++                console.error('Unhandled pty write error', err);
+                 return;
+             }
+-            task.offset += written;
+-            if (task.offset >= task.buffer.byteLength) {
+-                _this._writeQueue.shift();
+-            }
+-            // Since there is more room in the kernel buffer, we can continue to write
+-            // until we hit EAGAIN or exhaust the queue.
+-            //
+-            // Note that old versions of bash, like v3.2 which ships in macOS, appears
+-            // to have a bug in its readline implementation that causes data
+-            // corruption when writes to the pty happens too quickly. Instead of
+-            // trying to workaround that we just accept it so that large pastes are as
+-            // fast as possible.
+-            // Context: https://github.com/microsoft/node-pty/issues/833
+-            _this._processWriteQueue();
+-        });
++            written = 0;
++        }
++        // Give an active reader three event-loop turns before pacing a stalled one.
++        if (!written && misses >= IMMEDIATE_RETRIES) {
++            // Only slow down for a blocked reader. Any partial write resets the delay.
++            var delay = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
++            this._writeRetry = setTimeout(function () { return _this._processWriteQueue(misses + 1); }, delay);
++            return;
++        }
++        task.offset += written;
++        if (task.offset === task.buffer.length) {
++            this._writeQueue.shift();
++        }
++        if (this._writeQueue.length) {
++            this._writeSoon = setImmediate(function () { return _this._processWriteQueue(written ? 0 : misses + 1); });
++        }
+     };
+     return CustomWriteStream;
+ }());
 diff --git a/lib/utils.js b/lib/utils.js
 index af7918b6902a105a7c49813bc0bb4d687d87a7d4..3870bba49c32a3695d3ddbbf1bca9ecb56c7d700 100644
 --- a/lib/utils.js
@@ -607,10 +692,10 @@ index 181ccabbbe9c4948a9725fb1db907a68e9de01fc..67f31facf85562b67adbfbd04ce28ddd
  process.send!({ consoleProcessList });
  process.exit(0);
 diff --git a/src/native.d.ts b/src/native.d.ts
-index c53e086b4968d6fb0bf601ace3a813809433fedb..4c4291b15dbf3e4dd53aac071807746488f99dde 100644
+index c53e086b4968d6fb0bf601ace3a813809433fedb..7b5d219c2188df0eaaf9ff7b2aff7ef8ca120eab 100644
 --- a/src/native.d.ts
 +++ b/src/native.d.ts
-@@ -19,6 +19,7 @@ interface IWinptyNative {
+@@ -19,10 +19,11 @@ interface IWinptyNative {
  }
  
  interface IUnixNative {
@@ -618,8 +703,13 @@ index c53e086b4968d6fb0bf601ace3a813809433fedb..4c4291b15dbf3e4dd53aac0718077464
    fork(file: string, args: string[], parsedEnv: string[], cwd: string, cols: number, rows: number, uid: number, gid: number, useUtf8: boolean, helperPath: string, onExitCallback: (code: number, signal: number) => void): IUnixProcess;
    open(cols: number, rows: number): IUnixOpenProcess;
    process(fd: number, pty?: string): string;
+-  resize(fd: number, cols: number, rows: number): void;
++  resize(fd: number, cols: number, rows: number, width: number, height: number): void;
+ }
+ 
+ interface IConptyProcess {
 diff --git a/src/unix/pty.cc b/src/unix/pty.cc
-index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c816194b9421c2 100644
+index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..181196b48f6258afe02f9a44d4f9803a9bf1dc19 100644
 --- a/src/unix/pty.cc
 +++ b/src/unix/pty.cc
 @@ -23,8 +23,11 @@
@@ -771,6 +861,32 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
    }
  #endif
  
+@@ -504,11 +564,11 @@ Napi::Value PtyResize(const Napi::CallbackInfo& info) {
+   Napi::Env env(info.Env());
+   Napi::HandleScope scope(env);
+ 
+-  if (info.Length() != 3 ||
++  if (info.Length() != 5 ||
+       !info[0].IsNumber() ||
+       !info[1].IsNumber() ||
+-      !info[2].IsNumber()) {
+-    throw Napi::Error::New(env, "Usage: pty.resize(fd, cols, rows)");
++      !info[2].IsNumber() || !info[3].IsNumber() || !info[4].IsNumber()) {
++    throw Napi::Error::New(env, "Usage: pty.resize(fd, cols, rows, width, height)");
+   }
+ 
+   int fd = info[0].As<Napi::Number>().Int32Value();
+@@ -516,8 +576,8 @@ Napi::Value PtyResize(const Napi::CallbackInfo& info) {
+   struct winsize winp;
+   winp.ws_col = info[1].As<Napi::Number>().Int32Value();
+   winp.ws_row = info[2].As<Napi::Number>().Int32Value();
+-  winp.ws_xpixel = 0;
+-  winp.ws_ypixel = 0;
++  winp.ws_xpixel = info[3].As<Napi::Number>().Uint32Value();
++  winp.ws_ypixel = info[4].As<Napi::Number>().Uint32Value();
+ 
+   if (ioctl(fd, TIOCSWINSZ, &winp) == -1) {
+     switch (errno) {
 @@ -586,6 +646,23 @@ pty_nonblock(int fd) {
    return fcntl(fd, F_SETFL, flags | O_NONBLOCK);
  }
@@ -983,14 +1099,18 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
    do
 -    *err = posix_spawn(pid, argv[0], &acts, &attrs, argv, env);
 -  while (*err == EINTR);
+-done:
+-  posix_spawn_file_actions_destroy(&acts);
+-  posix_spawnattr_destroy(&attrs);
+-
+-  for (; count > 0; count--) {
+-    close(low_fds[count]);
 +    res = posix_spawn(pid, argv[0], &acts, &attrs, argv, env);
 +  while (res == EINTR);
 +  if (res != 0) {
 +    pty_set_spawn_error(err, "posix_spawn", res, "helper", argv[0]);
-+  }
- done:
--  posix_spawn_file_actions_destroy(&acts);
--  posix_spawnattr_destroy(&attrs);
+   }
++done:
 +  if (acts_initialized) {
 +    posix_spawn_file_actions_destroy(&acts);
 +  }
@@ -1310,9 +1430,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  void OnError(const Napi::Error& error) override {
 +    deferred_.Reject(error.Value());
 +  }
- 
--  for (; count > 0; count--) {
--    close(low_fds[count]);
++
 + private:
 +  Napi::Promise::Deferred deferred_;
 +  orca_process_query query_;
@@ -1357,7 +1475,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  void OnOK() override {
 +    Napi::Env env = Env();
 +    deferred_.Resolve(found_ ? Napi::Value(Napi::String::New(env, path_)) : env.Null());
-   }
++  }
 +
 +  void OnError(const Napi::Error& error) override {
 +    deferred_.Reject(error.Value());
@@ -1392,7 +1510,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
  }
  #endif
  
-@@ -788,11 +1338,201 @@ done:
+@@ -788,11 +1338,220 @@ done:
   * Init
   */
  
@@ -1578,10 +1696,29 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
 +  return env.Undefined();
 +}
 +
++#if defined(__GLIBC__)
++#include <malloc.h>
++
++/* Off the JS thread: glibc walks every arena, holding each one's lock in turn. */
++class OrcaMallocTrimWorker : public Napi::AsyncWorker {
++ public:
++  explicit OrcaMallocTrimWorker(Napi::Env env) : Napi::AsyncWorker(env) {}
++  void Execute() override { malloc_trim(0); }
++};
++
++Napi::Value OrcaTrimMalloc(const Napi::CallbackInfo& info) {
++  (new OrcaMallocTrimWorker(info.Env()))->Queue();
++  return info.Env().Undefined();
++}
++#endif
++
  Napi::Object init(Napi::Env env, Napi::Object exports) {
 +  exports.Set("foregroundProcessGroup", Napi::Function::New(env, PtyForegroundGroup));
 +  exports.Set("watchProcessExit", Napi::Function::New(env, OrcaWatchProcessExit));
 +  exports.Set("unwatchProcessExit", Napi::Function::New(env, OrcaUnwatchProcessExit));
++#if defined(__GLIBC__)
++  exports.Set("trimMalloc", Napi::Function::New(env, OrcaTrimMalloc));
++#endif
    exports.Set("fork",    Napi::Function::New(env, PtyFork));
    exports.Set("open",    Napi::Function::New(env, PtyOpen));
    exports.Set("resize",  Napi::Function::New(env, PtyResize));
@@ -1595,10 +1732,33 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..d12eacb6662b89f58b46baec28c81619
  }
  
 diff --git a/src/unixTerminal.ts b/src/unixTerminal.ts
-index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8f982b745 100644
+index 98733dc0cd752b554bd94e45904ca341ad141bba..9c08ed9302df0a2a4a5a0b76a10dbe4d13340a6f 100644
 --- a/src/unixTerminal.ts
 +++ b/src/unixTerminal.ts
-@@ -252,6 +252,15 @@ export class UnixTerminal extends Terminal {
+@@ -109,8 +109,7 @@ export class UnixTerminal extends Terminal {
+     if (encoding !== null) {
+       this._socket.setEncoding(encoding);
+     }
+-    this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined) as BufferEncoding);
+-
++    this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined) as BufferEncoding, this._socket);
+     // setup
+     this._socket.on('error', (err: any) => {
+       // NOTE: fs.ReadStream gets EAGAIN twice at first:
+@@ -166,6 +165,12 @@ export class UnixTerminal extends Terminal {
+     this._forwardEvents();
+   }
+
++  protected _close(): void {
++    super._close();
++    this._fd = -1;
++    this._writeStream?.dispose();
++  }
++
+   protected _write(data: string | Buffer): void {
+     this._writeStream.write(data);
+   }
+@@ -252,6 +257,15 @@ export class UnixTerminal extends Terminal {
      } catch (e) { /* swallow */ }
    }
  
@@ -1614,7 +1774,21 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8
    /**
     * Gets the name of the process.
     */
-@@ -306,6 +315,14 @@ interface IWriteTask {
+@@ -268,11 +282,11 @@ export class UnixTerminal extends Terminal {
+    * TTY
+    */
+ 
+-  public resize(cols: number, rows: number): void {
++  public resize(cols: number, rows: number, pixels?: [number, number]): void {
+     if (cols <= 0 || rows <= 0 || isNaN(cols) || isNaN(rows) || cols === Infinity || rows === Infinity) {
+       throw new Error('resizing must be done using positive cols and rows');
+     }
+-    pty.resize(this._fd, cols, rows);
++    pty.resize(this._fd, cols, rows, pixels?.[0] ?? 0, pixels?.[1] ?? 0);
+     this._cols = cols;
+     this._rows = rows;
+   }
+@@ -306,6 +320,16 @@ interface IWriteTask {
    offset: number;
  }
  
@@ -1625,28 +1799,36 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8
 + * agent). Re-measure both before changing.
 + */
 +const EAGAIN_RETRY_DELAY_MS = 1;
++const IMMEDIATE_RETRIES = 3;
++const MAX_WRITE_BYTES = 1024;
 +
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -314,20 +331,28 @@ interface IWriteTask {
+@@ -314,22 +338,33 @@ interface IWriteTask {
  class CustomWriteStream implements IDisposable {
  
    private readonly _writeQueue: IWriteTask[] = [];
 -  private _writeImmediate: NodeJS.Immediate | undefined;
-+  private _writeImmediate: NodeJS.Timeout | undefined;
++  private _writeRetry: NodeJS.Timeout | undefined;
++  private _writeSoon: NodeJS.Immediate | undefined;
  
    constructor(
 -    private readonly _fd: number,
+-    private readonly _encoding: BufferEncoding
 +    private _fd: number,
-     private readonly _encoding: BufferEncoding
++    private readonly _encoding: BufferEncoding,
++    private readonly _socket: net.Socket
    ) {
    }
  
    dispose(): void {
 -    clearImmediate(this._writeImmediate);
-+    clearTimeout(this._writeImmediate);
-     this._writeImmediate = undefined;
+-    this._writeImmediate = undefined;
++    clearTimeout(this._writeRetry);
++    clearImmediate(this._writeSoon);
++    this._writeSoon = undefined;
++    this._writeRetry = undefined;
 +    // Orca: retire this stream's own copy of the master fd and drop what has
 +    // not shipped, so nothing queued here reaches a reused descriptor.
 +    this._fd = -1;
@@ -1654,36 +1836,94 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..591bbc0ea1a8ea365ecad1fdbf9949b8
    }
  
    write(data: string | Buffer): void {
-+    if (this._fd < 0) {
+-    // Writes are put in a queue and processed asynchronously in order to handle
+-    // backpressure from the kernel buffer.
++    if (this._fd < 0 || this._socket.destroyed) {
 +      return;
 +    }
 +
-     // Writes are put in a queue and processed asynchronously in order to handle
-     // backpressure from the kernel buffer.
++    // Preserve write order under backpressure.
      const buffer = typeof data === 'string'
-@@ -345,7 +370,8 @@ class CustomWriteStream implements IDisposable {
-   private _processWriteQueue(): void {
-     this._writeImmediate = undefined;
+       ? Buffer.from(data, this._encoding)
+       : Buffer.from(data);
+@@ -342,47 +377,41 @@ class CustomWriteStream implements IDisposable {
+     }
+   }
  
+-  private _processWriteQueue(): void {
+-    this._writeImmediate = undefined;
+-
 -    if (this._writeQueue.length === 0) {
-+    // Orca: an in-flight fs.write can re-enter here after dispose().
-+    if (this._fd < 0 || this._writeQueue.length === 0) {
++  private _processWriteQueue(misses = 0): void {
++    this._writeRetry = undefined;
++    this._writeSoon = undefined;
++    if (this._fd < 0 || this._socket.destroyed || this._writeQueue.length === 0) {
        return;
      }
  
-@@ -357,9 +383,9 @@ class CustomWriteStream implements IDisposable {
-     fs.write(this._fd, task.buffer, task.offset, (err, written) => {
-       if (err) {
-         if ('code' in err && err.code === 'EAGAIN') {
+     const task = this._writeQueue[0];
+-
+-    // Write to the underlying file descriptor and handle it directly, rather
+-    // than using the `net.Socket`/`tty.WriteStream` wrappers which swallow and
+-    // mask errors like EAGAIN and can cause the thread to block indefinitely.
+-    fs.write(this._fd, task.buffer, task.offset, (err, written) => {
+-      if (err) {
+-        if ('code' in err && err.code === 'EAGAIN') {
 -          // `setImmediate` is used to yield to the event loop and re-attempt
 -          // the write later.
 -          this._writeImmediate = setImmediate(() => this._processWriteQueue());
-+          // Paced, not `setImmediate`: a stalled reader keeps this branch EAGAIN-ing, and an
-+          // immediate re-attempt turns the retry into a busy-loop on the daemon thread.
-+          this._writeImmediate = setTimeout(() => this._processWriteQueue(), EAGAIN_RETRY_DELAY_MS);
-         } else {
-           // Stop processing immediately on unexpected error and log
-           this._writeQueue.length = 0;
+-        } else {
+-          // Stop processing immediately on unexpected error and log
+-          this._writeQueue.length = 0;
+-          console.error('Unhandled pty write error', err);
+-        }
++    // Orca: the Unix master is O_NONBLOCK. An async fs.write can run on a recycled fd.
++    let written: number;
++    try {
++      const length = Math.min(MAX_WRITE_BYTES, task.buffer.length - task.offset);
++      written = fs.writeSync(this._fd, task.buffer, task.offset, length);
++    } catch (err) {
++      const code = (err as NodeJS.ErrnoException).code;
++      if (code !== 'EAGAIN' && code !== 'EWOULDBLOCK' && code !== 'EINTR') {
++        this._writeQueue.length = 0;
++        console.error('Unhandled pty write error', err);
+         return;
+       }
+-
+-      task.offset += written;
+-      if (task.offset >= task.buffer.byteLength) {
+-        this._writeQueue.shift();
+-      }
+-
+-      // Since there is more room in the kernel buffer, we can continue to write
+-      // until we hit EAGAIN or exhaust the queue.
+-      //
+-      // Note that old versions of bash, like v3.2 which ships in macOS, appears
+-      // to have a bug in its readline implementation that causes data
+-      // corruption when writes to the pty happens too quickly. Instead of
+-      // trying to workaround that we just accept it so that large pastes are as
+-      // fast as possible.
+-      // Context: https://github.com/microsoft/node-pty/issues/833
+-      this._processWriteQueue();
+-    });
++      written = 0;
++    }
++    // Give an active reader three event-loop turns before pacing a stalled one.
++    if (!written && misses >= IMMEDIATE_RETRIES) {
++      // Only slow down for a blocked reader. Any partial write resets the delay.
++      const delay = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
++      this._writeRetry = setTimeout(() => this._processWriteQueue(misses + 1), delay);
++      return;
++    }
++    task.offset += written;
++    if (task.offset === task.buffer.length) {
++      this._writeQueue.shift();
++    }
++    if (this._writeQueue.length) {
++      this._writeSoon = setImmediate(() => this._processWriteQueue(written ? 0 : misses + 1));
++    }
+   }
+ }
 diff --git a/src/utils.ts b/src/utils.ts
 index 81a70c77a18e25c50b26f0d80aa0e8d8c2672805..f23925ec12a9c36ed78bc82b263f3d588fdc2a3e 100644
 --- a/src/utils.ts

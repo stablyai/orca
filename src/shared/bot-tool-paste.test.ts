@@ -1,9 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { parseBotToolPaste, parseMcpServersPaste } from './bot-tool-paste'
+import { botToolNameFrom } from './bot-tools'
 
 const paste = (text: string) => parseMcpServersPaste(text, 'darwin')
 
 describe('parseMcpServersPaste', () => {
+  it.each([
+    `// Project tools
+    { "mcpServers": { "docs": { "url": "https://example.com/mcp" } } }`,
+    '/* Project tools */ "docs": { "url": "https://example.com/mcp" }'
+  ])('reads JSONC with a leading comment: %s', (source) => {
+    expect(paste(source)).toEqual([{ name: 'docs', url: 'https://example.com/mcp' }])
+  })
+
   it('reads an mcpServers block with comments and trailing commas, skipping SSE', () => {
     expect(
       paste(`{
@@ -52,6 +61,12 @@ describe('parseMcpServersPaste', () => {
     ])
     expect(paste('{ "command": "uvx", "args": ["mcp-server-fetch"] }')).toEqual([
       { name: 'fetch', command: 'uvx', args: ['mcp-server-fetch'] }
+    ])
+  })
+
+  it('reads a copied JSONC entry ending in a line comment', () => {
+    expect(paste('"docs": { "url": "https://docs.example.com/mcp" }, // internal docs')).toEqual([
+      { name: 'docs', url: 'https://docs.example.com/mcp' }
     ])
   })
 
@@ -112,14 +127,21 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
-  it('reads codex mcp add lines', () => {
+  it('reads codex mcp add lines, with or without -- before the command', () => {
     expect(
       paste(
-        'codex mcp add docs --env TOKEN=x -- uvx docs-mcp --port 1\ncodex mcp add ctx --url https://mcp.context7.com/mcp'
+        [
+          'codex mcp add docs --env TOKEN=x -- uvx docs-mcp --port 1',
+          'codex mcp add ctx --url https://mcp.context7.com/mcp',
+          'codex mcp add playwright npx "@playwright/mcp@latest"',
+          'codex mcp add api --env K=1 node srv.js --env X=2'
+        ].join('\n')
       )
     ).toEqual([
       { name: 'docs', command: 'uvx', args: ['docs-mcp', '--port', '1'], env: { TOKEN: 'x' } },
-      { name: 'ctx', url: 'https://mcp.context7.com/mcp' }
+      { name: 'ctx', url: 'https://mcp.context7.com/mcp' },
+      { name: 'playwright', command: 'npx', args: ['@playwright/mcp@latest'] },
+      { name: 'api', command: 'node', args: ['srv.js', '--env', 'X=2'], env: { K: '1' } }
     ])
   })
 
@@ -132,6 +154,37 @@ describe('parseMcpServersPaste', () => {
         args: ['-y', '@scope/server-postgres'],
         env: { FOO: '1' }
       }
+    ])
+  })
+
+  it('keeps two pasted servers whose made-up names match, and one copy of a repeated line', () => {
+    expect(
+      paste(
+        [
+          'npx -y mcp-remote https://mcp.linear.app/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse'
+        ].join('\n')
+      ).map((server) => [server.name, 'args' in server ? server.args.at(-1) : server.url])
+    ).toEqual([
+      ['remote', 'https://mcp.linear.app/sse'],
+      ['remote-2', 'https://mcp.notion.com/sse']
+    ])
+  })
+
+  it('keeps servers whose made-up names a later mcp add line chooses', () => {
+    expect(
+      paste(
+        [
+          'npx -y mcp-remote https://mcp.linear.app/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse',
+          'claude mcp add --transport http remote https://x.dev/mcp'
+        ].join('\n')
+      ).map((server) => [server.name, 'args' in server ? server.args.at(-1) : server.url])
+    ).toEqual([
+      ['remote-2', 'https://mcp.linear.app/sse'],
+      ['remote-3', 'https://mcp.notion.com/sse'],
+      ['remote', 'https://x.dev/mcp']
     ])
   })
 
@@ -148,6 +201,7 @@ describe('parseMcpServersPaste', () => {
     expect(() =>
       paste('codex mcp add gh --url https://x.dev/mcp --bearer-token-env-var T')
     ).toThrow(/SSE/)
+    expect(() => paste('codex mcp add docs https://x.dev/mcp')).toThrow(/mcp add command/)
     expect(() => paste('{"mcpServers": {"a": {"type": "sse", "url": "https://x.dev"}}}')).toThrow(
       /no server/
     )
@@ -224,6 +278,29 @@ describe('parseMcpServersPaste', () => {
 })
 
 describe('parseBotToolPaste', () => {
+  it('refuses a start command that reads a shell variable instead of saving its name as the value', () => {
+    for (const line of [
+      'npx -y acme-mcp --api-key $ACME_API_KEY',
+      'npx -y acme-mcp --root "$HOME/notes"',
+      'ACME_API_KEY=$ACME_API_KEY npx -y acme-mcp'
+    ]) {
+      expect(() => parseBotToolPaste(line, 'darwin'), line).toThrow(/Shell expressions/)
+    }
+    // Why: Windows spawns shell-less too, so neither cmd nor PowerShell fills in `$KEY`.
+    expect(() => parseBotToolPaste('npx -y acme-mcp --api-key $ACME_API_KEY', 'win32')).toThrow(
+      /Shell expressions/
+    )
+    // A dollar sign the shell keeps as it is still reads.
+    expect(parseBotToolPaste("npx -y acme-mcp --match 'v$TAG'", 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--match', 'v$TAG']
+    })
+    expect(parseBotToolPaste('npx -y acme-mcp --price 5$', 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--price', '5$']
+    })
+  })
+
   it('reads one mcp add line as the server it adds, not as a claude or codex command', () => {
     expect(
       parseBotToolPaste(
@@ -259,5 +336,14 @@ describe('parseBotToolPaste', () => {
     expect(() =>
       parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
     ).toThrow('balanced quotes')
+  })
+})
+
+describe('botToolNameFrom', () => {
+  it("names a local script by its last meaningful path segment, never the user's folder", () => {
+    expect(botToolNameFrom('node /Users/kit/tools/weather/dist/index.js')).toBe('weather')
+    expect(botToolNameFrom('python3 /home/kit/notes-mcp/server.py')).toBe('notes')
+    expect(botToolNameFrom('node C:\\Users\\kit\\jira-tool.js')).toBe('jira-tool')
+    expect(botToolNameFrom('node /Users/kit/index.js')).toBe('tool')
   })
 })
