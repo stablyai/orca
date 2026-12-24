@@ -63,6 +63,7 @@ import {
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import { anyWindowVisible } from '../host/full-window-broadcast-port'
+import * as statusRead from '../git/source-control/status/status-read'
 import { startCrashFuseResync } from '../ipc/filesystem/watchers/filesystem-watcher-crash-fuse-resync'
 import { getFileWatchCount } from '../ipc/filesystem/watchers/filesystem-file-watch-entry'
 import { watcherLifecycleState } from '../ipc/filesystem/watchers/filesystem-watcher-lifecycle-state'
@@ -505,6 +506,73 @@ it('starts catalog and filesystem watcher cleanups together in registerBackendIp
     catalogGate.resolve()
     fsGate.resolve()
     await (stopping ?? lifetime.stop())
+    coreIpcHost.dispose()
+    await closeTestStores()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('does not start lazily loaded Git or file-watch handlers when the sender closes during first load', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'backend-fs-lazy-gone-'))
+  testState.dir = dir
+  const repoDir = join(dir, 'repo')
+  await mkdir(repoDir, { recursive: true })
+  const filePath = join(repoDir, 'notes.txt')
+  await writeFile(filePath, 'v1', 'utf8')
+  const store = createStore()
+  store.addRepo(makeRepo({ id: 'gone-repo', path: repoDir }))
+  const coreIpcHost = createBackendCoreIpcHost({ sendToRenderer: () => {} })
+  const disposeFs = registerBackendFilesystemIpcHandlers({
+    registrar: coreIpcHost.registrar,
+    store
+  })
+  const getStatusSpy = vi.spyOn(statusRead, 'getStatus').mockImplementation(async () => {
+    throw new Error('git:status should not start')
+  })
+  const signal = new AbortController().signal
+  try {
+    const gitCall = coreIpcHost.invoke(
+      {
+        channel: 'git:status',
+        args: [{ worktreePath: repoDir, requestToken: 't-gone' }],
+        senderId: 501
+      },
+      signal
+    )
+    const watchCall = coreIpcHost.invoke(
+      { channel: 'fs:watchFile', args: [{ id: 'w-gone', filePath }], senderId: 502 },
+      signal
+    )
+    coreIpcHost.cleanupSender(501)
+    coreIpcHost.cleanupSender(502)
+
+    await Promise.all([
+      expect(gitCall).rejects.toThrow('Core IPC call aborted'),
+      expect(watchCall).rejects.toThrow('Core IPC call aborted')
+    ])
+    expect(getStatusSpy).not.toHaveBeenCalled()
+    expect(watches).toHaveLength(0)
+    expect(getFileWatchCount()).toBe(0)
+
+    await expect(
+      coreIpcHost.invoke(
+        {
+          channel: 'git:cancelAtRiskLocalFiles',
+          args: [{ requestToken: 'ephemeral' }],
+          senderId: 0
+        },
+        signal
+      )
+    ).resolves.toBeUndefined()
+    await expect(
+      coreIpcHost.invoke(
+        { channel: 'fs:watchFile', args: [{ id: 'w-live', filePath }], senderId: 503 },
+        signal
+      )
+    ).resolves.toMatchObject({ status: 'watching' })
+  } finally {
+    getStatusSpy.mockRestore()
+    await disposeFs()
     coreIpcHost.dispose()
     await closeTestStores()
     await rm(dir, { recursive: true, force: true })
