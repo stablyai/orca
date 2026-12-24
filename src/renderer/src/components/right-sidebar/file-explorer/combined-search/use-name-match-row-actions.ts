@@ -9,13 +9,16 @@ import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-gua
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
-import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
+import {
+  formatFileExplorerPathsForClipboard,
+  type FileExplorerCopyKind
+} from '../selection/file-explorer-selection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
-  copyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  copyPaths: (node: TreeNode, pathKind: FileExplorerCopyKind) => void
   startNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   startRename: (node: TreeNode) => void
   duplicate: (node: TreeNode) => void
@@ -103,7 +106,7 @@ export function useNameMatchRowActions({
     [openNode, pinNode]
   )
   const copyPaths = useCallback(
-    (node: TreeNode, pathKind: 'absolute' | 'relative') => {
+    (node: TreeNode, pathKind: FileExplorerCopyKind) => {
       // Why: the hidden tree's selection must not widen a copy from one search row.
       void window.api.ui.writeClipboardText(
         formatFileExplorerPathsForClipboard([node], pathKind, pathOwner)

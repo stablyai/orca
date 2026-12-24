@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/index'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
+import type { FileExplorerCopyKind } from '../selection/file-explorer-selection'
 import { CombinedSearchRowView } from '../combined-search/CombinedSearchRowView'
 import type { NameMatchRowActions } from '../combined-search/use-name-match-row-actions'
 import { FileExplorerRow } from './FileExplorerRow'
@@ -46,7 +47,7 @@ function ExplorerRowsHarness({
   isMac: boolean
   onOpenNode: (node: TreeNode) => void
   onPinNode?: (node: TreeNode) => void
-  onCopyPaths?: (node: TreeNode, kind: 'absolute' | 'relative', selected: string[]) => void
+  onCopyPaths?: (node: TreeNode, kind: FileExplorerCopyKind, selected: string[]) => void
 }): React.JSX.Element {
   const rowProjection = useMemo(() => createFileExplorerRowProjection(NODES), [])
   const selection = useFileExplorerSelection(rowProjection, isMac, 'local')

@@ -26,6 +26,14 @@ export function isVirtualEditorFile(file: Pick<OpenFile, 'mode'>): boolean {
   return file.mode === 'check-details' || file.mode === 'git-graph' || file.mode === 'pull-request'
 }
 
+/** Conflict review and combined diff tabs keep the worktree root in `filePath`, not a file. */
+export function isWorktreeRootEditorFile(file: Pick<OpenFile, 'mode' | 'diffSource'>): boolean {
+  return (
+    file.mode === 'conflict-review' ||
+    (file.mode === 'diff' && (file.diffSource?.startsWith('combined-') ?? false))
+  )
+}
+
 export function editorTabContentTypeForMode(mode: OpenFile['mode']): EditorTabContentType {
   return mode === 'conflict-review' ||
     mode === 'check-details' ||
