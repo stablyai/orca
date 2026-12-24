@@ -6,7 +6,7 @@ import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
-import { findEnclosingGitDir, resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
+import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 
 /** Stamp HEAD, index, routing metadata and working-file inputs without Git; null forbids caching. */
 export type WorktreeDiffStamp = {
@@ -65,22 +65,6 @@ export async function readHeadAndIndexStampForGitDir(
       newestTimestampMs: Math.max(head.timestampMs, index.timestampMs),
       capturedAtMs
     }
-  } catch {
-    return null
-  }
-}
-
-/** Stamp HEAD and index (including inode/ctime and freshness margin) without Git; null when unstampable. */
-export async function readWorktreeHeadAndIndexStamp(
-  worktreePath: string,
-  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
-): Promise<WorktreeDiffStamp | null> {
-  try {
-    const located = await findEnclosingGitDir(worktreePath, options)
-    if (!located) {
-      return null
-    }
-    return await readHeadAndIndexStampForGitDir(located.gitDir)
   } catch {
     return null
   }

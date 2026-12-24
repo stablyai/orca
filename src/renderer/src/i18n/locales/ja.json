@@ -979,12 +979,7 @@
         "modifierOnly": "修飾キーだけでなく、別のキーも押してください。",
         "invalidBindingValue": "文字列、文字列配列、null、または false を使用してください。",
         "stringArrayRequired": "文字列配列を使用してください。",
-        "fileNotObject": "キーバインドファイルには JSON オブジェクトを含める必要があります。",
-        "digitIndex": "Cmd+1 や Ctrl+1 のように、1–9 の数字キーと修飾キーを組み合わせてください。",
-        "exampleChord": "Ctrl+Shift+P や Cmd+K のようなショートカットを使用してください。",
-        "modOrPlatform": "Mod またはプラットフォーム固有の修飾キーのどちらかを使用し、併用しないでください。",
-        "needModifier": "修飾キーを少なくとも1つ含めてください。",
-        "needNonModifier": "修飾キーだけでなく、通常のキーも押してください。"
+        "fileNotObject": "キーバインドファイルには JSON オブジェクトを含める必要があります。"
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} はオブジェクトである必要があります。",
@@ -995,18 +990,6 @@
         "conflictingOverrides": "競合するカスタムショートカットは無視されました: {{actions}}。",
         "readFailed": "キーバインドファイルを読み取れませんでした: {{reason}}"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "新規 {{agent}} タブ",
-          "newAgent": "新規 Agent タブ（デフォルト Agent）"
-        }
-      },
-      "filters": {
-        "all": "すべて",
-        "modified": "修正済み",
-        "conflicts": "競合"
-      },
-      "conflict": "{{binding}} は {{titles}} と競合しています。",
       "dashboardOff": "ダッシュボードはオフ",
       "groups": {
         "agents": "Agent",
@@ -1385,12 +1368,10 @@
         "notInstalled": "Orca 未インストール"
       },
       "noGitHubBots": "GitHub 上のボットはまだありません",
-      "connectorPeopleCount": "アクセス権のあるユーザー {{count}} 人",
       "whoCanAsk": "{{bot}} に質問できる人",
       "addConnector": "コネクターを追加",
       "connectorRequests": "リクエスト {{count}} 件",
       "connectorRequests_other": "リクエスト {{count}} 件",
-      "connectorOnlyYou": "自分のみ",
       "memorySource": "{{source}} から",
       "tidyUp": {
         "readChats_other": "{{count}} 件のチャットを読み取り",
@@ -2948,20 +2929,6 @@
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI はまだ PATH に表示されません",
-              "e99d7dc36f": "Orca CLI 登録には注意が必要です",
-              "2db0bd7515": "Orca CLI 登録は利用できません",
-              "8d6eedf97e": "Orca CLI を PATH に登録できませんでした。",
-              "0f116999f1": "セットアップ前にシェルを再起動するか、Orca CLI ディレクトリを PATH に追加します。",
-              "15cbedc3e3": "Agent スキルのセットアップを実行する前に、Orca CLI をインストールしてください。",
-              "windowsPathUnknown": "Orca は Windows のユーザー PATH を確認できませんでした",
-              "refreshCliRegistration": "CLI の登録状態を更新してから、もう一度お試しください。"
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -3055,9 +3022,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "エクスプローラー",
-              "8247848395": "ファイルマネージャー",
-              "85cc2c844c": "{{name}} で開く",
-              "57b632c0bd": "次で開く: "
+              "8247848395": "ファイルマネージャー"
             }
           }
         }
@@ -3712,10 +3677,6 @@
             "ambiguousOwner": "このワークスペースを実行しているコンピュータを特定できませんでした。開き直して、もう一度お試しください。"
           }
         }
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "スキルのセットアップで Orca CLI コマンドを使用できるよう、システムプロンプトを承認してください。",
-        "registrationToastTitle": "Orca CLI を PATH に登録する必要があります。"
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "Web クライアントのフローティングワークスペースでは管理ブラウザタブを使用できません。",
@@ -9029,7 +8990,6 @@
           "runtimeHostProject": "{{hostName}} 上のプロジェクト"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "外部ワークツリーを非表示のままにできませんでした。もう一度お試しください。",
           "b7e4d1a062": "外部ワークツリーをインポートできませんでした。もう一度お試しください。",
           "c94f0b3a15": "外部ワークツリーを永続的に非表示にできませんでした。もう一度お試しください。"
         },
@@ -9366,9 +9326,6 @@
           "inProgress": "進行中",
           "inReview": "レビュー中",
           "done": "完了"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "{{status}} に新規ワークスペース"
         },
         "AddProjectMenu": {
           "changeProjectHost": "プロジェクトのホスト: {{host}}",
@@ -10785,11 +10742,6 @@
           "6ef71985da": "エンドポイントなし",
           "ed3e3f069d": "保存済みサーバーを Orca から削除します。新規プロジェクトの既定ホストは変わりません。",
           "d25f0688b1": "削除",
-          "9a91c4a0eb": "互換性あり",
-          "86ed75bec8": "サーバーを更新",
-          "62ac182a27": "クライアントを更新",
-          "c8791efc45": "ステータスを取得できません",
-          "5120beaac6": "確認中…",
           "4b5c6d7e8f": "報告された機能はありません",
           "hostModelCapabilityUnknown": "ホストモデル対応: サーバー機能を確認中",
           "hostModelCapabilitySupported": "ホストモデル対応: 準備完了",
@@ -13416,10 +13368,7 @@
           "modeTitle": "コンピュータをスリープさせない",
           "modeDescriptionWindows": "Agent モードは Agent の作業中のスリープを防ぎます。蓋を閉じたときの動作は電源設定に従います。",
           "modeDescriptionMac": "Agent モードは Agent の作業中の自動スリープを防ぎます。蓋は開けておいてください。",
-          "modeDescriptionDefault": "Agent モードは Agent の作業中のスリープを防ぎます。電源設定で許可されていれば、蓋を閉じても動作を続けます。",
-          "lidNoteMac": "蓋を閉じると、この Mac はスリープします。",
-          "lidNoteWindows": "蓋を閉じる動作は、このデバイスの電源設定に従います。",
-          "lidNoteDefault": "電源設定で許可されていれば、Orca は蓋を閉じてもこのデバイスをスリープさせないよう要求します。"
+          "modeDescriptionDefault": "Agent モードは Agent の作業中のスリープを防ぎます。電源設定で許可されていれば、蓋を閉じても動作を続けます。"
         },
         "AgentAwakeSetting": {
           "on": "オン",
@@ -16141,7 +16090,6 @@
             "286dbda4d6": "再試行",
             "476b77745b": "ベース参照の変更",
             "ed34038d0d": "ブランチ比較をリフレッシュ",
-            "493f963029": "ベース参照を変更する",
             "a9bf7c171a": "コミット失敗",
             "011f9713fc": "コミットがブロックされました",
             "cc199ccc5f": "コミットおよびリモート操作",
@@ -16322,8 +16270,6 @@
             "compareBaseCommitsBehind_other": "{{ref}} より {{count}} コミット遅れています",
             "branchFilesChangedVsBase_other": "{{ref}} と比べて {{count}} ファイルが変更されています",
             "noteCount_other": "メモ {{count}} 件",
-            "comparingAgainstRef": "{{ref}} と比較中",
-            "commitsAheadShort_other": "{{count}} 件先行",
             "unresolvedConflictOfKind": "未解決の競合 ({{kind}})",
             "unresolvedConflict": "未解決の競合",
             "locallyResolvedConflictOfKind": "ローカルで解決済みの競合 ({{kind}})",
@@ -16399,7 +16345,6 @@
             "compareBaseCommitsBehind_one": "{{ref}} より {{count}} 件遅れ",
             "branchFilesChangedVsBase_one": "{{ref}} と比較して {{count}} 個のファイルが変更",
             "noteCount_one": "{{count}} 件のメモ",
-            "commitsAheadShort_one": "{{count}} 件先行",
             "clearNotesFromWorkspace_one": "このワークスペースから {{count}} 件のメモを消去しますか？",
             "clearNotesFromFile_one": "{{path}} から {{count}} 件のメモを消去しますか？",
             "generateCommitFailed": "コミットメッセージの生成に失敗しました",
@@ -17014,12 +16959,6 @@
                       "7a04c6f8b3": "自動生成"
                     }
                   }
-                }
-              },
-              "compare": {
-                "summary": {
-                  "commitsAhead_other": "{{ref}} より {{count}} コミット進んでいます",
-                  "commitsAhead_one": "{{ref}} より {{count}} 件先行"
                 }
               },
               "conflict": {
@@ -21164,7 +21103,6 @@
           "clearSearch": "検索をクリア",
           "notInstalled": "未インストール"
         },
-        "PluginListGroup": {},
         "PluginListRow": {
           "official": "公式"
         }
@@ -21336,7 +21274,6 @@
         "activityMidReply": "返信の途中でした",
         "activitySubagentOne": "サブ Agent 実行中: {{value0}}",
         "activityMonitorOne": "監視中: {{value0}}",
-        "workspaceSelectedCount": "{{value0}}/{{value1}}",
         "collapseNode": "{{value0}} を折りたたむ",
         "expandNode": "{{value0}} を展開します",
         "activitySubagentCount_other": "{{count}} 個のサブ Agent が実行中",

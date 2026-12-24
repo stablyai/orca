@@ -19,16 +19,6 @@ type LocalGitExecOptions = {
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseGiteaRepoRef)
 
-/** @internal - exposed for tests only */
-export function _resetGiteaRepoRefCache(): void {
-  repoRefProbeCache.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getGiteaRepoRefCacheSize(): number {
-  return repoRefProbeCache.size()
-}
-
 function parsePath(pathname: string): { owner: string; repo: string; basePath: string } | null {
   const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
   const parts = withoutSuffix
