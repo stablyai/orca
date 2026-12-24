@@ -3,7 +3,10 @@ import { publishEveryonesActivityMarkChanges } from './activity-marks/teammate-a
 import { ClientHostedBrowserPageSaves } from '../browser/client-pages/client-hosted-browser-page-saves'
 import { getRuntimeBrowserPageRegistry } from '../browser/client-pages/runtime-browser-page-registry'
 import { RuntimeClientUi } from './runtime-client-ui'
-import type { ActivityMarks } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type {
+  ActivityMarkPatch,
+  ActivityMarks
+} from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { PersistedTrustedOrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
 import { OrcaRuntimeWithStateFields } from '../construction/runtime-construction'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -27,7 +30,6 @@ import {
   type AgentListChangeListener,
   type AgentListFallbackMarks
 } from './agent-list-verdict-mirror'
-import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { RuntimeClientSettingsUpdate } from './settings/runtime-client-settings-shape'
 import type { AgentLaunchSettingsMutation } from '../../../shared/agent-launch/choices/agent-launch-settings'
@@ -96,7 +98,6 @@ export abstract class OrcaRuntimeWithPtyForegroundProcessReads extends OrcaRunti
   protected readonly clientBrowserPageSaves = new ClientHostedBrowserPageSaves({
     getStore: () => this.store,
     getRegistry: () => getRuntimeBrowserPageRegistry(this),
-    listEveryPage: () => getRuntimeBrowserPageRegistry(this).everyPage(),
     getWorkspaceSession: (list) => this.getWorkspaceSessionForWorktree(list),
     setWorkspaceSession: (list, session) => this.setWorkspaceSessionForWorktree(list, session)
   })

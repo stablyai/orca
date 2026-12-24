@@ -18,8 +18,6 @@ import {
 export type ClientHostedBrowserPageSavesHost = {
   getStore(): RuntimeStore | null
   getRegistry(): ReturnType<typeof getRuntimeBrowserPageRegistry>
-  /** Whoever's list holds it: only for keeping the records. */
-  listEveryPage(): readonly RuntimeBrowserClientPage[]
   getWorkspaceSession(list: string): WorkspaceSessionState | null
   setWorkspaceSession(list: string, session: WorkspaceSessionState): void
 }
@@ -49,7 +47,7 @@ export class ClientHostedBrowserPageSaves {
           return !ownerRepoId || liveRepoIds.has(ownerRepoId)
         }
       })
-      for (const page of this.host.listEveryPage()) {
+      for (const page of registry.everyPage()) {
         this.savedLists.add(page.workspaceId)
       }
     } catch (error) {
@@ -62,10 +60,7 @@ export class ClientHostedBrowserPageSaves {
   save(worktreeId: string): void {
     const registry = this.host.getRegistry()
     const lists = new Set([worktreeId])
-    for (const id of [
-      ...this.savedLists,
-      ...this.host.listEveryPage().map((page) => page.workspaceId)
-    ]) {
+    for (const id of this.listsToSave()) {
       if (toWireWorkspaceId(id) === worktreeId) {
         lists.add(id)
       }
@@ -100,13 +95,15 @@ export class ClientHostedBrowserPageSaves {
     })
   }
 
-  /** Saves every list that holds client pages now or held them at its last save. */
   saveAll(): void {
-    for (const id of new Set([
-      ...this.savedLists,
-      ...this.host.listEveryPage().map((page) => page.workspaceId)
-    ])) {
+    for (const id of this.listsToSave()) {
       this.save(id)
     }
+  }
+
+  /** Every list that holds client pages now or held them at its last save. */
+  private listsToSave(): Set<string> {
+    const pages = this.host.getRegistry().everyPage()
+    return new Set([...this.savedLists, ...pages.map((page) => page.workspaceId)])
   }
 }
