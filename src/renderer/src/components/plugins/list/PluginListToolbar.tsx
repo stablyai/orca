@@ -9,6 +9,7 @@ import { PluginFilterPopover } from './PluginFilterPopover'
 /** Tools beside the search: Update all (on the Updates filter), catalog filter, and refresh. */
 export function PluginListToolbar({
   updateCount,
+  hasGitUpdates,
   onUpdateAll,
   filter,
   sources,
@@ -18,6 +19,7 @@ export function PluginListToolbar({
 }: {
   /** Pending updates when the Updates tab is showing; 0 hides Update all. */
   updateCount: number
+  hasGitUpdates: boolean
   onUpdateAll: () => void
   filter: PluginListFilter
   sources: readonly PluginMarketplaceHostSourceState[]
@@ -31,7 +33,9 @@ export function PluginListToolbar({
     <>
       {updateCount > 0 ? (
         <Button variant="outline" size="sm" onClick={onUpdateAll}>
-          {t('auto.components.settings.PluginManager.updateAll', 'Update all…')}
+          {hasGitUpdates
+            ? t('plugins.gitUpdate.catalogOnly', 'Update catalog plugins…')
+            : t('auto.components.settings.PluginManager.updateAll', 'Update all…')}
         </Button>
       ) : null}
       {sources.length > 0 ? (

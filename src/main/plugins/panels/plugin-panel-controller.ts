@@ -146,8 +146,9 @@ export class PluginPanelController {
     }
     // Why: a dialog or browser tab on this machine must never answer a remote client's click.
     // Their own lane: a save carries a whole file, far past the 64 KiB message budget.
-    const userMethod = getPluginHostMethodSpec(this.readAction(call))?.userActivation === true
-    if (userMethod && !origin.desktop) {
+    const method = getPluginHostMethodSpec(this.readAction(call))
+    const userMethod = method?.userActivation === true
+    if ((userMethod || method?.desktopOnly) && !origin.desktop) {
       return {
         ok: false,
         code: 'not_permitted',

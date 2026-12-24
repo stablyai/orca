@@ -3,6 +3,15 @@ import { splitQualifiedPluginKey } from '../../../shared/plugins/catalog/plugin-
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 
+/** Who names the install: a listing's exact key, or a publisher derived from the source. */
+export type PluginInstallIdentity = { pluginKey: string } | { publisher: string }
+
+export function identityPublisher(identity: PluginInstallIdentity): string {
+  return 'pluginKey' in identity
+    ? (splitQualifiedPluginKey(identity.pluginKey)?.publisher ?? '')
+    : identity.publisher
+}
+
 /** Publisher of an existing install from the same source, so reinstalling keeps its key. */
 export async function installedPublisherFor(
   pluginsDir: string,

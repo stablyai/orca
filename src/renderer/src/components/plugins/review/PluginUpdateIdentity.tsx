@@ -1,6 +1,6 @@
 // @protected-copy
 import { ExternalLink, TriangleAlert } from 'lucide-react'
-import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
+import type { PluginUpdateReviewPreview } from '../../../../../preload/api/plugins/plugin-host-api'
 import { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
 import { splitQualifiedPluginKey } from '../../../../../shared/plugins/catalog/plugin-marketplace'
 import {
@@ -28,7 +28,7 @@ export function PluginUpdatePublisher({
   preview
 }: {
   pluginKey: string
-  preview: PluginMarketplaceHostInstallPreview
+  preview: PluginUpdateReviewPreview
 }): React.JSX.Element {
   const t = useTranslate()
   const publisher = pluginKeyOwner(pluginKey)
@@ -73,7 +73,7 @@ export function PluginUpdateVersions({
   preview
 }: {
   from: string | undefined
-  preview: PluginMarketplaceHostInstallPreview
+  preview: PluginUpdateReviewPreview
 }): React.JSX.Element {
   const t = useTranslate()
   const text = `${from ? `${from} → ` : ''}${preview.manifest.version}`

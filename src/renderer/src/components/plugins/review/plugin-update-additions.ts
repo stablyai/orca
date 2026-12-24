@@ -1,4 +1,4 @@
-import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
+import type { PluginUpdateReviewPreview } from '../../../../../preload/api/plugins/plugin-host-api'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import type { Translate } from '@/i18n/use-translate'
 import { pluginCapabilityDescription } from '../presentation/plugin-capability-presentation'
@@ -10,7 +10,7 @@ import { updateChanges } from './PluginUpdateCandidate'
  * "Approve & update" must have every line in hand before the button exists.
  */
 export function pluginUpdateAdditions(
-  preview: PluginMarketplaceHostInstallPreview,
+  preview: PluginUpdateReviewPreview,
   installedManifest: PluginManifest | null,
   t: Translate,
   floatingWorkspaceInSettings = false

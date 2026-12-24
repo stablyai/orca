@@ -125,6 +125,52 @@ A closed page gets no notice, so save as you go. Do not rely on `document.visibi
 them and keep running at full speed. Keep its polling, animation and other background work light. It
 also holds its memory the whole time it is hidden.
 
+#### Git plugin updates
+
+In desktop Settings → Plugins, choose **Check for update** on an enabled Git plugin.
+Orca checks the recorded source only on request. A newer release appears on the row and
+in **Updates**. Choose **Update** to install it. If it asks for more access, Orca shows
+the same review as a panel request and keeps the current version until you approve.
+Commit pins have no update action.
+
+Settings and panels follow the same Git revisions as `orca plugin update`. Branch installs
+follow the branch head, even when the manifest version stays the same. Version tags follow
+the newest stable version tag; prerelease tags such as `v2.0.0-beta.1` count only when the
+repository has no stable version tag. An install recorded with an empty ref follows version tags
+the same way or, if there are none, the default branch head. Installing without a version from a
+repository that has no version tags pins the current commit; name the branch to follow it.
+A commit with unchanged plugin contents needs no update.
+
+An installed Git plugin can show an update action in its desktop panel when
+`orca.host.has('plugin.checkForUpdate')` and `orca.host.has('plugin.requestUpdate')` are both true.
+The host checks the panel's own install and Git source. When
+`await orca.host.call('plugin.checkForUpdate')` returns `status: 'available'`, display its
+`version` and keep its `candidateId`. Pass `{ candidateId }` to
+`orca.host.call('plugin.requestUpdate', { candidateId })` directly from the user's button press
+(`onPress` in a components panel).
+
+`updated` means that version was installed. If the result includes `needsReview: true`,
+the installed version needs approval in Settings → Plugins. `review-required` means Orca opened its
+own review and the old version stays active while the user decides. On `changed`, clear the
+candidate and offer to check again. `busy` means an operation is already in progress, or the
+plugin was replaced while Orca checked; check again later. After a successful update, Orca may replace the panel before its JavaScript receives the result.
+
+A panel that only updates from a specific repository and its version tags can pass
+`{ requireSource: { origin: 'https://example.com/group/plugin.git', refKind: 'version-tag' } }`.
+Orca compares the configured source and the recorded tag provenance locally before Git runs.
+Use the exact configured checkout origin with a canonical host and port. Transport and path
+spelling are significant. Orca accepts plain HTTPS origins and the conventional `git` SSH
+account for this filter. A mismatch, including an older install with unknown tag provenance,
+returns `source-mismatch`. A matching `available` result includes both
+`sourceTags.current` and `sourceTags.candidate` for the candidate. A panel can compare these
+with its own tag naming policy and the corresponding manifest versions before offering the button.
+
+On remount, call the check again. A pending review reports `review-required` with
+`currentVersion` and the candidate `version`. `lastUpdate` can report `updated`,
+`changed`, `cancelled` or `failed` for the same window and installed content during
+the desktop session. If refreshing Git fails while Orca has that result, it returns
+`check-failed` with the installed version and `lastUpdate`.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,

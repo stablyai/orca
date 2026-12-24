@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
   compareAppVersions,
+  isPrereleaseAppVersion,
   isValidAppVersion
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
@@ -57,7 +58,7 @@ export function parsePluginGitRemoteRefs(output: string): RemoteRefs {
 /** Newest `vX.Y.Z` / `X.Y.Z` tag; prereleases only when the repository has no stable tag. */
 export function newestPluginVersionTag(tags: Iterable<string>): string | null {
   const versions = [...tags].filter(isValidAppVersion)
-  const stable = versions.filter((tag) => !/-/.test(tag.replace(/\+.*$/, '')))
+  const stable = versions.filter((tag) => !isPrereleaseAppVersion(tag))
   const candidates = stable.length > 0 ? stable : versions
   return candidates.reduce<string | null>(
     (newest, tag) => (newest === null || compareAppVersions(tag, newest) > 0 ? tag : newest),
@@ -67,7 +68,8 @@ export function newestPluginVersionTag(tags: Iterable<string>): string | null {
 
 export function resolvePluginGitRefFromRemote(
   refs: RemoteRefs,
-  ref: string
+  ref: string,
+  requiredRefKind?: 'branch'
 ): PluginGitResolution | null {
   if (!ref) {
     const tag = newestPluginVersionTag(refs.tags.keys())
@@ -75,7 +77,7 @@ export function resolvePluginGitRefFromRemote(
   }
   const tag = shortRefName(ref, 'refs/tags/')
   const tagCommit = tag === null ? undefined : refs.tags.get(tag)
-  if (tagCommit) {
+  if (tagCommit && requiredRefKind !== 'branch') {
     return { kind: 'tag', ref, commit: tagCommit }
   }
   const branch = shortRefName(ref, 'refs/heads/')
@@ -90,6 +92,12 @@ function shortRefName(ref: string, namespace: 'refs/tags/' | 'refs/heads/'): str
     return ref
   }
   return ref.startsWith(namespace) ? ref.slice(namespace.length) : null
+}
+
+/** The version tag a ref names, bare or as `refs/tags/<tag>`; a bare name may still be a branch. */
+export function pluginVersionTagName(ref: string): string | null {
+  const tag = shortRefName(ref, 'refs/tags/')
+  return tag !== null && isValidAppVersion(tag) ? tag : null
 }
 
 /** Commit SHA from `pluginGitResolveRefArgs` output, or null when missing or ambiguous. */
@@ -175,6 +183,7 @@ export async function resolvePluginGitRefCommit(input: {
 export async function resolvePluginGitSource(input: {
   url: string
   ref: string
+  requiredRefKind?: 'branch'
 }): Promise<PluginGitSourceResolution> {
   const ref = input.ref.trim()
   if (!isAllowedPluginGitUrl(input.url) || (ref && !isSafePluginGitRef(ref))) {
@@ -189,7 +198,7 @@ export async function resolvePluginGitSource(input: {
     runPluginGit([...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')), ...args], temporaryRoot)
   try {
     const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(input.url)))
-    const resolved = resolvePluginGitRefFromRemote(refs, ref)
+    const resolved = resolvePluginGitRefFromRemote(refs, ref, input.requiredRefKind)
     if (resolved) {
       return { ok: true, url: input.url, ...resolved }
     }
@@ -200,7 +209,13 @@ export async function resolvePluginGitSource(input: {
     if (!SHA1_COMMIT_PATTERN.test(head)) {
       return { ok: false, reason: 'unreachable', error: 'repository has no commits' }
     }
-    return { ok: true, url: input.url, kind: 'default-branch', ref: head, commit: head }
+    return {
+      ok: true,
+      url: input.url,
+      kind: 'default-branch',
+      ref: head,
+      commit: head
+    }
   } catch (error) {
     return {
       ok: false,

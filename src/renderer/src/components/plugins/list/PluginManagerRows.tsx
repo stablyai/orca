@@ -23,7 +23,7 @@ export type InstalledRowHandlers = {
   onToggleEnabled: (pluginKey: string) => void
   onRestart: (pluginKey: string) => void
   onViewLogs: (pluginKey: string) => void
-  onCheckUpdate: (entry: PluginListEntry) => void
+  onCheckUpdate: (entry: PluginListEntry, intent: 'check' | 'update') => void
   onRollbackRequest: (pluginKey: string) => void
   onRemoveRequest: (pluginKey: string) => void
 }
@@ -132,7 +132,7 @@ export function installedPluginControls(
           'Update {{value0}} to {{value1}}',
           { value0: entry.name, value1: entry.updateVersion }
         )}
-        onClick={() => handlers.onCheckUpdate(entry)}
+        onClick={() => handlers.onCheckUpdate(entry, 'update')}
       >
         <ArrowUpCircle />
         {entry.autoUpdate.needsReview
@@ -144,7 +144,7 @@ export function installedPluginControls(
     )
   } else if (primary === 'reinstall') {
     action = (
-      <Button variant="outline" size="xs" onClick={() => handlers.onCheckUpdate(entry)}>
+      <Button variant="outline" size="xs" onClick={() => handlers.onCheckUpdate(entry, 'update')}>
         <RotateCcw />
         {t('auto.components.settings.PluginManagerRows.reinstall', 'Reinstall')}
       </Button>
@@ -213,7 +213,10 @@ export function installedPluginControls(
           </DropdownMenuItem>
         ) : null}
         {canCheckUpdate ? (
-          <DropdownMenuItem onSelect={() => handlers.onCheckUpdate(entry)}>
+          <DropdownMenuItem
+            disabled={busy && plugin.source?.kind === 'git'}
+            onSelect={() => handlers.onCheckUpdate(entry, 'check')}
+          >
             <ArrowUpCircle />
             {t('auto.components.settings.PluginManagerRows.checkUpdate', 'Check for update')}
           </DropdownMenuItem>

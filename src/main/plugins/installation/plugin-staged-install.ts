@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PluginManifestWithPublisher } from '../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginVmRecipeIdentities } from '../../../shared/plugins/approval/plugin-update-access-growth'
+import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import {
   gitUrlPluginPublisher,
   localPluginPublisher
@@ -10,12 +11,12 @@ import {
 import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { readPluginVmRecipeIdentities } from '../contributions/plugin-vm-recipe-identities'
 import { checkoutPluginGitSource } from './plugin-git-repository'
+import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 import {
-  declaredPublisher,
-  installedPublisherFor,
+  inspectPluginInstallTree,
+  installStagedPluginTree,
   type PluginInstallResult
-} from './plugin-install'
-import { inspectPluginInstallTree, installStagedPluginTree } from './plugin-install-staging'
+} from './plugin-install-staging'
 import { serializePluginMutation } from './plugin-mutation-queue'
 
 /** Bytes downloaded and verified but not installed yet, so approval can be decided first. */
@@ -27,7 +28,9 @@ export type StagedPluginInstall = {
   resolvedCommit: string | null
   vmRecipeIdentities: PluginVmRecipeIdentities
   /** Publishes exactly the staged bytes. */
-  install: () => Promise<PluginInstallResult>
+  install: (
+    canReplace?: (previous: PluginLockEntry | undefined) => boolean
+  ) => Promise<PluginInstallResult>
   dispose: () => Promise<void>
 }
 
@@ -58,6 +61,7 @@ export async function stagePluginGitInstall(input: {
   pluginsDir: string
   url: string
   ref: string
+  refKind?: 'branch' | 'tag'
   commit: string
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
@@ -92,15 +96,22 @@ export async function stagePluginGitInstall(input: {
     return {
       ...staged,
       resolvedCommit,
-      install: () =>
+      install: (canReplace) =>
         serializePluginMutation(input.pluginsDir, () =>
           installStagedPluginTree({
             pluginsDir: input.pluginsDir,
             stagingDir,
             hostVersion: input.hostVersion,
-            source: { kind: 'git', url: input.url, ref: input.ref },
+            source: {
+              kind: 'git',
+              url: input.url,
+              ref: input.ref,
+              ...(input.refKind ? { refKind: input.refKind } : {})
+            },
             resolvedCommit,
             identity: { publisher },
+            expectedContent: staged,
+            canReplace,
             blockedPluginReason: input.blockedPluginReason
           })
         ),
@@ -141,7 +152,7 @@ export async function stagePluginLocalInstall(input: {
           source: { kind: 'local-path', path: input.path },
           resolvedCommit: null,
           identity: { publisher },
-          expectedContentHash: staged.contentHash,
+          expectedContent: staged,
           blockedPluginReason: input.blockedPluginReason
         })
       ),
