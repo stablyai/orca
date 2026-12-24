@@ -90,6 +90,18 @@
     "prefer-promise-reject-errors": "error",
     "prefer-rest-params": "error",
     "prefer-spread": "error",
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-lone-blocks": "error",
+    "no-lonely-if": "error",
+    "no-useless-computed-key": "error",
+    "no-useless-concat": "error",
+    "object-shorthand": "error",
+    "operator-assignment": "error",
+    "react/jsx-boolean-value": "error",
+    "unicorn/consistent-date-clone": "error",
+    "unicorn/no-lonely-if": "error",
+    "unicorn/prefer-string-slice": "error",
+    "yoda": "error",
     "no-restricted-imports": [
       "error",
       {
@@ -722,7 +734,6 @@
     "**/node_modules",
     "**/dist",
     "**/out",
-    "cloud/**",
     ".github/actions/cloud-sql-rollout-lease/**",
     "tests/e2e/.cross-version-checkouts"
   ]

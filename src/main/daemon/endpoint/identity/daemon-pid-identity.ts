@@ -175,16 +175,21 @@ async function matchRecordedLinuxIncarnation(
     : 'mismatch'
 }
 
+type ExpectedDaemonProcess = {
+  socketPath: string
+  tokenPath: string
+  recorded: RecordedDaemonStart
+  launchSocketPath?: string | null
+  launchTokenPath?: string | null
+  requiredLaunchNonce?: string
+  expectedLaunchNonce?: string
+}
+
 export async function inspectDaemonProcessIdentity(
   pid: number,
-  socketPath: string,
-  tokenPath: string,
-  recorded: RecordedDaemonStart,
-  launchSocketPath?: string | null,
-  launchTokenPath?: string | null,
-  requiredLaunchNonce?: string,
-  expectedLaunchNonce?: string
+  expected: ExpectedDaemonProcess
 ): Promise<DaemonProcessIdentity> {
+  const { recorded, requiredLaunchNonce } = expected
   const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
@@ -203,12 +208,12 @@ export async function inspectDaemonProcessIdentity(
   const matches = (commandLine: string) =>
     commandLineMatchesDaemon(
       commandLine,
-      socketPath,
-      tokenPath,
-      launchSocketPath,
-      launchTokenPath,
+      expected.socketPath,
+      expected.tokenPath,
+      expected.launchSocketPath,
+      expected.launchTokenPath,
       requiredLaunchNonce,
-      expectedLaunchNonce
+      expected.expectedLaunchNonce
     )
   const verdict = async (
     cmdMatches: boolean,
@@ -311,14 +316,13 @@ export async function readVerifiedDaemonPid(
 
   if (
     !parsedPid ||
-    (await inspectDaemonProcessIdentity(
-      parsedPid.pid,
+    (await inspectDaemonProcessIdentity(parsedPid.pid, {
       socketPath,
       tokenPath,
-      parsedPid,
-      parsedPid.launchSocketPath,
-      parsedPid.launchTokenPath
-    )) !== 'match'
+      recorded: parsedPid,
+      launchSocketPath: parsedPid.launchSocketPath,
+      launchTokenPath: parsedPid.launchTokenPath
+    })) !== 'match'
   ) {
     return null
   }

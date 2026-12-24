@@ -229,7 +229,7 @@ function createBotHarness(options: {
   }
 }
 
-describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
+describe('WindowOwnershipService bot window invariants', () => {
   it('1. bot pop-out commit is atomic for claim, owners, PTY holders and frames across 1 + N workspaces', async () => {
     const BOT_HOME = folderWorkspaceKey('bot-home-1')
     const BOT_HOME_ID = workspaceIdentityOf(HOST, BOT_HOME)
@@ -373,7 +373,7 @@ describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
     }
   })
 
-  it('3. bot restore reserves the bot home and workers before ready resolves (F2)', async () => {
+  it('3. bot restore reserves the bot home and workers before ready resolves', async () => {
     const BOT_HOME = folderWorkspaceKey('bot-home-restore')
     const BOT_HOME_ID = workspaceIdentityOf(HOST, BOT_HOME)
     const WORKER_1 = `${REPO_A}::/work/bot-restore-w1`
