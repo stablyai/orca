@@ -1,5 +1,7 @@
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../shared/bot-types'
+import { setAgentFullAccessPolicy } from '../../shared/agent-launch/permissions/agent-full-access-policy'
 import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -351,6 +353,57 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     }
   })
 
+  it('leaves followed chats as they were while a team blocks full access, and moves them after', async () => {
+    const { records } = heldHomeHost({ 'home-full': 'full-access', 'home-ask': 'ask' })
+    const homeBot = (id: string, chatSessionId: string, followed: 'full-access' | 'ask'): Bot => {
+      const { permissionMode: _pinned, ...bot } = makeTestBot({
+        id,
+        agent: 'claude',
+        chatSessionId
+      })
+      return { ...bot, homePermissionFollowed: { [chatSessionId]: followed } }
+    }
+    let bots = [
+      homeBot('bot-full', 'home-full', 'full-access'),
+      homeBot('bot-ask', 'home-ask', 'ask')
+    ]
+    const runtime = {
+      bots: {
+        list: () => bots,
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          bots = bots.map((bot) => {
+            const changes = byBot.get(bot.id)
+            return changes ? { ...bot, homePermissionFollowed: homesFollowed(bot, changes) } : bot
+          })
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+    }
+    const pass = () =>
+      syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+    setAgentFullAccessPolicy(() => true)
+    try {
+      await pass()
+      expect(records.get('home-full')?.permissionMode).toBe('full-access')
+      expect(records.get('home-ask')?.permissionMode).toBe('ask')
+      expect(bots.map((bot) => bot.homePermissionFollowed)).toEqual([
+        { 'home-full': 'full-access' },
+        { 'home-ask': 'ask' }
+      ])
+      setAgentFullAccessPolicy(() => false)
+      await pass()
+      expect(records.get('home-ask')?.permissionMode).toBe('full-access')
+      expect(bots[1]?.homePermissionFollowed).toEqual({ 'home-ask': 'full-access' })
+    } finally {
+      setAgentFullAccessPolicy(() => false)
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
   it('keeps following Settings defaults after provider handoff converts an unsupported mode, while still marking manual picks', async () => {
     const records = new Map([
       [
@@ -459,10 +512,20 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     })
     let saved: Bot = { ...baseBot, homePermissionFollowed: { [follow]: 'ask' } }
     const member = (sessionId: string) => ({ botId: saved.id, sessionId })
-    const group = {
+    const db = new OrchestrationDb(':memory:')
+    db.ensureBotGroupTables()
+    db.putBotGroup({
+      id: 'room',
+      name: 'Room',
+      hostId: 'local',
+      folder: 'room',
+      folderWorkspaceId: 'folder',
+      revision: 1,
+      createdAt: 1,
+      replyMode: { kind: 'bot', botId: saved.id },
       members: [member(follow), member(unseenTight)],
-      threads: [{ members: [member(unseenDefault)] }]
-    }
+      threads: [{ id: 'thread', createdAt: 1, members: [member(unseenDefault)] }]
+    })
     const runtime = {
       bots: {
         list: () => [saved],
@@ -480,11 +543,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       },
       ensureStructuredAgentSessionHost: async () => undefined,
       requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) }),
-      getExistingOrchestrationDbForReceipts: () => ({
-        botGroupStorageState: () => 'populated',
-        listBotGroups: () => [group],
-        listLegacyBotGroups: () => []
-      })
+      getExistingOrchestrationDbForReceipts: () => db
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
@@ -515,6 +574,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         'full-access'
       ])
     } finally {
+      db.close()
       setStructuredAgentSessionHost(null)
     }
   })
