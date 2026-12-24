@@ -4,7 +4,7 @@ import {
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
-import { isOrphanCompatiblePreflightError } from '../paths/worktree-logic'
+import { isOrphanCompatiblePreflightError } from '../../../workspaces/paths/worktree-logic'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import {
