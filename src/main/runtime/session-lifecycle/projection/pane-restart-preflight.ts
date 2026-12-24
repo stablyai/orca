@@ -12,6 +12,7 @@ import { indexedPaneBinding, storedPaneBindingIn } from './stored-pane-binding'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { localAgentHostPlatform } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -282,7 +283,14 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
               providerSession,
               launchConfig: pty.launchConfig ?? undefined
             })
-          : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
+          : ((this.store &&
+              resolveRecordedFreshAntigravityRestartCommand(
+                pty,
+                session,
+                this.store.getSettings().disabledTuiAgents,
+                () => this.resolveAgentLaunchRuntime(workspace, session.agent)
+              )) ??
+              this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent }))
       })
       .then((resume) => {
         if (exact && resume) {

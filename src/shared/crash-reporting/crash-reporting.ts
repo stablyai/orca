@@ -44,6 +44,7 @@ export type CrashReportRecord = {
   breadcrumbs?: CrashReportBreadcrumb[]
 }
 export type UncapturedCrashReportContext = {
+  reportSource: 'help_menu' | 'requested_report_unavailable'
   createdAt: string
   appVersion: string
   platform: NodeJS.Platform
@@ -273,7 +274,12 @@ export function formatUncapturedCrashReportText(
   ]
 
   appendUserNotesLines(lines, notes)
-  lines.push('', 'Details:', '- captured_crash_report: false', '- report_source: help_menu')
+  lines.push(
+    '',
+    'Details:',
+    '- captured_crash_report: false',
+    `- report_source: ${context.reportSource}`
+  )
   appendDiagnosticBundleLines(lines, diagnosticBundle, sanitizeCrashReportString)
 
   return truncateFormattedCrashReport(lines.join('\n'))
