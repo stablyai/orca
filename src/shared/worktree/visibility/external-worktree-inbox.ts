@@ -78,31 +78,45 @@ type ImportRow = Pick<
 
 type InboxImport = { id: string; wasForgotten: boolean; wasAcknowledged: boolean }
 
-// Only the last import of each still-imported path may be rolled back. Losing the row fails closed.
+// A removed import can still own its changes to the forgotten and acknowledged lists.
 const inboxImports = new WeakMap<ImportRow, Map<string, InboxImport>>()
 
-function trackInboxImports(repo: ImportRow, paths: string[], id: string | undefined): void {
+function trackInboxImports(repo: ImportRow, updates: ImportRow, id: string | undefined): void {
   const previous = inboxImports.get(repo)
   if (!previous?.size && !id) {
     return
   }
-  const owners = new Map<string, InboxImport>()
+  const owners = previous ?? new Map<string, InboxImport>()
   const imported = getNormalizedImportedPathSet(repo.importedExternalWorktreePaths ?? [])
-  const forgotten = getNormalizedImportedPathSet(repo.forgottenWorktreePaths ?? [])
   const acknowledged = getNormalizedImportedPathSet(repo.externalWorktreeInboxBaselinePaths ?? [])
-  for (const path of paths) {
-    const key = normalizeExternalWorktreeInboxPath(path)
-    const owner = previous?.get(key)
+  const next = updates.importedExternalWorktreePaths
+    ? getNormalizedImportedPathSet(updates.importedExternalWorktreePaths)
+    : imported
+  const baseline = updates.externalWorktreeInboxBaselinePaths
+    ? getNormalizedImportedPathSet(updates.externalWorktreeInboxBaselinePaths)
+    : acknowledged
+  // Keep at most one batch per imported or acknowledged path.
+  for (const key of owners.keys()) {
+    if (!next.has(key) && !baseline.has(key)) {
+      owners.delete(key)
+    }
+  }
+  if (next === imported) {
+    return
+  }
+  const forgotten = getNormalizedImportedPathSet(repo.forgottenWorktreePaths ?? [])
+  for (const key of next) {
     if (imported.has(key)) {
-      if (owner) {
-        owners.set(key, owner)
-      }
-    } else if (id) {
+      continue
+    }
+    if (id) {
       owners.set(key, {
         id,
         wasForgotten: forgotten.has(key),
         wasAcknowledged: acknowledged.has(key)
       })
+    } else {
+      owners.delete(key)
     }
   }
   inboxImports.set(repo, owners)
@@ -131,14 +145,15 @@ export function applyExternalWorktreeImport(
     if (id && restore) {
       const owners = inboxImports.get(repo)
       const owner = (path: string) => owners?.get(normalizeExternalWorktreeInboxPath(path))
-      removals = removals.filter(
-        (path) => owner(path)?.id === id && isExplicitlyImportedExternalWorktreePath(path, repo)
-      )
+      removals = removals.filter((path) => owner(path)?.id === id)
       restore = removals.filter((path) => owner(path)?.wasForgotten)
       updates.externalWorktreeInboxBaselinePaths = subtractExternalWorktreeInboxPaths(
         repo.externalWorktreeInboxBaselinePaths ?? [],
         removals.filter((path) => !owner(path)?.wasAcknowledged)
       )
+      for (const path of removals) {
+        owners?.delete(normalizeExternalWorktreeInboxPath(path))
+      }
     } else if (id) {
       updates.externalWorktreeInboxBaselinePaths = mergeExternalWorktreeInboxPaths(
         repo.externalWorktreeInboxBaselinePaths,
@@ -150,8 +165,8 @@ export function applyExternalWorktreeImport(
       removals
     )
   }
-  if (updates.importedExternalWorktreePaths) {
-    trackInboxImports(repo, updates.importedExternalWorktreePaths, id)
+  if (updates.importedExternalWorktreePaths || updates.externalWorktreeInboxBaselinePaths) {
+    trackInboxImports(repo, updates, id)
   }
   if (!preserveForgotten) {
     Object.assign(updates, forgottenPathsReleasedByImport(repo, updates))

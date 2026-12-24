@@ -1700,6 +1700,8 @@
           "enum": [
             "workspace:read",
             "workspace:write",
+            "worktree:read",
+            "worktree:import",
             "agent:read",
             "agent:launch",
             "terminal:send",
@@ -1719,6 +1721,8 @@
           "x-orca-enum-since": {
             "workspace:read": "1.4.160",
             "workspace:write": "1.4.248",
+            "worktree:read": "1.4.322",
+            "worktree:import": "1.4.322",
             "agent:read": "1.4.245",
             "agent:launch": "1.4.248",
             "terminal:send": "1.4.160",

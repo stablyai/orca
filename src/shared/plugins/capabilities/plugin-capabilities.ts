@@ -3,6 +3,7 @@ import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
 import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
+import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
@@ -16,6 +17,8 @@ import {
 export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:read',
   'workspace:write',
+  'worktree:read',
+  'worktree:import',
   'agent:read',
   'agent:launch',
   'terminal:send',
@@ -37,6 +40,8 @@ export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
 export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:read': PLUGIN_SCHEMA_SINCE_V1,
   'workspace:write': PLUGIN_HOST_ACTIONS_SINCE,
+  'worktree:read': PLUGIN_HOST_API_1_11_SINCE,
+  'worktree:import': PLUGIN_HOST_API_1_11_SINCE,
   'agent:read': PLUGIN_MANIFEST_V2_SINCE,
   'agent:launch': PLUGIN_HOST_ACTIONS_SINCE,
   'terminal:send': PLUGIN_SCHEMA_SINCE_V1,
@@ -77,9 +82,13 @@ export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
 /** Consent copy shown verbatim; describe only what the host actually enforces. */
 export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string> = {
   'workspace:read':
-    'Read project and workspace details, agent status and terminal lists, and get notified of changes. This includes the names, branches and paths of hidden external worktrees',
+    'Read your projects and workspaces (names, branches, paths and agent status) and the terminals in them, and get notified when they change',
   'workspace:write':
-    'Open and rename workspaces, show or hide projects, focus terminals, open files and run built-in commands. With workspace read access, import external worktrees into the sidebar or remove their imports',
+    'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands',
+  'worktree:read':
+    'Read names, branches, paths and sidebar visibility of local external worktrees, including hidden ones',
+  'worktree:import':
+    'Import external worktrees into the sidebar or remove their imports. Requires both worktree read and import permissions',
   'agent:read': 'Get notified when agent status changes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
   'terminal:send':

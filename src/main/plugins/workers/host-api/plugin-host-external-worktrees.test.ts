@@ -72,11 +72,39 @@ function fixture(onScan?: () => void) {
     services,
     audit: { record: async () => {} },
     method: 'workspace.setExternalWorktreeImported',
-    grantedCapabilities: ['workspace:read', 'workspace:write'],
+    grantedCapabilities: ['worktree:read', 'worktree:import'],
     params: { projectId: 'r1', worktreeId: 'r1::/wt/task', imported: false }
   }
   return { call, store, repo, git, main }
 }
+
+it('keeps hidden checkout data and imports outside existing workspace grants', async () => {
+  const { call, store, repo } = fixture()
+  store.updateRepo(repo, {
+    importedExternalWorktreePaths: ['/wt/other'],
+    forgottenWorktreePaths: ['/wt/task']
+  })
+  const add = { ...call, params: { projectId: 'r1', worktreeId: 'r1::/wt/task', imported: true } }
+  const list = { ...call, method: 'workspace.listExternalWorktrees', params: { projectId: 'r1' } }
+  const denied = { ok: false, code: 'capability_denied' }
+  const legacy = ['workspace:read', 'workspace:write'] as const
+  expect(await executePluginHostCall({ ...list, grantedCapabilities: legacy })).toMatchObject(
+    denied
+  )
+  expect(await executePluginHostCall({ ...add, grantedCapabilities: legacy })).toMatchObject(denied)
+  expect(
+    await executePluginHostCall({ ...list, grantedCapabilities: ['worktree:read'] })
+  ).toMatchObject({
+    ok: true,
+    value: { worktrees: [{ path: '/wt/task', visible: false }] }
+  })
+  for (const kind of ['worktree:read', 'worktree:import'] as const) {
+    expect(
+      await executePluginHostCall({ ...add, grantedCapabilities: [...legacy, kind] })
+    ).toMatchObject(denied)
+  }
+  expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other'])
+})
 
 it('hides a previously forgotten checkout again on undo even when its source is shown', async () => {
   const { call, store, repo } = fixture()

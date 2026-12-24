@@ -6,7 +6,7 @@ import {
 import { PLUGIN_HOST_API_1_8_SINCE } from './plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from './plugin-host-api-1-9'
 import { PLUGIN_HOST_API_1_10_SINCE } from './plugin-host-api-1-10'
-import { PLUGIN_HOST_API_1_11_SINCE } from './plugin-host-api-external-worktrees'
+import { PLUGIN_HOST_API_1_11_SINCE } from './plugin-host-api-1-11'
 import { PLUGIN_HOST_API_1_7_SINCE } from './plugin-host-api-workspace-methods'
 import { pluginHostMethodSinceFor, type PluginHostMethodSpec } from './plugin-host-method-spec'
 

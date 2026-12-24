@@ -8,9 +8,6 @@ import {
   pluginWorkspaceIdSchema
 } from './plugin-host-api-workspace-methods'
 
-// Provisional floor for Host API 1.11, pending the next release.
-export const PLUGIN_HOST_API_1_11_SINCE = '1.4.322'
-
 const project = lazyZodSchema(() =>
   z.strictObject({
     projectId: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH),
@@ -24,7 +21,7 @@ export const PLUGIN_EXTERNAL_WORKTREE_API = {
       'Lists external checkouts of a local Git project, including hidden ones. Pass the id from `project.list` and hostId "local" if the id occurs on multiple hosts. Excludes the selected checkout and Orca-managed worktrees. Each row reports effective visibility, explicit import and visibility without that import. The id names a checkout instance when known. Otherwise `idScope: "path"` targets the current checkout at that project path, including a replacement.',
     since: 11,
     scope: 'any-workspace',
-    capability: 'workspace:read',
+    capability: 'worktree:read',
     mutation: false,
     surfaces: WORKER_ONLY,
     params: project,
@@ -50,11 +47,11 @@ export const PLUGIN_EXTERNAL_WORKTREE_API = {
   }),
   'workspace.setExternalWorktreeImported': spec({
     summary:
-      'Sets one explicit import on user action. Requires workspace:read and workspace:write. Use a current id from `workspace.listExternalWorktrees`. Refresh on conflict. Removing the import restores any previous hidden marker or follows source rules, so a checkout may stay visible. Repeating a request returns changed: false. Leaves discovery prompts and checkout files alone.',
+      'Sets one explicit import on user action. Requires worktree:read and worktree:import. Use a current id from `workspace.listExternalWorktrees`. Refresh on conflict. Removing the import restores any previous hidden marker or follows source rules, so a checkout may stay visible. Repeating a request returns changed: false. Leaves discovery prompts and checkout files alone.',
     since: 11,
     scope: 'any-workspace',
-    capability: 'workspace:write',
-    paramCapabilities: { worktreeId: 'workspace:read' },
+    capability: 'worktree:import',
+    paramCapabilities: { worktreeId: 'worktree:read' },
     mutation: true,
     surfaces: WORKER_ONLY,
     params: lazyZodSchema(() =>

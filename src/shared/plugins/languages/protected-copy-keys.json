@@ -285,6 +285,8 @@
     "auto.components.settings.PluginConsentDialog.capability.workspaceCreate",
     "auto.components.settings.PluginConsentDialog.capability.workspaceRead",
     "auto.components.settings.PluginConsentDialog.capability.workspaceWrite",
+    "auto.components.settings.PluginConsentDialog.capability.worktreeImport",
+    "auto.components.settings.PluginConsentDialog.capability.worktreeRead",
     "auto.components.settings.PluginConsentDialog.decisionFailed",
     "auto.components.settings.PluginConsentDialog.declarativeWarning",
     "auto.components.settings.PluginConsentDialog.enable",

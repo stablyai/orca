@@ -6,6 +6,8 @@ const WORKER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<PluginCapabilityKi
   'terminal:send',
   'terminal:read',
   'workspace:write',
+  'worktree:read',
+  'worktree:import',
   'agent:launch',
   'appearance:write',
   'workspace:create',

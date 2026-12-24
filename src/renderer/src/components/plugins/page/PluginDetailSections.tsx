@@ -115,7 +115,7 @@ export function PluginAccessSection({
             <DetailRow
               key={capability.kind}
               icon={<Check />}
-              wrap={capability.kind === 'workspace:read' || capability.kind === 'workspace:write'}
+              wrap={capability.kind === 'worktree:read' || capability.kind === 'worktree:import'}
               title={pluginCapabilityDescription(capability.kind, capability.description, t)}
             />
           ))}

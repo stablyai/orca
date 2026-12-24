@@ -26,6 +26,8 @@ import type { Translate } from '@/i18n/use-translate'
 const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'workspace:read': Eye,
   'workspace:write': FolderOpen,
+  'worktree:read': Eye,
+  'worktree:import': GitBranch,
   'workspace:create': GitBranchPlus,
   'agent:read': Activity,
   'agent:launch': CirclePlay,
@@ -53,6 +55,8 @@ type PluginAccessAreaTag = { key: string; icon: LucideIcon; label: string }
 const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' | 'data'> = {
   'workspace:read': 'workspaces',
   'workspace:write': 'workspaces',
+  'worktree:read': 'workspaces',
+  'worktree:import': 'workspaces',
   'workspace:create': 'workspaces',
   'agent:read': 'agents',
   'agent:launch': 'agents',

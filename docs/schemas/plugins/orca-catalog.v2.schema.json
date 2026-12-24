@@ -349,13 +349,15 @@
               "notifications:show"
             ]
           ],
-          "maxItems": 15,
+          "maxItems": 17,
           "type": "array",
           "items": {
             "type": "string",
             "enum": [
               "workspace:read",
               "workspace:write",
+              "worktree:read",
+              "worktree:import",
               "agent:read",
               "agent:launch",
               "terminal:send",

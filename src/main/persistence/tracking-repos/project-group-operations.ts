@@ -194,12 +194,12 @@ export class ProjectGroupPersistenceOperations {
     if ((this.state.projectGroups?.length ?? 0) === before) {
       return false
     }
-    // Sidebar grouping does not own repos; ungroup them rather than delete them.
-    this.state.repos = this.state.repos.map((repo) =>
-      repo.projectGroupId && deletedGroupIds.has(repo.projectGroupId)
-        ? { ...repo, projectGroupId: null }
-        : repo
-    )
+    // Keep the registered row and any pending inbox rollback when ungrouping a repo.
+    for (const repo of this.state.repos) {
+      if (repo.projectGroupId && deletedGroupIds.has(repo.projectGroupId)) {
+        repo.projectGroupId = null
+      }
+    }
     const repoByHostIdentity = new Map(
       this.state.repos.map((repo) => [getRepoHostIdentity(repo), repo])
     )
