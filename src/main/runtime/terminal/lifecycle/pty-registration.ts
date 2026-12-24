@@ -136,7 +136,7 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
     if (paneKey) {
       bindAgyTerminalAuthority(paneKey, ptyId)
     }
-    // Bind-first applies to main-owned layouts; paired-server workspaces and storeless test runtimes have no local binding to assert (L80).
+    // Bind-first applies to main-owned layouts; paired-server workspaces and storeless test runtimes have no local binding to assert.
     if (
       paneKey &&
       this.store?.getWorkspaceSession &&

@@ -75,7 +75,7 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     await this.worktreeBaseReconciliation.reconcile(args)
   }
 
-  /** Null means unknown HEAD drift and permits dispatch; only confirmed staleness refuses (§3.1). */
+  /** Null means unknown HEAD drift and permits dispatch; only confirmed staleness refuses. */
   async probeWorktreeDrift(worktreeSelector: string): Promise<{
     base: string
     behind: number

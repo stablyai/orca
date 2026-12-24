@@ -131,7 +131,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     ptyId: string
   ): Promise<RuntimeVisibleTerminalState | null>
   protected abstract getLeafKey(tabId: string, leafId: string): string
-  /** L80: sole reader of a PTY record's tab/pane copies. */
+  /** Sole reader of a PTY record's tab/pane copies. */
   protected abstract captureTerminalPaneReader(): (pty: PtyPaneSource) => PtyPane
   protected abstract paneOfPty(pty: PtyPaneSource | null | undefined): PtyPane
   protected abstract getLivePtyForHandle(
