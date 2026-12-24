@@ -20,7 +20,7 @@ import { RuntimePreservedBranchCleanup } from '../repositories/runtime-preserved
 import type { AgentSessionCreateOperation } from '../session-construction/agent-session/agent-session-create-operation'
 import type * as CompatibilityAuthority from '../orchestration/terminal-authority/orchestration-compatibility-authority'
 
-import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
+import type { AgentPromptLifecycle } from '../terminal/input/agent-prompt-submission-verification'
 import { RuntimeLegacyWorkerTerminalRecoveryPersistence } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-persistence'
 import { RuntimeLegacyWorkerTerminalRecoveryController } from '../orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-controller'
 
@@ -155,10 +155,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
 
   protected readonly agentSessionCreateOperations = new Map<string, AgentSessionCreateOperation>()
 
-  protected readonly agentPromptLifecycleByPtyId = new Map<
-    string,
-    { status: AgentStatus | null; workingSequence: number; updatedAt: number }
-  >()
+  protected readonly agentPromptLifecycleByPtyId = new Map<string, AgentPromptLifecycle>()
 
   protected readonly agentPromptPermissionSequenceByPtyId = new Map<string, number>()
 

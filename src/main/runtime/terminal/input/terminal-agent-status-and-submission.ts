@@ -233,6 +233,10 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
     return join
       ? selectFreshExplicitAgentStatus({
           ...join,
+          ownsPrompt: (row) =>
+            row.terminalHandle
+              ? row.terminalHandle === handle
+              : row.paneKey === this.getPaneKeyForTerminalHandle(handle),
           screenMayHoldDialog: () => this.screenMayHoldAgentDialog(ptyId)
         })
       : null
@@ -286,6 +290,14 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
       // A prompt starts the main agent's turn; child work can hold the row working across it.
       explicitWorkingStartedAt:
         explicit?.status === 'working' ? explicit.mainAgentWorkingStartedAt : null,
+      ...(explicit?.codexBrief
+        ? {
+            codexBrief: {
+              ...explicit.codexBrief,
+              lifecycleStartedAt: nativeLifecycle?.workingStartedAt ?? undefined
+            }
+          }
+        : {}),
       outputSequence,
       status
     }

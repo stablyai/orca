@@ -1,6 +1,6 @@
 import type { AgentPromptTurnStartEvidence } from './agent-prompt-submission-verification'
 
-/** Attribute each PTY-wide turn to the oldest eligible queued prompt; one turn cannot settle multiple requests. */
+/** A turn belongs to its named brief or the oldest eligible prompt. It can settle only one request. */
 
 // Stalled entries persist until PTY/generation removal; bound the backlog.
 const REQUESTS_PER_PTY_LIMIT = 1_024
@@ -10,6 +10,7 @@ export type AgentPromptRequestBaseline = {
   requestId: string
   baselineWorkingSequence: number
   baselineExplicitWorkingStartedAt: number | null
+  codexBrief?: { dispatchId: string; enteredAt: number }
 }
 
 type TurnStartClaim = {
@@ -18,6 +19,7 @@ type TurnStartClaim = {
   /** Hook turn-start timestamp, or the lifecycle working sequence the turn was attributed to. */
   value: number
   requestId: string
+  bypass?: { dispatchId: string; sequence: number }
 }
 
 export class AgentPromptRequestCorrelation {
@@ -83,19 +85,62 @@ export class AgentPromptRequestCorrelation {
     ) {
       return false
     }
+    const hook = evidence.kind === 'hook' ? evidence : evidence.hook
+    const brief = hook?.codexBrief
+    // Only a fresh turn naming the Windows brief can jump the queue.
+    const named =
+      hook &&
+      brief &&
+      requests.find(
+        (candidate) =>
+          candidate.generation === generation &&
+          candidate.codexBrief?.dispatchId === brief.dispatchId &&
+          candidate.codexBrief.enteredAt < brief.startedAt &&
+          candidate.codexBrief.enteredAt < hook.workingStartedAt &&
+          isTurnStartAfterBaseline(hook, candidate) &&
+          isTurnStartAfterBaseline(evidence, candidate)
+      )
+    const first =
+      hook &&
+      requests.find(
+        (candidate) =>
+          candidate.generation === generation && isTurnStartAfterBaseline(hook, candidate)
+      )
+    const bypass = named && named !== first ? named : undefined
+    // A title that started during the paste predates this brief. Its hook is a separate start.
+    const separate =
+      named === request &&
+      brief?.lifecycleStartedAt !== undefined &&
+      request.codexBrief !== undefined &&
+      brief.lifecycleStartedAt < request.codexBrief.enteredAt &&
+      !this.findClaim(ptyId, generation, requestId)
     let claim: TurnStartClaim | null
-    if (evidence.kind === 'lifecycle') {
+    if (evidence.kind === 'lifecycle' && !separate) {
+      // Codex can set the title after Enter but before its hook starts.
+      if (
+        brief?.lifecycleStartedAt !== undefined &&
+        brief.lifecycleStartedAt >= (bypass?.codexBrief?.enteredAt ?? brief.startedAt)
+      ) {
+        this.reserveNamedLifecycle(ptyId, generation, evidence, bypass)
+      }
       this.allocateLifecycleClaims(ptyId, generation, evidence)
       claim = this.findClaim(ptyId, generation, requestId)
     } else {
-      const first = requests.find(
-        (candidate) =>
-          candidate.generation === generation && isTurnStartAfterBaseline(evidence, candidate)
-      )
-      if (first && first.requestId !== requestId) {
+      if (!hook || (named ?? first) !== request) {
         return false
       }
-      claim = this.nextFreeClaim(ptyId, generation, baselineWorkingSequence, evidence, requestId)
+      const sequence =
+        evidence.kind === 'lifecycle' ? evidence.workingSequence : baselineWorkingSequence
+      claim = {
+        generation,
+        kind: 'hook',
+        value: hook.workingStartedAt,
+        requestId,
+        // An in-order hook leaves later starts for the next send.
+        ...(bypass && brief
+          ? { bypass: { dispatchId: brief.dispatchId, sequence: sequence + 1 } }
+          : {})
+      }
     }
     if (!claim) {
       return false
@@ -107,6 +152,66 @@ export class AgentPromptRequestCorrelation {
     this.recordClaim(ptyId, claim)
     this.forget(ptyId, generation, requestId)
     return true
+  }
+
+  // Save the match while the hook is still live. The next poll may see only an idle title.
+  observeWorkingTitle(
+    ptyId: string,
+    sequence: number,
+    matches: (generation: number, dispatchId: string, startedAt: number) => boolean
+  ): void {
+    if (!this.requestsByPty.get(ptyId)?.length) {
+      return
+    }
+    const prior = this.claimsByPty
+      .get(ptyId)
+      ?.findLast((claim) => claim.bypass?.sequence === sequence)
+    if (prior?.bypass && matches(prior.generation, prior.bypass.dispatchId, prior.value)) {
+      this.recordClaim(ptyId, {
+        generation: prior.generation,
+        kind: 'lifecycle',
+        requestId: prior.requestId,
+        value: sequence
+      })
+    }
+  }
+
+  // The title and the named hook can report the same start on different polls.
+  private reserveNamedLifecycle(
+    ptyId: string,
+    generation: number,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>,
+    named?: AgentPromptRequestBaseline
+  ): void {
+    const { hook, workingSequence } = evidence
+    if (!hook?.codexBrief) {
+      return
+    }
+    const claims = this.claimsByPty.get(ptyId) ?? []
+    const prior = claims.find(
+      (claim) =>
+        claim.generation === generation &&
+        claim.kind === 'hook' &&
+        claim.value === hook.workingStartedAt
+    )
+    if (
+      prior &&
+      (prior.bypass?.dispatchId !== hook.codexBrief.dispatchId ||
+        prior.bypass.sequence > workingSequence)
+    ) {
+      return
+    }
+    const sequence = prior?.bypass?.sequence ?? workingSequence
+    const requestId = prior?.requestId ?? named?.requestId
+    const taken = claims.some(
+      (claim) =>
+        claim.generation === generation &&
+        claim.kind === 'lifecycle' &&
+        (claim.value === sequence || claim.requestId === requestId)
+    )
+    if (requestId && !taken) {
+      this.recordClaim(ptyId, { generation, kind: 'lifecycle', value: sequence, requestId })
+    }
   }
 
   private allocateLifecycleClaims(
@@ -180,12 +285,9 @@ export class AgentPromptRequestCorrelation {
     ptyId: string,
     generation: number,
     baselineWorkingSequence: number,
-    evidence: AgentPromptTurnStartEvidence,
+    evidence: Extract<AgentPromptTurnStartEvidence, { kind: 'lifecycle' }>,
     requestId: string
   ): TurnStartClaim | null {
-    if (evidence.kind === 'hook') {
-      return { generation, kind: 'hook', value: evidence.workingStartedAt, requestId }
-    }
     const claimed = new Set(
       (this.claimsByPty.get(ptyId) ?? [])
         .filter((claim) => claim.generation === generation && claim.kind === 'lifecycle')

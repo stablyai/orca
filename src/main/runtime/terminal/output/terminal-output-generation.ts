@@ -31,6 +31,8 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     return controller.signal
   }
 
+  protected abstract observeAgentPromptWorkingTitle(ptyId: string, sequence: number): void
+
   protected recordAgentPromptLifecycleState(ptyId: string, status: AgentStatus | null): void {
     if (status === 'permission') {
       this.recordAgentPromptPermissionObservation(ptyId)
@@ -43,20 +45,17 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       this.getPtyTitleDisplayClear(ptyId)
     )?.status
     const updatedAt = Date.now()
-    if (!current) {
-      this.agentPromptLifecycleByPtyId.set(ptyId, {
-        status,
-        workingSequence: status === 'working' ? 1 : 0,
-        updatedAt
-      })
-      return
-    }
+    const started = status === 'working' && previousStatus !== 'working'
+    const workingSequence = (current?.workingSequence ?? 0) + (started ? 1 : 0)
     this.agentPromptLifecycleByPtyId.set(ptyId, {
       status,
-      workingSequence:
-        current.workingSequence + (status === 'working' && previousStatus !== 'working' ? 1 : 0),
+      workingSequence,
+      workingStartedAt: started ? updatedAt : (current?.workingStartedAt ?? null),
       updatedAt
     })
+    if (started) {
+      this.observeAgentPromptWorkingTitle(ptyId, workingSequence)
+    }
   }
 
   protected recordAgentPromptPermissionObservation(ptyId: string): void {
@@ -88,12 +87,17 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
     if (!current || current.status === status) {
       return
     }
+    const updatedAt = Date.now()
+    const workingSequence = current.workingSequence + (status === 'working' ? 1 : 0)
     this.agentPromptLifecycleByPtyId.set(ptyId, {
       status,
-      workingSequence:
-        current.workingSequence + (status === 'working' && current.status !== 'working' ? 1 : 0),
-      updatedAt: Date.now()
+      workingSequence,
+      workingStartedAt: status === 'working' ? updatedAt : current.workingStartedAt,
+      updatedAt
     })
+    if (status === 'working') {
+      this.observeAgentPromptWorkingTitle(ptyId, workingSequence)
+    }
   }
 
   getPtyOutputSequence(ptyId: string): number {

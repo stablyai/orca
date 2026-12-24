@@ -1,3 +1,4 @@
+import { getOrcaDispatchBriefPointerDispatchId } from '../../../../shared/orchestration/workers/dispatch-brief-pointer'
 import { OrcaRuntimeWithHookSilentSendGuard } from './terminal-hook-silent-send-guard'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -48,10 +49,7 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
     try {
       const binding = this.getTerminalPromptRequestBinding(handle)
       const settlementAgent = isTerminalSendSettlementAgent(agent) ? agent : null
-      if (settlementAgent) {
-        this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId, 0, null)
-      }
-      return {
+      const receipt: RuntimeTerminalPromptDelivery = {
         requestId,
         stages: ['input_accepted'],
         provider: settlementAgent ?? 'unsupported',
@@ -62,6 +60,10 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
         baselineExplicitWorkingStartedAt: null,
         baselinePermissionSequence: 0
       }
+      if (settlementAgent) {
+        this.registerAgentPromptRequest(binding.ptyId, receipt)
+      }
+      return receipt
     } catch {
       return undefined
     }
@@ -171,16 +173,28 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
 
   protected registerAgentPromptRequest(
     ptyId: string,
-    generation: number,
-    requestId: string,
-    baselineWorkingSequence: number,
-    baselineExplicitWorkingStartedAt: number | null
+    receipt: RuntimeTerminalPromptDelivery,
+    windowsBrief?: string
   ): void {
+    const {
+      generation,
+      requestId,
+      baselineWorkingSequence,
+      baselineExplicitWorkingStartedAt,
+      submit
+    } = receipt
+    const dispatchId =
+      receipt.provider === 'codex' &&
+      windowsBrief &&
+      getOrcaDispatchBriefPointerDispatchId(windowsBrief)
     this.agentPromptCorrelation.register(ptyId, {
       generation,
       requestId,
       baselineWorkingSequence,
-      baselineExplicitWorkingStartedAt
+      baselineExplicitWorkingStartedAt: baselineExplicitWorkingStartedAt ?? null,
+      ...(dispatchId && submit && 'enteredAt' in submit
+        ? { codexBrief: { dispatchId, enteredAt: submit.enteredAt } }
+        : {})
     })
   }
 
@@ -203,6 +217,24 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       baselineWorkingSequence,
       baselineExplicitWorkingStartedAt,
       evidence
+    )
+  }
+
+  protected observeAgentPromptWorkingTitle(ptyId: string, sequence: number): void {
+    this.agentPromptCorrelation.observeWorkingTitle(
+      ptyId,
+      sequence,
+      (generation, dispatchId, startedAt) => {
+        if (this.getPtyLifecycleGeneration(ptyId) !== generation) {
+          return false
+        }
+        const handle = this.handleByPtyId.get(ptyId)
+        const current = handle ? this.getFreshExplicitAgentStatusForPty(handle, ptyId) : null
+        return (
+          current?.mainAgentWorkingStartedAt === startedAt &&
+          current.codexBrief?.dispatchId === dispatchId
+        )
+      }
     )
   }
 
