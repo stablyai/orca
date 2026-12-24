@@ -70,7 +70,6 @@ const queued = new Map<
 >()
 const listeners = new Set<() => void>()
 let flushTimer: ReturnType<typeof setTimeout> | undefined
-const failures = new Map<string, number>()
 /** Mounted links per resolve key: a retry asks only for texts someone still shows. */
 const wanted = new Map<string, number>()
 
@@ -88,7 +87,12 @@ function settle(scope: string, texts: readonly string[], answer: (text: string) 
   listeners.forEach((listener) => listener())
 }
 
-function ask(scope: Scope, texts: readonly string[]): void {
+function isWanted(key: string, text: string): boolean {
+  return wanted.has(`${key}\u0000${text}`)
+}
+
+/** `attempt` belongs to this batch: other batches of the same scope never spend its retries. */
+function ask(scope: Scope, texts: readonly string[], attempt = 0): void {
   const key = scopeKey(scope)
   requestPluginChatLink(scope.pluginKey, {
     link: scope.linkId,
@@ -99,30 +103,24 @@ function ask(scope: Scope, texts: readonly string[]): void {
     .then((answer) => {
       const list = answer.kind === 'resolve' ? answer.known : []
       const yes = list === null ? null : new Set(list)
-      failures.delete(key)
       settle(key, texts, (text) => (yes === null || yes.has(text) ? 'yes' : 'no'))
     })
     // Why plain on failure: a link that might point nowhere is worse than plain text. A worker
     // that is still starting fails the first ask, so ask again, backing off to the max age.
     .catch((error: unknown) => {
       console.warn(`[orca] chat link ${scope.linkId} resolve failed:`, error)
-      const failed = (failures.get(key) ?? 0) + 1
-      failures.set(key, failed)
       settle(key, texts, () => 'no')
-      if (failed > RESOLVE_MAX_RETRIES) {
-        failures.delete(key)
+      if (attempt >= RESOLVE_MAX_RETRIES) {
         return
       }
       setTimeout(
         () => {
-          const shown = texts.filter((text) => wanted.has(`${key}\u0000${text}`))
+          const shown = texts.filter((text) => isWanted(key, text))
           if (shown.length > 0) {
-            ask(scope, shown)
-          } else {
-            failures.delete(key)
+            ask(scope, shown, attempt + 1)
           }
         },
-        Math.min(2_000 * 2 ** failed, RESOLVE_MAX_AGE_MS)
+        Math.min(2_000 * 2 ** (attempt + 1), RESOLVE_MAX_AGE_MS)
       )
     })
 }
@@ -132,7 +130,15 @@ function flush(): void {
   const batches = [...queued.values()]
   queued.clear()
   for (const batch of batches) {
-    const texts = [...batch.texts]
+    const key = scopeKey(batch)
+    // Why filtered: a chat closed within the batching delay must not send its text to the worker.
+    const texts = [...batch.texts].filter((text) => {
+      if (isWanted(key, text)) {
+        return true
+      }
+      known.delete(`${key}\u0000${text}`)
+      return false
+    })
     for (let start = 0; start < texts.length; start += PLUGIN_CHAT_LINK_RESOLVE_LIMIT) {
       ask(batch, texts.slice(start, start + PLUGIN_CHAT_LINK_RESOLVE_LIMIT))
     }

@@ -1,0 +1,75 @@
+// @vitest-environment happy-dom
+import { cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as LinkStore from './plugin-chat-link-store'
+
+vi.mock('@/store/plugins/catalog/plugin-contribution-catalog', () => ({
+  usePluginPanelsStore: vi.fn(),
+  ensurePluginPanelsLoaded: vi.fn(),
+  isLivePlugin: vi.fn()
+}))
+
+type ChatLinkArgs = { pluginKey: string; request: { texts?: string[] } }
+const chatLink = vi.fn<(args: ChatLinkArgs) => Promise<unknown>>()
+const answerAll = async ({ request }: ChatLinkArgs) => ({ kind: 'resolve', known: request.texts })
+
+async function loadStore(): Promise<typeof LinkStore> {
+  vi.resetModules()
+  return import('./plugin-chat-link-store')
+}
+
+describe('plugin chat link resolve', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    chatLink.mockReset()
+    Object.defineProperty(window, 'api', { value: { plugins: { chatLink } }, configurable: true })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('gives every failed batch its own retries', async () => {
+    const { usePluginChatLinkKnown } = await loadStore()
+    chatLink.mockRejectedValue(new Error('worker starting'))
+    const shown = ['Q1', 'Q2', 'Q3', 'Q4', 'Q5', 'Q6', 'Q7']
+    const hooks: { result: { current: string } }[] = []
+    // Why one at a time: each text flushes as its own batch of the same plugin, link and workspace.
+    for (const text of shown) {
+      hooks.push(renderHook(() => usePluginChatLinkKnown('plugin', 'question', 'ws', text)))
+      await vi.advanceTimersByTimeAsync(30)
+    }
+    expect(chatLink).toHaveBeenCalledTimes(shown.length)
+    chatLink.mockImplementation(answerAll)
+    await vi.advanceTimersByTimeAsync(60_000)
+    for (const hook of hooks) {
+      expect(hook.result.current).toBe('yes')
+    }
+  })
+
+  it('stops retrying a batch after five failures', async () => {
+    const { usePluginChatLinkKnown } = await loadStore()
+    chatLink.mockRejectedValue(new Error('broken worker'))
+    renderHook(() => usePluginChatLinkKnown('plugin', 'question', 'ws', 'Q1'))
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(chatLink).toHaveBeenCalledTimes(6)
+  })
+
+  it('sends nothing for a link that unmounted before the batch went out', async () => {
+    const { usePluginChatLinkKnown } = await loadStore()
+    chatLink.mockImplementation(answerAll)
+    const closed = renderHook(() => usePluginChatLinkKnown('plugin', 'question', 'ws', 'Q1'))
+    closed.unmount()
+    await vi.advanceTimersByTimeAsync(30)
+    expect(chatLink).not.toHaveBeenCalled()
+
+    const reopened = renderHook(() => usePluginChatLinkKnown('plugin', 'question', 'ws', 'Q1'))
+    await vi.advanceTimersByTimeAsync(30)
+    expect(chatLink).toHaveBeenCalledTimes(1)
+    expect(chatLink.mock.calls[0]?.[0].request.texts).toEqual(['Q1'])
+    expect(reopened.result.current).toBe('yes')
+  })
+})
