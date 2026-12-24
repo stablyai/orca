@@ -10,7 +10,8 @@ import {
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import {
   WSL_HOOK_FS_METHODS,
-  type WslFsResult
+  type WslFsResult,
+  type WslFsStat
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
@@ -78,7 +79,7 @@ export async function installWslGuestHooks(options: {
 }
 
 type SftpCallback<T = void> = (err: Error | null, value?: T) => void
-type WslHookStat = Pick<Stats, 'mode' | 'isDirectory' | 'isSymbolicLink'>
+type WslHookStat = Pick<Stats, 'mode' | 'uid' | 'gid' | 'isDirectory' | 'isSymbolicLink'>
 
 const POSIX_FILE_TYPE_MASK = 0o170000
 const POSIX_DIRECTORY_TYPE = 0o040000
@@ -91,7 +92,8 @@ const ERRNO_TO_SFTP_CODE: Record<string, number> = {
   EACCES: 3,
   EPERM: 3,
   EROFS: 3,
-  EEXIST: 4
+  EEXIST: 4,
+  EBUSY: 4
 }
 
 function toSftpError(failure: { errno?: string; message?: string }): Error {
@@ -100,10 +102,12 @@ function toSftpError(failure: { errno?: string; message?: string }): Error {
   return err
 }
 
-function toHookStat({ mode }: { mode: number }): WslHookStat {
+function toHookStat({ mode, uid, gid }: WslFsStat): WslHookStat {
   const type = mode & POSIX_FILE_TYPE_MASK
   return {
     mode,
+    uid,
+    gid,
     isDirectory: () => type === POSIX_DIRECTORY_TYPE,
     isSymbolicLink: () => type === POSIX_SYMLINK_TYPE
   }
@@ -154,10 +158,10 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
       callVoid(WSL_HOOK_FS_METHODS.writeFile, { path, content, mode: options?.mode }, callback)
     },
     stat(path: string, callback: SftpCallback<WslHookStat>): void {
-      call<{ mode: number }, WslHookStat>(WSL_HOOK_FS_METHODS.stat, { path }, callback, toHookStat)
+      call<WslFsStat, WslHookStat>(WSL_HOOK_FS_METHODS.stat, { path }, callback, toHookStat)
     },
     lstat(path: string, callback: SftpCallback<WslHookStat>): void {
-      call<{ mode: number }, WslHookStat>(WSL_HOOK_FS_METHODS.lstat, { path }, callback, toHookStat)
+      call<WslFsStat, WslHookStat>(WSL_HOOK_FS_METHODS.lstat, { path }, callback, toHookStat)
     },
     realpath(path: string, callback: SftpCallback<string>): void {
       call<{ path: string }, string>(

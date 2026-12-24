@@ -8,6 +8,7 @@ import {
   rename,
   unlink,
   chmod,
+  hasSameOwner,
   readdir,
   mkdirpRemote,
   dirnamePosix,
@@ -65,23 +66,8 @@ async function resolveLinkedFileRemote(sftp: SFTPWrapper, remotePath: string): P
   return await realpath(sftp, remotePath)
 }
 
-/** Stages `content` beside `target`, so publishing it is a same-filesystem rename. */
-async function stageTextFile(
-  sftp: SFTPWrapper,
-  target: string,
-  content: string,
-  mode: number
-): Promise<string> {
-  const tmp = remoteStagingPath(target)
-  try {
-    await writeFile(sftp, tmp, content, mode)
-    await chmod(sftp, tmp, mode)
-    return tmp
-  } catch (err) {
-    await discardStagedFile(sftp, tmp)
-    throw err
-  }
-}
+/** A linked target this user cannot replace without harm; the link itself still can be. */
+class LinkedTargetNotReplaceableError extends Error {}
 
 async function discardStagedFile(sftp: SFTPWrapper, tmp: string): Promise<void> {
   try {
@@ -111,20 +97,38 @@ export async function writeTextFileRemoteAtomic(
     // Retry through the atomic write path after a failed read.
   }
 
-  let target = await resolveLinkedFileRemote(sftp, remotePath)
+  const target = await resolveLinkedFileRemote(sftp, remotePath)
   const mode = await getRemoteFileModeOrDefault(sftp, remotePath, DEFAULT_REMOTE_CONFIG_MODE)
-  let tmp: string
-  try {
-    tmp = await stageTextFile(sftp, target, content, mode)
-  } catch (err) {
-    if (target === remotePath || !isWriteRefusedError(err)) {
-      throw err
+  if (target !== remotePath) {
+    try {
+      return await replaceTextFile(sftp, remotePath, target, content, mode, options)
+    } catch (err) {
+      if (!(err instanceof LinkedTargetNotReplaceableError) && !isWriteRefusedError(err)) {
+        throw err
+      }
+      // Replacing the link is the only way left to install (Nix store, bind-mounted file, other owner).
     }
-    // A read-only target (such as the Nix store) can only be overridden by replacing the link.
-    target = remotePath
-    tmp = await stageTextFile(sftp, target, content, mode)
   }
+  return await replaceTextFile(sftp, remotePath, remotePath, content, mode, options)
+}
+
+/** Stages `content` beside `target`, so publishing it is a same-filesystem rename. */
+async function replaceTextFile(
+  sftp: SFTPWrapper,
+  remotePath: string,
+  target: string,
+  content: string,
+  mode: number,
+  options?: { computedFrom: string | null }
+): Promise<boolean> {
+  const tmp = remoteStagingPath(target)
   try {
+    await writeFile(sftp, tmp, content, mode)
+    // Not chown: SFTP follows links, so root could be tricked into giving away another file.
+    if (target !== remotePath && !(await hasSameOwner(sftp, tmp, target))) {
+      throw new LinkedTargetNotReplaceableError(`${target} belongs to another user or group`)
+    }
+    await chmod(sftp, tmp, mode)
     // Last check before publish; only this round trip is left for a save to slip through.
     if (options && (await readTextFileRemote(sftp, remotePath)) !== options.computedFrom) {
       return false

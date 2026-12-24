@@ -39,6 +39,8 @@ export type WslFsFailure = {
 }
 export type WslFsResult<T extends object = object> = ({ ok: true } & T) | WslFsFailure
 
+export type WslFsStat = { mode: number; uid: number; gid: number }
+
 /** Restart-stable per-instance endpoint directory. Rewrite the same file so surviving agents discover fresh port/token values. */
 export function wslHookRelayEndpointDir(guestHome: string, instanceKey: string): string {
   const home = guestHome.endsWith('/') ? guestHome.slice(0, -1) : guestHome

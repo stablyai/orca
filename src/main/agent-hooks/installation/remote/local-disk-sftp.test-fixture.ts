@@ -9,6 +9,7 @@ export function localDiskSftp(options?: {
   onBeforePublish?: (src: string, dst: string) => void
   failWriteForPath?: (path: string) => Error | null
   failHardlinkError?: Error
+  uidForPath?: (path: string) => number
 }): SFTPWrapper {
   const methods = [
     'readFile',
@@ -50,7 +51,10 @@ export function localDiskSftp(options?: {
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ssh2 and node:fs both pass the callback last.
       const callback = args.pop() as NodeCallback
-      call(...args, (error: NodeJS.ErrnoException | null, value?: unknown) =>
+      call(...args, (error: NodeJS.ErrnoException | null, value?: unknown) => {
+        if (options?.uidForPath && value instanceof fs.Stats && typeof args[0] === 'string') {
+          value.uid = options.uidForPath(args[0])
+        }
         callback(
           error?.code === 'ENOENT'
             ? Object.assign(error, { code: 2 })
@@ -59,7 +63,7 @@ export function localDiskSftp(options?: {
               : error,
           value
         )
-      )
+      })
     }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the installer only calls these callback methods.
   return Object.fromEntries([

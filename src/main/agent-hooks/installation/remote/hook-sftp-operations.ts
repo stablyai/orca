@@ -84,6 +84,21 @@ export async function realpath(sftp: SFTPWrapper, remotePath: string): Promise<s
   })
 }
 
+export async function hasSameOwner(
+  sftp: SFTPWrapper,
+  firstPath: string,
+  secondPath: string
+): Promise<boolean> {
+  const [first, second] = await Promise.all(
+    [firstPath, secondPath].map((path) =>
+      sftpOperation<Pick<Stats, 'uid' | 'gid'>>(`stat ${path}`, (callback) => {
+        sftp.stat(path, callback)
+      })
+    )
+  )
+  return first.uid === second.uid && first.gid === second.gid
+}
+
 async function statMode(sftp: SFTPWrapper, remotePath: string): Promise<number> {
   const stats = await sftpOperation<{ mode: number }>(`stat ${remotePath}`, (callback) => {
     sftp.stat(remotePath, callback)
@@ -243,7 +258,7 @@ export function isNoEntryError(err: unknown): boolean {
   return (err as { code?: unknown }).code === 2
 }
 
-/** Permission denied, or OpenSSH's generic failure, which is how it reports a read-only filesystem. */
+/** Permission denied, or OpenSSH's generic failure, which is how it reports a read-only or busy file. */
 export function isWriteRefusedError(err: unknown): boolean {
   if (!err || typeof err !== 'object' || !('code' in err)) {
     return false
