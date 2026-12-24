@@ -254,6 +254,8 @@ export type NativeChatBlock =
 export type NativeChatMessage = NativeChatJournalRowFields & {
   /** Client projection: this answer preceded a goal check grouped into its goal row. */
   goalCheckAnswer?: true
+  /** Client projection: the original Claude invocation behind a shortened skill name. */
+  skillInvocation?: { name: string; args: string }
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
   journalRevision?: number
   /** Stable dedup/list identity across re-reads and appends. */
