@@ -43,6 +43,8 @@ export class TelegramRouter {
       /** A bot connected by token has no owner yet: true when this DM's text is its pair code. */
       claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
       onChatMigrated?: (oldId: string, newId: string) => void
+      /** A private chat's topic was created or edited, by someone who may ask or not. */
+      onPrivateTopic?: (telegramBotId: string, msg: TelegramMessage, mayAsk: boolean) => void
       now?: () => number
     }
   ) {
@@ -132,8 +134,12 @@ export class TelegramRouter {
         return IGNORE
       }
       const topicKey = `${botId}:${msg.chat.id}`
-      if (msg.forum_topic_created && msg.message_thread_id) {
-        this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
+      if ((msg.forum_topic_created || msg.forum_topic_edited) && msg.message_thread_id) {
+        if (msg.forum_topic_created) {
+          this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
+        }
+        const role = localSenderRole(bot, 'telegram', botId, botRef.ownerUserId, userId)
+        this.deps.onPrivateTopic?.(botId, msg, role !== null)
         return IGNORE
       }
       let threadId =

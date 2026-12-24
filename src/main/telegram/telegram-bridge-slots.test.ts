@@ -233,6 +233,7 @@ describe('TelegramTurnSlots', () => {
     const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow chat host double for liveness test
     const chatHost = {
+      onChanged: () => () => {},
       current: () => ({
         deps: {
           store: {
