@@ -22440,7 +22440,7 @@
         "permissionAgentSettingsUsedHint": "{{agent}} 권한 설정을 사용합니다.",
         "permissionAgentSettingsUnnamedHint": "{{agent}} 권한 설정을 사용합니다. Orca에서 이 모드를 표시할 수 없습니다.",
         "permissionFromAgentSettings": "{{mode}}, {{agent}} 설정에서",
-        "permissionFullAccessDescription": "편집이나 명령 전에 묻지 않습니다",
+        "permissionFullAccessDescription": "ask 규칙이나 훅이 확인을 요청해도 묻지 않습니다",
         "permissionFullAccessCodexDescription": "묻지 않습니다. 모든 파일을 편집하고 네트워크를 사용할 수 있습니다",
         "permissionFullAccessSharedDescription": "편집이나 명령 전에 묻지 않습니다",
         "pasteFailed": "붙여넣기 실패.",
