@@ -1,4 +1,4 @@
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createMobileDictationId } from './mobile-dictation-session-state'
 import {
   concludeMobileDictationFailure,
