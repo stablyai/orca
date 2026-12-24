@@ -9,87 +9,53 @@ import {
 } from 'node:fs'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import {
-  getOrcaManagedCodexHomePath,
-  getOrcaUserDataPath
-} from '../../codex/configuration/homes/codex-home-paths'
-import type { CodexMirroredHomeStatus } from './runtime-home-service-types'
-import { CodexRuntimeHomeState } from './runtime-home-service-state'
+import { getOrcaManagedCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 
-export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
-  protected getRuntimeHomePath(): string {
+/** Where the shared mirror home, its metadata and the retired active-home link live. */
+export class SharedCodexHomeLayout {
+  getRuntimeHomePath(): string {
     return getOrcaManagedCodexHomePath()
   }
 
-  /** Resolve config-mirror status without side effects; a ready null path means no mirror runs. */
-  async getMirroredHostHomePathForStatus(): Promise<CodexMirroredHomeStatus> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const selfContainedAccount = this.getSelfContainedManagedHostAccount()
-      if (selfContainedAccount) {
-        const resolved = await this.resolveSelfContainedManagedHomeAsync(selfContainedAccount)
-        const current = this.getSelfContainedManagedHostAccount()
-        if (
-          current?.id !== selfContainedAccount.id ||
-          current.managedHomePath !== selfContainedAccount.managedHomePath
-        ) {
-          continue
-        }
-        if (resolved.kind === 'indeterminate') {
-          // An unreadable home cannot claim the healthy no-mirror status.
-          return { kind: 'unavailable' }
-        }
-        return { kind: 'ready', homePath: resolved.kind === 'owned' ? resolved.homePath : null }
-      }
-      if (this.isHostSystemDefaultRealHomeSelected()) {
-        return { kind: 'ready', homePath: null }
-      }
-      return {
-        kind: 'ready',
-        homePath: join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')
-      }
-    }
-    return { kind: 'unavailable' }
-  }
-
-  protected getRuntimeAuthPath(): string {
+  getRuntimeAuthPath(): string {
     return join(this.getRuntimeHomePath(), 'auth.json')
   }
 
-  protected getSystemDefaultSnapshotPath(): string {
+  getSystemDefaultSnapshotPath(): string {
     return join(this.getRuntimeMetadataDir(), 'system-default-auth.json')
   }
 
-  protected getRuntimeLogoutMarkerPath(): string {
+  getRuntimeLogoutMarkerPath(): string {
     return join(this.getRuntimeMetadataDir(), 'system-default-runtime-logout.json')
   }
 
-  protected getSharedRuntimeAuthProvenancePath(): string {
+  getSharedRuntimeAuthProvenancePath(): string {
     return join(this.getRuntimeMetadataDir(), 'shared-runtime-auth-provenance.json')
   }
 
-  protected getRuntimeMetadataDir(): string {
+  getRuntimeMetadataDir(): string {
     const metadataDir = join(getAppEnvironment().getPath('userData'), 'codex-runtime-home')
     mkdirSync(metadataDir, { recursive: true })
     return metadataDir
   }
 
-  protected getLegacyHostActiveHomePath(): string {
+  getLegacyHostActiveHomePath(): string {
     return join(this.getRuntimeMetadataDir(), 'active', 'host', 'home')
   }
 
-  protected getMigrationMarkerPath(): string {
+  getMigrationMarkerPath(): string {
     return join(this.getRuntimeMetadataDir(), 'migration-v1.json')
   }
 
-  protected getMigrationDiagnosticsPath(): string {
+  getMigrationDiagnosticsPath(): string {
     return join(this.getRuntimeMetadataDir(), 'migration-diagnostics.jsonl')
   }
 
-  protected getManagedAccountsRoot(): string {
+  getManagedAccountsRoot(): string {
     return join(getAppEnvironment().getPath('userData'), 'codex-accounts')
   }
 
-  protected repointLegacyActiveHomePointer(activeHomePath: string, runtimeHomePath: string): void {
+  repointLegacyActiveHomePointer(activeHomePath: string, runtimeHomePath: string): void {
     if (this.activeHomeAlreadyPointsToRuntimeHome(activeHomePath, runtimeHomePath)) {
       return
     }
@@ -123,7 +89,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
     }
   }
 
-  protected activeHomeAlreadyPointsToRuntimeHome(
+  private activeHomeAlreadyPointsToRuntimeHome(
     activeHomePath: string,
     runtimeHomePath: string
   ): boolean {
@@ -134,7 +100,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
     }
   }
 
-  protected linkTargetsMatch(
+  private linkTargetsMatch(
     linkTarget: string,
     linkPath: string,
     expectedTargetPath: string
@@ -145,7 +111,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
     return resolvedLinkTarget === resolve(expectedTargetPath)
   }
 
-  protected legacyActiveHomeLinkIsReplaceable(activeHomePath: string): boolean {
+  private legacyActiveHomeLinkIsReplaceable(activeHomePath: string): boolean {
     try {
       const stat = lstatSync(activeHomePath)
       return stat.isSymbolicLink() || this.isWindowsReadableLink(activeHomePath)
@@ -154,7 +120,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
     }
   }
 
-  protected legacyActiveHomePathExists(activeHomePath: string): boolean {
+  legacyActiveHomePathExists(activeHomePath: string): boolean {
     try {
       lstatSync(activeHomePath)
       return true
@@ -163,7 +129,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
     }
   }
 
-  protected removeLegacyActiveHomeLinkIfOwned(activeHomePath: string): void {
+  private removeLegacyActiveHomeLinkIfOwned(activeHomePath: string): void {
     try {
       const stat = lstatSync(activeHomePath)
       if (stat.isSymbolicLink()) {
@@ -176,7 +142,7 @@ export abstract class CodexRuntimeHomePaths extends CodexRuntimeHomeState {
     }
   }
 
-  protected isWindowsReadableLink(targetPath: string): boolean {
+  private isWindowsReadableLink(targetPath: string): boolean {
     if (process.platform !== 'win32') {
       return false
     }

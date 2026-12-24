@@ -19087,6 +19087,7 @@
           "description": "Orca oturumu kapatılacak ve artık bilgisayarlarınızı açamayacak.",
           "remove": "Kaldır",
           "removedHere": "Bu bilgisayardan kaldırıldı",
+          "signOutUnsaved": "Orca telefonun oturumunu henüz kapatamadı, bu nedenle telefon diğer bilgisayarlarınızı hâlâ açabilir. Orca denemeye devam edecek, ancak yalnızca siz Orca’dan çıkana kadar.",
           "stillSignedIn": "Orca telefonun oturumunu henüz kapatamadı, bu nedenle telefon diğer bilgisayarlarınızı hâlâ açabilir. Orca denemeye devam edecek.",
           "pairedDescription": "Yeniden eşleştirene kadar bağlanamaz.",
           "removed": "Telefon kaldırıldı",
@@ -30818,6 +30819,13 @@
       "recent": "Son bağlantılar",
       "clearRecent": "Temizle",
       "invalid": "https://example.com veya myapp://path gibi boşluksuz tam bir bağlantı girin."
+    },
+    "frame": {
+      "label": "Cihaz çerçevesi",
+      "match": "Cihaza uygun",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Çerçeve yok"
     }
   },
   "ephemeralVm": {
