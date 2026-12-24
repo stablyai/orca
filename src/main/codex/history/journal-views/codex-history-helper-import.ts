@@ -8,7 +8,7 @@ import type { AgentJournalTurnScope } from '../../../../shared/agent-session/jou
 export type RestoredHelperReplies = {
   turnId: string
   next: number
-  shifted: boolean
+  positions: ReadonlyMap<string, number>
   reads: Pick<JournalSqlReads, 'codexReplies'>
 }
 

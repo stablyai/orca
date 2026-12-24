@@ -150,7 +150,8 @@ export async function readCodexHistoryItems(
   }
   const shifted = replies.some(({ index, slot }) => slot !== index)
   if (shifted || turn.status === 'inProgress') {
-    input.helper?.onReplyOrder?.({ turnId, next, shifted, reads: input.reads })
+    const positions = new Map(replies.map(({ index, slot }) => [messages.get(index)!.id, slot]))
+    input.helper?.onReplyOrder?.({ turnId, next, positions, reads: input.reads })
   }
   return slots
 }

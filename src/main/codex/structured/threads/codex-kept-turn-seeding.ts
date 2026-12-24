@@ -66,6 +66,19 @@ export async function seedKeptReplies(
   signal?: AbortSignal
 ) {
   const messages = items.filter((item) => isCodexMessageItemType(item.type))
+  const ids = messages.map((item) => item.id)
+  const seed = (slots: number[], next: number) => {
+    // A reply may arrive after the snapshot but before the history import.
+    const visible = new Set(ids)
+    const assigned = new Set(slots)
+    for (const [id, slot] of order.positions) {
+      if (!visible.has(id) && !assigned.has(slot)) {
+        ids.push(id)
+        slots.push(slot)
+      }
+    }
+    translator.seedTurnOrdinals(threadId, turnId, ids, { next, slots })
+  }
   const byIndex = new Map(messages.entries())
   const check = () => signal?.throwIfAborted()
   const { replies } = await matchCodexHelperReplies(
@@ -73,7 +86,13 @@ export async function seedKeptReplies(
     byIndex,
     messages.length,
     order.next - 1
-  )
+  ).catch((error: unknown) => {
+    // A failed reread must not let a live reply take a saved slot.
+    let next = order.next
+    const slots = ids.map((id) => order.positions.get(id) ?? next++)
+    seed(slots, next)
+    throw error
+  })
   // A retry may replace a draft and continue. Keep a full transcript direct unless a saved ordinal shifted forward.
   if (
     messages.length >= order.next &&
@@ -83,6 +102,19 @@ export async function seedKeptReplies(
   }
   const positions = new Map(replies.map(({ index, slot }) => [index, slot]))
   const used = new Set(positions.values())
+  // A buffered start can have an ID before its text arrives.
+  for (const [index, item] of byIndex) {
+    const slot = order.positions.get(item.id)
+    if (
+      item.type === 'agentMessage' &&
+      slot !== undefined &&
+      !positions.has(index) &&
+      !used.has(slot)
+    ) {
+      positions.set(index, slot)
+      used.add(slot)
+    }
+  }
   let unused = order.next
   let furthest = -1
   const slots = messages.map((item, index) => {
@@ -95,14 +127,5 @@ export async function seedKeptReplies(
       (used.has(index) || (index < furthest && item.type === 'agentMessage') ? order.next : index)
     return slot < order.next ? slot : unused++
   })
-  // A contiguous prefix already has the live numbering, including the next buffered reply.
-  if ((!order.shifted || replies.length) && slots.every((slot, index) => slot === index)) {
-    return
-  }
-  translator.seedTurnOrdinals(
-    threadId,
-    turnId,
-    messages.map((item) => item.id),
-    { next: unused, slots }
-  )
+  seed(slots, unused)
 }
