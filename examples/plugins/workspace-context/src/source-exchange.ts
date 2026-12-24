@@ -26,6 +26,23 @@ export async function fileVersion(path: string) {
   return { identity, stamp: [identity, info.ctimeNs].join(':') }
 }
 
+async function matchingMacAttributes(target: string, alternate: string) {
+  const read = async (path: string) => {
+    const { stdout, stderr } = await run('/usr/bin/xattr', ['-slx', path], {
+      encoding: 'buffer',
+      timeout: 5000,
+      env: { LC_ALL: 'C' }
+    })
+    return stderr.length ? null : stdout
+  }
+  try {
+    const [a, b] = await Promise.all([read(target), read(alternate)])
+    return a !== null && b !== null && a.equals(b)
+  } catch {
+    return false
+  }
+}
+
 // Node's rename overwrites the destination. These filesystem operations atomically keep both entries.
 const exchange = `
 import ctypes, os, sys
@@ -80,6 +97,9 @@ export async function exchangeFiles(
 ) {
   if (!python) {
     return 'unsupported'
+  }
+  if (process.platform === 'darwin' && !(await matchingMacAttributes(target, alternate))) {
+    return 'permissions'
   }
   const execution = run(
     python,

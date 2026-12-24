@@ -15,10 +15,10 @@ import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-cont
 import { registerFilesystemMutationHandlers } from './filesystem-mutations'
 import { registerAgentSessionAttachmentUploadHandlers } from '../../agent-attachments/agent-session-attachment-upload-ipc'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import type { FileWriteResult } from '../../../../shared/file-write/file-write-disk-precondition'
+import type { FileWriteResult } from '#shared/file-write/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from '../../../filesystem/local-file-io/local-disk-write-precondition'
 import { replaceLocalFileBytesIfUnchanged } from '../../../filesystem/local-file-io/local-disk-bytes-replace'
-import type { TextFileWriteRequest } from '../../../../shared/file-write/text-file-write-request'
+import type { TextFileWriteRequest } from '#shared/file-write/text-file-write-request'
 
 import type { FileBytesWritePrecondition } from '../../../../shared/file-write/file-bytes-write'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'

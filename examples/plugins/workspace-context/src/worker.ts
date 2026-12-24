@@ -6,7 +6,7 @@ import { inlineRestriction } from './source-access'
 import { readDocument, saveSource } from './source-save'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { discover, inside } from './discovery'
-import type { Location, OpenResult, Selection } from './protocol'
+import type { Location, OpenResult, Preview, Selection } from './protocol'
 
 // Legacy workspace IDs can contain host paths that Orca omits from frame events.
 function workspaceKey(id: string) {
@@ -17,7 +17,7 @@ const incompleteList =
   'Orca could not verify the complete workspace list. Open this file in its workspace to edit it.'
 
 export default function activate(orca: OrcaWorkerApi) {
-  const saving = new Set<string>()
+  const saving = new Map<string, Promise<Preview>>()
   async function workspaceLocations(input: Location) {
     const { workspaces, truncated } = await orca.host.call('workspace.list')
     const local = workspaces.filter(
@@ -81,14 +81,20 @@ export default function activate(orca: OrcaWorkerApi) {
     return (await workspaceSources(input)).catalog
   })
   orca.panels.handle('context.open', async (input): Promise<OpenResult> => {
-    if (saving.has(input.target)) {
-      throw new Error('This file is being saved. Reopen it when the save finishes.')
+    let selected = await select(input)
+    while (saving.has(selected.target)) {
+      await saving.get(selected.target)?.catch(() => undefined)
+      selected = await select(input)
     }
-    const { target, workspace, owner, incomplete } = await select(input)
+    const { target, workspace, owner, incomplete } = selected
     if (!owner) {
       const { text, digest, info } = await readDocument(target)
       const readOnlyReason = incomplete ? incompleteList : await inlineRestriction(target, info)
       return { kind: 'inline', text, digest, readOnlyReason }
+    }
+    // Orca interprets both slashes as separators in editor.open.
+    if (sep === '/' && (target.includes('\\') || owner.workspace.path.includes('\\'))) {
+      throw new Error('Orca cannot open a path containing a literal backslash. Rename it first.')
     }
     await orca.host.call('editor.open', {
       workspaceId: owner.workspace.id,
@@ -119,12 +125,13 @@ export default function activate(orca: OrcaWorkerApi) {
     if (saving.has(target)) {
       throw new Error('Another save is in progress.')
     }
-    saving.add(target)
+    const pending = saveSource({ ...input, target }, async () => {
+      const current = await workspaceLocations(input)
+      requireInline(await current.ownership(target))
+    })
+    saving.set(target, pending)
     try {
-      return await saveSource({ ...input, target }, async () => {
-        const current = await workspaceLocations(input)
-        requireInline(await current.ownership(target))
-      })
+      return await pending
     } finally {
       saving.delete(target)
     }

@@ -7,6 +7,7 @@ import type { FileContent } from '../loading/editor-panel-content-types'
 import {
   editorModelSiblingTabs,
   isEditorModelDirty,
+  matchesEditorFileIdentity,
   setEditorDiskBaseline
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
@@ -58,9 +59,7 @@ export function stampCleanTabDiskBaseline(
         setEditorDiskBaseline(state, id, modelBaseline)
         if (
           diskSignature !== modelBaseline ||
-          (loadedFile.guardAliasWrites &&
-            (!loadedFile.loadedFileIdentity ||
-              loadedFile.loadedFileIdentity !== result.fileIdentity))
+          !matchesEditorFileIdentity(loadedFile, result.fileIdentity)
         ) {
           setModelExternalMutation(state, id, 'changed')
         }

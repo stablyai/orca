@@ -9,8 +9,8 @@ import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixtu
 import { buildEditorSessionData } from '@/lib/workspace/persistence/workspace-session'
 import { editorSavePrecondition } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import { buildHydratedEditorSessionState } from '../hydration/hydrated-editor-session-state'
-import { workspaceSessionStateSchema } from '../../../../../../shared/workspace-session/workspace-session-schema'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { workspaceSessionStateSchema } from '#shared/workspace-session/workspace-session-schema'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store/index'
 import {
   clearPendingNavigationRestore,

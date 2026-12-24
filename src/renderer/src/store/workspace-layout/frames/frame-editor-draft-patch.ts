@@ -4,7 +4,7 @@ import {
   editorDraftSnapshot,
   sameEditorDraft,
   type EditorDraft
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import { writeEditorBuffer } from '../../slices/editor/buffers/editor-buffer-record'
 import { editorBufferSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
 import type { OpenFile } from '../../slices/editor/types/open-file'
@@ -147,7 +147,7 @@ export function buildLayoutFrameEditorDraftPatch(params: {
           isDirty: nextBaseline !== null,
           lastKnownDiskSignature: nextBaseline?.lastKnownDiskSignature,
           loadedFileIdentity: nextBaseline?.loadedFileIdentity,
-          guardAliasWrites: nextBaseline?.guardAliasWrites
+          guardAliasWrites: file.guardAliasWrites || nextBaseline?.guardAliasWrites
         }
         if (editorBuffers !== undefined && state.editorBufferIdOf && state.editorBufferViews) {
           const updated = writeEditorBuffer(

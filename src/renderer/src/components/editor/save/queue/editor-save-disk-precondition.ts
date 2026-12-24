@@ -66,23 +66,34 @@ export function setEditorDiskBaseline(
   return moved
 }
 
+export function matchesEditorFileIdentity(file: OpenFile, identity?: string): boolean {
+  return !file.guardAliasWrites || (!!identity && file.loadedFileIdentity === identity)
+}
+
 export function editorSavePrecondition(
   file: OpenFile,
-  trigger: EditorSaveTrigger
+  trigger: EditorSaveTrigger,
+  current: OpenFile = file
 ): EditorSavePrecondition {
   // Only banner Overwrite grants consent to replace a known disk change.
   if (trigger === 'overwrite') {
     return { kind: 'explicit-overwrite' }
   }
   const baseline = file.lastKnownDiskSignature
-  if (baseline === undefined || (file.guardAliasWrites && !file.loadedFileIdentity)) {
+  // A plugin can start sharing the tab while formatting waits. Keep the earlier text baseline.
+  const guarded = file.guardAliasWrites || current.guardAliasWrites
+  if (
+    baseline === undefined ||
+    (guarded &&
+      (!file.loadedFileIdentity || file.loadedFileIdentity !== current.loadedFileIdentity))
+  ) {
     return { kind: 'blocked', reason: 'no-baseline' }
   }
   // Autosave must not resurrect deleted files; explicit saves may.
   return {
     kind: 'guarded',
     signature: baseline,
-    ...(file.guardAliasWrites && file.loadedFileIdentity
+    ...(guarded && file.loadedFileIdentity
       ? { expectedFileIdentity: file.loadedFileIdentity }
       : {}),
     allowMissing: trigger !== 'autosave',

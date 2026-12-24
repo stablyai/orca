@@ -157,7 +157,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
         assertWriterCurrent
       )
     }
-    const precondition = editorSavePrecondition(liveFile, trigger)
+    const precondition = editorSavePrecondition(liveFile, trigger, assertWriterCurrent())
     if (precondition.kind === 'blocked') {
       setModelExternalMutation(store.getState(), fileId, 'changed')
       return 'blocked-stale'

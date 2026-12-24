@@ -10,6 +10,7 @@ const form = document.querySelector<HTMLTemplateElement>('#edit-form')!
 const sections = document.querySelectorAll<HTMLButtonElement>('nav button')
 const drafts = new Map<string, Draft>()
 const receipts = new Map<string, string>()
+const saveErrors = new Map<string, string>()
 let workspaceKey: string | null = null
 let sources: Source[] = []
 let category = 'Instructions'
@@ -110,10 +111,14 @@ function showEditor(
   const save = editor.querySelector<HTMLButtonElement>('.save')!
   const discard = editor.querySelector<HTMLButtonElement>('.discard')!
   const status = editor.querySelector<HTMLElement>('[role="status"]')!
+  function showStatus(message = '') {
+    status.textContent = [message, saveErrors.get(key), receipts.get(key)].filter(Boolean).join(' ')
+  }
   area.setAttribute('aria-label', `Edit ${file.name}`)
   area.value = draft.text
   editor.querySelector('.destination')!.textContent = file.target
   discard.onclick = () => {
+    saveErrors.delete(key)
     drafts.delete(key)
     const button = opened?.button
     collapse()
@@ -127,7 +132,7 @@ function showEditor(
     area.readOnly = true
     save.remove()
     discard.hidden = draft.text === draft.original
-    status.textContent = draft.message || (receipts.get(key) ?? '')
+    showStatus()
     editor.querySelector('.hint')!.textContent = draft.readOnlyReason
     return
   }
@@ -139,11 +144,7 @@ function showEditor(
     save.disabled = draft.saving || !dirty || oversized
     discard.hidden = !dirty
     discard.disabled = draft.saving
-    status.textContent = draft.saving
-      ? 'Saving…'
-      : oversized
-        ? inlineSizeWarning
-        : draft.message || (dirty ? '' : (receipts.get(key) ?? ''))
+    showStatus(draft.saving ? 'Saving…' : oversized ? inlineSizeWarning : draft.message)
   }
   area.oninput = () => {
     draft.text = draftText(draft.original, area.value)
@@ -171,10 +172,11 @@ function showEditor(
       draft.digest = saved.digest
       const receipt = `Check the previous file for edits from other apps before removing it. ${saved.recoveryPath}`
       receipts.set(key, receipt)
-      draft.message = `Saved. ${receipt}`
+      saveErrors.delete(key)
+      draft.message = 'Saved.'
       drafts.delete(key)
     } catch (error) {
-      draft.message = errorText(error)
+      saveErrors.set(key, errorText(error))
     } finally {
       draft.saving = false
       if (area.isConnected) {

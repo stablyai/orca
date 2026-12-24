@@ -10,7 +10,7 @@ import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout
 import {
   sameEditorDraft,
   type EditorDraft
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { diffRecordMaps } from '../../../../shared/workspace-layout/published-layout/record-map-diff'
 import type {

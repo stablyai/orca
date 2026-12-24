@@ -28,7 +28,7 @@ import type {
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
-import type { TextFileWriteRequest } from '../../../shared/file-write/text-file-write-request'
+import type { TextFileWriteRequest } from '#shared/file-write/text-file-write-request'
 
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {

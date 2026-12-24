@@ -1,5 +1,5 @@
-import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
-import { EDITOR_DRAFT_FIELDS } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'

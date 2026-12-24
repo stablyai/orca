@@ -10,6 +10,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import {
   editorModelSiblingTabs,
+  matchesEditorFileIdentity,
   setEditorDiskBaseline
 } from '../save/queue/editor-save-disk-precondition'
 import type { CustomEditorHost } from './plugin-custom-editor-host-types'
@@ -133,11 +134,22 @@ export async function mergeOutsideChangeIntoEditor(
   patch('busy', fileId, true)
   try {
     const disk = await readDisk(fileId).catch(() => null)
-    if (disk === null || (file.guardAliasWrites && !disk.fileIdentity)) {
+    if (disk === null || !matchesEditorFileIdentity(file, disk.fileIdentity)) {
+      return false
+    }
+    const canMerge = (): boolean => {
+      const current = liveTab(fileId)
+      return (
+        current?.externalMutation === 'changed' &&
+        current.lastKnownDiskSignature === file.lastKnownDiskSignature &&
+        matchesEditorFileIdentity(current, disk.fileIdentity)
+      )
+    }
+    if (!canMerge()) {
       return false
     }
     const merged = await host.mergeOutsideChange(disk.content, ancestor)
-    if (merged === null || liveTab(fileId)?.externalMutation !== 'changed') {
+    if (merged === null || !canMerge()) {
       return false
     }
     const state = useAppStore.getState()

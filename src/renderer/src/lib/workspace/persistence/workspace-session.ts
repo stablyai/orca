@@ -1,4 +1,4 @@
-import { editorDraftSnapshot } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { editorDraftSnapshot } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type {
   PersistedOpenFile,
