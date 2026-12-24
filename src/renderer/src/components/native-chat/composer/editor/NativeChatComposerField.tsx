@@ -23,6 +23,7 @@ import {
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
+import { NativeChatAddressPreviews } from '../../attachments/previews/NativeChatAddressPreviews'
 
 function noop(): void {}
 
@@ -45,6 +46,7 @@ export function NativeChatComposerField({
   activeSuggestion,
   notices,
   imageAttachments,
+  addressPreviews,
   numberImages = false,
   attachmentEnvironmentId,
   terminalHost,
@@ -282,6 +284,7 @@ export function NativeChatComposerField({
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
+            {addressPreviews && <NativeChatAddressPreviews {...addressPreviews} />}
             {imageAttachments.length > 0 ? (
               <div
                 data-native-chat-composer-attachments=""

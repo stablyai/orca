@@ -152,6 +152,22 @@ When a structured chat finishes successfully in the background, Orca marks its t
 
 When you select a skill from the slash-command picker, it stays visible as a pill in the draft. A skill name you type or paste manually remains ordinary text. See [Orca skills](/docs/cli/skills) for installation and updates.
 
+### Pasted address previews
+
+On desktop, paste an absolute local file path, a `file://` URL, or a direct HTTP(S) file URL into the composer to create a preview. Both keyboard paste and the composer’s Paste menu work. The pasted text stays in the message: previewing does not send the message, upload the file, or attach it to an agent request.
+
+Slash commands such as `/compact focus on src/main` do not create file previews. Quote a Unix path whose first directory name contains spaces (for example, `"/Voice Notes/one.wav"`) so it is not mistaken for a command.
+
+- **Images:** supported formats show a thumbnail that opens a larger in-app view. HEIC and AVIF show metadata cards instead of thumbnails.
+- **Audio and video:** inline playback controls, pause and seek; no autoplay. Playback depends on the desktop runtime’s supported codecs and the server’s byte-range support.
+- **Documents:** open UTF-8 text, Markdown or PDF in an in-app view. Markdown does not automatically load embedded images or other external resources. Other files show their name, type and size when available.
+
+Remove a card to dismiss only its preview. Removing its address from the draft, editing a local filename (including spaces), undoing the paste, or hiding/switching the chat stops playback and releases the old preview. Previews belong to the current composer draft, not its terminal connection: a reconnect or temporary send lock keeps them, while changing that composer's draft scope releases them. Queued-message edit drafts own separate previews and also release them when the chat is hidden. Restoring a draft does not fetch its addresses again; paste an address again or use **Retry** after a load failure.
+
+Up to eight previews can be active per desktop window, shared across its composers. Images are limited to 16 MiB with additional dimension limits, text/Markdown to 1 MiB, and PDFs to 10 MiB. Network media with a known size above 512 MiB is rejected, and each streamed network response is capped at 512 MiB. Local media is streamed without reading the whole file into memory. Network media times out only while waiting for headers or idle incoming data, not while playback is paused or the reader is backpressured.
+
+Local paths always refer to the desktop client, even in an SSH or paired-server chat. Folders, UNC/network-share path syntax and device paths are rejected. A path under an OS-mounted network filesystem (for example, `/Volumes/share`) is handled as a local path; Orca does not detect or block network mounts, and reading it may contact that filesystem without the HTTP(S) permission prompt. For HTTP(S) previews, private-network addresses require an explicit **Allow network preview** action; all DNS answers are checked before connecting, and a failed connection can try another address from that checked result. Network previews do not send browser cookies or authorization headers, do not resolve video-platform sharing pages, and never bypass a configured proxy: when a proxy is required, use a local copy instead.
+
 ## Questions from the agent
 
 When Claude shows an **AskUserQuestion** (or similar structured permission/question card), Chat UI renders the question card in the transcript so you can answer from the composer path instead of treating it as a collapsed tool call. Confirm with **Submit** on the card. That includes agents running on a paired [Remote Orca Server](/docs/remote-servers) / headless host — not only local panes.

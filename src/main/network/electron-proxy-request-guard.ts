@@ -1,5 +1,6 @@
 import type { Session } from 'electron'
 import { getProxySessionApplicationReadiness } from './proxy-settings'
+import { isAllowedChatPreviewRequest } from '../media/chat-address-preview-grants'
 
 // Only these can leave through a proxy; the app's own page and local schemes never wait on policy.
 const PROXIED_SCHEME = /^(?:https?|wss?):/i
@@ -8,7 +9,7 @@ const PROXIED_SCHEME = /^(?:https?|wss?):/i
 export function installElectronProxyRequestGuard(proxySession: Session): void {
   proxySession.webRequest.onBeforeRequest((details, callback) => {
     if (!PROXIED_SCHEME.test(details.url)) {
-      callback({})
+      callback(isAllowedChatPreviewRequest(details) ? {} : { cancel: true })
       return
     }
     const checkReadiness = (): void => {
