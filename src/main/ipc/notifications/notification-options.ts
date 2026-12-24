@@ -285,7 +285,10 @@ function buildAgentTaskCompleteFallbackNotificationOptions(
   }
 }
 
-function normalizeNotificationText(value: string | null | undefined, maxLength: number): string {
+export function normalizeNotificationText(
+  value: string | null | undefined,
+  maxLength = NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
+): string {
   const normalized = value?.replace(/\s+/g, ' ').trim() ?? ''
   return normalized.length <= maxLength
     ? normalized

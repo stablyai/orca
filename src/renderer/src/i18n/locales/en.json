@@ -2715,6 +2715,14 @@
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
+      "agentStyle": {
+        "enabled": "Desktop notifications for background events.",
+        "label": "Agent notification style",
+        "system": "Windows notifications",
+        "popup": "Orca popups",
+        "description": "Orca popups show message previews over other apps, even when Windows banners are off. They skip Notification Center and the system sound.",
+        "test": "Preview the selected notification style."
+      },
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "taskbarLabel": "Unread count on taskbar icon",

@@ -1,6 +1,5 @@
 import { BaseWindow, Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
-import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   NotificationAttentionAcknowledgement,
@@ -52,20 +51,19 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
 
   const announced = createAnnouncedNotificationRegistry()
 
-  const closeNativeAnnouncements = (entries: readonly AnnouncedNotification[]): number => {
+  const closeDesktopAnnouncements = (entries: readonly AnnouncedNotification[]): number => {
     let dismissed = 0
     for (const entry of entries) {
-      const native = activeNotificationsById.get(entry.id)
-      if (native) {
-        closeDesktopNotification(native.notification)
-        native.release()
+      const close = activeNotificationsById.get(entry.id)
+      if (close) {
+        close()
         dismissed += 1
       }
     }
     return dismissed
   }
   const discardEvictedAnnouncements = (entries: readonly AnnouncedNotification[]): void => {
-    closeNativeAnnouncements(entries)
+    closeDesktopAnnouncements(entries)
     for (const entry of entries) {
       if (entry.paneKey && !entry.pendingOnly) {
         removeReadMacosNotifications(entry.paneKey, [entry], false)
@@ -77,7 +75,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     retired: readonly AnnouncedNotification[],
     paneKeys: string[] = []
   ): number => {
-    const dismissed = closeNativeAnnouncements(retired)
+    const dismissed = closeDesktopAnnouncements(retired)
     const byPane = new Map<string, AnnouncedNotification[]>(
       paneKeys.map((paneKey) => [paneKey, []])
     )

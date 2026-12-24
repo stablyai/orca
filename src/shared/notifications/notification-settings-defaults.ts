@@ -6,6 +6,7 @@ export function getDefaultNotificationSettings(): NotificationSettings {
     agentTaskComplete: true,
     agentNeedsInput: true,
     terminalBell: false,
+    windowsAgentPopups: false,
     suppressWhenFocused: true,
     customSoundId: 'system',
     customSoundPath: null,

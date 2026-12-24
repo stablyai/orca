@@ -1,6 +1,11 @@
 import { Notification } from 'electron'
+import { translateMain } from '../../i18n/main-i18n'
+import { showAgentPopup } from '../../window/windows-agent-popups'
+import { isAppSilencedByWindowsFocusAssist } from '../../notifications/windows-focus-state'
+import { getWindowsNotificationAppUserModelId } from '../../notifications/windows-notification-app-user-model-id'
 import {
   getEffectiveNotificationSoundId,
+  usesWindowsAgentPopup,
   type NotificationDispatchRequest,
   type NotificationDispatchResult,
   type NotificationSettings
@@ -9,16 +14,18 @@ import {
   scopeSharedFolderWorkspaceKey,
   shareIdOfSharedHostId
 } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import type { buildNotificationOptions } from './notification-options'
+import { type buildNotificationOptions, normalizeNotificationText } from './notification-options'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,
+  trackDesktopNotification,
   logNativeNotificationFailure,
   retainNotificationUntilRelease,
   trackNotificationDisplay
 } from './native-notification-lifecycle'
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
 import {
+  findNotificationTargetWindow,
   resolveNotificationWorkspace,
   type NotificationWorkspaceRuntime
 } from './notification-owner-routing'
@@ -38,6 +45,50 @@ export function deliverNativeNotification(
   settings: NotificationSettings,
   runtime?: NotificationWorkspaceRuntime
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
+  const { notificationId, source } = args
+  const share = shareIdOfSharedHostId(args.workspaceExecutionHostId ?? args.executionHost)
+  const worktreeId =
+    args.worktreeId && share
+      ? scopeSharedFolderWorkspaceKey(share, args.worktreeId)
+      : args.worktreeId
+  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
+  const clickRoute = resolveNotificationClickRoute(
+    worktreeId,
+    args.paneKey,
+    args.surface === 'agent-session'
+  )
+  const openTarget =
+    clickRoute && workspaceIdentity
+      ? () => void openNotificationClickRoute(clickRoute, workspaceIdentity)
+      : undefined
+
+  const usePopup = usesWindowsAgentPopup(process.platform, settings, source)
+  if (usePopup && isAppSilencedByWindowsFocusAssist(getWindowsNotificationAppUserModelId())) {
+    return { delivered: false, reason: 'suppressed-focus' }
+  }
+  if (notificationId) {
+    activeNotificationsById.get(notificationId)?.()
+  }
+  if (usePopup) {
+    const target = findNotificationTargetWindow(args, runtime)
+    const needsInput = args.agentState === 'blocked' || args.agentState === 'waiting'
+    const failed = args.agentTurnOutcome === 'failure' || args.agentTurnOutcome === 'interruption'
+    const completed =
+      args.agentState === 'done' && (!args.agentTurnOutcome || args.agentTurnOutcome === 'success')
+    return showAgentPopup(
+      {
+        title: normalizeNotificationText(notificationOptions.title),
+        body: normalizeNotificationText(notificationOptions.body),
+        label: normalizeNotificationText(args.terminalTitle, 80),
+        appLabel: translateMain('statusBar.attention.orca', 'Orca'),
+        closeLabel: translateMain('agentCliUpdate.toastClose', 'Close'),
+        state: needsInput ? 'input' : failed ? 'failed' : completed ? 'complete' : 'other'
+      },
+      target?.isMinimized() ? target.getNormalBounds() : target?.getBounds(),
+      openTarget,
+      (dismiss) => trackDesktopNotification(notificationId, dismiss)
+    )
+  }
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
   }
@@ -45,14 +96,6 @@ export function deliverNativeNotification(
     ...notificationOptions,
     ...macosNotificationIdentity(args)
   })
-  const { notificationId, source } = args
-  if (notificationId) {
-    const previous = activeNotificationsById.get(notificationId)
-    if (previous) {
-      closeDesktopNotification(previous.notification)
-      previous.release()
-    }
-  }
 
   // Retain the notification and click handler through display lifetime.
   let clickHandler: (() => void) | null = null
@@ -60,9 +103,10 @@ export function deliverNativeNotification(
   const displayConfirmation = args.requireDisplayConfirmation
     ? trackNotificationDisplay(notification)
     : undefined
-  const entryForId: { notification: Notification; release: () => void } | null = notificationId
-    ? { notification, release: () => {} }
-    : null
+  const untrack = trackDesktopNotification(notificationId, () => {
+    closeDesktopNotification(notification)
+    release()
+  })
   const release = retainNotificationUntilRelease(notification, () => {
     cancelPendingDesktopNotification(notification)
     displayConfirmation?.cancel()
@@ -74,14 +118,8 @@ export function deliverNativeNotification(
       notification.removeListener('failed', failedHandler)
       failedHandler = null
     }
-    if (notificationId && activeNotificationsById.get(notificationId) === entryForId) {
-      activeNotificationsById.delete(notificationId)
-    }
+    untrack()
   })
-  if (entryForId && notificationId) {
-    entryForId.release = release
-    activeNotificationsById.set(notificationId, entryForId)
-  }
 
   failedHandler = (_event, error) => {
     // Release immediately on macOS delivery/signing failure instead of holding a history slot.
@@ -92,24 +130,10 @@ export function deliverNativeNotification(
   }
   notification.on('failed', failedHandler)
 
-  const sharedNotificationShareId = shareIdOfSharedHostId(
-    args.workspaceExecutionHostId ?? args.executionHost
-  )
-  // Main-raised notifications for a shared agent may carry raw folder:<id>; route clicks to the share row.
-  const worktreeId =
-    args.worktreeId && sharedNotificationShareId
-      ? scopeSharedFolderWorkspaceKey(sharedNotificationShareId, args.worktreeId)
-      : args.worktreeId
-  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
-  const clickRoute = resolveNotificationClickRoute(
-    worktreeId,
-    args.paneKey,
-    args.surface === 'agent-session'
-  )
-  if (clickRoute && workspaceIdentity) {
+  if (openTarget) {
     clickHandler = () => {
       release()
-      void openNotificationClickRoute(clickRoute, workspaceIdentity)
+      openTarget()
     }
     notification.on('click', clickHandler)
   }

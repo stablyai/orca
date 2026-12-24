@@ -49,6 +49,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
     typeof raw === 'boolean' ? raw : fallback
   return {
     enabled: booleanOr(candidate.enabled, defaults.enabled),
+    windowsAgentPopups: booleanOr(candidate.windowsAgentPopups, defaults.windowsAgentPopups),
     agentTaskComplete: booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete),
     // Upgrades inherit the old shared toggle so turning completions off never starts new alerts.
     agentNeedsInput: booleanOr(
@@ -108,8 +109,8 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      // 이전 프로필에 없는 로컬 옵션은 기본값만으로 다시 저장하지 않는다.
+      !((key === 'dockUnreadBadge' || key === 'windowsAgentPopups') && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

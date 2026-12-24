@@ -1064,6 +1064,14 @@
           "memory": "메모리"
         }
       },
+      "agentStyle": {
+        "enabled": "백그라운드에서 발생한 이벤트를 데스크톱 알림으로 받습니다.",
+        "label": "에이전트 알림 표시 방식",
+        "system": "Windows 알림",
+        "popup": "Orca 팝업",
+        "description": "Windows 배너를 꺼도 다른 앱 위에 메시지 미리보기가 표시됩니다. Orca 팝업은 알림 센터에 남지 않으며 시스템 알림음이 울리지 않습니다.",
+        "test": "선택한 방식으로 테스트 알림을 표시합니다."
+      },
       "dockUnreadBadge": {
         "label": "Dock 아이콘에 읽지 않은 항목 수 표시",
         "taskbarLabel": "작업 표시줄 아이콘에 읽지 않은 항목 수 표시",

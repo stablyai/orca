@@ -1,5 +1,6 @@
 // Set tray attention before gates and fan out to phones before desktop early returns.
 import type { BrowserWindow } from 'electron'
+import { usesWindowsAgentPopup } from '../../shared/notifications/notification-settings-types'
 import type {
   NotificationDispatchRequest,
   NotificationDispatchResult,
@@ -283,7 +284,10 @@ export function createNotificationDeliveryService(
         }
       }
 
-      if (!deps.isNotificationSupported()) {
+      if (
+        !usesWindowsAgentPopup(deps.platform, settings, request.source) &&
+        !deps.isNotificationSupported()
+      ) {
         return { delivered: false, reason: 'not-supported' }
       }
 

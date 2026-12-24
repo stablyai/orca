@@ -1,6 +1,9 @@
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { usesCustomNotificationSound } from '../../../../shared/notifications/notification-settings-types'
+import {
+  usesCustomNotificationSound,
+  usesWindowsAgentPopup
+} from '../../../../shared/notifications/notification-settings-types'
 import { translate } from '@/i18n/i18n'
 
 type SystemNotificationSettingsCopy = {
@@ -53,7 +56,8 @@ export async function sendNotificationSettingsTestNotification(
   options?: SendTestNotificationOptions
 ): Promise<NotificationTestOutcome> {
   const permissionStatus = await window.api.notifications.getPermissionStatus()
-  if (!permissionStatus.supported) {
+  const popup = usesWindowsAgentPopup(permissionStatus.platform, notificationSettings, 'test')
+  if (!popup && !permissionStatus.supported) {
     toast.error(
       translate(
         'auto.components.settings.NotificationsPane.c83b05a055',
@@ -117,7 +121,7 @@ export async function sendNotificationSettingsTestNotification(
     return 'delivered'
   }
 
-  if (result.reason === 'not-displayed' || result.reason === 'blocked-by-system') {
+  if (!popup && (result.reason === 'not-displayed' || result.reason === 'blocked-by-system')) {
     if (options?.suppressSystemPermissionToasts) {
       return 'not-displayed'
     }
