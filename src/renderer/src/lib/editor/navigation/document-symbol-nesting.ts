@@ -18,7 +18,7 @@ export function nestDocumentSymbols(symbols: CachedDocumentSymbol[]): CachedDocu
   const stack: CachedDocumentSymbol[] = []
   // The input is in name order, but a C typedef's name follows its body.
   for (const symbol of symbols.toSorted(compareContainerFirst)) {
-    while (stack.length > 0 && !rangeContains(stack.at(-1)!.range, symbol.range)) {
+    while (stack.length > 0 && !canContain(stack.at(-1)!, symbol)) {
       stack.pop()
     }
     const parent = stack.at(-1)
@@ -27,7 +27,10 @@ export function nestDocumentSymbols(symbols: CachedDocumentSymbol[]): CachedDocu
     } else {
       roots.push(symbol)
     }
-    stack.push(symbol)
+    // Monaco's sticky scroll looks through only one container that shares its parent's line.
+    if (!stack.slice(-2, -1).some((outer) => nameLine(outer) === nameLine(symbol))) {
+      stack.push(symbol)
+    }
   }
   return roots
 }
@@ -42,6 +45,15 @@ function compareContainerFirst(
     b.endLineNumber - a.endLineNumber ||
     b.endColumn - a.endColumn
   )
+}
+
+function nameLine(symbol: CachedDocumentSymbol): number {
+  return symbol.selectionRange.startLineNumber
+}
+
+/** A C typedef or field named after its body would hide that body's header from sticky scroll. */
+function canContain(outer: CachedDocumentSymbol, inner: CachedDocumentSymbol): boolean {
+  return nameLine(outer) <= nameLine(inner) && rangeContains(outer.range, inner.range)
 }
 
 function rangeContains(outer: Monaco.IRange, inner: Monaco.IRange): boolean {
