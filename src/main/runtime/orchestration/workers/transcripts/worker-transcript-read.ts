@@ -122,7 +122,7 @@ function clipMessageContent(message: NativeChatMessage, maxChars: number): Nativ
       clipped = true
       return { ...block, output: `${sliceAtCodeUnitLimit(block.output, maxChars)}… (truncated)` }
     }
-    if (block.type === 'tool-call' && JSON.stringify(block.input).length > maxChars) {
+    if (block.type === 'tool-call' && JSON.stringify(block.input ?? null).length > maxChars) {
       clipped = true
       const budget = { remaining: maxChars, nodes: MAX_WORKER_TRANSCRIPT_INPUT_NODES }
       const state = { warnings: new Set<string>(), clipped: false }
