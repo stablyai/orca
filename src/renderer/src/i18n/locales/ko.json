@@ -1369,6 +1369,10 @@
         "link": "프로젝트 연결",
         "search": "프로젝트 검색",
         "noMatch": "검색과 일치하는 프로젝트가 없습니다.",
+        "noProjects": "이 봇의 호스트에 아직 프로젝트가 없습니다.",
+        "loadingProjects": "프로젝트 불러오는 중…",
+        "projectsFailed": "이 호스트의 프로젝트를 불러오지 못했습니다.",
+        "otherHost": "이 프로젝트는 다른 호스트에 있습니다. {{bot}}은(는) 자신과 같은 호스트에 있는 프로젝트에서만 스킬을 불러올 수 있습니다.",
         "title": "스킬",
         "listedTitle": "{{agent}}은(는) 이 스킬을 직접 불러올 수 없습니다.",
         "listedBody": "{{bot}}은(는) 지침에서 스킬 목록을 받아, 알맞을 때 하나를 읽습니다. / 메뉴에는 표시되지 않습니다.",
@@ -27065,6 +27069,7 @@
       "moveToWindow": "창으로 이동",
       "showWindow": "창 표시",
       "mainWindow": "기본 창",
+      "andMore_other": "외 {{count}}개",
       "moveBackToMainWindow": "기본 창으로 이동",
       "moveAllBackToMainWindow": "{{count}}개 모두 기본 창으로 이동",
       "moveCountBackToMainWindow": "{{count}}개를 기본 창으로 이동",
@@ -35044,6 +35049,7 @@
       "notFound": "봇을 더 이상 사용할 수 없습니다.",
       "failed": "새 창에서 봇을 열 수 없습니다.",
       "moveBackFailed": "봇을 기본 창으로 되돌릴 수 없습니다.",
+      "openItemsInNewWindow": "{{count}}개를 새 창에서 열기",
       "openCountInNewWindow_one": "봇 {{count}}개를 새 창에서 열기",
       "openCountInNewWindow_other": "봇 {{count}}개를 새 창에서 열기"
     },
@@ -35864,6 +35870,8 @@
       "selected_one": "{{total}}개 중 {{count}}개",
       "selected_other": "{{total}}개 중 {{count}}개"
     },
+    "looseFilesAcrossDrives": "드라이브가 달라 Orca가 Git에서 관리하지 않는 일부 파일을 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 열거나 프로젝트와 같은 드라이브에 워크스페이스를 만드세요.",
+    "looseFilesUnavailable": "Orca가 Git에서 관리하지 않는 일부 파일을 이 워크스페이스에 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 여세요.",
     "memberOnOtherFilesystem": "“{{member}}”은(는) {{memberPlace}}에 있지만 이 워크스페이스의 폴더는 {{rootPlace}}에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{memberPlace}}의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요."
   },
   "orchestration": {
