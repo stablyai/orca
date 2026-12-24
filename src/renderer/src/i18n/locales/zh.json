@@ -27084,6 +27084,7 @@
       "moveToWindow": "移至窗口",
       "showWindow": "显示窗口",
       "mainWindow": "主窗口",
+      "andMore_other": "及另外 {{count}} 项",
       "moveBackToMainWindow": "移至主窗口",
       "moveAllBackToMainWindow": "将全部 {{count}} 项移至主窗口",
       "moveCountBackToMainWindow": "将 {{count}} 项移至主窗口",
@@ -34968,6 +34969,7 @@
       "notFound": "bot 已不可用。",
       "failed": "无法在新窗口中打开 bot。",
       "moveBackFailed": "无法将 bot 移回主窗口。",
+      "openItemsInNewWindow": "在新窗口中打开 {{count}} 项",
       "openCountInNewWindow_one": "在新窗口中打开 {{count}} 个 bot",
       "openCountInNewWindow_other": "在新窗口中打开 {{count}} 个 bot"
     },
