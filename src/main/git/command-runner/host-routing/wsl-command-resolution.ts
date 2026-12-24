@@ -27,7 +27,11 @@ import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { noteWslDistroLaunched } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { OFFLINE_GIT_ENV, PATHSPEC_MODE_RESET_GIT_ENV } from '../git-environment/git-process-env'
+import {
+  CHECKPOINT_IDENTITY_GIT_ENV,
+  OFFLINE_GIT_ENV,
+  PATHSPEC_MODE_RESET_GIT_ENV
+} from '../git-environment/git-process-env'
 import { wslGitObjectStorePrefix } from './wsl-command-env-prefix'
 
 const WSL_GIT_ZERO_RESET_ENV_KEYS = [
@@ -36,18 +40,11 @@ const WSL_GIT_ZERO_RESET_ENV_KEYS = [
 ]
 const WSL_GIT_ZERO_RESET_ENV_KEY_SET: ReadonlySet<string> = new Set(WSL_GIT_ZERO_RESET_ENV_KEYS)
 
-const WSL_CHECKPOINT_ENV_KEYS = [
-  ...WSL_GIT_ZERO_RESET_ENV_KEYS,
-  'GIT_INDEX_FILE',
-  'GIT_AUTHOR_NAME',
-  'GIT_AUTHOR_EMAIL',
-  'GIT_COMMITTER_NAME',
-  'GIT_COMMITTER_EMAIL'
-] as const
-
 /** Git settings direct WSL reads pass on the command line, so they need no login shell to reach the distro. */
 export const WSL_DIRECT_GIT_FORWARDED_ENV: readonly string[] = [
-  ...WSL_CHECKPOINT_ENV_KEYS,
+  ...WSL_GIT_ZERO_RESET_ENV_KEYS,
+  'GIT_INDEX_FILE',
+  ...Object.keys(CHECKPOINT_IDENTITY_GIT_ENV),
   ...Object.keys(OFFLINE_GIT_ENV)
 ]
 
@@ -71,13 +68,16 @@ function wslGitForwardedEnvValue(key: string, env: NodeJS.ProcessEnv | undefined
 
 // Forward caller-supplied Git overrides and explicit `'0'` resets into WSL without leaking non-zero host defaults.
 // The offline pins go in the command too, so a login profile cannot re-enable lazy fetches.
-function wslGitCheckpointEnvPrefix(env: NodeJS.ProcessEnv | undefined): string {
+function wslGitEnvPrefix(env: NodeJS.ProcessEnv | undefined, checkpoint = false): string {
   if (!env) {
     return ''
   }
   let prefix = ''
   for (const key of WSL_DIRECT_GIT_FORWARDED_ENV) {
-    const value = wslGitForwardedEnvValue(key, env)
+    const value =
+      checkpoint && Object.hasOwn(CHECKPOINT_IDENTITY_GIT_ENV, key)
+        ? (env[key] ?? null)
+        : wslGitForwardedEnvValue(key, env)
     if (value !== null) {
       prefix += `${key}=${quotePosixShell(value)} `
     }
@@ -137,6 +137,7 @@ export function resolveCommand(
     useWslLoginShell?: boolean
     captureLoginShellOutput?: boolean
     wslGitReadEnvironment?: WslGitReadEnvironment
+    wslCheckpointIdentity?: boolean
     env?: NodeJS.ProcessEnv
     terminationBarrier?: boolean
     /** Pre-quoted shell expression that names the program inside WSL, replacing `command`. */
@@ -196,7 +197,7 @@ export function resolveCommand(
   // WSL does not inherit unlisted Windows env vars; carry locale and non-interactive pins in the command.
   const localePrefix =
     command === 'git'
-      ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitObjectStorePrefix(options.env)}${wslGitCheckpointEnvPrefix(options.env)}`
+      ? `${GIT_OUTPUT_LOCALE_SHELL_PREFIX} ${wslGitObjectStorePrefix(options.env)}${wslGitEnvPrefix(options.env, options.wslCheckpointIdentity)}`
       : command === 'gh'
         ? `${GH_NON_INTERACTIVE_SHELL_PREFIX}GH_TELEMETRY=${quotePosixShell(options.env?.GH_TELEMETRY ?? 'false')} `
         : ''

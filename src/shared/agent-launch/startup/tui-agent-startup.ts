@@ -2,7 +2,6 @@ import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { withOmpPromptLaunch } from './omp-powershell-multiline'
 import { withOmpDraftCleanup } from './omp-draft-launch'
-import '../../agent-status/process/shell-process-detection'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import {
   clearEnvCommand,

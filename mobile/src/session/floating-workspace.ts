@@ -4,8 +4,6 @@ import { translate, type Translate } from '../i18n/mobile-i18n'
 // Match desktop’s synthetic id: Floating Workspace has no backing repo/worktree and always uses the local runtime.
 export const FLOATING_WORKSPACE_WORKTREE_ID = 'global-floating-terminal'
 
-export const FLOATING_WORKSPACE_TITLE = 'Floating Workspace'
-
 export function getFloatingWorkspaceTitle(t: Translate): string {
   return t('session.floatingWorkspace.title', 'Floating Workspace')
 }

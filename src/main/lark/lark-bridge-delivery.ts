@@ -20,6 +20,7 @@ import {
 } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router'
+import { isLarkPermanentSendFailure } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 
 export type LarkDeliveryTarget = {
@@ -28,6 +29,8 @@ export type LarkDeliveryTarget = {
   chatId: string
   receiveIdType?: 'chat_id' | 'open_id'
   replyToMessageId?: string
+  /** Answered instead when `replyToMessageId` was recalled. */
+  latestMessageId?: string
   isGroup: boolean
 }
 
@@ -62,7 +65,8 @@ export function resolveLarkDeliveryTarget(
         botName,
         chatId: thread.chatId,
         replyToMessageId: thread.rootMessageId,
-        isGroup: true
+        latestMessageId: thread.latestMessageId,
+        isGroup: !thread.direct
       }
     : { appId, botName, chatId: parsed.containerId, isGroup: false }
 }
@@ -95,14 +99,19 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 export const isLarkCardContentRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230099
 
+const isLarkMessageRecalled = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230011
+
 const CONTENT_PATH = /^\/open-apis\/im\/v1\/(?:messages\/[^/]+\/reply|files)$/
 
-/** Lark's gateway refuses some words (such as `sleep 70` as inline code) with an empty 403; a proxy's has a page. */
+// 230022 sensitive content; 230025 too long; 230028 failed the company's data-loss audit.
+const REFUSED_WORDS_CODES = new Set([230022, 230025, 230028])
+
+/** Lark refuses the words: for good with a code above, or its gateway (`sleep 70` as inline code) with an empty 403. */
 export const isLarkTextRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError &&
-  error.httpStatus === 403 &&
-  error.apiMessage === '' &&
-  CONTENT_PATH.test(error.path)
+  ((REFUSED_WORDS_CODES.has(error.code ?? 0) && isLarkPermanentSendFailure(error)) ||
+    (error.httpStatus === 403 && error.apiMessage === '' && CONTENT_PATH.test(error.path)))
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
@@ -157,8 +166,8 @@ export async function deliverLarkMessage(
   content: Record<string, unknown>,
   options: LarkSendOptions = {}
 ): Promise<{ messageId: string }> {
-  const replyToMessageId = target.replyToMessageId
-  if (!target.isGroup || !replyToMessageId) {
+  const { replyToMessageId, latestMessageId } = target
+  if (!replyToMessageId) {
     return client.sendMessage({
       receiveIdType: target.receiveIdType ?? 'chat_id',
       receiveId: target.chatId,
@@ -167,20 +176,23 @@ export async function deliverLarkMessage(
       uuid: options.uuid
     })
   }
-  return replyPreferringThread(
-    (replyInThread) =>
-      client.replyMessage({
-        messageId: replyToMessageId,
-        msgType,
-        content,
-        replyInThread,
-        uuid: options.uuid
-      }),
-    options.replyInThreadDisabled,
-    target.appId,
-    target.chatId,
-    options.handlesTextRefusal
-  )
+  const replyTo = (messageId: string) =>
+    replyPreferringThread(
+      (replyInThread) =>
+        client.replyMessage({ messageId, msgType, content, replyInThread, uuid: options.uuid }),
+      options.replyInThreadDisabled,
+      target.appId,
+      target.chatId,
+      options.handlesTextRefusal
+    )
+  try {
+    return await replyTo(replyToMessageId)
+  } catch (error) {
+    if (!isLarkMessageRecalled(error) || !latestMessageId || latestMessageId === replyToMessageId) {
+      throw error
+    }
+    return replyTo(latestMessageId)
+  }
 }
 
 export async function openLarkGroupThread(

@@ -14,7 +14,7 @@ export function isProtectedMilestoneEvent(name: string): boolean {
 
 // First chat send per client each UTC day stays exact for adoption and active-day counts.
 export type ChatClient = 'desktop' | 'mobile'
-const chatMessageSentDay = new Map<ChatClient, number>()
+const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -34,7 +34,8 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'add_repo_nested_scan_result',
   'daemon_adopted',
   // Control group for the denied twin's rate; a tenth keeps rare folder classes readable.
-  'daemon_pty_cwd_readable'
+  'daemon_pty_cwd_readable',
+  'native_chat_reset_continue'
 ])
 
 // Diagnostic repeats add nothing after the first per reason in a session.
@@ -97,10 +98,10 @@ export function noteTelemetryEventQueued(
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
     return
   }
-  if (name !== 'native_chat_message_sent') {
+  if (name !== 'native_chat_message_sent' && name !== 'native_chat_switch_outcome') {
     return
   }
-  const client = chatClient(props)
+  const client = name === 'native_chat_switch_outcome' ? 'switch' : chatClient(props)
   const day = utcDayNumber(now)
   if (chatMessageSentDay.get(client) === day) {
     return

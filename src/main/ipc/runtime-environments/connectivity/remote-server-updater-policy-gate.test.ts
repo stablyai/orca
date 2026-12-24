@@ -70,14 +70,8 @@ class TestHostUpdater extends UpdaterRemoteStatus {
   protected override holdUpdateForTeamPolicy(): boolean {
     return false
   }
-  protected override getActiveLinuxPackageRecovery() {
-    return null
-  }
   protected override isRequiredTeamUpdate(): boolean {
     return false
-  }
-  protected override consumeMissingManifestPrereleaseFallbackResult() {
-    return null
   }
   protected override recordCompletedUpdateCheck(): void {}
   protected override async sendCheckFailureStatus(): Promise<void> {}

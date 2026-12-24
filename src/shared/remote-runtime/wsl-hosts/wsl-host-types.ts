@@ -1,4 +1,4 @@
-/** Desktop-only WSL host IPC; never part of the wire protocol (C7). */
+/** Desktop-only WSL host IPC; never part of the wire protocol. */
 import type { WslHostCopyParams } from './wsl-host-failure-copy'
 import type { OrcadManagedPastLiveTerminals } from '../orcad-lifecycle/orcad-managed-runtime'
 
@@ -51,6 +51,8 @@ export type WslHostStatus = {
   detailParams?: WslHostCopyParams
   /** An app update the running server waits to take (e.g. live terminals); Update/Force retry it. */
   deferredUpdate?: WslHostDeferredUpdate | null
+  /** Failed because Orca couldn't tell whether an earlier server stopped: offer to set its files aside. */
+  leftoverServerFiles?: boolean
   /** A Remove that could not prove the server stopped; `detail` says why. Remove retries it. */
   removalPending?: boolean
 }
@@ -106,7 +108,7 @@ export type WslHostCapability = {
 
 /**
  * What removing a host left behind in its distro, in the census vocabulary: `live` when something
- * is proven still running, `unverifiable` when Orca could not tell. `kept` (E11): the host stays
+ * is proven still running, `unverifiable` when Orca could not tell. `kept`: the host stays
  * listed with its stop pending, so Remove can retry; older mains removed it anyway.
  */
 export type WslHostServerStop =
@@ -145,6 +147,8 @@ export type WslHostAddResult =
       /** `message`'s WSL_HOST_ADD_REFUSAL_COPY code; absent when `message` is verbatim error text. */
       errorCode?: string
       errorParams?: WslHostCopyParams
+      /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */
+      leftoverServerFiles?: boolean
     }
 
 export function wslHostEnvironmentLabel(distro: string): string {
