@@ -932,6 +932,7 @@ import {
   RepoClone,
   RepoCloneCancel,
   RepoCloneCancellable,
+  RepoCloneTarget,
   RepoCreate,
   RepoHooksCheck,
   RepoHooksRead,
@@ -1156,6 +1157,7 @@ import {
 } from './terminal/terminal-daemon-params'
 import {
   TerminalAgentId,
+  TerminalAgentStatus,
   TerminalFocus,
   TerminalHandle,
   TerminalInspectProcess,
@@ -2430,7 +2432,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.add': RepoPath,
   'repo.addRemote': RepoAddRemote,
   'repo.baseRefDefault': RepoSelector,
-  'repo.checkCloneTarget': RepoClone,
+  'repo.checkCloneTarget': RepoCloneTarget,
   'repo.clone': RepoClone,
   'repo.cloneCancel': RepoCloneCancel,
   'repo.cloneCancellable': RepoCloneCancellable,
@@ -2546,7 +2548,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminal.ackOutput': TerminalAckOutput,
   'terminal.adoptOrphans': TerminalAdoptOrphans,
   'terminal.agentId': TerminalAgentId,
-  'terminal.agentStatus': TerminalHandle,
+  'terminal.agentStatus': TerminalAgentStatus,
   'terminal.clearBuffer': TerminalHandle,
   'terminal.close': TerminalHandle,
   'terminal.closeAll': TerminalCloseAll,

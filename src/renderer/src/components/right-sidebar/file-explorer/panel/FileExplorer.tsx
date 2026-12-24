@@ -195,7 +195,7 @@ function FileExplorerFiles(): React.JSX.Element {
     useFileExplorerVisibleRowProjection(
       activeWorktreeId,
       visibleFilesWorktreePath,
-      tree.dirCache,
+      tree.shownDirCache,
       expanded,
       activeRepoSupportsGit,
       showDotfiles,

@@ -19,6 +19,8 @@ export type IpynbCell = {
   source: string
   executionCount: number | null
   outputs: IpynbOutput[]
+  editable: boolean
+  deletable: boolean
   /** Images a markdown cell references as `attachment:<name>`, keyed by name. */
   attachments?: Record<string, unknown>
 }
@@ -177,6 +179,7 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
         .map(parseIpynbOutput)
         .filter((output): output is IpynbOutput => output !== null)
     : []
+  const metadata = isRecord(rawCell.metadata) ? rawCell.metadata : null
 
   return {
     id: typeof rawCell.id === 'string' ? rawCell.id : null,
@@ -185,6 +188,8 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
     source: concatIpynbMultilineString(rawCell.source),
     executionCount: typeof rawCell.execution_count === 'number' ? rawCell.execution_count : null,
     outputs,
+    editable: metadata?.editable !== false,
+    deletable: metadata?.deletable !== false,
     ...(isRecord(rawCell.attachments) ? { attachments: rawCell.attachments } : {})
   }
 }
