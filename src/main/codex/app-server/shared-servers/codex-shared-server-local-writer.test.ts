@@ -10,7 +10,7 @@ const stuckWriterError = (threadId: string) =>
     message: `error resuming thread: Fatal error: Failed to initialize session: invalid thread-store request: thread ${threadId} already has a live local writer`
   })
 
-it('drains the server stuck on a conversation without interrupting its other chat', async () => {
+it('drains a stuck server and blames it for every chat it closed, without interrupting its open one', async () => {
   const { pool, servers } = fakeCodex('ends', 'exited', true, {
     deferUnloads: true,
     rejectOtherWriters: true
@@ -19,12 +19,18 @@ it('drains the server stuck on a conversation without interrupting its other cha
     pool.open(launch(), chat().handlers, { sessionId, skillRoots: [] })
   const original = await open('a')
   const neighbor = await open('b')
+  const closedBefore = await open('c')
+  const closedAfter = await open('d')
   const threadId = await startThread(original)
+  const closedBeforeId = await startThread(closedBefore)
+  const closedAfterId = await startThread(closedAfter)
   await startThread(neighbor)
   const stuck = servers[0]!
   await original.close()
-  // Codex reports the thread closed although its writer stays.
+  await closedBefore.close()
+  // Codex reports a thread closed although its writer stays.
   stuck.handlers.onNotification?.('thread/closed', { threadId })
+  stuck.handlers.onNotification?.('thread/closed', { threadId: closedBeforeId })
   const resume = { cwd: '/work', resumeThreadId: threadId, supersedeIfUnsaved: true }
 
   const reopened = await open('a')
@@ -40,12 +46,16 @@ it('drains the server stuck on a conversation without interrupting its other cha
     )
   ).rejects.toMatchObject({ reason: 'conversationHeldByOrcaServer' })
   await reopened.close()
+  await closedAfter.close()
+  stuck.handlers.onNotification?.('thread/closed', { threadId: closedAfterId })
 
   const fresh = await open('a')
   expect(servers).toHaveLength(2)
-  await expect(openCodexThread(fresh, resume, null)).rejects.toMatchObject({
-    reason: 'conversationHeldByOrcaServer'
-  })
+  for (const resumeThreadId of [threadId, closedBeforeId, closedAfterId]) {
+    await expect(openCodexThread(fresh, { ...resume, resumeThreadId }, null)).rejects.toMatchObject(
+      { reason: 'conversationHeldByOrcaServer' }
+    )
+  }
   expect(neighbor.closed).toBe(false)
 
   await neighbor.close()
