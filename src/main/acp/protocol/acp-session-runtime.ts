@@ -236,12 +236,12 @@ export class AcpSessionRuntime {
     return this.call('session/set_mode', params, Acp.SetSessionModeResponseSchema)
   }
 
-  requestExtension(method: string, params: unknown, timeoutMs = 30_000): Promise<unknown> {
+  requestExtension(method: string, params: unknown, timeoutMs = 30_000, onTimeout?: 'cancel') {
     this.sessionId()
     if (!method.startsWith('_')) {
       throw new Error('ACP extension methods require an underscore')
     }
-    return this.peer.request(method, params, { timeoutMs })
+    return this.peer.request(method, params, { timeoutMs, onTimeout })
   }
   /** `timeoutMs` drops an unanswered call from the pending set; null waits for the answer. */
   async setModel(

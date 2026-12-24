@@ -1,19 +1,27 @@
+import { PassThrough, Writable } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { opencodeTurnProbe } from '../acp-dialects/opencode-turn-probe'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import { carryOnKeptAcpAgent } from '../session/start/acp-kept-turn'
+import type { InitializeResponse } from '../generated/acp-protocol.generated'
+import { AcpSessionRuntime } from '../protocol/acp-session-runtime'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpStructuredLane } from './acp-structured-lane'
 
 const SESSION = 'ses_1'
+const READY: InitializeResponse = {
+  protocolVersion: 1,
+  _meta: { steering: { supported: true } }
+}
 const idle = async (): Promise<unknown> => ({ outcome: 'promptRequired', reason: 'noRunningTurn' })
 const busy = (): Promise<unknown> =>
   Promise.reject(new AcpAgentError(-32602, 'Invalid params', { field: 'prompt' }))
 
 let lane: AcpStructuredLane
 let answer: () => Promise<unknown> = idle
+let ready: Promise<InitializeResponse>
 
 const say = (text: string, messageId = 'msg_1') =>
   lane.apply(
@@ -34,6 +42,7 @@ const say = (text: string, messageId = 'msg_1') =>
 beforeEach(() => {
   vi.useFakeTimers()
   answer = idle
+  ready = Promise.resolve(READY)
   lane = new AcpStructuredLane({
     sink: { tryAppendTransition: () => ({ accepted: true }) },
     sessionId: 'chat',
@@ -48,7 +57,7 @@ beforeEach(() => {
   })
   lane.agentTurn.probe = opencodeTurnProbe(
     {
-      initialize: async () => ({ protocolVersion: 1, _meta: { steering: { supported: true } } }),
+      initialize: () => ready,
       requestExtension: () => answer()
     },
     SESSION
@@ -132,9 +141,18 @@ it('ends a busy turn 10 minutes after its last activity, even with an answer pen
   await vi.advanceTimersByTimeAsync(590_000)
   say(' the result.')
   const applied = vi.spyOn(lane, 'apply')
-  await vi.advanceTimersByTimeAsync(579_000)
+  // Four answers taking 4 s put the last question 4 s before the limit.
+  for (let asked = 0; asked < 4; asked++) {
+    const slow = Promise.withResolvers<unknown>()
+    answer = () => slow.promise
+    await vi.advanceTimersByTimeAsync(24_000)
+    slow.resolve(busy())
+  }
+  await vi.advanceTimersByTimeAsync(0)
+  answer = busy
+  await vi.advanceTimersByTimeAsync(490_000)
   answer = () => new Promise(() => {})
-  await vi.advanceTimersByTimeAsync(20_000)
+  await vi.advanceTimersByTimeAsync(13_000)
   expect(lane.openTurnId).toBe(turn)
 
   await vi.advanceTimersByTimeAsync(1_000)
@@ -145,21 +163,27 @@ it('ends a busy turn 10 minutes after its last activity, even with an answer pen
 })
 
 it.each([
-  ['an accepted message', async () => ({ outcome: 'injected' })],
-  ['another error', () => Promise.reject(new AcpAgentError(-32603, 'Internal error'))],
-  ['no answer', () => Promise.reject(new Error('timed out'))]
-])('ends the turn and never asks again after %s', async (_name, unexpected) => {
+  ['an accepted message', 1, async () => ({ outcome: 'injected' })],
+  ['another error', 1, () => Promise.reject(new AcpAgentError(-32603, 'Internal error'))],
+  ['no answer', 1, () => Promise.reject(new Error('timed out'))],
+  ['a connection ready too late', 0, idle]
+])('ends the turn and never asks again after %s', async (_name, asked, unexpected) => {
   await lane.agentTurn.probe?.()
   answer = vi.fn(unexpected)
+  const late = Promise.withResolvers<InitializeResponse>()
+  if (asked === 0) {
+    ready = late.promise
+  }
   say('Checking')
-  await vi.advanceTimersByTimeAsync(21_000)
+  await vi.advanceTimersByTimeAsync(26_000)
   expect(lane.openTurnId).toBeNull()
 
+  late.resolve(READY)
   say('Another turn.', 'msg_2')
   expect(lane.openTurnId).not.toBeNull()
   await vi.advanceTimersByTimeAsync(21_000)
   expect(lane.openTurnId).toBeNull()
-  expect(answer).toHaveBeenCalledTimes(1)
+  expect(answer).toHaveBeenCalledTimes(asked)
 })
 
 it.each([
@@ -186,4 +210,25 @@ it.each([
   late.resolve(await idle())
   await vi.advanceTimersByTimeAsync(1_000)
   expect(lane.openTurnId).toBe(current)
+})
+
+it('keeps the connection open when a question times out mid-write', async () => {
+  const input = new PassThrough()
+  const output = new Writable({
+    write(chunk, _encoding, written) {
+      const { id, method } = JSON.parse(String(chunk))
+      if (method !== '_session/steering') {
+        const result = method === 'initialize' ? READY : { sessionId: SESSION }
+        input.write(`${JSON.stringify({ jsonrpc: '2.0', id, result })}\n`)
+        written()
+      }
+    }
+  })
+  const runtime = new AcpSessionRuntime(input, output)
+  await runtime.start({ cwd: '/workspace', mcpServers: [] })
+  const answered = opencodeTurnProbe(runtime, SESSION)()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(await answered).toBe(false)
+  expect(runtime.closed).toBe(false)
+  runtime.close()
 })
