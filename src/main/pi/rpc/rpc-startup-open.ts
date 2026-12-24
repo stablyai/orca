@@ -49,7 +49,11 @@ export function watchPiStartExit(
         new JsonlRpcAgentExitError('Pi exited while starting'),
         session.connection.spawnAbsence
       )
-      endings.record(sessionId, session.generation, piStartFailure([session.failure, exited]))
+      endings.record(
+        sessionId,
+        session.generation,
+        piStartFailure([session.failure, exited], false, session.connection)
+      )
     }
   })
 }
@@ -62,17 +66,17 @@ export async function openPiStart(
   input: StructuredAgentSessionProviderOpenInput
 ): ReturnType<NonNullable<StructuredAgentSessionAdapter['open']>> {
   const session = sessions.get(input.sessionId)
+  if (
+    !session ||
+    session.input.fence !== input.fence ||
+    session.generation !== input.acquisitionGeneration
+  ) {
+    throw (
+      endings.get(input.sessionId, input.acquisitionGeneration) ??
+      piStartFailure(new Error('Pi child changed before it opened'))
+    )
+  }
   try {
-    if (
-      !session ||
-      session.input.fence !== input.fence ||
-      session.generation !== input.acquisitionGeneration
-    ) {
-      throw (
-        endings.get(input.sessionId, input.acquisitionGeneration) ??
-        new Error('Pi child changed before it opened')
-      )
-    }
     if (session.connection.closed) {
       throw (
         endings.get(input.sessionId, input.acquisitionGeneration) ??
@@ -84,7 +88,8 @@ export async function openPiStart(
   } catch (error) {
     throw piStartFailure(
       error,
-      session?.connection.rootVerdict === 'exited' && !session.requestedClose
+      session.connection.rootVerdict === 'exited' && !session.requestedClose,
+      session.requestedClose || input.signal.aborted ? undefined : session.connection
     )
   }
 }

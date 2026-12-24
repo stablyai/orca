@@ -97,14 +97,8 @@ function startRetry(
   { command, retryControl, messageSubmitted }: AgentSessionFailureWordsContext,
   sendAgain: 'sendToTryAgain' | 'sendAgainToTryOnceMore' = 'sendToTryAgain'
 ): string[] {
-  if (retryControl) {
-    return []
-  }
-  return [
-    command
-      ? say('runCommandAgain', { command })
-      : say(messageSubmitted === false ? 'sendToTryAgain' : sendAgain)
-  ]
+  const retry = messageSubmitted === false ? 'sendToTryAgain' : sendAgain
+  return retryControl ? [] : [command ? say('runCommandAgain', { command }) : say(retry)]
 }
 
 function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
@@ -114,6 +108,9 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
       return installation
     }
     const failed = say(verb, agent(say, context))
+    if (fact.failedPiExtension) {
+      return say('piExtensionFailed', { plugin: fact.failedPiExtension })
+    }
     if (fact.argumentProblem) {
       const problemCopy = {
         unsupportedOption: 'argumentsUnsupportedOption',

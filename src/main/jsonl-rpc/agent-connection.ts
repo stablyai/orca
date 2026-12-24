@@ -181,6 +181,10 @@ export class JsonlRpcAgentConnection {
   get requestIdPrefix(): string {
     return this.peer.requestIdPrefix
   }
+  stderrTail(): string {
+    return this.managed.stderrTail()
+  }
+
   get rootVerdict(): ManagedProviderProcess['rootVerdict'] {
     return this.managed.rootVerdict
   }
