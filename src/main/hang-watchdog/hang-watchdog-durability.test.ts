@@ -178,7 +178,7 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
     expect(hangs).toEqual([])
   })
 
-  it('darwin: classifies sleep vs starvation from suspend receipts (ignores mach_continuous_time)', async () => {
+  it('darwin: treats sleep gap as sleep and records a real 60 s main-thread freeze while ticks keep running', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     vi.useFakeTimers({
       toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
@@ -225,20 +225,103 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
       expect(afterSleep[0]?.watchdogGap?.durationMs).toBe(65_000)
       expect(findUnrecoveredStall(afterSleep)).toBeNull()
 
-      // Wake and resume, then 3x 20 s starvation gaps WITHOUT suspend: preserves stall and escalates to hang.
+      // Wake and resume, then a real 60 s main-thread freeze with watchdog ticks still running every 5 s.
       send({ type: 'power-event', event: 'resume', observedAt: Date.now() })
       send({ type: 'heartbeat' })
-      for (let i = 0; i < 3; i += 1) {
-        vi.setSystemTime(Date.now() + 15_000)
+      for (let tick = 1; tick <= 12; tick += 1) {
         await vi.advanceTimersByTimeAsync(5_000)
+        await stores.at(-1)?.waitSettled(5_000)
       }
       await captureStarted.promise
-      const afterStarvation = writes.readObservations()?.observations ?? []
-      expect(findUnrecoveredStall(afterStarvation)?.tier).toBe('hang')
+      const afterFreeze = writes.readObservations()?.observations ?? []
+      const unrecovered = findUnrecoveredStall(afterFreeze)
+      expect(unrecovered?.tier).toBe('hang')
+      expect(unrecovered ? hangObservationUnresponsiveMs(unrecovered) : 0).toBe(60_000)
       expect(captureCount).toBe(1)
     } finally {
       send({ type: 'shutdown' })
     }
+  })
+
+  it('darwin: does not record a freeze on a second 15-minute sleep gap without a new suspend notice (tick-first and heartbeat-first)', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    vi.spyOn(performance, 'now').mockImplementation(() => Date.now())
+
+    const results: Record<
+      'tick-first' | 'heartbeat-first',
+      { freezes: string[]; latestHang: boolean; watchdogGaps: number; captureCount: number }
+    > = {
+      'tick-first': { freezes: [], latestHang: false, watchdogGaps: 0, captureCount: 0 },
+      'heartbeat-first': { freezes: [], latestHang: false, watchdogGaps: 0, captureCount: 0 }
+    }
+
+    for (const order of ['tick-first', 'heartbeat-first'] as const) {
+      vi.setSystemTime(4_200_000)
+      const markerPath = tempMarkerPath()
+      const { port, send } = createFakePort()
+      const writes = createWriteTracker(markerPath)
+      let captureCount = 0
+      runWatchdog(
+        { parentPid: 4242, markerPath, timeoutMs: 45_000, checkIntervalMs: 5_000, stallMs: 8_000 },
+        port,
+        {
+          renameFile: writes.renameFile,
+          captures: {
+            capture: () => {
+              captureCount += 1
+            },
+            shutdown: () => {}
+          },
+          readCompletedContext: async () => null,
+          collectMachineSnapshot: () => new Promise<never>(() => {})
+        }
+      )
+
+      try {
+        // Initial sleep notice, first 15-minute sleep, then brief wake with heartbeats and ticks.
+        send({ type: 'power-event', event: 'suspend', observedAt: Date.now() })
+        vi.setSystemTime(Date.now() + 15 * 60_000 - 5_000)
+        await vi.advanceTimersByTimeAsync(5_000)
+        send({ type: 'heartbeat' })
+        await vi.advanceTimersByTimeAsync(5_000)
+        send({ type: 'heartbeat' })
+        await vi.advanceTimersByTimeAsync(5_000)
+
+        // Second 15-minute sleep gap with no new suspend notice.
+        if (order === 'tick-first') {
+          vi.setSystemTime(Date.now() + 15 * 60_000 - 5_000)
+          await vi.advanceTimersByTimeAsync(5_000)
+          send({ type: 'heartbeat' })
+        } else {
+          vi.setSystemTime(Date.now() + 15 * 60_000)
+          send({ type: 'heartbeat' })
+          await vi.advanceTimersByTimeAsync(5_000)
+        }
+        await vi.advanceTimersByTimeAsync(250)
+        await stores.at(-1)?.waitSettled(5_000)
+
+        const stored = writes.readObservations()
+        const observations = stored?.observations ?? []
+        results[order] = {
+          freezes: observations
+            .filter((item) => item.kind === 'heartbeat-stall')
+            .map((item) => `${item.tier ?? 'unknown'}:${item.durationMs}`),
+          latestHang: Boolean(stored && latestHangMarker(stored)),
+          watchdogGaps: observations.filter((item) => item.kind === 'watchdog-gap').length,
+          captureCount
+        }
+      } finally {
+        send({ type: 'shutdown' })
+      }
+    }
+
+    expect(results).toEqual({
+      'tick-first': { freezes: [], latestHang: false, watchdogGaps: 2, captureCount: 0 },
+      'heartbeat-first': { freezes: [], latestHang: false, watchdogGaps: 2, captureCount: 0 }
+    })
   })
 
   it('darwin: onHangDetected suppresses false hang when a suspend receipt arrived during silence', async () => {
@@ -275,7 +358,7 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
     }
   })
 
-  it('win32: omitting monotonicNow and wasSuspendedSince preserves wall-clock sleep-gap rule', () => {
+  it('win32: omitting monotonicNow preserves wall-clock sleep-gap rule', () => {
     let wall = 1_000
     const hangs: number[] = []
     const sleeps: number[] = []

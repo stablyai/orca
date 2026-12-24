@@ -240,7 +240,8 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
       worktreeId,
       tab,
       resumeHint,
-      trigger.reboot
+      trigger.reboot,
+      trigger.preKillResume
     )
     // After a claimed-record resume starts, mark that record live.
     const paneKey = `${tab.parentTabId}:${tab.leafId}`
@@ -254,17 +255,18 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     const home = `id:${holderOfTabList(worktreeId).home}`
     const resolveLaunchScope = () =>
       this.resolveTerminalWorkspaceLaunchScope(home, undefined, { wslUserAct })
-    if (resumeStartup === undefined && tab.launchAgent) {
+    const fallbackLaunchAgent = tab.launchAgent ?? trigger.fallbackLaunchAgent
+    if (resumeStartup === undefined && fallbackLaunchAgent) {
       let workspace
       try {
         workspace = await resolveLaunchScope()
         agentStartup = await this.resolveMobileSessionTerminalCommand(workspace, {
-          agent: tab.launchAgent
+          agent: fallbackLaunchAgent
         })
       } catch {
         // Disabled/unresolvable agents fall back to a tappable shell; runtime repair errors still refuse rather than hide failure under an agent icon.
         if (workspace) {
-          this.resolveAgentLaunchRuntime(workspace, tab.launchAgent)
+          this.resolveAgentLaunchRuntime(workspace, fallbackLaunchAgent)
         }
       }
     }

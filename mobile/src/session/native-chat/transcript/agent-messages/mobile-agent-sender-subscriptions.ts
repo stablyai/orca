@@ -10,6 +10,8 @@ import {
   type MobileTerminalIdentity
 } from './mobile-agent-sender-index'
 
+const noopUnsubscribe = () => {}
+
 function addSetEntry<K, V>(map: Map<K, Set<V>>, id: K, value: V): void {
   const existing = map.get(id)
   if (existing) {
@@ -133,6 +135,9 @@ export function createMobileAgentSenderSubscriptions(indexCache: MobileAgentSend
       identities: readonly string[],
       notify: () => void
     ): () => void {
+      if (identities.length === 0) {
+        return noopUnsubscribe
+      }
       const scopeId = mobileSenderPairKey(host, worktreeId)
       const channels = identities.map((identity) => mobileSenderPairKey(host, identity))
       addSetEntry(hostListeners, host, notify)

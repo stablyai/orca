@@ -1,4 +1,5 @@
 import { posix, win32 } from 'node:path'
+import { readMissingClaudeSubagentLabel } from './claude-subagent-label-reads'
 import { claudeSubagentTranscriptPath } from './claude-subagent-transcript-path'
 import { AgentTranscriptPollScheduler } from '../../../transcripts/agent-transcript-poll-scheduler'
 import {
@@ -91,6 +92,8 @@ export class ClaudeHelperKillPoller {
       this.observations.set(row.paneKey, entry)
     }
     this.arm(entry)
+    const { state, host } = this
+    readMissingClaudeSubagentLabel({ state, entry, host, row: () => this.current(entry) }, row)
   }
 
   activate(): void {

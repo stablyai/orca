@@ -118,7 +118,7 @@ import {
 import { MANAGED_AGENT_HOOK_INSTALLERS } from './managed-agent-hook-registry'
 
 const CLEARED_ENV_KEYS =
-  'CLAUDE_CONFIG_DIR CODEX_HOME ORCA_CODEX_HOME QWEN_HOME QWEN_CONFIG_DIR QWEN_CLI_HOME QODER_CONFIG_DIR QODER_CLI_HOME QODERCN_CONFIG_DIR QODERCN_CLI_HOME FACTORY_HOME_OVERRIDE GROK_HOME COPILOT_HOME HERMES_HOME KIRO_HOME KIMI_CODE_HOME JCODE_HOME DSH_HOME ZCODE_CLI_SETTINGS_FILE XDG_CONFIG_HOME PI_CODING_AGENT_DIR PRIME_AGENT_CODING_AGENT_DIR PI_CONFIG_DIR'.split(
+  'CLAUDE_CONFIG_DIR OPENCLAUDE_CONFIG_DIR CODEBUDDY_CONFIG_DIR CODEX_HOME ORCA_CODEX_HOME QWEN_HOME QWEN_CONFIG_DIR QWEN_CLI_HOME QODER_CONFIG_DIR QODER_CLI_HOME QODERCN_CONFIG_DIR QODERCN_CLI_HOME FACTORY_HOME_OVERRIDE GROK_HOME COPILOT_HOME HERMES_HOME KIRO_HOME KIMI_CODE_HOME JCODE_HOME DSH_HOME ZCODE_CLI_SETTINGS_FILE XDG_CONFIG_HOME PI_CODING_AGENT_DIR PRIME_AGENT_CODING_AGENT_DIR PI_CONFIG_DIR'.split(
     ' '
   )
 const CLAUDE_CMD = '/bin/sh ~/.orca/agent-hooks/claude-hook.sh'
@@ -525,10 +525,8 @@ describe('readLocalAgentHookFootprint', () => {
       } else {
         writeFile(claudeSettings, stopCmd(CLAUDE_CMD))
       }
-      writeFile(
-        join(home, '.cursor', 'hooks.json'),
-        stopCmd('/bin/sh ~/.orca/agent-hooks/cursor-hook.sh')
-      )
+      // A second managed marker would legitimately finish the concurrent scan before the deadline.
+      writeFile(join(home, '.cursor', 'hooks.json'), '{"hooks":{}}')
       writeFile(join(home, '.kiro', 'agents', 'a1.json'), '{"hooks":{}}\n')
       const [hit, gate, done] = [deferred(), deferred(), deferred()]
       state.stall = {
@@ -550,6 +548,15 @@ describe('readLocalAgentHookFootprint', () => {
       await new Promise<void>((r) => setImmediate(r))
       expect(state.fsCalls, `no further fs calls after abort (${op})`).toBe(atAbort)
     }
+  })
+
+  it('finds a marker rotated into the backup as the primary opens', async () => {
+    const { home, env } = makeTempHome()
+    const path = join(home, '.claude', 'settings.json')
+    writeFile(path, stopCmd(CLAUDE_CMD))
+    state.rotateOnOpen = path
+    expect(await readLocalAgentHookFootprint({ homeDir: home, env })).toBe('present')
+    expect(readFileSync(path, 'utf8')).toBe('{}')
   })
 
   it('returns present for backups, symlinks, launch settings, and raw-text edge cases', async () => {
