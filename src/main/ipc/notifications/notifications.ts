@@ -29,6 +29,7 @@ import { registerStructuredPromptSettleHandlers } from './structured-prompt-sett
 import { isOwnerWorkPane } from '../../bots/team-share/work-person'
 
 const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
+  'notifications:listPopupDisplays',
   'notifications:openSystemSettings',
   'notifications:getPermissionStatus',
   'notifications:probeDelivery'

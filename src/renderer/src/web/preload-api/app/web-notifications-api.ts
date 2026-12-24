@@ -3,6 +3,8 @@ import { getBrowserPlatform } from '../web-storage'
 
 export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notifications']> {
   return {
+    listPopupDisplays: async () => [],
+    onPopupDisplaysChanged: () => () => {},
     getDesktopAwayState: async () => undefined,
     dispatch: () => Promise.resolve({ delivered: false, reason: 'not-supported' }),
     acknowledgeAttention: () => Promise.resolve({ dismissed: 0 }),

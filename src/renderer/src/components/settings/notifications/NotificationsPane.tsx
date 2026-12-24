@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
-import { Label } from '../../ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
+import { WindowsAgentNotificationSettings } from './WindowsAgentNotificationSettings'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
 import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
@@ -12,7 +10,7 @@ import {
   MacNotificationPermissionCard,
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
-import { getAgentStyleLabel, getUnreadBadgeLabel } from './local-notifications-search'
+import { getUnreadBadgeLabel, supportsWindowsAgentPopups } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
@@ -128,7 +126,7 @@ export function NotificationsPane({
         <NotificationSettingToggle
           label={t('auto.components.settings.NotificationsPane.9c41a0d367', 'Enable notifications')}
           description={
-            getRendererAppPlatform() === 'win32'
+            supportsWindowsAgentPopups()
               ? t(
                   'settings.notifications.agentStyle.enabled',
                   'Desktop notifications for background events.'
@@ -147,37 +145,11 @@ export function NotificationsPane({
           }}
         />
 
-        {getRendererAppPlatform() === 'win32' && (
-          <div data-settings-row="" className="space-y-2 py-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Label htmlFor="agent-notification-style">{getAgentStyleLabel(t)}</Label>
-              <Select
-                value={notificationSettings.windowsAgentPopups ? 'popup' : 'system'}
-                disabled={!notificationSettings.enabled}
-                onValueChange={(value) =>
-                  void updateNotificationSettings({ windowsAgentPopups: value === 'popup' })
-                }
-              >
-                <SelectTrigger id="agent-notification-style" size="sm">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="system">
-                    {t('settings.notifications.agentStyle.system', 'Windows notifications')}
-                  </SelectItem>
-                  <SelectItem value="popup">
-                    {t('settings.notifications.agentStyle.popup', 'Orca popups')}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'settings.notifications.agentStyle.description',
-                'Orca popups show message previews over other apps, even when Windows banners are off. They skip Notification Center and the system sound.'
-              )}
-            </p>
-          </div>
+        {supportsWindowsAgentPopups() && (
+          <WindowsAgentNotificationSettings
+            settings={notificationSettings}
+            onChange={updateNotificationSettings}
+          />
         )}
 
         <NotificationSettingToggle

@@ -12,6 +12,7 @@ import type { AgentSessionFailureFact } from '../agent-session/failures/agent-se
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { NotificationSourceId } from './notification-source'
+import type { AgentPopupDisplayChoice, AgentPopupPosition } from './agent-popup'
 
 export type NotificationSettings = {
   enabled: boolean
@@ -20,6 +21,8 @@ export type NotificationSettings = {
   agentNeedsInput: boolean
   terminalBell: boolean
   windowsAgentPopups: boolean
+  windowsAgentPopupDisplay: AgentPopupDisplayChoice
+  windowsAgentPopupPosition: AgentPopupPosition
   suppressWhenFocused: boolean
   customSoundId:
     | 'system'

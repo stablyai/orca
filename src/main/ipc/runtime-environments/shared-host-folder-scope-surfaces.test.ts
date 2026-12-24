@@ -39,6 +39,8 @@ const TEST_NOTIFICATION_SETTINGS: NotificationSettings = {
   mutedNotificationSourceIds: [],
   notifyHiddenWorkspaces: true,
   windowsAgentPopups: false,
+  windowsAgentPopupDisplay: 'window',
+  windowsAgentPopupPosition: 'bottom-right',
   dockUnreadBadge: true
 }
 

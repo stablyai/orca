@@ -27,7 +27,11 @@ Turn off specific categories (system, sound, chip-only) under [Settings → Noti
 
 ### Windows agent notifications
 
-Windows notifications are the default. In **Settings > Notifications > Agent notification style**, choose **Orca popups** to see a short preview when an agent finishes or needs input. Use **Send test notification** to try it.
+In **Settings > Notifications > Agent notification style**, choose **Windows Notification Center** (the default) or **Orca popups** for agent completions and requests for input. Windows controls the placement of its banners.
+
+For **Orca popups**, choose the display with the task window (the default), the primary display, or a specific connected display. Choose any corner under **Popup position**. The default is bottom right. Use **Send test notification** to check your selection.
+
+If you disconnect a chosen display, its current previews close. New popups use the primary display until Orca detects the chosen display again. Your display and corner choices stay on this computer, even if you switch to Windows Notification Center.
 
 Previews appear over other apps and may be visible during screen sharing. Hover to pause the five-second timer, or click a popup to open its task. Orca popups skip Notification Center and the Windows system sound. Custom sounds still work. Terminal bells keep using Windows notifications.
 

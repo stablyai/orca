@@ -71,9 +71,13 @@ export function deliverNativeNotification(
     activeNotificationsById.get(notificationId)?.()
   }
   if (usePopup) {
-    const target = findNotificationTargetWindow(args, runtime)
+    const target =
+      settings.windowsAgentPopupDisplay === 'window'
+        ? findNotificationTargetWindow(args, runtime)
+        : null
     return showAgentPopup(
       buildAgentPopup(args, notificationOptions, translateMain),
+      settings,
       target?.isMinimized() ? target.getNormalBounds() : target?.getBounds(),
       openTarget,
       (dismiss) => trackDesktopNotification(notificationId, dismiss)
