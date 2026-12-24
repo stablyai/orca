@@ -17,12 +17,12 @@ import {
   usageLimitContinueMessageId,
   usageLimitContinueTag
 } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
-import { applyJournalDomainDispatch } from './journal-domain-dispatch'
-import { applyJournalDomainItem } from './journal-domain-item'
-import { migrateJournalDomainSchema } from './journal-domain-schema'
+import { applyJournalDomainDispatch } from './dispatch/journal-domain-dispatch'
+import { applyJournalDomainItem } from './items/journal-domain-item'
+import { migrateJournalDomainSchema } from './database/journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
-import { JournalSqlScope } from './journal-sql-scope'
-import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
 
 const NOW = 1_800_000_000_000

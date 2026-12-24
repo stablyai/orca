@@ -108,7 +108,6 @@ export class StructuredAgentSessionUsageLimitContinue {
           holds: this.holds,
           cold: this.cold,
           attempts: this.attempts,
-          restarts: this.restarts,
           selected: this.selected,
           candidates,
           scopedIds,

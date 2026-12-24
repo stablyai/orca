@@ -221,13 +221,13 @@ export class UsageLimitProviderFallbackRunner {
 
   /** One sweep pass: moves the chats a limit lets go and hands the rest, with the launch budget
    *  the moves spent, to the usual continue. */
-  async sweep(args: Omit<Parameters<typeof runUsageLimitContinueSweep>[0], 'budget'>) {
+  async sweep(args: Omit<Parameters<typeof runUsageLimitContinueSweep>[0], 'budget' | 'restarts'>) {
     const budget = { sent: 0 }
     const candidates = await this.remaining(args.candidates, args.onSwept, budget, (id, cut) => {
       args.noteLimitReached?.(id, cut)
       args.noteLimitedCut(id, cut)
     })
-    return runUsageLimitContinueSweep({ ...args, candidates, budget })
+    return runUsageLimitContinueSweep({ ...args, restarts: this.restarts, candidates, budget })
   }
 
   /** The chats the usual continue still decides: those whose limit did not move them. A move
