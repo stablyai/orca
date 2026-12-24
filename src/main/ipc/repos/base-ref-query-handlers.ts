@@ -81,7 +81,7 @@ export function registerBaseRefQueryHandlers(
       _event,
       args: { repoId: string; query: string; limit?: number; hostId?: ExecutionHostId }
     ) => {
-      return searchBaseRefDetailsForRepo(store, args)
+      return searchBaseRefDetailsForRepo(store, args, { rejectOnFailure: true })
     }
   )
 }
@@ -97,7 +97,8 @@ type SearchBaseRefsArgs = {
 
 async function searchBaseRefDetailsForRepo(
   store: Store,
-  args: SearchBaseRefsArgs
+  args: SearchBaseRefsArgs,
+  options: { rejectOnFailure?: boolean } = {}
 ): Promise<BaseRefSearchResult[]> {
   const repo = getRepoForExecutionHost(store, args.repoId, args.hostId)
   if (!repo || isFolderRepo(repo)) {
@@ -116,7 +117,7 @@ async function searchBaseRefDetailsForRepo(
   // Opening the picker is no user act: a stopped distro refuses (E9) until Retry wakes it.
   return guardWslUncPathAccess(
     repo.path,
-    () => searchBaseRefDetails(repo.path, args.query, limit, true, git),
+    () => searchBaseRefDetails(repo.path, args.query, limit, true, git, options),
     { wake: args.wakeWslDistro === true, wslDistro: git.wslDistro }
   )
 }
