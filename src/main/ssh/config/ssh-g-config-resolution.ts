@@ -5,6 +5,8 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { homedir, userInfo } from 'node:os'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
+import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
+import { createSystemSshEnv } from '../system-transport/system-ssh-env'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -207,10 +209,14 @@ export async function resolveWithSshG(host: string): Promise<SshResolvedConfig |
 export async function runSshG(args: string[]): Promise<SshResolvedConfig | null> {
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
+    const env = createSystemSshEnv()
+    // Refresh the shared cache before synchronous SSH spawns read it on first connect.
+    await mergePersistedWindowsPathAsync(env)
     const result = await runProcess({
       // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
       program: process.env.ORCA_SYSTEM_SSH_PATH || 'ssh',
       args,
+      env,
       stdio: SSH_G_STDIO,
       timeoutMs: SSH_G_TIMEOUT_MS
     })

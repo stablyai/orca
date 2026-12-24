@@ -6,6 +6,7 @@ import { prepareRemoteCommandForPosixShell } from '../remote-exec/ssh-posix-comm
 import type { SshExecOptions } from '../connection/ssh-exec-options'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from './system-ssh-args'
 import { findSystemSsh } from './system-ssh-binary'
+import { createSystemSshEnv } from './system-ssh-env'
 import { terminateSystemSsh } from './system-ssh-termination'
 
 type SystemSshProcess = {
@@ -44,7 +45,7 @@ export function spawnSystemSsh(
   const proc = spawn(sshPath, args, {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+    env: createSystemSshEnv(options?.env)
   })
 
   return wrapChildProcess(proc)
@@ -66,7 +67,7 @@ export function spawnSystemSshCommand(
   const proc = spawn(sshPath, [...buildSshArgs(target, options), prepared.remoteCommand], {
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,
-    ...(options?.env ? { env: { ...process.env, ...options.env } } : {})
+    env: createSystemSshEnv(options?.env)
   })
   const channel = wrapCommandProcess(proc, prepared.stdinPayload !== undefined)
   if (options?.closeStdin) {

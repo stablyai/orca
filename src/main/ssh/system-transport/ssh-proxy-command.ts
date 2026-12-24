@@ -8,6 +8,7 @@ import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { isOpenSshConfigBackedTarget } from './system-ssh-args'
+import { createSystemSshEnv } from './system-ssh-env'
 
 // Normalize ProxyJump/jumpHost to the ProxyCommand equivalent so ssh2 has one proxy transport path.
 type EffectiveProxy =
@@ -93,7 +94,8 @@ export function spawnProxyCommand(
       ? // Spawn structured ProxyJump argv directly so values cannot escape through a shell.
         spawnProcess({
           program: 'ssh',
-          args: jumpHostSpawnArgs(proxy.jumpHost, host, port)
+          args: jumpHostSpawnArgs(proxy.jumpHost, host, port),
+          env: createSystemSshEnv()
         })
       : (() => {
           const escape = process.platform === 'win32' ? cmdEscape : quotePosixShell
@@ -108,7 +110,8 @@ export function spawnProxyCommand(
           return spawn(shell.file, shell.args, {
             stdio: ['pipe', 'pipe', 'pipe'],
             windowsHide: true,
-            windowsVerbatimArguments: shell.windowsVerbatimArguments
+            windowsVerbatimArguments: shell.windowsVerbatimArguments,
+            env: createSystemSshEnv()
           })
         })()
 
