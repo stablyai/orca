@@ -15,6 +15,8 @@ import {
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 const EASE_MS = 200
+// However often the content changes under it, a toggle gives the box back its own height by then.
+const HOLD_LIMIT_MS = 1000
 const FADE_MS = 150
 const EASE = cubicBezier(...SHEET_CURVE)
 
@@ -45,17 +47,17 @@ export function useMobileNativeChatComposerCollapse(collapsed: boolean) {
       setPhase('start')
     }
   }
-  useEffect(() => {
-    if (phase === 'rest') {
-      return
-    }
-    // Also ends a toggle whose layout never changed height, which reports no new layout.
+  const held = phase !== 'rest'
+  const releaseAfter = (delay: number) => {
     const timer = setTimeout(() => {
       setPhase('rest')
       setHeight(null)
-    }, EASE_MS + 60)
+    }, delay)
     return () => clearTimeout(timer)
-  }, [phase, height])
+  }
+  // Also ends a toggle whose layout never changed height, which reports no new layout.
+  useEffect(() => (held ? releaseAfter(EASE_MS + 60) : undefined), [held, phase, height])
+  useEffect(() => (held ? releaseAfter(HOLD_LIMIT_MS) : undefined), [held, collapsed])
   const onContentLayout = (event: LayoutChangeEvent) => {
     const next = event.nativeEvent.layout.height
     contentHeight.current = next
