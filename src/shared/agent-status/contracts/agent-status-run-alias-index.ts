@@ -11,6 +11,7 @@ import {
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
 import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasExactKeys } from './agent-status-record-keys'
 
 const PROVIDER_ALIAS_KEY_PREFIX = 'agent-status-provider-alias-v1:'
 const MAX_ALIAS_INDEX_ENTRIES = 4096
@@ -40,11 +41,6 @@ type ProviderAliasKeyTuple = readonly [
 type SerializedAliasIndexEntry = {
   alias: string
   runIds: AgentStatusRunId[]
-}
-
-function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
-  const actualKeys = Object.keys(record)
-  return actualKeys.length === keys.length && actualKeys.every((key) => keys.includes(key))
 }
 
 export function parseAgentStatusScopedProviderAlias(
