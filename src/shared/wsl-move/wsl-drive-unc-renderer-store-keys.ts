@@ -1,5 +1,5 @@
 /**
- * The converted key of a renderer-stored entry of a UNC Windows-drive project (D1c), or null when
+ * The converted key of a renderer-stored entry of a UNC Windows-drive project, or null when
  * the entry is not one. Same stores and key shapes as the WSL move's renderer rewrite
  * (src/renderer/src/lib/workspace/persistence/wsl-move-renderer-store-keys.ts), but the project stays on this computer.
  */

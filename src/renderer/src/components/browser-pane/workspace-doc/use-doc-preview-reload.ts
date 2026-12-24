@@ -19,7 +19,7 @@ export function useDocPreviewReload(args: {
   }, [previewId, setRemintCount])
 
   const handleReload = useCallback(() => {
-    // A relayed WSL host's grant wakes only for its open, so Reload re-mints from the click (E9).
+    // A relayed WSL host's grant wakes only for its open, so Reload re-mints from the click.
     if (!failed && !docPreviewReloadRemints(previewId)) {
       reloadRef.current?.()
       return

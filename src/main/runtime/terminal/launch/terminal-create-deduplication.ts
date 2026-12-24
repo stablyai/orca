@@ -28,7 +28,7 @@ import type { TerminalCreateOptions } from './terminal-create-options'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
 export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRuntimeWithCreateAgentSession {
-  /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro (E9). */
+  /** A create's scope: its `wslUserAct` lets the folder check start a stopped WSL distro. */
   protected resolveTerminalCreateLaunchScope(
     selector: string,
     opts: { wslUserAct?: boolean },

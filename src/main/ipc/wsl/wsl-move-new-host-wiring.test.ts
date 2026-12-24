@@ -1,4 +1,4 @@
-// R38 QA: Move to host only read a host that was already connected, so a running distro (restored
+// Move to host only read a host that was already connected, so a running distro (restored
 // or fresh) read as "Couldn't reach" until the user pressed Connect by hand.
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
