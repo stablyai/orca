@@ -7,6 +7,7 @@ import {
 import { removeControlSocketPath } from '../system-transport/ssh-control-socket'
 import {
   isAuthError,
+  isClosedProxyProbeError,
   isPassphraseError,
   isDefiniteSystemSshHostFailure
 } from './reconnect/ssh-reconnect-error-classification'
@@ -53,6 +54,8 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     let interacted = false
     let extendProbeTimeout: (() => void) | null = null
     const askpassBridge = this.systemSshAskpassBridge
+    // Without askpass (Windows), OpenSSH cannot tell Orca that it asked for a security key touch.
+    const mayHideTouch = !askpassBridge && this.systemSshPath !== null
     askpassBridge?.beginProbe({
       onInteractionStart: () => {
         interacted = true
@@ -98,6 +101,9 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
         this.useSystemSshTransport = false
         this.systemSshResolvedConfig = null
         this.systemSshPath = null
+      }
+      if ((interacted || mayHideTouch) && err instanceof Error) {
+        Object.assign(err, { promptedUser: true })
       }
       throw err
     }
@@ -157,6 +163,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
       // A stuck master can cause the first timeout; give it one retry before doubling ladder backoff.
       if (
         isDefiniteSystemSshHostFailure(err) ||
+        isClosedProxyProbeError(err) ||
         (err instanceof Error && (isAuthError(err) || isPassphraseError(err)))
       ) {
         clearFailedAskpass()
