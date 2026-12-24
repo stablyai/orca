@@ -159,7 +159,7 @@ export function normalizeClaudeEvent(
     return null
   }
   if (backgroundTasks.present && eventAgentId === undefined) {
-    updateClaudeRunningNonAgentTask(state, paneKey, backgroundTasks)
+    updateClaudeRunningNonAgentTask(state, paneKey, backgroundTasks.runningNonAgentTasks)
   }
   if (sessionCronInventoryPresent && eventAgentId === undefined) {
     if (hasActiveSessionCron) {
@@ -280,8 +280,6 @@ export function normalizeClaudeEvent(
     ...(outcome ? { outcome } : {}),
     ...(taskWakeupTurn ? { taskWakeupTurn: true as const } : {})
   })
-  // Reuse resolved state for compact ownership instead of folding twice (#15202).
-  const effectiveState = resolvedStatus.stateName
   const ownPreviousLead = previousLead?.waitingAgentId ? previousLead.stateBeforeWait : previousLead
   const heldEnd =
     eventAgentId === undefined && isTurnBoundary
@@ -319,7 +317,8 @@ export function normalizeClaudeEvent(
     state.claudeUnconfirmedRestoredStatusPaneKeys.add(paneKey)
   }
 
-  if (isManualCompactCompletion && effectiveState !== 'done') {
+  // Reuse resolved state for compact ownership instead of folding twice (#15202).
+  if (isManualCompactCompletion && resolvedStatus.stateName !== 'done') {
     // Compact clears or stays silent; live work must not gain a fresh clock or lose restoredUnconfirmed from an unrelated compact.
     return null
   }
@@ -329,6 +328,7 @@ export function normalizeClaudeEvent(
     updateToolSnapshot: true,
     opensTurn,
     // Compact is a session boundary, never work eligible for completion notifications/automation.
-    sessionBoundary: isManualCompactCompletion ? true : undefined
+    sessionBoundary: isManualCompactCompletion ? true : undefined,
+    hasEarlierTurns: isManualCompactCompletion
   })
 }

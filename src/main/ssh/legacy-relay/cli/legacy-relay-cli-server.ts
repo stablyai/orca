@@ -105,6 +105,7 @@ function buildCall(
           inject: has('inject') ? true : undefined,
           compatibilityCliCommand: 'orca',
           run: flag('run'),
+          dispatch: flag('dispatch'),
           ack: flag('ack'),
           wait: has('wait') ? true : undefined,
           timeoutMs: cappedWait(numberFlag(flags, 'timeout-ms'))

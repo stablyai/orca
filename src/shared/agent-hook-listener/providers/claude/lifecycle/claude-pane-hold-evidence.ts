@@ -103,7 +103,10 @@ export function resolveClaudePaneStatus(
     ) {
       passiveWaitReason = 'subagent'
     } else {
-      passiveWaitReason = state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)?.waitReason
+      const waits = state.claudeRunningNonAgentTasksByPaneKey
+        .get(paneKey)
+        ?.flatMap(({ waitReason }) => waitReason ?? [])
+      passiveWaitReason = waits?.includes('ci') ? 'ci' : waits?.[0]
       if (!passiveWaitReason && state.claudeActiveSessionCronPaneKeys.has(paneKey)) {
         passiveWaitReason = 'timer'
       }

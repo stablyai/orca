@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { createHookListenerState } from '../../../listener-state'
 import { normalizeClaudeEvent } from '../claude-events'
+import { buildClaudeCachedLeadStatusPayload } from '../lifecycle/claude-lifecycle-events'
+import { retireEndedClaudeShells } from './claude-ended-shell-notices'
 
 it("finishes a turn that leaves only Claude's ambient artifact sockets running", () => {
   const stopWith = (description: string) => {
@@ -75,4 +77,23 @@ it.each([
   })
   expect(done?.state).toBe('done')
   expect(done?.passiveWaitReason).toBeUndefined()
+})
+
+it('names only the shells still running after one ends without a hook', () => {
+  const state = createHookListenerState()
+  const shell = (id: string, command: string) => ({ id, type: 'shell', status: 'running', command })
+  normalizeClaudeEvent(state, 'UserPromptSubmit', '', 'pane', {})
+  const held = normalizeClaudeEvent(state, 'Stop', '', 'pane', {
+    background_tasks: [shell('nap', 'sleep 60'), shell('watch', 'gh run watch 2')]
+  })
+  expect(held).toMatchObject({ state: 'working', passiveWaitReason: 'ci' })
+
+  const retire = (id: string) => {
+    expect(retireEndedClaudeShells(state, 'pane', new Map([[id, 'killed']]))).toBe(true)
+    return buildClaudeCachedLeadStatusPayload(state, undefined, 'pane', {})
+  }
+  expect(retire('watch')).toMatchObject({ state: 'working', passiveWaitReason: 'timer' })
+  const settled = retire('nap')
+  expect(settled?.state).toBe('done')
+  expect(settled?.passiveWaitReason).toBeUndefined()
 })

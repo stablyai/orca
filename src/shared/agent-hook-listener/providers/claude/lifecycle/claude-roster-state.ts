@@ -9,13 +9,13 @@ import {
   mainAgentTurnInterrupted
 } from '../../../../agent-status/lifecycle/agent-lead-status-fold'
 import type { ClaudeSubagentRoster } from './claude-subagent-roster'
+import type { ClaudeRunningNonAgentTask } from '../background-tasks/claude-background-task-inventory'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
 import type { ClaudeLeadTurnState } from '../../../main-agent-turn-state'
 import { readString } from '../../../tool-input-preview'
 import { CLAUDE_NEW_SESSION_START_SOURCES } from './claude-session-start-sources'
 import { resolveClaudePaneStatus } from './claude-pane-hold-evidence'
-import type { readClaudeBackgroundAgentTasks } from '../background-tasks/claude-background-task-inventory'
 
 /** Only attributable lead events may re-anchor ownership; unknown/child events void nothing. */
 const CLAUDE_SESSION_OWNER_EVENTS: ReadonlySet<string> = new Set([
@@ -95,17 +95,14 @@ export function getOrCreateClaudeSubagentRoster(
   return roster
 }
 
-/** Only fresh inventory retires a reported shell; lead verdicts cannot override positive process evidence. */
+/** Fresh inventory or the shell's own transcript notice retires it; lead verdicts cannot override positive process evidence. */
 export function updateClaudeRunningNonAgentTask(
   state: HookListenerState,
   paneKey: string,
-  inventory: ReturnType<typeof readClaudeBackgroundAgentTasks>
+  runningTasks: readonly ClaudeRunningNonAgentTask[]
 ): void {
-  if (inventory.hasRunningNonAgentTask) {
-    state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, {
-      commands: inventory.runningNonAgentTaskCommands,
-      waitReason: inventory.runningCommandWaitReason
-    })
+  if (runningTasks.length > 0) {
+    state.claudeRunningNonAgentTasksByPaneKey.set(paneKey, runningTasks)
   } else {
     state.claudeRunningNonAgentTasksByPaneKey.delete(paneKey)
   }

@@ -1,4 +1,3 @@
-import { access } from 'node:fs/promises'
 import process from 'node:process'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -17,6 +16,7 @@ import {
   bunAotRuntimeInstallPath,
   downloadAndVerifyBunAotBinary,
   isUsableBundledBunAotBinary,
+  isUsableBunAotBinary,
   resolveAvailableBunAotBinary,
   resolveBunAotTarget,
   revokeAllBunAotCliMarkers,
@@ -39,12 +39,6 @@ export {
 
 const BOOT_SELF_HEAL_BASE_DELAY_MS = 15_000
 const BOOT_SELF_HEAL_JITTER_MS = 45_000
-
-const pathExists = (path: string): Promise<boolean> =>
-  access(path).then(
-    () => true,
-    () => false
-  )
 
 type PrestageHandler = (nextVersion: string) => Promise<void>
 let activePrestageHandler: PrestageHandler | null = null
@@ -210,7 +204,7 @@ export function createBunAotRuntimeLifecycleController(options: {
       ) {
         return
       }
-      if (await pathExists(installPath)) {
+      if (await isUsableBunAotBinary(installPath)) {
         await authorizeNextVersionCli()
         return
       }
@@ -222,6 +216,7 @@ export function createBunAotRuntimeLifecycleController(options: {
       await downloadAndVerifyBunAotBinary({
         url,
         installPath,
+        platform: target.platform,
         signal: controller.signal,
         onProgress: () => armStall(),
         onVerifying: () => armStall()

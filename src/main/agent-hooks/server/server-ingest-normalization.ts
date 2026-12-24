@@ -27,7 +27,6 @@ import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './serve
 import type { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import type { ClaudeBackgroundCommands } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-inventory'
 
 import {
   ServerHookTranscriptPrefetch,
@@ -109,7 +108,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
 
   protected setClaudeBackgroundEvidence(
     paneKey: string,
-    runningTasks: ClaudeBackgroundCommands | undefined,
+    runningTasks: ReturnType<typeof this.state.claudeRunningNonAgentTasksByPaneKey.get>,
     hasActiveCron: boolean
   ): void {
     if (runningTasks) {
@@ -269,7 +268,8 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         ) {
           throw new Error('Status hook spool replay interrupted')
         }
-        ;(prefetched?.run ?? ((fn: () => void) => fn()))(() => this.applySpoolHook(record, body))
+        const run = () => this.applySpoolHook(record, body)
+        ;(prefetched?.run ?? ((fn: () => void) => fn()))(run)
       } finally {
         prefetched?.release()
       }
