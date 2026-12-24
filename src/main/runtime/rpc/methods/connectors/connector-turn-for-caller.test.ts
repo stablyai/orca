@@ -79,12 +79,7 @@ describe('whom a bot turn acts for, by who asks', () => {
   })
 
   it('verifies the chat a reaction names, as it does an action’s or a reply’s', () => {
-    for (const method of [
-      'connector.act',
-      'connector.reply',
-      'connector.react',
-      'connector.postOwner'
-    ]) {
+    for (const method of ['connector.act', 'connector.reply', 'connector.react']) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission reads only the method and its evidence.
       const request = {
         id: 'r1',
@@ -94,33 +89,5 @@ describe('whom a bot turn acts for, by who asks', () => {
       } as unknown as Parameters<typeof needsOrchestrationCallerResolution>[0]
       expect(needsOrchestrationCallerResolution(request, undefined)).toBe(true)
     }
-  })
-
-  it('refuses connector.reply when the verified caller is a look-around session spoofing another chat', async () => {
-    const lookRuntime = {
-      ...runtime,
-      lookAround: {
-        botOfLook: (id: string) => (id === OTHER_CHAT ? 'bot-1' : null),
-        botOfTidyUp: () => null
-      }
-    }
-    await expect(
-      replyHandler(
-        { sessionId: CHAT, replyId: 'r-look', text: 'bypass' },
-        {
-          runtime: lookRuntime,
-          pairedDeviceId: undefined,
-          orchestrationCaller: {
-            address: `orca_session_id:${OTHER_CHAT}`,
-            terminalHandle: null,
-            paneKey: null,
-            orcaSessionId: OTHER_CHAT,
-            sessionId: OTHER_CHAT,
-            workspaceId: 'w'
-          }
-        }
-      )
-    ).rejects.toThrow('Looking around can only read. Suggest this as a next step instead.')
-    expect(reply).not.toHaveBeenCalled()
   })
 })

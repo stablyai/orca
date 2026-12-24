@@ -83,10 +83,8 @@ export async function actAsBot(
     throw textOnly
   }
   const verifiedSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  const callerSessions =
-    verifiedSessionId && verifiedSessionId !== sessionId
-      ? [sessionId, verifiedSessionId]
-      : [sessionId]
+  // The verified caller too: a look-around run may name another chat's session.
+  const callerSessions = [sessionId, verifiedSessionId].filter((id) => id !== undefined)
   if (callerSessions.some((id) => runtime.lookAround.botOfTidyUp(id))) {
     throw new ConnectorActError('look_around_reads_only', REPLY_ONLY_REFUSAL)
   }
