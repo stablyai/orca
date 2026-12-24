@@ -209,7 +209,7 @@ export type UISliceCore = {
   newWorkspaceDraft: NewWorkspaceDraft | null
   openTaskPage: (
     data?: UISliceCore['taskPageData'],
-    /** inPage: a row or detail open from inside Tasks, which is no new entry into its list and wakes no WSL distro. */
+    /** inPage: a row or detail open from inside Tasks, which is no new entry into its list, so the list's own read stays passive. */
     options?: { recordTasksInteraction?: boolean; inPage?: boolean }
   ) => void
   /** The user's latest entry into Tasks and the source it shows; that source's first list pass may wake WSL. */

@@ -1,4 +1,5 @@
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { TerminalCreateOptions } from './terminal-create-options'
 
 /** Setup opened ahead of the agent, so the agent's tab goes first; later agent tabs append. */
@@ -14,6 +15,18 @@ export function awaitedAgentTabPlacement(
   const openTabs = (saved?.tabGroups?.[workspaceKey] ?? []).flatMap((group) => group.tabOrder)
   // More than Setup means the user has since arranged tabs of their own.
   return openTabs.length > 1 ? {} : { index: 0 }
+}
+
+/** As above for an agent that opens in Chat. A desktop anchors the chat to the last tab it drew, which is Setup. */
+export function awaitedChatTabCommand(
+  command: WindowLayoutCommand,
+  saved: Pick<WorkspaceSessionState, 'tabGroups'> | null | undefined
+): WindowLayoutCommand {
+  if (command.type !== 'openAgentSessionTab' || command.split) {
+    return command
+  }
+  const openTabs = (saved?.tabGroups?.[command.workspace] ?? []).flatMap((group) => group.tabOrder)
+  return openTabs.length > 1 ? command : { ...command, index: 0 }
 }
 
 /** Moves a new tab ahead of the tab it precedes in the saved layout; a snapshot otherwise appends it. */

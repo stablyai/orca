@@ -122,6 +122,25 @@ it.each([
   }
 )
 
+it.each([
+  ['passively', () => useAppStore.getState().setActiveView('tasks'), null],
+  ['with a new entry', () => open('github'), 'github']
+])(
+  'spends only the entry left behind when an observer returns to Tasks mid-write %s',
+  (_label, back, expected) => {
+    open('jira')
+    const unsubscribe = useAppStore.subscribe((state) => {
+      if (state.activeView === 'terminal') {
+        unsubscribe()
+        back()
+      }
+    })
+    useAppStore.getState().setActiveView('terminal')
+    expect(useAppStore.getState().activeView).toBe('tasks')
+    expect(consume()).toBe(expected)
+  }
+)
+
 it("ends a GitHub item's open when Tasks is left before its dialog spent it", () => {
   useAppStore.setState({ consumedGitHubOpenAct: 0 })
   useAppStore.getState().openTaskPage(
