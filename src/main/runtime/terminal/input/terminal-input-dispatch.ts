@@ -66,7 +66,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     getPtyForPane: (paneKey) => this.getPtyRecordForPaneKey(paneKey),
     resolvePane: (paneKey, worktreeId) => this.resolveTerminalPane(paneKey, worktreeId),
     getRecentExpiredSshLease: (worktreeId, tabId, leafId, ptyId) =>
-      this.getRecentExpiredSshLease(worktreeId, tabId, leafId, ptyId),
+      this.expiredSshPaneLeases.find(worktreeId, tabId, leafId, ptyId),
     getPtyLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
     createTerminal: (selector, options) => this.createTerminal(selector, options)
   })
