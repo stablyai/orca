@@ -15,6 +15,7 @@ import {
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { noteAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
+import { makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
@@ -506,3 +507,54 @@ it('releases noteAntigravityTerminalLaunched tracker when a disconnected PTY is 
     unsubscribe()
   }
 })
+
+it.each([
+  ['restart', 'recovery', 1],
+  ['restart', 'no recovery', 1],
+  ['keep', 'recovery', 0]
+] as const)(
+  'restarts a limited terminal recovery left behind, unless a later switch chose otherwise (%s, %s)',
+  async (later, laterRecovery, launches) => {
+    const { runtime, events, restarts } = await runtimeWithAgyTerminal()
+    runtime.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+    vi.spyOn(runtime, 'getAgentStatusRowsForPane').mockReturnValue([
+      makeRow({
+        paneKey: `${TAB}:${LEAF}`,
+        agentType: 'antigravity',
+        providerSession: { key: 'conversation_id', id: 'conv' },
+        mainAgent: {
+          state: 'done',
+          outcome: 'failure',
+          stateStartedAt: 1,
+          failure: { error: 'error', message: 'Individual quota reached. Resets in 2h30m0s.' }
+        }
+      })
+    ])
+    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')!.terminal!
+    const recovery = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const pick = (from: string, to: string, runningSessions: 'restart' | 'keep', done: number) => {
+      selectHostAccount(to)
+      return runtime.onAntigravityAccountSwitched({
+        from,
+        to,
+        runningSessions,
+        ...(done === 0 || laterRecovery === 'recovery'
+          ? { recoverLimited: { terminal, done: recovery[done].promise } }
+          : {})
+      })
+    }
+    const moved = { runningSessions: { restarting: 1, notMoved: 0 } }
+
+    expect(await pick('prev', 'next', 'restart', 0)).toEqual(moved)
+    expect(await pick('next', 'last', later, 1)).toEqual(later === 'restart' ? moved : {})
+    recovery[0].resolve()
+    await new Promise(setImmediate)
+    expect(restarts).toHaveBeenCalledTimes(laterRecovery === 'recovery' ? 0 : 1)
+    recovery[1].resolve()
+    await new Promise(setImmediate)
+    expect(restarts).toHaveBeenCalledTimes(launches)
+    await vi.waitFor(() =>
+      expect(events.filter((event) => event.startsWith('launch'))).toHaveLength(launches)
+    )
+  }
+)

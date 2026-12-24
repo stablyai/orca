@@ -1,6 +1,5 @@
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getRepoKind, isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
@@ -35,8 +34,8 @@ import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-ho
 import { showAddProjectFailure } from './wsl-host-ready-for-add'
 
 export function createRepoAddActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'addRepoPath' | 'addRepo' | 'addNonGitFolder'> {
   return {
     addRepoPath: async (path, kind = 'git', options) => {
