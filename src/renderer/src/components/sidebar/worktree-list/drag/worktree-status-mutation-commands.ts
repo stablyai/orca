@@ -82,7 +82,8 @@ function takeHostStatusDropRows(
   return {
     rowsFor: {
       status: (worktreeId) => rowsFor.status(worktreeId).filter(allowed),
-      orderByKey: (key) => rowsFor.orderByKey(key).filter(allowed)
+      // Why unfiltered: a full reindex also re-ranks cards that stay in other lanes.
+      orderByKey: rowsFor.orderByKey
     },
     worktreeIds: accepted
   }
