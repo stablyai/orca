@@ -260,12 +260,14 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         return { published: false, listing: postListing }
       }
       // A late reply never replaces an entry it was not sent against.
+      // A snapshot poll can lose icons from either slot while the post-fetch host check runs.
+      const snapshot = newerServerRows(this, host.environmentId, fence)
       const published = slot.get(host.environmentId) === held
       if (published) {
         // Capture identity before dispatch; transport checks cannot see later re-pairing.
         slot.set(host.environmentId, { fence, contact, ...fetched })
       }
-      return { published, listing: postListing }
+      return { published, listing: postListing, snapshot }
     } catch {
       return undefined
     }

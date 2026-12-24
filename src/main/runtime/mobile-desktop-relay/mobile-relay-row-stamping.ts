@@ -148,7 +148,8 @@ export async function finalizeRelayedWorktreesResult(
   const contact = cached && deps.serverRows.reads?.contactSignal(environment.id)
   const watch = args.rowsAnnouncer?.watchFor(environment.id, 'held')
   const fence = relayHostFence(environment)
-  const owner = recipe && (contact ?? watch)
+  const owner = recipe && cached && (contact ?? watch)
+  const pendingRecovery = watch && failedSleepChecks.get(watch)
   const previous = owner ? failedSleepChecks.get(owner) : undefined
   const asleepRuntimes = await Promise.resolve()
     .then(() => deps.asleepRuntimesFor?.(environment))
@@ -205,7 +206,7 @@ export async function finalizeRelayedWorktreesResult(
     // A later read can change icons across slots, but its activity precision can differ.
     current = projectRelayedChatIcons(current, latest)
   }
-  if (stale && watch && (rows !== cached || current !== resolved.worktrees)) {
+  if (stale && sameWatch && (rows !== cached || current !== resolved.worktrees)) {
     failedSleepChecks.set(watch, failure)
   }
   const listed = current.filter(
@@ -213,8 +214,8 @@ export async function finalizeRelayedWorktreesResult(
   )
   if (
     sameWatch &&
-    previous?.fence === fence &&
-    failedSleepChecks.get(watch) === previous &&
+    pendingRecovery?.fence === fence &&
+    failedSleepChecks.get(watch) === pendingRecovery &&
     args.rowsAnnouncer?.watchFor(environment.id, 'live') === watch &&
     hasRelayedChatIcons(listed)
   ) {

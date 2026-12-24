@@ -13,16 +13,19 @@ import {
   RelayHostRowsAnnouncer,
   type RelayHostRowsSources
 } from './mobile-relay-host-rows-announcer'
-import { newerServerRows } from './on-demand-server-worktree-rows'
 import { withinFetchBound } from './mobile-relay-server-project-catalogs'
 import type { ServerReadsInParts } from './server-reads-in-parts'
-import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
+import { SERVER_FETCH_TIMEOUT_MS, truncatedServerRows } from './server-worktree-fetch'
 
 /** Exact rows as the server lists them, or its coarse snapshot rows read as row deltas. */
 export type ServerRowsMode = 'exact' | 'coarse'
 
 /** Whether a refresh stored rows or newly marked a refusal, and the host listing it verified after. */
-export type RowsRefresh = { published: boolean; listing?: MobileDesktopRelayListing }
+export type RowsRefresh = {
+  published: boolean
+  listing?: MobileDesktopRelayListing
+  snapshot?: ServerRows | null
+}
 
 /** Sidebar live rows or per-phone-request fetches, always read as the desktop. Mode defaults to exact. */
 export type ServerWorktreeRows = {
@@ -82,18 +85,20 @@ export function projectRelayedChatIcons(rows: ServerRows, latest?: ServerRows) {
     hiddenIcons.set(rows, rows)
     return rows
   }
+  const partial = latest && truncatedServerRows.has(latest)
   const icons = new Map<string, unknown>()
   for (const row of latest ?? []) {
-    if (row.emptyChatAgentTypes && typeof row.worktreeId === 'string') {
+    if ((partial || row.emptyChatAgentTypes) && typeof row.worktreeId === 'string') {
       icons.set(row.worktreeId, row.emptyChatAgentTypes)
     }
   }
   const display = rows.map((row) => {
-    if (!row.emptyChatAgentTypes) {
+    const id = row.worktreeId
+    if (!row.emptyChatAgentTypes || (partial && typeof id === 'string' && !icons.has(id))) {
       return row
     }
     const { emptyChatAgentTypes: _old, ...rest } = row
-    const types = typeof row.worktreeId === 'string' && icons.get(row.worktreeId)
+    const types = typeof id === 'string' && icons.get(id)
     return types ? { ...rest, emptyChatAgentTypes: types } : rest
   })
   if (!latest) {
@@ -137,7 +142,6 @@ function publishedBy(
 ): Promise<'rows' | 'icons' | false> {
   const id = host.environmentId
   const fence = relayHostFence(host.identity)
-  // A snapshot poll may answer with the newer rows from either slot.
   function atStart(slot: ServerRowsMode, rows = serverRows.rows(id, fence, slot)) {
     if (!rows || unconfirmed.has(rows)) {
       return () => false
@@ -151,12 +155,10 @@ function publishedBy(
       relayedChatRows(rows, false) !== rows
   }
   const previous = serverRows.rows(id, fence, mode)
-  const snapshot = serverRows.separateModeSlots ? newerServerRows(serverRows, id, fence) : null
   const invalidate = atStart(mode, previous)
   const other = serverRows.separateModeSlots
     ? atStart(mode === 'coarse' ? 'exact' : 'coarse')
     : null
-  // A phone may have returned held rows before this read settles.
   return refreshing
     .catch(() => undefined)
     .then((done) => {
@@ -167,6 +169,7 @@ function publishedBy(
         const changed = invalidate()
         return other?.() || changed ? 'icons' : false
       }
+      const snapshot = done.snapshot ?? null
       const current = serverRows.rows(id, fence, mode)
       // A shared producer reports its own restorations, including when a phone joined the read.
       if (current && serverRows.rowsInContact?.(id, current) === false) {
@@ -217,7 +220,6 @@ export async function refreshRelayedRows(
     announcer?.refreshed(host.environmentId)
     return
   }
-  // The desktop can restore the shared cache even if no phone joins its read.
   let pending = true
   const observed = published.then((change) => {
     if (pending && change === 'icons') {
@@ -303,17 +305,10 @@ function floorNoticeGate(serverRows: ServerWorktreeRows): RowNoticeGate {
       return null
     }
     const mode: ServerRowsMode = exact ? 'exact' : 'coarse'
+    const refresh = () => serverRows.refresh(environmentId, undefined, mode)
     return {
       slot: slotOf(serverRows, mode),
-      read: async () =>
-        Boolean(
-          await publishedBy(
-            serverRows,
-            host,
-            mode,
-            serverRows.refresh(environmentId, undefined, mode)
-          )
-        )
+      read: () => publishedBy(serverRows, host, mode, refresh()).then(Boolean)
     }
   }
 }

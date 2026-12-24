@@ -79,7 +79,9 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     })
     const ptysById = this.ptysVisibleTo(viewer)
     const getSummary = worktreePsView(viewer, summaries, platformByRepoId)
+    const session = this.store?.getWorkspaceSession?.()
     const chatHost = getStructuredAgentSessionHost()
+    const readStructuredSummary = chatHost?.readStatusSummary
     const countedPtyIds = new Set<string>()
     const terminalTitleEvidenceByRow = ps.applyRuntimeWorktreePsTerminalActivity({
       freshPtyLiveness,
@@ -87,7 +89,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       leaves: this.leaves.values(),
       ptysById,
       tabs: this.tabs,
-      session: this.store?.getWorkspaceSession?.(),
+      session,
       getPaneKey: (leaf) => this.makeRuntimePaneKey(leaf),
       paneOf: (pty) => this.paneOfPty(pty),
       getTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
@@ -109,7 +111,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         tabs: this.tabs,
         paneOf: (pty) => this.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => this.getExistingTerminalHandlesForPtyId(ptyId),
-        readChatStatus: chatHost?.readStatusSummary,
+        readChatStatus: readStructuredSummary,
         getSummary
       })
     for (const active of this.getSecondaryWindowActiveWorkspaces()) {
@@ -122,7 +124,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
       hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
-      readStructuredSummary: chatHost?.readStatusSummary,
+      readStructuredSummary,
       screenMayHoldDialog: (ptyId) => this.screenMayHoldAgentDialog(ptyId)
     })
     ps.attachRuntimeWorktreeAgentRows({

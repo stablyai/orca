@@ -163,12 +163,13 @@ export class RelayHostRowsAnnouncer {
   }
 
   /** Whether a phone that reads this server's rows exact holds its watch or polled them lately. */
-  heldByPlainReader({ environmentId: id }: DescribedRelayHost): boolean {
-    const at = this.plainReadAt.get(id)
+  heldByPlainReader(host: DescribedRelayHost): boolean {
+    const at = this.plainReadAt.get(host.environmentId)
     if (at !== undefined && performance.now() - at >= PLAIN_POLL_WINDOW_MS) {
-      this.plainReadAt.delete(id)
+      this.plainReadAt.delete(host.environmentId)
     }
-    return this.plainReadAt.has(id) || (this.servers.get(id)?.plainReaders.size ?? 0) > 0
+    const recent = this.plainReadAt.has(host.environmentId)
+    return recent || (this.servers.get(host.environmentId)?.plainReaders.size ?? 0) > 0
   }
 
   /** Since when this server's ready watch has heard no change; null when no watch vouches for its rows. */

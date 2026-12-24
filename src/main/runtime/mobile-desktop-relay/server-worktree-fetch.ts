@@ -10,8 +10,18 @@ const SERVER_WORKTREE_LIMIT = 10_000
 export const SERVER_FETCH_TIMEOUT_MS = 5_000
 
 const WorktreePsReplySchema = lazyZodSchema(() =>
-  z.object({ worktrees: z.array(z.looseObject({})) })
+  z.object({ worktrees: z.array(z.looseObject({})), truncated: z.boolean().optional() })
 )
+
+export const truncatedServerRows = new WeakSet<readonly MobileRelayServerWorktreeRow[]>()
+
+function stampServerPage(id: string, page: z.infer<typeof WorktreePsReplySchema>) {
+  const rows = stampServerWorktreeRows(id, page.worktrees)
+  if (page.truncated) {
+    truncatedServerRows.add(rows)
+  }
+  return rows
+}
 
 /** Collapse server-relative local/SSH hosts to the server id, matching the desktop sidebar. */
 function stampServerWorktreeRows<Row extends { hostId?: string }>(
@@ -49,7 +59,7 @@ export async function fetchServerWorktreeRows(
   const reply = response?.ok ? WorktreePsReplySchema.safeParse(response.result) : null
   return reply?.success
     ? {
-        rows: stampServerWorktreeRows(environmentId, reply.data.worktrees),
+        rows: stampServerPage(environmentId, reply.data),
         sentAt,
         receivedAt: performance.now()
       }
@@ -62,10 +72,11 @@ const WorktreePsSnapshotReplySchema = lazyZodSchema(() =>
     z.object({ unchanged: z.literal(true), snapshotId: z.string() }),
     z.object({
       snapshotId: z.string(),
+      truncated: z.boolean().optional(),
       baseSnapshotId: z.string(),
       rowsFromBase: z.array(z.union([z.number(), z.looseObject({})]))
     }),
-    z.object({ worktrees: z.array(z.looseObject({})), snapshotId: z.string().optional() })
+    WorktreePsReplySchema.extend({ snapshotId: z.string().optional() })
   ])
 )
 
@@ -107,7 +118,7 @@ export async function fetchServerWorktreeSnapshot(
   }
   const data = reply.data
   if ('worktrees' in data) {
-    const rows = stampServerWorktreeRows(environmentId, data.worktrees)
+    const rows = stampServerPage(environmentId, data)
     return { rows, sentAt, receivedAt: performance.now(), snapshotId: data.snapshotId ?? null }
   }
   const rows =
@@ -115,6 +126,9 @@ export async function fetchServerWorktreeSnapshot(
       ? rebuildFromBase(environmentId, data, base.rows, afterSnapshotId)
       : null
   if (rows) {
+    if ('truncated' in data && data.truncated) {
+      truncatedServerRows.add(rows)
+    }
     return { rows, sentAt, receivedAt: performance.now(), snapshotId: data.snapshotId }
   }
   return afterSnapshotId === null ? null : fetchServerWorktreeSnapshot(environmentId, call, null)
