@@ -33,7 +33,7 @@ export async function reportUpdateBlockedMarker(
     },
     {
       level: 'warn',
-      message: 'A silent update installed nothing: it could not close a running Orca process'
+      message: 'A silent update installed nothing: a process from the install folder kept running'
     }
   )
   // A marker that cannot be deleted reports again on the next launch.

@@ -201,10 +201,6 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       return
     }
 
-    if (process.platform === 'win32') {
-      void reportUpdateBlockedMarker()
-    }
-
     const autoUpdater = this.getAutoUpdater()
     configureMacShipItScheduling()
     // Start automatic downloads after Orca publishes the offer and finishes release checks.
@@ -241,6 +237,9 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       return
     }
     this.autoUpdaterInitialized = true
+    if (process.platform === 'win32') {
+      void reportUpdateBlockedMarker()
+    }
     autoUpdater.on('login', handleElectronUpdaterProxyLogin)
 
     let previousPolicy = this.getTeamUpdatePolicy?.()
