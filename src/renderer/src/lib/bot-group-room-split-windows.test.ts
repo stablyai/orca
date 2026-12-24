@@ -18,12 +18,17 @@ import { openBotGroupMemberRoom } from '@/lib/agent-session/open/open-bot-group-
 import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { refreshLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { offerTeamSharing } from '@/runtime/hosts/shared-bot-hosts/team-sharing-offered.test-fixture'
-import { viewTeammateWorkspace } from '@/runtime/teammate-view/teammate-view-owner'
+import { endTeammateView, viewTeammateWorkspace } from '@/runtime/teammate-view/teammate-view-owner'
 import { applyBotOpenRequest } from '@/runtime/window-ownership/bot-open-routing-listener'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import { BotGroupRoomUnavailableError, openBotGroup, openBotGroupRoom } from './bot-group-catalog'
+import {
+  BotGroupRoomUnavailableError,
+  openBotGroup,
+  openBotGroupRoom,
+  startBotGroupThread
+} from './bot-group-catalog'
 import { publishBotGroups } from './bot-group-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from './workspace/ownership/window-ownership-client'
 
@@ -140,10 +145,10 @@ function openWindow(options: {
   })
 }
 
-function drawRoomTab(): void {
+function drawRoomTab(roomId = group.id): void {
   const { unifiedTabsByWorktree } = useAppStore.getState()
   const tabs = unifiedTabsByWorktree[WS]!
-  const drawn = { ...tabs[0]!, id: ROOM_TAB, entityId: group.id, contentType: 'room' as const }
+  const drawn = { ...tabs[0]!, id: ROOM_TAB, entityId: roomId, contentType: 'room' as const }
   useAppStore.setState({ unifiedTabsByWorktree: { [WS]: [...tabs, drawn] } })
 }
 
@@ -245,6 +250,62 @@ describe('opening a room', () => {
 
     expect(await opening).toBeNull()
     expect(activeTabId()).toBe('terminal-tab')
+  })
+
+  it.each([
+    { frame: 'before', when: 'the host’s frame drew the thread' },
+    { frame: 'after', when: 'this window asked main for its tab' }
+  ])('keeps a tab picked while the thread is being made, when $when', async ({ frame }) => {
+    openWindow({ snapshot: HOME_HERE, terminals: ['terminal-tab', 'other-tab'] })
+    useAppStore.setState({ activeWorktreeId: WS, activeView: 'terminal' })
+    const made = Promise.withResolvers<void>()
+    const { call } = window.api.runtime
+    const asked = vi.fn()
+    window.api.runtime.call = async (args) => {
+      if (args.method !== 'bots.groups.newThread') {
+        return call(args)
+      }
+      asked()
+      await made.promise
+      return { id: 'rpc', ok: true, result: { group, threadId: 'bot-group-thread-1' }, _meta: null }
+    }
+
+    const starting = startBotGroupThread(group)
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledOnce())
+    useAppStore.getState().activateTab('other-tab', { worktreeId: WS })
+    if (frame === 'before') {
+      drawRoomTab('bot-group-thread-1')
+    } else {
+      applyLayout.mockImplementationOnce(async () => {
+        drawRoomTab('bot-group-thread-1')
+        return { ok: true, result: { tabId: ROOM_TAB } }
+      })
+    }
+    made.resolve()
+    await starting
+
+    expect(activeTabId()).toBe('other-tab')
+  })
+
+  it.each([
+    { does: 'keeps the tab picked after', pick: 'third-tab', front: 'third-tab' },
+    { does: 'still opens the room after', pick: null, front: ROOM_TAB }
+  ])('$does the front tab closed before main answers', async ({ pick, front }) => {
+    openWindow({ snapshot: HOME_HERE, terminals: ['terminal-tab', 'other-tab', 'third-tab'] })
+    const answer = Promise.withResolvers<Awaited<ReturnType<typeof applyLayout>>>()
+    applyLayout.mockImplementationOnce(() => answer.promise)
+
+    const opening = openBotGroup(group)
+    await vi.waitFor(() => expect(applyLayout).toHaveBeenCalledOnce())
+    useAppStore.getState().closeUnifiedTab('terminal-tab')
+    if (pick) {
+      useAppStore.getState().activateTab(pick, { worktreeId: WS })
+    }
+    drawRoomTab()
+    answer.resolve({ ok: true, result: { tabId: ROOM_TAB } })
+    await opening
+
+    expect(activeTabId()).toBe(front)
   })
 
   it('M1: seeds no terminal in a home whose only tab another window shows', async () => {
@@ -450,6 +511,31 @@ describe('the window main hands a room to', () => {
     await opening
 
     expect(useAppStore.getState().activeWorktreeId).toBe(view)
+  })
+
+  it('stays where the person goes back to from a teammate’s workspace while restoring', async () => {
+    const sharing = await offerTeamSharing()
+    onTestFinished(sharing.stop)
+    openWindow({ snapshot: HOME_HERE, drawsRoom: group.id })
+    Object.assign(window.api.runtime, {
+      getStatus: async () => ({ capabilities: [SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY] })
+    })
+    await refreshLocalRuntimeCapabilities()
+    const before = standOn('before')
+    useAppStore.setState({ workspaceSessionReady: false, startupSessionHydrated: true })
+    viewTeammateWorkspace(
+      { id: 'bot-1', hostId: HOST, folderWorkspaceId: 'picked' },
+      'ann',
+      'people-row'
+    )
+    const view = useAppStore.getState().activeWorktreeId!
+
+    const opening = applyBotOpenRequest(requestFor(group.id))
+    endTeammateView(view, 'back')
+    useAppStore.setState({ workspaceSessionReady: true })
+    await opening
+
+    expect(useAppStore.getState().activeWorktreeId).toBe(before)
   })
 
   it('selects the room tab in the third window showing it', async () => {

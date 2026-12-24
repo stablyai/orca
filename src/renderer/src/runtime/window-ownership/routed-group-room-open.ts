@@ -29,7 +29,7 @@ export async function openRoutedGroupRoom(
 ): Promise<boolean> {
   cancelPendingBotThreadOpen()
   const links = botThreadOpenRevision()
-  // Viewing a teammate's workspace records no visit, and no restore opens such a view.
+  // Entering or leaving a teammate's workspace records no visit, and no restore does either.
   const views = teammateViewRevision()
   // A window main just opened takes this at boot: watch only afterwards, so its session restore is no navigation.
   // A workspace the person picks during that wait keeps them there; the restore records no visit.
