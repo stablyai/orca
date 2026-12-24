@@ -1,4 +1,6 @@
 /** Chooses what a supervised standalone server boots. A committed slot never falls through to the base tarball unproven. */
+import { isRemoteAccessDisabledByPolicy } from '../../../../shared/remote-runtime/remote-access-policy'
+import { applyRemoteAccessPolicy } from '../../pairing/remote-access-policy'
 import { join } from 'node:path'
 import {
   compareAppVersions,
@@ -119,6 +121,17 @@ async function rollBackUnusableSlot(
     activeVersion: active,
     provePredecessor: async (current) => {
       if (current.previous) {
+        // An older server may predate the policy and would open its listener again.
+        await applyRemoteAccessPolicy()
+        if (
+          isRemoteAccessDisabledByPolicy() &&
+          (!current.previousAppVersion ||
+            compareAppVersions(current.previousAppVersion, base.appVersion) < 0)
+        ) {
+          return {
+            refusal: `The previous slot ${current.previous} may not support the policy that disables remote access.`
+          }
+        }
         let lacks = ''
         predecessor = await resolveSupervisedOrcadSlot(
           options,

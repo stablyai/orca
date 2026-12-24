@@ -2,7 +2,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { MobilePane } from './MobilePane'
-import { RestrictedMobilePane } from './RestrictedMobilePane'
+import { RestrictedMobilePane, RestrictedRemoteMobilePane } from './RestrictedMobilePane'
 import { remoteAccessDisabled } from '../../remote-access/RemoteAccessDisabledNotice'
 import { RemoteMobilePairingPane } from './pairing/RemoteMobilePairingPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
@@ -49,7 +49,11 @@ export function MobileSettingsPane({
   if (remoteAccessDisabled()) {
     return (
       <SettingsGroup>
-        <RestrictedMobilePane />
+        {remoteEnvironmentId === null ? (
+          <RestrictedMobilePane />
+        ) : (
+          <RestrictedRemoteMobilePane environmentId={remoteEnvironmentId} />
+        )}
       </SettingsGroup>
     )
   }

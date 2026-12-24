@@ -53,7 +53,7 @@ Orca shows **Remote access is disabled by your administrator** wherever these fe
 
 This is not an air gap. Agents still reach their model providers, and Git and SSH still use the network. To block those, use your firewall or endpoint controls.
 
-The policy covers the device it is installed on. Install it on every device you want to restrict, including Linux servers that run `orca serve`. On Windows, the policy also covers the servers Orca starts inside WSL.
+The policy covers the device it is installed on. Install it on every device you want to restrict, including Linux servers that run `orca serve`. On Windows, the policy also covers the servers Orca starts inside WSL. Those servers accept connections only from the same PC. Computers paired with one before the policy keep that local access until you revoke them.
 
 ### Turn it on
 

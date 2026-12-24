@@ -4,8 +4,9 @@ import { EventEmitter } from 'node:events'
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { setRemoteAccessDisabledByPolicy } from '../../../../shared/remote-runtime/remote-access-policy'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { parseOrcadServerTarballManifest } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import {
@@ -119,6 +120,24 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     expect(profile.baseHashCommands()).toEqual([])
     // The fence and any journal are gone, so the next boot is an ordinary one.
     expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: PREVIOUS } })
+  })
+
+  it('never rolls back to a server older than the policy that disables remote access', async () => {
+    vi.stubEnv('ORCA_DESKTOP_REMOTE_ACCESS_DISABLED', '1')
+    setRemoteAccessDisabledByPolicy(true)
+    onTestFinished(() => {
+      vi.unstubAllEnvs()
+      setRemoteAccessDisabledByPolicy(false)
+    })
+    const older = await createProfile({ baseAppVersion: '1.4.298' })
+    await writeFile(join(older.activeDir, '.runtime-node'), `${'b'.repeat(64)}\n`)
+    const boot = await older.select()
+    expect(boot).toMatchObject({ kind: 'blocked', slot: ACTIVE })
+    expect(boot.kind === 'blocked' && boot.diagnostic).toContain('disables remote access')
+
+    const aware = await createProfile({ baseAppVersion: '1.4.290' })
+    await writeFile(join(aware.activeDir, '.runtime-node'), `${'b'.repeat(64)}\n`)
+    expect(await aware.select()).toMatchObject({ kind: 'active', slot: { version: PREVIOUS } })
   })
 
   it('refuses to start anything when a slot file is missing and state changed since the snapshot', async () => {

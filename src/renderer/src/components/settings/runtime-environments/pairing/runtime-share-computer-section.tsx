@@ -136,10 +136,10 @@ export function RuntimeShareComputerSection({
               </div>
             )}
           </div>
-          {restricted && !activeLinkCount ? null : (
+          {restricted && activeLinkCount === 0 ? null : (
             <DialogTrigger asChild>
               <Button type="button" variant="outline" size="xs" className="shrink-0">
-                {activeLinkCount
+                {activeLinkCount || restricted
                   ? t('auto.components.settings.serverList.manageShare', 'Manage')
                   : t('auto.components.settings.serverList.share', 'Share')}
               </Button>
