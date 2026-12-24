@@ -5,6 +5,7 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLocalImagePick } from '../images/useLocalImagePick'
 import { useRichMarkdownSearch } from '../search/useRichMarkdownSearch'
+import { useFindNavigationKeys } from '@/lib/text-search/use-find-navigation-keys'
 import type { LinkBubbleState } from '../links/RichMarkdownLinkBubble'
 import { useLinkBubble } from '../links/useLinkBubble'
 import { useEditorScrollRestore } from '../viewport/useEditorScrollRestore'
@@ -316,6 +317,7 @@ export default function RichMarkdownEditor({
   }, [handleLocalImagePick, toggleLinkFromToolbar])
 
   const search = useRichMarkdownSearch({ editor, rootRef, scrollContainerRef })
+  useFindNavigationKeys(rootRef, search.searchState.isSearchOpen, search.searchActions.moveToMatch)
   // Refresh callbacks before paint so ProseMirror handlers cannot observe a passive-effect delay.
   useLayoutEffect(() => {
     onContentChangeRef.current = onContentChange

@@ -3,13 +3,13 @@ import { safeFind } from '../../search/terminal-search-safe-find'
 import { buildTerminalSearchOptions } from '../../search/terminal-search-options'
 
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 import type {
   KeybindingOverrides,
   KeybindingPlatform,
   TerminalShortcutPolicy
 } from '../../../../../../shared/keybindings/types'
 import { isFindQueryTooLarge } from '@/lib/text-search/find-query-bounds'
+import { matchFindNavigationShortcut } from '@/lib/text-search/find-navigation-shortcut'
 
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -36,17 +36,11 @@ export function matchSearchNavigate(
   searchOpen: boolean,
   searchState: SearchState
 ): SearchNavigationDirection | null {
-  if (e.altKey) {
+  if (!searchOpen || !searchState.query || isFindQueryTooLarge(searchState.query)) {
     return null
   }
-  const mod = platform === 'darwin' ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-  if (!mod || keyTokenFromInput(e, platform) !== 'G' || !searchOpen || !searchState.query) {
-    return null
-  }
-  if (isFindQueryTooLarge(searchState.query)) {
-    return null
-  }
-  return e.shiftKey ? 'previous' : 'next'
+  const direction = matchFindNavigationShortcut(e, platform)
+  return direction === null ? null : direction === 1 ? 'next' : 'previous'
 }
 
 export function runTerminalSearchNavigation(

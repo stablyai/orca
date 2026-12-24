@@ -13,10 +13,12 @@ import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-previ
 import { clearMarkdownPreviewReviewTimers } from '../review/markdown-preview-review-timer-cleanup'
 import { isMarkdownPreviewFindShortcut } from '../search/markdown-preview-search'
 import { useMarkdownPreviewDomSearch } from '../search/use-markdown-preview-dom-search'
+import { useMarkdownPreviewMatchNavigation } from '../search/use-markdown-preview-match-navigation'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 import { useMarkdownPreviewScrollViewport } from './use-markdown-preview-scroll-viewport'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useFindNavigationKeys } from '@/lib/text-search/use-find-navigation-keys'
 
 const MAX_INITIAL_ANCHOR_ATTEMPTS = 30
 
@@ -45,12 +47,10 @@ export function useMarkdownPreviewViewport({
     rootRef,
     bodyRef,
     inputRef,
-    matchesRef,
     lastAppliedInitialAnchorRef,
     isSearchOpen,
     setIsSearchOpen,
     setQuery,
-    matchCount,
     setActiveMatchIndex,
     keybindings,
     activeAnnotationBlockKeyRef,
@@ -71,21 +71,10 @@ export function useMarkdownPreviewViewport({
     restorePixels: !largePreview
   })
 
-  const moveToMatch = useCallback(
-    (direction: 1 | -1) => {
-      const count = largePreview ? matchCount : matchesRef.current.length
-      if (count === 0) {
-        return
-      }
-      if (largePreview) {
-        largeNavigationRef?.current?.search()
-      }
-      setActiveMatchIndex((cur) => {
-        const base = cur >= 0 ? cur : direction === 1 ? -1 : 0
-        return (base + direction + count) % count
-      })
-    },
-    [largeNavigationRef, largePreview, matchCount, matchesRef, setActiveMatchIndex]
+  const moveToMatch = useMarkdownPreviewMatchNavigation(
+    foundation,
+    largePreview,
+    largeNavigationRef
   )
 
   const openSearch = useCallback(() => {
@@ -186,6 +175,7 @@ export function useMarkdownPreviewViewport({
   )
 
   useMarkdownPreviewDomSearch(foundation, largePreview)
+  useFindNavigationKeys(rootRef, isSearchOpen, moveToMatch)
 
   useLayoutEffect(() => {
     if (!initialAnchor) {
