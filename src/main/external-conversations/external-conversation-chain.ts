@@ -34,7 +34,7 @@ async function unlessStopped<T>(signal: AbortSignal, work: Promise<T>): Promise<
   })
   try {
     const done = await Promise.race([work, stopped])
-    return signal.aborted ? stopped : done
+    return signal.aborted ? await stopped : done
   } finally {
     // Its lane may outlive it: a listener left on its signal would be kept as long as the lane.
     signal.removeEventListener('abort', onAbort)

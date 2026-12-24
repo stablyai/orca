@@ -134,7 +134,11 @@ describe('a Lark message that waits to start', () => {
         expect(op?.messageId).toBeTruthy()
         return op!.messageId!
       })
-    const settle = () => new Promise((resolve) => setTimeout(resolve, HISTORY_MS * 3))
+    const handled = vi.spyOn(h.service.router, 'handleMessage')
+    const settle = async (messages: number) => {
+      await vi.waitFor(() => expect(handled).toHaveBeenCalledTimes(messages))
+      await Promise.all(handled.mock.results.map((result) => result.value))
+    }
     return { ...h, ask, taken, reached, reading, card, settle }
   }
 
@@ -142,7 +146,7 @@ describe('a Lark message that waits to start', () => {
     const w = await world()
     await w.ask('om_1')
     await w.ask('om_2', 'ou_member_sam')
-    await vi.waitFor(() => expect(w.taken).toHaveLength(2), 5_000)
+    await w.settle(2)
     expect([w.reached('om_1'), w.reached('om_2')]).toEqual([true, true])
   })
 
@@ -159,11 +163,12 @@ describe('a Lark message that waits to start', () => {
       actionValue: { action: 'stop', externalId: `${APP_SCOUT}:omt_t` }
     })
     expect(JSON.stringify(answered)).toContain('Stopping')
-    await w.settle()
+    await w.settle(1)
     expect(w.taken).toEqual([])
     expect(w.server.ops.some((o) => o.kind === 'delete' && o.messageId === cardId)).toBe(true)
     await w.ask('om_2')
-    await vi.waitFor(() => expect(w.reached('om_2')).toBe(true), 5_000)
+    await w.settle(2)
+    expect(w.reached('om_2')).toBe(true)
   })
 
   it.each(['behind another message', 'while its topic is read'])(
@@ -177,7 +182,7 @@ describe('a Lark message that waits to start', () => {
       await w.ask('om_2', 'ou_member_sam')
       await w.reading(1)
       w.bots[0] = { ...w.bots[0]!, members: [] }
-      await w.settle()
+      await w.settle(queued ? 2 : 1)
       expect(w.taken).toHaveLength(queued ? 1 : 0)
       expect(w.reached('om_2')).toBe(false)
     }
@@ -204,7 +209,7 @@ describe('a Lark message that waits to start', () => {
           })
         )
       }
-      await w.settle()
+      await w.settle(2)
       expect(w.taken).toEqual([])
     }
   )
