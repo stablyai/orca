@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { canRevealRightSidebar } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canRevealRightSidebar } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
 import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
@@ -260,11 +260,13 @@ export function useGlobalKeybindings(args: {
       }
 
       // Run this unbound alias after built-ins; claim it only when unsent review notes exist.
-      if (rightSidebarRevealable && matchAppShortcut('sourceControl.sendReviewNotes')) {
-        if (actions.openDiffNotesSendMenuForActiveWorktree()) {
-          input.preventDefault()
-          notifyCapture('sourceControl.sendReviewNotes')
-        }
+      if (
+        rightSidebarRevealable &&
+        matchAppShortcut('sourceControl.sendReviewNotes') &&
+        actions.openDiffNotesSendMenuForActiveWorktree()
+      ) {
+        input.preventDefault()
+        notifyCapture('sourceControl.sendReviewNotes')
       }
     }
 

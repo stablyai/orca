@@ -22,7 +22,6 @@ import { createSessionTabsSenderDelta } from './session-tabs-sender-delta'
 import { MOBILE_BRIDGE_STREAM_EVENT_PAYLOAD_BUDGET_BYTES } from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
 import { resolveSessionTabUnread, sessionTabsShowAnyPane } from './session-tab-unread-projection'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
-import '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { createSessionTabsTabDeltaEncoder } from '../../../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
 import {
   SESSION_TABS_UNSUBSCRIBE_METHOD,

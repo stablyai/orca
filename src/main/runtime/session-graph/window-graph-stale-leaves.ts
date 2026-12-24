@@ -1,10 +1,4 @@
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
-import type {
-  RuntimeStatus,
-  RuntimeSyncWindowGraph,
-  RuntimeSyncWindowGraphResult
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readTerminalTailPreview } from '../terminal/output/tail/terminal-tail-state'
 import type { ScopedTitleAuthorityObserver } from '../construction/runtime-session-state-types'
 
@@ -210,63 +204,6 @@ export function settleInstalledWindowGraphLeaves(args: {
       settleLeaf(leaf)
     }
   }
-}
-
-/** Builds the deferred reply reader for an installed window graph, rejecting superseded publishers. */
-export function createWindowGraphSyncReplyReader(args: {
-  windowId: number
-  windowGraph: number
-  includeAgentSenders: boolean | undefined
-  graph: RuntimeSyncWindowGraph
-  mobileSessionResyncWorktrees: ReadonlySet<string>
-  isCurrent: () => boolean
-  getNativeChatLaunchDraftResolutions: () => readonly {
-    tabId: string
-    text: string
-    createdAt: number
-  }[]
-  getStatus: () => RuntimeStatus
-  agentSenderGraphReply: (
-    base: RuntimeSyncWindowGraph['agentSenderBase']
-  ) => Partial<RuntimeSyncWindowGraphResult>
-  orchestrationReplySince: (
-    base: RuntimeSyncWindowGraph['agentOrchestrationBase']
-  ) => Partial<RuntimeSyncWindowGraphResult>
-  withPreparedSenders: (
-    fn: () => RuntimeSyncWindowGraphResult
-  ) => RuntimeSyncWindowGraphResult | Promise<RuntimeSyncWindowGraphResult>
-}): () => RuntimeSyncWindowGraphResult | Promise<RuntimeSyncWindowGraphResult> {
-  const {
-    windowId,
-    includeAgentSenders,
-    graph,
-    mobileSessionResyncWorktrees,
-    isCurrent,
-    getNativeChatLaunchDraftResolutions,
-    getStatus,
-    agentSenderGraphReply,
-    orchestrationReplySince,
-    withPreparedSenders
-  } = args
-  const skipSenders = includeAgentSenders === false || windowId === HEADLESS_RUNTIME_WINDOW_ID
-  const consume = (): RuntimeSyncWindowGraphResult => {
-    if (!isCurrent()) {
-      throw new Error('Runtime graph publisher belongs to a superseded renderer generation')
-    }
-    const nativeChatLaunchDraftResolutions = getNativeChatLaunchDraftResolutions().map(
-      ({ tabId, text, createdAt }) => ({ tabId, text, createdAt })
-    )
-    return {
-      ...getStatus(),
-      ...(skipSenders ? {} : agentSenderGraphReply(graph.agentSenderBase)),
-      ...orchestrationReplySince(graph.agentOrchestrationBase),
-      ...(nativeChatLaunchDraftResolutions.length > 0 ? { nativeChatLaunchDraftResolutions } : {}),
-      ...(mobileSessionResyncWorktrees.size > 0
-        ? { mobileSessionResyncWorktrees: [...mobileSessionResyncWorktrees] }
-        : {})
-    }
-  }
-  return () => (skipSenders ? consume() : withPreparedSenders(consume))
 }
 
 /** Resolves effective ptyId and generation for an incoming leaf, preserving reload-remounting live PTYs. */

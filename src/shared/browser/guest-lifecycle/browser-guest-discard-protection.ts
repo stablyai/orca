@@ -1,4 +1,5 @@
 import type { BrowserLoadStallEvent } from './browser-guest-events'
+import { errorMessage } from '../../errors/error-message'
 export const BROWSER_GUEST_PROTECTION_CHALLENGE = 'browser:guest-protection-challenge'
 export const BROWSER_GUEST_PROTECTION_REPORT = 'browser:guest-protection-report'
 export const BROWSER_GUEST_UNLOAD_TIMEOUT_MS = 5_000
@@ -39,7 +40,7 @@ export type BrowserPageAttachFailureReason =
 export function browserPageAttachFailureReason(
   error: unknown
 ): BrowserPageAttachFailureReason | undefined {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   for (const reason of ['keychain_locked', 'keychain_unavailable'] as const) {
     if (message.endsWith(`browser_session_cookie_restore_unread:${reason}`)) {
       return reason

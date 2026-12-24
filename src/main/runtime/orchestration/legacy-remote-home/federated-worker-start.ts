@@ -25,6 +25,7 @@ import {
   parseRemoteFederatedWorkerStartReceipt
 } from './federated-attach-receipt'
 import { isWorkerStartTimeoutWithinTimerLimit } from '../../../../shared/orchestration/orchestration-timing-budgets'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   federatedFailedReceipt,
   federatedFailedStartReason,
@@ -119,6 +120,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     taskId: task?.id,
     taskSpec: params.spec,
     taskTitle: params.taskTitle,
+    taskDisplayName: params.taskDisplayName,
     taskDeps: args.taskDeps,
     taskParentId: params.parent,
     taskRunId: runId,
@@ -182,6 +184,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             dispatchId: started.dispatch.id,
             taskId: taskForRemote.id,
             taskSpec: taskForRemote.spec,
+            ...(createdTask.display_name ? { taskDisplayName: createdTask.display_name } : {}),
             // Carry home dispatch depth so remote workers cannot re-enter as roots when nesting.
             depth: started.dispatch.depth,
             protocolVersion: federationProtocolVersion,
@@ -278,7 +281,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       })
     }
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     if (error instanceof OrchestrationError && isKnownRemoteStartFailure(error.code)) {
       const worker = db.failWorkerStart(started.dispatch.id, 'remote_attach', reason)
       reportFailedWorkerStart(db, worker, notifyArrival)

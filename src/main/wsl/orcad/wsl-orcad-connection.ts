@@ -1,4 +1,4 @@
-/** One in-memory connection per distro: C4 launch, C5 stdio bridge and loopback-rewritten pairing. Rebind when orcad moves ports; C7 persists onChange results. */
+/** One in-memory connection per distro: launch, stdio bridge and loopback-rewritten pairing. Rebind when orcad moves ports; the WSL host service persists onChange results. */
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
@@ -43,7 +43,7 @@ export type WslOrcadConnectOptions = pairing.WslConnectPairingOptions & {
   signal?: AbortSignal
   /** What `onChange` reports while this connect runs and once it is ready (liveness recovery). */
   status?: WslOrcadConnectStatus
-  /** E9 no-boot reconnect: refuse unless this confirms the distro runs, right before any spawn. */
+  /** No-boot reconnect: refuse unless this confirms the distro runs, right before any spawn. */
   requireRunning?: (distro: string) => Promise<boolean>
 }
 
@@ -209,7 +209,7 @@ export class WslOrcadConnectionManager {
     // Only a connect that showed "Connecting" says what it waits for and which step it is on.
     const quietProgress = Boolean(options.status || options.requireRunning)
     // A no-boot connect stays fenced until it ends: its listener's dials (pairing check) and a
-    // pairing repair spawn wsl.exe after the deploy, and a stop heard then must refuse them (E9).
+    // pairing repair spawn wsl.exe after the deploy, and a stop heard then must refuse them.
     try {
       // Relaunch stopped orcad on each connect so distro restarts recover.
       const launch = await (this.dependencies.deployAndLaunch ?? deployAndLaunchWslOrcad)(distro, {

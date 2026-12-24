@@ -81,7 +81,7 @@ it.skipIf(process.platform === 'win32').each(['owned', 'adopted', 'inherited'])(
     })
     const spawner = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_socket, _token, _pid, _nonce, _signal, owner) => {
+      launcher: async ({ restartOwner: owner }) => {
         if (!owner) {
           if (kind === 'adopted') {
             return { adopted: true, shutdown: async () => {} }

@@ -27,6 +27,26 @@ describe.runIf(process.platform === 'win32')('custom editor command through cmd.
     }
   })
 
+  it('runs a quoted editor path whose last argument is also quoted', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-editor-launch-'))
+    try {
+      const probe = join(root, 'probe.cmd')
+      const output = join(root, 'argv.txt')
+      writeFileSync(probe, `@echo %*> "${output}"\r\n`)
+
+      await launchExternalEditor(
+        resolveExternalEditorLaunchSpec(`"${probe}" --profile "My Work"`, 'C:\\repo')
+      )
+
+      await vi.waitFor(
+        () => expect(readFileSync(output, 'utf8').trim()).toBe('--profile "My Work" C:\\repo'),
+        { timeout: 10_000 }
+      )
+    } finally {
+      removeTreeSync(root)
+    }
+  })
+
   it('preserves percent variables, ampersands, and trailing backslashes across cmd.exe', async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-editor-launch-'))
     try {
