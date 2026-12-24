@@ -100,11 +100,14 @@ export type NativeChatForkSurface = NativeChatForkRowAction & {
   rowAction: NativeChatForkRowAction
 }
 
+/** Whether a Fork window opened, or why not: no response to fork yet, or a fork already starting. */
+export type NativeChatWorktreeForkOpening = 'opened' | 'nothing' | 'pending'
+
 /** The rows' surface plus `/fork`: the same request, through the newest response still in context. */
 export type NativeChatPaneFork = NativeChatForkSurface & {
   forkLatest: () => NativeChatForkLatestOutcome
-  /** Opens the Fork window from the newest response still in context; false when there is none. */
-  openWorktreeForkLatest?: (mode?: NativeChatForkWindowPreset) => boolean
+  /** Opens the Fork window from the newest response still in context. */
+  openWorktreeForkLatest?: (mode?: NativeChatForkWindowPreset) => NativeChatWorktreeForkOpening
   worktreeForkDialog: NativeChatWorktreeForkDialog | null
 }
 

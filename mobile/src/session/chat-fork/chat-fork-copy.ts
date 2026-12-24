@@ -59,6 +59,12 @@ export const chatForkCopy = {
       "{{agent}} couldn't confirm the fork. It may have opened anyway; check Session History before forking again.",
       { agent }
     ),
+  copiedNotOpened: (agent: string, host: string, detail: string) =>
+    translate(
+      'chat.fork.copiedNotOpened',
+      'The chat was copied to {{host}}, but {{agent}} couldn’t open it. {{detail}} Open it from Session History there instead of forking again.',
+      { agent, host, detail }
+    ),
   failed: (agent: string, detail: string) =>
     translate('chat.fork.failed', "{{agent}} couldn't fork this chat. {{detail}}", {
       agent,

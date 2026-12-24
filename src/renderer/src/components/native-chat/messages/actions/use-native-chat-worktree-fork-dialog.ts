@@ -1,6 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { NativeChatForkWindowPreset } from './fork-window/native-chat-fork-window-choices'
-import type { NativeChatWorktreeForkDialog } from './use-native-chat-fork'
+import type {
+  NativeChatWorktreeForkDialog,
+  NativeChatWorktreeForkOpening
+} from './use-native-chat-fork'
 
 /** Which response the Fork window copies through, which menu item opened it, with which draft. */
 export function useNativeChatWorktreeForkDialog(
@@ -22,14 +25,18 @@ export function useNativeChatWorktreeForkDialog(
     [inFlight]
   )
   const openWorktreeForkLatest = useCallback(
-    (mode: NativeChatForkWindowPreset = 'worktree'): boolean => {
-      const throughItemId = latestForkItemId()
-      if (throughItemId) {
-        openWorktreeFork(throughItemId, mode)
+    (mode: NativeChatForkWindowPreset = 'worktree'): NativeChatWorktreeForkOpening => {
+      if (inFlight.current) {
+        return 'pending'
       }
-      return throughItemId !== undefined
+      const throughItemId = latestForkItemId()
+      if (!throughItemId) {
+        return 'nothing'
+      }
+      openWorktreeFork(throughItemId, mode)
+      return 'opened'
     },
-    [latestForkItemId, openWorktreeFork]
+    [inFlight, latestForkItemId, openWorktreeFork]
   )
   const worktreeForkDialog = useMemo<NativeChatWorktreeForkDialog | null>(
     () => (worktreeFork ? { ...worktreeFork, close: () => setWorktreeFork(null) } : null),
