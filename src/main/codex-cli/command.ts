@@ -129,7 +129,7 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
     return opencode2
   }
   const opencode = await lookup('opencode')
-  return opencode ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
+  return orUseManagedCopy('opencode2', opencode ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`)
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
