@@ -139,12 +139,6 @@ function OfferCard({
               ? t('components.native-chat.botCreateOffer.agentOff', 'Off in Agent settings')
               : chatUnavailableLabel(availability.reason, t)
         }
-  // An agent installed or a computer back since: looking at the card again asks again.
-  const recheckUnavailable = (): void => {
-    if (availability.kind === 'unavailable') {
-      recheck()
-    }
-  }
   const shown = { ...offer, proposal: { ...proposal, worktrees: card.worktrees } }
   const taken = useTakenOver(created, card.worktrees)
   const view = botCreateOfferView(shown, state, created, taken, say, (text) =>
@@ -176,8 +170,9 @@ function OfferCard({
   return (
     <div
       className="group/card [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ring"
-      onPointerEnter={recheckUnavailable}
-      onFocus={recheckUnavailable}
+      // The agent may have been installed, removed or turned off since: looking at the card asks again.
+      onPointerEnter={recheck}
+      onFocus={recheck}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && hasDetails && open) {
           event.preventDefault()

@@ -3,9 +3,9 @@ import type {
   RuntimeTerminalRename,
   RuntimeTerminalSetPaneTitle
 } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { RuntimeWorkspaceArchive } from '../../workspaces/archive/runtime-workspace-archive'
+import { RuntimeNestedWorktreeRemoval } from '../../workspaces/removal/runtime-nested-worktree-removal'
 
-export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
+export abstract class RuntimeTerminalNames extends RuntimeNestedWorktreeRemoval {
   async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
     // A terminal main owns is renamed in main's layout, with or without a window.
     const mainRename = await this.renameTerminalInMainLayout(handle, title)
