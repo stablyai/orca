@@ -7,6 +7,7 @@ import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { paneConversation } from '../../../orchestration/workers/restart-resume/pane-runs-conversation'
 import {
   formatOrcaSessionAddress,
   type OrcaSessionAddress
@@ -79,9 +80,18 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalResolvePane,
-    handler: async (params, { runtime }) => ({
-      terminal: runtime.resolveTerminalPane(params.paneKey, params.worktreeId)
-    })
+    handler: async (params, { runtime }) => {
+      const terminal = runtime.resolveTerminalPane(params.paneKey, params.worktreeId)
+      if (!params.conversationId) {
+        return { terminal }
+      }
+      // The check also follows a Claude session its pane sent to the background.
+      await agentHookServer.checkAgentPresence(params.paneKey)
+      return {
+        terminal,
+        runsConversation: paneConversation(runtime, params.paneKey, params.conversationId) === 'own'
+      }
+    }
   }),
   defineMethod({
     // The id lives with the pane's hook server, so a failed earlier commit is retried here.

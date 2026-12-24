@@ -3,6 +3,7 @@ import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { getTerminalHandle } from '../../terminals/terminal-selector'
 import { wasForeignTerminalHandleDropped } from '../../runtime/connection/runtime-source-fence'
+import { wasBorrowedPaneIdentityDropped } from '../../runtime/claude-background-caller'
 import { hasStructuredSessionMarker } from '../../../shared/agent-launch/environment/structured-session-marker'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
@@ -218,6 +219,16 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
         'a WSL shell started from a Windows Orca pane), so its terminal handle means nothing here. ' +
         `Run the command from a terminal of the Orca you want to reach, or pass --${flagName} with ` +
         "your own terminal's handle on that Orca."
+    )
+  }
+  if (wasBorrowedPaneIdentityDropped()) {
+    throw new RuntimeClientError(
+      'no_active_sender_terminal',
+      'This command runs in a Claude background session. Claude Code gives those the Orca variables ' +
+        'of the terminal that started its background service, and Orca could not confirm that this ' +
+        `session came from that terminal, so it ignored them. Pass --${flagName} with your own ` +
+        "terminal's handle — another pane's handle would act on its mailbox — or run the command " +
+        'from a Claude session in an Orca terminal that was not sent to the background.'
     )
   }
   // Lifecycle sends can refuse before the structured guard; distinguish missing identity from stale handles.
