@@ -8,6 +8,8 @@ export type NamedCodexHomeGuard = {
   account: CodexManagedAccount
   managedAccountsRoot: string
   systemHome: string
+  /** Config-only probes verify directory ownership without requiring an active login. */
+  ownershipOnly?: true
 }
 
 export type CodexProjectTrustWorkerRequest =
