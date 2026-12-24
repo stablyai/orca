@@ -1,4 +1,4 @@
-import type { Folder, Root } from 'fumadocs-core/page-tree'
+import type { Node } from 'fumadocs-core/page-tree'
 import { source } from '@/lib/source'
 import { markdownToPlainText } from '@/lib/search/markdown-to-plain-text'
 import type { SearchPage, SearchSection } from '@/lib/search/search-docs'
@@ -6,19 +6,20 @@ import type { SearchPage, SearchSection } from '@/lib/search/search-docs'
 export const dynamic = 'force-static'
 
 function collectBreadcrumbs(
-  folder: Root | Folder,
+  nodes: Node[],
   parents: string[],
   byUrl: Map<string, string[]>
 ): Map<string, string[]> {
-  if ('index' in folder && folder.index) {
-    byUrl.set(folder.index.url, parents)
-  }
   let current = parents
-  for (const node of folder.children) {
+  for (const node of nodes) {
     if (node.type === 'separator') {
       current = node.name ? [...parents, String(node.name)] : parents
     } else if (node.type === 'folder') {
-      collectBreadcrumbs(node, [...parents, String(node.name)], byUrl)
+      const folderPath = [...parents, String(node.name)]
+      if (node.index) {
+        byUrl.set(node.index.url, folderPath)
+      }
+      collectBreadcrumbs(node.children, folderPath, byUrl)
     } else if (!byUrl.has(node.url)) {
       byUrl.set(node.url, current)
     }
@@ -27,7 +28,7 @@ function collectBreadcrumbs(
 }
 
 export function GET(): Response {
-  const breadcrumbs = collectBreadcrumbs(source.pageTree, [], new Map())
+  const breadcrumbs = collectBreadcrumbs(source.pageTree.children, [], new Map())
   const pages = source.getPages().map((page): SearchPage => {
     const { headings, contents } = page.data.structuredData
     const textFor = (id?: string) =>
