@@ -216,11 +216,12 @@ export function deriveActivity(
       }
     }
     // A session the host proved exited (e.g. Orca quit mid-turn) stopped; it is not unavailable.
+    const backgroundWait = fresh ? agentBackgroundWait(status) : null
     const badge = fresh
       ? sessionWorkerActivityBadge({
           state: 'working',
           activity: status.state,
-          backgroundWait: agentBackgroundWait(status) ?? undefined
+          backgroundWait: backgroundWait ?? undefined
         })
       : null
     const evictedIdle = !fresh && session?.status === 'exited' && session.evictedIdle === true
@@ -246,7 +247,11 @@ export function deriveActivity(
       next.set(id, {
         episode,
         state,
-        changedAt: kept?.episode === episode ? kept.changedAt : now,
+        // A status episode began at its evidence time, not when a reader first noticed it.
+        changedAt:
+          kept?.episode === episode
+            ? kept.changedAt
+            : Math.min(fresh ? (backgroundWait?.since ?? status.stateStartedAt) : now, now),
         ...(paneKey ? { paneKey } : {}),
         ...(evictedIdle ? { exited: true } : {})
       })
