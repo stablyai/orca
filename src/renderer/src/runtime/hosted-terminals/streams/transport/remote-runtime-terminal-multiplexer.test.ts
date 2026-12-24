@@ -224,3 +224,37 @@ it('stops one ended terminal from cutting off the others again on a host that cl
   endOneTerminal(streams.at(-1)!, 77)
   expect(heard).toEqual(['ended ended', 'live cut true', 'ended ended'])
 })
+
+it('drops closed pane references without losing a reassigned relay id', async () => {
+  const transport = recordRuntimeSubscription()
+  stubRuntimeEnvironmentBridge(transport)
+  const mux = new RemoteRuntimeTerminalMultiplexer('host', () => {})
+  const ended: string[] = []
+  const watch = (terminal: string) =>
+    mux.subscribeTerminal({
+      terminal,
+      client: { id: terminal, type: 'desktop' },
+      callbacks: {
+        onData: () => {},
+        onSnapshot: () => {},
+        onEnd: () => ended.push(terminal)
+      }
+    })
+  const first = watch('first')
+  transport.respond({ ok: true, result: { type: 'ready' } })
+  const pane = await first
+  await watch('second')
+  const acknowledge = (streamId: number, terminal: string) =>
+    transport.respond({ ok: true, result: { type: 'subscribed', streamId, terminal } })
+  acknowledge(7, 'first')
+  acknowledge(1, 'first')
+  acknowledge(7, 'second')
+  pane.close()
+  const ids = mux['eventStreamIds']
+  expect([...ids['learned'].keys()]).toEqual([7])
+  expect(ids['idsByStream'].size).toBe(1)
+  transport.respond({ ok: true, result: { type: 'end', streamId: 7 } })
+  expect(ended).toEqual(['second'])
+  expect(ids['learned'].size).toBe(0)
+  expect(ids['idsByStream'].size).toBe(0)
+})
