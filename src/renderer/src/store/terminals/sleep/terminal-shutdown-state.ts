@@ -1,11 +1,13 @@
 import {
-  recordDraft,
   replaceTabBuckets,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
 import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalTab
+} from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { clearTransientTerminalState } from '../hydration/terminal-transient-state'
 import {
@@ -22,8 +24,8 @@ import { removeTabsAttention } from '../../slices/workspace-attention/subject-at
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 
 export function draftShutdownBindings(state: ReturnType<TerminalStoreGet>, worktreeId: string) {
-  const ptys = recordDraft(state.ptyIdsByTabId)
-  const layouts = recordDraft(state.terminalLayoutsByTabId)
+  const ptys: [string, string[] | null][] = []
+  const layouts: [string, TerminalLayoutSnapshot][] = []
   return {
     ptys,
     layouts,
@@ -31,8 +33,12 @@ export function draftShutdownBindings(state: ReturnType<TerminalStoreGet>, workt
       tabsByWorktree: rows
         ? replaceTabBuckets(state.tabsByWorktree, [[worktreeId, rows]])
         : state.tabsByWorktree,
-      ptyIdsByTabId: ptys.finish(),
-      terminalLayoutsByTabId: layouts.finish()
+      ptyIdsByTabId: ptys.length
+        ? replaceRecordEntries(state.ptyIdsByTabId, ptys)
+        : state.ptyIdsByTabId,
+      terminalLayoutsByTabId: layouts.length
+        ? replaceRecordEntries(state.terminalLayoutsByTabId, layouts)
+        : state.terminalLayoutsByTabId
     })
   }
 }
@@ -69,7 +75,7 @@ export function commitTerminalShutdownState({
         // replaces created the key. Only an already-empty entry can be skipped.
         const current = state.ptyIdsByTabId[tab.id]
         if (current === undefined || current.length > 0) {
-          bindings.ptys.set(tab.id, [])
+          bindings.ptys.push([tab.id, []])
         }
       }
       const suppressedPtyExitIds = copyOnWriteRecord(state.suppressedPtyExitIds)
@@ -125,7 +131,7 @@ export function commitTerminalShutdownState({
           // Why the emptiness check: replacing an already-empty map with a fresh {} is
           // the same value with a new identity.
           if (layout?.ptyIdsByLeafId && Object.keys(layout.ptyIdsByLeafId).length > 0) {
-            bindings.layouts.set(tab.id, { ...layout, ptyIdsByLeafId: {} })
+            bindings.layouts.push([tab.id, { ...layout, ptyIdsByLeafId: {} }])
           }
         }
       }

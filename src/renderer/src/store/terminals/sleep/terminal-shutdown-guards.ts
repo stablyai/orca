@@ -232,11 +232,14 @@ export function createTerminalShutdownGuardController({
       // Clear captured rows independently of shared maps that now belong to a successor.
       const protectedMaps =
         terminalTabHasOwnerOutside(state.tabsByWorktree, id, worktreeId) || (replaced && !owned)
-      const layout = !protectedMaps && layouts.get(id)
+      const layout = !protectedMaps && state.terminalLayoutsByTabId[id]
       if (layout) {
-        layouts.set(id, releaseTerminalLayoutPtyIds(layout, stopped))
+        const next = releaseTerminalLayoutPtyIds(layout, stopped)
+        if (next !== layout) {
+          layouts.push([id, next])
+        }
       }
-      const ids = protectedMaps ? [] : (ptys.get(id) ?? [])
+      const ids = protectedMaps ? [] : (state.ptyIdsByTabId[id] ?? [])
       const kept = ids.filter((pty) => !stopped.has(pty))
       const fallback = kept.at(-1) ?? null
       const relay = !protectedMaps && relays.get(id)
@@ -247,10 +250,8 @@ export function createTerminalShutdownGuardController({
         relays.delete(id)
       }
       const removed = ids.length - kept.length
-      if (removed && group) {
-        ptys.set(id, kept)
-      } else if (removed) {
-        ptys.delete(id)
+      if (removed) {
+        ptys.push([id, group ? kept : null])
       }
       const primary = owned
         ? fallback
