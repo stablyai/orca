@@ -51,7 +51,13 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       ...CUSTOM_EDITOR_EDIT_RATE_LIMIT
     })
   const now = options.now ?? (() => Date.now())
-  const selectionChannel = createCustomEditorSelectionChannel(options, now)
+  // Opaque srcdoc origins require targetOrigin '*'.
+  const post = (message: PluginEnvelope, transfer: Transferable[] = []): void => {
+    void options.getFrameWindow()?.postMessage(message, '*', transfer)
+  }
+  const selectionChannel = createCustomEditorSelectionChannel(options, now, () =>
+    post(pluginEvent(FRAME_EVENTS.editorSelectionCleared, null))
+  )
   const flushTimeoutMs = options.flushTimeoutMs ?? CUSTOM_EDITOR_FLUSH_TIMEOUT_MS
   let ready = false
   // What the frame is known to hold, so its own edits are never echoed back.
@@ -81,11 +87,6 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       unapplied = next
       options.onUnappliedEdit?.(next)
     }
-  }
-
-  const post = (message: PluginEnvelope, transfer: Transferable[] = []) => {
-    // Opaque srcdoc origins require targetOrigin '*'.
-    options.getFrameWindow()?.postMessage(message, '*', transfer)
   }
 
   const answer = (id: number | null, error: PluginError | null): void => {
@@ -181,10 +182,8 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
   }
 
   const applyHeldEdit = (): void => {
-    if (heldTimer !== null) {
-      clearTimeout(heldTimer)
-      heldTimer = null
-    }
+    clearTimeout(heldTimer ?? undefined)
+    heldTimer = null
     const held = heldEdit
     const stillLost = lostAfterHeld
     heldEdit = null
@@ -261,8 +260,7 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       },
       onEvent(event, context) {
         // Every event is handled; announcing merge support only adds the capability.
-        const merges = handleCustomEditorFrameEvent(event, context, options)
-        mergesOutside = mergesOutside || merges
+        mergesOutside ||= handleCustomEditorFrameEvent(event, context, options)
       },
       onResponse(response) {
         pendingFlushes.get(response.id)?.(response.error === undefined)
@@ -275,9 +273,12 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
         return Promise.resolve(null)
       }
       version += 1
-      const ancestor = { kind: 'text' as const, text: ancestorText }
-      const { readOnly } = options.getDocument()
-      postDocument({ version, readOnly, content: { kind: 'text', text: diskText }, ancestor })
+      postDocument({
+        version,
+        readOnly: options.getDocument().readOnly,
+        content: { kind: 'text', text: diskText },
+        ancestor: { kind: 'text', text: ancestorText }
+      })
       return outsideMerge.begin(version, flushTimeoutMs)
     },
     flush() {
@@ -307,7 +308,9 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       })
     },
     currentText: () => frameText ?? options.getDocument().text,
-    clearSelection: () => selectionChannel.clear(),
+    getSelection: selectionChannel.getSnapshot,
+    subscribeSelection: selectionChannel.subscribe,
+    clearSelection: selectionChannel.clear,
     reset() {
       // Why apply, not drop: a view switch unmounts the frame, and a held edit is the newest content.
       if (heldEdit !== null) {
@@ -322,10 +325,8 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       heldEdit = null
       heldId = null
       lostEdit = false
-      if (heldTimer !== null) {
-        clearTimeout(heldTimer)
-        heldTimer = null
-      }
+      clearTimeout(heldTimer ?? undefined)
+      heldTimer = null
       selectionChannel.reset()
       reportUnapplied()
       settleFlushes()

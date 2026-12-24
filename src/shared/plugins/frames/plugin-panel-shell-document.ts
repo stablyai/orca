@@ -35,6 +35,14 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
   }
   var selectionTimer = null
   var queuedSelection = undefined
+  var lastSelection = null
+  function sameSelection(a, b) {
+    return a === b || Boolean(a && b && a.id === b.id && a.label === b.label && a.details === b.details)
+  }
+  function resetSelection() {
+    if (selectionTimer !== null) { clearTimeout(selectionTimer); selectionTimer = null }
+    queuedSelection = undefined; lastSelection = null
+  }
   function truncateUtf8(text, maxBytes) {
     var out = ''
     var bytes = 0
@@ -72,26 +80,33 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
     return { id: id, label: label }
   }
   function emitSelection(next) {
+    lastSelection = next
     post({ kind: 'evt', event: E.editorSelectionChanged, payload: next })
+  }
+  function scheduleSelectionFlush() {
+    selectionTimer = setTimeout(function () {
+      selectionTimer = null
+      if (queuedSelection === undefined) return
+      var pendingSelection = queuedSelection
+      queuedSelection = undefined
+      if (sameSelection(pendingSelection, lastSelection)) return
+      emitSelection(pendingSelection)
+      scheduleSelectionFlush()
+    }, 50)
   }
   function setSelection(selection) {
     var next = normalizeSelection(selection)
     if (next === undefined) return
     if (selectionTimer !== null) {
-      queuedSelection = next
+      queuedSelection = sameSelection(next, lastSelection) ? undefined : next
       return
     }
+    if (sameSelection(next, lastSelection)) return
     emitSelection(next)
-    selectionTimer = setTimeout(function () {
-      selectionTimer = null
-      if (queuedSelection !== undefined) {
-        var pendingSelection = queuedSelection
-        queuedSelection = undefined
-        emitSelection(pendingSelection)
-      }
-    }, 50)
+    scheduleSelectionFlush()
   }
   if (C.surface === 'editor') {
+    on(E.editorSelectionCleared, resetSelection)
     orca.document = Object.freeze({
       get: function () {
         markDocumentSubscribed()

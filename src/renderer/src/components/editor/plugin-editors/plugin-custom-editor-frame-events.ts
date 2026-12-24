@@ -46,12 +46,15 @@ export type CustomEditorSelectionChannel = {
   claim: (data: unknown) => boolean
   clear: () => void
   reset: () => void
+  getSnapshot: () => CustomEditorSelection | null
+  subscribe: (listener: () => void) => () => void
 }
 
 /** Dedicated budgeted lane for `editor.selectionChanged`, isolated from edit and host budgets. */
 export function createCustomEditorSelectionChannel(
   options: Pick<CustomEditorHostOptions, 'onSelectionChange' | 'selectionBudget'>,
-  now: () => number
+  now: () => number,
+  onClear?: () => void
 ): CustomEditorSelectionChannel {
   const budget =
     options.selectionBudget ??
@@ -59,10 +62,20 @@ export function createCustomEditorSelectionChannel(
       maxBytes: CUSTOM_EDITOR_SELECTION_MAX_BYTES,
       ...CUSTOM_EDITOR_SELECTION_RATE_LIMIT
     })
+  const maxBytes = budget.maxBytes ?? CUSTOM_EDITOR_SELECTION_MAX_BYTES
+  const listeners = new Set<() => void>()
   let current: CustomEditorSelection | null = null
   let hasTrailing = false
   let trailing: CustomEditorSelection | null = null
   let trailingTimer: ReturnType<typeof setTimeout> | null = null
+
+  const hasObserver = (): boolean => listeners.size > 0 || options.onSelectionChange !== undefined
+
+  const notifyListeners = (): void => {
+    for (const listener of listeners) {
+      listener()
+    }
+  }
 
   const cancelTrailing = (): void => {
     hasTrailing = false
@@ -77,6 +90,7 @@ export function createCustomEditorSelectionChannel(
     if (!sameCustomEditorSelection(next, current)) {
       current = next
       options.onSelectionChange?.(next)
+      notifyListeners()
     }
   }
 
@@ -93,12 +107,17 @@ export function createCustomEditorSelectionChannel(
 
   const flushTrailing = (): void => {
     trailingTimer = null
-    if (!hasTrailing) {
+    if (!hasTrailing || !hasObserver()) {
+      hasTrailing = false
+      trailing = null
       return
     }
     const next = trailing
     hasTrailing = false
     trailing = null
+    if (sameCustomEditorSelection(next, current)) {
+      return
+    }
     const timestamp = now()
     if (budget.admit(timestamp, 1) === 'rate_limited') {
       hasTrailing = true
@@ -114,48 +133,70 @@ export function createCustomEditorSelectionChannel(
       if (!isCustomEditorSelectionEvent(data)) {
         return false
       }
+      if (!hasObserver()) {
+        return true
+      }
       const timestamp = now()
-      const bytes = structuredCloneMessageBytes(data, CUSTOM_EDITOR_SELECTION_MAX_BYTES)
+      const bytes = structuredCloneMessageBytes(data, maxBytes)
+      if (bytes > maxBytes) {
+        budget.admit(timestamp, bytes)
+        return true
+      }
+      const message = readPluginEnvelope(data)
+      if (message?.kind !== 'evt' || message.event !== FRAME_EVENTS.editorSelectionChanged) {
+        budget.admit(timestamp, bytes)
+        return true
+      }
+      const parsed = readCustomEditorSelection(message.payload)
+      if (!parsed.valid) {
+        budget.admit(timestamp, bytes)
+        return true
+      }
+      if (sameCustomEditorSelection(parsed.selection, current)) {
+        if (hasTrailing) {
+          cancelTrailing()
+        }
+        return true
+      }
       const refusal = budget.admit(timestamp, bytes)
       if (refusal === 'oversized') {
         return true
       }
       if (refusal === 'rate_limited') {
-        if (bytes > CUSTOM_EDITOR_SELECTION_MAX_BYTES) {
-          return true
-        }
-        const message = readPluginEnvelope(data)
-        if (message?.kind !== 'evt' || message.event !== FRAME_EVENTS.editorSelectionChanged) {
-          return true
-        }
-        const parsed = readCustomEditorSelection(message.payload)
-        if (parsed.valid) {
-          hasTrailing = true
-          trailing = parsed.selection
-          scheduleTrailing(timestamp)
-        }
+        hasTrailing = true
+        trailing = parsed.selection
+        scheduleTrailing(timestamp)
         return true
       }
-      const message = readPluginEnvelope(data)
-      if (message?.kind !== 'evt' || message.event !== FRAME_EVENTS.editorSelectionChanged) {
-        return true
-      }
-      const parsed = readCustomEditorSelection(message.payload)
-      if (parsed.valid) {
-        cancelTrailing()
-        applySelection(parsed.selection)
-      }
+      cancelTrailing()
+      applySelection(parsed.selection)
       return true
     },
     clear() {
       cancelTrailing()
-      current = null
+      if (current !== null) {
+        current = null
+        notifyListeners()
+      }
+      onClear?.()
     },
     reset() {
       cancelTrailing()
       if (current !== null) {
         current = null
         options.onSelectionChange?.(null)
+        notifyListeners()
+      }
+    },
+    getSnapshot: () => current,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+        if (!hasObserver()) {
+          cancelTrailing()
+          current = null
+        }
       }
     }
   }

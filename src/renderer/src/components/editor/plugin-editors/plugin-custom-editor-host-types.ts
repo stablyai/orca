@@ -57,6 +57,10 @@ export type CustomEditorHost = {
   currentText: () => string
   /** A new document mounted in the frame; it must announce ready again. */
   reset: () => void
+  /** Current selection snapshot for prompt consumers (`useSyncExternalStore`). */
+  getSelection: () => CustomEditorSelection | null
+  /** Subscribes a prompt consumer to selection updates without re-rendering the frame host. */
+  subscribeSelection: (listener: () => void) => () => void
   /** Clears the host's cached selection so re-selecting the same item notifies again. */
   clearSelection: () => void
   /** Sends a disk change to a frame whose session merges it into the unsaved edits, and resolves

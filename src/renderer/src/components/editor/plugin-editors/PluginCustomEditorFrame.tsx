@@ -6,10 +6,7 @@ import {
   type ActivePluginCustomEditor
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
-import {
-  CUSTOM_EDITOR_LARGE_DOCUMENT_BYTES,
-  type CustomEditorSelection
-} from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
+import { CUSTOM_EDITOR_LARGE_DOCUMENT_BYTES } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
 import {
   PluginFrameView,
@@ -81,11 +78,6 @@ export default function PluginCustomEditorFrame({
   const t = useTranslate()
   const [refusal, setRefusal] = useState<CustomEditorEditRefusal | null>(null)
   const [saveBlocked, setSaveBlocked] = useState(false)
-  const [selectionState, setSelectionState] = useState<{
-    scopeKey: string
-    value: CustomEditorSelection | null
-  }>({ scopeKey: '', value: null })
-  const selectionScopeRef = useRef('')
   const frameRef = useRef<PluginFrameElement | null>(null)
   // Why random: window.name is readable inside the frame, so it must not carry the file's path.
   const [frameName] = useState(
@@ -152,8 +144,6 @@ export default function PluginCustomEditorFrame({
       },
       onFrameProgress: (step) => progressRef.current(step),
       onMergesOutside: () => mergingRef.current(true),
-      onSelectionChange: (next) =>
-        setSelectionState({ scopeKey: selectionScopeRef.current, value: next }),
       onKeyChord: (chord, context) => {
         const event = new KeyboardEvent('keydown', chord)
         // Why: chords are posted by frame code, so only one riding real user input may save.
@@ -176,7 +166,6 @@ export default function PluginCustomEditorFrame({
   const frameKey =
     entry.status === 'ready' ? `${editor.key}:${entry.revision}:${captureLoad}` : null
   const selectionScopeKey = `${fileId ?? ''}\u0000${relativePath ?? ''}\u0000${editor.key}\u0000${frameKey ?? ''}`
-  const selection = selectionState.scopeKey === selectionScopeKey ? selectionState.value : null
   const guest = usablePluginFrameGuest(entry.status === 'ready' ? entry.guest : undefined)
   const entryHtml = entry.status === 'ready' && !guest ? entry.html : null
   // Why memoized: a new srcdoc reloads the frame; theme changes arrive as messages instead.
@@ -192,7 +181,6 @@ export default function PluginCustomEditorFrame({
     frameKey
   )
   useLayoutEffect(() => {
-    selectionScopeRef.current = selectionScopeKey
     progressRef.current = reportProgress
     // Counts this view once while its session merges; text editors only.
     mergingRef.current = (merging) => {
@@ -228,8 +216,12 @@ export default function PluginCustomEditorFrame({
     }
   }, [frameKey, host])
 
-  useEffect(() => {
-    host.clearSelection()
+  const previousSelectionScopeRef = useRef(selectionScopeKey)
+  useLayoutEffect(() => {
+    if (previousSelectionScopeRef.current !== selectionScopeKey) {
+      previousSelectionScopeRef.current = selectionScopeKey
+      host.clearSelection()
+    }
   }, [selectionScopeKey, host])
 
   useEffect(() => {
@@ -339,11 +331,7 @@ export default function PluginCustomEditorFrame({
           key={`${fileId ?? ''}\u0000${relativePath}\u0000${editor.key}`}
           worktreeId={worktreeId}
           relativePath={relativePath}
-          selection={selection}
-          onClearSelection={() => {
-            host.clearSelection()
-            setSelectionState({ scopeKey: selectionScopeKey, value: null })
-          }}
+          selectionStore={host}
         />
       ) : null}
     </div>

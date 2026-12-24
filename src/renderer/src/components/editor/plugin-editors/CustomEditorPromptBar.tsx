@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo, useState } from 'react'
+import React, { Suspense, useMemo, useState, useSyncExternalStore } from 'react'
 import { EyeOff, Quote, Send, X } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -14,7 +14,7 @@ import type { NotesSendDeliveryOutcome } from '@/components/editor/review-note-d
 import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/annotate/delivery/prevent-agent-send-target-outside-dismiss'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { hiddenCharacterRemovalNotice } from '../../../../../shared/text/prompt-hidden-characters'
-import type { CustomEditorSelection } from '../../../../../shared/plugins/frames/plugin-custom-editor-bridge'
+import type { CustomEditorHost } from './plugin-custom-editor-host-types'
 import { formatCustomEditorPrompt, shouldClearSubmittedDraft } from './custom-editor-prompt'
 
 const ReviewNotesSendMenuContent = lazy(() =>
@@ -39,15 +39,17 @@ const reportSendOutcome = trackOutcome('send')
 export function CustomEditorPromptBar({
   worktreeId,
   relativePath,
-  selection,
-  onClearSelection
+  selectionStore
 }: {
   worktreeId: string
   relativePath: string
-  selection: CustomEditorSelection | null
-  onClearSelection: () => void
+  selectionStore: Pick<CustomEditorHost, 'getSelection' | 'subscribeSelection' | 'clearSelection'>
 }): React.JSX.Element {
   const t = useTranslate()
+  const selection = useSyncExternalStore(
+    selectionStore.subscribeSelection,
+    selectionStore.getSelection
+  )
   const [draft, setDraft] = useState({ text: '', revision: 0 })
   const [sendMenuOpen, setSendMenuOpen] = useState(false)
   const [addMenuOpen, setAddMenuOpen] = useState(false)
@@ -117,7 +119,7 @@ export function CustomEditorPromptBar({
           <span className="truncate">{selectionLabel}</span>
           <button
             type="button"
-            onClick={onClearSelection}
+            onClick={selectionStore.clearSelection}
             aria-label={t(
               'auto.components.editor.CustomEditorPromptBar.clearSelection',
               'Clear selection'
