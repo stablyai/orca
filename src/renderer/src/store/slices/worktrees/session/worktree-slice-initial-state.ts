@@ -7,6 +7,7 @@ export const worktreeSliceInitialState: Pick<
   | 'detectedWorktreesByRepo'
   | 'worktreeCatalogVersionByRepoHost'
   | 'worktreeCatalogAuthorityByRepoHost'
+  | 'pendingSidebarParents'
   | 'worktreeLineageById'
   | 'workspaceLineageByChildKey'
   | 'crossStoreLineageByStoreKey'
@@ -35,6 +36,7 @@ export const worktreeSliceInitialState: Pick<
   detectedWorktreesByRepo: {},
   worktreeCatalogVersionByRepoHost: {},
   worktreeCatalogAuthorityByRepoHost: {},
+  pendingSidebarParents: new Map(),
   worktreeLineageById: {},
   workspaceLineageByChildKey: {},
   crossStoreLineageByStoreKey: {},

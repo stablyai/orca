@@ -10,39 +10,20 @@ import {
   resolveBotLarkClient,
   type LarkActionHost
 } from './lark-action-context'
+import { handleLarkReadDownload } from './lark-action-read-download'
 import {
   formatLarkChatRef,
   formatLarkMessageRef,
   mapLarkActionError,
   type ParsedLarkRef
 } from './lark-action-refs'
-import { isLarkAuthError, isLarkPermissionPendingError, LarkApiError } from './lark-http-transport'
+import { canIncludeLarkMessageAttachments, listLarkMessageAttachments } from './lark-attachments'
 import { extractLarkCardText, formatLarkListedMessage } from './lark-message-text'
+import { addLarkCardNames, withOriginalLarkCards } from './lark-original-cards'
 import { lookupLarkSentReply } from './lark-topic-history'
 
 const MAX_LARK_READ_LIMIT = 50
 const DEFAULT_LARK_READ_LIMIT = 20
-const MAX_CARD_FALLBACK_LOOKUPS = 10
-const NON_PARAM_LARK_CODES = new Set([230002, 230004, 230011, 230027])
-
-function isCardContentTypeParamError(error: unknown): boolean {
-  if (!(error instanceof LarkApiError)) {
-    return false
-  }
-  if (
-    isLarkAuthError(error) ||
-    isLarkPermissionPendingError(error) ||
-    (error.code !== null && NON_PARAM_LARK_CODES.has(error.code))
-  ) {
-    return false
-  }
-  return (
-    error.apiMessage.toLowerCase().includes('card_msg_content_type') ||
-    error.code === 99992402 ||
-    error.code === 230001 ||
-    error.httpStatus === 400
-  )
-}
 
 export async function handleLarkRead(
   host: LarkActionHost,
@@ -63,9 +44,13 @@ export async function handleLarkRead(
     return { ok: false, refusal: 'not_connected', message: resolved.error }
   }
   const { client, botOpenId } = resolved
+  const { ownerOpenId } = resolved.app
   let resolvedThreadId =
     dest.kind === 'thread' ? dest.threadId : dest.kind === 'message' ? dest.threadId : undefined
   try {
+    if (args.download) {
+      return await handleLarkReadDownload(client, ownerOpenId, dest, label, args.download, context)
+    }
     if (dest.kind === 'message' && !resolvedThreadId) {
       const fetched = await getLarkMessage(client, dest.messageId)
       if (!fetched) {
@@ -92,52 +77,16 @@ export async function handleLarkRead(
       pageSize,
       ...(args.before ? { pageToken: args.before } : {})
     }
-    let usedUserCardContent = true
-    let page: Awaited<ReturnType<typeof client.listMessages>>
-    try {
-      page = await client.listMessages({ ...listQuery, cardMsgContentType: 'user_card_content' })
-    } catch (error) {
-      if (!isCardContentTypeParamError(error)) {
-        throw error
-      }
-      usedUserCardContent = false
-      page = await client.listMessages(listQuery)
-    }
+    const page = await client.listMessages(listQuery)
     const seen = new Map(host.stateStore.listSeenPeople(dest.appId).map((p) => [p.openId, p.name]))
     if (resolved.app.ownerOpenId && resolved.app.ownerName && !seen.get(resolved.app.ownerOpenId)) {
       seen.set(resolved.app.ownerOpenId, resolved.app.ownerName)
     }
-    const ordered = page.items.toReversed()
-    const fallbackIds = usedUserCardContent
-      ? ordered
-          .filter(
-            (msg) =>
-              msg.msgType === 'interactive' &&
-              !msg.deleted &&
-              !(
-                msg.senderType === 'app' &&
-                isOwnLarkMessage(msg, dest.appId, botOpenId) &&
-                lookupLarkSentReply(msg.messageId)
-              ) &&
-              extractLarkCardText(msg.bodyContent) === '[card]'
-          )
-          .slice(0, MAX_CARD_FALLBACK_LOOKUPS)
-          .map((msg) => msg.messageId)
-      : []
-    const downgradedById = new Map<string, string>()
-    if (fallbackIds.length > 0) {
-      const fetched = await Promise.all(
-        fallbackIds.map(async (id) => ({
-          id,
-          msg: await getLarkMessage(client, id).catch(() => null)
-        }))
-      )
-      for (const { id, msg } of fetched) {
-        if (msg?.bodyContent) {
-          downgradedById.set(id, msg.bodyContent)
-        }
-      }
-    }
+    const ordered = await withOriginalLarkCards(
+      page.items.toReversed(),
+      async (request) => (await client.listMessages({ ...listQuery, ...request })).items
+    )
+    await addLarkCardNames(seen, ordered, client, ordered[0]?.chatId ?? dest.chatId)
     const messages = ordered.map((msg) => {
       const chatId = msg.chatId ?? dest.chatId
       const threadId = msg.threadId ?? resolvedThreadId
@@ -149,29 +98,45 @@ export async function handleLarkRead(
           ? msg.senderId || 'App'
           : (msg.senderId && seen.get(msg.senderId)) || msg.senderId || 'someone'
       const at = Number(msg.createTime)
-      const effectiveMsg = downgradedById.has(msg.messageId)
-        ? { ...msg, bodyContent: downgradedById.get(msg.messageId) }
-        : msg
       // Prefer full API card bodies over the 2,000-char clipped history cache; only fall back when API yields [card].
       const localCardText =
         isSelf &&
-        effectiveMsg.msgType === 'interactive' &&
-        !effectiveMsg.deleted &&
-        extractLarkCardText(effectiveMsg.bodyContent) === '[card]'
+        msg.msgType === 'interactive' &&
+        !msg.deleted &&
+        extractLarkCardText(msg.bodyContent) === '[card]'
           ? lookupLarkSentReply(msg.messageId)
           : undefined
+      const rawFiles = listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '').filter(
+        (entry) => entry.kind !== 'unsupported' && entry.key
+      )
+      const files =
+        rawFiles.length > 0 &&
+        canIncludeLarkMessageAttachments(msg, {
+          bot: context.bot,
+          appId: dest.appId,
+          ownerOpenId,
+          chatId,
+          isGroup: true
+        })
+          ? rawFiles.map((entry) => ({
+              id: entry.key,
+              name: entry.name,
+              ...(entry.mimeType ? { type: entry.mimeType } : {})
+            }))
+          : []
       return {
         ref: formatLarkMessageRef(dest.appId, chatId, msg.messageId, threadId),
         label: msg.messageId,
         author,
         ...(isApp ? { app: true as const } : {}),
         text:
-          formatLarkListedMessage(effectiveMsg, {
+          formatLarkListedMessage(msg, {
             botOpenId,
             localCardText,
             mentionNames: seen,
             placeholder: true
           }) ?? `[${msg.msgType}]`,
+        ...(files.length > 0 ? { files } : {}),
         at: Number.isFinite(at) ? at : 0
       }
     })

@@ -207,7 +207,7 @@ export class DaemonPtyRouter implements IPtyProvider {
   clearBuffer = async (id: string): Promise<void> => this.adapterFor(id).clearBuffer(id)
   resetInputModes = async (id: string): Promise<void> => this.adapterFor(id).resetInputModes(id)
   reportFocusLost = async (id: string): Promise<void> => this.adapterFor(id).reportFocusLost?.(id)
-  prepareInput = async (id: string): Promise<void> => this.adapterFor(id).prepareInput(id)
+  prepareInput = (id: string): Promise<void> | undefined => this.adapterFor(id).prepareInput(id)
   requestRepaint = async (id: string): Promise<void> => this.adapterFor(id).requestRepaint?.(id)
   closeStartupQueryAuthority = async (id: string): Promise<number> =>
     (await this.adapterFor(id).closeStartupQueryAuthority?.(id)) ?? 0
