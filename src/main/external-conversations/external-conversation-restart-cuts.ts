@@ -14,10 +14,11 @@ import {
   type LinkedConversation
 } from './external-conversation-links'
 import type { ExternalConversationSeam } from './external-conversation-seam'
+import { connectorReplyStampsOf } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { turnOpenerOf } from './external-conversation-ended-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { slackMirrorMayPost } from '../../shared/connectors/slack-mirror-state'
-import { opensConversationReport } from './external-conversation-turn-opener'
+import { opensConversationReport, stampedRequests } from './external-conversation-turn-opener'
 import { conversationPane } from './external-conversation-types'
 
 type TurnEnded = Extract<ConversationEvent, { kind: 'turn-ended' }>
@@ -79,7 +80,9 @@ export function conversationHeardTurn(
 
 export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<TurnEnded[]> {
   const linked = [...deps.cutByLastRun].flatMap((sessionId) =>
-    deps.linksFor(sessionId).length > 0 ? [sessionId] : []
+    deps.linksFor(sessionId).length > 0
+      ? [{ id: sessionId, pending: deps.startRetryResult?.(sessionId) }]
+      : []
   )
   const ends: TurnEnded[] = []
   const endOne = async (
@@ -107,7 +110,13 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
         turnId: deps.startedAt,
         stopReason: 'interruption',
         // No words: Slack and GitHub edit the status only, Linear ends its session with the error.
-        at: deps.now()
+        at: deps.now(),
+        // Its own messages only: one sent since the restart is still waiting for its turn.
+        ...(opener && conversation.link.source === 'telegram'
+          ? {
+              answers: stampedRequests(connectorReplyStampsOf(opener, [opener]), conversation.link)
+            }
+          : {})
       })
     }
   }
@@ -126,9 +135,8 @@ export async function restartCutTurnEnds(deps: RestartCutTurnEndsDeps): Promise<
     return []
   }
   const offered = await deps.offeredCuts()
-  for (const id of linked) {
+  for (const { id, pending } of linked) {
     const readCut = () => deps.cutOf(id, offered)
-    const pending = deps.startRetryResult?.(id)
     const tell = deps.onDeferredEnd
     if (pending && tell) {
       void pending
@@ -182,7 +190,6 @@ export function endRestartCutTurns(
       cutByLastRun,
       signal,
       onDismissed: watch ? host.restartResume.onDismissed : undefined,
-      startRetryResult: host.restartResume.startRetryResult,
       onDeferredEnd: (event) => {
         if (!signal.aborted) {
           tell(event)

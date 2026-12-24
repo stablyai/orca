@@ -15,18 +15,10 @@ import { withSelectedTabs } from './headless-tab-group-selection'
 import { clearAppendToGroup } from '../../session-lifecycle/projection/mobile-session-tab-merge'
 import { savedTabGroupsFromLive } from './headless-chat-tab-group-ids'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { RuntimeMobileSessionTabOrder } from './mobile-session-tab-order'
+import { resolveMobileSessionHostTabId } from './mobile-session-tab-order'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 
 export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabProperties {
-  protected abstract resolveMobileSessionHostTabId(
-    ...args: Parameters<RuntimeMobileSessionTabOrder['resolveMobileSessionHostTabId']>
-  ): ReturnType<RuntimeMobileSessionTabOrder['resolveMobileSessionHostTabId']>
-
-  protected abstract normalizeMobileSessionTabOrder(
-    ...args: Parameters<RuntimeMobileSessionTabOrder['normalizeMobileSessionTabOrder']>
-  ): ReturnType<RuntimeMobileSessionTabOrder['normalizeMobileSessionTabOrder']>
-
   protected abstract toMobileSessionTabsResult(
     ...args: Parameters<
       OrcaRuntimeWithPruneMobileSessionTabGroupLayout['toMobileSessionTabsResult']
@@ -48,7 +40,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       throw new Error('renderer_unavailable')
     }
     const { hostTabId, targetGroup } = this.requireGroupedMobileSessionMoveTarget(snapshot, move)
-    const tabOrder = this.normalizeMobileSessionTabOrder(snapshot, targetGroup, move.tabOrder)
+    const tabOrder = this.mobileSessionTabOrder.normalize(snapshot, targetGroup, move.tabOrder)
     if (!tabOrder.includes(hostTabId)) {
       throw new Error('invalid_tab_order')
     }
@@ -155,7 +147,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     snapshot: RuntimeMobileSessionTabsSnapshot,
     move: Pick<RuntimeMobileSessionTabMove, 'tabId' | 'targetGroupId'>
   ): { hostTabId: string; targetGroup: RuntimeMobileSessionTabGroup } {
-    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
+    const hostTabId = resolveMobileSessionHostTabId(snapshot, move.tabId)
     if (!hostTabId) {
       throw new Error('tab_not_found')
     }
@@ -185,6 +177,9 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     const groupIdByTabId = new Map(
       savedGroups.flatMap((group) => group.tabOrder.map((tabId) => [tabId, group.id] as const))
     )
+    const sortOrderByTabId = new Map(
+      savedGroups.flatMap((group) => group.tabOrder.map((tabId, index) => [tabId, index] as const))
+    )
     // The Store orders the rows by these groups on write.
     this.setWorkspaceSessionForWorktree(worktreeId, {
       ...session,
@@ -194,7 +189,8 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
               ...session.unifiedTabs,
               [worktreeId]: entries.map((entry) => ({
                 ...entry,
-                groupId: groupIdByTabId.get(entry.id) ?? entry.groupId
+                groupId: groupIdByTabId.get(entry.id) ?? entry.groupId,
+                sortOrder: sortOrderByTabId.get(entry.id) ?? entry.sortOrder
               }))
             }
           }

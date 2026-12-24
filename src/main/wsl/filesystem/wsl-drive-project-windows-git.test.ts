@@ -121,8 +121,8 @@ describe('converting a Windows-drive WSL project to Windows', () => {
     ['windows-git-missing', { gitMissing: true }],
     ['not-windows-drive', { mappedIntoWsl: true }]
   ])('a %s blocker stops it without writing to the repo', async (kind, options) => {
-    // Already on Windows Git, so only the Windows route reaches these checks.
-    const preference = { kind: 'wsl', distro: 'Ubuntu', git: 'windows-host' } as const
+    // Still on WSL Git: a project already on Git for Windows lists its links by D1c's pair plan.
+    const preference = { kind: 'wsl', distro: 'Ubuntu' } as const
     const { deps, writes } = setup({ ...options, preference })
     const result = await convertWslDriveProjectToWindowsGit(deps, 'p1', {
       alignLineEndings: true,

@@ -11,13 +11,14 @@ import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-cod
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
 import { metric } from './metrics'
 import { RelayCredentialStore } from '../../relay/src/credentials/credential-store'
-import type { AssignBody, DeviceRow, VerifyBody, VerifyResult } from './admin'
+import type { AssignBody, DeviceRow, InspectBody, InspectResult, VerifyBody, VerifyResult } from './admin'
 import { verifiesHere, verifyCredential } from './verify'
+import { inspectHost } from './inspect'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
 import { KEEPALIVE_PROBE_MS, KEYS_UNAVAILABLE_AUTH_GRACE_MS, KEYS_UNAVAILABLE_AUTH_JITTER_MS, socketOpen } from './host-relay-base'
-import { ERASED_KEY, HostRelayDirector } from './host-relay-director'
+import { DIRECTOR_URL_KEY, ERASED_KEY, HostRelayDirector } from './host-relay-director'
 import { directorConfig } from './director-config'
 
 export type DirectorOwned = { outcome: 'director_owned' }
@@ -43,8 +44,13 @@ export class HostRelay extends HostRelayDirector {
     if (this.directorOwned('assign')) { return { outcome: 'director_owned' } }
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
-    const result = await this.store.applyAssignment(body)
+    // Read before the write, with nothing but storage awaited in between: the object's input gate
+    // keeps any other call (a native assign) from running between the read and the write.
+    const native = (await this.ctx.storage.get<string>(DIRECTOR_URL_KEY)) !== undefined
+    const kept = body.devices !== undefined && this.store.keepsHostData(body, native)
+    const result = await this.store.applyAssignment(body, undefined, { native })
     this.pushedCache = null
+    if (kept && (result.outcome === 'applied' || result.outcome === 'unchanged')) { metric(this.env, 'director', 1, 'legacy_assign:devices_kept') }
     if (result.outcome === 'applied' || result.outcome === 'unchanged') { await this.releaseFrontDoor() }
     if (result.outcome === 'applied' && body.cellId !== this.config.cellId) {
       // Moved away: like an old cell, send the desktop and its phones back to the director.
@@ -131,6 +137,18 @@ export class HostRelay extends HostRelayDirector {
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
     return await verifyCredential(this.store, this.config.cellId, body)
+  }
+
+  // The director's census read (inspect.ts): read-only, like verify. An object nobody pushed
+  // (pushed() reads sqlite_master, so no schema is created) answers none before the jti is
+  // recorded and writes nothing. Otherwise it records the jti, and the first store access in a
+  // fresh isolate may stamp the schema version (openSchema, idempotent, as for verify); neither
+  // changes the host's state. Never refused under DIRECTOR_TAKE_BACK: it changes no placement.
+  async adminInspect(body: InspectBody, replay?: AdminReplayGuard | null): Promise<InspectResult | ReplayRefusal> {
+    if (!this.pushed()) { return { outcome: 'none' } }
+    const refused = await this.claimAdminJti(replay)
+    if (refused) { return refused }
+    return inspectHost(this.store, this.config.cellId, body)
   }
 
   // Health probe (GET /__health/object, health.ts, on the canary object; region-probe.ts, on the
@@ -274,7 +292,9 @@ export class HostRelay extends HostRelayDirector {
     const session = await this.readSession()
     if (session?.orphanedAt != null && !this.activeControl() && now - session.orphanedAt >= this.config.orphanGraceMs) {
       await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control lost')
-      await this.saveSession({ ...session, orphanedAt: null })
+      // Re-read: a control seated during the calls, or an erasure, has its own session (or none) now.
+      const current = await this.readSession()
+      if (current?.generation === session.generation && !this.activeControl()) { await this.saveSession({ ...current, orphanedAt: null }) }
     }
     if (this.config.backend === 'object') {
       const sweepAt = await this.readSweepAt()

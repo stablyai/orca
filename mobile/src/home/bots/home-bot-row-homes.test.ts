@@ -10,8 +10,8 @@ import {
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
-import { phoneBotSchema, type PhoneBot } from '../../bots/host-bots-operations'
+import { botHomeWorktreeId, hostBotsKey } from '../../bots/core/host-bots-read'
+import { phoneBotSchema, type PhoneBot } from '../../bots/core/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { HomeAgentEntry } from '../../worktree/catalog/home-worktree-info'
 import { homeBotRows } from './home-bot-rows'
@@ -133,5 +133,132 @@ describe('Home bot dots by host-qualified home', () => {
     const desktopBusy = dots([working(home, 'pane-1')], [desktopBot, serverBot])
     expect(desktopBusy['desk-bot']).toBe('working')
     expect(desktopBusy['server-bot']).toEqual(dots([], [desktopBot, serverBot])['server-bot'])
+  })
+
+  it('counts a working top-level stamped workspace in the Home row line just like a nested worker', () => {
+    const read: HomeComputerBots = {
+      answers: [
+        {
+          ...answer(LOCAL_EXECUTION_HOST_ID, desktopBot),
+          installationId: 'inst-desk'
+        }
+      ],
+      groupsByKey: {},
+      accessRequests: {},
+      epoch: 'epoch-1',
+      readAt: 1000
+    }
+    const { rows } = homeBotRows({
+      hosts: [{ id: 'mac-1', name: 'My Mac' }],
+      hostStates: { 'mac-1': 'connected' },
+      unreachableHosts: new Set(),
+      botsByHost: { 'mac-1': read },
+      freshHosts: new Set(['mac-1']),
+      kept: {},
+      hydrated: new Set(['mac-1']),
+      worktreeInfo: {
+        'mac-1': {
+          hostId: 'mac-1',
+          totalWorktrees: 2,
+          activeCount: 1,
+          agents: [],
+          rows: [
+            {
+              worktreeId: home,
+              repoId: 'bots',
+              repo: 'bots',
+              branch: '',
+              displayName: desktopBot.name,
+              path: '/bots/desk-bot',
+              workspaceKind: 'folder-workspace',
+              liveTerminalCount: 0,
+              hasAttachedPty: false,
+              unread: false,
+              isPinned: false,
+              linkedPR: null
+            },
+            {
+              worktreeId: 'repo::/work/top-worker',
+              repoId: 'repo',
+              repo: 'repo',
+              branch: 'feat/top',
+              displayName: 'top-worker',
+              path: '/work/top-worker',
+              status: 'working',
+              botOwner: {
+                installationId: 'inst-desk',
+                botId: desktopBot.id,
+                how: 'created',
+                placement: 'top-level'
+              },
+              liveTerminalCount: 1,
+              hasAttachedPty: true,
+              unread: false,
+              isPinned: false,
+              linkedPR: null
+            }
+          ]
+        }
+      },
+      now: NOW,
+      t
+    })
+    const row = rows.find((entry) => entry.kind === 'bot' && entry.bot.id === desktopBot.id)
+    expect(row?.kind === 'bot' ? row.line : null).toEqual({ kind: 'workingElsewhere', count: 1 })
+  })
+
+  it('deduplicates direct offline and relayed unreachable hosts by installationId while keeping same-name computers apart', () => {
+    const relayedKey = hostBotsKey('mac-1', SERVER)
+    const unreachable = {
+      key: relayedKey,
+      pairedHostId: 'mac-1',
+      executionHost: SERVER,
+      serverLabel: 'Relayed Studio',
+      installationId: 'inst-b',
+      answer: { kind: 'unreachable' as const }
+    }
+    const run = (
+      other: { id: string; name: string; installationId?: string },
+      relayed: HomeComputerBots['answers'][number] = unreachable
+    ) =>
+      homeBotRows({
+        hosts: [{ id: 'mac-1', name: 'My Mac', installationId: 'inst-a' }, other],
+        hostStates: { 'mac-1': 'connected', [other.id]: 'disconnected' },
+        unreachableHosts: new Set([other.id]),
+        botsByHost: {
+          'mac-1': {
+            answers: [
+              { ...answer(LOCAL_EXECUTION_HOST_ID, desktopBot), installationId: 'inst-a' },
+              relayed
+            ],
+            groupsByKey: { [hostBotsKey('mac-1', LOCAL_EXECUTION_HOST_ID)]: [] },
+            accessRequests: {},
+            epoch: 'epoch-1',
+            readAt: 1000
+          }
+        },
+        freshHosts: new Set(['mac-1']),
+        kept: {},
+        hydrated: new Set(['mac-1', other.id]),
+        worktreeInfo: {},
+        now: NOW,
+        t
+      })
+
+    expect(run({ id: 'host-b', name: 'My Studio', installationId: 'inst-b' }).unavailable).toEqual([
+      { key: 'host-b', label: 'My Studio', reason: 'unreachable' }
+    ])
+    const liveViaRelay = run(
+      { id: 'host-b', name: 'My Studio', installationId: 'inst-b' },
+      { ...unreachable, answer: answer(SERVER, serverBot).answer }
+    )
+    expect(liveViaRelay.unavailable).toEqual([])
+    expect(liveViaRelay.rows.map((entry) => entry.title)).toEqual(['desk-bot', 'server-bot'])
+    expect(
+      run({ id: 'host-c', name: 'Relayed Studio', installationId: 'inst-c' }).unavailable
+    ).toEqual([
+      { key: relayedKey, label: 'Relayed Studio', reason: 'unreachable', desktopLabel: 'My Mac' },
+      { key: 'host-c', label: 'Relayed Studio', reason: 'unreachable' }
+    ])
   })
 })

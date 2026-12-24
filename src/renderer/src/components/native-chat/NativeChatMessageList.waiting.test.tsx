@@ -11,11 +11,7 @@ import type { NativeChatDeliveryNotice } from './messages/rows/NativeChatMessage
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { structuredAgentSessionDeliveryNotices } from './session/structured/delivery/structured-agent-session-delivery-notices'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 // The window is active: these checks cover Waiting, not the New divider's away state.
 vi.mock('@/lib/window-activity/use-window-active', () => ({
@@ -36,11 +32,7 @@ function list(
   isWorking: boolean,
   deliveryNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>,
   activityText?: string,
-  journalSubmissions?: readonly AgentJournalSubmission[],
-  options?: {
-    stopping?: boolean
-    journalItems?: readonly AgentJournalRenderItem[]
-  }
+  journalSubmissions?: readonly AgentJournalSubmission[]
 ): React.JSX.Element {
   const session: NativeChatLiveSession = {
     messages,
@@ -61,8 +53,6 @@ function list(
         expandSignal={false}
         deliveryNotices={deliveryNotices}
         journalSubmissions={journalSubmissions}
-        journalItems={options?.journalItems}
-        stopping={options?.stopping}
         turnActivity={activityText ? { kind: 'description', text: activityText } : null}
       />
     </TooltipProvider>
@@ -89,7 +79,7 @@ it.each([
   expect(activity()).toBe(`Waiting for ${name}…`)
 
   view.rerender(list(agent, [sent, row('reply', 'assistant', 'Looking.')], true))
-  expect(activity()).toBeNull()
+  expect(activity()).toBe('Working…')
 })
 
 function userRow(deliveryNotice: NativeChatDeliveryNotice): React.JSX.Element {
@@ -123,9 +113,9 @@ it('shows a failed send its error and no spinner, and a send in flight no Sendin
 
 it('waits on the agent for a queued message only once it is dispatched', () => {
   const working = [sent, row('reply', 'assistant', 'Looking.')]
-  // Queued messages are cards outside the transcript; the running turn's bar owns generic working.
+  // Queued messages are cards outside the transcript; the running turn keeps its Working.
   const view = render(list('claude', working, true))
-  expect(activity()).toBeNull()
+  expect(activity()).toBe('Working…')
 
   const queued = row('next', 'user', 'Then the docs.')
   view.rerender(
@@ -143,18 +133,18 @@ it('keeps waiting through system notes, and yields to live activity', () => {
   expect(activity()).toBe('Reading parser.ts')
 })
 
-it('does not restart Waiting when a later message failed or waits behind a running turn', () => {
+it('keeps a running turn Working when a later message failed or waits behind it', () => {
   const working = [sent, row('reply', 'assistant', 'Looking.')]
   const view = render(list('claude', working, true))
-  expect(activity()).toBeNull()
+  expect(activity()).toBe('Working…')
 
   const unsent: NativeChatMessage = { ...row('lost', 'user', 'Then the docs.'), unsent: true }
   view.rerender(list('claude', [...working, unsent], true))
-  expect(activity()).toBeNull()
+  expect(activity()).toBe('Working…')
 
   const echo: NativeChatMessage = { ...row('pending:1', 'user', 'Then.'), pendingSend: 'queued' }
   view.rerender(list('codex', [...working, echo], true))
-  expect(activity()).toBeNull()
+  expect(activity()).toBe('Working…')
 })
 
 it('waits on the agent for an opening send the host holds until dispatch', () => {
@@ -170,7 +160,7 @@ it('never waits on a terminal echo whose write went unconfirmed', () => {
     pendingSend: 'active'
   }
   const view = render(list('claude', [...answered, lost], true))
-  expect(activity()).toBeNull()
+  expect(activity()).toBe('Working…')
 
   // The same echo while its send is in flight is what the line waits on.
   view.rerender(list('claude', [...answered, lost], false, new Map([[lost.id, { sending: true }]])))
@@ -215,10 +205,10 @@ it('drops Waiting and keeps the failure on the message when the send is refused'
   expect(notice?.text).toBeTruthy()
   const view = render(list('claude', [recorded], false, notices))
   expect(activity()).toBeNull()
-  // Still refused while another turn works: that turn does not restart Waiting.
+  // Still refused while another turn works: that turn keeps its own label.
   const earlier = [row('first', 'user', 'Hi.'), row('hi', 'assistant', 'Hi.')]
   view.rerender(list('claude', [...earlier, recorded], true, notices))
-  expect(activity()).toBeNull()
+  expect(activity()).toBe('Working…')
   cleanup()
   render(userRow(notice!))
   expect(screen.getByText(notice!.text!)).toBeTruthy()
@@ -284,11 +274,11 @@ it('names the target agent while sending and waiting during a cross-agent switch
       [acceptedSubmission]
     )
   )
-  expect(activity()).toBeNull()
+  expect(activity()).toBe('Working…')
 })
 
-it('hides duplicate bare Working when a running turn bar exists, while keeping purposeful states and barless fallback', () => {
-  const toolRow: NativeChatMessage = {
+it('keeps Working beside the composer while a long tool call runs under the turn bar', () => {
+  const bash: NativeChatMessage = {
     id: 'tool-1',
     role: 'assistant',
     source: 'transcript',
@@ -297,67 +287,12 @@ it('hides duplicate bare Working when a running turn bar exists, while keeping p
       {
         type: 'tool-call',
         name: 'Bash',
-        input: { command: 'pnpm test' },
+        input: { command: 'sleep 240' },
         callId: 'c1',
         state: 'running'
       }
     ]
   }
-  const view = render(list('claude', [sent, toolRow], true))
-  expect(activity()).toBeNull()
-
-  // Explicit provider activity still renders even when its text matches the fallback wording.
-  view.rerender(list('claude', [sent, toolRow], true, undefined, 'Running a command'))
-  expect(activity()).toBe('Running a command')
-  view.rerender(list('claude', [sent, toolRow], true, undefined, 'Working…'))
-  expect(activity()).toBe('Working…')
-
-  // Compaction still renders.
-  view.rerender(list('claude', [sent, toolRow], true, undefined, NATIVE_CHAT_COMPACTING_ACTIVITY))
-  expect(activity()).toBe('Compacting context…')
-
-  // Stopping still renders.
-  view.rerender(
-    list('claude', [sent, toolRow], true, undefined, undefined, undefined, { stopping: true })
-  )
-  expect(activity()).toBe('Stopping…')
-
-  // Live reasoning (Thinking) still renders.
-  const thinkingItems: AgentJournalRenderItem[] = [
-    {
-      itemId: 'user-1',
-      sequence: 1,
-      revision: 1,
-      observedAt: 1,
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Fix the parser.' }] }
-    },
-    {
-      itemId: 'turn-1',
-      sequence: 2,
-      revision: 1,
-      observedAt: 2,
-      body: {
-        kind: 'status',
-        text: '',
-        turnLifecycle: { turnId: 't1', state: 'running', startedAt: 2 }
-      }
-    },
-    {
-      itemId: 'think-1',
-      sequence: 3,
-      revision: 1,
-      observedAt: 3,
-      body: { kind: 'message', role: 'reasoning', state: 'running', blocks: [] }
-    }
-  ]
-  view.rerender(
-    list('claude', [sent, toolRow], true, undefined, undefined, undefined, {
-      journalItems: thinkingItems
-    })
-  )
-  expect(activity()).toBe('Thinking')
-
-  // A running turn with no top status bar keeps the bare Working fallback.
-  view.rerender(list('claude', [], true))
+  render(list('claude', [sent, bash], true))
   expect(activity()).toBe('Working…')
 })

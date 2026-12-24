@@ -5,7 +5,10 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+import type {
+  ConnectorSource,
+  SlackPlace
+} from '../../shared/connectors/external-conversation-link'
 import {
   actsForOwner,
   distinctAskers,
@@ -18,7 +21,11 @@ import { isRootTurnRecord, isRootUserMessage, turnMessages } from './bot-turn-me
 import { readTurnWindow } from './bot-turn-window'
 
 /** The conversation a request came in, as Orca Cloud names it. */
-export type BotRequestConversation = { source: ConnectorSource; externalId: string }
+export type BotRequestConversation = {
+  source: ConnectorSource
+  externalId: string
+  slackPlace?: SlackPlace
+}
 
 /** Where the turn's message was asked: an issue key, owner/repo#N or Slack channel id, with a link
  *  to the message when the source gave one. */
@@ -57,6 +64,10 @@ export type BotActingTurn = {
   /** A paired device Orca can't place as the owner typed a message this turn took: it never acts
    *  for the owner, though its conversation does (Home Chat, a chat the owner started). */
   typedByAnother?: true
+  /** One of those devices is no teammate's the agent is shared with either, so its typist is in no list. */
+  typedByUnnamed?: true
+  /** An agent's orca CLI sent a message this turn took: nobody typed it, though it acts as its chat. */
+  sentByAgentCli?: true
   /** An automation's run opened it: it acts for the owner, whomever its conversation acts for. */
   automationRun?: true
   /** Its newest turn only a worker's report opened, so this is the earlier turn it read back to. */

@@ -11,6 +11,7 @@ import type { RuntimeStore } from './runtime-store-contract'
 import type { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import { RuntimeArtifactController } from '../artifacts/runtime-artifact-controller'
+import { TerminalListHostScope } from '../terminal/query/terminal-list-host-scope'
 import type { OrchestrationEnvironmentTransport } from '../orchestration/federation/environment-transport'
 import type { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
 import type {
@@ -53,6 +54,7 @@ import { MailPointerRepointScheduler } from '../orchestration/mailbox/notificati
 import { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-waiter-registry'
 import { writeRefused } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { TerminalIntentionalStops } from '../terminal/stop/terminal-intentional-stops'
+import { WorktreeSleepStateMap } from '../terminal/stop/worktree-terminal-sleep-key'
 import {
   TerminalRunFactsRegister,
   type TerminalSpawnCommit
@@ -95,7 +97,12 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected readonly automation!: RuntimeAutomationController
 
-  protected readonly artifacts = new RuntimeArtifactController()
+  readonly artifacts = new RuntimeArtifactController(() => this.store?.getSettings?.())
+
+  protected readonly terminalHostScope = new TerminalListHostScope({
+    getStore: () => this.store,
+    tryGetExecutionHostIdForWorktree: (id) => this.tryGetExecutionHostIdForWorktree(id)
+  })
 
   protected readonly orchestrationEnvironmentTransport!: OrchestrationEnvironmentTransport | null
 
@@ -207,10 +214,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected readonly terminalMutationLock = new WorktreeTerminalMutationLock()
 
-  protected terminalSleepStateByHostWorktree = new Map<
-    HostScopedWorktreeKey,
-    RuntimeWorktreeTerminalSleepState
-  >()
+  protected terminalSleepStateByHostWorktree =
+    new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
 
   protected terminalSleepGeneration = 0
 
@@ -342,13 +347,15 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     readRuledScreen: (ptyId) => this.readRuledScreen(ptyId),
     readCaughtUpRuledScreen: (ptyId) => this.readCaughtUpRuledScreen(ptyId),
     getOutputClockAt: (ptyId) => this.readOutputClockAt(ptyId),
-    isSettledForDelivery: (ptyId) => this.isAgentSettledForDelivery(ptyId),
+    // Why the pane's own agent: a wait's caller types at once, without mail's probe of a hook-named one.
+    isSettledForDelivery: (ptyId) =>
+      this.getPaneTerminalAgent(ptyId) !== null && this.isAgentSettledForDelivery(ptyId),
     hasEmptyInputComposer: (ptyId) =>
       this.readCaughtUpComposerTypedText(ptyId) === '' && !this.isPtyAwaitingUserInput(ptyId),
     readCursorLineContext: (ptyId, rows) => this.readCaughtUpCursor(ptyId, rows),
     hasUnexpectedLaunchComposerText: (ptyId, readScreen) =>
       this.hasUnexpectedLaunchComposerText(ptyId, readScreen),
-    readScreenClearingBlockedTail: (ptyId) => this.readScreenClearingBlockedTailForPty(ptyId)
+    readScreenClearingBlockedTail: (id, tail) => this.readScreenClearingBlockedTailForPty(id, tail)
   }
 
   protected readonly terminalWait = new LazyRuntimeTerminalWait(
@@ -368,6 +375,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     {
       ...this.tuiIdleEvidenceSource,
       intervalMs: TUI_IDLE_POLL_INTERVAL_MS,
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
       getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
       hasCommandPainted: (ptyId) => hasTerminalCommandPainted(this.ptysById.get(ptyId) ?? {}),
       awaitsLaunchPaint: (ptyId) => awaitsTerminalLaunchPaint(this.ptysById.get(ptyId) ?? {}),

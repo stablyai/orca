@@ -1,5 +1,22 @@
 import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 
+const previews = new Map<string, symbol>()
+
+/** Body focus during a tab preview does not mean the user wants to edit its draft. */
+export function pauseNativeChatRedirect(tabId: string): () => void {
+  const token = Symbol()
+  previews.set(tabId, token)
+  return () => {
+    if (previews.get(tabId) === token) {
+      previews.delete(tabId)
+    }
+  }
+}
+
+export function isNativeChatRedirectPaused(tabId: string): boolean {
+  return previews.has(tabId)
+}
+
 export type KeyboardRedirectEvent = {
   key: string
   code?: string
@@ -9,11 +26,13 @@ export type KeyboardRedirectEvent = {
   altKey?: boolean
   defaultPrevented: boolean
   isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
   target: EventTarget | null
 }
 
 // Plain pressables use only Space and Enter, so other keys may pass them to the chat's input.
-const PRESSABLE_TARGET_SELECTOR = ['a[href]', 'button', '[role="button"]'].join(',')
+const PRESSABLE_TARGET_SELECTOR = ['a[href]', 'button', '[role="button"]', 'summary'].join(',')
 
 const KEY_OWNER_TARGET_SELECTOR = [
   'input',
@@ -31,6 +50,10 @@ const KEY_OWNER_TARGET_SELECTOR = [
   '[data-native-chat-typing-redirect-ignore="true"]'
 ].join(',')
 
+export function ownsNativeChatKeys(target: EventTarget | null): boolean {
+  return targetMatches(target, KEY_OWNER_TARGET_SELECTOR)
+}
+
 export function shouldRedirectNativeChatTyping(
   event: KeyboardRedirectEvent,
   isMac: boolean
@@ -38,25 +61,28 @@ export function shouldRedirectNativeChatTyping(
   if (
     event.defaultPrevented ||
     event.isComposing ||
+    event.nativeEvent?.isComposing ||
     event.ctrlKey ||
     event.metaKey ||
     // Option types characters on macOS; elsewhere Alt+key is a shortcut.
     (event.altKey === true && !isMac) ||
-    event.key.length !== 1
+    (event.key.length !== 1 &&
+      event.key !== 'Process' &&
+      !(
+        event.key === 'Unidentified' &&
+        (event.keyCode === 229 || event.nativeEvent?.keyCode === 229)
+      ))
   ) {
     return false
   }
-  if (targetMatches(event.target, KEY_OWNER_TARGET_SELECTOR)) {
+  if (ownsNativeChatKeys(event.target)) {
     return false
   }
   return event.key !== ' ' || !targetMatches(event.target, PRESSABLE_TARGET_SELECTOR)
 }
 
 export function shouldFocusNativeChatPaneFromPointerTarget(target: EventTarget | null): boolean {
-  return (
-    !targetMatches(target, PRESSABLE_TARGET_SELECTOR) &&
-    !targetMatches(target, KEY_OWNER_TARGET_SELECTOR)
-  )
+  return !targetMatches(target, PRESSABLE_TARGET_SELECTOR) && !ownsNativeChatKeys(target)
 }
 
 /** Unmodified editing keys outside inputs focus without inserting; modified delete/cut chords remain with the target. */
@@ -64,6 +90,7 @@ export function shouldFocusNativeChatComposerFromEditingKey(event: KeyboardRedir
   if (
     event.defaultPrevented ||
     event.isComposing ||
+    event.nativeEvent?.isComposing ||
     event.ctrlKey ||
     event.metaKey ||
     event.shiftKey ||
@@ -72,7 +99,7 @@ export function shouldFocusNativeChatComposerFromEditingKey(event: KeyboardRedir
   ) {
     return false
   }
-  return !targetMatches(event.target, KEY_OWNER_TARGET_SELECTOR)
+  return !ownsNativeChatKeys(event.target)
 }
 
 /** Focus input before the native paste following this platform chord arrives. */
@@ -88,7 +115,7 @@ export function shouldFocusNativeChatInputForPaste(
       ? event.metaKey && !event.ctrlKey && keyTokenFromInput(event, platform) === 'V'
       : (event.ctrlKey && !event.metaKey && keyTokenFromInput(event, platform) === 'V') ||
         (event.shiftKey === true && !event.ctrlKey && !event.metaKey && event.key === 'Insert')
-  return chord && !targetMatches(event.target, KEY_OWNER_TARGET_SELECTOR)
+  return chord && !ownsNativeChatKeys(event.target)
 }
 
 function targetMatches(target: EventTarget | null, selector: string): boolean {

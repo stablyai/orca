@@ -82,7 +82,10 @@ const indexes = new WeakMap<BotChatTreeParts, Map<string, BotChatSearchIndex>>()
 /** What a search matches against, built once per tree read and viewer so a typing burst's searches
  *  share it. The tree as its reader reads it: their own Home is "Home", anyone else's by name. */
 function searchIndexOf(parts: BotChatTreeParts, viewer: BotChatTreeViewer): BotChatSearchIndex {
-  const viewerKey = viewer.person === 'owner' ? 'owner' : `account:${viewer.person.accountId}`
+  const viewerKey =
+    viewer.person === 'owner'
+      ? `owner:${!!viewer.teammateReads}`
+      : `account:${viewer.person.accountId}`
   const byViewer = indexes.get(parts) ?? new Map<string, BotChatSearchIndex>()
   indexes.set(parts, byViewer)
   const kept = byViewer.get(viewerKey)

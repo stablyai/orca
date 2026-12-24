@@ -23,7 +23,7 @@ import { getProjectHostSetupForRepo } from '../../../shared/project/host-setup/p
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
-import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-worktree-meta'
 import {
@@ -49,9 +49,8 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   getStore: () => RuntimeStore | null
   listRepos: () => Repo[]
   addRepo: (
-    path: string,
-    kind: 'folder' | 'git',
-    hostId: ExecutionHostId
+    args: ProjectHostSetupExistingFolderArgs,
+    kind: 'folder' | 'git'
   ) => Promise<{ repo: Repo; created: boolean }>
   cloneRepo: (args: ProjectHostSetupCloneArgs) => Promise<Repo>
   invalidateResolvedWorktrees: () => void
@@ -78,15 +77,15 @@ export class RuntimeProjectHostSetupController {
   constructor(private readonly deps: RuntimeProjectHostSetupDependencies) {}
 
   listProjects(): Project[] {
-    return this.deps.getStore()?.getProjects?.() ?? []
+    return this.deps.getStore()?.getProjects() ?? []
   }
 
   updateProject(projectId: string, updates: ProjectUpdateArgs['updates']): Project {
     const store = this.deps.getStore()
-    if (!store?.updateProject) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
-    const existing = store.getProjects?.().find((entry) => entry.id === projectId)
+    const existing = store.getProjects().find((entry) => entry.id === projectId)
     assertWslMoveReposWritable(store, existing?.sourceRepoIds ?? [])
     const finishMembersTelemetry = trackProjectMembersUpdate(existing)
     const project = store.updateProject(projectId, updates)
@@ -100,7 +99,7 @@ export class RuntimeProjectHostSetupController {
   }
 
   listSetups(): ProjectHostSetup[] {
-    return this.deps.getStore()?.getProjectHostSetups?.() ?? []
+    return this.deps.getStore()?.getProjectHostSetups() ?? []
   }
 
   /** What clients may list; internal lookups keep the full store, as `listSetups` does. */
@@ -110,7 +109,7 @@ export class RuntimeProjectHostSetupController {
 
   createSetup(args: ProjectHostSetupCreateArgs): ProjectHostSetupCreateResult {
     const store = this.deps.getStore()
-    if (!store?.createProjectHostSetup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     assertWslMoveHostSetupWritable(store, args)
@@ -133,7 +132,7 @@ export class RuntimeProjectHostSetupController {
     if (sshTargetId) {
       throw sshTargetNotServedError(sshTargetId)
     }
-    const { repo, created: repoWasCreated } = await this.deps.addRepo(args.path, kind, args.hostId)
+    const { repo, created: repoWasCreated } = await this.deps.addRepo(args, kind)
     // Stored remotes may predate user-added ones; probe current Git state.
     const folderRemote =
       repoWasCreated && repo.gitRemoteIdentity !== undefined
@@ -186,17 +185,15 @@ export class RuntimeProjectHostSetupController {
   // Refuse unavailable/WSL-moving projects before any Git probe.
   updateSetup(args: ProjectHostSetupUpdateArgs): Promise<ProjectHostSetupUpdateResult> {
     const store = this.deps.getStore()
-    const updateProjectHostSetup = store?.updateProjectHostSetup?.bind(store)
-    if (!store || !updateProjectHostSetup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     assertWslMoveHostSetupIdWritable(store, args)
-    return this.finishSetupUpdate(store, updateProjectHostSetup, args)
+    return this.finishSetupUpdate(store, args)
   }
 
   private async finishSetupUpdate(
     store: RuntimeStore,
-    updateProjectHostSetup: NonNullable<RuntimeStore['updateProjectHostSetup']>,
     args: ProjectHostSetupUpdateArgs
   ): Promise<ProjectHostSetupUpdateResult> {
     const { updateProjectHostSetupWithProvenKind } =
@@ -205,7 +202,7 @@ export class RuntimeProjectHostSetupController {
       store,
       (setupArgs) => {
         assertWslMoveHostSetupIdWritable(store, setupArgs)
-        return updateProjectHostSetup(setupArgs)
+        return store.updateProjectHostSetup(setupArgs)
       },
       args,
       true
@@ -229,7 +226,7 @@ export class RuntimeProjectHostSetupController {
 
   deleteSetup(args: ProjectHostSetupDeleteArgs): ProjectHostSetupDeleteResult {
     const store = this.deps.getStore()
-    if (!store?.deleteProjectHostSetup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     assertWslMoveHostSetupIdWritable(store, args)
@@ -292,42 +289,37 @@ export class RuntimeProjectHostSetupController {
     repoWasCreated: boolean,
     folderRemote: Pick<Repo, 'gitRemoteIdentity'>
   ): Promise<ProjectHostSetupResult> {
+    const { linkImportedFolderToProject, rollbackUnclaimedRegistration } =
+      await import('../../workspaces/catalog/imported-folder-project-link')
     try {
-      const result = await this.linkRepo(args, initialRepo, folderRemote)
-      this.deps.notifyReposChanged()
-      return result
+      const repo = await linkImportedFolderToProject(
+        this.deps.getStore,
+        initialRepo,
+        folderRemote,
+        args,
+        this.deps
+      )
+      const setup = getProjectHostSetupForRepo(this.listSetups(), repo)
+      const project = this.listProjects().find((entry) => entry.id === setup.projectId)
+      if (!project) {
+        throw new Error(`Project setup was created without a project record: ${setup.projectId}`)
+      }
+      if (repo.linkedFolderProjectId) {
+        this.deps.invalidateResolvedWorktrees()
+        this.deps.invalidateWorktreeScan(repo.id)
+      }
+      return { project, setup, repo }
     } catch (error) {
       if (repoWasCreated) {
         // Rollback must remove only this host's row, never a same-id sibling.
-        this.deps.getStore()?.removeProjectForHost?.(initialRepo)
+        rollbackUnclaimedRegistration(this.deps.getStore(), initialRepo)
         this.deps.invalidateResolvedWorktrees()
         this.deps.invalidateWorktreeScan(initialRepo.id)
         invalidateAuthorizedRootsCache()
       }
-      this.deps.notifyReposChanged()
       throw error
+    } finally {
+      this.deps.notifyReposChanged()
     }
-  }
-
-  private async linkRepo(
-    args: ProjectHostSetupExistingFolderArgs,
-    initialRepo: Repo,
-    folderRemote: Pick<Repo, 'gitRemoteIdentity'>
-  ): Promise<ProjectHostSetupResult> {
-    const { linkImportedFolderToProject } =
-      await import('../../workspaces/catalog/imported-folder-project-link')
-    const repo = await linkImportedFolderToProject(
-      this.deps.getStore,
-      initialRepo,
-      folderRemote,
-      args,
-      this.deps
-    )
-    const setup = getProjectHostSetupForRepo(this.listSetups(), repo)
-    const project = this.listProjects().find((entry) => entry.id === setup.projectId)
-    if (!project) {
-      throw new Error(`Project setup was created without a project record: ${setup.projectId}`)
-    }
-    return { project, setup, repo }
   }
 }

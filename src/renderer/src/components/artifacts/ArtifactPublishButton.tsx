@@ -158,10 +158,8 @@ export function ArtifactPublishButton({
       const result = confirmed
         ? await publishArtifactFromSurface(async () => confirmed.request)
         : await publishArtifactFromSurface(createRequest, setHeld)
-      if (result) {
-        if (lookupKey) {
-          setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl: result.item.shareUrl })
-        }
+      if (result && lookupKey) {
+        setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl: result.item.shareUrl })
       }
     } finally {
       setPublishing(false)

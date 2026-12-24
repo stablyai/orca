@@ -1,4 +1,4 @@
-// Store and layout-owner main derive generated tab titles by the same rule.
+// Store and main derive generated tab titles by the same rule.
 
 import { deriveGeneratedTabTitle } from './agent-tab-title'
 import { getOrcaDispatchBriefPointerDispatchId } from '../../orchestration/workers/orca-dispatch-status-prompt'
