@@ -22,6 +22,17 @@ export function unclosedMathStart(inline: Token): number {
   return open ? Number(open.meta.start) : -1
 }
 
+/** Where the bodies of an inline text's formulas sit in its content, up to `before` (-1: all). */
+export function inlineMathBodies(inline: Token, before: number): { start: number; end: number }[] {
+  return (inline.children ?? []).flatMap((child) => {
+    if (child.type !== 'math_inline') {
+      return []
+    }
+    const start = Number(child.meta.start)
+    return before === -1 || start < before ? [{ start, end: start + child.content.length }] : []
+  })
+}
+
 /** A formula as authored, delimiters included. */
 function mathSource(token: Token): string {
   const closer = mathClosed(token) ? markdownMathCloser(token.markup) : ''

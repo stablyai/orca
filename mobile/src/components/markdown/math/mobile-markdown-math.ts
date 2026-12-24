@@ -180,6 +180,7 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
     const token = state.push('math_inline', 'math', 0)
     token.content = body
     token.markup = opener
+    token.meta = { start: bodyStart }
   }
   state.pos = close + closer.length
   return true
