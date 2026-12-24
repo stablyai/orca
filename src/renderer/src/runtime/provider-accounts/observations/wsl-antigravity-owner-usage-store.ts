@@ -1,26 +1,11 @@
-import type {
-  AntigravityAccountUsage,
-  ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { WslAntigravityUsageEntry } from './wsl-antigravity-owner-usage-types'
+import { antigravityAccountUnconfirmedUsage } from '../../../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { patchAntigravityAccountDisplayNames } from '../../../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
 
-/** One WSL distro's Antigravity reading, or why this desktop has none for it. */
-export type WslAntigravityUsage =
-  | { kind: 'read'; reading: ProviderRateLimits | null }
-  | { kind: 'failed'; reason: 'unreachable' | 'unsupported-owner' }
-  | { kind: 'pending' }
-
-export type WslAntigravityUsageEntry = {
-  usage: WslAntigravityUsage
-  accounts: AntigravityAccountUsage[]
-  expiresAt: number
-  /** Consecutive mid-fetch login switches; each one doubles the retry wait up to the TTL. */
-  attempts: number
-  /** Consecutive transient errors; each one doubles automatic retry backoff up to MAX_ERROR_BACKOFF_MS. */
-  errorStreak: number
-  /** True when the entry holds an interactive sign-in suppression that resists LRU eviction. */
-  signInHold?: boolean
-}
+export type {
+  WslAntigravityUsage,
+  WslAntigravityUsageEntry
+} from './wsl-antigravity-owner-usage-types'
 
 // Why: mirrors wsl-owner-usage-store cadence on an isolated lane so slow agy probes never block Claude/Codex.
 const TTL_MS = 90_000
@@ -197,7 +182,10 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
           const attempts = entries.get(key)?.attempts ?? 0
           const wait = Math.min(SWITCH_RETRY_MS * 2 ** attempts, TTL_MS)
           storeEntry(key, {
-            usage: { kind: 'pending' },
+            usage:
+              attempts < MAX_WSL_ANTIGRAVITY_SWITCH_RETRIES
+                ? { kind: 'pending' }
+                : { kind: 'read', reading: antigravityAccountUnconfirmedUsage(`wsl:${key}`) },
             accounts,
             expiresAt: finishedAt + wait,
             attempts: attempts + 1,
