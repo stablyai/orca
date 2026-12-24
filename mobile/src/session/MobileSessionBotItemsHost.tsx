@@ -9,7 +9,6 @@ import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile
 import { MobileBotPanel } from '../bots/MobileBotPanel'
 import {
   botItemsPageKey,
-  createBotItemsPageGuard,
   leaveBotItemsPage,
   usePublishBotItemsPage,
   type BotItemsPageHost
@@ -18,7 +17,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { BotItemCommentMicContext } from '../bots/items/bot-item-comment-mic'
-import { openBotItemFile } from '../bots/items/bot-item-file-open'
+import { openBotItemFile, type OpenBotItemFileOptions } from '../bots/items/bot-item-file-open'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -28,15 +27,13 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 import { hostBotsKey } from '../bots/host-bots-read'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenMobileSession } from './use-open-mobile-session'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeActions } from '../bots/MobileBotChatTree'
-import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
+import { botGroupRouteHref } from '../bots/bot-group-room-host'
+import type { MobileGroupRoomTarget } from './native-chat/agent-session/mobile-group-member-room'
+import { createSessionBotItemWorkerOpener } from './session-bot-item-worker-navigation'
 import type { MobileResolvedSessionHost } from './native-chat/agent-session/mobile-paired-server-redirect'
 import { useRpcClientContext } from '../transport/connection/client-context'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
@@ -107,6 +104,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     hostId,
     worktreeId,
     executionHost,
+    shareViewer: routeBot?.bot.shareViewer,
     homeChatId,
     homeTab,
     sessionTabs,
@@ -184,6 +182,17 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     }
   }, [homeDraft, homeTabId, hostId, worktreeId])
   const { connectTrips, signInTrip, signInTab } = useMobileConnectSignIn(controller, closePanel)
+  const openRoom = useCallback(
+    ({ groupId, threadId }: MobileGroupRoomTarget, resolved?: MobileResolvedSessionHost) => {
+      const cur = actionsRef.current
+      const hostId = resolved?.hostId ?? cur.hostId
+      const executionHost = resolved ? resolved.executionHost : cur.executionHost
+      if (hostId) {
+        cur.hostRouter.push(botGroupRouteHref(hostId, groupId, executionHost, threadId))
+      }
+    },
+    []
+  )
   const treeActions = useMemo<BotChatTreeActions>(
     () => ({
       openChat: (chat) => {
@@ -201,55 +210,13 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
           }
         )
       },
-      // Another workspace opens over the page, so Back returns to it.
-      openWorker: (worker, resolvedHost?: MobileResolvedSessionHost) => {
-        const cur = actionsRef.current
-        const openResolved = (target: BotChatTreeWorker, resolved?: MobileResolvedSessionHost) => {
-          const now = actionsRef.current
-          if (!target.worktreeId || !now.hostId) {
-            return
-          }
-          const workerHost = resolved ? null : parseExecutionHostId(target.hostId)
-          const executionHost = resolved
-            ? resolved.executionHost
-            : workerHost?.kind === 'runtime' &&
-                (now.executionHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
-              ? workerHost.id
-              : now.executionHost
-          now.openMobileSession({
-            hostId: resolved?.hostId ?? now.hostId,
-            worktreeId: target.worktreeId,
-            ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-            ...(executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID ? { executionHost } : {})
-          })
-        }
-        if (resolvedHost && worker.worktreeId) {
-          openResolved(worker, resolvedHost)
-          return
-        }
-        const openPageKey = cur.pageKey
-        openBotItemWorker(worker, {
-          client: cur.client,
-          loaded: [],
-          open: openResolved,
-          current: createBotItemsPageGuard(
-            openPageKey,
-            () => mountedRef.current && actionsRef.current.pageKey === openPageKey
-          ),
-          showToast: cur.showToast,
-          ...(cur.hostId
-            ? {
-                hostContext: {
-                  hostId: cur.hostId,
-                  executionHost: cur.executionHost,
-                  getAllClients: cur.getAllClients
-                }
-              }
-            : {})
-        })
-      }
+      openWorker: createSessionBotItemWorkerOpener(
+        () => actionsRef.current,
+        () => mountedRef.current,
+        openRoom
+      )
     }),
-    []
+    [openRoom]
   )
   // Its home workspace went with it, so the host's list is next, as after any removed workspace.
   const leaveDeletedBot = useCallback(() => {
@@ -308,7 +275,12 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     []
   )
   const onOpenFile = useCallback(
-    (path: string, toast: (message: string) => void, current: () => boolean) => {
+    (
+      path: string,
+      toast: (message: string) => void,
+      current: () => boolean,
+      options?: OpenBotItemFileOptions
+    ) => {
       const cur = actionsRef.current
       if (!cur.hostId) {
         return
@@ -320,9 +292,11 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
         hostId: cur.hostId,
         executionHost: cur.executionHost,
         worktreeId: cur.worktreeId,
+        shareViewer: cur.shareViewer,
         t: cur.t,
         toast,
-        current
+        current,
+        ...options
       })
     },
     []
@@ -354,6 +328,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
             hostKey={hostKey}
             listNeedsYou={routeBot.needsYou}
             treeActions={treeActions}
+            onOpenRoom={openRoom}
             onOpenItemChat={onOpenItemChat}
             onOpenFile={onOpenFile}
             onStartSuggestion={startSuggestion}
@@ -387,6 +362,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     worktreeId,
     hostKey,
     treeActions,
+    openRoom,
     onOpenItemChat,
     onOpenFile,
     startSuggestion,

@@ -9,9 +9,11 @@ import { chatPaneKey } from '../../../../../src/shared/agent-session/view/struct
 import { openBotItemWorker } from '../../../bots/items/bot-item-worker-open'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
+import { relayHostsFeed } from '../../../worktree/execution-hosts/relay-hosts-feed'
 import { serverRouteRpcClient } from '../../../worktree/execution-hosts/server-route-rpc-client'
 import {
   openMobileStructuredSessionWithRedirect,
+  resolveMobilePairedRedirectTarget,
   type MobileResolvedSessionHost
 } from './mobile-paired-server-redirect'
 
@@ -327,6 +329,43 @@ describe('openMobileStructuredSessionWithRedirect', () => {
     })
   })
 
+  it('uses another desktop that can relay the fingerprint when the origin relay is offline', async () => {
+    const host = { hostId: 'runtime:env_target', label: 'Target', health: 'available' }
+    const origin = createMockClient(async (method) => {
+      if (method === 'mobileRelay.hosts.list') {
+        return { ok: true, result: { hosts: [{ ...host, relay: 'unavailable' }] } }
+      }
+      return { ok: true, result: { peerFingerprint: 'fp_origin' } }
+    })
+    const fallback = createMockClient(async (method, _params, options) => {
+      if (method === 'mobileRelay.hosts.list') {
+        return { ok: true, result: { hosts: [{ ...host, relay: 'ready' }] } }
+      }
+      return {
+        ok: true,
+        result: {
+          peerFingerprint: options?.envelope?.executionHost ? 'fp_target' : 'fp_fallback'
+        }
+      }
+    })
+    await relayHostsFeed(origin.client).readAll()
+
+    const result = await resolveMobilePairedRedirectTarget(
+      {
+        hostId: 'origin',
+        client: origin.client,
+        getAllClients: () => [
+          { hostId: 'origin', client: origin.client },
+          { hostId: 'fallback', client: fallback.client }
+        ]
+      },
+      { kind: 'lookup', pairedServer: 'env_target', peerFingerprint: 'fp_target' },
+      { current: () => true, deadline: Date.now() + 10_000 }
+    )
+
+    expect(result).toMatchObject({ hostId: 'fallback', executionHost: 'runtime:env_target' })
+  })
+
   it('enforces a single-hop guard when the redirected host redirects again', async () => {
     const orcaHa = createMockClient(async (method) => {
       if (method === 'orchestration.partyLocation' || method === 'orchestration.partyOpen') {
@@ -455,6 +494,7 @@ describe('openBotItemWorker cross-host navigation', () => {
       client: orcaHaClient,
       loaded: [worker],
       open,
+      room: () => {},
       current: () => true,
       showToast,
       hostContext: {

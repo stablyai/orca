@@ -8,18 +8,12 @@ import type {
 import { chatPaneKey } from '../../../../../src/shared/agent-session/view/structured-agent-session-projection'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../src/shared/execution-host/execution-host'
-import {
-  connectionHostStatus,
-  decodeHostStatusReply,
-  sendHostStatusRead
-} from '../../../query/host-status-query'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { relayHostsFeed } from '../../../worktree/execution-hosts/relay-hosts-feed'
-import { serverRouteRpcClient } from '../../../worktree/execution-hosts/server-route-rpc-client'
 import { openMobileAgentMessageTerminal } from '../../tabs/mobile-agent-message-terminal'
+import { resolveMobilePairedRedirectTarget } from './mobile-paired-server-redirect-target'
+import type { MobileGroupRoomTarget } from './mobile-group-member-room'
 import { openMobileStructuredSession } from './open-mobile-structured-session'
 
 export type MobileResolvedSessionHost = { hostId: string; executionHost?: ExecutionHostId }
@@ -39,12 +33,12 @@ export type MobilePairedRedirectHop =
 export type MobileSessionLocateOutcome =
   | { worktreeId: string; paneKey: string; resolvedHost?: MobileResolvedSessionHost }
   | { failure: StructuredSessionOpenFailure; resolvedHost?: MobileResolvedSessionHost }
+  | { room: MobileGroupRoomTarget; resolvedHost?: MobileResolvedSessionHost }
+  | { superseded: true }
 
-const FINGERPRINT_PROBE_TIMEOUT_MS = 3_000
 const UNKNOWN_FAILURE: StructuredSessionOpenFailure = { reason: 'unknown', beforeEffects: true }
 
-const isLocalExecutionHost = (executionHost: ExecutionHostId | undefined): boolean =>
-  !executionHost || executionHost === LOCAL_EXECUTION_HOST_ID
+export { resolveMobilePairedRedirectTarget } from './mobile-paired-server-redirect-target'
 
 /** Extracts a single cross-host redirect hop when the answering host places the party on a paired server. */
 export function selectMobilePairedRedirect(
@@ -76,155 +70,6 @@ export function selectMobilePairedRedirect(
   return undefined
 }
 
-async function readClientPeerFingerprint(
-  client: RpcClient,
-  timeoutMs: number
-): Promise<string | undefined> {
-  const cached = connectionHostStatus(client)?.status.peerFingerprint
-  if (cached) {
-    return cached
-  }
-  if (timeoutMs <= 0 || client.getState() !== 'connected') {
-    return undefined
-  }
-  try {
-    const reply = await sendHostStatusRead(client, {
-      timeoutMs: Math.min(FINGERPRINT_PROBE_TIMEOUT_MS, timeoutMs),
-      failWhenDisconnected: true
-    })
-    return decodeHostStatusReply(reply)?.status?.peerFingerprint || undefined
-  } catch {
-    return undefined
-  }
-}
-
-async function matchDirectClientByFingerprint(
-  candidates: readonly { hostId: string; client: RpcClient }[],
-  peerFingerprint: string,
-  deadline: number
-): Promise<MobilePairedRedirectTarget | null> {
-  const uncached: { hostId: string; client: RpcClient }[] = []
-  for (const entry of candidates) {
-    const cached = connectionHostStatus(entry.client)?.status.peerFingerprint
-    if (cached === peerFingerprint) {
-      return { hostId: entry.hostId, client: entry.client }
-    }
-    if (!cached) {
-      uncached.push(entry)
-    }
-  }
-  if (uncached.length === 0) {
-    return null
-  }
-  const remaining = deadline - Date.now()
-  const probes = await Promise.all(
-    uncached.map(async (entry) => ({
-      entry,
-      fingerprint: await readClientPeerFingerprint(entry.client, remaining)
-    }))
-  )
-  const matched = probes.find((probe) => probe.fingerprint === peerFingerprint)
-  return matched ? { hostId: matched.entry.hostId, client: matched.entry.client } : null
-}
-
-async function matchRelayedServerByFingerprint(
-  directClients: readonly { hostId: string; client: RpcClient }[],
-  origin: { hostId: string; executionHost?: ExecutionHostId },
-  peerFingerprint: string,
-  deadline: number
-): Promise<MobilePairedRedirectTarget | null> {
-  for (const direct of directClients) {
-    if (direct.client.getState() !== 'connected') {
-      continue
-    }
-    const feed = relayHostsFeed(direct.client)
-    const hosts = await feed.readAll().catch(() => feed.getAllSnapshot())
-    const candidates = hosts?.filter(
-      (host) =>
-        host.relay === 'ready' &&
-        !(direct.hostId === origin.hostId && host.hostId === origin.executionHost)
-    )
-    if (!candidates?.length) {
-      continue
-    }
-    const remaining = deadline - Date.now()
-    const probes = await Promise.all(
-      candidates.map(async (host) => {
-        const routed = serverRouteRpcClient(direct.client, host.hostId)
-        return { host, routed, fingerprint: await readClientPeerFingerprint(routed, remaining) }
-      })
-    )
-    const matched = probes.find((probe) => probe.fingerprint === peerFingerprint)
-    if (matched) {
-      return { hostId: direct.hostId, executionHost: matched.host.hostId, client: matched.routed }
-    }
-  }
-  return null
-}
-
-/** Resolves a paired-server redirect hop to a reachable mobile RpcClient and its route coordinates. */
-export async function resolveMobilePairedRedirectTarget(
-  origin: { client: RpcClient } & MobilePairedRedirectContext,
-  hop: MobilePairedRedirectHop,
-  options: { current: () => boolean; deadline: number }
-): Promise<MobilePairedRedirectTarget | null> {
-  const originLocal = isLocalExecutionHost(origin.executionHost)
-  const orderedDirect = [...origin.getAllClients()]
-    .filter((entry) => entry.client.getState() === 'connected')
-    .sort((a, b) => Number(b.hostId === origin.hostId) - Number(a.hostId === origin.hostId))
-
-  if (hop.peerFingerprint) {
-    const directCandidates = orderedDirect.filter(
-      (entry) => !(entry.hostId === origin.hostId && originLocal)
-    )
-    const directMatch = await matchDirectClientByFingerprint(
-      directCandidates,
-      hop.peerFingerprint,
-      options.deadline
-    )
-    if (!options.current()) {
-      return null
-    }
-    if (directMatch) {
-      return directMatch
-    }
-    if (originLocal && hop.pairedServer) {
-      const executionHost = toRuntimeExecutionHostId(hop.pairedServer)
-      return {
-        hostId: origin.hostId,
-        executionHost,
-        client: serverRouteRpcClient(origin.client, executionHost)
-      }
-    }
-    if (!originLocal) {
-      const relayedMatch = await matchRelayedServerByFingerprint(
-        orderedDirect,
-        origin,
-        hop.peerFingerprint,
-        options.deadline
-      )
-      return options.current() ? relayedMatch : null
-    }
-    return null
-  }
-
-  if (originLocal && hop.pairedServer) {
-    const executionHost = toRuntimeExecutionHostId(hop.pairedServer)
-    return {
-      hostId: origin.hostId,
-      executionHost,
-      client: serverRouteRpcClient(origin.client, executionHost)
-    }
-  }
-  if (!originLocal) {
-    const directOrigin = orderedDirect.find((entry) => entry.hostId === origin.hostId)
-    if (directOrigin) {
-      return { hostId: directOrigin.hostId, client: directOrigin.client }
-    }
-  }
-  return null
-}
-
 /** Opens a structured session or terminal on `client`, following at most one cross-host redirect hop. */
 export async function openMobileStructuredSessionWithRedirect(args: {
   client: RpcClient
@@ -239,6 +84,12 @@ export async function openMobileStructuredSessionWithRedirect(args: {
   if (first.kind === 'opened') {
     return { worktreeId: first.target.worktreeId, paneKey: chatPaneKey(first.target.sessionId) }
   }
+  if (first.kind === 'room') {
+    return { room: first }
+  }
+  if (first.kind === 'superseded') {
+    return { superseded: true }
+  }
   const hop = selectMobilePairedRedirect(first)
   if (!hop || !hostContext) {
     if (first.kind === 'terminal') {
@@ -251,8 +102,11 @@ export async function openMobileStructuredSessionWithRedirect(args: {
     current: withinDeadline,
     deadline
   })
+  if (!current()) {
+    return { superseded: true }
+  }
   if (!withinDeadline()) {
-    return { failure: UNKNOWN_FAILURE }
+    return { failure: { reason: 'unreachable', beforeEffects: true } }
   }
   if (!target) {
     return first.kind === 'failed' ? { failure: first.failure } : { failure: UNKNOWN_FAILURE }
@@ -273,7 +127,7 @@ export async function openMobileStructuredSessionWithRedirect(args: {
       withinDeadline,
       deadline
     )
-    return 'failure' in terminal ? { ...terminal, resolvedHost } : { ...terminal, resolvedHost }
+    return { ...terminal, resolvedHost }
   }
 
   // Single-hop guard: never follow a second redirect from the target host.
@@ -289,6 +143,12 @@ export async function openMobileStructuredSessionWithRedirect(args: {
       resolvedHost
     }
   }
+  if (second.kind === 'room') {
+    return { room: second, resolvedHost }
+  }
+  if (second.kind === 'superseded') {
+    return { superseded: true }
+  }
   if (second.kind === 'terminal') {
     if (second.environmentId) {
       return { failure: UNKNOWN_FAILURE, resolvedHost }
@@ -299,7 +159,7 @@ export async function openMobileStructuredSessionWithRedirect(args: {
       withinDeadline,
       deadline
     )
-    return 'failure' in terminal ? { ...terminal, resolvedHost } : { ...terminal, resolvedHost }
+    return { ...terminal, resolvedHost }
   }
   return second.kind === 'failed'
     ? { failure: second.failure, resolvedHost }

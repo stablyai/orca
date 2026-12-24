@@ -6,22 +6,22 @@ import {
   type PointerEventHandler,
   type RefObject
 } from 'react'
-import { createPortal, flushSync } from 'react-dom'
+import { flushSync } from 'react-dom'
 import {
   formatNativeChatQuote,
   nativeChatSelectionText,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
-import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
+import { Clipboard, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger
+  DropdownMenuShortcut
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuPointAnchor } from '@/components/ui/dropdown-menu-point-anchor'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   copyNativeChatImage,
@@ -48,7 +48,8 @@ import {
 } from './native-chat-context-menu-target'
 import {
   NativeChatContextMenuTargetItems,
-  NativeChatFindMenuItem
+  NativeChatFindMenuItem,
+  NativeChatSelectionCopyMenuItem
 } from './NativeChatContextMenuItems'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
@@ -254,18 +255,7 @@ export function useNativeChatContextMenu({
           composerRef={composerRef}
           enabled={enabled && !(state.open && hasItems)}
         />
-        {/* Portal to body so viewport-relative clientX/clientY coordinates are unaffected by container-type:size on NativeChatSurface. */}
-        {createPortal(
-          <DropdownMenuTrigger asChild>
-            <button
-              aria-hidden
-              tabIndex={-1}
-              className="pointer-events-none fixed size-px opacity-0"
-              style={{ left: state.point.x, top: state.point.y }}
-            />
-          </DropdownMenuTrigger>,
-          document.body
-        )}
+        <DropdownMenuPointAnchor {...state.point} />
         <DropdownMenuContent
           data-native-chat-context-menu=""
           className="min-w-56"
@@ -292,15 +282,7 @@ export function useNativeChatContextMenu({
               {t('components.native-chat.composer.copyImage', 'Copy image')}
             </DropdownMenuItem>
           ) : null}
-          {hasSelection ? (
-            <DropdownMenuItem
-              onSelect={() => void window.api.ui.writeClipboardText(state.selectedText)}
-            >
-              <Copy />
-              {t('auto.components.nativeChat.contextMenu.copy', 'Copy')}
-              <DropdownMenuShortcut>{isMacPlatform() ? '⌘C' : 'Ctrl+C'}</DropdownMenuShortcut>
-            </DropdownMenuItem>
-          ) : null}
+          {hasSelection ? <NativeChatSelectionCopyMenuItem text={state.selectedText} /> : null}
           <NativeChatContextMenuTargetItems
             target={target}
             onQuote={(text) => {

@@ -20,7 +20,7 @@ import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/r
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
-import { botGroupLatestOperation } from '../../../shared/bots/bot-group-journal'
+import { botGroupLatestOperation } from '../../../shared/bots/bot-group-turn-operations'
 
 // #47529: opening one ended turn of a bot group room reads it through the operation window. Guards
 // the bounded read: the rows and sends it returns stay fixed however many turns the chat ran after
@@ -67,13 +67,14 @@ function chat(
   const chained = family === 'chain'
   const directory = mkdtempSync(join(tmpdir(), 'orca-operation-window-'))
   directories.push(directory)
-  const db = new Database(join(directory, 'journal.sqlite'))
+  // These contracts count SQL work. Avoid flushing each schema change to disk for every chat.
+  const db = new Database(':memory:')
   migrateJournalDomainSchema(db)
   ensureAgentSessionAttachmentClaimTables(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
     VALUES('chat','workspace','epoch',0,1)`).run()
   let now = 1_800_000_000_000
-  // One commit for the whole chat: per-step commits fsync hundreds of times on Windows.
+  // Populate the whole chat in one transaction.
   const transaction = (run: () => void) => run()
   db.exec('BEGIN IMMEDIATE')
   for (let index = 0; index < turns; index += 1) {
@@ -503,7 +504,7 @@ it('walks a family of sends linked by provider id and queued card once, however 
   ])
 })
 
-// Builds twelve chats of up to 500 turns, about 30s on a Windows runner; it counts work, not time.
+// Builds twelve chats of up to 500 turns to count the work of a family lookup.
 it('stops reading a long send family at its first member older than the newest turns', () => {
   // Every send is in one family running back through the chat, from the newest send (unanswered or
   // not): the first older member settles the whole read, so the rest is never walked by index.
