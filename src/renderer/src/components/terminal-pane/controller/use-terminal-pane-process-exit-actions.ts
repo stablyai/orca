@@ -113,5 +113,3 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
 
   return { handleRestartExitedPane, handleCloseExitedPane }
 }
-
-export type TerminalPaneProcessExitController = ReturnType<typeof useTerminalPaneProcessExitActions>

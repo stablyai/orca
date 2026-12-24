@@ -13,16 +13,6 @@ type LocalGitExecOptions = {
 
 const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRepoRef)
 
-/** @internal - exposed for tests only */
-export function _resetBitbucketRepoRefCache(): void {
-  repoRefProbeCache.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getBitbucketRepoRefCacheSize(): number {
-  return repoRefProbeCache.size()
-}
-
 function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
   const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
   const parts = withoutSuffix

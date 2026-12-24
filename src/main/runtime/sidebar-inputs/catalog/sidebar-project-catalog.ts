@@ -54,13 +54,6 @@ export function readSidebarProjectCatalog(
   )
 }
 
-/** Own-host catalog cached across polls/clients until catalog, UI, or retained-source visibility changes. */
-export function readOwnSidebarProjectCatalog(
-  store: SidebarProjectCatalogStore
-): MobileProjectSectionCatalog {
-  return readCachedSidebarProjectCatalog(store, EMPTY_SERVERS)
-}
-
 /** Host + paired-server catalog cached until store, UI, fence, or server catalog refs change. */
 export function readCachedSidebarProjectCatalog(
   store: SidebarProjectCatalogStore,
