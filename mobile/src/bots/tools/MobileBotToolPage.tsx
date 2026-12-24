@@ -88,13 +88,15 @@ export function MobileBotToolPage(props: {
     }
     return true
   })
-  const face = botToolSignInFace(
-    tool,
-    problem,
-    signIn.attempt !== null,
-    signIn.failure,
-    signIn.attempt?.finishing === true
-  )
+  const face = tool.keyMissing
+    ? null
+    : botToolSignInFace(
+        tool,
+        problem,
+        signIn.attempt !== null,
+        signIn.failure,
+        signIn.attempt?.finishing === true
+      )
   // Its sign-in and its problem's detail slide in over the tool's page.
   const levelNode = (): ReactNode => {
     if (signingIn) {
