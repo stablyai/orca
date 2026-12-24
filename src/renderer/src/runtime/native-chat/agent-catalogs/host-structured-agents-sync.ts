@@ -114,6 +114,13 @@ export function installHostStructuredAgentsSync(): () => void {
       void syncLocalHost(state.settings)
       syncPairedHosts(statuses)
     }
+    // Any window's save lands here, so every window re-reads which local agents are enabled; hydration is not a save.
+    if (
+      previousState.settings &&
+      state.settings?.customAcpAgents !== previousState.settings.customAcpAgents
+    ) {
+      void reloadHostStructuredAgents()
+    }
   })
   // A status write re-reads only the hosts it touched; an unpaired host is forgotten without loading the rest.
   const stopStatuses = hostStatuses.subscribeStatusChanges((change) => {

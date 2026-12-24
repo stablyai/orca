@@ -18,7 +18,6 @@ import { createNonSecureContextUuid } from '../../../../../../shared/identifiers
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAcpRegistryAgentRemoval } from '../acp-registry/use-acp-registry-catalog'
-import { reloadHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
@@ -75,12 +74,7 @@ export function CustomAcpAgentsSetting({ settings }: Props): React.JSX.Element {
       }
     )
     setWriting(false)
-    if (!written) {
-      return false
-    }
-    // New chats list this machine's agents from its runtime, which reads the saved settings.
-    void reloadHostStructuredAgents()
-    return true
+    return written
   }
   const openDraft = (next: CustomAcpAgentDraft | null): void => {
     setSaveState('idle')
