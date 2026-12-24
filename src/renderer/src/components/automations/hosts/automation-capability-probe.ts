@@ -7,6 +7,7 @@ import {
   AUTOMATION_SURFACE_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
+  AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE,
   AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY,
   AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY,
@@ -19,6 +20,7 @@ import {
 } from './automation-capability-identity'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED,
@@ -37,6 +39,13 @@ export class AutomationHostScopeUnsupportedError extends Error {
     super(message)
     this.name = 'AutomationHostScopeUnsupportedError'
   }
+}
+
+/** An older host has no `automation.rerun`: ask for the update instead of showing its raw code. */
+export function rethrowRerunError(error: unknown): never {
+  throw hasRuntimeRpcErrorCode(error, 'method_not_found')
+    ? new AutomationHostScopeUnsupportedError(AUTOMATION_RERUN_UPDATE_REQUIRED_MESSAGE)
+    : error
 }
 
 export const AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS = 60_000

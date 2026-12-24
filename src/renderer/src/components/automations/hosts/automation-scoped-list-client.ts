@@ -1,6 +1,7 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
 import { callAuthority } from './automation-authority-call'
+import { updateFenced } from './automation-fenced-update'
 import type {
   Automation,
   AutomationCreateInput,
@@ -25,17 +26,15 @@ import type {
   AutomationDestination,
   AutomationOwnerPrecondition
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
-import {
-  toRuntimeAutomationCreateInput,
-  toRuntimeAutomationUpdateInput
-} from './automation-host-client'
+import { toRuntimeAutomationCreateInput } from './automation-host-client'
 import {
   assertAuthorityCapability,
   getConfirmedAutomationRuntimeId,
   prepareAutomationLaunchSetup,
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
-  AutomationHostScopeUnsupportedError
+  AutomationHostScopeUnsupportedError,
+  rethrowRerunError
 } from './automation-capability-probe'
 import {
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,
@@ -197,36 +196,6 @@ export async function listAutomationRunsPageForOwner(
   return await listRunsPageFenced(owner.authority, automationId, ownerPrecondition(owner), options)
 }
 
-/** Share owned/orphan mutation transport and capability probing; only the fence precondition differs. */
-async function updateFenced(
-  authority: AutomationAuthorityRef,
-  id: string,
-  updates: AutomationUpdateInput,
-  expectedOwner: AutomationOwnerPrecondition,
-  destination?: AutomationDestination,
-  currentSkipScheduleSpread?: boolean
-): Promise<Automation> {
-  await assertOwnerFencingSupported(authority)
-  const prepared = await prepareAutomationLaunchSetup(authority, updates, {
-    currentSkipScheduleSpread
-  })
-  const result = await callAuthority<{ automation: Automation }>(
-    authority,
-    'automation.update',
-    {
-      id,
-      updates: toRuntimeAutomationUpdateInput(prepared),
-      expectedOwner,
-      destination
-    },
-    updates.skipScheduleSpread === true ||
-      (updates.skipScheduleSpread === false && currentSkipScheduleSpread === true)
-      ? getConfirmedAutomationRuntimeId(authority, true)
-      : undefined
-  )
-  return result.automation
-}
-
 async function deleteFenced(
   authority: AutomationAuthorityRef,
   id: string,
@@ -311,6 +280,20 @@ export async function runAutomationNowForOwner(
     id,
     expectedOwner
   })
+  return result.run
+}
+
+export async function rerunAutomationForOwner(
+  owner: AutomationOwnerRef,
+  automationId: string,
+  runId: string
+): Promise<AutomationRun> {
+  await assertOwnerFencingSupported(owner.authority)
+  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.rerun', {
+    automationId,
+    runId,
+    expectedOwner: ownerPrecondition(owner)
+  }).catch(rethrowRerunError)
   return result.run
 }
 
