@@ -1,6 +1,7 @@
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { canQueryRemoteBranchName } from '../../refs/resolution/branch-conflict-ref-probes'
 import {
   hasCommitObjectViaGitExec,
   isFullGitObjectId
@@ -178,13 +179,13 @@ export async function resolveEffectiveWorktreeBase(
   return { effectiveBase, effectiveBaseOid }
 }
 
-/** Peel raw full commit OIDs with ^{commit} so an OID-named tag cannot hijack `branch`/`checkout`. */
+/** Peel with ^{commit} so an OID-named tag or a remote's branch cannot hijack `worktree add`. */
 export function formatWorktreeStartPoint(effectiveBase: string, effectiveBaseOid?: string): string {
   if (effectiveBaseOid) {
     return `${effectiveBaseOid}^{commit}`
   }
   const trimmed = effectiveBase.trim()
-  return isFullGitObjectId(trimmed) ? `${trimmed}^{commit}` : effectiveBase
+  return canQueryRemoteBranchName(trimmed) ? `${trimmed}^{commit}` : effectiveBase
 }
 
 export async function hasWorktreeBaseCommitRef(
@@ -295,22 +296,4 @@ export async function isTrackingCandidateFallbackUsable(
     trackingRef
   )
   return probe.status !== 'absent'
-}
-
-export type WorktreeBaseRefPresence = 'present' | 'absent' | 'unknown'
-
-/** Exact ref probes preserve unknown on execution failure; inject the runner to support relay hosts too. */
-export async function probeWorktreeBaseRefPresence(
-  runGit: (args: string[]) => Promise<{ stdout: string }>,
-  qualifiedRef: string
-): Promise<WorktreeBaseRefPresence> {
-  if (!isSafeGitRefName(qualifiedRef)) {
-    return 'unknown'
-  }
-  try {
-    await runGit(['show-ref', '--verify', '--quiet', '--', qualifiedRef])
-    return 'present'
-  } catch (error) {
-    return isShowRefNoMatchError(error) ? 'absent' : 'unknown'
-  }
 }

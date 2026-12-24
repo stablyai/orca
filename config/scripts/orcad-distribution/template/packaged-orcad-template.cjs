@@ -1,5 +1,5 @@
 // Desktop deployment template ships JS/addons for every target, with no Node runtime (D2); SSH/managed deployments materialize its slots.
-// Reseal SignPath-modified binaries: node config/scripts/packaged-orcad-template.cjs --reseal-signed <appDir> <signedListFile>.
+// Reseal SignPath-modified binaries: node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed <appDir> <signedListFile>.
 const { createHash } = require('node:crypto')
 const {
   closeSync,
@@ -8,10 +8,12 @@ const {
   readFileSync,
   readSync,
   readdirSync,
+  renameSync,
   writeFileSync
 } = require('node:fs')
 const { basename, join, relative, resolve, sep } = require('node:path')
 const {
+  ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
@@ -70,6 +72,26 @@ function assertOrcadTemplateBuilt(
 
 function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
+function writeFileAtomic(filePath, content) {
+  const tempPath = `${filePath}.${process.pid}.tmp`
+  writeFileSync(tempPath, content)
+  renameSync(tempPath, filePath)
+}
+
+function stampPackagedOrcadTemplateVersion(templateDir, version) {
+  if (typeof version !== 'string' || version.length === 0) {
+    return
+  }
+  const packageJsonPath = join(templateDir, ...ORCAD_CLI_PACKAGE_FILENAME.split('/'))
+  const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'))
+  if (packageJson.version === version) {
+    return
+  }
+  // Temp-and-rename avoids mutating hard-linked files in out/orcad-template.
+  writeFileAtomic(packageJsonPath, `${JSON.stringify({ ...packageJson, version })}\n`)
+  resealOrcadTemplateManifest(templateDir, [ORCAD_CLI_PACKAGE_FILENAME])
 }
 
 function isMachO(path) {
@@ -132,12 +154,12 @@ function resealOrcadTemplateManifest(templateDir, signedPaths) {
       throw new Error(`[packaged-orcad-template] ${path} is not a template manifest entry`)
     }
   }
-  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  writeFileAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
 }
 
 // Notarization requires Developer ID on nested Mach-O: afterPack signs, reseals and verifies exact shipped bytes.
 async function finalizePackagedOrcadTemplate(resourcesDir, options) {
-  const { platform, env = process.env, signMacBinary } = options
+  const { platform, version, env = process.env, signMacBinary } = options
   const templateDir = join(resourcesDir, ORCAD_TEMPLATE_RESOURCE_DIR)
   if (!existsSync(templateDir)) {
     if (isOrcadTemplateRequired(env)) {
@@ -148,6 +170,7 @@ async function finalizePackagedOrcadTemplate(resourcesDir, options) {
   }
   // Deduplicate byte-identical ripgrep (including darwin-*) before macOS signing rewrites Mach-O bytes.
   compactPackagedOrcadRipgrep(resourcesDir)
+  stampPackagedOrcadTemplateVersion(templateDir, version)
   let signedDarwinRipgrep = false
   if (platform === 'darwin') {
     for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
@@ -207,7 +230,8 @@ module.exports = {
   orcadTemplateMacEntitlements,
   orcadTemplateMacSignIgnore,
   resealOrcadTemplateManifest,
-  resealSignedWindowsApp
+  resealSignedWindowsApp,
+  stampPackagedOrcadTemplateVersion
 }
 
 if (require.main === module) {

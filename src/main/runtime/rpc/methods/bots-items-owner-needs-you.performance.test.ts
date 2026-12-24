@@ -163,7 +163,7 @@ describe('bots.items.owner.list needsYouOnly scale contract', () => {
       chatExists: () => true,
       chatRoot: (id) => id,
       threadChats: () => [],
-      automationRunChats: () => [],
+      automationRunChat: () => false,
       notify: () => {},
       sendMail: async () => true
     })

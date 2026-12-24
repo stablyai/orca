@@ -2,7 +2,10 @@ import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import { registerAppWindow } from '../../window/app-window-registry'
-import { BackendRuntimeCoreIpcNotifyParamsSchema } from '../../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../../shared/backend/backend-control-lane'
 import {
   installBackendWorktreeVisibility,
   worktreeSenderWindow
@@ -65,8 +68,9 @@ function open(id: number, kind: 'main' | 'workspace' | 'dashboard') {
 it('only full windows own worktrees or keep watchers visible across reconnects', () => {
   const states: unknown[] = []
   const bridge = installBackendWorktreeVisibility({
-    async callRuntimeControl(_, params) {
-      states.push(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params).args[0])
+    async callRuntimeControl(method, params) {
+      expect(method).toBe(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD)
+      states.push(BackendRuntimeControlNotifyParamsSchema.parse(params).args[0])
     }
   })
   const main = open(1, 'main')
@@ -116,8 +120,9 @@ it('only full windows own worktrees or keep watchers visible across reconnects',
 it('parks a never-shown window even if the OS reports it visible across reconnect', () => {
   const visible: unknown[] = []
   const bridge = installBackendWorktreeVisibility({
-    async callRuntimeControl(_, params) {
-      const state = BackendRuntimeCoreIpcNotifyParamsSchema.parse(params).args[0]
+    async callRuntimeControl(method, params) {
+      expect(method).toBe(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD)
+      const state = BackendRuntimeControlNotifyParamsSchema.parse(params).args[0]
       if (state && typeof state === 'object' && 'visible' in state) {
         visible.push(state.visible)
       }
