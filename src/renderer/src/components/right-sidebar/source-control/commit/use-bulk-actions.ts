@@ -24,6 +24,13 @@ import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/g
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 
+/** Shared operation token so work started in an old worktree cannot finish the current one. */
+export type SourceControlBulkOperation = {
+  begin: () => number
+  finish: (operation: number) => void
+  clearSelection: (operation: number) => void
+}
+
 /** Handlers run with void; catch Git failures to avoid silent unhandled rejections. */
 function reportBulkMutationFailure(error: unknown): void {
   console.error('[SourceControl] bulk stage/unstage failed', error)
@@ -76,6 +83,26 @@ export function useSourceControlBulkActions({
     bulkWorktreeIdRef.current = activeWorktreeId
     bulkOperationRef.current += 1
   }, [activeWorktreeId])
+  const bulkOperation = useMemo<SourceControlBulkOperation>(
+    () => ({
+      begin: () => {
+        const operation = ++bulkOperationRef.current
+        setIsExecutingBulk(true)
+        return operation
+      },
+      finish: (operation) => {
+        if (bulkOperationRef.current === operation) {
+          setIsExecutingBulk(false)
+        }
+      },
+      clearSelection: (operation) => {
+        if (bulkOperationRef.current === operation) {
+          clearSelection()
+        }
+      }
+    }),
+    [clearSelection]
+  )
   const { bulkStagePaths, bulkUnstagePaths } = useSelectedPaths(selectedKeys, flatEntriesByKey)
   const selectedKeySet = selectedKeys
 
@@ -84,8 +111,7 @@ export function useSourceControlBulkActions({
       if (!worktreePath || isExecutingBulk) {
         return
       }
-      const operation = ++bulkOperationRef.current
-      setIsExecutingBulk(true)
+      const operation = bulkOperation.begin()
       await runWithFinally(
         async () => {
           try {
@@ -97,17 +123,13 @@ export function useSourceControlBulkActions({
               connectionId: sourceControlConnectionId(sourceControlScope, activeWorktreeId ?? null)
             })
             await refreshActiveGitStatusAfterMutation()
-            if (bulkOperationRef.current === operation) {
-              clearSelection()
-            }
+            bulkOperation.clearSelection(operation)
           } catch (error) {
             reportBulkMutationFailure(error)
           }
         },
         () => {
-          if (bulkOperationRef.current === operation) {
-            setIsExecutingBulk(false)
-          }
+          bulkOperation.finish(operation)
         }
       )
     },
@@ -115,7 +137,7 @@ export function useSourceControlBulkActions({
       sourceControlScope,
       activeRepoTarget,
       activeWorktreeId,
-      clearSelection,
+      bulkOperation,
       isExecutingBulk,
       refreshActiveGitStatusAfterMutation,
       worktreePath
@@ -180,7 +202,7 @@ export function useSourceControlBulkActions({
 
   return {
     isExecutingBulk,
-    setIsExecutingBulk,
+    bulkOperation,
     bulkStagePaths,
     bulkUnstagePaths,
     selectedKeySet,

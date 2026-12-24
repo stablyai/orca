@@ -117,4 +117,59 @@ describe('useSourceControlBulkActions', () => {
     expect(clearSelection).toHaveBeenCalledTimes(1)
     expect(result.current.isExecutingBulk).toBe(false)
   })
+
+  it('keeps the reselected worktree selection when an old operation finishes after A to B to A', async () => {
+    const stageA = deferred()
+    mocks.bulkStage.mockImplementationOnce(() => stageA.promise)
+
+    const clearSelection = vi.fn()
+    const entryA = makeEntry('a.ts')
+    const selectedA = new Set([entryA.key])
+    const flatA = new Map([[entryA.key, entryA]])
+    const refresh = vi.fn(async () => {})
+
+    const { result, rerender } = renderHook(
+      ({ worktreeId, selectedKeys, flatEntriesByKey }) =>
+        useSourceControlBulkActions({
+          selectedKeys,
+          flatEntriesByKey,
+          activeRepoTarget: { kind: 'local' },
+          activeWorktreeId: worktreeId,
+          worktreePath: `/repo/${worktreeId}`,
+          grouped: EMPTY_GROUPS,
+          isStatusTruncated: false,
+          clearSelection,
+          refreshActiveGitStatusAfterMutation: refresh
+        }),
+      {
+        initialProps: {
+          worktreeId: 'wt-a',
+          selectedKeys: new Set<string>(),
+          flatEntriesByKey: new Map<string, FlatEntry>()
+        }
+      }
+    )
+
+    let pendingA: Promise<void> = Promise.resolve()
+    act(() => {
+      pendingA = result.current.handleStageAllPaths(['a.ts'])
+    })
+    expect(result.current.isExecutingBulk).toBe(true)
+
+    rerender({
+      worktreeId: 'wt-b',
+      selectedKeys: new Set<string>(),
+      flatEntriesByKey: new Map<string, FlatEntry>()
+    })
+    rerender({ worktreeId: 'wt-a', selectedKeys: selectedA, flatEntriesByKey: flatA })
+    expect(result.current.isExecutingBulk).toBe(false)
+
+    await act(async () => {
+      stageA.resolve()
+      await pendingA
+    })
+
+    expect(clearSelection).not.toHaveBeenCalled()
+    expect(result.current.isExecutingBulk).toBe(false)
+  })
 })
