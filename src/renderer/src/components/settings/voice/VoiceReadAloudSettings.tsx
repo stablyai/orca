@@ -46,6 +46,8 @@ export function VoiceReadAloudSettings(): React.JSX.Element {
     setPending(false)
   }
 
+  // An unknown server must not open a blank form over a saved one.
+  const loadFailed = !loading && status === null
   const configured = status?.configured === true
   const readable = configured && !status.unreadable
   const description = !configured
@@ -113,11 +115,20 @@ export function VoiceReadAloudSettings(): React.JSX.Element {
               variant="outline"
               size="sm"
               disabled={pending || loading}
-              onClick={() => setDialogOpen(true)}
+              onClick={() => {
+                if (loadFailed) {
+                  setLoading(true)
+                  void refresh()
+                } else {
+                  setDialogOpen(true)
+                }
+              }}
             >
-              {configured
-                ? t('components.settings.voice.readAloud.edit', 'Edit')
-                : t('components.settings.voice.readAloud.setUp', 'Set up')}
+              {loadFailed
+                ? t('common.retry', 'Retry')
+                : configured
+                  ? t('components.settings.voice.readAloud.edit', 'Edit')
+                  : t('components.settings.voice.readAloud.setUp', 'Set up')}
             </Button>
           )}
           {configured ? (

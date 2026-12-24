@@ -13,8 +13,10 @@ export function whenDictationSettles(
     const { isStarting, isRecording, isProcessing } = host.getDictation()
     return isStarting || isRecording || isProcessing
   }
+  // A new start would discard a recording kept for Retry.
+  const settle = (): void => (host.getDictation().failure ? failed : ready)()
   if (!busy()) {
-    ready()
+    settle()
     return () => {}
   }
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -24,7 +26,7 @@ export function whenDictationSettles(
     }
     unsubscribe()
     // After the host's own render, so the new start sees it idle.
-    timer = setTimeout(host.getDictation().failure ? failed : ready)
+    timer = setTimeout(settle)
   })
   const { isStarting, isRecording } = host.getDictation()
   // Already finishing: a second stop would finish it twice.

@@ -14,6 +14,7 @@ import {
   type DictationKeptRecording
 } from '../../dictation/dictation-kept-recording'
 import {
+  canStartDictation,
   initialDictationSession,
   transitionDictationSession,
   type DictationSession,
@@ -110,7 +111,7 @@ function installDictation() {
       dispatch({ type: action === 'stop' ? 'stop' : 'cancel' })
       return
     }
-    if (sessionRef.current.phase !== 'idle') {
+    if (!canStartDictation(sessionRef.current.phase)) {
       return
     }
     const target = captureInsertionTarget()
@@ -124,6 +125,8 @@ function installDictation() {
   document.addEventListener(DICTATION_CONTROL_EVENT, listener)
   return {
     phase: () => sessionRef.current.phase,
+    /** A failed recording, kept for Retry. */
+    fail: () => act(() => dispatch({ type: 'fail' })),
     uninstall: () => document.removeEventListener(DICTATION_CONTROL_EVENT, listener),
     final: async (text: string) => {
       await act(async () => {
@@ -305,6 +308,31 @@ it('sends only what was spoken, leaving typed words and an interrupted dictation
 
   expect(send).toHaveBeenCalledExactlyOnceWith('spoken in the call')
   expect(composer.draft()).toBe('typed earlier dictated for later')
+})
+
+it('waits muted instead of starting over a recording kept for Retry', async () => {
+  const { call } = mountCall(openComposer('agent-session:one'))
+  dictation.fail()
+  await act(async () => call().start())
+  expect(dictation.phase()).toBe('error')
+  expect(call().muted).toBe(true)
+})
+
+it('keeps a restarted call open when an earlier turn is refused late', async () => {
+  const { call, send } = mountCall(openComposer('agent-session:one'))
+  let refuse = (): void => {}
+  send.mockImplementationOnce(
+    () => new Promise<boolean>((resolve) => (refuse = () => resolve(false)))
+  )
+  await act(async () => call().start())
+  speakAndPause()
+  await dictation.final('what broke')
+  await dictation.finish()
+  act(() => call().end())
+  await act(async () => call().start())
+  await act(async () => refuse())
+  expect(send).toHaveBeenCalledOnce()
+  expect(call().muted).toBe(false)
 })
 
 it('keeps a turn that did not transcribe completely as a draft and mutes', async () => {

@@ -102,6 +102,8 @@ export function useBotVoiceCall({
   const turnStartedRef = useRef(false)
 
   const turnRef = useRef<VoiceCallTurn | null>(null)
+  // Which call is open: a refusal can land after it was ended and started again.
+  const callRef = useRef(0)
 
   /** Back to the user's turn; the mic opens unless the call is muted. */
   const listenAgain = useCallback(() => setPhase('listening'), [])
@@ -111,6 +113,7 @@ export function useBotVoiceCall({
     playbackRef.current?.cancel()
     playbackRef.current = null
     turnRef.current?.keep()
+    callRef.current++
     setPhase('off')
   }, [])
   const endRef = useRef(end)
@@ -142,7 +145,11 @@ export function useBotVoiceCall({
       sentRef.current = { text: words, after }
       return send(words)
     }
+    const call = callRef.current
     turn.finish(sendWords, (heard) => {
+      if (callRef.current !== call) {
+        return
+      }
       // Words that didn't go stay in the draft, and the call waits muted beside them.
       if (heard) {
         setMuted(true)
@@ -215,7 +222,10 @@ export function useBotVoiceCall({
       }
     })
     const state = useAppStore.getState().dictationState
-    if (canStartDictation(state)) {
+    if (state === 'error') {
+      // A new start would discard the recording kept for Retry.
+      setMuted(true)
+    } else if (canStartDictation(state)) {
       begin()
     } else {
       // A dictation already running finishes into its draft, then the call listens.

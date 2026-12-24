@@ -125,9 +125,12 @@ export function useMobileDictationAudioChunks(capture: DictationCapture, run: Mo
       recording: run.recording.current,
       // Like desktop: stop as the user would, so what the host kept is transcribed and inserted.
       stopAtAudioLimit: () => {
+        // The limit can be acknowledged after a stop, while the last chunks are still in flight.
+        if (run.status.current === 'recording' || run.status.current === 'processing') {
+          run.cutShort.current = true
+        }
         if (run.status.current === 'recording') {
           run.onAudioLimitReached.current?.()
-          run.cutShort.current = true
           void run.finish.current(dictationSessionErrorMessage('no-speech'))
         }
       }

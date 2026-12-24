@@ -56,6 +56,24 @@ it('stops a running dictation once and waits for its words before the call start
   expect(dictation.ready).toHaveBeenCalledOnce()
 })
 
+it('does not start over a recording already kept when the call starts', () => {
+  const ready = vi.fn()
+  const failed = vi.fn()
+  const idle = { isStarting: false, isRecording: false, isProcessing: false }
+  whenDictationSettles(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only these fields.
+      getDictation: () => ({ ...idle, failure: { message: 'offline' } }) as never,
+      subscribe: () => () => {},
+      stop: vi.fn()
+    },
+    ready,
+    failed
+  )
+  expect(ready).not.toHaveBeenCalled()
+  expect(failed).toHaveBeenCalledOnce()
+})
+
 it('does not start over a recording kept for Retry', () => {
   const dictation = runningDictation()
   dictation.settle({ message: 'offline' })
