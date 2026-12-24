@@ -1,6 +1,6 @@
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type { ProviderRateLimits as Limits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import { getClaudeUsageHostDenialSeq } from '../providers/claude/claude-usage-admission'
 import type { ClaudeUsageAdmissionOutcome as Out } from '../providers/claude/claude-usage-holds'
@@ -30,7 +30,7 @@ export type InactiveClaudeFetchHost = {
   finishCycle: (controller: AbortController) => void
   readsByHome: () => Map<string, Promise<Limits>>
   allowUsagePanelSupplement: () => boolean
-  networkProxySettings: () => NetworkProxySettings | undefined
+  networkProxySettings: () => ClaudeUsageProxySettings | undefined
   cache: Map<string, Limits>
   fetching: Set<string>
   mergeFetch: (f: Limits, b: Limits | null, c: Limits | null, at: number) => Limits
