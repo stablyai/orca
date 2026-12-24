@@ -49,7 +49,13 @@ describe('generatedBranchPath', () => {
 
   it('keeps an explicit type within the word cap after stripping an echoed prefix', () => {
     expect(path('team-fix/123-login-page-crash', 'team')).toBe('fix/123-login-page')
+    expect(path('team/fix/123-login', 'team')).toBe('fix/123-login')
     expect(path('fix/123-login', 'fix')).toBeUndefined()
+  })
+
+  it('keeps completed names distinct from starter leaves after restart', () => {
+    expect(path('fix/octopus')).toBeUndefined()
+    expect(path('fix/octopus-2')).toBeUndefined()
   })
 
   it.each(['CON/login', 'fix/LPT9', 'team-con/login', 'fix/a/b', 'fix//login', 'fix/a b'])(
