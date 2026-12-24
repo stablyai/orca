@@ -132,6 +132,8 @@ export function watchMainWindowLaunch(
         armTimer()
         return
       }
+      dispose()
+      return
     } else if (
       !extendedForLateTimer &&
       performance.now() - armedAt > MAIN_WINDOW_LAUNCH_TIMEOUT_MS + MAIN_WINDOW_LAUNCH_LATE_GRACE_MS

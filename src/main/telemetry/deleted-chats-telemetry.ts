@@ -11,6 +11,8 @@ import {
   JOURNAL_WRITER_EXITED_CODE,
   JournalIndeterminateWriteError
 } from '../native-chat/agent-session-journal/journal-sql-owner-worker'
+import { systemPowerGeneration } from '../power/system-power-lifecycle'
+import { isHostStoppingOrShuttingDown } from '../startup/quit/host-shutdown-state'
 import { track } from './client'
 import { HEALTH_SAMPLE_RATE } from './event-sampling'
 
@@ -196,12 +198,16 @@ export function classifyDeletedChatsDiscardFailure(
 
 /** One background pass deleting deleted chats' saved rows; reported once, if it did anything. */
 export class DeletedChatsDiscardPass {
+  stage: DeletedChatsDiscardStage = 'find'
   private failed = false
-  private stage: DeletedChatsDiscardStage | undefined
+  private failedStage: DeletedChatsDiscardStage | undefined
   private failureReason: DeletedChatsDiscardFailureReason | undefined
   private chats = 0
   private bytes = 0
   private readonly startedAt = performance.now()
+  private readonly powerGeneration = systemPowerGeneration()
+
+  constructor(private readonly stopped?: AbortSignal) {}
 
   /** One writer page: the bytes it freed, and whether it was the chat's last. */
   note(page: { more: unknown }): void {
@@ -209,10 +215,17 @@ export class DeletedChatsDiscardPass {
     this.chats += !page.more && 'discarded' in page && page.discarded === true ? 1 : 0
   }
 
-  fail(stage: DeletedChatsDiscardStage, error: unknown): void {
+  fail(error: unknown): void {
+    if (
+      this.stopped?.aborted ||
+      isHostStoppingOrShuttingDown() ||
+      systemPowerGeneration() !== this.powerGeneration
+    ) {
+      return
+    }
     this.failed = true
-    this.stage = stage
-    this.failureReason = classifyDeletedChatsDiscardFailure(stage, error)
+    this.failedStage = this.stage
+    this.failureReason = classifyDeletedChatsDiscardFailure(this.stage, error)
   }
 
   report(): void {
@@ -223,8 +236,8 @@ export class DeletedChatsDiscardPass {
       chats_bucket: countBucket(this.chats),
       bytes_bucket: bytesBucket(this.bytes),
       failed: this.failed,
-      ...(this.failed && this.stage && this.failureReason
-        ? { stage: this.stage, failure_reason: this.failureReason }
+      ...(this.failed && this.failedStage && this.failureReason
+        ? { stage: this.failedStage, failure_reason: this.failureReason }
         : {}),
       sample_rate: HEALTH_SAMPLE_RATE,
       elapsed_ms_bucket: durationBucket(performance.now() - this.startedAt)

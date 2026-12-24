@@ -279,8 +279,7 @@ export class JournalSqlDatabase {
   /** In the chat's lane after any conversion. Its epoch stays remembered as ready, so a conversion
    *  page listed before the deletion returns it instead of importing the original again. */
   forgetChat(sessionId: string, forget: () => Promise<boolean>): Promise<boolean> {
-    const run = () => this.conversions.ensure(sessionId).then(forget)
-    return this.serialize(sessionId, run).then(this.maintenance.noteDeletion)
+    return this.serialize(sessionId, () => this.conversions.ensure(sessionId).then(forget))
   }
 
   write(command: JournalWriterCommand): Promise<JournalWriterCommit> {
