@@ -33,7 +33,7 @@ function setup() {
     deps: { adapter: { startVoice } }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a call reads only these fields of the chat.
-  const chat = { host, sessionId: 'voice', origin: SESSION } as unknown as voiceChat.VoiceChat
+  const chat = { host, sessionId: 'voice' } as unknown as voiceChat.VoiceChat
   vi.spyOn(voiceChat, 'openVoiceChat').mockResolvedValue(chat)
 }
 

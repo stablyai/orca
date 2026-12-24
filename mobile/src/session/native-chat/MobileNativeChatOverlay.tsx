@@ -127,7 +127,7 @@ export function MobileNativeChatOverlayContent({
   const structuredDraft = controller.nativeChatStructured && controller.chatDraftKey
   const voice = useMobileLiveVoice({
     client: imageSource?.client ?? null,
-    sessionId: allowLiveVoice && structuredDraft ? sessionId : null,
+    sessionId: allowLiveVoice && structuredDraft && agent === 'codex' ? sessionId : null,
     scopeKey: sendSurfaceId,
     connection: connState,
     dictating: micActive || micStarting || micProcessing

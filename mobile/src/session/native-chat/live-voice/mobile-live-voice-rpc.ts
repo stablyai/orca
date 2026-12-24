@@ -17,8 +17,7 @@ const startOperation = defineRpcOperation({
   read: rpcResultVariant(
     'voice-answer',
     z.object({
-      sdp: z.string().max(65_536).startsWith('v=0'),
-      chatSessionId: z.string().optional()
+      sdp: z.string().max(65_536).startsWith('v=0')
     })
   )
 })

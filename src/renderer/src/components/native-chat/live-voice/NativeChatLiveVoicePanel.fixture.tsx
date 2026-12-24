@@ -17,8 +17,7 @@ const nothing = (): void => {}
 function panel(
   state: VoiceCallState,
   transcripts: LiveVoiceTranscript[] = [],
-  task?: VoiceTaskStatus,
-  openChat?: () => void
+  task?: VoiceTaskStatus
 ): React.JSX.Element {
   return (
     <div className="rounded-md border border-floating-border bg-floating-surface">
@@ -32,7 +31,6 @@ function panel(
         stop={nothing}
         cancelTask={nothing}
         addToDraft={nothing}
-        openChat={openChat}
       />
     </div>
   )
@@ -45,8 +43,7 @@ export const live = defineFixture({
 })
 export const needsAnswer = defineFixture({
   width: 320,
-  render: () =>
-    panel({ phase: 'live' }, SAID.slice(0, 1), { id: TASK_ID, phase: 'attention' }, nothing)
+  render: () => panel({ phase: 'live' }, SAID.slice(0, 1), { id: TASK_ID, phase: 'attention' })
 })
 export const failed = defineFixture({
   width: 320,

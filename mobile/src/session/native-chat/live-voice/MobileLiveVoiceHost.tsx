@@ -21,20 +21,20 @@ import {
   subscribeLiveVoice
 } from './mobile-live-voice-store'
 
-const OpenVoiceChatContext = createContext<(() => void) | null>(null)
+const OpenCallChatContext = createContext<(() => void) | null>(null)
 
-/** Opens the Codex chat doing the call's work, with the call still on; null when it is on screen. */
-export function MobileOpenVoiceChatButton() {
+/** Goes back to the call's chat, with the call still on; null when it is on screen. */
+export function MobileOpenCallChatButton() {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const open = useContext(OpenVoiceChatContext)
+  const open = useContext(OpenCallChatContext)
   return open ? (
     <MobilePendingButton
       style={styles.button}
       labelStyle={styles.buttonText}
       spinnerColor={colors.textSecondary}
-      label={t('chat.liveVoice.openChat', 'Open voice chat')}
+      label={t('chat.liveVoice.openChat', 'Open call chat')}
       onPress={open}
     />
   ) : null
@@ -74,7 +74,7 @@ export function MobileLiveVoiceHost({
     return tab && tab.id !== activeSessionTab?.id ? () => switchSessionTab(tab) : null
   }, [active, sessionTabs, chatSessionId, activeSessionTab?.id, switchSessionTab])
   return (
-    <OpenVoiceChatContext.Provider value={openChat}>
+    <OpenCallChatContext.Provider value={openChat}>
       {active && !chatShown ? (
         <View style={styles.bar}>
           <Text accessibilityLiveRegion="polite" style={styles.status}>
@@ -82,7 +82,7 @@ export function MobileLiveVoiceHost({
               ? t('chat.liveVoice.live', 'Microphone live')
               : t('chat.liveVoice.connecting', 'Connecting to GPT-Live 1.2…')}
           </Text>
-          <MobileOpenVoiceChatButton />
+          <MobileOpenCallChatButton />
           <MobilePendingButton
             style={styles.button}
             labelStyle={styles.buttonText}
@@ -93,7 +93,7 @@ export function MobileLiveVoiceHost({
         </View>
       ) : null}
       {children}
-    </OpenVoiceChatContext.Provider>
+    </OpenCallChatContext.Provider>
   )
 }
 

@@ -21,11 +21,9 @@ export type CallOptions = {
   sessionId: string
   onTask?: (status?: VoiceTaskStatus) => void
   onFrame?: (view: FrameView) => void
-  /** The Codex chat the call runs on. */
-  onChat: (sessionId: string | undefined) => void
   onLive: () => void
   onIssue: (issue: NativeChatLiveVoiceIssue) => void
   onTranscripts: (transcripts: LiveVoiceTranscript[]) => void
 }
 
-export type VoiceAnswer = { sdp: string; chatSessionId?: string }
+export type VoiceAnswer = { sdp: string }

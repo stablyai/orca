@@ -52,6 +52,6 @@ export const liveVoiceMethod = defineMethod({
     })
     calls.set(owner, next)
     const sdp = await next.start(ctx, params.sdp)
-    return { sdp, chatSessionId: next.chat?.sessionId }
+    return { sdp }
   }
 })

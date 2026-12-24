@@ -26,7 +26,6 @@ export function createNativeChatLiveVoiceCall({
   sessionId,
   onTask,
   onFrame,
-  onChat,
   onLive,
   onIssue,
   onTranscripts
@@ -256,7 +255,6 @@ export function createNativeChatLiveVoiceCall({
         }
       }
       if (!closed) {
-        onChat(answer.chatSessionId)
         void poll()
         await peer.setRemoteDescription({ type: 'answer', sdp: answer.sdp })
       }

@@ -72,7 +72,7 @@ function confirmLiveVoice(): Promise<boolean> {
       translate('chat.liveVoice.consentTitle', 'Start live voice?'),
       translate(
         'chat.liveVoice.consent',
-        'Starting voice sends microphone audio and recent messages from the voice chat to OpenAI through Codex. Codex does what you ask with its own tools.'
+        'Starting voice sends microphone audio and recent messages from this chat to OpenAI through Codex. Codex does what you ask with its own tools.'
       ),
       [
         {

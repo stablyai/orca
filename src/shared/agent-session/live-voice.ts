@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
-/** What the voice chat's agent is doing for the call. */
+/** What the call's agent is doing for the call. */
 export const voiceTaskStatus = lazyZodSchema(() =>
   z.object({ id: z.string().uuid(), phase: z.enum(['working', 'attention']) })
 )

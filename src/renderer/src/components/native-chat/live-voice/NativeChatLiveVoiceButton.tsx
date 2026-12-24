@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import {
   maybeSharedBotHost,
   subscribeSharedBotHosts
@@ -78,15 +77,14 @@ function NativeChatLiveVoicePopover({
   target,
   sessionId,
   composerRef,
-  canDraft,
-  worktreeId
+  canDraft
 }: VoiceButtonProps): React.JSX.Element {
   const t = useTranslate()
   const titleId = useId()
   const session = useSyncExternalStore(subscribeVoiceSession, () =>
     voiceSessionOf(target, sessionId)
   )
-  const { state = IDLE, transcripts = [], task, frame, chatSessionId } = session ?? {}
+  const { state = IDLE, transcripts = [], task, frame } = session ?? {}
   // Arriving from the call's other chat shows the panel that came along.
   const [open, setOpen] = useState(() => isActive(state) && session?.panelOpen === true)
   const endButton = useRef<HTMLButtonElement>(null)
@@ -162,19 +160,6 @@ function NativeChatLiveVoicePopover({
           stop={() => stopVoiceSession()}
           cancelTask={(id) => activeVoiceCall()?.cancelTask(id)}
           addToDraft={addToDraft}
-          openChat={
-            chatSessionId && chatSessionId !== sessionId
-              ? () =>
-                  void openDesktopStructuredSession(
-                    {
-                      kind: 'history',
-                      structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId },
-                      agent: 'codex'
-                    },
-                    { target, retry: 'open' }
-                  )
-              : undefined
-          }
           camera={
             frame && state.phase === 'live' ? (
               <VoiceCamera

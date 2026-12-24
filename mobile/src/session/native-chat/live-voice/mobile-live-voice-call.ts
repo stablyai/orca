@@ -15,7 +15,7 @@ import { mobileLiveVoiceRpc } from './mobile-live-voice-rpc'
 import type { MobileLiveVoiceBridge } from './use-mobile-live-voice-bridge'
 
 export type MobileLiveVoiceSnapshot = {
-  /** The Codex chat doing the work, once the call is answered. */
+  /** The chat the call runs in, once it is answered. */
   chatSessionId?: string
   task?: VoiceTaskStatus
   state: LiveVoiceState
@@ -165,7 +165,7 @@ export function createMobileLiveVoiceCall({
       const answer = await rpc.start(sdp)
       if (!closed) {
         hasAnswer = true
-        publish({ chatSessionId: answer.chatSessionId })
+        publish({ chatSessionId: sessionId })
         await bridge({ action: 'answer', callId, sdp: answer.sdp })
       }
     } catch (error) {

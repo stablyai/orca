@@ -62,8 +62,7 @@ export function NativeChatLiveVoicePanel({
   start,
   stop,
   cancelTask,
-  addToDraft,
-  openChat
+  addToDraft
 }: {
   titleId: string
   state: VoiceCallState
@@ -76,8 +75,6 @@ export function NativeChatLiveVoicePanel({
   stop: () => void
   cancelTask: (id: string) => void
   addToDraft: (turn: LiveVoiceTranscript) => void
-  /** Set when the call runs in another chat than this one. */
-  openChat?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const disclosureId = useId()
@@ -95,7 +92,7 @@ export function NativeChatLiveVoicePanel({
       <p id={disclosureId} className="mt-1 text-xs text-muted-foreground">
         {t(
           'components.native-chat.liveVoice.disclosure',
-          'Starting voice sends microphone audio and recent messages from the voice chat to OpenAI through Codex. Codex does what you ask with its own tools.'
+          'Starting voice sends microphone audio and recent messages from this chat to OpenAI through Codex. Codex does what you ask with its own tools.'
         )}
       </p>
       <div className="mt-3 flex min-h-6 items-center justify-between gap-2">
@@ -135,13 +132,13 @@ export function NativeChatLiveVoicePanel({
             {task?.phase === 'attention'
               ? t(
                   'components.native-chat.liveVoice.attention',
-                  'Codex needs your answer in the voice chat'
+                  'Codex needs your answer in this chat'
                 )
               : task
                 ? t('components.native-chat.liveVoice.working', 'Codex is working…')
                 : t(
                     'components.native-chat.liveVoice.ask',
-                    'Just say what you need. Codex does it in the voice chat, with that chat’s permissions.'
+                    'Just say what you need. Codex does it in this chat, with its permissions.'
                   )}
           </p>
           {task && (
@@ -150,17 +147,6 @@ export function NativeChatLiveVoicePanel({
             </Button>
           )}
         </div>
-      )}
-      {openChat && (
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          className="mt-2 self-start"
-          onClick={openChat}
-        >
-          {t('components.native-chat.liveVoice.openChat', 'Open voice chat')}
-        </Button>
       )}
       {camera}
       {state.phase === 'failed' && (

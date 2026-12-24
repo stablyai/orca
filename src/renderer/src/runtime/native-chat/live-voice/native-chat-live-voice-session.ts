@@ -15,15 +15,12 @@ export type VoiceCallState =
 
 export type VoiceSession = {
   target: RuntimeClientTarget
-  /** The chat voice was started from. */
   sessionId: string
-  /** The Codex chat doing the work; the same one when started there. */
-  chatSessionId?: string
   state: VoiceCallState
   transcripts: LiveVoiceTranscript[]
   task?: VoiceTaskStatus
   frame?: FrameView
-  /** The call's own panel, kept through a switch between its two chats. */
+  /** The call's own panel, kept through a switch away from its chat. */
   panelOpen: boolean
 }
 
@@ -46,16 +43,12 @@ export function subscribeVoiceSession(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** The call, for either of its two chats. */
+/** The call, for its own chat. */
 export function voiceSessionOf(
   target: RuntimeClientTarget,
   sessionId: string
 ): VoiceSession | undefined {
-  const key = chatKey(target, sessionId)
-  return session &&
-    [session.sessionId, session.chatSessionId].some(
-      (id) => id !== undefined && chatKey(session!.target, id) === key
-    )
+  return session && chatKey(session.target, session.sessionId) === chatKey(target, sessionId)
     ? session
     : undefined
 }
@@ -82,7 +75,6 @@ export function startVoiceSession(target: RuntimeClientTarget, sessionId: string
       sessionId,
       onTask: (task) => update({ task }),
       onFrame: (frame) => update({ frame }),
-      onChat: (chatSessionId) => update({ chatSessionId }),
       onLive: () => update({ state: { phase: 'live' } }),
       onIssue: (issue) => {
         call = null

@@ -23172,9 +23172,8 @@
     },
     "native-chat": {
       "liveVoice": {
-        "ask": "Just say what you need. Codex does it in the voice chat, with that chat’s permissions.",
+        "ask": "Just say what you need. Codex does it in this chat, with its permissions.",
         "cancelTask": "Cancel task",
-        "openChat": "Open voice chat",
         "transcriptYou": "You, by voice",
         "transcriptVoice": "Codex voice",
         "frame": {
@@ -23211,7 +23210,7 @@
         "label": "Voice conversation",
         "reconnect": "Reconnect",
         "start": "Start voice",
-        "disclosure": "Starting voice sends microphone audio and recent messages from the voice chat to OpenAI through Codex. Codex does what you ask with its own tools.",
+        "disclosure": "Starting voice sends microphone audio and recent messages from this chat to OpenAI through Codex. Codex does what you ask with its own tools.",
         "assistant": "Assistant",
         "connecting": "Connecting…",
         "live": "Microphone live",
@@ -23220,7 +23219,7 @@
         "stop": "End voice",
         "you": "You",
         "addToDraft": "Add to draft",
-        "attention": "Codex needs your answer in the voice chat",
+        "attention": "Codex needs your answer in this chat",
         "working": "Codex is working…"
       },
       "install": {

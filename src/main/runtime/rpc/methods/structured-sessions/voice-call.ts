@@ -1,7 +1,6 @@
 import { LiveVoicePhoto } from '../../../../codex/app-server/live-voice-photo'
 import { logVoiceCallEnd } from '../../../../codex/app-server/voice-call-log'
 import { VoiceCaptions } from '../../../../codex/app-server/voice-captions'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   LIVE_VOICE_MODEL,
   LIVE_VOICE_RECOVERY_MS
@@ -12,16 +11,11 @@ import { openVoiceChat, type VoiceChat } from './voice-chat'
 
 const START_TIMEOUT_MS = 42_000
 
-function instructions({ sessionId, origin }: VoiceChat): string {
+function instructions(): string {
   return [
     'The person is talking to you on a live voice call. What they say arrives in <realtime_delegation>, photos they take arrive as images, and your replies are spoken to them.',
     'Do the work yourself with your tools.',
-    'Reply in one to three short plain sentences, the outcome first. Never read out code, paths, URLs, IDs, tables or credentials.',
-    ...(origin === sessionId
-      ? []
-      : [
-          `This call was started from another chat about the same work. When you need what was said there, run \`orca agent read ${formatOrcaSessionAddress(origin)}\`.`
-        ])
+    'Reply in one to three short plain sentences, the outcome first. Never read out code, paths, URLs, IDs, tables or credentials.'
   ].join(' ')
 }
 
@@ -77,14 +71,14 @@ export class VoiceCall {
       this.turns = voiceChatTurns(ctx, chat)
       const woken = await chat.host.wake(chat.sessionId)
       if (!woken.ok) {
-        throw new Error('Codex could not start in the voice chat.')
+        throw new Error('Codex could not start in this chat.')
       }
       if (!this.stopped) {
         this.voice = chat.host.deps.adapter.startVoice?.({
           sessionId: chat.sessionId,
           sdp,
           model: LIVE_VOICE_MODEL,
-          instructions: instructions(chat),
+          instructions: instructions(),
           emit: (event) => {
             if (event.type === 'answer') {
               this.live = true

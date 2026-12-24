@@ -130,7 +130,7 @@ export function NativeChatPaneHeader({
             </TooltipContent>
           </Tooltip>
         ) : null}
-        {focused && liveVoice ? (
+        {focused && liveVoice && nativeChat.agent === 'codex' ? (
           <NativeChatLiveVoiceButton
             key={JSON.stringify([nativeChat.sessionId, liveVoice.target])}
             sessionId={nativeChat.sessionId}
