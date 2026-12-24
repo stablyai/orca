@@ -43,6 +43,10 @@ it('follows picked lines through a reload and never lands on other code', () => 
   // The closing brace of `total`, which `reset` and `parse` also have.
   expect(place(6, 6, licence, total, reset)).toEqual([9, 9])
 
+  // Only the lines on either side of it were edited.
+  const around = total.with(3, '  } // empty').with(5, '} // total')
+  expect(place(5, 5, licence, around, reset)).toEqual([8, 8])
+
   expect(place(5, 5, licence, edited, reset)).toBeNull()
   expect(place(5, 5, shortened, reset)).toBeNull()
   expect(place(4, 6, licence, edited, reset)).toBeNull()
