@@ -9,7 +9,7 @@ import { captureTerminalDropTransportOwner } from './terminal-drop-transport-own
 import { resolveAgentStagingWorktreePath } from '@/runtime/files/imports/agent-file-staging'
 import { getLocalWslDropTarget } from './terminal-drop-local-wsl'
 import { deliverNativeTerminalFileDrop } from './terminal-native-file-drop'
-import { readTerminalTypedAt } from './terminal-drop-typing'
+import { readTerminalTypedAt } from '../terminal-typed-input'
 import { terminalFileDropErrorMessage } from './terminal-native-file-drop-error'
 
 export type NativeTerminalFileDropArgs = {

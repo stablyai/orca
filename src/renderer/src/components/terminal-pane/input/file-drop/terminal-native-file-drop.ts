@@ -8,7 +8,7 @@ import { hasControlByte } from '../../../../../../shared/shell/launch/startup-co
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
 import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
-import { readTerminalTypedAt, recordTerminalDropPaste } from './terminal-drop-typing'
+import { readTerminalTypedAt, recordTerminalUntypedInput } from '../terminal-typed-input'
 import {
   reportTerminalDropUploadSkipsAndFailures,
   reportUnpastedTerminalDropUploads
@@ -292,7 +292,7 @@ async function pasteResolvedDropPaths(
   }
   showTerminalDropWriteFailure(writeResult)
   if (writeResult.writtenIndices.length > 0) {
-    recordTerminalDropPaste(args.tabId, args.pane.leafId, args.dropTarget.transport)
+    recordTerminalUntypedInput(args.tabId, args.pane.leafId, args.dropTarget.transport)
     if (
       args.previewPaths &&
       getCurrentTerminalDropTransport(args.manager, args.paneTransports, args.dropTarget)
