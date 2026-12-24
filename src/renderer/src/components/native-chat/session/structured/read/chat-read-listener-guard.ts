@@ -18,7 +18,8 @@ function throwSite(error: unknown): { errorName: string; reactError?: string; st
   const reactError = /^Minified React error #(\d+)/.exec(error.message)?.[1]
   const stack = error.stack ?? ''
   const messageAt = stack.indexOf(error.message)
-  const frames = (messageAt === -1 ? stack : stack.slice(messageAt + error.message.length))
+  // A stack without this message may hold an earlier one, whose lines can look like frames.
+  const frames = (messageAt === -1 ? '' : stack.slice(messageAt + error.message.length))
     .split('\n')
     .filter((line) => /^\s+at .+:\d+:\d+\)?$/.test(line))
     .slice(0, 4)
