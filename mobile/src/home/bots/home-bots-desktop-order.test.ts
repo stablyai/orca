@@ -22,6 +22,7 @@ const base = {
 }
 
 const bot = (key: string, extra: { computerKey?: string; pairedHostId?: string } = {}) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixtures carry only the fields orderHomeBotRows reads
   ({
     ...base,
     kind: 'bot',
@@ -31,6 +32,7 @@ const bot = (key: string, extra: { computerKey?: string; pairedHostId?: string }
   }) as unknown as HomeBotRow
 
 const group = (key: string) =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixtures carry only the fields orderHomeBotRows reads
   ({
     ...base,
     kind: 'group',
