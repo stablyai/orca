@@ -30,19 +30,19 @@ const folder = row(folderWorkspaceRepoId('group'), 'folder')
 const alpha = row('alpha', 'feature')
 const beta = row('beta', 'spawned')
 
-function childNames(nestsAcrossProjects?: (child: Worktree) => boolean): string[][] {
+function childNames(mayNest?: (child: Worktree) => boolean): string[][] {
   const parents = new Map([
     [getWorktreeHostIdentity(alpha), getWorktreeHostIdentity(folder)],
     [getWorktreeHostIdentity(beta), getWorktreeHostIdentity(alpha)]
   ])
-  const children = getSidebarLineageChildren(
+  const { nested: children } = getSidebarLineageChildren(
     [alpha, beta],
     {},
     new Map(),
     [],
     parents,
     [folder],
-    nestsAcrossProjects
+    mayNest
   )
   return [folder, alpha].map((parent) =>
     (children.get(getWorktreeHostIdentity(parent)) ?? []).map((child) => child.id)
