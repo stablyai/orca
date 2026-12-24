@@ -10,8 +10,16 @@ import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { crossNsNodeSocketProbe, posixCrossNamespaceDeadProbeCommand } from './orcad-cross-ns-probe'
-import { portStillFreeShellFunction } from './orcad-loopback-owner-gone-script'
+import {
+  type OrcadProbeMode,
+  crossNsNodeSocketProbe,
+  posixCrossNamespaceDeadProbeCommand
+} from './orcad-cross-ns-probe'
+import {
+  portStillFreeShellFunction,
+  runOwnerProbeCommand,
+  setAsideLeftoversShellFunctions
+} from './orcad-loopback-owner-gone-script'
 import { orcadLaunchCommand, type OrcadLaunchDetach } from './orcad-remote-launch'
 
 const HEADER = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid\n'
@@ -43,6 +51,7 @@ type Host = {
   otherDisk: string[]
   env: Record<string, string>
   connects: boolean
+  resets?: 'before connect' | 'after connect'
 }
 
 function errno(code: string): Error {
@@ -68,7 +77,7 @@ function stoppedServer(): Host {
   }
 }
 
-async function probe(host: Host, wslHost = true): Promise<string> {
+async function probe(host: Host, mode: OrcadProbeMode = 'wsl'): Promise<string> {
   const known = (file: string): boolean =>
     Object.keys(host.files).some((name) => name === file || name.startsWith(`${file}/`))
   const read = (table: Record<string, string>, file: string): string => {
@@ -81,7 +90,16 @@ async function probe(host: Host, wslHost = true): Promise<string> {
     existsSync: known,
     readFileSync: (file: string) => read(host.files, file),
     readlinkSync: (file: string) => read(host.links, file),
-    readdirSync: () => ['self', 'net', ...Object.keys(host.uids).map((dir) => dir.slice(6))],
+    readdirSync: (dir: string) => {
+      if (dir === '/proc') {
+        return ['self', 'net', ...Object.keys(host.uids).map((entry) => entry.slice(6))]
+      }
+      const open = Object.keys(host.links).filter((link) => link.startsWith(`${dir}/`))
+      if (open.length === 0) {
+        throw errno('EACCES')
+      }
+      return open.map((link) => link.slice(dir.length + 1))
+    },
     statSync: (file: string) => {
       if (file !== '/' && !known(file)) {
         throw errno('ENOENT')
@@ -101,20 +119,44 @@ async function probe(host: Host, wslHost = true): Promise<string> {
     })
     if (typeof target === 'string') {
       queueMicrotask(() => socket.emit('error', errno('ENOENT')))
+    } else if (host.resets) {
+      queueMicrotask(() => {
+        if (host.resets === 'after connect') {
+          socket.emit('connect')
+        }
+        socket.emit('error', errno('ECONNRESET'))
+      })
     } else if (host.connects) {
       queueMicrotask(() => socket.emit('connect'))
     }
     return socket
   }
+  const createServer = (): unknown => ({
+    on: () => {},
+    address: () => ({ port: 50_001 }),
+    listen: (_port: number, _address: string, listening: () => void) => {
+      if (host.files['/proc/net/tcp'] !== undefined) {
+        // 50001 is 0xC351.
+        host.files['/proc/net/tcp'] += row('0100007F:C351', '0A')
+      }
+      queueMicrotask(listening)
+    }
+  })
   const answers: string[] = []
   const modules: Record<string, unknown> = {
     'node:fs': fs,
-    'node:net': { ...net, createConnection },
+    'node:net': { ...net, createConnection, createServer },
     'node:path': path.posix
   }
-  runInNewContext(crossNsNodeSocketProbe(wslHost), {
+  runInNewContext(crossNsNodeSocketProbe(mode), {
     require: (name: string) => modules[name],
-    process: { argv: [META, LOCK, READINESS], env: host.env, getuid: () => 1000, exit: () => {} },
+    process: {
+      argv: [META, LOCK, READINESS],
+      env: host.env,
+      getuid: () => 1000,
+      exit: () => {},
+      kill: () => true
+    },
     console: { log: (answer: string) => answers.push(answer) },
     Buffer,
     URL,
@@ -158,7 +200,7 @@ describe('a dropped loopback connect to an earlier server', () => {
   })
 
   it('stays unknown on an SSH host, even one inside WSL', async () => {
-    expect(await probe(stoppedServer(), false)).toBe('UNKNOWN')
+    expect(await probe(stoppedServer(), 'ssh')).toBe('UNKNOWN')
   })
 
   const doubts: [string, (host: Host) => void][] = [
@@ -206,6 +248,120 @@ describe('a dropped loopback connect to an earlier server', () => {
   })
 })
 
+describe('setting aside the files of an earlier server', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const setAside = (host: Host): Promise<string> => probe(host, 'wsl-set-aside')
+  const listener = row('0100007F:1A90', '0A').replace(' 1 1\n', ' 4711 1\n')
+  const heldBy = (args: string): Host => {
+    const host = stoppedServer()
+    host.connects = true
+    host.files['/proc/net/tcp'] = HEADER + listener + OWN_CONNECT
+    host.files['/proc/60/cmdline'] = args
+    host.uids['/proc/60'] = 1000
+    host.links['/proc/50/fd/0'] = '/dev/null'
+    host.links['/proc/60/fd/9'] = 'socket:[4711]'
+    return host
+  }
+
+  it('needs no more than the ordinary proof for a dropped connect', async () => {
+    expect(await setAside(stoppedServer())).toBe('REFUSED@1A90')
+  })
+
+  it('accepts a connect nothing in WSL holds, such as one a Windows program took', async () => {
+    const host = stoppedServer()
+    host.connects = true
+    host.files['/proc/net/tcp'] = HEADER + OWN_CONNECT.replace(' 02 ', ' 01 ')
+    expect(await setAside(host)).toBe('REFUSED@1A90')
+  })
+
+  it.each(['before connect', 'after connect'] as const)(
+    'accepts a connect reset %s when nothing in WSL holds the port',
+    async (resets) => {
+      const host = { ...stoppedServer(), resets }
+      host.files['/proc/net/tcp'] = HEADER
+      expect(await setAside(host)).toBe('REFUSED@1A90')
+    }
+  )
+
+  it('names a server that is still running', async () => {
+    const orcad = '/home/u/.orca-remote/orcad-1/orcad\0--json\0--bind\x00127.0.0.1\0'
+    expect(await setAside(heldBy(orcad))).toBe('HELD:S:60')
+  })
+
+  it("never offers a user's own program for killing", async () => {
+    expect(await setAside(heldBy('node\0/home/u/orca/dev-server.js\0'))).toBe('HELD:P:6800:here')
+  })
+
+  it('blames another distro only when every process here could be read', async () => {
+    const host = heldBy('node\0server.js\0')
+    host.links['/proc/60/fd/9'] = 'socket:[1]'
+    expect(await setAside(host)).toBe('HELD:P:6800:other')
+    delete host.links['/proc/50/fd/0']
+    expect(await setAside(host)).toBe('HELD:P:6800:either')
+  })
+
+  const refusals: [string, string, (host: Host) => void][] = [
+    ['HELD:D:data', 'a data folder on another disk', (h) => h.otherDisk.push('/home/u/.orca')],
+    ['HELD:X:network', 'an unreadable table', (h) => delete h.files['/proc/net/tcp']],
+    ['HELD:X:network', 'no sign of its own connect', (h) => (h.files['/proc/net/tcp'] = HEADER)],
+    ['HELD:X:processes', 'hidden processes', (h) => delete h.uids['/proc/1']],
+    [
+      'HELD:X:container',
+      'Orca in another network namespace',
+      (h) => (h.links['/proc/50/ns/net'] = 'net:[2]')
+    ]
+  ]
+  it.each(refusals)('refuses with %s for %s', async (answer, _label, change) => {
+    const host = stoppedServer()
+    change(host)
+    expect(await setAside(host)).toBe(answer)
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('moving the leftover files', () => {
+  const dirs: string[] = []
+  afterEach(async () => await removeTempDirs(dirs.splice(0)))
+
+  const run = (between: string): { dir: string; stdout: string; status: number | null } => {
+    const dir = nodeFs.mkdtempSync(path.join(tmpdir(), 'orcad-set-aside-'))
+    dirs.push(dir)
+    nodeFs.writeFileSync(path.join(dir, 'meta'), 'old endpoint')
+    nodeFs.writeFileSync(path.join(dir, 'ready'), 'old readiness')
+    nodeFs.writeFileSync(path.join(dir, 'meta.set-aside'), 'an earlier copy')
+    const script =
+      `cd '${dir}'; orcad_meta_file=meta; orcad_rfile=ready; orcad_inst_lock=lock; ` +
+      'orcad_guard_abort() { echo "$1"; exit 1; }; orcad_ns_probe_fn() { echo REFUSED@1A90; }; ' +
+      `${setAsideLeftoversShellFunctions()} ${runOwnerProbeCommand('answer', true)} ${between} orcad_set_aside`
+    const { stdout, status } = spawnSync('/bin/sh', ['-c', script], { encoding: 'utf8' })
+    return { dir, stdout, status }
+  }
+
+  it('keeps one copy of each, replacing the previous one', () => {
+    const { dir, status } = run('')
+    expect(status).toBe(0)
+    expect(nodeFs.readdirSync(dir).toSorted()).toEqual(['meta.set-aside', 'ready.set-aside'])
+    expect(nodeFs.readFileSync(path.join(dir, 'meta.set-aside'), 'utf8')).toBe('old endpoint')
+  })
+
+  it('puts the first file back when the second cannot be moved', () => {
+    const { dir, stdout, status } = run('command() { case "$3" in meta) return 1 ;; esac; "$@"; };')
+    expect({ stdout, status }).toEqual({ stdout: 'HELD:X:move\n', status: 1 })
+    expect(nodeFs.readFileSync(path.join(dir, 'meta'), 'utf8')).toBe('old endpoint')
+    expect(nodeFs.readFileSync(path.join(dir, 'ready'), 'utf8')).toBe('old readiness')
+  })
+
+  it('moves nothing when a server started since the check', () => {
+    const { dir, stdout, status } = run('echo starting > lock;')
+    expect({ stdout, status }).toEqual({ stdout: 'HELD:X:changed\n', status: 1 })
+    expect(nodeFs.readFileSync(path.join(dir, 'meta'), 'utf8')).toBe('old endpoint')
+  })
+})
+
 describe.skipIf(process.platform === 'win32')("a compiled server's own answer", () => {
   const dirs: string[] = []
   afterEach(async () => await removeTempDirs(dirs.splice(0)))
@@ -229,7 +385,7 @@ describe.skipIf(process.platform === 'win32')("a compiled server's own answer", 
       dir,
       dir,
       '',
-      { useSlotRuntimeFn: 'pick', wslHost: true }
+      { useSlotRuntimeFn: 'pick', mode: 'wsl' }
     )
     const { stdout } = spawnSync(
       '/bin/sh',
@@ -265,7 +421,7 @@ describe('the launch command around the check', () => {
   const dirs: string[] = []
   afterEach(async () => await removeTempDirs(dirs.splice(0)))
 
-  const launch = (home: string, detach: OrcadLaunchDetach): string =>
+  const launch = (home: string, detach: OrcadLaunchDetach, setAsideLeftovers = false): string =>
     orcadLaunchCommand(
       getRemoteHostPlatform('linux-x64'),
       {
@@ -277,17 +433,28 @@ describe('the launch command around the check', () => {
         port: 6800,
         activationRoot: path.posix.join(home, 'activation')
       },
-      detach
+      detach,
+      [],
+      { setAsideLeftovers }
     )
 
   it.skipIf(process.platform === 'win32').each([
-    ['spawns while the port is still free', '', 'ORCAD_LAUNCH_SPAWNED'],
+    ['spawns while the port is still free', '', 'ORCAD_LAUNCH_SPAWNED', false, []],
     [
       'spawns nothing once a server has taken the port',
       row('0100007F:1A90', '0A'),
-      'ORCAD_LAUNCH_BLOCKED_REASON=U:UNKNOWN'
+      'ORCAD_LAUNCH_BLOCKED_REASON=U:UNKNOWN',
+      false,
+      []
+    ],
+    [
+      "sets files aside for the user's click only",
+      '',
+      'ORCAD_LAUNCH_SPAWNED',
+      true,
+      ['.orcad-readiness.set-aside']
     ]
-  ])('%s', (_label, rows, answer) => {
+  ])('%s', (_label, rows, answer, setAsideLeftovers, movedFiles) => {
     const home = nodeFs.mkdtempSync(path.join(tmpdir(), 'orcad-port-taken-'))
     dirs.push(home)
     for (const dir of ['slot', 'data', 'net', 'bin']) {
@@ -306,12 +473,17 @@ describe('the launch command around the check', () => {
     nodeFs.writeFileSync(path.join(home, 'bin', 'setsid'), '#!/bin/sh\nexec "$@"\n', {
       mode: 0o755
     })
-    const command = launch(home, 'setsid').replaceAll('/proc/net', path.join(home, 'net'))
+    const command = launch(home, 'setsid', setAsideLeftovers).replaceAll(
+      '/proc/net',
+      path.join(home, 'net')
+    )
     const { stdout, stderr } = spawnSync('/bin/sh', ['-c', command], {
       encoding: 'utf8',
       env: { ...process.env, PATH: `${path.join(home, 'bin')}:${process.env.PATH}` }
     })
     expect(`${stdout}${stderr}`).toContain(answer)
+    const slotFiles = nodeFs.readdirSync(path.join(home, 'slot'))
+    expect(slotFiles.filter((file) => file.endsWith('.set-aside'))).toEqual(movedFiles)
   })
 
   it('reads the port tables for a WSL launch, never for an SSH one', () => {
