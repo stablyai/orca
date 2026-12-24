@@ -36,6 +36,9 @@ export type PersistedOpenFile = {
   dirtyDraftContent?: string
   /** Base disk signature for re-detecting changed-on-disk conflicts after draft restore. */
   lastKnownDiskSignature?: string
+  /** Local file the unsaved draft was based on, before any offline link changes. */
+  loadedFileIdentity?: string
+  guardAliasWrites?: boolean
   /** Persist read-only only when true so log tabs stay read-only and older sessions stay writable. */
   readOnly?: boolean
   /** Opt-in streaming append for a read-only local log tab. */

@@ -1,4 +1,6 @@
 // Drafts stay on this desktop; commit retargets their host records and restore checks disk baselines.
+import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
 import type {
@@ -88,7 +90,7 @@ export function withoutOrcadMigrationDrafts(session: WorkspaceSessionState): Wor
     openFilesByWorktree: Object.fromEntries(
       Object.entries(session.openFilesByWorktree).map(([key, files]) => [
         key,
-        files.map(({ dirtyDraftContent: _draft, lastKnownDiskSignature: _base, ...file }) => file)
+        files.map((file) => omitStoredFields(file, EDITOR_DRAFT_FIELDS))
       ])
     )
   }

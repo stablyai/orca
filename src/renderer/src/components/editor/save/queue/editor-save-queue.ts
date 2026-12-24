@@ -231,7 +231,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       recordViewIds,
       operation.file,
       contentToSave,
-      discarded()
+      discarded(),
+      writeResult.fileIdentity
     )
     if (settledViewIds.length === 0) {
       return 'written'

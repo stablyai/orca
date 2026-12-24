@@ -92,7 +92,7 @@ function mergeAncestor(file: OpenFile): string | null {
 }
 
 /** Reads the file as it is on disk now; null when it cannot be read as text. */
-async function readDiskText(fileId: string): Promise<string | null> {
+async function readDiskText(fileId: string) {
   const state = useAppStore.getState()
   const file = state.openFiles.find((openFile) => openFile.id === fileId)
   const target = file
@@ -106,9 +106,10 @@ async function readDiskText(fileId: string): Promise<string | null> {
     filePath: file.filePath,
     relativePath: file.relativePath,
     worktreeId: file.worktreeId,
+    includeFileIdentity: target.kind === 'local',
     access: editorTabFileAccess(state, file)
   })
-  return result.isBinary ? null : result.content
+  return result.isBinary ? null : result
 }
 
 const liveTab = (fileId: string): OpenFile | undefined =>
@@ -122,7 +123,7 @@ const liveTab = (fileId: string): OpenFile | undefined =>
 export async function mergeOutsideChangeIntoEditor(
   fileId: string,
   host: Pick<CustomEditorHost, 'mergeOutsideChange'>,
-  readDisk: (fileId: string) => Promise<string | null> = readDiskText
+  readDisk = readDiskText
 ): Promise<boolean> {
   const file = liveTab(fileId)
   const ancestor = file ? mergeAncestor(file) : null
@@ -132,24 +133,32 @@ export async function mergeOutsideChangeIntoEditor(
   patch('busy', fileId, true)
   try {
     const disk = await readDisk(fileId).catch(() => null)
-    const merged = disk === null ? null : await host.mergeOutsideChange(disk, ancestor)
-    if (disk === null || merged === null || liveTab(fileId)?.externalMutation !== 'changed') {
+    if (disk === null || (file.guardAliasWrites && !disk.fileIdentity)) {
+      return false
+    }
+    const merged = await host.mergeOutsideChange(disk.content, ancestor)
+    if (merged === null || liveTab(fileId)?.externalMutation !== 'changed') {
       return false
     }
     const state = useAppStore.getState()
-    setEditorDiskBaseline(state, fileId, getDiskBaselineSignature(disk))
+    setEditorDiskBaseline(
+      state,
+      fileId,
+      getDiskBaselineSignature(disk.content),
+      disk.fileIdentity ?? null
+    )
     state.setExternalMutation(fileId, null)
-    recordCustomEditorAncestor(fileId, disk)
+    recordCustomEditorAncestor(fileId, disk.content)
     // The tab's saved text (what its dirty state compares to) is now this disk text, as after a
     // save; otherwise typing back to the old ancestor would look clean while disk differs.
     window.dispatchEvent(
       new CustomEvent<EditorFileSavedDetail>(ORCA_EDITOR_FILE_SAVED_EVENT, {
-        detail: { fileId, content: disk, recordViewIds: [fileId] }
+        detail: { fileId, content: disk.content, recordViewIds: [fileId] }
       })
     )
     // A write that landed after the snapshot is not merged yet: put the conflict back for it.
     const now = await readDisk(fileId).catch(() => null)
-    if (now !== disk) {
+    if (now?.content !== disk.content || now?.fileIdentity !== disk.fileIdentity) {
       useAppStore.getState().setExternalMutation(fileId, 'changed')
     }
     return true

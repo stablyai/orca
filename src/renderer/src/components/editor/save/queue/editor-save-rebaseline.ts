@@ -58,10 +58,15 @@ export function settleEditorRecordAfterWrite(
   viewIds: readonly string[],
   source: OpenFile,
   content: string,
-  discarded: boolean
+  discarded: boolean,
+  fileIdentity?: string | null
 ): string[] {
   const resourceKey = editorSaveResourceKey(source, store.getState())
   const signature = getWrittenContentDiskSignature(content)
+  const baseline = {
+    lastKnownDiskSignature: signature,
+    ...(fileIdentity !== undefined ? { loadedFileIdentity: fileIdentity ?? undefined } : {})
+  }
   const moved: OpenFile[] = []
   store.setState((state) => {
     let next = state
@@ -97,7 +102,7 @@ export function settleEditorRecordAfterWrite(
         ...next,
         ...writeEditorBuffer(next, file.id, {
           isDirty,
-          lastKnownDiskSignature: signature,
+          ...baseline,
           externalMutation:
             !discarded && file.externalMutation === 'changed' ? undefined : file.externalMutation
         }),
@@ -121,7 +126,7 @@ export function settleEditorRecordAfterWrite(
       } else {
         editorBufferKept[key] = {
           ...kept,
-          record: { ...kept.record, lastKnownDiskSignature: signature }
+          record: { ...kept.record, ...baseline }
         }
       }
     }

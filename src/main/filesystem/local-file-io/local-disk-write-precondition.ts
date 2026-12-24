@@ -9,6 +9,7 @@ import {
   FILE_WRITE_UNCHANGED,
   type FileWriteDiskComparison,
   type FileWriteDiskPrecondition,
+  type FileWriteSuccess,
   type FileWriteResult
 } from '../../../shared/file-write/file-write-disk-precondition'
 import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises'
@@ -20,30 +21,67 @@ import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
+  localFileIdentity,
+  openLocalWriteTarget,
   openLocalRegularFile,
   readLocalFileBounded
 } from './local-regular-file-read'
 import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { diskSignatureOfUtf8 } from './utf8-disk-signature'
 
+async function identifyWrittenFile(
+  handle: FileHandle,
+  result: FileWriteSuccess
+): Promise<FileWriteSuccess> {
+  const info = await handle.stat({ bigint: true }).catch(() => null)
+  return { ...result, fileIdentity: info ? (localFileIdentity(info) ?? null) : null }
+}
+
+async function writeTextFile(
+  filePath: string,
+  content: string,
+  includeFileIdentity: boolean
+): Promise<FileWriteSuccess> {
+  if (!includeFileIdentity) {
+    await writeFile(filePath, content, 'utf8')
+    return FILE_WRITE_OK
+  }
+  const handle = await open(filePath, 'w')
+  try {
+    await handle.writeFile(content, 'utf8')
+    return await identifyWrittenFile(handle, FILE_WRITE_OK)
+  } finally {
+    await handle.close()
+  }
+}
+
 /** Reads the file the writer is about to replace and reports why it no longer matches the baseline. */
 export async function checkLocalDiskWritePrecondition(
   filePath: string,
   precondition: FileWriteDiskPrecondition,
-  content: string
-): Promise<FileWriteDiskComparison> {
+  content: string,
+  includeFileIdentity = false
+): Promise<FileWriteDiskComparison | FileWriteSuccess> {
   let opened: Awaited<ReturnType<typeof openLocalRegularFile>>
   try {
     opened = await openLocalRegularFile(filePath)
   } catch (error) {
     // Error messages contain user paths that can spell arbitrary error codes.
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return compareDiskWritePrecondition(precondition, null, content)
+      return precondition.expectedFileIdentity !== undefined
+        ? 'missing'
+        : compareDiskWritePrecondition(precondition, null, content)
     }
     throw error
   }
   const { handle, stats } = opened
   try {
+    if (
+      precondition.expectedFileIdentity !== undefined &&
+      localFileIdentity(await handle.stat({ bigint: true })) !== precondition.expectedFileIdentity
+    ) {
+      return 'changed'
+    }
     const written = Buffer.from(content, 'utf8')
     const expectedLength = diskBaselineSignatureLength(precondition.expectedSignature)
     // Impossible decoded lengths reject before reading large files.
@@ -67,7 +105,9 @@ export async function checkLocalDiskWritePrecondition(
       throw error
     }
     if (buffer.equals(written)) {
-      return 'identical'
+      return includeFileIdentity
+        ? await identifyWrittenFile(handle, FILE_WRITE_UNCHANGED)
+        : 'identical'
     }
     if (!baselineFits || (await diskSignatureOfUtf8(buffer)) !== precondition.expectedSignature) {
       return 'changed'
@@ -137,18 +177,19 @@ async function editorWriteInodeKey(filePath: string): Promise<string | null> {
   try {
     const stats = await stat(filePath, { bigint: true })
     // Ignore inode zero, shared by unrelated files on some 9P/SMB mounts.
-    return stats.ino === 0n ? null : `${stats.dev}:${stats.ino}`
+    return localFileIdentity(stats) ?? null
   } catch {
     return null
   }
 }
 
-/** Creates the file with `mode` past the umask; false when the path exists. */
+/** Creates the file with the requested mode past the umask. An existing path needs a normal write. */
 async function createTextFileWithMode(
   filePath: string,
   content: string,
-  mode: number
-): Promise<boolean> {
+  mode: number,
+  includeFileIdentity: boolean
+): Promise<FileWriteSuccess | false> {
   let handle: FileHandle
   try {
     // From its first byte the file is no wider than `mode`.
@@ -163,10 +204,10 @@ async function createTextFileWithMode(
     await handle.writeFile(content, 'utf-8')
     // A filesystem without modes still keeps the restored text.
     await handle.chmod(mode).catch(() => {})
+    return includeFileIdentity ? await identifyWrittenFile(handle, FILE_WRITE_OK) : FILE_WRITE_OK
   } finally {
     await handle.close()
   }
-  return true
 }
 
 /** Serialize compare/write by canonical path then inode across IPC/runtime writers; external-process races remain possible during the read.
@@ -175,7 +216,8 @@ export async function writeLocalTextFileWithDiskPrecondition(
   requestedPath: string,
   content: string,
   precondition: FileWriteDiskPrecondition | undefined,
-  beforeWrite?: (path: string) => Promise<void>
+  beforeWrite?: (path: string) => Promise<void>,
+  includeFileIdentity = false
 ): Promise<FileWriteResult> {
   // A UNC drive-mount file opens only through its drive path; locks key on that one spelling.
   const filePath = windowsFsPath(requestedPath)
@@ -183,11 +225,18 @@ export async function writeLocalTextFileWithDiskPrecondition(
   if (!precondition) {
     await assertLocalWriteTargetIsRegularFile(filePath)
     await beforeWrite?.(requestedPath)
-    await writeFile(filePath, content, 'utf-8')
-    return FILE_WRITE_OK
+    return writeTextFile(filePath, content, includeFileIdentity)
   }
   const compareAndWrite = async (): Promise<FileWriteResult> => {
-    const diskConflict = await checkLocalDiskWritePrecondition(filePath, precondition, content)
+    const diskConflict = await checkLocalDiskWritePrecondition(
+      filePath,
+      precondition,
+      content,
+      includeFileIdentity
+    )
+    if (diskConflict && typeof diskConflict === 'object') {
+      return diskConflict
+    }
     if (diskConflict === 'identical') {
       return FILE_WRITE_UNCHANGED
     }
@@ -196,6 +245,28 @@ export async function writeLocalTextFileWithDiskPrecondition(
     }
     await assertLocalWriteTargetIsRegularFile(filePath)
     await beforeWrite?.(requestedPath)
+    if (precondition.expectedFileIdentity !== undefined) {
+      // A redirected symlink must never choose the file to truncate after the comparison.
+      const handle = await openLocalWriteTarget(filePath)
+      if (!handle) {
+        return { ok: false, diskConflict: 'missing' }
+      }
+      try {
+        if (
+          localFileIdentity(await handle.stat({ bigint: true })) !==
+          precondition.expectedFileIdentity
+        ) {
+          return { ok: false, diskConflict: 'changed' }
+        }
+        await handle.truncate(0)
+        await handle.writeFile(content, 'utf8')
+        return includeFileIdentity
+          ? { ok: true, fileIdentity: precondition.expectedFileIdentity }
+          : FILE_WRITE_OK
+      } finally {
+        await handle.close()
+      }
+    }
     if (precondition.allowMissing === true) {
       // The file's folder may have been deleted with it.
       await ensureDirectory(dirname(filePath))
@@ -207,11 +278,8 @@ export async function writeLocalTextFileWithDiskPrecondition(
       Number.isInteger(createMode) &&
       createMode >= 0 &&
       createMode <= 0o777 &&
-      (await createTextFileWithMode(filePath, content, createMode))
-    if (!created) {
-      await writeFile(filePath, content, 'utf-8')
-    }
-    return FILE_WRITE_OK
+      (await createTextFileWithMode(filePath, content, createMode, includeFileIdentity))
+    return created || writeTextFile(filePath, content, includeFileIdentity)
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.
   return runSerializedLocalFileWrite(filePath, compareAndWrite, () => ({

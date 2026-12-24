@@ -155,8 +155,9 @@ export function buildHydratedEditorSessionState(
       })
       // Restore logs clean, ignoring persisted dirty/draft/baseline so read-only tabs cannot become writable.
       const isReadOnly = pf.readOnly === true
-      if (!isReadOnly && pf.dirtyDraftContent !== undefined) {
-        editorDrafts[id] = pf.dirtyDraftContent
+      const draft = isReadOnly ? undefined : pf.dirtyDraftContent
+      if (draft !== undefined) {
+        editorDrafts[id] = draft
       }
       openFiles.push({
         id,
@@ -165,7 +166,7 @@ export function buildHydratedEditorSessionState(
         worktreeId,
         // Why: re-detect language on hydrate — older sessions stored ids from before extensions like .ipynb were supported.
         language: detectLanguage(pf.relativePath || pf.filePath),
-        isDirty: !isReadOnly && pf.dirtyDraftContent !== undefined,
+        isDirty: draft !== undefined,
         isPreview: pf.isPreview,
         runtimeEnvironmentId: pf.runtimeEnvironmentId,
         mirroredFromRuntimeSession: pf.mirroredFromRuntimeSession,
@@ -176,6 +177,9 @@ export function buildHydratedEditorSessionState(
           ? { isUntitled: true, deleteUntouchedOnClose: pf.deleteUntouchedOnClose }
           : {}),
         lastKnownDiskSignature: isReadOnly ? undefined : pf.lastKnownDiskSignature,
+        ...(draft !== undefined && !pf.runtimeEnvironmentId && !pf.externalSshTargetId
+          ? { loadedFileIdentity: pf.loadedFileIdentity, guardAliasWrites: pf.guardAliasWrites }
+          : {}),
         mode: 'edit'
       })
     }

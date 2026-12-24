@@ -5,11 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { runProcess } from '@orca/process-host'
 import { getPackagedAppRoot } from '../../runtime/app-launch/packaged-cli-interpreter'
 import { selectPluginTestNode, type PluginTestNode } from './plugin-test-node'
-
-/** Plugin test files `orca plugin test` runs. */
-export const PLUGIN_TEST_FILE = /\.test\.(?:tsx?|mts|jsx?|mjs)$/i
-// Not plugin sources: dependencies, Orca's own generated files, VCS and build output.
-const SKIPPED_DIRS = new Set(['node_modules', '.orca', '.git', 'dist', 'out', 'coverage'])
+import { isPluginTestDirectory, PLUGIN_TEST_FILE } from './plugin-test-files'
 
 /** The app this CLI belongs to: `<Resources>/app.asar.unpacked` when packaged, else the checkout. */
 export const pluginAppRoot = (): string =>
@@ -32,7 +28,7 @@ export async function findPluginTestFiles(dir: string): Promise<string[]> {
   const walk = async (folder: string): Promise<void> => {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRS.has(entry.name) && !entry.name.startsWith('.')) {
+        if (isPluginTestDirectory(entry.name)) {
           await walk(join(folder, entry.name))
         }
       } else if (entry.isFile() && PLUGIN_TEST_FILE.test(entry.name)) {

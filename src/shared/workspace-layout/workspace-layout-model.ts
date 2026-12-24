@@ -9,6 +9,7 @@ import type { ClosedTerminalTabTombstone } from './terminal-surfaces/closed-term
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { TabContentType, TabGroupLayoutNode } from './tab-groups/tab-types'
 import type { TerminalGrid, TerminalPaneLayoutNode, TerminalTab } from './terminal-tab-types'
+import type { EditorDraft } from './persistence/workspace-layout-beside'
 import type { PersistedOpenFile } from '../workspace-session/workspace-session-state-types'
 import type { BrowserWorkspace } from '../browser/workspaces/browser-workspace-types'
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
@@ -64,7 +65,7 @@ export type LayoutGroup = { id: string; tabOrder: string[] }
 /** An open editor file minus its unsaved draft (the view's) and what its tab and workspace hold. */
 export type LayoutEditorFile = Omit<
   PersistedOpenFile,
-  'dirtyDraftContent' | 'lastKnownDiskSignature' | 'isPreview' | 'worktreeId'
+  keyof EditorDraft | 'isPreview' | 'worktreeId'
 >
 
 /** A browser tab minus the live page state its host view reports. */

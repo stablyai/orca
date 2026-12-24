@@ -13,6 +13,8 @@ export const persistedOpenFileSchema = lazyZodSchema(() =>
     externalSshTargetId: z.string().trim().min(1).optional(),
     dirtyDraftContent: z.string().optional(),
     lastKnownDiskSignature: z.string().optional(),
+    loadedFileIdentity: z.string().optional(),
+    guardAliasWrites: z.boolean().optional(),
     readOnly: z.boolean().optional(),
     liveTail: z.boolean().optional(),
     isUntitled: z.boolean().optional(),

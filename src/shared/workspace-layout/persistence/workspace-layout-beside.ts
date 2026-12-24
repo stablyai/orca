@@ -1,5 +1,6 @@
 // Loader separates layout from view selections, reported content facts and untouched carried fields; Serializer recombines them into compatible disk records.
 
+import { pickStoredFields } from './stored-record-fields'
 import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
 import type { BrowserWorkspace } from '../../browser/workspaces/browser-workspace-types'
 import type { ClosedTerminalTabTombstonesByTabId } from '../terminal-surfaces/closed-terminal-tab-tombstones'
@@ -88,9 +89,23 @@ export type DesktopLayoutView = Pick<WorkspaceSessionState, ViewSessionField> & 
   editorDrafts: Record<string, Record<string, EditorDraft>>
 }
 
-export type EditorDraft = Pick<PersistedOpenFile, 'dirtyDraftContent' | 'lastKnownDiskSignature'>
+export const EDITOR_DRAFT_FIELDS = [
+  'dirtyDraftContent',
+  'lastKnownDiskSignature',
+  'loadedFileIdentity',
+  'guardAliasWrites'
+] as const
+export type EditorDraft = Pick<PersistedOpenFile, (typeof EDITOR_DRAFT_FIELDS)[number]>
 
-export const EDITOR_DRAFT_FIELDS = ['dirtyDraftContent', 'lastKnownDiskSignature'] as const
+export function editorDraftSnapshot(file: EditorDraft, content: string): EditorDraft {
+  return { ...pickStoredFields(file, EDITOR_DRAFT_FIELDS), dirtyDraftContent: content }
+}
+
+export function sameEditorDraft(a: EditorDraft | null, b: EditorDraft | null): boolean {
+  return (
+    a === b || (a !== null && b !== null && EDITOR_DRAFT_FIELDS.every((key) => a[key] === b[key]))
+  )
+}
 
 export const BROWSER_TAB_LAYOUT_FIELDS = [
   'id',

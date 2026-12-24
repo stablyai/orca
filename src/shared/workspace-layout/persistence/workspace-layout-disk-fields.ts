@@ -198,6 +198,8 @@ const FILE = {
   externalSshTargetId: own('file', 'externalSshTargetId'),
   dirtyDraftContent: own('editorDraft', 'dirtyDraftContent'),
   lastKnownDiskSignature: own('editorDraft', 'lastKnownDiskSignature'),
+  loadedFileIdentity: own('editorDraft', 'loadedFileIdentity'),
+  guardAliasWrites: own('editorDraft', 'guardAliasWrites'),
   readOnly: own('file', 'readOnly'),
   liveTail: own('file', 'liveTail'),
   isUntitled: own('file', 'isUntitled'),

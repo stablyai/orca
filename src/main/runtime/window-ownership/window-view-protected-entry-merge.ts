@@ -1,3 +1,5 @@
+import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import type { TerminalLayoutSnapshot } from '../../../shared/workspace-layout/terminal-tab-types'
 import type { TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -90,7 +92,7 @@ export function mergeProtectedOpenFiles(
     incomingPaths.add(file.filePath)
     const prev = storedByPath.get(file.filePath)
     if (prev && file.dirtyDraftContent === undefined && prev.dirtyDraftContent !== undefined) {
-      return { ...file, dirtyDraftContent: prev.dirtyDraftContent }
+      return { ...file, ...pickStoredFields(prev, EDITOR_DRAFT_FIELDS) }
     }
     return file
   })

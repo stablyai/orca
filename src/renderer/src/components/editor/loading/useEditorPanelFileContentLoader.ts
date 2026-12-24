@@ -7,8 +7,7 @@ import {
   isWorktreeConnectionResolved
 } from '@/lib/workspace/ownership/connection-context'
 import { useAppStore } from '@/store/index'
-import { getRuntimeFileReadScope } from '@/runtime/files/runtime-file-routing'
-import { keepShownCsvPreview, readEditorCsvFileContent } from '../csv/preview/csv-file-content'
+import { keepShownCsvPreview } from '../csv/preview/csv-file-content'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
@@ -204,7 +203,6 @@ export function useEditorPanelFileContentLoader({
           readTarget = acquisition.context.target
           readConnectionId = acquisition.context.connectionId
         }
-        const readScope = getRuntimeFileReadScope(readTarget, readConnectionId)
         const access = restoredOpenFile
           ? editorTabFileAccess(useAppStore.getState(), restoredOpenFile)
           : undefined
@@ -220,6 +218,7 @@ export function useEditorPanelFileContentLoader({
           connectionId: readConnectionId,
           expectedExternalSshTargetId: restoredOpenFile?.externalSshTargetId,
           includeLocalLogMetadata: isLiveTailLogTab,
+          includeFileIdentity: restoredOpenFile?.mode === 'edit' && !isLiveTailLogTab,
           access,
           terminalArtifactGrantId: readGrantId,
           expectedEnvironmentPairingRevision: readGrantPairing,
@@ -228,11 +227,10 @@ export function useEditorPanelFileContentLoader({
           notebookLimit: restoredOpenFile !== undefined && !restoredOpenFile.readOnly,
           ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
         }
-        const readPathKey = `${readScope ?? ''}::${filePath}`
-        const key = `${readPathKey}::${JSON.stringify(acquisition?.provenance)}::${access?.kind ?? ''}${allowPagedPreview ? '' : '::editable'}${options?.wakeWslDistro ? '::wake' : ''}${readArgs.notebookLimit ? '::notebook' : ''}`
-        const result = await readEditorPanelFileContent(key, options, () =>
-          readEditorCsvFileContent(readArgs, allowPagedPreview)
-        )
+        const result = await readEditorPanelFileContent(readArgs, options, {
+          allowPagedPreview,
+          provenance: acquisition?.provenance
+        })
         if (!requestCurrent()) {
           return
         }

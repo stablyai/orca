@@ -56,13 +56,18 @@ export function stampCleanTabDiskBaseline(
       )?.lastKnownDiskSignature
       if (modelBaseline !== undefined) {
         setEditorDiskBaseline(state, id, modelBaseline)
-        if (diskSignature !== modelBaseline) {
+        if (
+          diskSignature !== modelBaseline ||
+          (loadedFile.guardAliasWrites &&
+            (!loadedFile.loadedFileIdentity ||
+              loadedFile.loadedFileIdentity !== result.fileIdentity))
+        ) {
           setModelExternalMutation(state, id, 'changed')
         }
       }
       return
     }
-    const moved = setEditorDiskBaseline(state, id, diskSignature)
+    const moved = setEditorDiskBaseline(state, id, diskSignature, result.fileIdentity ?? null)
     // Clean-model drafts are stale except Markdown trailing-whitespace differences against this exact disk version.
     clearDraftUnlessWhitespaceOnly(state, loadedFile, result, diskSignature)
     for (const tab of moved) {
