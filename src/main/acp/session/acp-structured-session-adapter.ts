@@ -164,6 +164,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
+        session.reviewContext?.recordUserMessage(input.body, input.prependedContext)
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,

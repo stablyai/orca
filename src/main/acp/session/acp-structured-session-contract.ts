@@ -8,6 +8,7 @@ import type { AcpStructuredConnection } from '../process/acp-structured-connecti
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
 import type { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
+import type { AcpExternalPermissionReviewContextTracker } from '../requests/acp-external-permission-reviewer-context'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
 import type { StructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
@@ -28,6 +29,8 @@ export type AcpStructuredSession = {
   windowsPathext?: string
   /** Whether this chat currently holds an active orchestration worker dispatch. */
   hasActiveWorkerDispatch?: () => boolean
+  /** Session-scoped trusted user intent and compact tool metadata for external permission review. */
+  reviewContext?: AcpExternalPermissionReviewContextTracker
   /** Session modes this launch reports as Orca's permission modes. */
   permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
   /** The chat's permission choice this agent applies now; a pick moves it once applied. */

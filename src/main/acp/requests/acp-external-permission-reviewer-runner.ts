@@ -24,8 +24,8 @@ import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generati
 import { spawnSourceControlAgent } from '../../text-generation/execution/source-control-agent-launch'
 import { cancelLocalGeneration } from '../../text-generation/execution/source-control-generation-lanes'
 import type { AcpRequestPresentation } from '../acp-dialects/acp-dialect'
+import { buildExternalPermissionReviewPrompt } from './acp-external-permission-reviewer-prompt'
 import {
-  buildExternalPermissionReviewPrompt,
   EXTERNAL_PERMISSION_REVIEW_TIMEOUT_MS,
   NON_TOOL_FREE_REVIEWER_AGENTS,
   parseExternalPermissionReviewOutput,
@@ -161,7 +161,8 @@ export async function reviewAcpPermissionWithExternalAgent(
     agent: input.agent,
     cwd: input.cwd,
     request: input.request,
-    policy: input.settings.policy
+    policy: input.settings.policy,
+    ...(input.context ? { context: input.context } : {})
   })
   if (prompt === null) {
     return {

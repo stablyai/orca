@@ -5,6 +5,7 @@ import type { StructuredAgentSessionSetOptionInput } from '../../../native-chat/
 import { isAutoPermissionOmitted } from '../../launch/acp-launch-permission-modes'
 import { acpRunningPermission } from '../../options/acp-live-permission-mode'
 import { AcpAgentError } from '../../transport/acp-errors'
+import { AcpExternalPermissionReviewContextTracker } from '../../requests/acp-external-permission-reviewer-context'
 import { acpAuthenticationRequired, acpSignInRequiredFailure } from '../../turns/acp-prompt-failure'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
 
@@ -20,6 +21,7 @@ export type AcpStructuredChild = Pick<
   | 'orcaCliCommand'
   | 'windowsPathext'
   | 'hasActiveWorkerDispatch'
+  | 'reviewContext'
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
@@ -67,8 +69,12 @@ export function readWindowsPathext(env: Readonly<Record<string, string>>): strin
 export function acpSpawnedChildFields(
   launch: { visualsScratchFolder?: string; backgroundCompactionApplied?: boolean },
   kept: unknown
-): Pick<AcpStructuredChild, 'visualsScratchFolder' | 'backgroundCompactionApplied'> {
+): Pick<
+  AcpStructuredChild,
+  'visualsScratchFolder' | 'backgroundCompactionApplied' | 'reviewContext'
+> {
   return {
+    reviewContext: new AcpExternalPermissionReviewContextTracker(),
     ...(launch.visualsScratchFolder ? { visualsScratchFolder: launch.visualsScratchFolder } : {}),
     ...(!kept && launch.backgroundCompactionApplied !== undefined
       ? { backgroundCompactionApplied: launch.backgroundCompactionApplied }

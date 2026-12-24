@@ -1,0 +1,173 @@
+// Journal reader and trusted-user-message windowing for external permission review context.
+import type {
+  AgentJournalItemBody,
+  AgentJournalMessageItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { journalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
+import type { JournalSqlReaderPool } from '../../native-chat/agent-session-journal/journal-sql-reader-pool'
+import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import type { AcpExternalPermissionReviewContextTracker } from './acp-external-permission-reviewer-context'
+import type { AcpExternalPermissionReviewer } from './acp-external-permission-reviewer-protocol'
+
+export const MAX_RECENT_USER_MESSAGES = 8
+const MAX_USER_MESSAGE_CHARS = 800
+const MAX_TOTAL_USER_MESSAGES_CHARS = 4_000
+const SAVED_USER_MESSAGES_LOAD_TIMEOUT_MS = 2_000
+
+export function normalizeReviewUserText(raw: string): string | null {
+  const collapsed = raw.replace(/\r\n/gu, '\n').trim()
+  return collapsed ? sliceAtCodeUnitLimit(collapsed, MAX_USER_MESSAGE_CHARS) : null
+}
+
+/** Extracts direct human composer text, stripping Orca-prepended context and rejecting agent-origin or idle messages. */
+export function extractDirectUserMessageText(
+  body: AgentJournalMessageItem,
+  prependedContext?: AgentSessionPrependedContext
+): string | null {
+  if (body.role !== 'user' || body.from !== undefined || body.command?.idle === true) {
+    return null
+  }
+  const leading = prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+  const merged =
+    prependedContext && 'textChars' in prependedContext ? prependedContext.textChars : 0
+  const texts = body.blocks
+    .slice(leading)
+    .flatMap((block, index) =>
+      block.type === 'text'
+        ? [index === 0 && merged > 0 ? block.text.slice(merged) : block.text]
+        : []
+    )
+    .map((text) => text.trim())
+    .filter((text) => text.length > 0)
+  return texts.length > 0 ? normalizeReviewUserText(texts.join('\n')) : null
+}
+
+export function mergeSavedAndLiveUserMessages(
+  saved: { first?: string; recent: readonly string[] } | null,
+  live: readonly string[]
+): { initialUserMessage?: string; recentUserMessages: string[] } {
+  const combined: string[] = saved ? [...saved.recent] : []
+  let overlap = 0
+  for (let len = Math.min(combined.length, live.length); len > 0; len -= 1) {
+    let matches = true
+    for (let i = 0; i < len; i += 1) {
+      if (combined[combined.length - len + i] !== live[i]) {
+        matches = false
+        break
+      }
+    }
+    if (matches) {
+      overlap = len
+      break
+    }
+  }
+  for (let i = overlap; i < live.length; i += 1) {
+    combined.push(live[i]!)
+  }
+  const first = saved?.first ?? combined[0]
+  const recent =
+    combined.length > MAX_RECENT_USER_MESSAGES
+      ? combined.slice(-MAX_RECENT_USER_MESSAGES)
+      : combined
+  if (recent.length === 0) {
+    return { recentUserMessages: [] }
+  }
+  const totalChars = recent.reduce((sum, text) => sum + text.length, 0)
+  if ((first === undefined || recent[0] === first) && totalChars <= MAX_TOTAL_USER_MESSAGES_CHARS) {
+    return { recentUserMessages: recent }
+  }
+  if (recent.length === 1) {
+    return { recentUserMessages: recent }
+  }
+  let remaining = MAX_TOTAL_USER_MESSAGES_CHARS - (first?.length ?? 0)
+  const selected: string[] = []
+  const stopIndex = first !== undefined && recent[0] === first ? 1 : 0
+  for (let i = recent.length - 1; i >= stopIndex; i -= 1) {
+    const message = recent[i]!
+    if (selected.length > 0 && message.length > remaining) {
+      break
+    }
+    selected.push(message)
+    remaining -= message.length
+  }
+  selected.reverse()
+  return { ...(first ? { initialUserMessage: first } : {}), recentUserMessages: selected }
+}
+
+type MessageVisitReader = {
+  visitItems: (
+    filter: { kinds: readonly ['message']; signal?: AbortSignal },
+    visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void
+  ) => Promise<void>
+}
+
+/** Reads verified direct human messages from a session's persisted journal while keeping O(1) memory. */
+export async function readSavedUserMessagesFromJournal(
+  reads: MessageVisitReader,
+  signal: AbortSignal
+): Promise<readonly string[]> {
+  let first: string | undefined
+  const recent: string[] = []
+  await reads.visitItems({ kinds: ['message'], signal }, (_itemId, _sequence, body) => {
+    if (body.kind !== 'message') {
+      return
+    }
+    const text = extractDirectUserMessageText(body)
+    if (!text) {
+      return
+    }
+    first ??= text
+    recent.push(text)
+    if (recent.length > MAX_RECENT_USER_MESSAGES) {
+      recent.shift()
+    }
+  })
+  if (recent.length === 0) {
+    return []
+  }
+  return first !== undefined && recent.length === MAX_RECENT_USER_MESSAGES && recent[0] !== first
+    ? [first, ...recent]
+    : recent
+}
+
+/** Lazily loads persisted direct human prompts once per session with a bounded timeout. */
+export async function loadSavedReviewContextMessages(
+  tracker: AcpExternalPermissionReviewContextTracker,
+  loader: (signal: AbortSignal) => Promise<readonly string[]>,
+  signal: AbortSignal
+): Promise<void> {
+  if (tracker.hasLoadedSavedUserMessages || signal.aborted) {
+    return
+  }
+  const controller = new AbortController()
+  const abortFromParent = (): void => controller.abort()
+  signal.addEventListener('abort', abortFromParent, { once: true })
+  const timer = setTimeout(() => controller.abort(), SAVED_USER_MESSAGES_LOAD_TIMEOUT_MS)
+  try {
+    const saved = await loader(controller.signal)
+    if (!signal.aborted) {
+      tracker.seedSavedUserMessages(saved)
+    }
+  } catch {
+    // Journal lookup is best-effort context; live messages and action review still proceed.
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', abortFromParent)
+  }
+}
+
+/** Attaches a journal-backed `readSavedUserMessages` reader to an external permission reviewer. */
+export function bindExternalPermissionReviewerJournal(
+  reviewer: AcpExternalPermissionReviewer | undefined,
+  readers: Pick<JournalSqlReaderPool, 'point'>
+): AcpExternalPermissionReviewer | undefined {
+  if (!reviewer) {
+    return undefined
+  }
+  return {
+    ...reviewer,
+    readSavedUserMessages: (sessionId, signal) =>
+      readSavedUserMessagesFromJournal(journalSqlReads(readers, sessionId), signal)
+  }
+}

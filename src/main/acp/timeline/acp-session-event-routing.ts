@@ -2,6 +2,7 @@ import type { AcpSessionEvent } from '../protocol/acp-session-events'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
 import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
+import { observeAcpReviewToolUpdate } from '../requests/acp-external-permission-reviewer-context'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { asReattachHistory } from '../history/acp-reattach-history'
@@ -40,6 +41,12 @@ export function reportAcpReadySessionUpdate(
   onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
   steeringChanged = false
 ): void {
+  observeAcpReviewToolUpdate(
+    session.reviewContext,
+    session.lane.translator.providerSessionId,
+    session.spec.dialect,
+    update
+  )
   if (update.sessionUpdate === 'usage_update' || reportsAcpOptions(update)) {
     noteAcpDeferredPermissionActivity(session, 'settled')
   } else if (STREAMING_UPDATES.has(update.sessionUpdate)) {

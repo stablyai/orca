@@ -1,0 +1,278 @@
+// Tracks trusted direct human prompts and compact, output-free recent tool metadata for external permission review.
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { SessionUpdate, ToolCallUpdate } from '../generated/acp-protocol.generated'
+import {
+  extractDirectUserMessageText,
+  MAX_RECENT_USER_MESSAGES,
+  mergeSavedAndLiveUserMessages,
+  normalizeReviewUserText
+} from './acp-external-permission-reviewer-journal'
+
+const MAX_TRACKED_ACTIONS = 16
+const MAX_SNAPSHOT_ACTIONS = 12
+const MAX_ACTION_NAME_CHARS = 80
+const MAX_ACTION_TITLE_CHARS = 160
+const MAX_TARGET_PATH_CHARS = 260
+const MAX_PATHS_PER_ACTION = 4
+const MAX_RECENT_WRITTEN_PATHS = 16
+
+const PATH_INPUT_KEYS = [
+  'Path',
+  'path',
+  'filePath',
+  'file_path',
+  'TargetFile',
+  'target_file',
+  'Destination',
+  'destination',
+  'AbsolutePath',
+  'absolute_path'
+] as const
+
+const WRITE_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'write_file',
+  'edit_file',
+  'create_file',
+  'write_to_file',
+  'replace_file_content',
+  'multi_replace_file_content',
+  'write',
+  'edit',
+  'multiedit',
+  'notebookedit',
+  'apply_patch',
+  'str_replace_editor',
+  'str_replace_based_edit_tool'
+])
+
+export type ExternalPermissionReviewRecentAction = {
+  toolKind: string
+  toolName: string | null
+  title: string | null
+  status: string
+  targetPaths?: readonly string[]
+}
+
+export type ExternalPermissionReviewContext = {
+  initialUserMessage?: string
+  recentUserMessages: readonly string[]
+  recentActions: readonly ExternalPermissionReviewRecentAction[]
+  recentWrittenPaths: readonly string[]
+  scratchFolder?: string
+}
+
+type TrackedAction = {
+  toolCallId: string
+  toolKind: string
+  toolName: string | null
+  title: string | null
+  status: string
+  targetPaths: string[]
+  isWrite: boolean
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function normalizeSingleLine(raw: string | null | undefined, limit: number): string | null {
+  if (typeof raw !== 'string') {
+    return null
+  }
+  const singleLine = raw.replace(/\s+/gu, ' ').trim()
+  return singleLine ? sliceAtCodeUnitLimit(singleLine, limit) : null
+}
+
+function extractTargetPaths(update: ToolCallUpdate): string[] {
+  const paths: string[] = []
+  const push = (candidate: unknown): void => {
+    if (typeof candidate !== 'string' || paths.length >= MAX_PATHS_PER_ACTION) {
+      return
+    }
+    const trimmed = candidate.trim()
+    if (!trimmed) {
+      return
+    }
+    const bounded = sliceAtCodeUnitLimit(trimmed, MAX_TARGET_PATH_CHARS)
+    if (!paths.includes(bounded)) {
+      paths.push(bounded)
+    }
+  }
+  if (Array.isArray(update.locations)) {
+    for (const location of update.locations) {
+      push(location.path)
+    }
+  }
+  if (isRecord(update.rawInput)) {
+    for (const key of PATH_INPUT_KEYS) {
+      push(update.rawInput[key])
+    }
+  }
+  return paths
+}
+
+function isWriteTool(toolKind: string, toolName: string | null): boolean {
+  if (toolKind === 'edit') {
+    return true
+  }
+  if (!toolName) {
+    return false
+  }
+  const normalized = toolName.trim().toLowerCase()
+  const baseName = normalized.split(':').at(-1) ?? normalized
+  return WRITE_TOOL_NAMES.has(normalized) || WRITE_TOOL_NAMES.has(baseName)
+}
+
+export class AcpExternalPermissionReviewContextTracker {
+  private savedWindow: { first?: string; recent: string[] } | null = null
+  private savedLoaded = false
+  private readonly liveUserMessages: string[] = []
+  private firstLiveUserMessage: string | undefined
+  private readonly actions = new Map<string, TrackedAction>()
+  private readonly writtenPaths: string[] = []
+
+  get hasLoadedSavedUserMessages(): boolean {
+    return this.savedLoaded
+  }
+
+  seedSavedUserMessages(messages: readonly string[]): void {
+    if (this.savedLoaded) {
+      return
+    }
+    this.savedLoaded = true
+    let first: string | undefined
+    const recent: string[] = []
+    for (const raw of messages) {
+      const text = normalizeReviewUserText(raw)
+      if (!text) {
+        continue
+      }
+      first ??= text
+      recent.push(text)
+      if (recent.length > MAX_RECENT_USER_MESSAGES) {
+        recent.shift()
+      }
+    }
+    this.savedWindow = recent.length > 0 ? { ...(first ? { first } : {}), recent } : null
+  }
+
+  recordUserMessage(
+    body: AgentJournalMessageItem,
+    prependedContext?: AgentSessionPrependedContext
+  ): void {
+    const text = extractDirectUserMessageText(body, prependedContext)
+    if (!text) {
+      return
+    }
+    this.firstLiveUserMessage ??= text
+    this.liveUserMessages.push(text)
+    if (this.liveUserMessages.length > MAX_RECENT_USER_MESSAGES) {
+      this.liveUserMessages.shift()
+    }
+  }
+
+  observeToolUpdate(update: ToolCallUpdate, dialect?: Pick<AcpDialect, 'toolName'>): void {
+    const callId = update.toolCallId
+    const previous = this.actions.get(callId)
+    const toolKind = update.kind ?? previous?.toolKind ?? 'other'
+    const toolName =
+      normalizeSingleLine(dialect?.toolName?.(update) ?? update.name, MAX_ACTION_NAME_CHARS) ??
+      previous?.toolName ??
+      null
+    const title =
+      normalizeSingleLine(update.title, MAX_ACTION_TITLE_CHARS) ?? previous?.title ?? null
+    const status = update.status ?? previous?.status ?? 'pending'
+    const targetPaths = [...(previous?.targetPaths ?? [])]
+    for (const path of extractTargetPaths(update)) {
+      if (targetPaths.length >= MAX_PATHS_PER_ACTION) {
+        break
+      }
+      if (!targetPaths.includes(path)) {
+        targetPaths.push(path)
+      }
+    }
+    const isWrite = previous?.isWrite === true || isWriteTool(toolKind, toolName)
+    this.actions.delete(callId)
+    this.actions.set(callId, {
+      toolCallId: callId,
+      toolKind,
+      toolName,
+      title,
+      status,
+      targetPaths,
+      isWrite
+    })
+    while (this.actions.size > MAX_TRACKED_ACTIONS) {
+      const oldest = this.actions.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      this.actions.delete(oldest)
+    }
+    if (isWrite && status === 'completed') {
+      for (const path of targetPaths) {
+        const existingIndex = this.writtenPaths.indexOf(path)
+        if (existingIndex !== -1) {
+          this.writtenPaths.splice(existingIndex, 1)
+        }
+        this.writtenPaths.push(path)
+        if (this.writtenPaths.length > MAX_RECENT_WRITTEN_PATHS) {
+          this.writtenPaths.shift()
+        }
+      }
+    }
+  }
+
+  snapshot(options?: {
+    excludeToolCallId?: string
+    scratchFolder?: string
+  }): ExternalPermissionReviewContext {
+    const saved =
+      this.savedWindow ??
+      (this.firstLiveUserMessage !== undefined
+        ? { first: this.firstLiveUserMessage, recent: [] }
+        : null)
+    const { initialUserMessage, recentUserMessages } = mergeSavedAndLiveUserMessages(
+      saved,
+      this.liveUserMessages
+    )
+    const recentActions: ExternalPermissionReviewRecentAction[] = []
+    for (const action of this.actions.values()) {
+      if (action.toolCallId !== options?.excludeToolCallId) {
+        recentActions.push({
+          toolKind: action.toolKind,
+          toolName: action.toolName,
+          title: action.title,
+          status: action.status,
+          ...(action.targetPaths.length > 0 ? { targetPaths: [...action.targetPaths] } : {})
+        })
+      }
+    }
+    const scratchFolder = normalizeSingleLine(options?.scratchFolder, MAX_TARGET_PATH_CHARS)
+    return {
+      ...(initialUserMessage ? { initialUserMessage } : {}),
+      recentUserMessages,
+      recentActions: recentActions.slice(-MAX_SNAPSHOT_ACTIONS),
+      recentWrittenPaths: [...this.writtenPaths],
+      ...(scratchFolder ? { scratchFolder } : {})
+    }
+  }
+}
+
+/** Observes live root-session tool updates for the session's review context tracker. */
+export function observeAcpReviewToolUpdate(
+  tracker: AcpExternalPermissionReviewContextTracker | undefined,
+  providerSessionId: string,
+  dialect: Pick<AcpDialect, 'toolName' | 'toolCallAgentId'>,
+  update: SessionUpdate
+): void {
+  if (
+    tracker &&
+    (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
+    dialect.toolCallAgentId?.(providerSessionId, update.toolCallId) === undefined
+  ) {
+    tracker.observeToolUpdate(update, dialect)
+  }
+}
