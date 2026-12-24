@@ -22,6 +22,7 @@ import {
 } from './session-delete-target'
 import { tryDeleteWslUncPaths, WslDeleteValidationError } from '../../wsl/filesystem/wsl-unc-delete'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
 
 /** Desktop moves to Trash; a plain-Node host has none, so it removes permanently after the user confirmed. */
 export type AiVaultSessionPathRemover = (removal: AiVaultSessionDeleteRemoval) => Promise<void>
@@ -65,7 +66,7 @@ async function executeAiVaultSessionDelete(
       }
       for (const dir of [slotDir, join(slotDir, 'brain')]) {
         const st = await lstat(dir).catch((e: unknown) =>
-          isENOENT(e) ? null : isENOTDIR(e) ? 'not-dir' : Promise.reject(e)
+          isENOENT(e) ? null : hasErrorCode(e, 'ENOTDIR') ? 'not-dir' : Promise.reject(e)
         )
         if (st === 'not-dir' || (st && (st.isSymbolicLink() || !st.isDirectory()))) {
           const reason =
@@ -197,7 +198,7 @@ async function inspectLocalRemoval(
     if (isENOENT(error)) {
       return 'missing'
     }
-    if (isENOTDIR(error)) {
+    if (hasErrorCode(error, 'ENOTDIR')) {
       return 'unexpected-target-kind'
     }
     throw error
@@ -242,8 +243,4 @@ async function inspectLocalRemoval(
   }
 
   return 'ready'
-}
-
-function isENOTDIR(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOTDIR'
 }
