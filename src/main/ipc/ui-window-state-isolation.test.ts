@@ -288,7 +288,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: false,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        showWorkerProjectIcon: false,
+        workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true },
         hideSleepingWorkers: false
       },
       nextValue: {
@@ -297,7 +297,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        showWorkerProjectIcon: true,
+        workerDisplay: { projectBadge: true, agentIcon: false, timestamp: true, status: false },
         hideSleepingWorkers: true
       }
     },
@@ -364,7 +364,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: false,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        showWorkerProjectIcon: false,
+        workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true },
         hideSleepingWorkers: true
       }
     })
@@ -395,7 +395,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hideSleepingBots: false,
       hideSharedBots: false,
       hidePoppedOutBots: false,
-      showWorkerProjectIcon: false,
+      workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true },
       hideSleepingWorkers: true
     })
 
@@ -426,7 +426,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        showWorkerProjectIcon: false,
+        workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true },
         hideSleepingWorkers: false
       },
       botsVisibleHostIds: ['local']
@@ -473,7 +473,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hideSleepingBots: true,
       hideSharedBots: false,
       hidePoppedOutBots: false,
-      showWorkerProjectIcon: false,
+      workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true },
       hideSleepingWorkers: false
     })
     expect(bPush.botsVisibleHostIds).toEqual(['local'])

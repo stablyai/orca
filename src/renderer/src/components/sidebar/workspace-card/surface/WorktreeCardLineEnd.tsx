@@ -2,6 +2,7 @@ import React, { useId } from 'react'
 import { Activity } from 'lucide-react'
 import { BotRowChevron, BotRowMarkGlyph, type BotRowMark } from '@/components/bots/BotRowText'
 import { workerDockWorkerCount } from '@/components/native-chat/tools/tasks/dock/worker-dock-labels'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
@@ -50,10 +51,43 @@ export function WorktreeCardLineEnd({
       ? t('browserTab.pendingPrompt', 'Page is waiting for a response')
       : mark && getWorktreeStatusLabel(mark)
   const foldDescribedBy = [showCount && countId, mark && markId].filter(Boolean).join(' ')
+  const display = useAppStoreKey('botSidebarView', (view) => view.workerDisplay)
   // Open in another window: only its state shows, before the window icon.
   if (card.windowMarkerOwnerKey && !mark) {
     return null
   }
+  const state =
+    mark && label ? (
+      <span
+        id={markId}
+        role="img"
+        aria-label={label}
+        title={label}
+        data-worktree-card-slot={mark}
+        className={CARD_TIME_SLOT_CLASS_NAME}
+      >
+        {mark === 'monitoring' ? (
+          <Activity
+            className="size-3 text-agent-working-text"
+            strokeWidth={2.4}
+            aria-hidden="true"
+          />
+        ) : (
+          <BotRowMarkGlyph mark={mark === 'page-prompt' ? 'permission' : mark} />
+        )}
+      </span>
+    ) : status.vmState && status.showStatus ? (
+      <WorktreeCardVmStateBadge
+        state={status.vmState}
+        failure={status.vmFailure}
+        className="size-3.5 p-0"
+      />
+    ) : status.offline ? (
+      <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
+    ) : null
+  // The state takes the time's place; empty, it keeps marks and the fold arrow lined up.
+  const showSlot =
+    !card.windowMarkerOwnerKey && (display.timestamp || display.status || fold !== null)
   return (
     <span className="relative flex h-5 shrink-0 items-center gap-1.5 not-can-hover:pr-7">
       {showCount ? (
@@ -65,36 +99,10 @@ export function WorktreeCardLineEnd({
         </span>
       ) : null}
       <span className={cn('inline-flex', fold && 'row-end-active:opacity-0')}>
-        {mark && label ? (
-          <span
-            id={markId}
-            role="img"
-            aria-label={label}
-            title={label}
-            data-worktree-card-slot={mark}
-            className={CARD_TIME_SLOT_CLASS_NAME}
-          >
-            {mark === 'monitoring' ? (
-              <Activity
-                className="size-3 text-agent-working-text"
-                strokeWidth={2.4}
-                aria-hidden="true"
-              />
-            ) : (
-              <BotRowMarkGlyph mark={mark === 'page-prompt' ? 'permission' : mark} />
-            )}
-          </span>
-        ) : status.vmState && status.showStatus ? (
-          <WorktreeCardVmStateBadge
-            state={status.vmState}
-            failure={status.vmFailure}
-            className="size-3.5 p-0"
-          />
-        ) : status.offline ? (
-          <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
-        ) : (
-          <LiveTitleTime exceptions={status.exceptions} at={status.at} />
-        )}
+        {state && (display.status ? state : <span className="sr-only">{state}</span>)}
+        {showSlot && (!state || !display.status) ? (
+          <LiveTitleTime exceptions={status.exceptions} at={display.timestamp ? status.at : null} />
+        ) : null}
       </span>
       {fold ? (
         <span className="absolute right-0 flex can-hover:opacity-0 row-end-active:opacity-100">

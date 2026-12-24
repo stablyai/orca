@@ -77,7 +77,7 @@ describe('Bot options saved and relayed values', () => {
       hideSleepingBots: false,
       hideSharedBots: false,
       hidePoppedOutBots: false,
-      showWorkerProjectIcon: false
+      workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true }
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
@@ -87,15 +87,16 @@ describe('Bot options saved and relayed values', () => {
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
   })
 
-  it('Show project icon is off until turned on, survives a round trip and is not a filter', () => {
-    expect(DEFAULT_BOT_SIDEBAR_VIEW.showWorkerProjectIcon).toBe(false)
-    expect(normalizeBotSidebarView({ showWorkerProjectIcon: 'yes' })).toEqual(
+  it('Worker display defaults to the plain rows, survives a round trip and is not a filter', () => {
+    expect(normalizeBotSidebarView({ workerDisplay: { projectBadge: 'yes', status: 0 } })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
     )
-    const shown = { ...DEFAULT_BOT_SIDEBAR_VIEW, showWorkerProjectIcon: true }
-    expect(normalizeBotSidebarView(BotSidebarViewParam.parse(shown))).toEqual(shown)
-    expect(countActiveBotSidebarFilters(shown)).toBe(0)
-    expect(countActiveBotSidebarFilters({ ...shown, hidePausedBots: true })).toBe(1)
+    const chosen = {
+      ...DEFAULT_BOT_SIDEBAR_VIEW,
+      workerDisplay: { projectBadge: true, agentIcon: false, timestamp: false, status: false }
+    }
+    expect(normalizeBotSidebarView(BotSidebarViewParam.parse(chosen))).toEqual(chosen)
+    expect(countActiveBotSidebarFilters(chosen)).toBe(0)
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {

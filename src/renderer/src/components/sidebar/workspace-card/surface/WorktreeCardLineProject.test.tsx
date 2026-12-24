@@ -38,12 +38,17 @@ const boxThroughStudio = project('Paired project', 'PA', {
   connectionId: 'box'
 })
 
-const showIcon = (showWorkerProjectIcon: boolean): void =>
-  useAppStore.setState({ botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, showWorkerProjectIcon } })
+const showBadge = (projectBadge: boolean): void =>
+  useAppStore.setState({
+    botSidebarView: {
+      ...DEFAULT_BOT_SIDEBAR_VIEW,
+      workerDisplay: { ...DEFAULT_BOT_SIDEBAR_VIEW.workerDisplay, projectBadge }
+    }
+  })
 
-function renderWorkers(roots: Worktree[], repos: Repo[], iconShown = true) {
+function renderWorkers(roots: Worktree[], repos: Repo[], badgeShown = true) {
   useAppStore.setState({ repos })
-  showIcon(iconShown)
+  showBadge(badgeShown)
   const { container } = render(
     <TooltipProvider>
       <AttachedWorktreeCards
@@ -56,31 +61,31 @@ function renderWorkers(roots: Worktree[], repos: Repo[], iconShown = true) {
   )
   return {
     container,
-    icons: () =>
-      [...container.querySelectorAll('[data-worktree-card-line-project]')].map(
-        (slot) => slot.textContent
+    badges: () =>
+      [...container.querySelectorAll('[data-bot-sidebar-line]')].map(
+        (row) => row.querySelector('[data-worktree-card-line-project]')?.textContent ?? null
       )
   }
 }
 
 it("shows each computer's own project when two share an id, and nothing once it is gone", () => {
-  const { icons } = renderWorkers([onLaptop, onStudio], [laptop, studio])
-  expect(icons()).toEqual(['LA', 'ST'])
+  const { badges } = renderWorkers([onLaptop, onStudio], [laptop, studio])
+  expect(badges()).toEqual(['LA', 'ST'])
   act(() => useAppStore.setState({ repos: [studio] }))
-  expect(icons()).toEqual(['', 'ST'])
+  expect(badges()).toEqual([null, 'ST'])
   act(() => useAppStore.setState({ repos: [laptop] }))
-  expect(icons()).toEqual(['LA', ''])
+  expect(badges()).toEqual(['LA', null])
 })
 
 it('tells an SSH machine reached through a paired computer from the same one reached directly', () => {
-  const { icons } = renderWorkers([onBoxThroughStudio], [boxThroughStudio, boxDirect])
-  expect(icons()).toEqual(['PA'])
+  const { badges } = renderWorkers([onBoxThroughStudio], [boxThroughStudio, boxDirect])
+  expect(badges()).toEqual(['PA'])
   act(() => useAppStore.setState({ repos: [boxDirect, studio] }))
-  expect(icons()).toEqual([''])
+  expect(badges()).toEqual([null])
 })
 
-it('leaves the project the hover card names alone, with the icon off or on', async () => {
-  const { container, icons } = renderWorkers(
+it('leaves the project the hover card names alone, with the badge off or on', async () => {
+  const { container, badges } = renderWorkers(
     [onBoxThroughStudio],
     [boxDirect, boxThroughStudio],
     false
@@ -90,8 +95,8 @@ it('leaves the project the hover card names alone, with the icon off or on', asy
   fireEvent.pointerEnter(trigger, { pointerType: 'mouse', clientX: 1 })
   fireEvent.pointerMove(trigger, { pointerType: 'mouse', clientX: 2 })
   expect(await screen.findByText(/Paired project/, {}, { timeout: 5000 })).toBeTruthy()
-  expect(icons()).toEqual([])
-  act(() => showIcon(true))
+  expect(badges()).toEqual([null])
+  act(() => showBadge(true))
   expect(screen.getByText(/Paired project/)).toBeTruthy()
-  expect(icons()).toEqual(['PA'])
+  expect(badges()).toEqual(['PA'])
 })

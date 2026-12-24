@@ -1,3 +1,4 @@
+import type { WorkerRowDisplay } from '../settings/thread-row-display'
 import type { WorkspaceViewChoice } from '../workspace-view/workspace-view-options'
 import { botPreviewSignalPriority, type BotPreviewSignal } from './bot-collapsed-preview'
 
@@ -27,8 +28,8 @@ export type BotSidebarView = {
   hidePoppedOutBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
-  /** Worker lines show their project's icon; a display choice, not a filter. */
-  showWorkerProjectIcon: boolean
+  /** What worker lines show; a display choice, not a filter. */
+  workerDisplay: WorkerRowDisplay
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -38,7 +39,18 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hideSharedBots: false,
   hidePoppedOutBots: false,
   hideSleepingWorkers: false,
-  showWorkerProjectIcon: false
+  workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true }
+}
+
+function normalizeWorkerDisplay(value: unknown): WorkerRowDisplay {
+  const saved: Partial<Record<keyof WorkerRowDisplay, unknown>> =
+    typeof value === 'object' && value !== null ? value : {}
+  return {
+    projectBadge: saved.projectBadge === true,
+    agentIcon: saved.agentIcon !== false,
+    timestamp: saved.timestamp !== false,
+    status: saved.status !== false
+  }
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -53,7 +65,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hideSharedBots: saved.hideSharedBots === true,
     hidePoppedOutBots: saved.hidePoppedOutBots === true,
     hideSleepingWorkers: saved.hideSleepingWorkers === true,
-    showWorkerProjectIcon: saved.showWorkerProjectIcon === true
+    workerDisplay: normalizeWorkerDisplay(saved.workerDisplay)
   }
 }
 

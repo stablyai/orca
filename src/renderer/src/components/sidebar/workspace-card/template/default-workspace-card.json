@@ -66,8 +66,8 @@
                 "marker": "=!place.deleteQuickAction ? null : vars.newStyle ? 'delete-covers-status' : 'delete-covers-end'"
               },
               "children": [
-                { "el": "LineAgent", "when": "place.compactLine" },
                 { "el": "LineProject", "when": "place.compactLine" },
+                { "el": "LineAgent", "when": "place.compactLine" },
                 {
                   "el": "RepoChip",
                   "when": "(!vars.newStyle || options.projectBadge != false) && (vars.pinnedRepo || vars.inlineRepo)",

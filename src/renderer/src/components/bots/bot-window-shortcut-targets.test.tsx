@@ -173,7 +173,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
         hideSleepingWorkers: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        showWorkerProjectIcon: false
+        workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true }
       },
       // Mark wWorking as working (smart-sorts above wIdle), wIdle & wBea as awake, and wSleep as sleeping (no live PTY).
       tabsByWorktree: {
@@ -323,7 +323,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
         hideSleepingWorkers: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        showWorkerProjectIcon: false
+        workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true }
       },
       tabsByWorktree: {
         [wWorking.id]: [makeTerminalTab('tab-parent', wWorking.id, 'pty-parent')],
@@ -482,7 +482,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
         hideSleepingWorkers: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        showWorkerProjectIcon: false
+        workerDisplay: { projectBadge: false, agentIcon: true, timestamp: true, status: true }
       },
       tabsByWorktree: {
         [wWorking.id]: [makeTerminalTab('tab-chat-parent', wWorking.id, 'pty-chat-parent')],

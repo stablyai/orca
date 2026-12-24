@@ -314,7 +314,7 @@ function BotSidebarChat({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
-  const projectIcons = useAppStoreKey('botSidebarView', (v) => v.showWorkerProjectIcon)
+  const { projectBadge, agentIcon } = useAppStoreKey('botSidebarView', (v) => v.workerDisplay)
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useBotChatLabel(chat, title)
@@ -414,8 +414,17 @@ function BotSidebarChat({
                 : []
             }
             onFewer={steps > 0 ? () => onStep(0) : null}
-            // Starts under the names, which the project icon moves.
-            className={cn('pr-2 pb-1', projectIcons ? 'pl-13.75' : 'pl-8.75')}
+            // Starts under the names, which the badge and logo before them move.
+            className={cn(
+              'pr-2 pb-1',
+              projectBadge
+                ? agentIcon
+                  ? 'pl-14.25'
+                  : 'pl-9.25'
+                : agentIcon
+                  ? 'pl-8.75'
+                  : 'pl-3.75'
+            )}
           />
         </div>
       ) : null}

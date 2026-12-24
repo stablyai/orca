@@ -4,14 +4,14 @@ import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { repoOwnsWorktreeHost } from '@/store/repos/repo-host-identity'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
-/** A one-line card's project, when Bot options show it. With no project the space stays, so names line up. */
+/** A one-line card's project badge, when Bot options show it. */
 export function WorktreeCardLineProject({
   worktree
 }: {
   worktree: Worktree
 }): React.JSX.Element | null {
-  const shown = useAppStoreKey('botSidebarView', (view) => view.showWorkerProjectIcon)
-  // Several computers may register one project id; only the worker's own computer names its icon.
+  const shown = useAppStoreKey('botSidebarView', (view) => view.workerDisplay.projectBadge)
+  // Several computers may register one project id; only the worker's own computer names its badge.
   const repo = useAppStoreKeyWhen(
     shown,
     'repos',
@@ -19,18 +19,18 @@ export function WorktreeCardLineProject({
       repos.find((each) => each.id === worktree.repoId && repoOwnsWorktreeHost(each, worktree)),
     undefined
   )
-  if (!shown) {
+  if (!repo) {
     return null
   }
-  // Hidden from screen readers: the row's details name the project.
+  // Hidden from screen readers: the hover card names the project.
   return (
     <span
       aria-hidden="true"
       data-worktree-card-line-project=""
       data-window-marker-avatar=""
-      className="inline-flex size-3.5 shrink-0 items-center justify-center"
+      className="inline-flex shrink-0"
     >
-      {repo ? <RepoMark repo={repo} className="size-3.5" /> : null}
+      <RepoMark repo={repo} />
     </span>
   )
 }
