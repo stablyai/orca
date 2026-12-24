@@ -7,8 +7,10 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
-  ClientEventsUnsubscribeParams
+  ClientEventsUnsubscribeParams,
+  ReportMobileOutcomeParams
 } from '../../../../../shared/rpc-contract/client-ui/client-events-params'
+import { recordMobileOutcome } from '../../../../telemetry/mobile-outcome-rollup'
 import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
 import { getBrowserHostRequestRegistry } from '../../../browser-host/leases/browser-host-request-registry'
 import { GOOGLE_SETUP_CARDS_CLIENT_CAPABILITY } from '../../../../../shared/google/google-connect-types'
@@ -34,6 +36,17 @@ import {
 import type { RpcContext } from '../../core'
 import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
 import { needsLegacyBotCounts } from '../bots-list-facts'
+
+function isEligibleMobileOutcomeReporter(ctx: RpcContext): boolean {
+  return (
+    ctx.clientKind === 'mobile' &&
+    ctx.caller?.kind === 'paired-device' &&
+    !ctx.caller.agent &&
+    ctx.callerScope?.kind !== 'bot-share' &&
+    !ctx.pairedDeviceParentId &&
+    !workspaceTeammateOf(ctx)
+  )
+}
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
   return ctx.clientKind === 'runtime' &&
@@ -248,6 +261,19 @@ export const CLIENT_EVENT_METHODS = [
       return supportsHostVersion
         ? { receipt: claim.receipt, event, hostAppVersion: claim.hostAppVersion }
         : { receipt: claim.receipt, event }
+    }
+  }),
+  defineMethod({
+    name: 'runtime.clientEvents.reportMobileOutcome',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ReportMobileOutcomeParams,
+    handler: (params, ctx) => {
+      if (!isEligibleMobileOutcomeReporter(ctx)) {
+        throw new Error('mobile_device_required')
+      }
+      recordMobileOutcome(params)
+      return {}
     }
   }),
   defineMethod({

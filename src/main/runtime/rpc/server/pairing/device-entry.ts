@@ -266,3 +266,11 @@ export function withPushRegistration(
       }
     : rest
 }
+
+export function indexDevicesById(devices: readonly DeviceEntry[]): Map<string, DeviceEntry> {
+  const byId = new Map<string, DeviceEntry>()
+  for (let i = devices.length - 1; i >= 0; i--) {
+    byId.set(devices[i].deviceId, devices[i])
+  }
+  return byId
+}

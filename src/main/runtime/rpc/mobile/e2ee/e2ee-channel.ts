@@ -17,7 +17,8 @@ import {
   authenticateMobileE2EE,
   decodeMobileE2EEPublicKey,
   describeMobileE2EEAuthFailure,
-  type DeviceKeyResolution
+  type DeviceKeyResolution,
+  type E2EEHandshakeFailureKind
 } from './mobile-e2ee-auth-validation'
 import {
   mobileE2EEReplyMethod,
@@ -41,7 +42,7 @@ export type E2EEChannelOptions = {
   // Absent: key auth is refused as bad_auth, the same as before device keys existed.
   resolveAuthenticatedDeviceKey?: (deviceId: string) => DeviceKeyResolution<E2EEAuthenticatedDevice>
   onReady: (channel: E2EEChannel, device: E2EEAuthenticatedDevice) => void
-  onError: (code: number, reason: string) => void
+  onError: (code: number, reason: string, handshakeFailure?: E2EEHandshakeFailureKind) => void
   transportContext?: DesktopMobileE2EEV2Context
   requireV2?: boolean
   outboundMemoryBudget?: MobileE2EEOutboundMemoryBudget
@@ -67,7 +68,7 @@ export class E2EEChannel {
     'resolveAuthenticatedDevice' | 'resolveAuthenticatedDeviceKey'
   >
   private readonly onReady: (channel: E2EEChannel, device: E2EEAuthenticatedDevice) => void
-  private readonly onError: (code: number, reason: string) => void
+  private readonly onError: E2EEChannelOptions['onError']
   private readonly transportContext: DesktopMobileE2EEV2Context
   private readonly requireV2: boolean
   readonly outbound: MobileE2EEDesktopOutboundOwner
@@ -107,7 +108,7 @@ export class E2EEChannel {
     }
 
     this.handshakeTimer = setTimeout(() => {
-      this.onError(4002, 'E2EE handshake timeout')
+      this.onError(4002, 'E2EE handshake timeout', 'timeout')
     }, PAIRED_E2EE_HANDSHAKE_DEADLINE_MS)
   }
 
@@ -122,7 +123,7 @@ export class E2EEChannel {
   handleRawMessage(raw: string | Uint8Array<ArrayBufferLike>): void {
     if (this.state === 'awaiting_hello') {
       if (typeof raw !== 'string') {
-        this.onError(4001, 'Invalid handshake message')
+        this.onError(4001, 'Invalid handshake message', 'handshake_invalid')
         return
       }
       this.handleHello(raw)
@@ -145,7 +146,7 @@ export class E2EEChannel {
       }
       this.consecutiveFailures = 0
       if (this.state !== 'ready') {
-        this.onError(4001, 'Invalid binary message before authentication')
+        this.onError(4001, 'Invalid binary message before authentication', 'handshake_invalid')
         return
       }
       this.binaryMessageHandler?.(plaintextBytes)
@@ -179,10 +180,10 @@ export class E2EEChannel {
       // V2 clients pin desktopPublicKeyB64 in e2ee_ready before sending auth, so a post-ready
       // decrypt failure before credential evaluation is a corrupt/stale frame, not an auth rejection.
       if (this.v2Session) {
-        this.onError(4003, 'Decryption failed before authentication')
+        this.onError(4003, 'Decryption failed before authentication', 'decrypt')
       } else {
         // Legacy e2ee_ready omits the server key; a wrong key cannot recover and invokes auth retry.
-        this.onError(4001, 'Unauthorized')
+        this.onError(4001, 'Unauthorized', 'decrypt')
       }
     } else if (++this.consecutiveFailures >= MAX_CONSECUTIVE_DECRYPT_FAILURES) {
       this.onError(4003, 'Too many decryption failures')
@@ -194,11 +195,11 @@ export class E2EEChannel {
     try {
       const parsed = parseRemoteRuntimeJsonText(raw)
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return this.onError(4001, 'Invalid handshake message')
+        return this.onError(4001, 'Invalid handshake message', 'handshake_invalid')
       }
       hello = { ...parsed }
     } catch {
-      return this.onError(4001, 'Invalid handshake message')
+      return this.onError(4001, 'Invalid handshake message', 'handshake_invalid')
     }
 
     if (hello.type === 'e2ee_hello' && hello.v === 2) {
@@ -208,7 +209,7 @@ export class E2EEChannel {
         expectedContext: this.transportContext
       })
       if (!session) {
-        this.onError(4001, 'Invalid e2ee_hello v2')
+        this.onError(4001, 'Invalid e2ee_hello v2', 'handshake_invalid')
         return
       }
       this.v2Session = session
@@ -220,18 +221,18 @@ export class E2EEChannel {
     }
 
     if (this.requireV2) {
-      this.onError(4001, 'E2EE v2 required')
+      this.onError(4001, 'E2EE v2 required', 'handshake_invalid')
       return
     }
     if (hello.type !== 'e2ee_hello' || typeof hello.publicKeyB64 !== 'string') {
-      this.onError(4001, 'Invalid e2ee_hello')
+      this.onError(4001, 'Invalid e2ee_hello', 'handshake_invalid')
       return
     }
 
     // Derive the same ECDH shared secret on both peers.
     const clientPublicKey = decodeMobileE2EEPublicKey(hello.publicKeyB64)
     if (!clientPublicKey) {
-      this.onError(4001, 'Invalid public key')
+      this.onError(4001, 'Invalid public key', 'handshake_invalid')
       return
     }
 
@@ -255,7 +256,7 @@ export class E2EEChannel {
     if (!authentication.ok) {
       const failure = describeMobileE2EEAuthFailure(authentication)
       this.sendEncryptedControl(failure.sealedError)
-      this.onError(4001, failure.closeReason)
+      this.onError(4001, failure.closeReason, failure.handshakeFailure)
       return
     }
     const authenticatedDevice = authentication.device
@@ -298,7 +299,8 @@ export class E2EEChannel {
           (res, opt) => send({ kind: 'binary', plaintext: res }, opt?.method, opt)
         )
       },
-      onProtocolError: () => this.onError(4001, 'Invalid binary message before authentication')
+      onProtocolError: () =>
+        this.onError(4001, 'Invalid binary message before authentication', 'handshake_invalid')
     })
   }
 

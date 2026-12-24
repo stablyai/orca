@@ -6,6 +6,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { formatLocalDay, shiftDay } from '../usage/reporting/range-query/usage-calendar-range'
 import { getActiveTeamCapabilities } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { getActiveManagedPolicy } from '../orca-profiles/managed-policy/managed-policy-state'
+import { isValidUtcDay } from './mobile-outcome-observation-keys'
 
 // Retain pending-banner vs explicit-disabled reasons for UI; shared types cross IPC while this re-export preserves main callers.
 export type ConsentState = TelemetryConsentState
@@ -104,6 +105,25 @@ export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): Con
   return { effective: 'pending_banner' }
 }
 
+function clearPendingMobileOutcomes(
+  telemetry: NonNullable<GlobalSettings['telemetry']>
+): NonNullable<GlobalSettings['telemetry']> | null {
+  const saved: unknown = telemetry.mobileOutcomes
+  if (saved === undefined) {
+    return null
+  }
+  const rec =
+    saved !== null && typeof saved === 'object' && !Array.isArray(saved)
+      ? Object.entries(saved)
+      : null
+  const cursor = rec?.find(([k]) => k === 'lastEmittedDay')?.[1]
+  const lastEmittedDay = isValidUtcDay(cursor) ? cursor : undefined
+  if (lastEmittedDay !== undefined && rec?.length === 1) {
+    return null
+  }
+  return { ...telemetry, mobileOutcomes: lastEmittedDay ? { lastEmittedDay } : undefined }
+}
+
 /** Opt-in update that keeps install identity and stamps the day sharing turns on from off or pending. */
 export function telemetryWithOptIn(
   settings: GlobalSettings,
@@ -111,16 +131,16 @@ export function telemetryWithOptIn(
   now = new Date()
 ): NonNullable<GlobalSettings['telemetry']> {
   const turnsOn = optedIn && resolveConsent(settings).effective !== 'enabled'
-  return {
+  const envOverridden = isConsentEnvOverridden()
+  const next: NonNullable<GlobalSettings['telemetry']> = {
     // Only broken migration can omit telemetry; updateSettings deep-merges fallback state.
     ...(settings.telemetry ?? { installId: '', existedBeforeTelemetryRelease: true }),
     optedIn,
     // An env override keeps sharing off, so the day it is lifted still needs stamping.
-    ...(turnsOn
-      ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: isConsentEnvOverridden() }
-      : {}),
+    ...(turnsOn ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: envOverridden } : {}),
     ...(optedIn ? {} : { sharingWasOff: true })
   }
+  return !optedIn || envOverridden ? (clearPendingMobileOutcomes(next) ?? next) : next
 }
 
 /** Env overrides can turn sharing off and on between launches, so each launch records the change. */
@@ -133,13 +153,14 @@ export function telemetryAtLaunch(
     return null
   }
   const on = resolveConsent(settings).effective === 'enabled'
+  const cleared = on ? null : clearPendingMobileOutcomes({ ...telemetry, sharingWasOff: true })
   // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
-  if (telemetry.sharingWasOff !== undefined && on === !telemetry.sharingWasOff) {
+  if (telemetry.sharingWasOff !== undefined && on === !telemetry.sharingWasOff && !cleared) {
     return null
   }
   return on
     ? { ...telemetry, sharingWasOff: false, sharingResumedDay: formatLocalDay(now) }
-    : { ...telemetry, sharingWasOff: true }
+    : (cleared ?? { ...telemetry, sharingWasOff: true })
 }
 
 export function recordSharingAtLaunch(store: Store): void {

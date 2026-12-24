@@ -431,7 +431,8 @@ import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-
 import {
   ClaimLegacyJournalRetirementParams,
   ClientEventsSubscribeParams,
-  ClientEventsUnsubscribeParams
+  ClientEventsUnsubscribeParams,
+  ReportMobileOutcomeParams
 } from './client-ui/client-events-params'
 import {
   NativeChatSessionOptionsMutation,
@@ -2481,6 +2482,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'runtime.automaticWork.status': null,
   'runtime.clientCapabilities.update': ClientCapabilitiesUpdate,
   'runtime.clientEvents.claimLegacyJournalRetirement': ClaimLegacyJournalRetirementParams,
+  'runtime.clientEvents.reportMobileOutcome': ReportMobileOutcomeParams,
   'runtime.clientEvents.subscribe': ClientEventsSubscribeParams,
   'runtime.clientEvents.unsubscribe': ClientEventsUnsubscribeParams,
   'runtimeEnvironment.reconnectWslHost': WslHostReconnectParams,

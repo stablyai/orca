@@ -13,6 +13,7 @@ import {
   warmBundledMobileWebBundle
 } from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
+import { isMobileOutcomeSampled } from '../../../../telemetry/mobile-outcome-rollup'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
 
 export function receiptStatus(context: RpcContext) {
@@ -53,12 +54,21 @@ export const STATUS_METHODS = [
       // A cached miss can expire while other providers answer.
       await ensureBundledMobileWebBundleCheckedAsync()
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
+      const advertiseMobileOutcomes =
+        !teammate &&
+        clientKind === 'mobile' &&
+        !context.pairedDeviceParentId &&
+        context.caller?.kind === 'paired-device' &&
+        !context.caller.agent &&
+        context.callerScope?.kind !== 'bot-share' &&
+        isMobileOutcomeSampled()
       return {
         ...runtime.getStatus(),
         ...receiptStatus(context),
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),
         ...(pairedDeviceId ? { pairedDeviceId } : {}),
+        ...(advertiseMobileOutcomes ? { mobileOutcomesV1: true as const } : {}),
         // A phone holding a desktop pairing link sees no chats; this tells it why.
         ...(sessionTabsHideAllAgentSessions(clientKind, clientCapabilities)
           ? { agentSessionsHidden: true }

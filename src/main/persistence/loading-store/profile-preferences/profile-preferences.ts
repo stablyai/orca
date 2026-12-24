@@ -132,6 +132,10 @@ export class ProfilePreferences {
     return runtime.state.settings
   }
 
+  notifySettingsChanged(updates: Partial<GlobalSettings>, originWebContentsId?: number): void {
+    notifySettingsChanged(this, updates, originWebContentsId)
+  }
+
   updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
     options: SettingsFlushOptions = {}

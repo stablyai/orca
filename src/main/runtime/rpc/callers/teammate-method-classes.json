@@ -1275,6 +1275,7 @@
     "runtime.automaticWork.resume",
     "runtime.automaticWork.status",
     "runtime.clientEvents.claimLegacyJournalRetirement",
+    "runtime.clientEvents.reportMobileOutcome",
     "runtimeEnvironment.reconnectWslHost",
     "runtimeEnvironment.wakeRecipeVm",
     "session.tabs.reopenClosed",

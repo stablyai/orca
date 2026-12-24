@@ -99,8 +99,8 @@ export function consumeBurstToken(name: EventName): boolean {
     }
     return false
   }
-  // Once-per-day milestones keep their own bucket so noisy diagnostics cannot starve them.
-  if (isProtectedMilestoneEvent(name)) {
+  // Once-per-day milestones and daily rollups keep their own bucket so noisy diagnostics cannot starve them.
+  if (isProtectedMilestoneEvent(name) || name === 'mobile_outcomes_daily') {
     bucket.tokens -= 1
     return true
   }

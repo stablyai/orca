@@ -6,6 +6,7 @@ import type { BrowserExtensionsBannerAssignmentReply } from '../../shared/browse
 import { isTrustedBrowserRenderer } from './browser/browser-renderer-trust'
 import { hasTrackedAgentDashboardActiveToday } from '../telemetry/agent-dashboard-active-days'
 import { persistBannerAcknowledgeWithoutEmitting, setOptIn, track } from '../telemetry/client'
+import { hasUnpersistedOptOut } from '../telemetry/opt-out-capture'
 import { getCohortAtEmit } from '../telemetry/cohort-classifier'
 import { getOnboardingCohortAtEmit } from '../telemetry/onboarding-cohort-classifier'
 import { resolveConsent, type ConsentState } from '../telemetry/consent'
@@ -25,6 +26,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_dashboard_enabled',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',
+  'mobile_outcomes_daily',
   'browser_extension_installed',
   'browser_extension_used',
   'browser_extensions_banner_assigned',
@@ -139,8 +141,12 @@ export function registerTelemetryHandlers(store: Store): void {
     if (!storeRef) {
       return
     }
-    // Why no-op: a repeat opt-out must not re-emit telemetry_opted_out or rewrite settings.
-    if (!optedIn && storeRef.getSettings().telemetry?.optedIn === false) {
+    // Why no-op: a repeat opt-out must not re-emit telemetry_opted_out or rewrite settings unless prior persistence failed.
+    if (
+      !optedIn &&
+      storeRef.getSettings().telemetry?.optedIn === false &&
+      !hasUnpersistedOptOut()
+    ) {
       return
     }
     // Why opt-in only: a rate limit must never silently keep telemetry on after the user turns it off (#45214).
@@ -162,8 +168,8 @@ export function registerTelemetryHandlers(store: Store): void {
   })
 
   ipcMain.handle('telemetry:acknowledgeBanner', (_event): Promise<void> | void => {
-    // Silent banner acknowledgement must not emit telemetry_opted_in.
-    if (!storeRef) {
+    // Silent banner acknowledgement must not emit telemetry_opted_in or supersede an explicit opt-out.
+    if (!storeRef || hasUnpersistedOptOut()) {
       return
     }
     // Only a pending existing-user notice may silently opt in; resolved consent is immutable here.
