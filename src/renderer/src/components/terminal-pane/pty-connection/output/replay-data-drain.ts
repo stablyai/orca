@@ -1,6 +1,10 @@
 import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
+import {
+  safeFit,
+  safeFitAndThen,
+  type SafeFitContinuationHandle
+} from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 
 import {
@@ -20,6 +24,16 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+export type ReplayDataDrain = {
+  pendingReattachFit: SafeFitContinuationHandle | null
+  suppressStructuralReplayPtyResize: boolean
+  sendFocusedReattachFocusInAfterReplay: (
+    expectedPtyId?: string | null,
+    expectedStreamGeneration?: number
+  ) => void
+  scheduleReplayDataDrain: () => void
+}
 
 export function bindReplayDataDrain(session: ConnectPanePtySession): void {
   session.sendFocusedReattachFocusInAfterReplay = (
