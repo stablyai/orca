@@ -30,7 +30,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
           '    updateSessionMetadata(ctx)',
           ...statusOnly('    updateRuntimeOmpSessionMetadata(ctx)'),
           ...piOnly(...statusOnly('    piUiPromptDepth = 0'), '    captureNativeChatUi(ctx)'),
-          ...statusOnly('    syncHeldTurnRepostCheck()'),
+          ...statusOnly('    syncHeldTurnRepostCheck()', '    settleReleasedTurn()'),
           '    // Reload replaces registration without ending the turn; preserve status and unread state.',
           "    if (event.reason === 'reload') return",
           ...statusOnly(

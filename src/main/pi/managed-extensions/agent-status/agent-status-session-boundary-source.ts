@@ -20,7 +20,8 @@ export function getPiChatRosterHandlerSourceLines(sessionStartHandler: string[])
     "    listen('task:subagent:lifecycle', owner),",
     "    listen('subagent:async-started', event => owner(event, 'started')),",
     "    listen('subagent:async-complete', event => owner(event, 'completed')),",
-    "    listen('subagent:process-terminal', event => lifecycleState.onRunnerExit?.(event))",
+    "    listen('subagent:process-terminal', event => lifecycleState.onRunnerExit?.(event)),",
+    '    ...forwardSubagentsFamily(listen, owner)',
     '  ]',
     '  const detach = () => {',
     '    if (lifecycleState.detachFallback !== detach) return',
@@ -42,6 +43,8 @@ function getPiSessionShutdownHandlerSourceLines(managed = true): string[] {
   const statusOnly = (...lines: string[]): string[] => (managed ? lines : [])
   return [
     "  onStatus('session_shutdown', (event) => {",
+    // The add-on stops its in-process children here; forget them before the timers clear, as that can re-arm one.
+    '    for (const [id, detail] of subagentDetails) if (detail.inProcess) forgetSubagent(id)',
     ...statusOnly(
       '    clearPendingAgentEndCheck()',
       // The replacement registration re-arms on session_start, so this one never posts after it.
@@ -138,6 +141,13 @@ export function getAgentStatusRunCloseOutSourceLines(kind: PiAgentKind, managed 
     ),
     '  }',
     '',
+    // Shutdown can stop the last child that held a finished turn.
+    ...statusOnly(
+      '  function settleReleasedTurn(): void {',
+      '    if (lifecycleState.waiting && !isHeldByChildren()) postAgentEndOnce(true)',
+      '  }',
+      ''
+    ),
     // Park children under their session file for resumed completion delivery.
     '  function closeOutRun(parkUnder?: unknown): void {',
     ...statusOnly('    const unsettled = lifecycleState.waiting || isTurnInFlight()'),

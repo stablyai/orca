@@ -14,6 +14,7 @@ type PostedPayload = {
   hook_event_name: string
   session_id?: string
   session_file?: string
+  interrupted?: boolean
   subagents?: PostedChild[]
 }
 

@@ -7,6 +7,11 @@ import {
   nativeChatFlushLines,
   nativeWindowType
 } from './agent-status-native-candidates-source'
+import {
+  handlerReplacementLines,
+  managedSubscriptions,
+  takeRosterHandlersLines
+} from './agent-status-subagent-roster-handlers-source'
 import { runTimers, runnerExitHandlers } from './agent-status-subagent-timers-source'
 import { HOOK_REQUEST_MAX_BYTES } from '../../../../shared/agent-hook-listener/request-body'
 import {
@@ -26,7 +31,7 @@ const PI_NATIVE_CHAT_ENDED_RESERVE_BYTES =
 // Build retried/coalesced posts from the roster live at delivery.
 export function getPiSubagentSnapshotSourceLines(kind: PiAgentKind = 'pi'): string[] {
   return [
-    `type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; parent?: string; registration?: object${kind === 'pi' ? '; exitDeadline?: number; nativePublished?: boolean' : ''} }`,
+    `type SubagentDetail = { agentType?: string; description?: string; startedAt: number; workflow?: boolean; inProcess?: boolean; parent?: string; registration?: object${kind === 'pi' ? '; exitDeadline?: number; nativePublished?: boolean' : ''} }`,
     ...(kind === 'pi' ? [nativeWindowType] : []),
     `type SubagentRoster = { active: Set<string>;${kind === 'pi' ? ' shutdownOwner?: SubagentRoster["onEvent"]; detachFallback?: () => void; nativeCandidates?: Set<string>; nativeLive?: Set<string>; nativeWindow?: NativeChatWindow | null; nativePublishedText?: string; nativeDirty?: boolean;' : ''} exited?: Set<string>; details?: Map<string, SubagentDetail>; waiting: boolean; ownsPane?: boolean; runGeneration?: number; endedRunGeneration?: number; completionPostedGeneration?: number; parked?: Map<string, Map<string, SubagentDetail>>; onEvent?: (event: unknown, forcedStatus?: string) => void; listener?: (event: unknown) => void; onRunnerExit?: (event: unknown) => void; runnerExitListener?: (event: unknown) => void; runnerExitCheck?: ReturnType<typeof setTimeout> | null; onRunnerExitSettled?: () => void; heldTurnRepostCheck?: ReturnType<typeof setTimeout> | null; lastChildEventAt?: number }`,
     // Half the host body limit also bounds roster JSON structure tokens.
@@ -144,7 +149,7 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind, managed =
       ? []
       : [
           // Older managed extensions retain their callback after their subscriptions are retired.
-          "  pi.on('session_shutdown', () => { lifecycleState.shutdownOwner = lifecycleState.onEvent; delete lifecycleState.detachFallback })",
+          "  pi.on('session_shutdown', (event, ctx) => { if (!ownsSessionStatus(ctx, event, 'session_shutdown')) return; lifecycleState.shutdownOwner = lifecycleState.onEvent; delete lifecycleState.detachFallback })",
           '  if (lifecycleState.onEvent && lifecycleState.onEvent !== lifecycleState.shutdownOwner) return'
         ]),
     '  if (runStateHome) runStateHome.__orcaPiSubagents = lifecycleState',
@@ -170,26 +175,8 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind, managed =
     '    lifecycleState.waiting = false',
     ...(kind === 'pi' ? [] : ['    nativeChatRosterChanged()']),
     '  }',
-    ...(kind === 'pi'
-      ? ['  delete lifecycleState.shutdownOwner', '  lifecycleState.detachFallback?.()']
-      : []),
+    ...(kind === 'pi' ? handlerReplacementLines : []),
     ...(managed ? managedSubscriptions() : [])
-  ]
-}
-
-function managedSubscriptions(): string[] {
-  return [
-    // Replaced Pi registrations lose their subscriptions; subscribe once per bus.
-    '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiSubagentsHeard && !busRoster?.listener) {',
-    '    piEventBus.__orcaPiSubagentsHeard = true',
-    "    piEventBus.on('task:subagent:lifecycle', (event: unknown) => lifecycleState.onEvent?.(event))",
-    "    piEventBus.on('subagent:async-started', (event: unknown) => lifecycleState.onEvent?.(event, 'started'))",
-    "    piEventBus.on('subagent:async-complete', (event: unknown) => lifecycleState.onEvent?.(event, 'completed'))",
-    '  }',
-    '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiRunnerExitsHeard && !busRoster?.runnerExitListener) {',
-    '    piEventBus.__orcaPiRunnerExitsHeard = true',
-    "    piEventBus.on('subagent:process-terminal', (event: unknown) => lifecycleState.onRunnerExit?.(event))",
-    '  }'
   ]
 }
 
@@ -270,9 +257,9 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     '  }',
     ...(managed ? managedStatusUpdates() : []),
     "  const readLabel = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined",
-    '  lifecycleState.onEvent = (event: unknown, forcedStatus?: string): void => {',
+    '  const onEvent = (event: unknown, forcedStatus?: string): void => {',
     "    if (!event || typeof event !== 'object') return",
-    '    const record = event as { id?: unknown; runId?: unknown; agent?: unknown; description?: unknown; workflowKey?: unknown; mode?: unknown; parentWorkflowRunId?: unknown; success?: unknown; state?: unknown }',
+    '    const record = event as { id?: unknown; runId?: unknown; agent?: unknown; description?: unknown; workflowKey?: unknown; mode?: unknown; inProcess?: unknown; parentWorkflowRunId?: unknown; success?: unknown; state?: unknown }',
     "    const id = typeof record.id === 'string' && record.id ? record.id : typeof record.runId === 'string' ? record.runId : ''",
     '    const status = forcedStatus ?? (event as { status?: unknown }).status',
     '    if (!id) return',
@@ -281,7 +268,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     "    if (status === 'started') {",
     '      lifecycleState.active.add(id)',
     // Use labels/step keys because pi-subagents redacts task prompts; keys and OMP's named ids distinguish same-agent siblings.
-    `      if (!subagentDetails.has(id)) subagentDetails.set(id, { ${kind === 'pi' ? 'nativePublished: false, ' : ''}agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', parent: readLabel(record.parentWorkflowRunId), registration })`,
+    `      if (!subagentDetails.has(id)) subagentDetails.set(id, { ${kind === 'pi' ? 'nativePublished: false, ' : ''}agentType: readLabel(record.agent), description: readLabel(record.description) ?? readLabel(record.workflowKey) ?? (isOmpRuntime() ? id : undefined), startedAt: Date.now(), workflow: record.mode === 'workflow', inProcess: record.inProcess === true, parent: readLabel(record.parentWorkflowRunId), registration })`,
     kind === 'pi'
       ? '      addNativeCandidate(lifecycleState, id)'
       : '      nativeChatRosterChanged()',
@@ -304,7 +291,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
       '    const detail = subagentDetails.get(id)',
       '    const outsideWindow = detail?.nativePublished === false && !lifecycleState.nativeLive?.has(id)'
     ),
-    `    if (${kind === 'pi' ? '(nativeChatUi || lifecycleState.nativeLive?.has(id)) && !detail?.workflow && !outsideWindow' : 'nativeChatUi'}) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')`,
+    `    if (${kind === 'pi' ? "(nativeChatUi || lifecycleState.nativeLive?.has(id)) && !detail?.workflow && record.mode !== 'workflow' && !outsideWindow" : 'nativeChatUi'}) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')`,
     ...piOnly('    if (nativeChatEndings.has(id)) nativeChatRosterChanged()'),
     '    forgetSubagent(id)',
     // Reload loses old runner-exit delivery; finishing their parent must retire those children.
@@ -319,12 +306,15 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     '    }',
     ...(managed
       ? [
+          // Shutdown already forgot this child, so its late ending must not complete the turn.
+          ...piOnly('    if (record.inProcess && !detail) return'),
           '    if (lifecycleState.waiting && postAgentEndOnce()) return',
           '    if (wasVisible) postSubagentsUpdate()'
         ]
       : ['    clearRunnerExitCheck()', drainExitedSubagentsLine]),
     '  }',
     ...runnerExitHandlers(kind, statusOnly),
+    ...takeRosterHandlersLines(kind, managed),
     // Exited child runners retain ownership through their grace period.
     '  function isHeldByChildren(): boolean {',
     '    return lifecycleState.active.size > 0',

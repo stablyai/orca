@@ -67,8 +67,8 @@ export type AgentStatusExtensionHarness = {
   rosterSizes: () => number[]
   rosterActive: (key?: 'active' | 'nativeCandidates') => Set<string> | undefined
   rosterDetails: () => Map<string, unknown> | undefined
-  // OMP task children share the module factory but use independent event buses.
-  registerTaskChild: () => (name: string, event: unknown) => void
+  // In-process child sessions load the extension again, on their own bus and sometimes from a fresh module.
+  registerChildSession: (freshModule: boolean) => AgentStatusExtensionHarness['callHook']
 }
 
 const BASE_ENV = {
@@ -139,20 +139,13 @@ export function createAgentStatusExtensionHarness(args: {
     return child
   })
 
+  const missingFile = (path: string): never => {
+    throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
+  }
   const fsMock = {
     existsSync: vi.fn(args.existsSync ?? (() => false)),
-    statSync: vi.fn(
-      args.statSync ??
-        ((path: string) => {
-          throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
-        })
-    ),
-    readFileSync: vi.fn(
-      args.readFileSync ??
-        ((path: string) => {
-          throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' })
-        })
-    )
+    statSync: vi.fn(args.statSync ?? missingFile),
+    readFileSync: vi.fn(args.readFileSync ?? missingFile)
   }
 
   const module: {
@@ -239,51 +232,55 @@ export function createAgentStatusExtensionHarness(args: {
   const setModelMock = vi.fn(async (_model: unknown) => true)
   const registerInto = (
     target: Record<string, HookHandler>,
-    events: () => PiEventBus = () => piEvents
-  ): void => {
+    events: PiEventBus = piEvents,
+    factories = extensions
+  ): Record<string, HookHandler[]> => {
     for (const key of Object.keys(target)) {
       delete target[key]
     }
-    handlerLists = {}
-    for (const register of extensions) {
+    const lists: Record<string, HookHandler[]> = {}
+    for (const register of factories) {
       register({
         registerCommand: (name, command) => {
           commands[name] = command
         },
         setModel: setModelMock,
-        events: events(),
+        events,
         pi: args.ompModule,
         on(name: string, handler: HookHandler) {
           target[name] = handler
-          ;(handlerLists[name] ??= []).push(handler)
+          ;(lists[name] ??= []).push(handler)
         }
       })
     }
+    return lists
   }
-  const callHook: AgentStatusExtensionHarness['callHook'] = async (name, event, hookContext) => {
-    for (const handler of handlerLists[name] ?? []) {
-      await handler(event, hookContext)
+  const runHooks = async (hooks: HookHandler[] = [], ...args: Parameters<HookHandler>) => {
+    for (const handler of hooks) {
+      await handler(...args)
     }
   }
+  const callHook: AgentStatusExtensionHarness['callHook'] = (name, event, hookContext) =>
+    runHooks(handlerLists[name], event, hookContext)
   // Replacing a registration removes its subscriptions and per-bus stored state.
   const registerLikePi = (): void => {
     for (const [name, listener] of busSubscriptions) {
       piEvents.off(name, listener)
     }
     busSubscriptions = []
-    registerInto(handlers, () => ({
+    handlerLists = registerInto(handlers, {
       on(name: string, listener: (event: unknown) => void) {
         piEvents.on(name, listener)
         busSubscriptions.push([name, listener])
         return () => piEvents.off(name, listener)
       }
-    }))
+    })
   }
   args.seedEventBus?.(piEvents)
   if (args.kind === 'pi' && !args.sharedEventBus) {
     registerLikePi()
   } else {
-    registerInto(handlers)
+    handlerLists = registerInto(handlers)
   }
 
   return {
@@ -299,18 +296,18 @@ export function createAgentStatusExtensionHarness(args: {
     callHook,
     emitPiEvent: (name, event) => piEvents.emit(name, event),
     piEventListenerCount: (name) => piEvents.listenerCount(name),
-    reload: () => registerInto(handlers),
+    reload: () => {
+      handlerLists = registerInto(handlers)
+    },
     replacePiSession: async (reason, targetSessionFile) => {
       await callHook('session_shutdown', { reason, targetSessionFile })
       piEvents = new EventEmitter()
       registerLikePi()
     },
-    registerTaskChild: () => {
-      const leadHandlerLists = handlerLists
-      const childBus = new EventEmitter()
-      registerInto({}, () => childBus)
-      handlerLists = leadHandlerLists
-      return (name, event) => childBus.emit(name, event)
+    registerChildSession: (freshModule) => {
+      const factories = freshModule ? outputs.map(evaluateModule) : extensions
+      const lists = registerInto({}, new EventEmitter(), factories)
+      return (name, event, hookContext) => runHooks(lists[name], event, hookContext)
     },
     rosterActive: (key = 'active') => context.__orcaPiSubagents?.[key],
     rosterDetails: () => context.__orcaPiSubagents?.details,
