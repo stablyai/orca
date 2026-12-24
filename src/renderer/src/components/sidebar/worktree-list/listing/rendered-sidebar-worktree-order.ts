@@ -31,6 +31,7 @@ import {
   getIndexedAllWorktrees,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { rankDoneLane } from '../../../../../../shared/sidebar-list/sorting/done-lane-recency'
 import { windowProjectContentsReader } from './window-project-contents'
 import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
@@ -209,19 +210,26 @@ export function computeRenderedSidebarRows(
   }
   const rankingRows = (rows: Worktree[]): Worktree[] =>
     state.projectOrderBy === 'recent' ? withWorkspaceActivityStamps(rows, state) : rows
+  const { groupBy, sortBy } = state
+  const workspaceStatuses = selectWorkspaceBoardStatuses(state)
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
   const hostScoped = visibleHostIdSet !== null
   const repoOf = createHostScopedRepoOf(state.repos, repoMap)
   const plan = planSidebarRows({
-    groupBy: state.groupBy,
-    sortBy: state.sortBy,
+    groupBy,
+    sortBy,
     worktrees: rankingRows([...visibleWorktrees]),
+    doneLaneOrder: rankDoneLane(
+      withWorkspaceActivityStamps(visibleWorktrees, state),
+      { groupBy, sortBy, workspaceStatuses },
+      Date.now()
+    ),
     repoMap,
     repos: state.repos,
     repoOfWorktree: repoOf,
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
-    workspaceStatuses: selectWorkspaceBoardStatuses(state),
+    workspaceStatuses,
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
     lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),

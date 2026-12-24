@@ -249,6 +249,7 @@ export function planSidebarFeedRows(
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
+    doneLaneOrder: extras.doneLaneOrder,
     repoMap,
     repos,
     repoOfWorktree: index.repoOf,
