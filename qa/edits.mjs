@@ -1,0 +1,49 @@
+// #81269: unsaved edits made before a move, with everything its author asked to save at each step
+import * as q from './lib.mjs'
+import { app } from './repoint.mjs'
+import { openIt, saved, text } from './drafts.mjs'
+import { readFileSync } from 'node:fs'
+const { step, log, js, guest } = q
+const VIEW = `[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`, off = { ORCA_WSL_MOVE_AUTO: '0' }
+const state = () => js(`return {active:g().activeWorktreeId?.replace(/^.*?::/,''),editorDrafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).slice(-90),v.slice(0,60)]),strandedEditorDrafts:Object.entries(g().strandedEditorDrafts||{}).map(([k,v])=>[k,JSON.stringify(v).slice(0,500)]),open:(g().openFiles||[]).map(f=>[f.worktreeId.replace(/^.*?::/,''),f.filePath,f.mode,f.isDirty,f.isUntitled||false]),tabs:Object.entries(g().unifiedTabsByWorktree||{}).map(([k,v])=>[k.replace(/^.*?::/,''),v.map(t=>t.contentType+':'+t.label)]),editors:[...document.querySelectorAll('.monaco-editor .view-lines')].map(e=>[!!e.offsetParent,e.innerText.slice(0,60)])}`)
+const file = (tag, re) => q.stateFiles(tag).filter((f) => re.test(f)).map((f) => [f, readFileSync(f, 'utf8')])
+export async function dump(t, tag, w, live = true) {
+  log(`=== ${t}`); if (live) { log('WINDOW ' + JSON.stringify(await state())); await q.shot(`${tag}-${t.replace(/\W+/g, '-')}`) }
+  for (const [, x] of file(tag, /remote-server-desktop-overlay\.json$/)) log('OVERLAY ' + x.slice(0, 9000))
+  for (const [, x] of file(tag, /remote-server-last-seen\.json$/)) for (const [h, s] of Object.entries(JSON.parse(x).servers ?? {})) for (const [k, v] of Object.entries(s.workspaces ?? {})) if (k.includes(w)) log(`LAST SEEN ${h} ${k.replace(/^.*?::/, '')} editorFiles=${JSON.stringify(v.editorFiles)} tabs=${JSON.stringify(v.tabs)}`.slice(0, 1500))
+  log('ROWS\n' + saved(tag, [`/${w}/`, `/t${w}/`]).split('\n').filter((l) => /^ENTRY/.test(l) && !/cutovers|overlay|last-seen/.test(l)).map((l) => l.slice(0, 700)).join('\n'))
+  for (const [f, x] of file(tag, /orcad-migration-cutovers-wsl[\\/].*\.json$/)) { const o = []; const walk = (v) => { if (v && typeof v === 'object') for (const [k, y] of Object.entries(v)) { if (/^(phase|migrationId|seededHostWorkspaceIds)$/.test(k)) o.push(`${k}=${JSON.stringify(y)}`); else walk(y) } }; try { walk(JSON.parse(x)) } catch (e) { o.push(String(e)) } log(`MOVE RECORD ${f.split(/[\\/]/).pop()} ${[...new Set(o)].join(' ').slice(0, 900)}`) }
+}
+const names = () => js(`return [...document.querySelectorAll('[role=tab],[data-tab-id]')].filter(e=>e.offsetParent&&e.innerText.trim()).map(e=>e.innerText.trim().slice(0,50))`)
+const openTabs = async (p, tag) => { // clicks every file tab of a workspace and reads it
+  await step('open ' + p, () => openIt(p)); const l = await names(); log(`tabs shown: ${JSON.stringify(l)}`)
+  for (let i = 0; i < l.length; i++) if (/txt|ntitled|ecover|Editor/i.test(l[i])) { log(await q.click(`const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].filter(e=>e.offsetParent&&e.innerText.trim())[${i}];if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`)); await q.sleep(3000); log(`TAB ${p} "${l[i]}" shows ${JSON.stringify(await text())}`); await q.shot(`${tag}-${p.replace(/\W+/g, '-')}-${i}-${Date.now() % 1e5}`) }
+}
+async function begin(tag, w, connect = true) {
+  log(`##### ${tag}`); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 't' + w, 'wt', '')); q.wsl('-d', 'qarun', '-u', 'u', '--', 'git', '-C', `/home/u/${w}/cw`, 'worktree', 'add', '-q', '-b', 'ord', `/home/u/${w}/ord`)
+  const U = `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\`, P = [['cw', U + 'cw', `/home/u/${w}/cw`], ['ord', U + 'ord', `/home/u/${w}/ord`], ['wt', `C:\\t${w}\\wt`, `/mnt/c/t${w}/wt`]]
+  await step('start app', () => q.startApp(tag, off)); await step('settings', q.basics)
+  await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(1500);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().fetchWorktrees(r.id);await zz(2500);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: U + 'cw' }))
+  if (connect) await step('add host', () => q.addHost('qarun'), 300)
+  for (const [n, p] of P) { const a = await step('open ' + n, () => openIt(p)); await js(`await g().openFile({filePath:A.f,relativePath:'a.txt',worktreeId:A.id,language:'plaintext',mode:'edit'});await zz(3000);return 1`, { f: a.path + '\\a.txt', id: a.id }); await step('type ' + n, async () => { const c = await q.click(q.rect(VIEW)); await q.type(`DRAFT-${n} `); return [c, await text()] }) }
+  await q.sleep(8000); return P
+}
+const again = async (t, tag, w, P) => { await step(t, () => q.startApp(tag, off)); await q.sleep(12000); await dump(t, tag, w); for (const [, a, l] of P) { const there = await js(`return Object.values(g().worktreesByRepo).flat().map(w=>w.path).find(p=>p===A.a||p===A.l)`, { a, l }); await openTabs(there ?? l, tag) } await dump(t + ', tabs opened', tag, w) }
+const kill = (ms = 6000) => step('kill', async () => { await q.sleep(ms); return (await q.killApp()).slice(0, 40) })
+export async function known(tag, w) {
+  const P = await begin(tag, w); await dump('before the move', tag, w); await step('move', () => q.moveAll('qarun'), 2500); await dump('after the reload', tag, w); await q.leaveSettings(); await q.sleep(8000)
+  for (const [, , l] of P) await openTabs(l, tag); await dump('after opening the tabs', tag, w); await kill(); await dump('killed', tag, w, false); await again('restart', tag, w, P)
+  // the user closes the tab and picks Don't Save
+  await step('open main checkout', () => openIt(P[0][2])); log('close its tab: ' + await q.click(`const t=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));if(!t)return null;const b=t.querySelector('button[aria-label^="Close"]')||t.parentElement.querySelector('button[aria-label^="Close"]');if(!b)return 'no button';const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`)); await q.sleep(2000)
+  log('dialog: ' + JSON.stringify(await js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`))); await q.shot(tag + '-discard'); log(await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Don.t Save$/.test(b.innerText.trim()))`))); await q.sleep(8000); await dump('after Don-t Save', tag, w)
+  await step('quit', async () => (await q.quitApp()).slice(0, 60)); await again('restart after the discard', tag, w, P); await kill()
+}
+const watchSteps = () => js(`window.__ed=[];window.api.wslMove.onProgress(e=>window.__ed.push(e.step+(e.phase?':'+e.phase:'')));return 1`)
+export async function crash(tag, w, at, delay) {
+  const P = await begin(tag, w); await dump('before the move', tag, w); await watchSteps(); const done = q.moveAll('qarun').catch((e) => 'cut off: ' + String(e.message).slice(0, 80)), t0 = Date.now(); let seen = null
+  while (Date.now() - t0 < 90000 && !seen) { try { seen = await js(`return window.__ed.find(x=>new RegExp(A.r).test(x))?window.__ed:null`, { r: at }) } catch {} if (!seen) await q.sleep(15) }
+  if (delay) await q.sleep(delay); const steps = await Promise.race([js(`return [window.__ed,[...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText.replace(/\\n+/g,' | ').slice(0,300))]`).catch(() => 'reloading'), q.sleep(300)]); log(`killing ${delay} ms after ${at}: steps ${JSON.stringify(seen)}, just before ${JSON.stringify(steps)}`); log((await q.killApp()).slice(0, 40)); await dump('killed during the move', tag, w, false)
+  await again('restart after the kill', tag, w, P); await kill(); await again('second restart', tag, w, P); await kill(); done.then?.(() => {})
+}
+const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
+export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => n === 'known' ? known('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
