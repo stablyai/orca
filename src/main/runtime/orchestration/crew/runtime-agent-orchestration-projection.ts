@@ -187,7 +187,13 @@ export class RuntimeAgentOrchestrationProjection {
         }
       }
     }
-    return restored ? { ...restored, ...contexts } : contexts
+    // Paired snapshots keep only the first 2,000 entries. Give live work first claim.
+    if (restored) {
+      for (const [paneKey, context] of Object.entries(restored)) {
+        contexts[paneKey] ??= context
+      }
+    }
+    return contexts
   }
 
   getForPaneKey(paneKey: string): AgentStatusOrchestrationContext | undefined {
