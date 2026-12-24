@@ -30,6 +30,7 @@ export function withStructuredChatStatus(
   }
   const chatStatus: RuntimeMobileSessionAgentTabStatus = {
     state: row.state,
+    ...(row.providerSession?.id ? { providerSessionId: row.providerSession.id } : {}),
     ...(row.workingMode ? { workingMode: row.workingMode } : {}),
     ...agentVerdictFields(row),
     updatedAt: row.receivedAt,
