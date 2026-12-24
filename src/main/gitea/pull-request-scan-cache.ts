@@ -1,7 +1,8 @@
 import { noteProviderCacheAnswer } from '../source-control/hosted-review-provider-read'
 import type { RawGiteaPullRequest } from './pull-request-mappers'
 
-export type GiteaPullRequestPageFetcher = (page: number) => Promise<RawGiteaPullRequest[] | null>
+export type GiteaPullRequestPage = { list: RawGiteaPullRequest[]; hasMore?: boolean }
+export type GiteaPullRequestPageFetcher = (page: number) => Promise<GiteaPullRequestPage | null>
 
 type GiteaPullRequestScanResult = {
   pullRequests: RawGiteaPullRequest[]
@@ -95,13 +96,14 @@ export async function scanGiteaPullRequests(
     const pullRequests: RawGiteaPullRequest[] = []
     let status: GiteaPullRequestScanResult['status'] = 'capped'
     for (let page = 1; page <= maxPages; page++) {
-      const list = await fetchPage(page)
-      if (!list) {
+      const pageResult = await fetchPage(page)
+      if (!pageResult) {
         status = 'failed'
         break
       }
-      pullRequests.push(...list)
-      if (list.length < pageLimit) {
+      pullRequests.push(...pageResult.list)
+      // A server can cap pages below our limit, so a short page proves the end only without a Link header.
+      if (!(pageResult.hasMore ?? pageResult.list.length >= pageLimit)) {
         status = 'complete'
         break
       }

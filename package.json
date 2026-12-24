@@ -164,6 +164,7 @@
     "test:repro:skills-cli-runtime": "pnpm run build:cli && pnpm run build:electron-vite && pnpm run verify:built-skills-cli",
     "build:electron-vite": "pnpm run build:packages && node config/scripts/desktop-build/execution/run-electron-vite-build.mjs",
     "build:electron-vite:parallel": "pnpm run build:packages && node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs",
+    "build:main-bundle": "pnpm run build:packages && node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main,preload",
     "build:web": "pnpm run build:packages && node config/scripts/web-build/execution/run-vite-web-build.mjs && node config/scripts/web-build/execution/verify-web-build.mjs",
     "build:web-from-renderer": "node config/scripts/development/web-client/project-renderer-web-client.mjs && node config/scripts/web-build/execution/verify-web-build.mjs",
     "build:web-from-renderer:manifest": "node config/scripts/development/web-client/project-renderer-web-client.mjs --manifest-only && node config/scripts/web-build/execution/verify-web-build.mjs out/renderer/web-index.html",

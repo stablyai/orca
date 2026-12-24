@@ -5,6 +5,7 @@ import { EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY } from '../../../../../../s
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isPairedWebClientWindow } from '../../../../app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../ownership/worktree-runtime-owner'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { expectsBrowserClientHosting } from '../../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { getOrcadSshDeployment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -132,7 +133,7 @@ export function getClientCreationActionPolicy(
 }
 
 export function getWorkspaceClientCreationActionPolicy(
-  state: AppState,
+  state: WorktreeRuntimeOwnerState & RuntimeBrowserHostingState,
   worktreeId: string,
   statuses: RuntimeStatuses = readAppRuntimeStatuses()
 ): ClientCreationActionPolicy {
@@ -146,7 +147,7 @@ export function getWorkspaceClientCreationActionPolicy(
 }
 
 function creationPolicyForRuntime(
-  state: AppState,
+  state: RuntimeBrowserHostingState,
   runtimeEnvironmentId: string | null,
   floatingWorkspace: boolean,
   statuses: RuntimeStatuses
