@@ -23449,6 +23449,8 @@
       "notices": {
         "contextCleared": "Kontext geleert",
         "compaction": "Kontext komprimiert",
+        "configurationWarning": "{{agent}}: Konfigurationswarnung. Details anzeigen.",
+        "deprecationNotice": "{{agent}}: Hinweis zur Abkündigung. Details anzeigen.",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Ein Teil des Chatverlaufs konnte nicht geladen werden.",

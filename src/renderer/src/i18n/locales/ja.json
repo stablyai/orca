@@ -22852,6 +22852,8 @@
       "notices": {
         "contextCleared": "コンテキストをクリアしました",
         "compaction": "コンテキストを圧縮しました",
+        "configurationWarning": "{{agent}} の設定に関する警告。詳細を表示。",
+        "deprecationNotice": "{{agent}} からの非推奨のお知らせ。詳細を表示。",
         "details": "詳細",
         "plan": "プラン",
         "historyRepaired": "このチャットの履歴の一部を読み込めませんでした。",

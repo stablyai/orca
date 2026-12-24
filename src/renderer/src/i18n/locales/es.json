@@ -23359,6 +23359,8 @@
       "notices": {
         "contextCleared": "Contexto borrado",
         "compaction": "Contexto compactado",
+        "configurationWarning": "{{agent}}: advertencia de configuración. Ver detalles.",
+        "deprecationNotice": "{{agent}}: aviso de obsolescencia. Ver detalles.",
         "details": "Detalles",
         "plan": "Plan",
         "historyRepaired": "No se pudo cargar parte del historial de este chat.",

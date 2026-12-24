@@ -24439,6 +24439,8 @@
       },
       "notices": {
         "compaction": "Contexto compactado",
+        "configurationWarning": "{{agent}}: aviso de configuração. Ver detalhes.",
+        "deprecationNotice": "{{agent}}: aviso de descontinuação. Ver detalhes.",
         "details": "Detalhes",
         "plan": "Plano",
         "contextCleared": "Contexto limpo",
