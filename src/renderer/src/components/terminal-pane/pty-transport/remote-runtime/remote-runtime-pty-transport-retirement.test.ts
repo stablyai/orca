@@ -69,6 +69,8 @@ it('lets only the user, not its own reattach, wake an idle-stopped host', async 
   callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
   bridge.emitSnapshot(streamId, 'prompt$ ')
   await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+  // Reconnect pressed as the pane recovered by itself: it starts nothing, so it asks for nothing later.
+  expect(transport.retryRecovery?.(true)).toBe(false)
 
   const wakes: boolean[] = []
   bridge.runtimeCall.mockImplementation(async ({ background }) => {
@@ -84,9 +86,14 @@ it('lets only the user, not its own reattach, wake an idle-stopped host', async 
   await vi.waitFor(() => expect(wakes).toContain(true))
 })
 
-it.each(['web-terminal-host-tab-1', 'tab-1'])(
-  'lets a failed first open of %s wake an idle-stopped host only when the user asks again',
-  async (tabId) => {
+it.each([
+  ['web-terminal-host-tab-1', 'connect'],
+  ['tab-1', 'connect'],
+  ['web-terminal-host-tab-1', 'attach'],
+  ['tab-1', 'attach']
+] as const)(
+  'lets a failed first open (%s, %s) wake an idle-stopped host only when the user asks again',
+  async (tabId, entry) => {
     const { transport } = await createPane(wsl, true, tabId)
     onTestFinished(() => transport.destroy?.())
     const wakes: boolean[] = []
@@ -94,7 +101,11 @@ it.each(['web-terminal-host-tab-1', 'tab-1'])(
       wakes.push(background !== true)
       return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'asleep' } }
     })
-    void transport.connect({ url: '', callbacks: {} })
+    if (entry === 'attach') {
+      transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
+    } else {
+      void transport.connect({ url: '', callbacks: {} })
+    }
     await vi.waitFor(() => expect(wakes).toContain(false), 5_000)
     expect(wakes[0]).toBe(true)
     expect(wakes.lastIndexOf(true)).toBeLessThan(wakes.indexOf(false))

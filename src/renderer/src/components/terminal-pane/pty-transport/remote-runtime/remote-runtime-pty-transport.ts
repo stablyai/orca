@@ -2143,11 +2143,14 @@ export function createRemoteRuntimePtyTransport(
     if (handle && isHostSleptTerminal(currentRuntimeEnvironmentId, handle)) {
       sleptWakeHandle = handle
     }
-    // Why: with no attempt to carry it, a wake would linger until some reconnect much later.
-    if (
-      !recovery.retryNow() &&
-      (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger)
-    ) {
+    if (!recovery.retryNow()) {
+      dropUserWakeWithoutAttempt()
+    }
+  }
+
+  // Why: with no attempt running or due to carry it, a wake would linger until some reconnect much later.
+  function dropUserWakeWithoutAttempt(): void {
+    if (!recovery.isActive || recovery.awaitingExternalTrigger) {
       clearUserWake()
     }
   }
@@ -4565,7 +4568,11 @@ export function createRemoteRuntimePtyTransport(
     retryRecovery(askedByUser) {
       userAskedReconnect ||= askedByUser === true
       if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
-        return recovery.retryNow()
+        const started = recovery.retryNow()
+        if (!started) {
+          dropUserWakeWithoutAttempt()
+        }
+        return started
       }
       if (
         !destroyed &&
@@ -4608,6 +4615,7 @@ export function createRemoteRuntimePtyTransport(
         !handle ||
         recovery.currentPhase !== 'disconnected'
       ) {
+        dropUserWakeWithoutAttempt()
         return false
       }
       const recoveryEpoch = recovery.begin()
