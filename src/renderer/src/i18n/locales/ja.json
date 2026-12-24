@@ -2702,6 +2702,8 @@
           "cleanup": {
             "9d6e531da6": "ワークスペースはもう存在しません。",
             "changedSinceConfirmation": "確認後にワークスペースが変更されました。削除する前に更新して確認してください。",
+            "hostCollisionUpdateNamedServer": "複数のホストの同じパスにこのワークスペースがあります。安全に削除するには、{{server}} 上の Orca を更新してください。",
+            "hostCollisionUpdateServer": "複数のホストの同じパスにこのワークスペースがあります。安全に削除するには、ペアリング済みサーバー上の Orca を更新してください。",
             "hostCollision": "エラー: このワークスペースは同じパスの複数のホストに存在します",
             "hostUnresolved": "どのホストがこのワークスペースを所有しているか Orca で判別できません。プロジェクトを更新して再度確認してください。",
             "gitStatusUnavailable": "Orca はこのワークスペースの git ステータスを確認できませんでした。再試行するか、ホスト固有のサイドバーまたはプロジェクトリストから削除してください。",
@@ -27069,6 +27071,7 @@
       "moveToWindow": "ウィンドウへ移動",
       "showWindow": "ウィンドウを表示",
       "mainWindow": "メインウィンドウ",
+      "andMore_other": "ほか {{count}} 件",
       "moveBackToMainWindow": "メインウィンドウに移動",
       "moveAllBackToMainWindow": "{{count}} 件すべてをメインウィンドウに移動",
       "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに移動",
@@ -35108,6 +35111,7 @@
       "notFound": "ボットは利用できなくなりました。",
       "failed": "ボットを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
+      "openItemsInNewWindow": "{{count}} 件を新規ウィンドウで開く",
       "openCountInNewWindow_one": "{{count}} 件のボットを新規ウィンドウで開く",
       "openCountInNewWindow_other": "{{count}} 件のボットを新規ウィンドウで開く"
     },
@@ -35807,6 +35811,7 @@
           "nestedWorkspaceFailed": "ネストされたワークスペースを削除できませんでした",
           "workspaceMissing": "ワークスペースはもう存在しません",
           "forceNeedsApproval": "強制削除には確認が必要です",
+          "pairedServerUpdateRequired": "ペアリング済みサーバーの更新が必要です",
           "hostOwnerUnclear": "ホストの所有者を特定できません",
           "removalFailed": "削除に失敗しました"
         }
