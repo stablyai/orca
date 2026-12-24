@@ -26,6 +26,8 @@ export function voiceFrames(
   let image: string | undefined
   let closed = false
   let cancelling: Promise<void> | undefined
+  let refreshed: (() => void) | undefined
+  let waiting: object | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let phase: FrameView['phase'] = 'idle'
   function show(next: FrameView['phase']) {
@@ -38,6 +40,7 @@ export function voiceFrames(
     clearTimeout(timer)
     image = undefined
     active = undefined
+    waiting = undefined
     show('idle')
   }
   function later(ms: number) {
@@ -49,10 +52,15 @@ export function voiceFrames(
     reset()
     if (token) {
       // The host may already have used the token up, so its reply carries the next one.
-      cancelling = request({ action: 'cancelFrame', token }).then(
-        ({ photo }) => observe(photo),
-        () => {}
-      )
+      cancelling = request({ action: 'cancelFrame', token })
+        .then(
+          ({ photo }) => observe(photo),
+          // Unheard, so the token may be spent: hold the next photo for a fresh status.
+          () => new Promise<void>((resolve) => (refreshed = resolve))
+        )
+        .then(() => {
+          cancelling = undefined
+        })
       show('stopped')
       later(5000)
     }
@@ -63,6 +71,7 @@ export function voiceFrames(
     }
     const initial = !status
     status = next
+    refreshed?.()
     if (initial) {
       show('idle')
     }
@@ -82,13 +91,25 @@ export function voiceFrames(
     close() {
       closed = true
       reset()
+      refreshed?.()
     },
     async share(jpeg: string) {
-      await cancelling
-      if (closed || active || !status || jpeg.length > 512000 || !jpeg.startsWith('/9j/')) {
+      const usable = jpeg.length <= 512000 && jpeg.startsWith('/9j/')
+      if (closed || active || waiting || !status || !usable) {
         return
       }
       clearTimeout(timer)
+      if (cancelling) {
+        // Claimed before the wait, so a second snap cannot be taken and then dropped.
+        const claim = (waiting = {})
+        image = jpeg
+        show('sending')
+        await cancelling
+        if (waiting !== claim) {
+          return
+        }
+        waiting = undefined
+      }
       const token = status.token
       active = token
       image = jpeg

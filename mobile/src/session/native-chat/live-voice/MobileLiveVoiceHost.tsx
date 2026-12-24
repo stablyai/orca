@@ -46,6 +46,8 @@ export type MobileLiveVoiceHostController = Pick<
   | 'sessionTabs'
   | 'activeSessionTab'
   | 'switchSessionTab'
+  | 'openNativeSession'
+  | 'worktreeId'
   | 'nativeChatController'
   | 'showLoadingState'
   | 'showEmptyState'
@@ -65,6 +67,7 @@ export function MobileLiveVoiceHost({
   children: ReactNode
 }) {
   const { client, sessionTabs, activeSessionTab, switchSessionTab } = controller
+  const { openNativeSession, worktreeId } = controller
   const chatShown =
     controller.nativeChatController.showNativeChat &&
     !(
@@ -84,11 +87,27 @@ export function MobileLiveVoiceHost({
   useLayoutEffect(() => (routeShown ? leaveLiveVoice : undefined), [client, routeShown])
   const active = state === 'live' || state === 'pending'
   const openChat = useMemo(() => {
-    const tab = active
-      ? sessionTabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === chatSessionId)
-      : undefined
-    return tab && tab.id !== activeSessionTab?.id ? () => switchSessionTab(tab) : null
-  }, [active, sessionTabs, chatSessionId, activeSessionTab?.id, switchSessionTab])
+    if (!active || !chatSessionId) {
+      return null
+    }
+    const tab = sessionTabs.find(
+      (tab) => tab.type === 'agent-session' && tab.sessionId === chatSessionId
+    )
+    if (tab) {
+      return tab.id === activeSessionTab?.id ? null : () => switchSessionTab(tab)
+    }
+    // Its tab was closed with the call still on.
+    const structuredSession = { sessionId: chatSessionId, workspaceId: worktreeId }
+    return () => void openNativeSession({ kind: 'history', structuredSession })
+  }, [
+    active,
+    chatSessionId,
+    sessionTabs,
+    activeSessionTab?.id,
+    switchSessionTab,
+    openNativeSession,
+    worktreeId
+  ])
   return (
     <OpenCallChatContext.Provider value={openChat}>
       {active && !chatShown ? (

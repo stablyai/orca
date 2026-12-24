@@ -34,9 +34,12 @@ export function LiveVoiceCallChip({
     >
       <span role="status" className="flex items-center gap-1 text-foreground">
         <AudioLines className="size-3" />
-        {phase === 'live'
-          ? t('components.native-chat.liveVoice.live', 'Microphone live')
-          : t('components.native-chat.liveVoice.connecting', 'Connecting…')}
+        {/* The narrowest zoomed window has no room for the words beside End. */}
+        <span className="max-[480px]:sr-only">
+          {phase === 'live'
+            ? t('components.native-chat.liveVoice.live', 'Microphone live')
+            : t('components.native-chat.liveVoice.connecting', 'Connecting…')}
+        </span>
       </span>
       <Button type="button" variant="outline" size="xs-compact" onClick={() => stopVoiceSession()}>
         {t('components.native-chat.liveVoice.stop', 'End voice')}

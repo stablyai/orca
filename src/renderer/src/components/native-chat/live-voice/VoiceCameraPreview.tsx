@@ -150,7 +150,7 @@ export function VoiceCameraPreview({
       role="group"
       aria-label={title}
       // Titlebar drag regions would otherwise swallow clicks on the panel.
-      className={`fixed z-[60] [-webkit-app-region:no-drag] w-64 rounded-md border border-border bg-popover text-popover-foreground shadow-floating ${position ? '' : 'right-4 bottom-4'}`}
+      className={`fixed z-[60] [-webkit-app-region:no-drag] w-64 rounded-md border border-border bg-popover text-popover-foreground shadow-floating ${position ? '' : 'right-4 bottom-12'}`}
       style={position ? { left: position.x, top: position.y } : undefined}
     >
       <div className="flex items-center gap-1 p-1">
