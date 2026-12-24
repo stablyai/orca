@@ -29,7 +29,6 @@ export function getNextDefaultOnAppearanceSettingValue(current: boolean | undefi
 }
 
 type RegisterAppMenuOptions = AppMenuQuitHandlers & {
-  onOpenAbout: () => void
   onOpenSettings: () => void
   onOpenWorktreePalette: (window?: Electron.BaseWindow | null) => void
   onOpenSetupGuide: (window?: Electron.BaseWindow | null) => void
@@ -98,9 +97,6 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     }
   }
 
-  const label = translateMain('menu.about', 'About Orca')
-  const aboutItem = { label, click: options.onOpenAbout }
-
   const settingsItem: Electron.MenuItemConstructorOptions = {
     ...shortcutHint(translateMain('menu.settings', 'Settings'), 'app.settings'),
     click: () => onOpenSettings()
@@ -124,7 +120,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
   const macAppMenu: Electron.MenuItemConstructorOptions = {
     label: options.appMenuLabel ?? app.name,
     submenu: [
-      aboutItem,
+      labeledAppMenuRole('about', 'menu.about', 'About Orca'),
       checkForUpdatesItem,
       settingsItem,
       { type: 'separator' },
@@ -296,7 +292,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
         ? []
         : ([
             { type: 'separator' },
-            aboutItem,
+            labeledAppMenuRole('about', 'menu.about', 'About Orca'),
             checkForUpdatesItem
           ] satisfies Electron.MenuItemConstructorOptions[]))
     ]

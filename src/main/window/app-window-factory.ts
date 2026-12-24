@@ -64,7 +64,6 @@ export type OpenAppWindowOptions = {
   kind: AppWindowKind
   windowKey?: string
   html: string
-  query?: Record<string, string>
   // Companion windows get an isolated session; full windows share the main session with isolated zoomMode.
   partition?: string
   restore: AppWindowRestore
@@ -307,9 +306,9 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       options.html === 'index.html'
         ? process.env.ELECTRON_RENDERER_URL
         : `${process.env.ELECTRON_RENDERER_URL}/${options.html}`
-    void window.loadURL(options.query ? `${devUrl}?${new URLSearchParams(options.query)}` : devUrl)
+    void window.loadURL(devUrl)
   } else {
-    void window.loadFile(desktopRendererHtmlPath(options.html), { query: options.query })
+    void window.loadFile(desktopRendererHtmlPath(options.html))
   }
   return window
 }

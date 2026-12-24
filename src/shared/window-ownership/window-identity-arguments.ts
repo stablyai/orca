@@ -6,7 +6,6 @@ export type PreloadWindowKind =
   | 'bot'
   | 'workspace'
   | 'tab'
-  | 'about'
   | 'dashboard'
   | 'space'
 
@@ -19,7 +18,6 @@ const VALID_WINDOW_KINDS: ReadonlySet<string> = new Set<PreloadWindowKind>([
   'bot',
   'workspace',
   'tab',
-  'about',
   'dashboard',
   'space'
 ])
