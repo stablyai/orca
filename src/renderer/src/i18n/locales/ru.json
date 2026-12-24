@@ -5038,6 +5038,7 @@
           "museApiKeySignIn": "Использование Muse недоступно. Вход в Muse выполнен по ключу API, а не по подписке.",
           "museNoAllowance": "Использование Muse недоступно. У этой учётной записи нет лимита подписки Muse.",
           "museAllowanceNotReported": "Использование Muse недоступно. Muse не сообщил лимит подписки.",
+          "museUsageNotReported": "Muse ещё не сообщил об использовании в этом окне. Данные появятся после следующего использования Muse.",
           "opencodeGoFailedStatus": "Ошибка запроса использования OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Ошибка запроса использования OpenCode Go (ошибка сети)",
           "opencodeGoFailedErrorName": "Ошибка запроса использования OpenCode Go ({{errorName}})",
@@ -5062,6 +5063,7 @@
           "antigravityNoQuotaReported": "Использование Antigravity недоступно. Antigravity CLI не сообщил квоту.",
           "antigravityNoQuotaReportedExit": "Использование Antigravity недоступно. Antigravity CLI не сообщил квоту (код выхода {{code}}).",
           "antigravitySignedOut": "Использование Antigravity недоступно. Войдите с помощью `agy`, чтобы получать квоту этой учётной записи.",
+          "antigravityAccountUnconfirmed": "Использование Antigravity недоступно. Orca не удалось подтвердить, к какой учётной записи оно относится. Обновите данные об использовании, чтобы повторить попытку.",
           "antigravityRefreshCancelled": "Обновление использования Antigravity отменено.",
           "antigravityCliTooOld": "Для данных об использовании Antigravity нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Обновите agy CLI, чтобы видеть квоту в строке состояния.",
           "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
@@ -8223,6 +8225,11 @@
                 "message": "Данные об использовании Codex обновятся при следующем запуске Codex."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "В этом окне использования пока нет"
+              }
+            },
             "justNow": "только что",
             "minutesAgo": "{{minutes}} мин назад",
             "hoursAgo": "{{hours}} ч назад",
@@ -8279,6 +8286,7 @@
             "detailed": "Подробно",
             "compact": "Компактно",
             "notChecked": "Данных пока нет",
+            "earlierReading": "Более ранние данные: {{time}}",
             "modelWeeklyLimit": "Недельный лимит {{model}}: {{usage}}",
             "resetsIn": "Сброс через {{duration}}",
             "resetsNow": "Сброс сейчас",
@@ -24507,7 +24515,7 @@
         "permissionAgentSettingsUsedHint": "Использует ваши настройки разрешений {{agent}}.",
         "permissionAgentSettingsUnnamedHint": "Использует ваши настройки разрешений {{agent}}. Orca не может показать этот режим.",
         "permissionFromAgentSettings": "{{mode}}, из настроек {{agent}}",
-        "permissionFullAccessDescription": "Не спрашивает перед правками и командами",
+        "permissionFullAccessDescription": "Не спрашивает; в чатах — даже если этого требуют ваши правила ask или хуки",
         "permissionFullAccessCodexDescription": "Не спрашивает разрешение; может менять любые файлы и использовать сеть",
         "permissionFullAccessSharedDescription": "Не спрашивает перед правками и командами",
         "pasteFailed": "Не удалось вставить.",
@@ -28590,11 +28598,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "Вход в {{providerName}} не выполнен. Следующий шаг: выполните {{command}} в этом окружении.",
       "authRequiredVariable": "Вход в {{providerName}} не выполнен. Следующий шаг: задайте {{variable}} в этом окружении.",
-      "authRequiredGitea": "Вход в Gitea не выполнен. Укажите ORCA_GITEA_TOKEN. URL сервера задайте в разделе «Настройки» → «Интеграции» или через ORCA_GITEA_API_BASE_URL в этой среде.",
+      "authRequiredGitea": "Вход в Gitea не выполнен. Укажите ORCA_GITEA_TOKEN в этой среде (в macOS и Linux — в профиле оболочки) и перезапустите Orca. В разделе «Настройки» → «Интеграции» задайте только URL сервера Gitea (или укажите ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Вход в Bitbucket не выполнен. Следующий шаг: подключите Bitbucket в разделе «Настройки > Интеграции» или задайте ORCA_BITBUCKET_* в этом окружении.",
       "signInHintCommand": "Выполните {{command}} в этом окружении",
       "signInHintVariable": "Задайте {{variable}} в этом окружении",
-      "signInHintGitea": "Укажите ORCA_GITEA_TOKEN и URL сервера Gitea в разделе «Настройки» › «Интеграции»",
+      "signInHintGitea": "Укажите ORCA_GITEA_TOKEN в этой среде, а URL сервера Gitea — в разделе «Настройки» › «Интеграции»",
       "signInHintBitbucket": "Подключите Bitbucket в разделе «Настройки > Интеграции»",
       "dirty": "создайте коммит с локальными изменениями или отмените их, прежде чем создать {{reviewLabel}}.",
       "detachedHead": "переключитесь на ветку, прежде чем создать {{reviewLabel}}.",
@@ -36968,7 +36976,6 @@
     "updateAllCount_few": "Обновить все ({{count}})",
     "updateAllCount_many": "Обновить все ({{count}})",
     "updateAllCount_other": "Обновить все ({{count}})",
-    "updateFailedFallback": "Не удалось обновить.",
     "updateAvailable": "Доступно обновление"
   },
   "backgroundWorkerPaused": {
