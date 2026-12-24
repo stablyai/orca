@@ -41,13 +41,15 @@ export async function saveMobileWorktreeFile(
   options: { allowMissing?: boolean; supportsStagedSave?: boolean; isCurrent?: () => boolean } = {}
 ): Promise<MobileWorktreeFileSaveResult> {
   const target = {
-    // The file loaded on the host that serves this route. A moved workspace must refuse the save.
+    // Why local: the phone loads only files its host reads over a local route, so a workspace
+    // that moved to another host since is refused rather than written.
     expectedExecutionHostId: 'local',
     worktree: `id:${source.worktreeId}`,
     relativePath: source.relativePath
   } as const
   const diskPrecondition = {
     expectedSignature: getWrittenContentDiskSignature(baseline),
+    // Why: the phone read the file as UTF-8, so bytes that aren't would be rewritten unasked.
     requireLosslessUtf8: true,
     ...(options.allowMissing ? { allowMissing: true } : {})
   }

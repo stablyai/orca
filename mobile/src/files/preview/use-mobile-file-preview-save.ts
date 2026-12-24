@@ -203,7 +203,8 @@ function saveFailureMessage(err: unknown): string {
   if (err instanceof Error && 'code' in err && err.code === 'bridge_request_oversized') {
     return translate('files.filePreviewScreen.tooLargeToSave', 'Too large to save from your phone')
   }
-  return err instanceof Error
+  // The host's staged-save codes (staged_save_limit) aren't sentences.
+  return err instanceof Error && !err.message.startsWith('staged_save_')
     ? err.message
     : translate('files.filePreviewScreen.saveFailed', 'Unable to save file')
 }
