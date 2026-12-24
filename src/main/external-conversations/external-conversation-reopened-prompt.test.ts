@@ -82,7 +82,7 @@ async function journalWithOpenApproval() {
   return journal
 }
 
-it('shows a prompt left open before a restart once its reopened chat can take the answer', async () => {
+async function reopenedChat() {
   const journal = await journalWithOpenApproval()
   const sessions = new Map<string, ReturnType<typeof indexedStatusFeedSession<'claude'>>>()
   const statuses = new StructuredAgentSessionStatusFeed({
@@ -127,22 +127,25 @@ it('shows a prompt left open before a restart once its reopened chat can take th
     chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} }
   }
   const orchestration = (db = new OrchestrationDb(':memory:'))
-  seam = new ExternalConversationSeam({
+  const conversations = (seam = new ExternalConversationSeam({
     store,
     receipts: new DeliveryReceipts(() => orchestration),
     onWorkspaceRemoved: () => () => {},
     readHookRow: () => null,
     onAgentPaneChange: () => () => {},
     promptsAudience: () => true
-  })
-  const told: string[] = []
-  seam.watch(host, (event) => {
-    if (event.kind === 'snapshot') {
-      told.push(`snapshot ${event.conversations[0]?.prompt?.promptId ?? 'none'}`)
-    } else {
-      told.push(event.kind === 'prompt' ? `prompt ${event.prompt.kind}` : event.kind)
-    }
-  })
+  }))
+  const connect = () => {
+    const told: string[] = []
+    conversations.watch(host, (event) => {
+      if (event.kind === 'snapshot') {
+        told.push(`snapshot ${event.conversations[0]?.prompt?.kind ?? 'none'}`)
+      } else {
+        told.push(event.kind === 'prompt' ? `prompt ${event.prompt.kind}` : event.kind)
+      }
+    })
+    return told
+  }
 
   // The app reopens the chat first, then reattaches the agent it kept.
   const publish = (phase?: 'starting' | 'ready', historical = false) => {
@@ -152,10 +155,26 @@ it('shows a prompt left open before a restart once its reopened chat can take th
       turns.observeProjection(SESSION_ID, projection, { historical })
     )
   }
+  return { connect, publish }
+}
+
+it('shows a prompt left open before a restart once its reopened chat can take the answer', async () => {
+  const { connect, publish } = await reopenedChat()
+  const told = connect()
   await publish(undefined, true)
   await publish('starting')
   expect(told).toEqual(['snapshot none'])
   await publish('ready')
   await publish('ready')
   expect(told).toEqual(['snapshot none', 'prompt approval'])
+})
+
+it('still shows it to a connector that was watching when another one joins before the agent is ready', async () => {
+  const { connect, publish } = await reopenedChat()
+  const first = connect()
+  await publish(undefined, true)
+  await publish('starting')
+  expect(connect()).toEqual(['snapshot approval'])
+  await publish('ready')
+  expect(first).toEqual(['snapshot none', 'prompt approval'])
 })

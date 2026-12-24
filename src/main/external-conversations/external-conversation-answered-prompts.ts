@@ -271,7 +271,7 @@ export class AnsweredPrompts {
     if (
       sessionId &&
       !this.settling.has(paneKey) &&
-      !this.isShownOrTold(paneKey, first.itemId) &&
+      this.told.get(paneKey) !== first.itemId &&
       this.deps.now() - first.observedAt >= PROMPT_ATTENTION_HOLD_MS
     ) {
       this.deps.news({ kind: 'prompt', sessionId })
