@@ -90,6 +90,8 @@ export const BotGroupThreadSchema = lazyZodSchema(() =>
     id: z.string().min(1),
     createdAt: z.number(),
     members: z.array(BotGroupMemberSchema),
+    /** This room's default audience; older threads inherit the original room until first saved. */
+    replyMode: BotGroupReplyMode.optional(),
     formerSessionIds: FormerSessionIds,
     /** Its first post cut to a line, or the name its owner gave it; names its tab. */
     title: z.string().max(BOT_GROUP_THREAD_TITLE_MAX_LENGTH).optional()

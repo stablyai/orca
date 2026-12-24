@@ -25,11 +25,13 @@ function replyModeValue(mode: BotGroupReplyMode): string {
 
 export function BotGroupReplyPicker({
   group,
+  threadId,
   bots,
   label,
   onChange
 }: {
   group: BotGroup
+  threadId?: string
   bots: readonly Bot[]
   label: string
   onChange: (group: BotGroup) => void
@@ -44,8 +46,9 @@ export function BotGroupReplyPicker({
     }
     setSaving(true)
     try {
-      const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {
+      const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.setReplies', {
         groupId: group.id,
+        threadId,
         revision: group.revision,
         replyMode
       })

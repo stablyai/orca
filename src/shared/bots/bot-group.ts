@@ -26,6 +26,7 @@ export {
   BotGroupRead,
   BotGroupTurnRows,
   BotGroupUpdate,
+  BotGroupSetReplies,
   BotGroupReorder,
   BotGroupSend,
   BotGroupStop,
@@ -78,7 +79,7 @@ export function findBotGroupRoom(
   return null
 }
 
-/** The group as one room sees it: that room's member sessions in `members`. */
+/** The group as one room sees it: that room's member sessions and default reply audience. */
 export function botGroupRoom(group: BotGroup, threadId: string | undefined): BotGroup {
   if (!threadId) {
     return group
@@ -87,7 +88,7 @@ export function botGroupRoom(group: BotGroup, threadId: string | undefined): Bot
   if (!thread) {
     throw new Error('This thread is no longer in the group.')
   }
-  return { ...group, members: thread.members }
+  return { ...group, members: thread.members, replyMode: thread.replyMode ?? group.replyMode }
 }
 
 /** The room a current or former member session belongs to: the original room's (no threadId) or

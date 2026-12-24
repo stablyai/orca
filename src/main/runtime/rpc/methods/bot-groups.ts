@@ -4,6 +4,7 @@ import {
   BotGroupTurnRows,
   BotGroupSend,
   BotGroupUpdate,
+  BotGroupSetReplies,
   BotGroupStop,
   BotGroupDelete,
   BotGroupNewThread,
@@ -86,6 +87,17 @@ export const BOT_GROUP_METHODS = [
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
       return { group: await groups.update(params) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.setReplies',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotGroupSetReplies,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
+      return { group: await runtimeBotGroups(context.runtime).setReplies(params) }
     }
   }),
   defineMethod({
