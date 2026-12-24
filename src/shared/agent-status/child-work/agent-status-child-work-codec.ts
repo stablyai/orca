@@ -20,7 +20,6 @@ import {
 } from './agent-status-child-work'
 import { parseAgentStatusSubject } from '../contracts/agent-status-subject'
 import {
-  hasOnlyKeys,
   isBoundedString,
   isChildWorkText,
   isChildWorkTokenCount,
@@ -29,6 +28,7 @@ import {
 import { parseAgentChildWorkActivityFields } from './agent-status-child-work-activity-codec'
 import { isAgentChildWorkLifecycleLegal } from './agent-status-child-work-legality'
 import { isPlainRecord } from '../../validation/plain-record'
+import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
 
 const CHILD_WORK_KIND_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_KINDS)
 const CHILD_WORK_STATE_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_STATES)
