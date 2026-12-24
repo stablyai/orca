@@ -109,6 +109,7 @@ const PORTABLE_SETTING_CHECKS = {
   richMarkdownSpellcheckEnabled: bool,
   markdownDefaultViewMode: oneOf('markdownDefaultViewMode')('source', 'rich'),
   markdownReviewToolsEnabled: bool,
+  markdownReviewExcerptsEnabled: bool,
   diffDefaultView: oneOf('diffDefaultView')('inline', 'side-by-side'),
   diffWordWrap: bool,
   diffShowWhitespace: bool,
