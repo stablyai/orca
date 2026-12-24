@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react'
+import type { KeyboardEvent, ReactNode, Ref } from 'react'
 import { ChevronDown, MessageSquare, SquareTerminal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -12,6 +12,11 @@ export function agentSurfaceName(surface: AgentPickerSurface, t: Translate): str
   return surface === 'chat'
     ? t('agentPicker.surfaceChat', 'Chat')
     : t('agentPicker.surfaceTerminal', 'Terminal')
+}
+
+/** A key that types one character, rather than a shortcut or a navigation key. */
+export function isTypedCharacterKey(event: KeyboardEvent): boolean {
+  return !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1
 }
 
 /** The agent field's closed face: an icon, the label and its muted detail. `muted` reads the label as
@@ -106,14 +111,7 @@ export function AgentLaunchPickerTrigger({
               onTriggerEnter()
               return
             }
-            if (
-              settled &&
-              !event.metaKey &&
-              !event.ctrlKey &&
-              !event.altKey &&
-              event.key.length === 1 &&
-              /\S/.test(event.key)
-            ) {
+            if (settled && isTypedCharacterKey(event) && /\S/.test(event.key)) {
               event.preventDefault()
               onTypeahead(event.key)
             }
