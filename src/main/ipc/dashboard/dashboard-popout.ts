@@ -50,8 +50,10 @@ export function registerDashboardPopoutHandlers(
   })
   store.onSettingsChanged((updates, settings) => {
     if (
-      'experimentalAgentDashboardPopout' in updates &&
-      settings.experimentalAgentDashboardPopout !== true
+      ('experimentalAgentDashboardPopout' in updates &&
+        settings.experimentalAgentDashboardPopout !== true) ||
+      ('experimentalAgentDashboardMode' in updates &&
+        settings.experimentalAgentDashboardMode !== 'popout')
     ) {
       lastSnapshot = null
       closeDashboardPopout()

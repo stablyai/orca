@@ -21,11 +21,11 @@ const CRON_SCAN_DAYS = 9 * 366
 const CRON_SCAN_MINUTES = CRON_SCAN_DAYS * MINUTES_PER_DAY
 const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const
 
-function dayMatches(rule: ParsedRrule, calendar: ScheduleCalendar, timestamp: number): boolean {
+function dayMatches(rule: ParsedRrule, calendar: ScheduleCalendar, day: number): boolean {
   if (rule.freq === 'DAILY') {
     return true
   }
-  const code = DAY_CODES[calendar.fields(timestamp).weekday]
+  const code = DAY_CODES[calendar.fields(day).weekday]
   return rule.byDay.includes(code)
 }
 
@@ -40,7 +40,9 @@ function scanDayCandidates(
   let day = calendar.startOfDay(anchor)
   for (let i = 0; i < days; i += 1) {
     let nearest: number | null = null
-    for (const candidate of timesOn(day)) {
+    // Why: a spring-forward gap can move a late time past midnight, into the day of the anchor.
+    const shifted = i === 0 && direction === 1 ? timesOn(calendar.addDays(day, -1)) : []
+    for (const candidate of [...shifted, ...timesOn(day)]) {
       const inRange = direction === 1 ? candidate > anchor : candidate <= anchor
       if (inRange && (nearest === null || (candidate - nearest) * direction < 0)) {
         nearest = candidate
@@ -55,8 +57,8 @@ function scanDayCandidates(
 }
 
 function rruleTimesOn(rule: ParsedRrule, calendar: ScheduleCalendar, day: number): number[] {
-  const candidate = calendar.atTime(day, rule.byHour, rule.byMinute)
-  return dayMatches(rule, calendar, candidate) ? [candidate] : []
+  // Why: BYDAY names the scheduled day, not the one a spring-forward gap moves the time into.
+  return dayMatches(rule, calendar, day) ? [calendar.atTime(day, rule.byHour, rule.byMinute)] : []
 }
 
 // Why: a fixed time resolves as an RRULE time does (RFC 5545): a fall-back repeat fires once, on

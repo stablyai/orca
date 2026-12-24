@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { GoogleSetupFileResult } from '../../../../../shared/google/google-setup-ipc-types'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 /** Where the key file arrives from while the key step is open. Orca's own browser needs no watch:
  *  main takes the key as that page downloads it. */
@@ -25,19 +26,15 @@ const inFlightRuns = new Set<string>()
 let watchingDownloads = false
 let downloadsWatchToken = 0
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
 function extractProjectId(text: string): string | undefined {
   try {
     const parsed: unknown = JSON.parse(text)
-    if (!isRecord(parsed)) {
+    if (!isPlainRecord(parsed)) {
       return undefined
     }
-    const block = isRecord(parsed.installed)
+    const block = isPlainRecord(parsed.installed)
       ? parsed.installed
-      : isRecord(parsed.web)
+      : isPlainRecord(parsed.web)
         ? parsed.web
         : null
     const id = block?.project_id

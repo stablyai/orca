@@ -276,6 +276,48 @@ describe('comment draft owner', () => {
     expect(textarea()).toBeNull()
   })
 
+  it('keeps a typed reply when its comment becomes hidden on GitHub', () => {
+    const comment = {
+      id: 1,
+      author: 'ann',
+      authorAvatarUrl: '',
+      body: 'Hi',
+      createdAt: '',
+      url: ''
+    }
+    const show = (comments: PRComment[]): void =>
+      act(() =>
+        root.render(
+          <TooltipProvider>
+            <PRCommentsList
+              comments={comments}
+              commentsLoading={false}
+              loadingSkeleton={false}
+              onReply={async () => ({ ok: true })}
+            />
+          </TooltipProvider>
+        )
+      )
+    const hidden = { ...comment, isResolved: true, hiddenReason: 'outdated' }
+
+    show([comment])
+    act(() => fireEvent.click(screen.getByRole('button', { name: 'Reply' })))
+    act(() => {
+      fireEvent.change(container.querySelector('textarea')!, { target: { value: 'typed reply' } })
+    })
+    show([hidden])
+    expect(container.textContent).toContain('Comment by ann marked as outdated')
+    expect(container.querySelector('textarea')?.value).toBe('typed reply')
+    const fold = screen.getByRole('button', { name: 'Comment by ann marked as outdated' })
+    act(() => fireEvent.click(fold))
+    expect(screen.queryByRole('textbox')).toBeNull()
+    act(() => fireEvent.click(fold))
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('typed reply')
+    show([])
+    show([hidden])
+    expect(screen.queryByRole('button', { name: 'Reply' })).toBeNull()
+  })
+
   it('keeps a typed reply when a push moves the pull request head', async () => {
     const fetchPRComments = vi.fn(async () => [
       { id: 1, author: 'ann', authorAvatarUrl: '', body: 'Hi', createdAt: '', url: '' }
