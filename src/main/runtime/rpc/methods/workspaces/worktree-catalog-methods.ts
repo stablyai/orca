@@ -59,6 +59,9 @@ export async function worktreeRemovalReply(
     return {
       removed: result.removing !== true && result.replacementCheckoutAtPath !== true,
       ...result,
+      ...(result.preservedBranch
+        ? { preservedBranchRuntimeId: context.runtime.getRuntimeId() }
+        : {}),
       ...(repoId ? { catalogVersion: getLocalWorktreeCatalogVersion(repoId) } : {})
     }
   })
