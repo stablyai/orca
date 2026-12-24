@@ -1,58 +1,101 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   installWindowVisibilityInterval,
   isWindowVisible
 } from '@/lib/window-activity/window-visibility-interval'
 import {
+  DSH_GATEWAY_KEY_ENV,
   dshGatewayConfigKey,
   type DshGatewayCheck,
   type DshLocalGateway
 } from '../../../../../shared/settings/dsh-local-gateway'
+import { readEnvironmentVariable } from '../../../../../shared/shell/launch/environment-overlay'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export function useDshGatewayStatus(gateway: DshLocalGateway | undefined, visible: boolean) {
+const POLL_INTERVAL_MS = 60_000
+
+function providerStatus(
+  status: DshGatewayCheck['status'] | 'checking'
+): ProviderRateLimits['status'] {
+  switch (status) {
+    case 'checking':
+      return 'fetching'
+    case 'connected':
+      return 'ok'
+    case 'manual':
+      return 'unavailable'
+    case 'model-missing':
+    case 'unauthorized':
+    case 'unreachable':
+    case 'unverified':
+      return 'error'
+  }
+}
+
+export function useDshGatewayStatus(
+  gateway: DshLocalGateway | undefined,
+  visible: boolean,
+  agentEnv?: Record<string, string>
+) {
   const enabled = gateway?.enabled === true && !isWebClientLocation()
   const configKey = enabled && visible ? dshGatewayConfigKey(gateway) : null
+  // Restart the check on a key-only edit without including credentials in the IPC identity.
+  const override =
+    configKey && agentEnv
+      ? readEnvironmentVariable(agentEnv, DSH_GATEWAY_KEY_ENV, getRendererAppPlatform())
+      : undefined
   const [reading, setReading] = useState<(DshGatewayCheck & { updatedAt: number }) | null>(null)
-  const requestRef = useRef({ id: 0 })
-  const refresh = useCallback(async (): Promise<void> => {
-    if (!configKey) {
-      return
-    }
-    const request = requestRef.current
-    const id = ++request.id
-    let result: DshGatewayCheck | null
-    try {
-      result = (await window.api.rateLimits.checkDshGateway?.()) ?? null
-    } catch (error) {
-      console.error('Could not check the DeepSeek Harness gateway', error)
-      result = { configKey, status: 'unreachable' }
-    }
-    if (request.id === id) {
-      setReading(result?.configKey === configKey ? { ...result, updatedAt: Date.now() } : null)
-    }
-  }, [configKey])
+  const requestRef = useRef({ id: 0, nextPoll: 0 })
+  const check = useCallback(
+    async (manual = false): Promise<void> => {
+      if (!configKey) {
+        return
+      }
+      const request = requestRef.current
+      if (!manual && Date.now() < request.nextPoll) {
+        return
+      }
+      if (manual) {
+        request.nextPoll = Date.now() + POLL_INTERVAL_MS
+      }
+      const id = ++request.id
+      let result: DshGatewayCheck | null
+      try {
+        result =
+          (await window.api.rateLimits.checkDshGateway?.(manual ? configKey : undefined)) ?? null
+      } catch (error) {
+        console.error('Could not check the DeepSeek Harness gateway', error)
+        result = { configKey, status: 'unreachable' }
+      }
+      if (request.id === id) {
+        setReading(result?.configKey === configKey ? { ...result, updatedAt: Date.now() } : null)
+      }
+    },
+    [configKey]
+  )
 
   useEffect(() => {
+    setReading(null)
     if (!configKey) {
-      setReading(null)
       return
     }
-    if (!isWindowVisible()) {
-      void refresh()
-    }
     const request = requestRef.current
+    request.nextPoll = 0
+    if (!isWindowVisible()) {
+      void check()
+    }
     const stop = installWindowVisibilityInterval({
-      run: () => void refresh(),
-      intervalMs: 60_000,
+      run: () => void check(),
+      intervalMs: POLL_INTERVAL_MS,
       slowWhileUnfocused: true
     })
     return () => {
       request.id++
       stop()
     }
-  }, [configKey, refresh])
+  }, [configKey, override, check])
 
   const current = reading?.configKey === configKey ? reading : null
   const status = current?.status ?? 'checking'
@@ -64,9 +107,9 @@ export function useDshGatewayStatus(gateway: DshLocalGateway | undefined, visibl
           weekly: null,
           error: null,
           updatedAt: current?.updatedAt ?? 0,
-          status: status === 'checking' ? 'fetching' : status === 'connected' ? 'ok' : 'error',
+          status: providerStatus(status),
           usageMetadata: { dshGateway: { model: gateway.model, status } }
         }
       : null
-  return { enabled, snapshot, refresh }
+  return { enabled, snapshot, refresh: () => check(true) }
 }

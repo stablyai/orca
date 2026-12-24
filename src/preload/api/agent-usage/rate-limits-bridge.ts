@@ -44,7 +44,8 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:refreshOpenCodeGo'),
   refreshZcode: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshZcode'),
   refreshDeepSeek: (): Promise<RateLimitState> => ipcRenderer.invoke('rateLimits:refreshDeepSeek'),
-  checkDshGateway: () => ipcRenderer.invoke('rateLimits:checkDshGateway'),
+  checkDshGateway: (manualConfigKey?: string) =>
+    ipcRenderer.invoke('rateLimits:checkDshGateway', manualConfigKey),
   refreshAntigravity: (): Promise<RateLimitState> =>
     ipcRenderer.invoke('rateLimits:refreshAntigravity'),
   readUsageForRuntimeTarget: (

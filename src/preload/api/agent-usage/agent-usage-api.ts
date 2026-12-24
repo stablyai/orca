@@ -94,7 +94,7 @@ export type RateLimitsApi = {
   refreshOpenCodeGo: () => Promise<RateLimitState>
   refreshZcode: () => Promise<RateLimitState>
   refreshDeepSeek: () => Promise<RateLimitState>
-  checkDshGateway?: () => Promise<DshGatewayCheck | null>
+  checkDshGateway?: (manualConfigKey?: string) => Promise<DshGatewayCheck | null>
   refreshAntigravity: () => Promise<RateLimitState>
   /** Null when this client cannot read another runtime's accounts (web). */
   readUsageForRuntimeTarget: (

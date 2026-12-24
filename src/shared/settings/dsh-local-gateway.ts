@@ -16,6 +16,7 @@ export function readDshGatewayKey(
 
 export type DshGatewayStatus =
   | 'connected'
+  | 'manual'
   | 'unauthorized'
   | 'model-missing'
   | 'unverified'

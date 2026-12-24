@@ -1,3 +1,4 @@
+import { nativeChatShellEnvironmentPolicy } from '../../shared/native-chat/settings/native-chat-shell-environment'
 import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
 import {
   dshGatewayConfigKey,
@@ -9,30 +10,54 @@ import {
 } from '../../shared/settings/dsh-local-gateway'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { directFetchWithOsTrust } from '../network/node-system-ca'
+import { structuredAgentSettingsEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
 import { resolveLoginShellEnvironment } from '../startup/shell-environment/login-shell-environment'
 
-export async function checkDshGateway(settings: GlobalSettings): Promise<DshGatewayCheck | null> {
+export async function checkDshGateway(
+  settings: GlobalSettings,
+  manualConfigKey?: string
+): Promise<DshGatewayCheck | null> {
   const gateway = normalizeDshLocalGateway(settings.dshLocalGateway)
   if (!gateway?.enabled) {
     return null
   }
-  return {
-    configKey: dshGatewayConfigKey(gateway),
-    status: await probeGateway(gateway, settings)
+  const configKey = dshGatewayConfigKey(gateway)
+  return { configKey, status: await probeGateway(gateway, settings, manualConfigKey === configKey) }
+}
+
+async function resolveGatewayKey(
+  settings: GlobalSettings,
+  manual: boolean
+): Promise<string | undefined> {
+  const override = readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
+  if (override !== undefined) {
+    return override
   }
+
+  // Share the login capture across windows. A manual refresh waits for the current profile.
+  const { structuredAgentBaseEnvironment } =
+    await import('../runtime/agent-session/environment/structured-agent-shell-environment')
+  const shellEnv = await resolveLoginShellEnvironment(
+    manual ? { startedAfter: Date.now() } : { refreshAfterMs: 60_000 }
+  )
+  const env = structuredAgentBaseEnvironment({
+    shellEnv,
+    policy: nativeChatShellEnvironmentPolicy(settings)
+  })
+  return readDshGatewayKey(env, process.env)
 }
 
 async function probeGateway(
   gateway: DshLocalGateway,
-  settings: GlobalSettings
+  settings: GlobalSettings,
+  manual: boolean
 ): Promise<DshGatewayStatus> {
   try {
-    const { resolveHostStructuredAgentLaunchEnvironment } =
-      await import('../runtime/agent-session/launch/structured-agent-launch-support')
-    // Await the first login profile, then reuse the snapshot without starting a shell on each poll.
-    await resolveLoginShellEnvironment()
-    const env = await resolveHostStructuredAgentLaunchEnvironment('dsh', settings, true)
-    const key = readDshGatewayKey(env, process.env)
+    const key = await resolveGatewayKey(settings, manual)
+    // An HTTP loopback port can change owners. Only send a key on a refresh for this exact route.
+    if (key && !manual && gateway.baseUrl.startsWith('http:')) {
+      return 'manual'
+    }
     const response = await directFetchWithOsTrust(`${gateway.baseUrl}/models`, {
       headers: key ? { Authorization: `Bearer ${key}` } : {},
       redirect: 'error',

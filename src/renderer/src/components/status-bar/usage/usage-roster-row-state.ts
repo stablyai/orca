@@ -73,6 +73,11 @@ export function gatewayStatusLabel(status: DshGatewayStatus | 'checking', t: Tra
       return t('auto.components.status.bar.StatusBar.gatewayChecking', 'Checking…')
     case 'connected':
       return t('auto.components.status.bar.StatusBar.gatewayConnected', 'Connected')
+    case 'manual':
+      return t(
+        'auto.components.status.bar.StatusBar.gatewayManual',
+        'Refresh to check the HTTP gateway'
+      )
     case 'unauthorized':
       return t(
         'auto.components.status.bar.StatusBar.gatewayUnauthorized',
@@ -104,9 +109,10 @@ export function getUsageRosterRowState(
 ): UsageRosterRowState {
   const gateway = provider.usageMetadata?.dshGateway
   if (gateway) {
+    const kind =
+      provider.status === 'ok' ? 'usage' : provider.status === 'fetching' ? 'loading' : 'error'
     return {
-      kind:
-        provider.status === 'ok' ? 'usage' : provider.status === 'fetching' ? 'loading' : 'error',
+      kind: gateway.status === 'manual' ? 'unavailable' : kind,
       statusLabel: gatewayStatusLabel(gateway.status, t),
       detail: `${t('auto.components.settings.DeepSeekAccountsSection.gatewayTitle', 'Local gateway')} · ${gateway.model}`
     }
