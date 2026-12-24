@@ -114,7 +114,7 @@ describe('chat_sent_request_recorded telemetry', () => {
     ])
   })
 
-  it('records chat_read_failed, chat_not_found, recipient_unreadable and chat_host_not_ready', async () => {
+  it('records chat_read_failed, recipient_unreadable and chat_host_not_ready', async () => {
     const { chat, runtime, from, to, send, recorded } = await setupChats()
     const base = { from, to, subject: 'Check this', body: 'Details', type: 'question' }
 
@@ -125,11 +125,6 @@ describe('chat_sent_request_recorded telemetry', () => {
       .mockRejectedValueOnce(new Error('db busy'))
     await expect(send('q-read-fail', base)).resolves.toMatchObject({ ok: true })
     readFail.mockRestore()
-
-    // Sender chat missing during capture -> chat_not_found.
-    const missing = vi.spyOn(chat.host, 'captureAgentStartDestination').mockResolvedValueOnce(null)
-    await expect(send('q-missing', base)).resolves.toMatchObject({ ok: true })
-    missing.mockRestore()
 
     // Recipient name unreadable when preparing card -> recipient_unreadable.
     const unreadName = vi
@@ -148,7 +143,6 @@ describe('chat_sent_request_recorded telemetry', () => {
 
     expect(recorded).toEqual([
       { kind: 'question', result: 'chat_read_failed' },
-      { kind: 'question', result: 'chat_not_found' },
       { kind: 'question', result: 'recipient_unreadable' },
       { kind: 'question', result: 'chat_host_not_ready' }
     ])

@@ -42,11 +42,10 @@ export const terminalEndAllFinishedSchema = lazyZodSchema(() =>
 export const CHAT_SENT_REQUEST_RECORDED_RESULTS = [
   'written',
   'chat_cleared',
-  'chat_not_found',
-  'chat_read_failed',
   'chat_host_not_ready',
-  'recipient_unreadable',
-  'write_failed'
+  'write_failed',
+  'chat_read_failed',
+  'recipient_unreadable'
 ] as const
 
 export type ChatSentRequestRecordedResult = (typeof CHAT_SENT_REQUEST_RECORDED_RESULTS)[number]
