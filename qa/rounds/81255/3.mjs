@@ -1,0 +1,2 @@
+import { run } from '../../settle.mjs'
+await run(['nolaunch'])

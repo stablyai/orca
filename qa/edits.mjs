@@ -4,6 +4,7 @@ import { app } from './repoint.mjs'
 import { openIt, saved, text } from './drafts.mjs'
 import { asPrerelease } from './released.mjs'
 import { readFileSync } from 'node:fs'
+import { spawn } from 'node:child_process'
 const { step, log, js, guest } = q
 const VIEW = `[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`, off = { ORCA_WSL_MOVE_AUTO: '0' }
 const state = () => js(`return {active:g().activeWorktreeId?.replace(/^.*?::/,''),editorDrafts:Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).slice(-90),v.slice(0,60)]),strandedEditorDrafts:Object.entries(g().strandedEditorDrafts||{}).map(([k,v])=>[k,JSON.stringify(v).slice(0,500)]),open:(g().openFiles||[]).map(f=>[f.worktreeId.replace(/^.*?::/,''),f.filePath,f.mode,f.isDirty,f.isUntitled||false]),tabs:Object.entries(g().unifiedTabsByWorktree||{}).map(([k,v])=>[k.replace(/^.*?::/,''),v.map(t=>t.contentType+':'+t.label)]),editors:[...document.querySelectorAll('.monaco-editor .view-lines')].map(e=>[!!e.offsetParent,e.innerText.slice(0,60)])}`)
@@ -78,5 +79,37 @@ export async function fresh(tag, w) {
   await step('open main checkout', () => openIt(L)); log('close its tab: ' + await q.click(`const t=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));const b=t?.querySelector('button[aria-label^="Close"]')||t?.parentElement.querySelector('button[aria-label^="Close"]');if(!b)return 'no button';const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`)); await q.sleep(2000); log(await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Don.t Save$/.test(b.innerText.trim()))`))); await q.sleep(4000)
   await step('quit', () => q.quitApp()); await again('restart after the discard', tag, w, P); await kill()
 }
+const TAB = `const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`
+const CLOSE = `const t=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));const b=t?.querySelector('button[aria-label^="Close"]')||t?.parentElement.querySelector('button[aria-label^="Close"]');if(!b)return 'no button';const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`
+const dialogs = () => js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`)
+const dont = () => q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Don.t Save$/.test(b.innerText.trim()))`))
+// right after the reload of a move, before anything has settled: type, discard or save; then a restart at once
+export async function early(tag, w, what) {
+  const P = await begin(tag, w), L = P[0][2], born = await js('return performance.timeOrigin'); await openIt(P[0][1]); const done = q.moveAll('qarun').catch(String); let up = false
+  for (const t = Date.now(); Date.now() - t < 120000 && !up; await q.sleep(50)) up = (await Promise.race([js(`return performance.timeOrigin!==A.b&&!!g()&&Object.values(g().worktreesByRepo).flat().some(w=>w.path===A.p)`, { b: born, p: L }).catch(() => false), q.sleep(2000)])) === true
+  const age = () => js('return Math.round(performance.now())'); log(`page after the move is up: ${up}, age ${await age()} ms`)
+  await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);g().setActiveView('terminal');g().setActiveWorktree(w.id);return 1`, { p: L }); let c = null; for (let i = 0; i < 60 && !/^clicked/.test(c ?? ''); i++) { c = await q.click(TAB); if (!/^clicked/.test(c)) await q.sleep(100) } log(`its tab ${c}, page age ${await age()} ms`)
+  if (what === 'discard') { let b = ''; for (let i = 0; i < 30 && !/^clicked/.test(b); i++) { b = await q.click(CLOSE); if (!/^clicked/.test(b)) await q.sleep(100) } for (let i = 0; i < 30 && !(await dialogs()).length; i++) await q.sleep(100); log(`close ${b}, asks ${JSON.stringify(await dialogs())}`); log(`Don't Save: ${await dont()}, page age ${await age()} ms`) }
+  else { let v = ''; for (let i = 0; i < 60 && !/^clicked/.test(v); i++) { v = await q.click(q.rect(VIEW)); if (!/^clicked/.test(v)) await q.sleep(100) } if (what === 'type') await q.type('NEWER '); else { await q.ctrl('s', 83); await q.sleep(1200) } log(`${what}: ${v}, page age ${await age()} ms, shows ${JSON.stringify(await text())}`) }
+  log('HOST STATE THEN ' + JSON.stringify(await js('return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+"="+x.state)'))); await q.sleep(what === 'type' ? 1500 : 300); log((await q.killApp()).slice(0, 40)); void done; log('on disk: ' + q.wsl('-d', 'qarun', '-u', 'u', '--', 'cat', L + '/a.txt')); await dump('killed right after', tag, w, false); await again('restart', tag, w, P); await kill()
+}
+// one unsaved file open in two workspaces of the same host, then one of the tabs is closed
+export async function shared(tag, w) {
+  const P = await begin(tag, w), L = P[0][2], O = P[1][2]; await step('move', () => q.moveAll('qarun'), 2500); await q.leaveSettings(); await q.sleep(8000); const b = await step('open ord', () => openIt(O)); await step('the main checkout file in ord too', () => js(`await g().openFile({filePath:A.f,relativePath:'a.txt',worktreeId:A.id,language:'plaintext',mode:'edit'});await zz(3000);return g().openFiles.filter(f=>f.filePath===A.f).map(f=>[f.worktreeId.replace(/^.*?::/,''),f.id.slice(-70),f.isDirty])`, { f: L + '/a.txt', id: b.id })); log('shows ' + JSON.stringify(await text())); await dump('open in both', tag, w)
+  await step('open main checkout', () => openIt(L)); log('close its tab there: ' + await q.click(CLOSE)); await q.sleep(2000); log('asks ' + JSON.stringify(await dialogs())); await q.shot(tag + '-close'); if ((await dialogs()).length) log("Don't Save: " + await dont()); await q.sleep(8000); await dump('one tab closed', tag, w); await openTabs(O, tag); await kill(); await again('restart', tag, w, P); await kill()
+}
+// the server is killed as the commit is asked for: nothing may arrive on the host, and the project here keeps its text
+export async function failed(tag, w) {
+  const P = await begin(tag, w), G = spawn('wsl.exe', ['-d', 'qarun', '-u', 'u', '--', 'bash'], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }); G.stdout.on('data', (d) => log(`server: ${String(d).trim()}`)); G.stdin.write('echo ready\n'); await q.sleep(2500); await watchSteps(); const done = q.moveAll('qarun').catch(String), W = await q.win(); let hit = false
+  for (const t = Date.now(); Date.now() - t < 90000 && !hit; await q.sleep(5)) hit = (await Promise.race([W.raw(`window.__ed.some(x=>/^switching/.test(x))`).catch(() => false), q.sleep(1000)])) === true
+  G.stdin.write('pkill -9 -f [o]rcad; echo "killed $(date +%T.%N)"\n'); W.close(); log('commit step seen: ' + hit + ', result ' + JSON.stringify(await done).slice(0, 1500)); log('steps ' + JSON.stringify(await js('return window.__ed??"window reloaded"'))); G.stdin.end(); await q.sleep(10000); await dump('after the failed commit', tag, w)
+  log('PROJECTS ' + JSON.stringify(await js(`return Object.values(g().worktreesByRepo).flat().map(w=>w.path)`))); await q.leaveSettings(); const here = await js(`return Object.values(g().worktreesByRepo).flat().some(w=>w.path===A.p)`, { p: P[0][1] }); for (const [, a, l] of P) await openTabs(here ? a : l, tag); await dump('tabs opened', tag, w); await kill(); await again('restart', tag, w, P); await kill()
+}
+// after a move the profile is opened in v1.4.322, then here again
+export async function back(tag, w) {
+  const NEW = q.root, use = (r) => { q.setRoot(r); log(`== build ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])}`) }, P = await begin(tag, w); await step('move', () => q.moveAll('qarun'), 2500); await q.leaveSettings(); await q.sleep(8000); await dump('after the move', tag, w); await kill(8000)
+  use('D:\\a\\v322'); await again('v1.4.322', tag, w, P); await kill(8000); use(NEW); await again('the build under test again', tag, w, P); await kill()
+}
+const EXTRA = { early, shared, failed, back }
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
-export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
+export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => EXTRA[n] ? EXTRA[n]('ed' + id, 'e' + id, ...a) : n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'fresh' ? fresh('ed' + id, 'e' + id) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
