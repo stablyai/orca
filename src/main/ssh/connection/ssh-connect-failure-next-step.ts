@@ -24,11 +24,11 @@ const NEXT_STEPS: Record<FailureKind, string> = {
   timeout:
     'The connection didn’t finish in time. Check that the host is reachable from this computer (network, VPN, firewall), then connect again.',
   proxy:
-    'SSH couldn’t connect through this host’s ProxyCommand or jump host. Check that the command it runs is installed and on your PATH, or use its full path, then connect again.'
+    'SSH couldn’t connect through this host’s ProxyCommand or jump host. Check that its command is installed and on your PATH, and that any jump host allows forwarding to this host, then connect again.'
 }
 
 // Windows OpenSSH reports a ProxyCommand it can't start only as posix_spawnp; a proxied peer has no address, hence UNKNOWN.
-const PROXY_FAILURE = /^posix_spawnp: |\bUNKNOWN port 65535\b/m
+const PROXY_FAILURE = /(?:^|stderr: )posix_spawnp: |\bUNKNOWN port 65535\b/m
 
 // SSH's own wording, raw or through system ssh, names the failure; match it, not exact codes alone.
 function classify(error: Error): FailureKind | null {
