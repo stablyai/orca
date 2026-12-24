@@ -58,6 +58,18 @@ export function createRuntimeRunTerminalRetention(
   const findAutomation = (automationId: string): Automation | undefined =>
     store.listAutomations().find((automation) => automation.id === automationId)
   const chats = chatsOf(findAutomation)
+  // Without its PTY no timer runs again, even in a kept pane. A timer whose kill was pending at its
+  // close keeps its reason.
+  const closedRunSession = (run: AutomationRun) =>
+    run.session && run.session.phase !== 'closed'
+      ? {
+          session: {
+            phase: 'closed' as const,
+            since: Date.now(),
+            ...(run.session.closedReason ? { closedReason: run.session.closedReason } : {})
+          }
+        }
+      : {}
   const storedStatus = (run: AutomationRun): AutomationRun['status'] | undefined =>
     store.listAutomationRuns(run.automationId).find(({ id }) => id === run.id)?.status
   // Shared workspaces must close run panes rather than accumulate sleeping tabs.
@@ -96,7 +108,11 @@ export function createRuntimeRunTerminalRetention(
       return false
     }
     // Preserve tab and pane keys for resuming the slept agent.
-    await service.markDispatchResult({ ...keptRunOutcome(run), terminalPtyId: null })
+    await service.markDispatchResult({
+      ...keptRunOutcome(run),
+      terminalPtyId: null,
+      ...closedRunSession(run)
+    })
     return true
   }
   return createRunTerminalRetention({
@@ -224,17 +240,7 @@ export function createRuntimeRunTerminalRetention(
           : run.error,
         ...(keepPane ? {} : { terminalSessionId: null, terminalPaneKey: null }),
         terminalPtyId: null,
-        // Without its PTY no timer runs again, even in a kept pane. A timer whose kill was pending at its
-        // close keeps its reason.
-        ...(run.session && run.session.phase !== 'closed'
-          ? {
-              session: {
-                phase: 'closed' as const,
-                since: Date.now(),
-                ...(run.session.closedReason ? { closedReason: run.session.closedReason } : {})
-              }
-            }
-          : {})
+        ...closedRunSession(run)
       })
     }
   })
