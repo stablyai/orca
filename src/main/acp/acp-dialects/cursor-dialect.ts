@@ -11,10 +11,10 @@ import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../../native-chat/agent-se
 import {
   pendingAcpResolution,
   type AcpDialect,
-  type AcpListedChatModel,
   type AcpRequestPresentation,
   type AcpRequestSettlement
 } from './acp-dialect'
+import type { AcpListedChatModel } from './acp-listed-chat-model'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import {
   CURSOR_CHAT_EFFORT_IDS,

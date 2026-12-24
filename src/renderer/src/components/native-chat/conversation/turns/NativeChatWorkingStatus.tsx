@@ -51,6 +51,7 @@ export function NativeChatWorkingStatus({
   startedAt,
   workedSeconds,
   verdict,
+  turnUsage,
   expanded = false,
   onToggleExpanded,
   actions,
@@ -61,6 +62,7 @@ export function NativeChatWorkingStatus({
   startedAt: number | null
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
+  turnUsage?: import('../../../../../../shared/agent-session/journal/agent-journal-turn-lifecycle').AgentJournalTurnUsage
   expanded?: boolean
   onToggleExpanded?: () => void
   /** Controls at the line's end. */
@@ -80,6 +82,10 @@ export function NativeChatWorkingStatus({
     t
   )
   const label = pendingLabel ?? turnStatusLabel(key, duration, t)
+  const usageLabel =
+    workedSeconds != null && turnUsage
+      ? ` · ${turnUsage.credit} credits · ${turnUsage.promptTokens} in / ${turnUsage.completionTokens} out tokens`
+      : ''
   const detailsLabel = t(
     'components.native-chat.status.toggleDetails',
     NATIVE_CHAT_TURN_STATUS_COPY.toggleDetails
@@ -121,14 +127,14 @@ export function NativeChatWorkingStatus({
         </span>
       </span>
       <span className="flex min-w-0 items-center gap-1 text-balance @max-[18em]/turn:col-span-full @max-[18em]/turn:text-xs">
-        {label}
+        {label}{usageLabel}
         {caret}
       </span>
     </>
   ) : (
     <>
       {identity}
-      <span>{label}</span>
+      <span>{label}{usageLabel}</span>
       {caret}
     </>
   )
@@ -142,7 +148,11 @@ export function NativeChatWorkingStatus({
           className,
           'group/timeline-row w-full text-left hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
         )}
-        aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
+        aria-label={
+          bot
+            ? `${bot.name}, ${label}${usageLabel}, ${detailsLabel}`
+            : `${label}${usageLabel}, ${detailsLabel}`
+        }
         aria-expanded={expanded}
         onClick={onToggleExpanded}
       >

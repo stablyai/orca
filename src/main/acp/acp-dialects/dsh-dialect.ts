@@ -1,5 +1,6 @@
 import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
+import type { AcpDialect } from './acp-dialect'
+import type { AcpListedChatModel } from './acp-listed-chat-model'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 import { parseDshModelTuple } from '../../../shared/agent-session/options/model-catalog/dsh-model-id'
 

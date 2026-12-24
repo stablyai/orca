@@ -39,6 +39,8 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import type { AcpTurnUsageEnding, AcpTurnUsageHook } from './codebuddy-turn-usage'
+import type { AcpListedChatModel } from './acp-listed-chat-model'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -211,7 +213,7 @@ export type AcpTurnEnding = {
   cancel?: AcpPromptCancel
   /** The concurrent steer opening synchronously after this turn yields, keeping live tasks in the dock. */
   nextTurn?: string
-}
+} & AcpTurnUsageEnding
 
 type AcpReportedFailure = Omit<
   AcpTurnEnding,
@@ -224,17 +226,8 @@ export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
 
-/** A listed chat model and the choices a CLI model id encodes for it. */
-export type AcpListedChatModel = {
-  model: string
-  effort?: string
-  fastMode: 'true' | 'false'
-  thinking: 'true' | 'false'
-}
-
-type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect
-
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
+type AcpDialectBase = AcpHiddenCommands & AcpProtocolDialect & AcpTurnUsageHook
 export type AcpDialect = AcpDialectBase & {
   /** Session steering can join a prompt without cancelling it. */
   sessionSteering?: AcpSessionSteering

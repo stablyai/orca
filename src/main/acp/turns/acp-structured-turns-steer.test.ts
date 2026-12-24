@@ -495,6 +495,101 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.turns.running).toBe(false)
   })
 
+  it('settles with the read turn usage and keeps a received answer confirmed when billing is late', async () => {
+    const usage = Promise.withResolvers<
+      | { credit: number; promptTokens: number; completionTokens: number; totalTokens: number }
+      | undefined
+    >()
+    const h = await createHarness({
+      promptSteers: false,
+      dialect: {
+        ...CANCEL_STEER_DIALECT,
+        turnUsage: () => usage.promise
+      }
+    })
+    h.send('m1', 'first')
+    await tick()
+    expect(h.settlements).toHaveLength(1)
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(h.settlements).toHaveLength(1)
+    expect(endedTurnRows(h.steps)).toEqual([])
+
+    usage.resolve({ credit: 2, promptTokens: 5, completionTokens: 1, totalTokens: 6 })
+    await tick()
+    expect(h.settlements).toHaveLength(1)
+    expect(endedTurnRows(h.steps)[0]?.write).toMatchObject({
+      state: 'completed',
+      outcome: 'success',
+      turnUsage: { credit: 2, promptTokens: 5, completionTokens: 1, totalTokens: 6 }
+    })
+    expect(h.turns.running).toBe(false)
+  })
+
+  it('settles a received answer as confirmed when teardown races the billing read', async () => {
+    const usage = Promise.withResolvers<
+      | { credit: number; promptTokens: number; completionTokens: number; totalTokens: number }
+      | undefined
+    >()
+    let signal: AbortSignal | undefined
+    const h = await createHarness({
+      promptSteers: false,
+      dialect: {
+        ...CANCEL_STEER_DIALECT,
+        injectedPromptIdentity: true,
+        turnUsage: (_id, _env, options) => {
+          signal = options?.signal
+          return usage.promise
+        }
+      }
+    })
+    h.send('m1', 'first')
+    await tick()
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(h.settlements).toEqual([])
+
+    h.turns.end('connection lost')
+    expect(signal?.aborted).toBe(true)
+    expect(h.settlements).toEqual([
+      { clientMessageId: 'm1', providerIdentity: { provider: 'orca', clientMessageId: 'm1' } }
+    ])
+    expect(endedTurnRows(h.steps)[0]?.write).toMatchObject({
+      state: 'completed',
+      outcome: 'success'
+    })
+
+    usage.resolve(undefined)
+    await tick()
+    expect(h.settlements).toHaveLength(1)
+    expect(endedTurnRows(h.steps)).toHaveLength(1)
+  })
+
+  it('bounds billing reads by the prompt send time rather than the submission time', async () => {
+    const usage = Promise.withResolvers<undefined>()
+    let since: number | undefined
+    const h = await createHarness({
+      promptSteers: false,
+      dialect: {
+        ...CANCEL_STEER_DIALECT,
+        turnUsage: (_id, _env, options) => {
+          since = options?.since
+          return usage.promise
+        }
+      }
+    })
+    h.turns.dispatch(
+      { clientMessageId: 'm1', prompt: [{ type: 'text', text: 'first' }], requestedAt: 1 },
+      'mail'
+    )
+    await tick()
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(since).toBeGreaterThan(1)
+    usage.resolve(undefined)
+    await tick()
+  })
+
   it('settles in-flight steers as unknown on teardown', async () => {
     const h = await createHarness({ promptSteers: true })
     h.send('m1', 'first')

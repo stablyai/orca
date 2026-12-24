@@ -178,7 +178,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
                 settledLifecycle.startedAt !== undefined
                   ? settledLifecycle.completedAt - settledLifecycle.startedAt
                   : 0)) / 1000,
-            verdict: settledLifecycle.outcome
+            verdict: settledLifecycle.outcome,
+            ...(settledLifecycle.turnUsage ? { turnUsage: settledLifecycle.turnUsage } : {})
           }
         : savedStatus && 'workedSeconds' in savedStatus
           ? {

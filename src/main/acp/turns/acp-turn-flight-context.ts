@@ -1,9 +1,13 @@
-import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
+import type { AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
 import type { AcpSteerCancel } from './acp-steer-cancel'
-import type { AcpInFlightTurn, AcpTurnSettlementSink } from './acp-structured-turn-settlement'
+import type {
+  AcpConfirmedAnswer,
+  AcpInFlightTurn,
+  AcpTurnSettlementSink
+} from './acp-structured-turn-settlement'
 import type { AcpWaitingSteers } from './acp-waiting-steers'
 import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-contract'
 
@@ -50,37 +54,108 @@ export function acpFlightTakesSteer(
 export const pickAcpCancel = (a: AcpPromptCancel | null, b: AcpPromptCancel): AcpPromptCancel =>
   a === 'stop' || b === 'stop' ? 'stop' : a === 'close' || b === 'close' ? 'close' : 'steer'
 
-/** Ends an answered prompt's turn. `forced`: the interrupt it was promoted under. */
+function answeredPromptCancel(
+  ctx: AcpTurnFlightContext,
+  send: AcpTurnSend,
+  forced: AcpPromptCancel | undefined,
+  lost: Error | undefined
+): AcpPromptCancel | undefined {
+  const stopCancel = lost ? 'stop' : ctx.stopCancel()
+  return forced === undefined
+    ? ctx.steerCancel.cause(send, stopCancel)
+    : stopCancel !== null || forced !== 'steer'
+      ? pickAcpCancel(stopCancel, forced)
+      : ctx.holdsSteers()
+        ? 'steer'
+        : 'stop'
+}
+
+/** Ends an answered prompt's turn with the answer captured at arrival. */
 export function settleAcpAnsweredPrompt(
   ctx: AcpTurnFlightContext,
   send: AcpTurnSend,
-  result: PromptResponse,
+  answer: AcpConfirmedAnswer,
   next: AcpTurnSend | undefined,
   lost: Error | undefined,
-  forced: AcpPromptCancel | undefined
+  turnUsage?: AcpTurnEnding['turnUsage']
 ): void {
-  const { lane, now, keepSessionAfterLoss, withdrawPromptRequests } = ctx.deps
+  const { lane, keepSessionAfterLoss, withdrawPromptRequests } = ctx.deps
   const { clientMessageId } = send
   const retire = !!lost && !keepSessionAfterLoss?.(lost)
-  const stopCancel = lost ? 'stop' : ctx.stopCancel()
-  const cancel =
-    forced === undefined
-      ? ctx.steerCancel.cause(send, stopCancel)
-      : stopCancel !== null || forced !== 'steer'
-        ? pickAcpCancel(stopCancel, forced)
-        : ctx.holdsSteers()
-          ? 'steer'
-          : 'stop'
   const nextTurn =
     !retire && !ctx.isEnded() && next ? acpPromptTurnId(next.clientMessageId) : undefined
   lane.apply(
     nextTurn !== undefined
-      ? lane.translator.promptResult(clientMessageId, result, now(), cancel, nextTurn)
-      : lane.translator.promptResult(clientMessageId, result, now(), cancel)
+      ? lane.translator.promptResult(
+          clientMessageId,
+          answer.result,
+          answer.at,
+          answer.cancel,
+          nextTurn,
+          turnUsage
+        )
+      : lane.translator.promptResult(
+          clientMessageId,
+          answer.result,
+          answer.at,
+          answer.cancel,
+          undefined,
+          turnUsage
+        )
   )
   ctx.sink.accept(clientMessageId)
   // Only an answered prompt proves its turn ended; a failed one may leave the agent's turn running.
   withdrawPromptRequests(clientMessageId)
+}
+
+/** Settles an answered prompt after optional on-disk billing, keeping the answer confirmed for teardown. */
+export function answerAcpPrompt(
+  ctx: AcpTurnFlightContext,
+  entry: AcpInFlightTurn,
+  result: PromptResponse,
+  forcedCancel: AcpPromptCancel | undefined,
+  options: {
+    keepsReplying: boolean
+    next: () => AcpTurnSend | undefined
+    isActive: () => boolean
+    finish: (entry: AcpInFlightTurn, lost: Error | undefined) => void
+  }
+): void {
+  if (options.keepsReplying) {
+    entry.settled = { ok: true, result }
+    return
+  }
+  if (entry.settlingUsage) {
+    return
+  }
+  const translator = ctx.deps.lane.translator
+  const lostAtArrival = translator.failures.takeSessionLoss()
+  const answer: AcpConfirmedAnswer = {
+    result,
+    at: ctx.deps.now(),
+    cancel: answeredPromptCancel(ctx, entry.send, forcedCancel, lostAtArrival)
+  }
+  const settle = (turnUsage?: AcpTurnEnding['turnUsage']): void => {
+    entry.settlingUsage = undefined
+    entry.confirmedAnswer = undefined
+    const lost = lostAtArrival ?? translator.failures.takeSessionLoss()
+    settleAcpAnsweredPrompt(ctx, entry.send, answer, options.next(), lost, turnUsage)
+    options.finish(entry, lost)
+  }
+  if (!translator.turnUsage.available) {
+    settle()
+    return
+  }
+  entry.confirmedAnswer = answer
+  entry.settlingUsage = true
+  void translator.turnUsage.read(entry.usageSince ?? entry.send.requestedAt).then((turnUsage) => {
+    if (!options.isActive()) {
+      entry.settlingUsage = undefined
+      entry.confirmedAnswer = undefined
+      return
+    }
+    settle(turnUsage)
+  })
 }
 
 /** Opens an adopted prompt's turn in the lane and returns its prompt id. */

@@ -58,6 +58,8 @@ export type AcpStructuredLaneDeps = {
   onSessionLost?: (error: Error) => void
   /** Present only when the provider child shares this OS PID namespace. */
   probeLocalPid?: AcpLocalPidProbe
+  /** Environment the provider child was launched with, for per-session on-disk lookups. */
+  launchEnv?: Readonly<Record<string, string>>
 }
 
 export class AcpStructuredLane {
@@ -91,7 +93,8 @@ export class AcpStructuredLane {
       agentName: deps.agentName,
       onTextDropped: (drop) => this.reportTextDrop(drop),
       numbersMessages: deps.requestGeneration !== undefined,
-      ...(deps.probeLocalPid ? { probeLocalPid: deps.probeLocalPid } : {})
+      ...(deps.probeLocalPid ? { probeLocalPid: deps.probeLocalPid } : {}),
+      ...(deps.launchEnv ? { launchEnv: deps.launchEnv } : {})
     })
     this.assembler = createProviderTimelineAssembler({
       sink: deps.sink,

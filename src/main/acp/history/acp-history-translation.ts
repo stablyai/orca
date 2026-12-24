@@ -16,10 +16,8 @@ import {
   type AcpHistoryTurnIdentity,
   type AcpIdentifiedHistoryTurn
 } from './acp-history-replay'
-import {
-  AcpTimelineTranslator,
-  type AcpTimelineTranslatorOptions
-} from '../timeline/acp-timeline-translator'
+import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import type { AcpTimelineTranslatorOptions } from '../timeline/acp-timeline-translator-options'
 
 /** The chat a replay belongs to. */
 export type AcpHistoryScope = {

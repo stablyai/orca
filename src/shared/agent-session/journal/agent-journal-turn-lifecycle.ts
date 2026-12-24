@@ -9,6 +9,15 @@ export const AGENT_JOURNAL_TURN_LIFECYCLE_STATES = [
 ] as const
 export type AgentJournalTurnLifecycleState = (typeof AGENT_JOURNAL_TURN_LIFECYCLE_STATES)[number]
 
+export type AgentJournalTurnUsage = {
+  credit: number
+  originalCredit?: number
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  quotaPercent?: number
+}
+
 export type AgentJournalTurnLifecycle = {
   turnId: string
   state: AgentJournalTurnLifecycleState
@@ -27,6 +36,8 @@ export type AgentJournalTurnLifecycle = {
   completedAt?: number
   /** The provider's own measured turn duration, preferred over the host interval. */
   durationMs?: number
+  /** Per-turn billing recorded by the provider (CodeBuddy rawUsage); absent for other agents. */
+  turnUsage?: AgentJournalTurnUsage
   /** What the provider said about its context window during or after this turn.
    *  Usually written by a later revision, since the provider answers after the end. */
   contextUsage?: AgentSessionContextUsage
