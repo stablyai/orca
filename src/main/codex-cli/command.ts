@@ -128,8 +128,12 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   if (opencode2 && isAbsolute(opencode2)) {
     return opencode2
   }
-  const opencode = await lookup('opencode')
-  return orUseManagedCopy('opencode2', opencode ?? `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`)
+  // Chats run Orca's copy next; a plain `opencode` may be 1.x, which cannot delete 2.x sessions.
+  return (
+    managedAgentCommand('opencode2') ??
+    (await lookup('opencode')) ??
+    `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
+  )
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
