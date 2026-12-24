@@ -19062,7 +19062,7 @@
             "resumeInNewNativeChat": "Продолжить в новом чате",
             "resumeInNewCli": "Продолжить в новом терминале",
             "resumeInNewCliTooltipFork": "Начать новую сессию агента в терминале с копией этого разговора.",
-            "resumeInNewCliTooltipChat": "Этот чат останется без изменений."
+            "resumeInNewCliTooltipChat": "Этот чат сохраняет свою сессию и выполняемую работу."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "«{{value0}}» будет удалён. После удаления его нельзя будет продолжить даже из командной строки {{value1}}.",
@@ -24515,7 +24515,7 @@
         "permissionAgentSettingsUsedHint": "Использует ваши настройки разрешений {{agent}}.",
         "permissionAgentSettingsUnnamedHint": "Использует ваши настройки разрешений {{agent}}. Orca не может показать этот режим.",
         "permissionFromAgentSettings": "{{mode}}, из настроек {{agent}}",
-        "permissionFullAccessDescription": "Не спрашивает перед правками и командами",
+        "permissionFullAccessDescription": "Не спрашивает; в чатах — даже если этого требуют ваши правила ask или хуки",
         "permissionFullAccessCodexDescription": "Не спрашивает разрешение; может менять любые файлы и использовать сеть",
         "permissionFullAccessSharedDescription": "Не спрашивает перед правками и командами",
         "pasteFailed": "Не удалось вставить.",
@@ -26643,6 +26643,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Открыть копию в терминале",
           "switchToTerminalView": "Продолжить в терминале",
           "switchToChatView": "Продолжить в чате",
           "allowAutoClose": "Разрешить автоматическое закрытие",
@@ -27125,7 +27126,7 @@
         "claudeArtifactToolSearchPublish": "публикация",
         "claudeArtifactToolSearchTokens": "токены",
         "claudeArtifactToolTitle": "Артефакты Claude",
-        "continueInTerminalButtonTitle": "Показывать кнопку «Продолжить в терминале»",
+        "continueInTerminalButtonTitle": "Показывать кнопку «Открыть копию в терминале»",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Включить или отключить фоновое сжатие контекста",
         "backgroundCompactionTitle": "Фоновое сжатие контекста",
@@ -28602,11 +28603,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "Вход в {{providerName}} не выполнен. Следующий шаг: выполните {{command}} в этом окружении.",
       "authRequiredVariable": "Вход в {{providerName}} не выполнен. Следующий шаг: задайте {{variable}} в этом окружении.",
-      "authRequiredGitea": "Вход в Gitea не выполнен. Укажите ORCA_GITEA_TOKEN. URL сервера задайте в разделе «Настройки» → «Интеграции» или через ORCA_GITEA_API_BASE_URL в этой среде.",
+      "authRequiredGitea": "Вход в Gitea не выполнен. Укажите ORCA_GITEA_TOKEN в этой среде (в macOS и Linux — в профиле оболочки) и перезапустите Orca. В разделе «Настройки» → «Интеграции» задайте только URL сервера Gitea (или укажите ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Вход в Bitbucket не выполнен. Следующий шаг: подключите Bitbucket в разделе «Настройки > Интеграции» или задайте ORCA_BITBUCKET_* в этом окружении.",
       "signInHintCommand": "Выполните {{command}} в этом окружении",
       "signInHintVariable": "Задайте {{variable}} в этом окружении",
-      "signInHintGitea": "Укажите ORCA_GITEA_TOKEN и URL сервера Gitea в разделе «Настройки» › «Интеграции»",
+      "signInHintGitea": "Укажите ORCA_GITEA_TOKEN в этой среде, а URL сервера Gitea — в разделе «Настройки» › «Интеграции»",
       "signInHintBitbucket": "Подключите Bitbucket в разделе «Настройки > Интеграции»",
       "dirty": "создайте коммит с локальными изменениями или отмените их, прежде чем создать {{reviewLabel}}.",
       "detachedHead": "переключитесь на ветку, прежде чем создать {{reviewLabel}}.",
@@ -36980,7 +36981,6 @@
     "updateAllCount_few": "Обновить все ({{count}})",
     "updateAllCount_many": "Обновить все ({{count}})",
     "updateAllCount_other": "Обновить все ({{count}})",
-    "updateFailedFallback": "Не удалось обновить.",
     "updateAvailable": "Доступно обновление"
   },
   "backgroundWorkerPaused": {

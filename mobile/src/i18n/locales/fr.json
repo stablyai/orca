@@ -2390,7 +2390,8 @@
         "permissionAcceptEditsDescription": "Approuve les modifications et commandes de fichiers ; demande pour le reste",
         "permissionAutoDescription": "Examine les demandes d’approbation pour vous",
         "permissionFullAccessCodexDescription": "Ne demande jamais ; peut modifier n’importe quel fichier et utiliser le réseau",
-        "permissionFullAccessDescription": "Ne demande jamais avant les modifications ou les commandes",
+        "permissionFullAccessDescription": "Ne demande jamais ; dans les chats, pas même pour vos règles ask et vos hooks",
+        "permissionFullAccessSharedDescription": "Ne demande jamais avant les modifications ou les commandes",
         "permissionAgentSettings": "Paramètres de {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
         "mcpSkillConnecting": "Connexion… ses compétences apparaîtront dès qu’il sera prêt.",
@@ -4469,7 +4470,7 @@
       "workspaceFile": "Fichier d'espace de travail"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continuer dans le terminal"
+      "continueInTerminal": "Ouvrir une copie dans le terminal"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Faire défiler jusqu'au dernier message"
@@ -5081,7 +5082,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Un autre chat ou terminal est en cours d'ouverture. Patientez, puis réessayez.",
-      "continueInChat": "Continuer dans le chat",
+      "continueInChat": "Reprendre dans un nouveau chat",
       "failed": "Impossible de continuer dans le chat. {{detail}}",
       "failedAfterClose": "Impossible de continuer dans le chat. {{detail}} La conversation se trouve dans l'historique des agents.",
       "otherJob": "{{process}} est en cours d'exécution dans ce terminal. Quittez-le, puis continuez dans le chat.",

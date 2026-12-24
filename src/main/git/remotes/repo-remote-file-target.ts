@@ -1,3 +1,4 @@
+import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
 import { parseHostedRemote, type HostedRemote } from './hosted-remote-url'
 import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
@@ -67,10 +68,11 @@ export async function getRemoteFileTarget(
     }
     // Public forges never pay for the gh sign-in probe.
     if (hostedRemotes.size === 0) {
+      const authBatch: GitHubHostAuthBatch = new Map()
       for (const [remote, url] of urls) {
         checkpoint()
         const enterprise = await waitForPromiseWithSignal(
-          resolveEnterpriseGitHubRemote(repoPath, url, options),
+          resolveEnterpriseGitHubRemote(repoPath, url, options, authBatch),
           controller.signal
         )
         if (enterprise) {
