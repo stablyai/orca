@@ -20,6 +20,7 @@ const AGENT_SNIPPET_RANK: PaletteDocumentRank = createPaletteFallbackRank()
 // Text below U+0300 (the first combining mark) is NFC-stable; V8 rejects this class on one-byte
 // strings without a scan.
 const MAY_CHANGE_UNDER_NFC = /[\u0300-\uffff]/
+const NON_FINAL_I = /i./
 
 export type WorkspaceTabAgentSnippetMatch = {
   text: string
@@ -71,8 +72,16 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
   }
   // On a miss, ASCII tokens can only gain a match from a dropped İ dot; others also from NFD composing.
   const hasNonAsciiToken = tokens.some((token) => NON_ASCII.test(token.text))
-  if (!hasNonAsciiToken && !tokens.some((token) => /i./.test(token.text))) {
-    return null
+  if (!hasNonAsciiToken) {
+    if (!tokens.some((token) => NON_FINAL_I.test(token.text))) {
+      return null
+    }
+    if (
+      tokens.length > 1 &&
+      tokens.some((token) => !NON_FINAL_I.test(token.text) && !lowered.includes(token.text))
+    ) {
+      return null
+    }
   }
   const composed =
     !hasNonAsciiToken || !MAY_CHANGE_UNDER_NFC.test(text) ? text : text.normalize('NFC')

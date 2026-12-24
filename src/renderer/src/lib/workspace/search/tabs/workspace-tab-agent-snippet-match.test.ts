@@ -11,7 +11,7 @@ function agentText(text: string) {
 }
 
 describe('matchWorkspaceTabAgentSnippet', () => {
-  it.each(['xyz', 'testi'])(
+  it.each(['xyz', 'testi', 'xyz ist', 'ist xyz'])(
     'skips dotted-i scanning and normalization for the ASCII miss %s',
     (raw) => {
       const query = preparePaletteQuery(raw)
@@ -32,6 +32,18 @@ describe('matchWorkspaceTabAgentSnippet', () => {
       expect(normalizeSpy).not.toHaveBeenCalled()
     }
   )
+
+  it('keeps both ranges when only one token needs dotted-i folding', () => {
+    const query = preparePaletteQuery('ist notes')
+    if (query.state !== 'ready') {
+      throw new Error('expected a ready query')
+    }
+    const text = 'I\u0307stanbul notes'
+    expect(matchWorkspaceTabAgentSnippet(agentText(text), query)?.ranges).toEqual([
+      { start: 0, end: 4 },
+      { start: 10, end: 15 }
+    ])
+  })
 
   it.each([
     ['İst', 'İstanbul notes', { start: 0, end: 4 }],
