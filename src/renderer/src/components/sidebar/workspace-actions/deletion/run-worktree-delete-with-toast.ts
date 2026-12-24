@@ -15,6 +15,7 @@ import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktre
 import { openWslOfflineWorkspaceForget } from './wsl-offline-workspace-forget'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 
 function viewWorktreeDiff(
@@ -39,6 +40,8 @@ export function runWorktreeDeleteWithToast(
   const worktreeId = target.id
   const deleteTarget = { id: worktreeId, hostId: target.executionHostId ?? undefined }
   const removeWorktree = useAppStore.getState().removeWorktree
+  const deleteState = () =>
+    getDeleteStateForWorktreeHost(deleteTarget, useAppStore.getState().deleteStateByWorktreeId)
 
   const removeOptions = {
     ...(options.suppressPreservedBranchToast ? { suppressPreservedBranchToast: true } : {}),
@@ -184,10 +187,7 @@ export function runWorktreeDeleteWithToast(
       : {}
     // Retries may fail at a different gate; show its actionable toast so another refusal is not a dead end.
     const failed = (description: string): void => {
-      const retryState = getDeleteStateForWorktreeHost(
-        deleteTarget,
-        useAppStore.getState().deleteStateByWorktreeId
-      )
+      const retryState = deleteState()
       if (retryState?.canForceDelete === true || retryState?.canWaiveArchiveHook === true) {
         void showFailureToast(description, retryState)
         return
@@ -216,7 +216,9 @@ export function runWorktreeDeleteWithToast(
     retryRemoval
       .then((result) => {
         if (!result.ok) {
-          failed(result.error)
+          if (!result.superseded || !deleteState()) {
+            failed(result.error)
+          }
           return
         }
         if (result.replacementCheckoutAtPath) {
@@ -225,7 +227,7 @@ export function runWorktreeDeleteWithToast(
         // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
         options.onForceDeleted?.(target)
       })
-      .catch((err: unknown) => failed(err instanceof Error ? err.message : String(err)))
+      .catch((err: unknown) => failed(errorMessage(err)))
   }
 
   const removal =
@@ -239,23 +241,20 @@ export function runWorktreeDeleteWithToast(
           return false
         }
         if (result.preservedBranch) {
-          options.onPreservedBranch?.({
-            worktreeId,
-            branchName: result.preservedBranch.branchName,
-            expectedHead: result.preservedBranch.head,
-            ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-            ...(result.preservedBranch.runtimeEnvironmentId
-              ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-              : {})
-          })
+          options.onPreservedBranch?.(result.preservedBranch.cleanup)
         }
         return true
       }
+      const state = deleteState()
+      if (result.superseded) {
+        if (state) {
+          return false
+        }
+        // A confirmation can clear the mark. Use the plain error fallback without guessing retry actions.
+        throw new Error(result.error)
+      }
       // Settle only after the failure toast shows, as callers report completion on resolve.
-      return showFailureToast(
-        result.error,
-        getDeleteStateForWorktreeHost(deleteTarget, useAppStore.getState().deleteStateByWorktreeId)
-      ).then(() => false)
+      return showFailureToast(result.error, state).then(() => false)
     })
     .catch((err: unknown) => {
       toast.error(
@@ -263,7 +262,7 @@ export function runWorktreeDeleteWithToast(
           'auto.components.sidebar.delete.worktree.flow.ae57cbf6e4',
           'Failed to delete workspace'
         ),
-        { description: err instanceof Error ? err.message : String(err) }
+        { description: errorMessage(err) }
       )
       return false
     })

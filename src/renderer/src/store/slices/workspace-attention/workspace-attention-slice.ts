@@ -192,7 +192,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
               ...Object.fromEntries(
                 pending.map(({ identity }) => [
                   identity,
-                  s.workspaceUnreadRaisedByMarkers[identity] ?? 'saved'
+                  s.workspaceUnreadRaisedByMarkers[identity] ?? 'pending'
                 ])
               )
             }

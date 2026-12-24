@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
-    "hono": "^4.13.24",
+    "hono": "^4.13.26",
     "zod": "^4.6.7"
   },
   "devDependencies": {

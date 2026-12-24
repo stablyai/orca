@@ -1,4 +1,7 @@
-import type { BaseRefSearchResult } from '../../../../../shared/repository/repo-types'
+import type {
+  BaseRefDefaultResult,
+  BaseRefSearchResult
+} from '../../../../../shared/repository/repo-types'
 import { legacyBaseRefSearchResult } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../rpc/targets/runtime-client-target'
@@ -16,42 +19,31 @@ function repoHostTarget(hostId: ExecutionHostId): RuntimeClientTarget {
   return target
 }
 
-export type RuntimeRepoBaseRefDefault = {
-  defaultBaseRef: string | null
-  remoteCount: number
-  refusedWslDistro?: string
-}
-
 export async function getRuntimeRepoBaseRefDefault(
   hostId: ExecutionHostId,
   repoId: string,
-  /** A user act (the picker's Retry): it may start this machine's stopped WSL distro. */
+  /** A user act (the picker's Retry): it may start the project host's stopped WSL distro. */
   options: { wakeWslDistro?: boolean } = {}
-): Promise<RuntimeRepoBaseRefDefault> {
+): Promise<BaseRefDefaultResult> {
   const target = repoHostTarget(hostId)
+  const wake = options.wakeWslDistro ? { wakeWslDistro: true } : {}
   if (target.kind !== 'environment') {
-    return window.api.repos.getBaseRefDefault({
-      repoId,
-      hostId,
-      ...(options.wakeWslDistro ? { wakeWslDistro: true } : {})
-    })
+    return window.api.repos.getBaseRefDefault({ repoId, hostId, ...wake })
   }
-  return callRuntimeRpc<RuntimeRepoBaseRefDefault>(
+  return callRuntimeRpc<BaseRefDefaultResult>(
     target,
     'repo.baseRefDefault',
-    { repo: repoId },
+    { repo: repoId, ...wake },
     { timeoutMs: 15_000 }
   )
 }
-
-/** How often a refused default is re-asked from a host whose running signal cannot reach us. */
 
 /** Loads the repo's default base ref, re-asking once a stopped WSL distro that refused it runs. */
 export function watchRuntimeRepoBaseRefDefault(
   hostId: ExecutionHostId,
   repoId: string,
   handlers: {
-    onResult: (result: RuntimeRepoBaseRefDefault) => void
+    onResult: (result: BaseRefDefaultResult) => void
     onError: (error: unknown) => void
   }
 ): () => void {
@@ -68,6 +60,7 @@ export async function searchRuntimeRepoBaseRefs(
   repoId: string,
   query: string,
   limit: number,
+  /** Local reads only: a paired host's `repo.searchRefs` is not gated, so it needs no wake. */
   options: { wakeWslDistro?: boolean } = {}
 ): Promise<string[]> {
   if (!isRuntimeRepoRefSearchQueryWithinLimit(query)) {
@@ -96,7 +89,8 @@ export async function searchRuntimeRepoBaseRefDetails(
   hostId: ExecutionHostId,
   repoId: string,
   query: string,
-  limit: number
+  limit: number,
+  options: { wakeWslDistro?: boolean } = {}
 ): Promise<BaseRefSearchResult[]> {
   if (!isRuntimeRepoRefSearchQueryWithinLimit(query)) {
     return []
@@ -104,6 +98,7 @@ export async function searchRuntimeRepoBaseRefDetails(
   const target = repoHostTarget(hostId)
   if (target.kind !== 'environment') {
     return window.api.repos.searchBaseRefDetails({
+      ...(options.wakeWslDistro ? { wakeWslDistro: true } : {}),
       repoId,
       query,
       limit,

@@ -1,13 +1,8 @@
-import type { StateCreator } from 'zustand'
 import type { StoredAgentAttentionUnread } from '@/attention/agent-attention-contract'
 import type { AgentAttentionUnreadWrite } from '@/attention/agent-attention-policy'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
 import type { HostScopedWorktreeKey } from '../../../../../shared/worktree/host-qualified-identity'
-import type { AppState } from '../../types'
-
-export type WorkspaceAttentionSet = Parameters<StateCreator<AppState>>[0]
-export type WorkspaceAttentionGet = Parameters<StateCreator<AppState>>[1]
 
 /** sessionId: the chat a structured tab shows, whose markers sit under its conversation address. */
 export type OnScreenAttentionTarget = {
@@ -30,10 +25,11 @@ export type TerminalPaneAttentionTarget = {
 }
 
 /**
- * Whether a raised flag seen down later was read elsewhere. `saved`, kept by the host: yes. `pending`,
- * maybe never saved: no. `opened`: no, a paired host also lowers the flag when this window opens the workspace.
+ * Whether a raised flag seen down later was read elsewhere. Saved by the host: yes, on a row at least
+ * as new as the save. `pending`, maybe never saved: no. `opened`: no, a paired host also lowers the
+ * flag when this window opens the workspace.
  */
-export type MarkerRaiseState = 'pending' | 'saved' | 'opened'
+export type MarkerRaiseState = 'pending' | 'opened' | { savedActivityAt: number }
 
 /** The unread records and every transition on them; in-`set()` ones live in `subject-attention-transitions.ts`. */
 export type WorkspaceAttentionSlice = {

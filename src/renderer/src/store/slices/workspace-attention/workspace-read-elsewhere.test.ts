@@ -37,47 +37,56 @@ const arrivesOn = (worktreeId: string, tabId: string, sessionId: string) =>
       { screenArrived: true }
     )
 
-it('lowers the flag once new news is read, though a chat another client read keeps its dot', async () => {
-  const home = folderWorkspaceKey('bot-home')
-  const chatA = makeStructuredChatTab({ id: 'tab-a', worktreeId: home, entityId: 'chat-a' })
-  const chatB = makeStructuredChatTab({ id: 'tab-b', worktreeId: home, entityId: 'chat-b' })
-  let hostRow = makeFolderWorkspace({ id: 'bot-home' })
-  vi.stubGlobal('api', {
-    notifications: { dismiss: async () => {} },
-    folderWorkspaces: {
-      update: async ({ updates }: { updates: object }) => (hostRow = { ...hostRow, ...updates })
+it.each([
+  { shown: 'a row another client read', staleList: false, flagAfterReading: false },
+  { shown: 'a list older than the saved raise', staleList: true, flagAfterReading: true }
+])(
+  'after $shown, reading new news leaves the flag $flagAfterReading and older dots alone',
+  async ({ staleList, flagAfterReading }) => {
+    const home = folderWorkspaceKey('bot-home')
+    const chatA = makeStructuredChatTab({ id: 'tab-a', worktreeId: home, entityId: 'chat-a' })
+    const chatB = makeStructuredChatTab({ id: 'tab-b', worktreeId: home, entityId: 'chat-b' })
+    const rowBeforeRaise = makeFolderWorkspace({ id: 'bot-home' })
+    let hostRow = rowBeforeRaise
+    vi.stubGlobal('api', {
+      notifications: { dismiss: async () => {} },
+      folderWorkspaces: {
+        update: async ({ updates }: { updates: object }) => (hostRow = { ...hostRow, ...updates })
+      }
+    })
+    const { updateFolderWorkspace } = useAppStore.getState()
+    const saves: Promise<boolean>[] = []
+    useAppStore.setState({
+      updateFolderWorkspace: (...args) => {
+        const save = updateFolderWorkspace(...args)
+        saves.push(save)
+        return save
+      },
+      activeWorktreeId: 'repo::/elsewhere',
+      unifiedTabsByWorktree: { [home]: [chatA, chatB] },
+      folderWorkspaces: [hostRow]
+    })
+    finishes(home, 'chat-a')
+    await Promise.all(saves)
+    if (!staleList) {
+      hostRow = { ...hostRow, isUnread: false }
     }
-  })
-  const { updateFolderWorkspace } = useAppStore.getState()
-  const saves: Promise<boolean>[] = []
-  useAppStore.setState({
-    updateFolderWorkspace: (...args) => {
-      const save = updateFolderWorkspace(...args)
-      saves.push(save)
-      return save
-    },
-    activeWorktreeId: 'repo::/elsewhere',
-    unifiedTabsByWorktree: { [home]: [chatA, chatB] },
-    folderWorkspaces: [hostRow]
-  })
-  finishes(home, 'chat-a')
-  await Promise.all(saves)
-  hostRow = { ...hostRow, isUnread: false }
-  useAppStore.setState({ folderWorkspaces: [hostRow] })
-  finishes(home, 'chat-b')
-  await Promise.all(saves)
-  expect(hostRow.isUnread).toBe(true)
+    useAppStore.setState({ folderWorkspaces: [staleList ? rowBeforeRaise : hostRow] })
+    finishes(home, 'chat-b')
+    await Promise.all(saves)
+    expect(hostRow.isUnread).toBe(true)
 
-  useAppStore.setState({ activeWorktreeId: home, activeWorkspaceExecutionHostId: 'local' })
-  arrivesOn(home, chatB.id, 'chat-b')
+    useAppStore.setState({ activeWorktreeId: home, activeWorkspaceExecutionHostId: 'local' })
+    arrivesOn(home, chatB.id, 'chat-b')
 
-  expect(useAppStore.getState().folderWorkspaces[0]?.isUnread).toBe(false)
-  await Promise.all(saves)
-  expect(hostRow.isUnread).toBe(false)
-  expect(Object.keys(useAppStore.getState().unreadAgentCompletionPanes)).toEqual([
-    chatPaneKey('chat-a')
-  ])
-})
+    expect(useAppStore.getState().folderWorkspaces[0]?.isUnread).toBe(flagAfterReading)
+    await Promise.all(saves)
+    expect(hostRow.isUnread).toBe(flagAfterReading)
+    expect(Object.keys(useAppStore.getState().unreadAgentCompletionPanes)).toEqual([
+      chatPaneKey('chat-a')
+    ])
+  }
+)
 
 it('keeps the flag for an unread chat after this window opens its paired worktree', async () => {
   const id = 'repo::/srv/wt'
@@ -130,7 +139,7 @@ it('keeps the flag for an unread chat after this window opens its paired worktre
   const raiseSaved = () =>
     new Promise<void>((resolve) => {
       const stop = useAppStore.subscribe((state) => {
-        if (state.workspaceUnreadRaisedByMarkers[`${hostId}|${id}`] === 'saved') {
+        if (typeof state.workspaceUnreadRaisedByMarkers[`${hostId}|${id}`] === 'object') {
           stop()
           resolve()
         }

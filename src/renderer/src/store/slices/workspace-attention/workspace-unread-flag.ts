@@ -8,10 +8,8 @@ import {
 } from '../worktrees/listing/detected-worktree-meta'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { persistPassiveWorktreeMetaForOwner } from '../worktrees/listing/worktree-owner-settings'
-import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-attention-contract'
 import { workspaceFlagHeldByMarkerForHost } from './workspace-marker-host'
 import {
   forgetMarkerRaise,
@@ -22,12 +20,13 @@ import {
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
 import { folderRowOnHost, folderRowToMark } from './workspace-unread-flag-reads'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 // The persisted workspace flag `isUnread`. Only the workspace-attention module writes it.
 
 export function markWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string
 ): void {
   noteMarkerRaise(set, get, worktreeId)
@@ -76,8 +75,8 @@ export function noteWorkspaceRead(worktreeId: string): void {
 }
 
 function raiseWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   /** The folder row's host when the news arrived; unset picks the on-screen row now. */
   folderHostId?: ExecutionHostId
@@ -110,7 +109,8 @@ function raiseWorkspaceUnreadFlag(
         folderWorkspaceId,
         { isUnread: true, ...stamp },
         { executionHostId }
-      )
+      ),
+      stamp.lastActivityAt
     )
     return
   }
@@ -157,13 +157,14 @@ function raiseWorkspaceUnreadFlag(
       worktreeId,
       { isUnread: true, ...stamp },
       'persist unread worktree state'
-    )
+    ),
+    stamp.lastActivityAt
   )
 }
 
 export function clearWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   /** Folder rows share an id across hosts: the on-screen host's row, or null for every row. */
   executionHostId?: ExecutionHostId | null
@@ -173,8 +174,8 @@ export function clearWorkspaceUnreadFlag(
 }
 
 function lowerWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   executionHostId?: ExecutionHostId | null
 ): void {
@@ -256,8 +257,8 @@ export type WorkspaceUnreadSettleCause = 'arrival' | 'markers'
 
 /** Lower each host flag only after its last live marker disappears. */
 export function settleWorkspaceUnreadFlag(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   cause: WorkspaceUnreadSettleCause,
   executionHostId?: ExecutionHostId | null

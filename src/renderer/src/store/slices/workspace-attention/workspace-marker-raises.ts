@@ -12,8 +12,8 @@ import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspace
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import { tryRuntimeTargetForWorktreeOwner } from '../worktrees/listing/worktree-owner-target'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
-import type { AppState } from '../../types'
-import type { WorkspaceAttentionGet, WorkspaceAttentionSet } from './workspace-attention-contract'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { workspaceLiveMarkerKeysForHost } from './workspace-marker-host'
 import { folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-reads'
 
@@ -24,11 +24,7 @@ import { folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-rea
  * reason (Mark as unread, a peer, a previous session): settling must not lower what it did not raise.
  * Checked before the raise, while the row still says whether the flag was down.
  */
-export function noteMarkerRaise(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
-  worktreeId: string
-): void {
+export function noteMarkerRaise(set: AppStoreSet, get: AppStoreGet, worktreeId: string): void {
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const folderRow =
@@ -49,9 +45,12 @@ export function noteMarkerRaise(
   }
   const hostRow = folderRow ?? findKnownWorktreeById(state, worktreeId, hostId)
   // Our own reads drop the raise and our own opening marks it `opened`, so a saved one seen down
-  // with markers left was read elsewhere.
+  // with markers left was read elsewhere, unless the row predates the save.
   const readElsewhere =
-    raise === 'saved' && hostRow && !hostRow.isUnread
+    typeof raise === 'object' &&
+    hostRow &&
+    !hostRow.isUnread &&
+    hostRow.lastActivityAt >= raise.savedActivityAt
       ? [...workspaceLiveMarkerKeysForHost(state, worktreeId, hostId)]
       : []
   set((s) => ({
@@ -80,8 +79,8 @@ function withMarkersReadIn(
 
 /** This window opened the workspace on a paired host: its raises there no longer prove a read elsewhere. */
 export function noteMarkerRaisesOpened(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   environmentId: string
 ): void {
@@ -102,32 +101,40 @@ export function noteMarkerRaisesOpened(
   }))
 }
 
-/** Once the host keeps the raise, a lowered flag is evidence of a read; a refused raise never is. */
+/** Once the host keeps the raise, a lowered flag is evidence of a read; a refused raise never is, nor is a shared bot's, kept only in this window. */
 export async function noteMarkerRaiseSaved(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   hostId: ExecutionHostId | null,
-  save: Promise<boolean>
+  save: Promise<boolean>,
+  savedActivityAt: number
 ): Promise<void> {
-  if (!(await save) || !hostId || !isWorkspaceFlagSet(get(), worktreeId, hostId)) {
+  if (
+    !(await save) ||
+    !hostId ||
+    isSharedBotHost(hostId) ||
+    !isWorkspaceFlagSet(get(), worktreeId, hostId)
+  ) {
     return
   }
   const identity = composeWorktreeHostIdentity(hostId, worktreeId)
-  set((s) =>
-    s.workspaceUnreadRaisedByMarkers[identity] === 'pending'
+  set((s) => {
+    const raise = s.workspaceUnreadRaisedByMarkers[identity]
+    // Not only `pending`: an earlier raise's late save may have settled this one with an older stamp.
+    return raise && raise !== 'opened'
       ? {
           workspaceUnreadRaisedByMarkers: {
             ...s.workspaceUnreadRaisedByMarkers,
-            [identity]: 'saved'
+            [identity]: { savedActivityAt }
           }
         }
       : s
-  )
+  })
 }
 
 /** New news under a marker key: its marker holds the flag again wherever another read covered it. */
-export function holdFlagAgain(set: WorkspaceAttentionSet, markerKey: string): void {
+export function holdFlagAgain(set: AppStoreSet, markerKey: string): void {
   set((s) =>
     s.unreadMarkersReadElsewhere[markerKey]
       ? {
@@ -138,7 +145,7 @@ export function holdFlagAgain(set: WorkspaceAttentionSet, markerKey: string): vo
 }
 
 export function markerRaiseIdentities(
-  state: ReturnType<WorkspaceAttentionGet>,
+  state: AppState,
   worktreeId: string,
   executionHostId?: ExecutionHostId | null
 ) {
@@ -154,8 +161,8 @@ export function markerRaiseIdentities(
 
 /** Drop provenance for cleared host rows, or the row whose flag the user takes over. */
 export function forgetMarkerRaise(
-  set: WorkspaceAttentionSet,
-  get: WorkspaceAttentionGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   worktreeId: string,
   options?: { evenIfFlagged?: boolean; executionHostId?: ExecutionHostId | null }
 ): void {
