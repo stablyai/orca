@@ -5723,6 +5723,7 @@
       "discardConfirmMessage": "Discard changes to \"{{path}}\"? This cannot be undone.",
       "discardButton": "Discard",
       "switchBranchTitle": "Switch branch",
+      "loadBranchesFailed": "Unable to load branches",
       "prCreatedTitle": "Pull request created",
       "openPrWithWarning": "Open it in your browser?\n\n{{warning}}",
       "openPrMessage": "Open it in your browser?"
