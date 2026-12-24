@@ -54,15 +54,13 @@ export function placeMobileDiffRange(
   if (!moved(Math.min(above, first), Math.max(below, last))) {
     return null
   }
-  // One landmark alone may have been written anew elsewhere: the text out to the next one on a side must have
-  // moved too, or the next ones on both sides, when only lines around it were edited.
-  if (above === below) {
-    const previous = nextLandmark(above - 1, -1)
-    const next = nextLandmark(above + 1, 1)
-    const between = landmarkShift(previous) === shift && landmarkShift(next) === shift
-    if (!between && !moved(previous, above) && !moved(above, next)) {
-      return null
-    }
+  // One landmark alone may have been written anew elsewhere, so the next one on a side must have moved too.
+  if (
+    above === below &&
+    !moved(nextLandmark(above - 1, -1), above) &&
+    !moved(above, nextLandmark(above + 1, 1))
+  ) {
+    return null
   }
   return { startLine: range.startLine + shift, line: range.line + shift }
 }
