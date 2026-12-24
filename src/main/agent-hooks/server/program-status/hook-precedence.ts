@@ -157,6 +157,16 @@ export function programStatusHookYieldEndsAt(
       Math.max(antigravityHelpersIdleAt, previous.receivedAt) + ANTIGRAVITY_PARENT_WAKE_GRACE_MS
     )
   }
+  // Copilot ends a failed API call with no hook, and reports `error` only once its retries ran out.
+  if (
+    sameAgent &&
+    previous.payload.agentType === 'copilot' &&
+    previous.payload.state === 'working' &&
+    payload.state === 'done' &&
+    payload.mainAgent?.outcome === 'failure'
+  ) {
+    return undefined
+  }
   // A lapsed hold only means no child re-reported; a Pi roster still listing live children knows better.
   if (lapsesProgramStatusChildHold === true && sameAgent && isPiHookRowHeldByChildren(previous)) {
     return Infinity

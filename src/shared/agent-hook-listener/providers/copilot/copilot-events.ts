@@ -14,6 +14,32 @@ import {
   resolveCopilotEventName
 } from './copilot-tool-fields'
 
+/** A subagent's prompt and Stop are not the pane's while the lead's own turn, which awaits it, is open. */
+function isCopilotSubagentTurnEvent(
+  state: HookListenerState,
+  eventName: unknown,
+  paneKey: string,
+  hookPayload: Record<string, unknown>
+): boolean {
+  if (readFirstString(hookPayload, ['parentAgentId', 'parent_agent_id'])) {
+    return (
+      (eventName === 'UserPromptSubmit' || eventName === 'Stop') &&
+      state.copilotOpenLeadTurnByPaneKey.has(paneKey)
+    )
+  }
+  if (
+    eventName === 'UserPromptSubmit' ||
+    eventName === 'PreToolUse' ||
+    eventName === 'PostToolUse'
+  ) {
+    state.copilotOpenLeadTurnByPaneKey.set(paneKey, true)
+  } else if (eventName === 'Stop' || eventName === 'SessionEnd' || eventName === 'ErrorOccurred') {
+    // A failed API call can end the turn with no Stop; a retry that works reopens it at its next tool.
+    state.copilotOpenLeadTurnByPaneKey.delete(paneKey)
+  }
+  return false
+}
+
 // Why: Copilot PermissionRequest fires before allow/ask/deny (stays working); ask_user and notification prompts are the real blocked signals.
 export function normalizeCopilotEvent(
   state: HookListenerState,
@@ -25,6 +51,9 @@ export function normalizeCopilotEvent(
   const normalizedEventName = normalizeCopilotEventName(
     resolveCopilotEventName(eventName, hookPayload)
   )
+  if (isCopilotSubagentTurnEvent(state, normalizedEventName, paneKey, hookPayload)) {
+    return null
+  }
   const notificationType = readFirstString(hookPayload, ['notification_type', 'notificationType'])
   const isBlockingNotification =
     normalizedEventName === 'Notification' &&

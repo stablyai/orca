@@ -84,3 +84,28 @@ it('replaces prior tool output when ErrorOccurred carries an object error payloa
   expect(failed.lastAssistantMessage).toBe('Model request failed')
   expect(failed.lastAssistantMessageIsToolOutput).toBe(true)
 })
+
+it('ends the pane’s turn on the lead’s Stop, not on a subagent’s that the lead still awaits', () => {
+  const state = createHookListenerState()
+  const child = { sessionId: 'child-1', agentId: 'child-1', parentAgentId: 'lead' }
+  const send = (payload: Record<string, unknown>) =>
+    copilotHook(state, { sessionId: 'lead', ...payload })?.payload
+
+  send({ hook_event_name: 'UserPromptSubmit', prompt: 'lead work' })
+  expect(
+    send({ hook_event_name: 'UserPromptSubmit', prompt: 'child work', ...child })
+  ).toBeUndefined()
+  expect(send({ hook_event_name: 'Stop', ...child })).toBeUndefined()
+  expect(send({ hook_event_name: 'Stop' })).toMatchObject({ state: 'done', prompt: 'lead work' })
+
+  // A background subagent that outlives the lead's turn has nobody else to settle the row.
+  expect(send({ hook_event_name: 'PreToolUse', tool_name: 'bash', ...child })?.state).toBe(
+    'working'
+  )
+  expect(send({ hook_event_name: 'Stop', ...child })?.state).toBe('done')
+
+  // Nor does one whose lead failed, which Copilot reports without a Stop.
+  send({ hook_event_name: 'UserPromptSubmit', prompt: 'more' })
+  send({ hook_event_name: 'ErrorOccurred', recoverable: true })
+  expect(send({ hook_event_name: 'Stop', ...child })?.state).toBe('done')
+})

@@ -48,6 +48,18 @@ describe('programStatusHookYieldEndsAt', () => {
     ).toBeUndefined()
   })
 
+  it('lets Copilot’s failed turn end a working hook row at once, but not its successful one', () => {
+    const ended = (outcome: 'failure' | 'success') =>
+      programStatusHookYieldEndsAt(hookRow('copilot', 'working', 10_000), {
+        agentType: 'copilot',
+        state: 'done',
+        prompt: '',
+        mainAgent: { state: 'done', outcome, stateStartedAt: 11_000 }
+      })
+    expect(ended('failure')).toBeUndefined()
+    expect(ended('success')).toBe(10_000 + HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS)
+  })
+
   it('keeps the silence window for other agents and for Antigravity done reports', () => {
     expect(
       programStatusHookYieldEndsAt(hookRow('claude', 'working', 10_000), {
