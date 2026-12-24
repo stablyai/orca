@@ -50,6 +50,11 @@ export function classifyParkRevealSnapshot(
   }
 }
 
+export type ParkRevealSnapshotVerdictMembers = {
+  retryUnverifiableParkRevealSnapshot: (ptyId: string, ledger: ParkRevealRetryLedger) => boolean
+  warnParkRevealNoHostImage: (ptyId: string, reason: ParkRevealNoHostImageReason) => boolean
+}
+
 export function bindParkRevealSnapshotVerdictActions(session: ConnectPanePtySession): void {
   // Reuse the restore loop’s budgets, repaint and loss disclosure; a second retry loop would double its bounds.
   session.retryUnverifiableParkRevealSnapshot = function (

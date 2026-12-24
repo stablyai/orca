@@ -20,49 +20,56 @@ import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import {
   isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { RuntimeWorkspaceSleepOperations } from '../sleep/runtime-workspace-sleep-operations'
-export abstract class RuntimeWorkspacePortOperations extends RuntimeWorkspaceSleepOperations {
-  async scanWorkspacePorts(repoId?: string, background = false): Promise<WorkspacePortScanResult> {
-    return scanWorkspacePortProbes(() => this.getWorkspacePortProbes(repoId), {
+import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+
+export type RuntimeWorkspacePortHost = {
+  requireStore(): RuntimeStore
+  listResolvedWorktrees(): Promise<ResolvedWorktree[]>
+  resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>
+}
+
+export class RuntimeWorkspacePortCommands {
+  constructor(private readonly host: RuntimeWorkspacePortHost) {}
+
+  async scan(repoId?: string, background = false): Promise<WorkspacePortScanResult> {
+    return scanWorkspacePortProbes(() => this.probes(repoId), {
       background,
       repoId
     })
   }
 
-  async killWorkspacePort(args: WorkspacePortKillRequest): Promise<WorkspacePortKillResult> {
-    return killWorkspacePort(this.requireStore(), args, () =>
-      this.getWorkspacePortProbes(args.repoId)
-    )
+  async kill(args: WorkspacePortKillRequest): Promise<WorkspacePortKillResult> {
+    return killWorkspacePort(this.host.requireStore(), args, () => this.probes(args.repoId))
   }
 
   // Why the workspace, not a client-named host: this server resolves where the workspace runs.
-  async scanWorkspacePortsOnHost(worktreeSelector: string): Promise<WorkspacePortHostScanResult> {
-    const { executionHostId } = await this.resolveRuntimeFileTarget(worktreeSelector)
-    return scanWorkspacePortsOnExecutionHost(executionHostId, this.getWorkspacePortHostDeps())
+  async scanOnHost(worktreeSelector: string): Promise<WorkspacePortHostScanResult> {
+    const { executionHostId } = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    return scanWorkspacePortsOnExecutionHost(executionHostId, this.hostDeps())
   }
 
-  async killWorkspacePortOnHost(
-    args: WorkspacePortHostKillRequest
-  ): Promise<WorkspacePortKillResult> {
-    const { executionHostId } = await this.resolveRuntimeFileTarget(args.worktree)
+  async killOnHost(args: WorkspacePortHostKillRequest): Promise<WorkspacePortKillResult> {
+    const { executionHostId } = await this.host.resolveRuntimeFileTarget(args.worktree)
     return killWorkspacePortOnExecutionHost(executionHostId, args, {
-      ...this.getWorkspacePortHostDeps(),
-      store: this.requireStore()
+      ...this.hostDeps(),
+      store: this.host.requireStore()
     })
   }
 
-  protected getWorkspacePortHostDeps(): WorkspacePortExecutionHostDeps {
+  private hostDeps(): WorkspacePortExecutionHostDeps {
     return {
-      getLocalProbes: () => this.getWorkspacePortProbes()
+      getLocalProbes: () => this.probes()
     }
   }
 
   // Authorize RPC port probes from host-owned workspace paths, never client-supplied paths.
-  protected async getWorkspacePortProbes(repoId?: string): Promise<WorkspacePortProbe[]> {
-    const worktrees = await this.listResolvedWorktrees()
-    const repos = this.requireStore().getRepos()
+  private async probes(repoId?: string): Promise<WorkspacePortProbe[]> {
+    const worktrees = await this.host.listResolvedWorktrees()
+    const repos = this.host.requireStore().getRepos()
     const lookup = createRepoRowExecutionHostLookup(repos)
     return filterWorkspacePortProbes(
       worktrees.map((worktree) => {
