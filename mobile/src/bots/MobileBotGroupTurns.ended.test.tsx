@@ -6,7 +6,8 @@ import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/j
 import type { BotGroupTurn } from '../../../src/shared/bots/bot-group'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
-import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
+import { MobileBotGroupTurn } from './MobileBotGroupTurns'
+import type { MobileBotGroupSession } from './MobileBotGroupReader'
 
 vi.mock('react-native', () => ({
   View: 'View',
@@ -32,7 +33,7 @@ vi.mock('../session/native-chat/agent-session/use-mobile-structured-agent-sessio
     throw new Error('unexpected session hook')
   }
 }))
-vi.mock('./MobileBotAvatar', () => ({
+vi.mock('./avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: (props: Record<string, unknown>) =>
     createElement('View', { testID: 'mock-bot-avatar', ...props })
 }))

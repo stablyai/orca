@@ -35,7 +35,7 @@ describe('computer messages', () => {
   it('drops an account or sign-in a caller puts in a request', () => {
     const forged = { accountId: 'acct-2', sessionId: 'rtf_other', phone: true }
     const register = { v: 1, ...computer }
-    const ask = { v: 1, sealKey: key, deviceName: "Alex's iPhone" }
+    const ask = { v: 1, sealKey: key, phonePass: 'a.b.c', deviceName: "Alex's iPhone" }
     const accept = { v: 1, sealKey: key, devicePublicKey: key }
     expect(ComputerRegisterRequestSchema.parse({ ...register, ...forged })).toEqual(register)
     expect(ComputerOpenAskSchema.parse({ ...ask, ...forged })).toEqual(ask)
@@ -48,6 +48,10 @@ describe('computer messages', () => {
     expect(ComputerRegisterSchema.safeParse(unlisted).success).toBe(false)
     expect(ComputerRegisterSchema.safeParse({ ...registered, removedSessionIds: ['rtf_lost', 7] }).success).toBe(false)
     const { accountId: _account, ...unnamed } = openRequest
+    // A pass that can't be read is none, so the computer still refuses that phone by name.
+    const unreadable = { ...openRequest, phonePass: 7 }
+    const read = ComputerRegisterSchema.parse({ ...registered, openRequests: [unreadable] })
+    expect(read.openRequests).toEqual([openRequest])
     const mixed = { ...registered, openRequests: [unnamed, { future: true }, openRequest] }
     expect(ComputerRegisterSchema.parse(mixed).openRequests).toEqual([openRequest])
   })
@@ -65,11 +69,11 @@ describe('computer messages', () => {
     const fits = (openRequests: unknown[], removedSessionIds: string[]) =>
       ComputerRegisterSchema.safeParse({ ...registered, openRequests, removedSessionIds }).success
     const { maxComputers, maxComputerOpenRequests: asks, maxRemovedPhoneSessions: ended } = CONNECTOR_LIMITS
-    expect(fits(Array(asks).fill(openRequest), Array(ended).fill('rtf_lost'))).toBe(true)
-    expect(fits(Array(asks + 1).fill(openRequest), [])).toBe(false)
+    expect(fits(Array.from({ length: asks }, () => openRequest), Array(ended).fill('rtf_lost'))).toBe(true)
+    expect(fits(Array.from({ length: asks + 1 }, () => openRequest), [])).toBe(false)
     expect(fits([], Array(ended + 1).fill('rtf_lost'))).toBe(false)
     const lists = (count: number) =>
-      ComputersSchema.safeParse({ v: 1, serverNow: 2, computers: Array(count).fill(listed) }).success
+      ComputersSchema.safeParse({ v: 1, serverNow: 2, computers: Array.from({ length: count }, () => listed) }).success
     expect(lists(maxComputers)).toBe(true)
     expect(lists(maxComputers + 1)).toBe(false)
   })

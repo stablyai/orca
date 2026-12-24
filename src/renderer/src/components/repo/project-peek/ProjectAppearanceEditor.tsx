@@ -102,7 +102,11 @@ export function ProjectAppearanceEditor({
           }
         }}
       >
-        <TabsList size="segmented" className="w-full">
+        <TabsList
+          size="segmented"
+          aria-label={t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Project icon')}
+          className="w-full"
+        >
           <TabsTrigger value="letters">
             {t('auto.components.repo.ProjectPeek.styleLetters', 'Letters')}
           </TabsTrigger>

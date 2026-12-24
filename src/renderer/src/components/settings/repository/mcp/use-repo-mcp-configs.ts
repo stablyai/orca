@@ -315,5 +315,3 @@ export function useRepoMcpConfigs(repo: Repo) {
     handleCreateStarter
   }
 }
-
-export type RepoMcpConfigs = ReturnType<typeof useRepoMcpConfigs>

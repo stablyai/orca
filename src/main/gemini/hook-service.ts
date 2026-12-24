@@ -5,6 +5,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   buildManagedCommandHook,
   MANAGED_HOOK_TIMEOUT_MILLISECONDS,
@@ -18,7 +19,7 @@ import {
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  readHooksJson,
+  hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
@@ -60,7 +61,7 @@ function getManagedScriptPath(): string {
 
 function getManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath, { fallbackStdout: '{}' })
+    ? wrapWindowsBatchHookCommand(scriptPath)
     : getPosixManagedCommand(scriptPath)
 }
 
@@ -160,6 +161,8 @@ function remoteError(configPath: string, detail: string): AgentHookInstallStatus
   return { agent: 'gemini', state: 'error', configPath, managedHooksPresent: false, detail }
 }
 
+const PARSE_ERROR_DETAIL = 'Could not parse Gemini settings.json'
+
 export class GeminiHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
@@ -168,15 +171,9 @@ export class GeminiHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'gemini',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Gemini settings.json'
-      }
+      return hooksJsonErrorStatus('gemini', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const command = getManagedCommand(scriptPath)
@@ -212,15 +209,9 @@ export class GeminiHookService {
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'gemini',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Gemini settings.json'
-      }
+      return hooksJsonErrorStatus('gemini', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const command = getManagedCommand(scriptPath)
@@ -273,22 +264,16 @@ export class GeminiHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: err instanceof Error ? err.message : String(err)
+        detail: errorMessage(err)
       }
     }
   }
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const { config, raw } = readHooksJsonWithRaw(configPath)
+    const { config, raw, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'gemini',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Gemini settings.json'
-      }
+      return hooksJsonErrorStatus('gemini', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const next = withoutManagedHooks(

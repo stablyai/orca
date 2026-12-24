@@ -14,6 +14,7 @@ import {
   isWslMappedDriveLastKnownInWsl,
   wslMappedDriveAnswers
 } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isGuessedWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import {
   alignWslDriveProjectLineEndings,
   convertWslDriveProjectToWindowsGit,
@@ -91,7 +92,11 @@ function registerWindowsTargetHandlers(store: Store, ipc: IpcHandleRegistrar): v
     const known = [
       ...classified,
       ...wslMappedDriveAnswers()
-        .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
+        .filter(
+          (answer) =>
+            !isGuessedWslMappedDriveAnswer(answer) &&
+            !classified.some((kind) => kind.letter === answer.letter)
+        )
         .map(({ letter, share }) => ({ letter, share }))
     ]
     // Settled answers only: an advisory must not start a classification of its own.

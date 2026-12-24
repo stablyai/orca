@@ -8,7 +8,6 @@ import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../share
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import '@/lib/workspace/ownership/connection-context'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'

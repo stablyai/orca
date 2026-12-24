@@ -1,4 +1,4 @@
-import { hashProfileStatePayload, isRecord } from '../documents/profile-state-document-validation'
+import { hashProfileStatePayload } from '../documents/profile-state-document-validation'
 import type { PreparedProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
 import type { ProfileStateDocumentPathPart } from './profile-state-document-parts'
 import {
@@ -13,6 +13,7 @@ import {
   type PartsLeaf,
   type PartsNode
 } from './profile-state-parts-tree-node'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type { PartsTreeNestedAppend } from './profile-state-parts-tree-nested-append'
 export {
@@ -73,7 +74,7 @@ function defineOwn(target: Record<string, unknown>, key: string, value: unknown)
 
 /** The same leaves splitProfileStateDomainValue stores, built from a value parsed from JSON. */
 function partsEntryFromValue(value: unknown, remaining: number): PartsNode | PartsLeaf {
-  if (remaining > 0 && isRecord(value) && Object.keys(value).length > 0) {
+  if (remaining > 0 && isPlainRecord(value) && Object.keys(value).length > 0) {
     const node: PartsNode = { children: {} }
     for (const [key, child] of Object.entries(value)) {
       defineOwn(node.children, key, partsEntryFromValue(child, remaining - 1))

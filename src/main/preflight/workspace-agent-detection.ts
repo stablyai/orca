@@ -26,10 +26,7 @@ import {
   type ProjectRuntimeResolutionStore
 } from '../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveLocalMultiRepoFolderRuntime } from '../workspaces/execution-host/local-folder-runtime'
-import {
-  getPreflightWslTarget,
-  type PreflightRuntimeContext
-} from '../ipc/preflight/preflight-runtime-target'
+import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import {
   resolveWorktreeHostRouting,
   type WorktreeHostRouting
@@ -246,8 +243,9 @@ export async function refreshAgentsOnHost(
     if (!wsl) {
       recordExplicitNativeAgentRefresh(generation, options, result)
     }
-    notifyAgentsRefreshedOnHost(userInitiated && !wsl)
-    return result
+    const modelCatalogsExpired = userInitiated && !wsl
+    notifyAgentsRefreshedOnHost(modelCatalogsExpired)
+    return userInitiated ? { ...result, modelCatalogsExpired } : result
   }
   return wsl ? refresh() : refreshAtRestCommandContext(refresh)
 }
