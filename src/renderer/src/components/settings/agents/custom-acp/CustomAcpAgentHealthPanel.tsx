@@ -218,10 +218,15 @@ function SignInMethodRow({
         {method.terminal ? (
           <>
             <div className="text-xs text-muted-foreground">
-              {t(
-                'settings.agents.customAcp.health.terminalSignIn',
-                'Run this in a terminal on the agent’s host:'
-              )}
+              {method.terminal.commandLine && method.terminal.shell === 'powershell'
+                ? t(
+                    'settings.agents.customAcp.health.terminalSignInPowerShell',
+                    'Run this in PowerShell on the agent’s host:'
+                  )
+                : t(
+                    'settings.agents.customAcp.health.terminalSignIn',
+                    'Run this in a terminal on the agent’s host:'
+                  )}
             </div>
             <div className="font-mono text-xs break-all text-foreground/90 select-text">
               {method.terminal.commandLine ?? customAcpAgentCommandLine(method.terminal)}

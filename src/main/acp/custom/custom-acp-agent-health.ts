@@ -76,8 +76,12 @@ export function lastCustomAcpAgentHealth(agent: CustomAcpAgentId): CustomAcpAgen
 export type CustomAcpSignInChoice = { methodId: string; checkedAt: number }
 
 /** The sign-in as this host's terminal runs it: PowerShell on Windows, a POSIX shell elsewhere. */
-function terminalCommandLine(command: string, args: string[], env: Record<string, string>): string {
-  const shell = process.platform === 'win32' ? 'powershell' : 'posix'
+function terminalCommandLine(
+  shell: 'powershell' | 'posix',
+  command: string,
+  args: string[],
+  env: Record<string, string>
+): string {
   const run = buildShellCommandFromArgv([command, ...args], shell)
   const entries = Object.entries(env)
   if (entries.length === 0) {
@@ -117,7 +121,14 @@ function authMethod(
       ),
       process.platform
     )
-    terminal = { command, args, env, commandLine: terminalCommandLine(command, args, env) }
+    const shell = process.platform === 'win32' ? 'powershell' : 'posix'
+    terminal = {
+      command,
+      args,
+      env,
+      shell,
+      commandLine: terminalCommandLine(shell, command, args, env)
+    }
   }
   return {
     id: method.id,

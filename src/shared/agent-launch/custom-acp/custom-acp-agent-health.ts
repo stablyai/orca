@@ -13,6 +13,8 @@ export type CustomAcpAuthMethod = {
     env: Record<string, string>
     /** The whole sign-in, quoted for the host's terminal; absent from older hosts. */
     commandLine?: string
+    /** The shell `commandLine` is quoted for; absent from older hosts. */
+    shell?: 'powershell' | 'posix'
   }
 }
 

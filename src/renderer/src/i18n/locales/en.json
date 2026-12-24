@@ -1856,6 +1856,7 @@
           "initialized": "Answers ACP",
           "lastError": "Last error: {{value0}}",
           "terminalSignIn": "Run this in a terminal on the agent’s host:",
+          "terminalSignInPowerShell": "Run this in PowerShell on the agent’s host:",
           "signIn": "Sign in",
           "signInOnHost": "Sign-in runs on the agent’s host; a browser sign-in opens there.",
           "hide": "Hide health",
