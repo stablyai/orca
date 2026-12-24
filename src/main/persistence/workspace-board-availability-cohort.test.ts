@@ -109,6 +109,30 @@ describe('workspace board availability cohort', () => {
     ])
   })
 
+  it('strips pending mobileOutcomes when seeding a new profile from existing telemetry', async () => {
+    await initializeNewOrcaProfileState(
+      'mobile-strip',
+      {
+        optedIn: true,
+        installId: '07a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b',
+        existedBeforeTelemetryRelease: false,
+        mobileOutcomes: {
+          usageDay: '2026-12-20',
+          counts: { send_success: 3 },
+          lastEmittedDay: '2026-12-19'
+        }
+      },
+      testState.dir
+    )
+    const created = readPersistedState(
+      getOrcaProfileDataFile('mobile-strip', testState.dir),
+      'mobile-strip'
+    )
+    expect(created.settings.telemetry?.optedIn).toBe(true)
+    expect(created.settings.telemetry?.installId).toBe('07a3f1b2-4c5d-4e6f-8a9b-0c1d2e3f4a5b')
+    expect(created.settings.telemetry?.mobileOutcomes).toBeUndefined()
+  })
+
   it('never accepts the stamp from a renderer update', () => {
     expect(
       sanitizeRendererSettingsUpdate({ workspaceBoardAvailable: true, theme: 'dark' })

@@ -1,9 +1,6 @@
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import {
-  MOBILE_OUTCOME_COUNTER_KEYS,
-  MOBILE_OUTCOME_FAILURE_REASONS,
   MOBILE_OUTCOME_SAMPLE_RATE,
-  type MobileOutcomeCounterKey,
   type MobileOutcomeFailureReason,
   type MobileOutcomeObservation
 } from '../../shared/rpc-contract/client-ui/client-events-params'
@@ -12,31 +9,36 @@ import type { MobileSocketTransportMetadata } from '../runtime/rpc/mobile/mobile
 import type { E2EEAuthenticatedDevice } from '../runtime/rpc/server/mobile-e2ee-authenticated-device'
 import type { DeviceRegistry } from '../runtime/rpc/server/pairing/device-registry'
 import { isBeforeSharingResumed } from './consent'
+import {
+  MOBILE_OUTCOMES_MAX_COUNT,
+  isInstallIdInMobileOutcomeSample,
+  isValidUtcDay,
+  mobileOutcomeCounterKey,
+  parseSavedCounts,
+  utcDayString
+} from './mobile-outcome-observation-keys'
+
+export { MOBILE_OUTCOMES_MAX_COUNT, isInstallIdInMobileOutcomeSample, mobileOutcomeCounterKey }
 
 type DailyRow = EventProps<'mobile_outcomes_daily'>
-type SettingsStore = Pick<Store, 'getSettings' | 'updateSettings'>
+type SettingsStore = Pick<Store, 'getSettings' | 'updateSettings' | 'flushPendingOrThrowAsync'>
 type Telemetry = NonNullable<ReturnType<Store['getSettings']>['telemetry']>
 type EmitDailyRow = (name: 'mobile_outcomes_daily', row: DailyRow) => boolean
-type Counts = Partial<Record<MobileOutcomeCounterKey, number>>
+type FlushStart =
+  | { kind: 'idle'; ok: boolean }
+  | { kind: 'in_flight'; promise: Promise<boolean>; blockedDayRollover: boolean }
 
 export const MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP = 1_000
-export const MOBILE_OUTCOMES_MAX_COUNT = 1_000_000
-
-const SAMPLE_PREFIX_RE = /^0[0-7]$/
-const UTC_DAY_RE = /^\d{4}-\d{2}-\d{2}$/
-const COUNTER_KEY_MAP: ReadonlyMap<string, MobileOutcomeCounterKey> = new Map(
-  MOBILE_OUTCOME_COUNTER_KEYS.map((key) => [key, key])
-)
 
 let processObservationCount = 0
-let boundSession: {
-  store: SettingsStore
-  emit: EmitDailyRow
-  isEnabled: () => boolean
-} | null = null
+let sessionEpoch = 0
+const inFlightFlushes = new WeakMap<SettingsStore, Promise<boolean>>()
+let boundSession: { store: SettingsStore; emit: EmitDailyRow; isEnabled: () => boolean } | null =
+  null
 
 export function resetMobileOutcomeRollupForSession(): void {
   processObservationCount = 0
+  sessionEpoch += 1
 }
 
 export function bindSession(
@@ -48,11 +50,22 @@ export function bindSession(
   resetMobileOutcomeRollupForSession()
 }
 
-export function flush(now: number): boolean {
-  return (
-    !boundSession ||
-    flushMobileOutcomes(now, boundSession.store, boundSession.emit, boundSession.isEnabled)
-  )
+export function flush(now: number): Promise<boolean> {
+  return !boundSession
+    ? Promise.resolve(true)
+    : flushMobileOutcomes(now, boundSession.store, boundSession.emit, boundSession.isEnabled)
+}
+
+export async function persistOptOut(
+  store: Partial<SettingsStore>,
+  optedIn: boolean
+): Promise<void> {
+  if (optedIn || typeof store.flushPendingOrThrowAsync !== 'function') {
+    return
+  }
+  await store
+    .flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    .catch(() => console.warn('[telemetry] failed to persist telemetry opt-out'))
 }
 
 export function isMobileOutcomeSampled(): boolean {
@@ -63,10 +76,10 @@ export function isMobileOutcomeSampled(): boolean {
 }
 
 export function recordMobileOutcome(observation: MobileOutcomeObservation): boolean {
-  if (!boundSession) {
-    return false
-  }
   try {
+    if (!boundSession) {
+      return false
+    }
     const { store, emit, isEnabled } = boundSession
     return rollUpMobileOutcome(observation, Date.now(), store, emit, isEnabled)
   } catch {
@@ -74,11 +87,8 @@ export function recordMobileOutcome(observation: MobileOutcomeObservation): bool
   }
 }
 
-function canAdmitMobileOutcome(): boolean {
-  return (
-    processObservationCount < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP && isMobileOutcomeSampled()
-  )
-}
+const canAdmitMobileOutcome = (): boolean =>
+  processObservationCount < MOBILE_OUTCOMES_PROCESS_OBSERVATION_CAP && isMobileOutcomeSampled()
 
 /** Single-shot observer keyed to the relay socket; ignores post-ready, duplicate frames, and unadmitted hosts. */
 export function createRelayConnectOutcomeObserver(
@@ -132,78 +142,6 @@ export function createRelayConnectOutcomeObserver(
   }
 }
 
-/** Stable 8/256 (3.125%) cohort derived from the first byte of installId (hex 00-07). */
-export function isInstallIdInMobileOutcomeSample(installId: string | null | undefined): boolean {
-  return typeof installId === 'string' && SAMPLE_PREFIX_RE.test(installId.slice(0, 2).toLowerCase())
-}
-
-function utcDayString(now: number): string {
-  return new Date(now).toISOString().slice(0, 10)
-}
-
-function isValidUtcDay(value: unknown): value is string {
-  if (typeof value !== 'string' || !UTC_DAY_RE.test(value)) {
-    return false
-  }
-  const parsed = Date.parse(`${value}T00:00:00.000Z`)
-  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value
-}
-
-export function mobileOutcomeCounterKey(observation: unknown): MobileOutcomeCounterKey | null {
-  if (!observation || typeof observation !== 'object' || Array.isArray(observation)) {
-    return null
-  }
-  const entries = Object.entries(observation)
-  let feature: unknown
-  let result: unknown
-  let reason: unknown
-  for (const [key, value] of entries) {
-    if (key === 'feature') {
-      feature = value
-    } else if (key === 'result') {
-      result = value
-    } else if (key === 'reason') {
-      reason = value
-    } else {
-      return null
-    }
-  }
-  if (typeof feature !== 'string' || !Object.hasOwn(MOBILE_OUTCOME_FAILURE_REASONS, feature)) {
-    return null
-  }
-  if (result === 'success') {
-    return entries.length === 2 ? (COUNTER_KEY_MAP.get(`${feature}_success`) ?? null) : null
-  }
-  if (result === 'failure') {
-    if (entries.length !== 3 || typeof reason !== 'string') {
-      return null
-    }
-    return COUNTER_KEY_MAP.get(`${feature}_failure_${reason}`) ?? null
-  }
-  return null
-}
-
-function parseSavedCounts(raw: unknown): Counts | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return null
-  }
-  const clean: Counts = {}
-  for (const [key, value] of Object.entries(raw)) {
-    const validKey = COUNTER_KEY_MAP.get(key)
-    if (
-      !validKey ||
-      typeof value !== 'number' ||
-      !Number.isInteger(value) ||
-      value < 1 ||
-      value > MOBILE_OUTCOMES_MAX_COUNT
-    ) {
-      return null
-    }
-    clean[validKey] = value
-  }
-  return clean
-}
-
 function saveMobileOutcomes(
   store: SettingsStore,
   telemetry: Telemetry,
@@ -235,48 +173,99 @@ function clearSavedCounts(
   return saveMobileOutcomes(store, telemetry, lastEmittedDay ? { lastEmittedDay } : undefined)
 }
 
-/** Sends a completed UTC day's counts, cleared first; returns false when state could not be cleared. */
+async function persistAndEmitDailyRow(
+  store: SettingsStore,
+  emit: EmitDailyRow,
+  isEnabled: () => boolean,
+  row: DailyRow,
+  epoch: number
+): Promise<boolean> {
+  try {
+    if (typeof store.flushPendingOrThrowAsync !== 'function') {
+      return false
+    }
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+  } catch {
+    console.warn('[telemetry] failed to persist mobile outcome cursor')
+    return false
+  }
+  const latest = getSampledTelemetry(store, isEnabled)
+  if (sessionEpoch !== epoch || !latest || isBeforeSharingResumed(latest, row.usage_day)) {
+    return false
+  }
+  try {
+    emit('mobile_outcomes_daily', row)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function startFlushMobileOutcomes(
+  now: number,
+  store: SettingsStore | null,
+  emit: EmitDailyRow,
+  isEnabled: () => boolean
+): FlushStart {
+  if (!store) {
+    return { kind: 'idle', ok: true }
+  }
+  const existing = inFlightFlushes.get(store)
+  if (existing) {
+    const savedDay = getSampledTelemetry(store, isEnabled)?.mobileOutcomes?.usageDay
+    return {
+      kind: 'in_flight',
+      promise: existing,
+      blockedDayRollover:
+        savedDay !== undefined && isValidUtcDay(savedDay) && savedDay < utcDayString(now)
+    }
+  }
+  const telemetry = getSampledTelemetry(store, isEnabled)
+  const saved = telemetry?.mobileOutcomes
+  if (!telemetry || !saved || (saved.usageDay === undefined && saved.counts === undefined)) {
+    return { kind: 'idle', ok: true }
+  }
+  const lastEmittedDay = isValidUtcDay(saved.lastEmittedDay) ? saved.lastEmittedDay : undefined
+  const usageDay = isValidUtcDay(saved.usageDay) ? saved.usageDay : null
+  const parsedCounts = usageDay ? parseSavedCounts(saved.counts) : null
+  if (usageDay && parsedCounts && usageDay >= utcDayString(now)) {
+    return { kind: 'idle', ok: true }
+  }
+  if (
+    !usageDay ||
+    !parsedCounts ||
+    Object.keys(parsedCounts).length === 0 ||
+    (lastEmittedDay !== undefined && usageDay <= lastEmittedDay) ||
+    isBeforeSharingResumed(telemetry, usageDay)
+  ) {
+    return { kind: 'idle', ok: clearSavedCounts(store, telemetry, lastEmittedDay) }
+  }
+  if (!clearSavedCounts(store, telemetry, usageDay)) {
+    return { kind: 'idle', ok: false }
+  }
+  const row: DailyRow = {
+    usage_day: usageDay,
+    sample_rate: MOBILE_OUTCOME_SAMPLE_RATE,
+    ...parsedCounts
+  }
+  const pending = persistAndEmitDailyRow(store, emit, isEnabled, row, sessionEpoch).finally(() => {
+    if (inFlightFlushes.get(store) === pending) {
+      inFlightFlushes.delete(store)
+    }
+  })
+  inFlightFlushes.set(store, pending)
+  return { kind: 'in_flight', promise: pending, blockedDayRollover: false }
+}
+
+/** Durably clears a completed UTC day's counts before emitting; returns false if persistence fails. */
 export function flushMobileOutcomes(
   now: number,
   store: SettingsStore | null,
   emit: EmitDailyRow,
   isEnabled: () => boolean
-): boolean {
-  const telemetry = getSampledTelemetry(store, isEnabled)
-  const saved = telemetry?.mobileOutcomes
-  if (
-    !store ||
-    !telemetry ||
-    !saved ||
-    (saved.usageDay === undefined && saved.counts === undefined)
-  ) {
-    return true
-  }
-  const lastEmittedDay = isValidUtcDay(saved.lastEmittedDay) ? saved.lastEmittedDay : undefined
-  const parsedCounts = isValidUtcDay(saved.usageDay) ? parseSavedCounts(saved.counts) : null
-  if (!isValidUtcDay(saved.usageDay) || parsedCounts === null) {
-    return clearSavedCounts(store, telemetry, lastEmittedDay)
-  }
-  const today = utcDayString(now)
-  if (saved.usageDay >= today) {
-    return true
-  }
-  if (
-    Object.keys(parsedCounts).length === 0 ||
-    (lastEmittedDay !== undefined && saved.usageDay <= lastEmittedDay) ||
-    isBeforeSharingResumed(telemetry, saved.usageDay)
-  ) {
-    return clearSavedCounts(store, telemetry, lastEmittedDay)
-  }
-  if (!clearSavedCounts(store, telemetry, saved.usageDay)) {
-    return false
-  }
-  emit('mobile_outcomes_daily', {
-    usage_day: saved.usageDay,
-    sample_rate: MOBILE_OUTCOME_SAMPLE_RATE,
-    ...parsedCounts
-  })
-  return true
+): Promise<boolean> {
+  const started = startFlushMobileOutcomes(now, store, emit, isEnabled)
+  return started.kind === 'in_flight' ? started.promise : Promise.resolve(started.ok)
 }
 
 /** Folds one validated outcome into today's sampled daily summary. */
@@ -295,7 +284,11 @@ export function rollUpMobileOutcome(
     return false
   }
   processObservationCount += 1
-  if (!flushMobileOutcomes(now, store, emit, isEnabled)) {
+  const started = startFlushMobileOutcomes(now, store, emit, isEnabled)
+  if (
+    (started.kind === 'idle' && !started.ok) ||
+    (started.kind === 'in_flight' && started.blockedDayRollover)
+  ) {
     return false
   }
   const current = store.getSettings().telemetry
@@ -312,13 +305,12 @@ export function rollUpMobileOutcome(
     return false
   }
   const existingCounts = saved?.usageDay === today ? (parseSavedCounts(saved.counts) ?? {}) : {}
-  const nextCounts: Counts = {
-    ...existingCounts,
-    [key]: Math.min(MOBILE_OUTCOMES_MAX_COUNT, (existingCounts[key] ?? 0) + 1)
-  }
   return saveMobileOutcomes(store, current, {
     ...(lastEmittedDay !== undefined ? { lastEmittedDay } : {}),
     usageDay: today,
-    counts: nextCounts
+    counts: {
+      ...existingCounts,
+      [key]: Math.min(MOBILE_OUTCOMES_MAX_COUNT, (existingCounts[key] ?? 0) + 1)
+    }
   })
 }

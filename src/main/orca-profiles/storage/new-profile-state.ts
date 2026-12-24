@@ -37,16 +37,19 @@ export async function initializeNewOrcaProfileState(
     }
     const defaults = getDefaultPersistedState(homedir())
     const cohorts = new LoadedCohortMigrationOperations({ loadNeedsSave: false })
+    const inheritedTelemetry = telemetry
+      ? (({ mobileOutcomes: _dropped, ...rest }) => ({
+          ...rest,
+          protectedMilestones: { installCohort: 'existing' as const }
+        }))(telemetry)
+      : undefined
     // Inherited consent belongs to an install that already existed, so its milestone cohort is not fresh.
     const initial = cohorts.migrateCohortSeeds(
-      telemetry
+      inheritedTelemetry
         ? cohorts.migrateTelemetry(
             {
               ...defaults,
-              settings: {
-                ...defaults.settings,
-                telemetry: { ...telemetry, protectedMilestones: { installCohort: 'existing' } }
-              }
+              settings: { ...defaults.settings, telemetry: inheritedTelemetry }
             },
             true
           )

@@ -59,6 +59,7 @@ export const STATUS_METHODS = [
         clientKind === 'mobile' &&
         !context.pairedDeviceParentId &&
         context.caller?.kind === 'paired-device' &&
+        !context.caller.agent &&
         context.callerScope?.kind !== 'bot-share' &&
         isMobileOutcomeSampled()
       return {

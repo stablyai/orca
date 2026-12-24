@@ -286,12 +286,12 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   try {
     // Start before consent changes: opt-out must flush held events and enqueue its own event first.
     await startPostHogClient()
-    const settings = storeRef.getSettings()
     // Deep-merge opt-in without clobbering installation identity or cohort.
     storeRef.updateSettings(
-      { telemetry: telemetryWithOptIn(settings, optedIn) },
+      { telemetry: telemetryWithOptIn(storeRef.getSettings(), optedIn) },
       { notifyListeners: true }
     )
+    await mobileOutcomeRollup.persistOptOut(storeRef, optedIn)
   } finally {
     if (!optedIn) {
       optOutPending = false
@@ -339,7 +339,7 @@ export function trackAppOpenedOnce(): void {
       // Repo count zero identifies the pre-repo cohort.
       appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...signingProps })
       flushPickerAccepts(Date.now(), storeRef, track)
-      mobileOutcomeRollup.flush(Date.now())
+      void mobileOutcomeRollup.flush(Date.now())
     }
   })
 }

@@ -17,7 +17,20 @@ const STALE_WRITE_TEMP_AGE_MS = 24 * 60 * 60 * 1000
 /** Registry persistence: every change is written merged over the file before memory takes it. */
 export class DeviceRegistryStore {
   private readonly registryPath: string
-  protected devices: DeviceEntry[] = []
+  private deviceList: DeviceEntry[] = []
+  private devicesById = new Map<string, DeviceEntry>()
+
+  protected get devices(): DeviceEntry[] {
+    return this.deviceList
+  }
+
+  protected set devices(next: DeviceEntry[]) {
+    if (next === this.deviceList) {
+      return
+    }
+    this.deviceList = next
+    this.devicesById = new Map(next.toReversed().map((device) => [device.deviceId, device]))
+  }
   /** Plaintext tokens kept only in memory for pending offers and delegated syncs minted this session. */
   protected readonly sessionTokens = new Map<string, string>()
   /** Never overwrite an unreadable registry from the empty in-memory list. */
@@ -61,7 +74,7 @@ export class DeviceRegistryStore {
   }
 
   getDevice(deviceId: string): DeviceEntry | null {
-    return this.devices.find((d) => d.deviceId === deviceId) ?? null
+    return this.devicesById.get(deviceId) ?? null
   }
 
   /** Plaintext token for an unscanned offer or delegated child created in this process. */
@@ -179,7 +192,7 @@ export class DeviceRegistryStore {
     )
     this.devices = this.save(nextDevices)
     // False when the file had already lost the row: the update did not apply.
-    return this.devices.some((candidate) => candidate.deviceId === deviceId)
+    return this.devicesById.has(deviceId)
   }
 
   private assertReadable(): void {
