@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { shallow } from '@/store/shallow'
 import type { AppState } from '@/store/types'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
@@ -28,16 +29,14 @@ const activeFields = [
 ] as const
 type ActiveFields = Pick<AppState, (typeof activeFields)[number]>
 
-// The keyed store preserves the picked snapshot across repeated reads of the same fields.
+// Share repeated reads without holding the picked maps after a subscription pauses.
 function oncePerSnapshot<S extends object, T>(read: (s: S) => T): (s: S) => T {
-  let previous: S | undefined
-  let value: T
+  const cache = new WeakMap<S, T>()
   return (s) => {
-    if (previous !== s) {
-      value = read(s)
-      previous = s
+    if (!cache.has(s)) {
+      cache.set(s, read(s))
     }
-    return value
+    return cache.get(s)!
   }
 }
 
@@ -61,28 +60,30 @@ function createActiveLineSelector(
   })
 }
 
-function createSleepingIdsSelector(
-  ordered: readonly Worktree[],
+function createVisibleSelector(
+  ordered: Worktree[],
   activeLine: Worktree | undefined,
   ownershipIndex: ReturnType<typeof useWindowOwnershipIndex>,
   homeExecutionHostId: FolderWorkspace['executionHostId']
-): (s: SleepingStateInput) => string {
+): (s: SleepingStateInput) => Worktree[] {
+  let last = ordered
   return oncePerSnapshot((s: SleepingStateInput) => {
-    let result = ''
-    for (const worktree of ordered) {
-      if (
-        worktree !== activeLine &&
+    const visible = ordered.filter(
+      (worktree) =>
+        worktree === activeLine ||
         getSidebarWorkspaceMarkerWindowKey(
           worktree.id,
           worktree.hostId ?? homeExecutionHostId,
           ownershipIndex
-        ) === null &&
-        selectIsSleepingWorktree(s, worktree.id)
-      ) {
-        result = result ? `${result}\n${worktree.id}` : worktree.id
-      }
+        ) !== null ||
+        !selectIsSleepingWorktree(s, worktree.id)
+    )
+    if (visible.length === ordered.length) {
+      last = ordered
+    } else if (!shallow(last, visible)) {
+      last = visible
     }
-    return result
+    return last
   })
 }
 
@@ -116,25 +117,15 @@ export function useBotSidebarEntryWorkspaces(
   )
   const ownershipIndex = useWindowOwnershipIndex()
   const checkSleep = hideSleeping && ordered.length > 0
-  const selectSleepingIds = useMemo(
-    () =>
-      checkSleep
-        ? createSleepingIdsSelector(ordered, activeLine, ownershipIndex, home.executionHostId)
-        : () => '',
-    [checkSleep, ordered, activeLine, ownershipIndex, home.executionHostId]
+  const selectVisible = useMemo(
+    () => createVisibleSelector(ordered, activeLine, ownershipIndex, home.executionHostId),
+    [ordered, activeLine, ownershipIndex, home.executionHostId]
   )
-  const sleepingIds = useAppStoreFieldsWhen(
+  const workspaces = useAppStoreFieldsWhen(
     checkSleep,
     WORKTREE_SLEEP_FIELDS,
-    selectSleepingIds,
-    ''
+    selectVisible,
+    ordered
   )
-  const workspaces = useMemo(() => {
-    if (!sleepingIds) {
-      return ordered
-    }
-    const sleeping = new Set(sleepingIds.split('\n'))
-    return ordered.filter((worktree) => !sleeping.has(worktree.id))
-  }, [ordered, sleepingIds])
   return { ordered, workspaces, lineageChildrenByParentIdentity, activeLine }
 }
