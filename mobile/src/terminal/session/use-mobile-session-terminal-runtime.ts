@@ -26,7 +26,21 @@ import type { MobileSessionTab, MobileSessionTabType } from '../../session/tabs/
 import type { TerminalGestureInputBucket, TerminalGestureInputQueue } from './mobile-terminal-model'
 import type { MobileSessionScreenStateModel } from '../../session/use-mobile-session-screen-state'
 
-export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateModel) {
+type MobileSessionTerminalRuntimeScope = Pick<
+  MobileSessionScreenStateModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'connState'
+  | 'client'
+  | 'clientId'
+  | 'sessionTabs'
+  | 'terminals'
+  | 'setLiveInputCapture'
+  | 'activeHandle'
+  | 'activeSessionTabId'
+>
+
+export function useMobileSessionTerminalRuntime(scope: MobileSessionTerminalRuntimeScope) {
   const {
     hostId,
     worktreeId,
@@ -73,6 +87,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
   const routeShownRef = useRef(true)
   const terminalRefs = useRef<Map<string, TerminalWebViewHandle>>(new Map())
   const liveInputRef = useRef<MobileTextInputHandle>(null)
+  const liveInputHiddenRef = useRef(false)
   const liveInputFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sendLiveTerminalInputRef = useRef<TerminalLiveInputSender>(async () => false)
   const onLiveInputSendFailureRef = useRef<(failure: TerminalLiveInputFailure) => void>(() => {})
@@ -138,6 +153,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     framesLivePaste,
     onSendFailure: handleLiveInputSendFailure,
     connected: connState === 'connected',
+    fieldHiddenRef: liveInputHiddenRef,
     liveInputRef,
     sendLiveTerminalInputRef,
     setLiveInputCapture
@@ -189,6 +205,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     routeShownRef,
     terminalRefs,
     liveInputRef,
+    liveInputHiddenRef,
     liveInputFocusTimerRef,
     sendLiveTerminalInputRef,
     onLiveInputSendFailureRef,

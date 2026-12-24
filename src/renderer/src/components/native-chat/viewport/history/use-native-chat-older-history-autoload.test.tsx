@@ -1,381 +1,316 @@
 // @vitest-environment happy-dom
-import { useLayoutEffect } from 'react'
-import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, render } from '@testing-library/react'
+import { useEffect, useRef, useState } from 'react'
+import { afterEach, expect, it, vi } from 'vitest'
+import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
+import type { NativeChatOlderPageResult } from './native-chat-pagination'
 import {
-  NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX,
-  useNativeChatOlderHistoryAutoload
+  useNativeChatOlderHistoryAutoload,
+  type NativeChatOlderHistoryAutoload
 } from './use-native-chat-older-history-autoload'
 
-type RecordedObserver = {
-  instance: IntersectionObserver
-  callback: IntersectionObserverCallback
-  options: IntersectionObserverInit | undefined
-  observed: Element[]
-  disconnected: boolean
+type ObserverInstance = {
+  options?: IntersectionObserverInit
+  trigger: (isIntersecting?: boolean) => void
 }
 
-type RecordedResizeObserver = {
-  instance: ResizeObserver
-  callback: ResizeObserverCallback
-  observed: Element[]
-  disconnected: boolean
-}
-
-const originalIntersectionObserver = globalThis.IntersectionObserver
-const originalResizeObserver = globalThis.ResizeObserver
-
-function installMockIntersectionObserver(): RecordedObserver[] {
-  const observers: RecordedObserver[] = []
-
-  class MockIntersectionObserver implements IntersectionObserver {
-    readonly root: Element | Document | null
-    readonly rootMargin: string
-    readonly scrollMargin = '0px'
-    readonly thresholds: readonly number[]
-    private readonly record: RecordedObserver
-
-    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
-      this.root = options?.root ?? null
-      this.rootMargin = options?.rootMargin ?? ''
-      this.thresholds = Array.isArray(options?.threshold)
-        ? options.threshold
-        : [options?.threshold ?? 0]
-      this.record = { instance: this, callback, options, observed: [], disconnected: false }
-      observers.push(this.record)
-    }
-
-    observe(target: Element): void {
-      this.record.observed.push(target)
-    }
-
-    unobserve(): void {}
-
-    disconnect(): void {
-      this.record.disconnected = true
-    }
-
-    takeRecords(): IntersectionObserverEntry[] {
-      return []
-    }
-  }
-
-  vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
-  return observers
-}
-
-function installMockResizeObserver(): RecordedResizeObserver[] {
-  const observers: RecordedResizeObserver[] = []
-
-  class MockResizeObserver implements ResizeObserver {
-    private readonly record: RecordedResizeObserver
-
-    constructor(callback: ResizeObserverCallback) {
-      this.record = { instance: this, callback, observed: [], disconnected: false }
-      observers.push(this.record)
-    }
-
-    observe(target: Element): void {
-      this.record.observed.push(target)
-    }
-
-    unobserve(): void {}
-
-    disconnect(): void {
-      this.record.disconnected = true
-    }
-  }
-
-  vi.stubGlobal('ResizeObserver', MockResizeObserver)
-  return observers
-}
-
-function makeScrollRoot(clientHeight: number, scrollHeight: number): HTMLDivElement {
-  const root = document.createElement('div')
-  let currentClientHeight = clientHeight
-  let currentScrollHeight = scrollHeight
+function setLayout(
+  root: HTMLElement,
+  content: HTMLElement,
+  layout: { clientHeight: number; scrollHeight: number; contentHeight: number }
+): void {
   Object.defineProperties(root, {
-    clientHeight: {
-      configurable: true,
-      get: () => currentClientHeight,
-      set: (value: number) => {
-        currentClientHeight = value
-      }
-    },
-    scrollHeight: {
-      configurable: true,
-      get: () => currentScrollHeight,
-      set: (value: number) => {
-        currentScrollHeight = value
-      }
-    }
+    clientHeight: { value: layout.clientHeight, writable: true, configurable: true },
+    scrollHeight: { value: layout.scrollHeight, writable: true, configurable: true }
   })
-  return root
-}
-
-function triggerIntersection(observer: RecordedObserver, isIntersecting: boolean): void {
-  const rect = new DOMRect()
-  const entry: IntersectionObserverEntry = {
-    boundingClientRect: rect,
-    intersectionRatio: isIntersecting ? 1 : 0,
-    intersectionRect: rect,
-    isIntersecting,
-    rootBounds: null,
-    target: observer.observed[0] ?? document.createElement('div'),
-    time: 0
-  }
-  observer.callback([entry], observer.instance)
+  Object.defineProperty(content, 'offsetHeight', {
+    value: layout.contentHeight,
+    writable: true,
+    configurable: true
+  })
 }
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  globalThis.IntersectionObserver = originalIntersectionObserver
-  globalThis.ResizeObserver = originalResizeObserver
 })
 
-describe('useNativeChatOlderHistoryAutoload', () => {
-  it('fills an underfilled viewport when autoLoad is false and stops once it overflows', () => {
-    const observers = installMockIntersectionObserver()
-    const root = makeScrollRoot(600, 300)
-    const sentinel = document.createElement('div')
-    const scrollRef = { current: root }
-    const loadEarlier = vi.fn(async () => 'applied' as const)
+function makeIntersectionEntry(
+  isIntersecting: boolean,
+  target: Element
+): IntersectionObserverEntry {
+  const rect: DOMRectReadOnly = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    toJSON: () => ({})
+  }
+  return {
+    boundingClientRect: rect,
+    intersectionRatio: isIntersecting ? 1 : 0,
+    intersectionRect: rect,
+    isIntersecting,
+    rootBounds: null,
+    target,
+    time: 0
+  }
+}
 
-    const { result, rerender } = renderHook(
-      ({ loadingEarlier }: { loadingEarlier: boolean }) =>
-        useNativeChatOlderHistoryAutoload({
-          scrollRef,
-          historyKey: 'session:1',
-          isVisible: true,
-          hasMore: true,
-          autoLoad: false,
-          loadingEarlier,
-          loadEarlier
-        }),
-      { initialProps: { loadingEarlier: false } }
-    )
-
-    act(() => {
-      result.current.sentinelRef(sentinel)
-    })
-
-    expect(result.current.isAutoLoadEnabled).toBe(true)
-    expect(observers).toHaveLength(1)
-    expect(observers[0]?.options?.root).toBe(root)
-    expect(observers[0]?.options?.rootMargin).toBe('0px')
-
-    act(() => {
-      triggerIntersection(observers[0]!, true)
-    })
-    expect(loadEarlier).toHaveBeenCalledTimes(1)
-
-    // Toggling loadingEarlier re-observes so consecutive pages fill up to clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX.
-    rerender({ loadingEarlier: true })
-    expect(observers[0]?.disconnected).toBe(true)
-    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 604 })
-    rerender({ loadingEarlier: false })
-    expect(observers).toHaveLength(2)
-
-    act(() => {
-      triggerIntersection(observers[1]!, true)
-    })
-    expect(loadEarlier).toHaveBeenCalledTimes(2)
-
-    // Once content overflows (> clientHeight + NATIVE_CHAT_FOLLOW_REARM_PX), further intersections must not load.
-    rerender({ loadingEarlier: true })
-    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 605 })
-    rerender({ loadingEarlier: false })
-    expect(observers).toHaveLength(3)
-
-    act(() => {
-      triggerIntersection(observers[2]!, true)
-    })
-    expect(loadEarlier).toHaveBeenCalledTimes(2)
-  })
-
-  it('triggers zero loads when autoLoad is false and the viewport already overflows', () => {
-    const observers = installMockIntersectionObserver()
-    const root = makeScrollRoot(600, 1200)
-    const sentinel = document.createElement('div')
-    const scrollRef = { current: root }
-    const loadEarlier = vi.fn(async () => 'applied' as const)
-
-    const { result } = renderHook(() =>
-      useNativeChatOlderHistoryAutoload({
-        scrollRef,
-        historyKey: 'session:1',
-        isVisible: true,
-        hasMore: true,
-        autoLoad: false,
-        loadingEarlier: false,
-        loadEarlier
-      })
-    )
-
-    act(() => {
-      result.current.sentinelRef(sentinel)
-    })
-
-    expect(observers).toHaveLength(1)
-    expect(observers[0]?.options?.rootMargin).toBe('0px')
-
-    act(() => {
-      triggerIntersection(observers[0]!, true)
-    })
-
-    expect(loadEarlier).toHaveBeenCalledTimes(0)
-  })
-
-  it('keeps the 600px prefetch margin and creates no ResizeObserver when autoLoad is true', () => {
-    const observers = installMockIntersectionObserver()
-    const resizeObservers = installMockResizeObserver()
-    const root = makeScrollRoot(600, 1200)
-    const sentinel = document.createElement('div')
-    const scrollRef = { current: root }
-    const loadEarlier = vi.fn(async () => 'applied' as const)
-
-    const { result } = renderHook(() =>
-      useNativeChatOlderHistoryAutoload({
-        scrollRef,
-        historyKey: 'session:1',
-        isVisible: true,
-        hasMore: true,
-        autoLoad: true,
-        loadingEarlier: false,
-        loadEarlier
-      })
-    )
-
-    act(() => {
-      result.current.sentinelRef(sentinel)
-    })
-
-    expect(observers).toHaveLength(1)
-    expect(resizeObservers).toHaveLength(0)
-    expect(observers[0]?.options?.rootMargin).toBe(
-      `${NATIVE_CHAT_OLDER_HISTORY_PREFETCH_PX}px 0px 0px 0px`
-    )
-
-    act(() => {
-      triggerIntersection(observers[0]!, true)
-    })
-
-    expect(loadEarlier).toHaveBeenCalledTimes(1)
-  })
-
-  it('does not load when autoLoad is false and the viewport has zero layout height', () => {
-    const observers = installMockIntersectionObserver()
-    const root = makeScrollRoot(0, 0)
-    const sentinel = document.createElement('div')
-    const scrollRef = { current: root }
-    const loadEarlier = vi.fn(async () => 'applied' as const)
-
-    const { result } = renderHook(() =>
-      useNativeChatOlderHistoryAutoload({
-        scrollRef,
-        historyKey: 'session:1',
-        isVisible: true,
-        hasMore: true,
-        autoLoad: false,
-        loadingEarlier: false,
-        loadEarlier
-      })
-    )
-
-    act(() => {
-      result.current.sentinelRef(sentinel)
-    })
-
-    act(() => {
-      triggerIntersection(observers[0]!, true)
-    })
-
-    expect(loadEarlier).toHaveBeenCalledTimes(0)
-  })
-
-  it('rejects a stale autoLoad=true intersection callback after autoLoad commits to false on an overflowing root', () => {
-    const observers = installMockIntersectionObserver()
-    const root = makeScrollRoot(600, 620)
-    const sentinel = document.createElement('div')
-    const scrollRef = { current: root }
-    const loadEarlier = vi.fn(async () => 'applied' as const)
-    let staleObserver: RecordedObserver | null = null
-
-    const { result, rerender } = renderHook(
-      ({ autoLoad }: { autoLoad: boolean }) => {
-        const hook = useNativeChatOlderHistoryAutoload({
-          scrollRef,
-          historyKey: 'session:1',
-          isVisible: true,
-          hasMore: true,
-          autoLoad,
-          loadingEarlier: false,
-          loadEarlier
-        })
-        useLayoutEffect(() => {
-          if (!autoLoad && staleObserver) {
-            triggerIntersection(staleObserver, true)
+it('bounds underfill auto-loading while following, re-arms on historyKey change, and keeps browsing unbounded', async () => {
+  const observers: ObserverInstance[] = []
+  class StubIntersectionObserver implements IntersectionObserver {
+    private readonly callback: IntersectionObserverCallback
+    private disconnected = false
+    private observedTarget: Element | null = null
+    constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+      this.callback = callback
+      observers.push({
+        options,
+        trigger: (isIntersecting = true) => {
+          if (this.disconnected) {
+            return
           }
-        }, [autoLoad])
-        return hook
-      },
-      { initialProps: { autoLoad: true } }
-    )
+          const target = this.observedTarget ?? document.createElement('div')
+          this.callback([makeIntersectionEntry(isIntersecting, target)], this)
+        }
+      })
+    }
+    observe(target: Element): void {
+      this.observedTarget = target
+    }
+    unobserve(): void {}
+    disconnect(): void {
+      this.disconnected = true
+    }
+    takeRecords(): IntersectionObserverEntry[] {
+      return []
+    }
+    readonly root = null
+    readonly rootMargin = ''
+    readonly scrollMargin = ''
+    readonly thresholds: readonly number[] = []
+  }
+  vi.stubGlobal('IntersectionObserver', StubIntersectionObserver)
 
-    act(() => {
-      result.current.sentinelRef(sentinel)
+  function mountCase(initial: {
+    autoLoad: boolean
+    historyKey: string
+    clientHeight: number
+    scrollHeight: number
+    contentHeight: number
+    onLoad?: (page: number, content: HTMLDivElement, root: HTMLDivElement) => void
+  }) {
+    observers.length = 0
+    const apiRef: { current: NativeChatOlderHistoryAutoload | null } = { current: null }
+    let rootEl: HTMLDivElement | null = null
+    let contentEl: HTMLDivElement | null = null
+    let loads = 0
+    const loadEarlier = vi.fn(async (): Promise<NativeChatOlderPageResult> => {
+      loads += 1
+      if (contentEl && rootEl) {
+        initial.onLoad?.(loads, contentEl, rootEl)
+      }
+      return 'applied'
     })
-    expect(observers).toHaveLength(1)
-    staleObserver = observers[0]!
 
-    rerender({ autoLoad: false })
-
-    expect(loadEarlier).toHaveBeenCalledTimes(0)
-  })
-
-  it('rechecks underfill on resize when autoLoad is false and disconnects ResizeObserver on cleanup', () => {
-    const observers = installMockIntersectionObserver()
-    const resizeObservers = installMockResizeObserver()
-    const root = makeScrollRoot(600, 620)
-    const sentinel = document.createElement('div')
-    const content = document.createElement('div')
-    root.append(sentinel, content)
-    const scrollRef = { current: root }
-    const loadEarlier = vi.fn(async () => 'applied' as const)
-
-    const { result, unmount } = renderHook(() =>
-      useNativeChatOlderHistoryAutoload({
+    function Harness({ autoLoad, historyKey }: { autoLoad: boolean; historyKey: string }) {
+      const scrollRef = useRef<HTMLDivElement | null>(null)
+      const contentRef = useRef<HTMLDivElement | null>(null)
+      const [loadingEarlier, setLoadingEarlier] = useState(false)
+      const wrappedLoad = async (): Promise<NativeChatOlderPageResult> => {
+        setLoadingEarlier(true)
+        const result = await loadEarlier()
+        setLoadingEarlier(false)
+        return result
+      }
+      const autoload = useNativeChatOlderHistoryAutoload({
         scrollRef,
-        historyKey: 'session:1',
+        contentRef,
+        historyKey,
         isVisible: true,
         hasMore: true,
-        autoLoad: false,
-        loadingEarlier: false,
-        loadEarlier
+        autoLoad,
+        loadingEarlier,
+        loadEarlier: wrappedLoad
       })
-    )
+      useEffect(() => {
+        apiRef.current = autoload
+        rootEl = scrollRef.current
+        contentEl = contentRef.current
+      })
+      return (
+        <div
+          ref={(node) => {
+            scrollRef.current = node
+            if (node && contentRef.current) {
+              setLayout(node, contentRef.current, initial)
+            }
+          }}
+        >
+          <div ref={autoload.sentinelRef} />
+          <div
+            ref={(node) => {
+              contentRef.current = node
+              if (scrollRef.current && node) {
+                setLayout(scrollRef.current, node, initial)
+              }
+            }}
+          />
+        </div>
+      )
+    }
 
-    act(() => {
-      result.current.sentinelRef(sentinel)
-    })
+    const view = render(<Harness autoLoad={initial.autoLoad} historyKey={initial.historyKey} />)
+    const fire = async () => {
+      await act(async () => {
+        observers.at(-1)?.trigger(true)
+        await Promise.resolve()
+      })
+    }
+    return {
+      view,
+      apiRef,
+      loadEarlier,
+      fire,
+      rerenderProps: (next: { autoLoad: boolean; historyKey: string }) =>
+        view.rerender(<Harness autoLoad={next.autoLoad} historyKey={next.historyKey} />)
+    }
+  }
 
-    expect(resizeObservers).toHaveLength(1)
-    expect(resizeObservers[0]?.observed).toEqual([root, content])
-
-    act(() => {
-      triggerIntersection(observers[0]!, true)
-    })
-    expect(loadEarlier).toHaveBeenCalledTimes(0)
-
-    Object.defineProperty(root, 'clientHeight', { configurable: true, value: 700 })
-    Object.defineProperty(root, 'scrollHeight', { configurable: true, value: 700 })
-    act(() => {
-      resizeObservers[0]!.callback([], resizeObservers[0]!.instance)
-    })
-    expect(loadEarlier).toHaveBeenCalledTimes(1)
-
-    unmount()
-    expect(resizeObservers[0]?.disconnected).toBe(true)
+  // 1. autoLoad=false, underfilled root, constant content height (folded backlog) -> 1 load then manual fallback.
+  const folded = mountCase({
+    autoLoad: false,
+    historyKey: 'claude:s1:0',
+    clientHeight: 600,
+    scrollHeight: 300,
+    contentHeight: 220
   })
+  expect(observers.at(-1)?.options?.rootMargin).toBe('0px')
+  expect(observers.at(-1)?.options?.threshold).toEqual([0, 1])
+  await folded.fire()
+  await folded.fire()
+  await folded.fire()
+  expect(folded.loadEarlier).toHaveBeenCalledTimes(1)
+  expect(folded.apiRef.current?.isAutoLoadEnabled).toBe(false)
+  expect(folded.apiRef.current?.loadFailed).toBe(false)
+
+  // Re-arms when historyKey changes (trim bumps olderHistoryGeneration).
+  folded.rerenderProps({ autoLoad: false, historyKey: 'claude:s1:1' })
+  expect(folded.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  await folded.fire()
+  await folded.fire()
+  expect(folded.loadEarlier).toHaveBeenCalledTimes(2)
+  expect(folded.apiRef.current?.isAutoLoadEnabled).toBe(false)
+  folded.view.unmount()
+
+  // 2. autoLoad=false, underfilled root, growing content height -> 4 loads then manual fallback.
+  const growing = mountCase({
+    autoLoad: false,
+    historyKey: 'claude:s2:0',
+    clientHeight: 600,
+    scrollHeight: 200,
+    contentHeight: 120,
+    onLoad: (page, content, root) => {
+      setLayout(root, content, {
+        clientHeight: 600,
+        scrollHeight: 200 + page * 60,
+        contentHeight: 120 + page * 60
+      })
+    }
+  })
+  for (let i = 0; i < 6; i += 1) {
+    await growing.fire()
+  }
+  expect(growing.loadEarlier).toHaveBeenCalledTimes(4)
+  expect(growing.apiRef.current?.isAutoLoadEnabled).toBe(false)
+  expect(growing.apiRef.current?.loadFailed).toBe(false)
+  growing.view.unmount()
+
+  // 3. autoLoad=false, overflowing root -> 0 loads.
+  const overflowing = mountCase({
+    autoLoad: false,
+    historyKey: 'claude:s3:0',
+    clientHeight: 600,
+    scrollHeight: 600 + NATIVE_CHAT_FOLLOW_REARM_PX + 1,
+    contentHeight: 540
+  })
+  await overflowing.fire()
+  expect(overflowing.loadEarlier).toHaveBeenCalledTimes(0)
+  expect(overflowing.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  overflowing.view.unmount()
+
+  // 4. autoLoad=false, hidden / 0x0 pane -> 0 loads.
+  const hidden = mountCase({
+    autoLoad: false,
+    historyKey: 'claude:s4:0',
+    clientHeight: 0,
+    scrollHeight: 0,
+    contentHeight: 0
+  })
+  await hidden.fire()
+  expect(hidden.loadEarlier).toHaveBeenCalledTimes(0)
+  hidden.view.unmount()
+
+  // 5. autoLoad=true (browsing) stays unbounded even with constant height.
+  const browsing = mountCase({
+    autoLoad: true,
+    historyKey: 'claude:s5:0',
+    clientHeight: 600,
+    scrollHeight: 300,
+    contentHeight: 220
+  })
+  expect(observers.at(-1)?.options?.rootMargin).toBe('600px 0px 0px 0px')
+  for (let i = 0; i < 6; i += 1) {
+    await browsing.fire()
+  }
+  expect(browsing.loadEarlier).toHaveBeenCalledTimes(6)
+  expect(browsing.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  browsing.view.unmount()
+
+  // 6. Back-to-back observer callbacks before loadingEarlier commits must not prematurely latch.
+  const rapid = mountCase({
+    autoLoad: false,
+    historyKey: 'claude:s6:0',
+    clientHeight: 600,
+    scrollHeight: 200,
+    contentHeight: 120
+  })
+  await act(async () => {
+    const observer = observers.at(-1)
+    observer?.trigger(true)
+    observer?.trigger(true)
+    await Promise.resolve()
+  })
+  expect(rapid.loadEarlier).toHaveBeenCalledTimes(1)
+  expect(rapid.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  rapid.view.unmount()
+
+  // 7. Switching autoLoad false -> true with the same historyKey after a fill stop re-enables unbounded browsing.
+  const resumed = mountCase({
+    autoLoad: false,
+    historyKey: 'claude:s7:0',
+    clientHeight: 600,
+    scrollHeight: 300,
+    contentHeight: 220
+  })
+  await resumed.fire()
+  await resumed.fire()
+  expect(resumed.loadEarlier).toHaveBeenCalledTimes(1)
+  expect(resumed.apiRef.current?.isAutoLoadEnabled).toBe(false)
+  expect(resumed.apiRef.current?.loadFailed).toBe(false)
+
+  resumed.rerenderProps({ autoLoad: true, historyKey: 'claude:s7:0' })
+  expect(resumed.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  expect(observers.at(-1)?.options?.rootMargin).toBe('600px 0px 0px 0px')
+  for (let i = 0; i < 5; i += 1) {
+    await resumed.fire()
+  }
+  expect(resumed.loadEarlier).toHaveBeenCalledTimes(6)
+  expect(resumed.apiRef.current?.isAutoLoadEnabled).toBe(true)
+  resumed.view.unmount()
 })

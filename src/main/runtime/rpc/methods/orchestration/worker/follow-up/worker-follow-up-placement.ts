@@ -1,4 +1,4 @@
-import { resolveResumeLaunchRecipe } from '../../../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import type { AgentLaunchPreferences } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
@@ -30,7 +30,12 @@ export type WorkerFollowUp = {
   /** The start owner admits the caller before resolving placement, which may release an owned shell. */
   place: (assertCreatorCurrent: () => void) => Promise<WorkerFollowUpPlacement>
   /** Resolves null when the agent refused to resume before spawning anything; a fresh one starts instead. */
-  reopen?: (dispatchId: string) => Promise<ReopenedWorker | null>
+  reopen?: (
+    dispatchId: string,
+    launchPreferences?: AgentLaunchPreferences
+  ) => Promise<ReopenedWorker | null>
+  /** Continuing a closed terminal worker, which stays a terminal whatever new workers now use. */
+  reopensTerminal?: true
   retainedChat?: RetainedWorkerTerminal
   /** The send this follow-up answers, whose pending receipt names the Dispatch it accepted. */
   acceptedBy?: { callerFingerprint: string; requestId: string }
@@ -47,6 +52,8 @@ export type ReopenedWorker = {
   userOpened: boolean
   /** A reopened chat's custody identity; a resumed terminal's comes from its new pane. */
   authority?: { paneKey: string; processIncarnation: string; hostScope: string }
+  /** A reopened chat's saved model and effort, which its next turn runs on. */
+  chatOptions?: Readonly<Record<string, string>>
 }
 
 /** Resume a closed terminal worker's conversation in a new background tab; never a shell. Null: start a fresh agent. */
@@ -54,16 +61,14 @@ export async function reopenWorkerTerminal(
   runtime: Pick<OrcaRuntimeService, 'resumeAgentSessionInWorkspace'>,
   worktreeId: string,
   session: WorkerResumeSession,
-  dispatchId: string
+  dispatchId: string,
+  launchPreferences?: AgentLaunchPreferences
 ): Promise<ReopenedWorker | null> {
   const resumed = await runtime.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
-    // Why always a recipe: without its own note the worker resumes unrecorded, never with another pane's.
-    launchConfig: resolveResumeLaunchRecipe(
-      session.launchConfig,
-      session.agent,
-      session.providerSession
-    ),
+    // Why null: without its own note the worker resumes unrecorded, never with another pane's.
+    launchConfig: session.launchConfig ?? null,
+    ...(launchPreferences ? { launchPreferences } : {}),
     // A retry of this follow-up reconciles the pane it may have started.
     mutationId: dispatchId
   })
@@ -153,6 +158,7 @@ export async function reopenWorkerChat(
     handle,
     chat: true,
     userOpened,
+    chatOptions: host.deps.store.getRecord(sessionId)?.options,
     authority: {
       paneKey: identity.paneKey,
       processIncarnation: identity.processIncarnation,
@@ -204,7 +210,12 @@ export function prepareRetainedWorkerChat(
     },
     publish: async () => {
       await publishChatTabInBackground(runtime, host, running.sessionId)
-      return { handle: selected.handle, chat: true, userOpened: false }
+      return {
+        handle: selected.handle,
+        chat: true,
+        userOpened: false,
+        chatOptions: host.deps.store.getRecord(running.sessionId)?.options
+      }
     },
     assertStarting: (dispatchId) => {
       const custody = db.getWorkerTerminalResourceByOwner(dispatchId)

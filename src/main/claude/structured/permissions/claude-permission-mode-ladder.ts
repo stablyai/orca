@@ -16,14 +16,11 @@ import {
   claudeOwesFullAccessFallback,
   type ClaudeBypassFacts
 } from './claude-full-access-refusal'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 function causeField(error: unknown, field: string): unknown {
   const cause: unknown = error instanceof Error ? error.cause : undefined
-  return isRecord(cause) ? cause[field] : undefined
+  return isPlainRecord(cause) ? cause[field] : undefined
 }
 
 // Claude's answers to `set_permission_mode bypassPermissions` it can't apply.
@@ -95,7 +92,7 @@ function claudePermissionModeLadder(
   mode: PermissionMode
 ): PermissionMode[] {
   if (mode !== 'bypassPermissions') {
-    return [mode]
+    return [claudeAllowedPermissionMode(session, mode)]
   }
   const bypassKnown =
     session.bypassDisabled !== undefined ||

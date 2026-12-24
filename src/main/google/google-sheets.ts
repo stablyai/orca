@@ -7,11 +7,16 @@ import type {
   SheetsTab,
   SheetsWriteView
 } from '../../shared/google/google-files-types'
-import { columnLetters, columnNumber, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
+import { columnLetters, quotedTab, splitA1 } from '../../shared/google/sheets-a1'
 import { TOOL_OUTPUT_MAX_CHARS } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { requireDriveId } from './google-drive-files'
-import { requireUniqueUpsertKeys } from './google-sheets-upsert-keys'
+import { pickTab } from './google-sheets-tab'
+import {
+  createUpsertRowIndex,
+  keyColumn,
+  normalizeUpsertInputKey
+} from './google-sheets-upsert-keys'
 
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets'
 // Room under the output cap for Orca's own lines around the table.
@@ -27,6 +32,7 @@ const SpreadsheetSchema = z.object({
     .array(
       z.object({
         properties: z.object({
+          sheetId: z.number().optional(),
           title: z.string(),
           gridProperties: z
             .object({ rowCount: z.number().optional(), columnCount: z.number().optional() })
@@ -50,7 +56,7 @@ export async function getSpreadsheet(api: GoogleApi, ref: string): Promise<Sprea
   const url = new URL(`${SHEETS}/${encodeURIComponent(id)}`)
   url.searchParams.set(
     'fields',
-    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(title,gridProperties(rowCount,columnCount))'
+    'spreadsheetId,spreadsheetUrl,properties.title,sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))'
   )
   const sheet = await api.find('sheets', url.toString(), parseGoogleJson(SpreadsheetSchema))
   if (!sheet) {
@@ -65,25 +71,6 @@ const tabsOf = (sheet: Spreadsheet): SheetsTab[] =>
     rows: properties.gridProperties?.rowCount ?? 0,
     columns: properties.gridProperties?.columnCount ?? 0
   }))
-
-/** The tab asked for, matched as written or ignoring case; the first tab when none is named. */
-function pickTab(sheet: Spreadsheet, wanted: string | undefined): string {
-  const titles = sheet.sheets.map((entry) => entry.properties.title)
-  if (!wanted) {
-    const first = titles[0]
-    if (first === undefined) {
-      throw new GoogleToolError('This spreadsheet has no tabs.')
-    }
-    return first
-  }
-  const found =
-    titles.find((title) => title === wanted) ??
-    titles.find((title) => title.toLowerCase() === wanted.toLowerCase())
-  if (found === undefined) {
-    throw new GoogleToolError(`No tab "${wanted}". Its tabs: ${titles.join(', ')}.`)
-  }
-  return found
-}
 
 const valuesUrl = (id: string, range: string, suffix = '') =>
   new URL(`${SHEETS}/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}${suffix}`)
@@ -116,7 +103,7 @@ export async function readSheet(
   args: { ref: string; tab?: string; range?: string }
 ): Promise<SheetsReadView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const tab = pickTab(sheet, args.tab)
+  const tab = pickTab(sheet, args)
   const answer = await api.get(
     'sheets',
     valuesUrl(
@@ -204,7 +191,7 @@ export async function writeSheet(
   args: ValuesWrite & { range: string }
 ): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const range = `${quotedTab(pickTab(sheet, args.tab))}!${args.range}`
+  const range = `${quotedTab(pickTab(sheet, args))}!${args.range}`
   const url = valuesUrl(sheet.spreadsheetId, range)
   url.searchParams.set('valueInputOption', 'USER_ENTERED')
   const values = cellsForInput(args.values, args.formulas === true)
@@ -233,7 +220,7 @@ async function appendRows(api: GoogleApi, sheet: Spreadsheet, tab: string, value
 export async function appendSheet(api: GoogleApi, args: ValuesWrite): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
   const values = cellsForInput(args.values, args.formulas === true)
-  const range = await appendRows(api, sheet, pickTab(sheet, args.tab), values)
+  const range = await appendRows(api, sheet, pickTab(sheet, args), values)
   return written(api, sheet, `Added ${values.length} row${values.length === 1 ? '' : 's'}`, [range])
 }
 
@@ -243,27 +230,38 @@ export async function upsertSheet(
   args: ValuesWrite & { key: string }
 ): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
-  const tab = pickTab(sheet, args.tab)
+  const tab = pickTab(sheet, args)
   const current = await api.get(
     'sheets',
     valuesUrl(sheet.spreadsheetId, quotedTab(tab)).toString(),
     parseGoogleJson(ValuesSchema)
   )
   const origin = splitA1(current.range)
-  const existing = current.values.map((row) => row.map((cell) => asText(cell).trim()))
-  const header = existing[0] ?? []
+  const header = current.values[0]?.map((cell) => asText(cell).trim()) ?? []
   const keyIndex = keyColumn(header, args.key, origin.column)
   // Keys match the stored text; the formula escape applies only to what gets written.
   const formulas = args.formulas === true
   // A header row passed along with the data is not a row to add.
   const rows = args.values.filter((row, index) => !(index === 0 && sameRow(row, header)))
-  const keys = rows.map((row) => asText(row[keyIndex]).trim())
-  requireUniqueUpsertKeys(keys, args.key)
+  const keys = rows.map((row) => normalizeUpsertInputKey(asText(row[keyIndex])))
+  const existing = createUpsertRowIndex(keys, args.key)
+  for (let i = 1; i < current.values.length; i++) {
+    const key = asText(current.values[i][keyIndex]).trim()
+    const previous = existing.get(key)
+    if (previous === undefined) {
+      continue
+    }
+    if (previous !== -1) {
+      throw new GoogleToolError(
+        `Existing key ${JSON.stringify(key)} matches rows ${origin.row + previous}, ${origin.row + i}. Make that key unique in the sheet; nothing changed.`
+      )
+    }
+    existing.set(key, i)
+  }
   const updates: { range: string; values: Cell[][] }[] = []
   const additions: Cell[][] = []
   for (const [rowIndex, row] of rows.entries()) {
-    const key = keys[rowIndex]
-    const at = existing.findIndex((line, index) => index > 0 && line[keyIndex] === key)
+    const at = existing.get(keys[rowIndex]) ?? -1
     if (at === -1) {
       additions.push(row)
       continue
@@ -290,23 +288,6 @@ export async function upsertSheet(
     ranges.push(await appendRows(api, sheet, tab, cellsForInput(additions, formulas)))
   }
   return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
-}
-
-/** The key column by its header (ignoring case), or by letter when no header has that name. */
-function keyColumn(header: string[], key: string, firstColumn: number): number {
-  const byName = header.findIndex((name) => name.toLowerCase() === key.trim().toLowerCase())
-  if (byName !== -1) {
-    return byName
-  }
-  if (/^[A-Za-z]{1,3}$/.test(key.trim())) {
-    const index = columnNumber(key.trim()) - firstColumn
-    if (index >= 0) {
-      return index
-    }
-  }
-  throw new GoogleToolError(
-    `No column "${key}". Use a header from row 1 (${header.filter(Boolean).join(', ') || 'none'}) or a column letter.`
-  )
 }
 
 const sameRow = (row: Cell[], header: string[]) =>

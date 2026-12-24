@@ -19,7 +19,7 @@ import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-it
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
-import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
+import { askingMove, notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
@@ -94,8 +94,18 @@ export async function writeResult(
       outcome.eventId,
       item!.links
     )
-    const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
-    notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
+    // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
+    const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
+    if (!later.some((event) => event.kind === 'status')) {
+      const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
+      notifyBotItemQuestion(
+        runtimeBotOwnerNotice(runtime),
+        owner,
+        item!,
+        write,
+        record.actsForAccounts
+      )
+    }
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()

@@ -11,20 +11,51 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
-import { MobileSessionCommandDock } from './MobileSessionCommandDock'
-import { MobileSessionConnectionBanner } from './MobileSessionConnectionBanner'
+import {
+  MobileSessionCommandDock,
+  type MobileSessionCommandDockController
+} from './MobileSessionCommandDock'
+import {
+  MobileSessionConnectionBanner,
+  type MobileSessionConnectionBannerController
+} from './MobileSessionConnectionBanner'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
+import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
+
+export type MobileSessionContentRowController = Pick<
+  MobileSessionController,
+  | 'hostId'
+  | 'worktreeId'
+  | 'worktreeName'
+  | 'activePanel'
+  | 'setActivePanel'
+  | 'sessionContentRowWidth'
+  | 'canDockPanel'
+  | 'setCreateWarningState'
+  | 'createWarning'
+  | 'dictation'
+  | 'cancelDictation'
+  | 'handleSessionContentRowLayout'
+  | 'showNativeChat'
+  | 'activeMarkdownTab'
+  | 'activeSessionTab'
+  | 'botPanel'
+  | 'botItemsPageSlot'
+> &
+  MobileSessionActiveContentController &
+  MobileSessionCommandDockController &
+  MobileSessionConnectionBannerController
 
 // Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
 export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   controller,
   connectionIssue
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionContentRowController
   connectionIssue: boolean
 }) {
   const colors = useMobileColors()

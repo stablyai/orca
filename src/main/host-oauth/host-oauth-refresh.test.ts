@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import {
   createHostOAuthRefresher,
   type HostOAuthRefreshed,
@@ -9,6 +10,10 @@ type Login = { refreshToken: string; expiresAt: number; clientId: string; client
 
 const NOW = 1_800_000_000_000
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+
+afterEach(() => {
+  setMainHttpClient(null)
+})
 
 function setup(options: { rotates: boolean; endedErrors?: string[]; login?: Partial<Login> }) {
   const logins = new Map<string, Login>([
@@ -68,6 +73,38 @@ describe('a login refreshed on this host', () => {
     expect(due.forms).toHaveLength(1)
   })
 
+  it('forces a refresh when joining a non-forced check that returns fresh', async () => {
+    const { refresher, deps, forms } = setup({
+      rotates: false,
+      login: { expiresAt: NOW + 60 * 60_000 }
+    })
+
+    const nonForced = refresher.refresh('a', deps, false)
+    const forcedFirst = refresher.refresh('a', deps, true)
+    const forcedSecond = refresher.refresh('a', deps, true)
+
+    expect(await Promise.all([nonForced, forcedFirst, forcedSecond])).toEqual([
+      'fresh',
+      'refreshed',
+      'refreshed'
+    ])
+    expect(forms).toHaveLength(1)
+  })
+
+  it('refreshes through the main HTTP client without cookies by default', async () => {
+    const seen: [string, RequestInit['credentials']][] = []
+    setMainHttpClient({
+      fetch: async (url, init) => {
+        seen.push([url, init?.credentials])
+        return json(200, { access_token: 'a2', expires_in: 3600 })
+      },
+      proxySession: () => null
+    })
+    const { refresher } = setup({ rotates: false, login: { expiresAt: 0 } })
+    expect(await refresher.refresh('a')).toBe('refreshed')
+    expect(seen).toEqual([['https://provider.example/token', 'omit']])
+  })
+
   it('sends a client secret only for a login that has one', async () => {
     const plain = setup({ rotates: true })
     plain.answer(() => json(200, { access_token: 'a2', refresh_token: 'r2', expires_in: 60 }))
@@ -86,7 +123,7 @@ describe('a login refreshed on this host', () => {
       { accessToken: 'a2', refreshToken: 'r1', expiresAt: NOW + 3_600_000, scope: 'x y' }
     ])
     const rotating = setup({ rotates: true })
-    expect(await rotating.refresher.refresh('a', rotating.deps)).toBe('offline')
+    expect(await rotating.refresher.refresh('a', rotating.deps)).toBe('refused')
     expect(rotating.saved).toEqual([])
   })
 
@@ -114,7 +151,7 @@ describe('a login refreshed on this host', () => {
 
     const unlisted = setup({ rotates: true })
     unlisted.answer(() => json(401, { error: 'invalid_client' }))
-    expect(await unlisted.refresher.refresh('a', unlisted.deps)).toBe('offline')
+    expect(await unlisted.refresher.refresh('a', unlisted.deps)).toBe('refused')
 
     const down = setup({ rotates: true })
     down.answer(() => {

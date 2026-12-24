@@ -70,6 +70,7 @@ export function DocPreviewToolbar({
       includeReloadInOverflow={false}
       reloadControl={
         <BrowserReloadControl
+          browserPageId={previewId}
           menuOpen={reloadMenuOpen}
           onMenuOpenChange={setReloadMenuOpen}
           label={reloadLabel}
@@ -92,6 +93,7 @@ export function DocPreviewToolbar({
       shareControl={shareControl}
       overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
+          previewId={previewId}
           onReload={onReload}
           onHardReload={onHardReload}
           onOpenSource={onOpenSource}

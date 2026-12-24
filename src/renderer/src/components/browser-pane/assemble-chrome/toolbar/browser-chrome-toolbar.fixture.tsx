@@ -51,6 +51,7 @@ function Toolbar({
       notes={{ onCopyAll: noop, onClear: noop }}
       overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
+          previewId="fixture-preview"
           onReload={noop}
           onHardReload={noop}
           onOpenSource={noop}

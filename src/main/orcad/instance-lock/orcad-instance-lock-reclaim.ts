@@ -17,7 +17,7 @@ import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
 } from '../../../shared/file-content/node-bounded-file-reader'
-import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export const MAX_ORCAD_LOCK_BYTES = 64 * 1024
 // Serialize recovery so reclaimers cannot displace newly published live locks.
@@ -95,7 +95,8 @@ function withRecoveryLock<T>(
   const generations = recoveryGenerations(prefix)
   const newest = generations.at(-1)
   const newestDir = `${prefix}${newest}`
-  const newestOwner = newest === undefined ? null : readRecoveryOwner(newestDir)
+  const newestOwner =
+    newest === undefined ? null : readLockEntry(join(newestDir, RECOVERY_OWNER_FILE))
   const free =
     newestOwner === null ||
     // Missing owners indicate interrupted cleanup; publication always includes a complete owner.
@@ -191,18 +192,23 @@ function restoreDisplacedLock(
   }
 }
 
-/** Unreadable owners cannot prove the reclaimer exited. */
-function readRecoveryOwner(
-  dir: string
+/** Unreadable entries (including dangling symlinks) cannot prove their holder exited. */
+export function readLockEntry(
+  path: string
 ): { state: 'absent' } | { state: 'present'; record: string } | { state: 'unreadable' } {
-  const path = join(dir, RECOVERY_OWNER_FILE)
   try {
-    lstatSync(path)
+    if (!lstatSync(path).isFile()) {
+      return { state: 'unreadable' }
+    }
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT') ? { state: 'absent' } : { state: 'unreadable' }
+    return isFileMissing(error) ? { state: 'absent' } : { state: 'unreadable' }
   }
-  const record = readBoundedLockFile(path)
-  return record === null ? { state: 'unreadable' } : { state: 'present', record }
+  let missing = false
+  const record = readBoundedLockFile(path, () => ((missing = true), undefined))
+  if (record !== null) {
+    return { state: 'present', record }
+  }
+  return missing ? { state: 'absent' } : { state: 'unreadable' }
 }
 
 function writeQuietly(path: string): void {
@@ -219,11 +225,14 @@ export function unlinkQuietly(path: string): void {
   } catch {}
 }
 
-export function readBoundedLockFile(path: string): string | null {
+export function readBoundedLockFile(path: string, onMissing?: () => void): string | null {
   try {
     const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_ORCAD_LOCK_BYTES)
     return stats.isFile() ? buffer.toString('utf8') : null
-  } catch {
+  } catch (error) {
+    if (isFileMissing(error)) {
+      onMissing?.()
+    }
     return null
   }
 }

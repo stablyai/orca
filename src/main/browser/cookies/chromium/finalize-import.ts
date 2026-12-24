@@ -38,22 +38,30 @@ export async function finalizeChromiumCookieImport(
   const cookieClearStore = openCookieClearStore(context.targetSession)
   try {
     const writable: SourceCookieToWrite[] = []
+    const protectedSlots = [...context.protectedSlots]
     for (const cookie of context.decryptedCookies) {
       const url = deriveUrl(cookie.domain, cookie.secure)
       if (!url) {
         context.memoryFailed++
+        protectedSlots.push({
+          name: cookie.name,
+          domain: cookie.domain,
+          path: cookie.path,
+          partition: cookie.partition
+        })
         continue
       }
       writable.push({ ...cookie, url })
     }
     // Rejections leave other coordinates available for the remaining live writes.
     const phase = await writeImportedCookies(cookieClearStore, writable, {
-      log: diag
+      log: diag,
+      protectedSlots
     })
     context.memoryLoaded = phase.importedCount
     context.domainSet = phase.domains
     context.memoryFailed += phase.writeRejected
-    context.skipped += phase.expired
+    context.skipped += phase.expired + phase.slotCollisions
   } finally {
     cookieClearStore.dispose()
     // Even a degraded or partial write must clear a legacy pending stage so it cannot overwrite later.

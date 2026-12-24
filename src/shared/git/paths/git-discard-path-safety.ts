@@ -1,14 +1,9 @@
 import { lstat, realpath } from 'node:fs/promises'
 import * as path from 'node:path'
 import { forEachWithConcurrency } from '../../concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const DISCARD_PATH_VALIDATION_CONCURRENCY = 16
-
-function isENOENT(error: unknown): boolean {
-  return (
-    error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT'
-  )
-}
 
 function isInsideOrEqual(rootPath: string, candidatePath: string): boolean {
   const relativePath = path.relative(rootPath, candidatePath)
@@ -42,7 +37,7 @@ async function assertNearestExistingParentInsideWorktree(
       await assertRealPathInsideWorktree(realWorktreePath, parentPath, originalFilePath)
       return
     } catch (error) {
-      if (!isENOENT(error)) {
+      if (!isDefinitiveAbsence(error)) {
         throw error
       }
       parentPath = path.dirname(parentPath)
@@ -88,7 +83,7 @@ async function validateUntrackedDiscardTarget(
       : resolvedTarget
     await assertRealPathInsideWorktree(realWorktreePath, pathToValidate, filePath)
   } catch (error) {
-    if (!isENOENT(error)) {
+    if (!isDefinitiveAbsence(error)) {
       throw error
     }
     await assertNearestExistingParentInsideWorktree(realWorktreePath, resolvedTarget, filePath)

@@ -13,6 +13,10 @@ import {
   stopAwaitingDiscord
 } from '@/lib/bot-discord-state'
 import { useAppStore } from '@/store'
+import {
+  drawTabsFromMain,
+  type TabsDrawnFromMain
+} from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { BotSchema, type Bot, type BotDiscordServer } from '../../../../../shared/bot-types'
 import type {
@@ -23,6 +27,17 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { DiscordSetupMount, useOwnedDiscordSetup } from './DiscordSetupMount'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply(await importOriginal())
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 const CALLBACK_URL = 'https://connector.example/discord/connect/callback'
 const INVITE_URL = `https://discord.com/oauth2/authorize?client_id=99001&permissions=2048&scope=bot&redirect_uri=${encodeURIComponent(CALLBACK_URL)}&state=tok_test`
@@ -240,6 +255,7 @@ async function flush(rounds = 6) {
 }
 
 let savedApi: unknown
+let mainLayout: TabsDrawnFromMain | null = null
 
 beforeAll(async () => {
   await Promise.all([
@@ -248,9 +264,7 @@ beforeAll(async () => {
   ])
 })
 
-beforeEach(() => {
-  vi.useFakeTimers()
-  vi.setSystemTime(new Date('2026-12-09T12:00:00Z'))
+beforeEach(async () => {
   savedApi = window.api
   useAppStore.setState(
     {
@@ -266,10 +280,15 @@ beforeEach(() => {
   })
   stopAwaitingDiscord(LOCAL_EXECUTION_HOST_ID)
   clearPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID)
+  mainLayout = await drawTabsFromMain(useAppStore)
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-09T12:00:00Z'))
 })
 
 afterEach(() => {
   cleanup()
+  mainLayout?.close()
+  mainLayout = null
   stopAwaitingDiscord(LOCAL_EXECUTION_HOST_ID)
   clearPendingDiscordInstall(LOCAL_EXECUTION_HOST_ID)
   Reflect.set(window, 'api', savedApi)
@@ -666,5 +685,111 @@ describe('Discord setup auto-attach paths', () => {
 
     expect(runtime.updated).toEqual([])
     expect(screen.queryByText('Cedar is in Discord')).toBeNull()
+  })
+
+  it('attaches on reopen when the invite was copied before the fresh state read landed', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const legacy = makeGuild(GUILD_LEGACY, 'Legacy Guild', 100)
+    const runtime = setupRuntime([], [cedar])
+    // The cached state has no servers; Legacy Guild was connected elsewhere since.
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+    runtime.setGuilds([legacy])
+    const gate = Promise.withResolvers<void>()
+    runtime.setStateGate(gate.promise)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    runtime.setStateGate(null)
+    gate.resolve()
+    await flush()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    runtime.setGuilds([legacy, makeGuild(GUILD_RIVER, 'River Guild', 400)])
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    expect(runtime.updated).toEqual([
+      {
+        botId: 'bot-cedar',
+        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
+      }
+    ])
+  })
+
+  it('does not attach a cached server that Discord no longer has when setup reopens', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    // Another Discord surface caches River Guild, then Orca is removed from it.
+    runtime.setGuilds([makeGuild(GUILD_RIVER, 'River Guild', 400)])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+    runtime.setGuilds([])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+
+    expect(runtime.updated).toEqual([])
+    expect(screen.queryByText('Cedar is in Discord')).toBeNull()
+
+    // The invite is still pending, so a later approval is noticed without another click.
+    runtime.setGuilds([makeGuild(GUILD_HARBOR, 'Harbor Ops', 500)])
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_100)
+    })
+    await flush()
+    expect(runtime.updated).toEqual([
+      {
+        botId: 'bot-cedar',
+        discordServers: [{ guildId: GUILD_HARBOR, guildName: 'Harbor Ops' }]
+      }
+    ])
+  })
+
+  it('keeps a pending install when the invite is copied again before the reopen read lands', async () => {
+    const cedar = makeBot('bot-cedar', 'Cedar')
+    publishBots([cedar], undefined, LOCAL_EXECUTION_HOST_ID)
+    const runtime = setupRuntime([], [cedar])
+    await refreshBotDiscord(LOCAL_EXECUTION_HOST_ID)
+
+    render(<SettingsHost bots={[cedar]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!)
+    await flush()
+
+    runtime.setGuilds([makeGuild(GUILD_RIVER, 'River Guild', 400)])
+    const gate = Promise.withResolvers<void>()
+    runtime.setStateGate(gate.promise)
+    fireEvent.click(screen.getByRole('button', { name: 'Open Discord for Cedar' }))
+    await flush()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy invite link' }))
+    await flush()
+    runtime.setStateGate(null)
+    gate.resolve()
+    await flush()
+
+    expect(runtime.updated).toEqual([
+      {
+        botId: 'bot-cedar',
+        discordServers: [{ guildId: GUILD_RIVER, guildName: 'River Guild' }]
+      }
+    ])
   })
 })
