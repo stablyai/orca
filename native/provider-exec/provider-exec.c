@@ -2135,6 +2135,97 @@ static _Noreturn void await_leader(pid_t leader) {
     _exit(outcome == 0 ? 0 : outcome < 0 ? EXIT_OUTCOME_LOST : EXIT_BOOTSTRAP);
 }
 
+#if defined(__linux__)
+static int wait_for_appimage_parent(pid_t parent) {
+    if (getppid() != parent) {
+        return 0;
+    }
+    struct pollfd owner = {.fd = (int)syscall(SYS_pidfd_open, parent, 0), .events = POLLIN};
+    if (owner.fd < 0) {
+        return errno == ESRCH ? 0 : -1;
+    }
+    // If main exited before pidfd_open, the fd may name an unrelated process.
+    int result = 0;
+    if (getppid() == parent) {
+        do {
+            result = poll(&owner, 1, -1);
+        } while (result < 0 && errno == EINTR);
+    }
+    close(owner.fd);
+    return result;
+}
+
+static int appimage_wait_ms(const struct timespec *deadline) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+        return 0;
+    }
+    long long ms = (long long)(deadline->tv_sec - now.tv_sec) * 1000LL +
+                   (deadline->tv_nsec - now.tv_nsec) / 1000000L;
+    return ms <= 0 ? 0 : ms < 100 ? (int)ms : 100;
+}
+
+// Stdin keeps the launch's FUSE mount alive even if Electron dies before its exit hook.
+static int hold_appimage_mount(const char *parent, const char *session, const char *crashpad) {
+    unsigned pid, sid;
+    const char *name = strrchr(crashpad, '/');
+    if (name == NULL || name == crashpad || parse_ms(parent, INT_MAX, &pid) != 0 || pid == 0 ||
+            parse_ms(session, INT_MAX, &sid) != 0 || sid == 0) {
+        return EXIT_USAGE;
+    }
+    close_inherited_fds_from(3);
+    struct timespec deadline;
+    if (wait_for_appimage_parent((pid_t)pid) < 0 || clock_gettime(CLOCK_MONOTONIC, &deadline) != 0) {
+        return EXIT_BOOTSTRAP;
+    }
+    deadline.tv_sec += 10;
+    DIR *procs = opendir("/proc");
+    if (procs == NULL) {
+        return EXIT_BOOTSTRAP;
+    }
+    const size_t root_length = (size_t)(name - crashpad) + 1;
+    const pid_t self = getpid();
+    int confirming = 0;
+    while (appimage_wait_ms(&deadline)) {
+        struct dirent *entry = readdir(procs);
+        if (entry == NULL) {
+            if (confirming) {
+                break;
+            }
+            // A helper can start a successor and exit between readdir and readlink.
+            rewinddir(procs);
+            confirming = 1;
+            continue;
+        }
+        unsigned child;
+        if (parse_ms(entry->d_name, INT_MAX, &child) != 0 || (pid_t)child == self) {
+            continue;
+        }
+        char path[40], exe[PATH_MAX + 1];
+        snprintf(path, sizeof path, "/proc/%u/exe", child);
+        for (;;) {
+            ssize_t n = readlink(path, exe, PATH_MAX);
+            if (n <= 0 || (size_t)n <= root_length || memcmp(exe, crashpad, root_length) != 0) {
+                break;
+            }
+            exe[n] = '\0';
+            // Crashpad uses its own session. Detached agent supervisors can outlive this launch.
+            if (getsid((pid_t)child) != (pid_t)sid && strcmp(exe, crashpad) != 0) {
+                break;
+            }
+            int wait_ms = appimage_wait_ms(&deadline);
+            if (!wait_ms) {
+                break;
+            }
+            confirming = 0;
+            (void)poll(NULL, 0, wait_ms);
+        }
+    }
+    closedir(procs);
+    return 0;
+}
+#endif
+
 int main(int argc, char *argv[]) {
 #if defined(__APPLE__)
     if (argc == 3 && strcmp(argv[1], "--process-row") == 0) {
@@ -2142,6 +2233,9 @@ int main(int argc, char *argv[]) {
     }
 #endif
 #if defined(__linux__)
+    if (argc == 5 && strcmp(argv[1], "--hold-appimage-mount") == 0) {
+        return hold_appimage_mount(argv[2], argv[3], argv[4]);
+    }
     if (argc >= 4 && strcmp(argv[1], "--exec-without-inherited-fds") == 0) {
         return strcmp(argv[2], "--") == 0 && argv[3][0] != '\0'
                    ? exec_without_inherited_fds(&argv[3])
