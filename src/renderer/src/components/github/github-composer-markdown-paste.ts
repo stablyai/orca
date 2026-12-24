@@ -1,7 +1,10 @@
+import { useEffect, useState, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { Slice, type Fragment, type Node, type ResolvedPos } from '@tiptap/pm/model'
 import { isInTable } from '@tiptap/pm/tables'
 import type { EditorView } from '@tiptap/pm/view'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import {
   getMarkdownRichModeUnsupportedReason,
   stripMarkdownCode
@@ -9,6 +12,8 @@ import {
 import { hasRichMarkdownReferenceDefinition } from '@/components/editor/markdown/render-mode/markdown-round-trip'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
+import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
+import { isClipboardTextTooLargeError } from '../../../../shared/clipboard/clipboard-text'
 import { splitTableCells } from '../../../../shared/markdown/markdown-plain-text'
 
 // A list, heading, quote, fence, table or <details> at the start of a line, or a link anywhere.
@@ -18,7 +23,7 @@ const MARKDOWN =
 const PLUS_LINE = /^\+/m
 
 /** Editor handlers that insert pasted Markdown as Markdown; "Paste as plain text" stays literal. */
-export function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
+function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
   let plain = false
   return {
     editorProps: {
@@ -54,6 +59,45 @@ export function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
       return true
     }
   }
+}
+
+export function useGitHubMarkdownPaste(
+  codec: RichMarkdownEditorCodec,
+  editorRef: RefObject<Editor | null>
+) {
+  const [markdownPaste] = useState(() => createGitHubMarkdownPaste(codec))
+  // The menu's "Paste as plain text" holds no Shift, so its native paste event looks like a normal one.
+  useEffect(() => {
+    const onMenuPaste = (event: Event): void => {
+      const view = editorRef.current?.view
+      if (
+        event.defaultPrevented ||
+        !(event instanceof CustomEvent) ||
+        event.detail !== 'paste-and-match-style' ||
+        !view?.hasFocus()
+      ) {
+        return
+      }
+      event.preventDefault()
+      void window.api.ui.readClipboardText().then(
+        (text) => {
+          if (text && !view.isDestroyed && view.editable) {
+            view.pasteText(text)
+          }
+        },
+        (error: unknown) => {
+          if (isClipboardTextTooLargeError(error)) {
+            toast.error(
+              translate('auto.hooks.useAppMenuPaste.pasteTooLarge', 'Paste is too large.')
+            )
+          }
+        }
+      )
+    }
+    window.addEventListener(APP_MENU_PASTE_EVENT, onMenuPaste)
+    return () => window.removeEventListener(APP_MENU_PASTE_EVENT, onMenuPaste)
+  }, [editorRef])
+  return markdownPaste
 }
 
 /** Text the editor would drop or rewrite, by the rule that opens a description as plain text. */
