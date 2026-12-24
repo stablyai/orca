@@ -23289,6 +23289,7 @@
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
         "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
         "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+        "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "chooseClaudeAccount": "Choose or add one in Claude Accounts settings.",
         "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
@@ -25752,6 +25753,8 @@
           "noWorkspaces": "No workspaces found.",
           "fallbackRepository": "a repository",
           "gitListFailed": "Git could not list worktrees",
+          "sharedReasonWithMore_one": "Could not check {{count}} repository ({{names}}, +{{moreCount}} more): {{reason}}. Some workspaces may be missing. Refresh to try again.",
+          "sharedReasonWithMore_other": "Could not check {{count}} repositories ({{names}}, +{{moreCount}} more): {{reason}}. Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsWithMore_one": "Could not check {{count}} repository ({{names}}, +{{moreCount}} more). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsWithMore_other": "Could not check {{count}} repositories ({{names}}, +{{moreCount}} more). Some workspaces may be missing. Refresh to try again.",
           "multipleErrorsCount_one": "Could not check {{count}} repository ({{names}}). Some workspaces may be missing. Refresh to try again.",
@@ -29286,7 +29289,7 @@
     "wslMoveInstallHeld": "A project is moving to its WSL host. Install the update once the move finishes.",
     "wslMoveUndoInstallHeld": "A project is coming back from its WSL host. Install the update once that finishes.",
     "failure": {
-      "automaticInstallTerminalBusy": "Some terminals would end on restart. Orca will try again on a later update check.",
+      "automaticInstallTerminalBusy": "Restarting now would interrupt active work. Orca will try again on a later update check.",
       "macStagingTimeout": "macOS is still preparing the update. If this persists, quit and reopen Orca.",
       "automaticInstallCheckpointFailed": "Orca could not save the current window before restarting. Try installing the update again.",
       "releaseNotReady": "A newer release isn't available for this device yet. Check again later.",
@@ -30684,6 +30687,7 @@
     "runFailures": {
       "botProviderErrorNotSaved": "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details.",
       "providerDetail": "Error: {{detail}}",
+      "precheckExitLine": "Exit {{exitCode}} · {{line}}",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "noRunnableHost": "This automation has no host to run on.",
@@ -31134,6 +31138,9 @@
     },
     "settings": {
       "availabilityCheckFailed": "Could not check emulator availability."
+    },
+    "menu": {
+      "chooseDevice": "Choose Emulator Device…"
     },
     "picker": {
       "choose": "Choose emulator",

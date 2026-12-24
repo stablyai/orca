@@ -19,11 +19,9 @@ import {
 } from '../../../shared/secure-storage/secure-file'
 import { restrictWindowsFile } from '../../../shared/secure-storage/secure-path-windows-acl'
 import { ORCAD_MASTER_KEY_BYTES } from './orcad-secret-sealing'
-import {
-  hasErrorCode,
-  isProcessAlive
-} from '../../daemon/endpoint/identity/daemon-process-inspection'
+import { isProcessAlive } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
 
 // Read legacy keyring records only for migration.
 export type StoredKeyState =
@@ -122,7 +120,7 @@ export function readStoredRecord(statePath: string): RecordRead {
     raw = readFileSync(statePath, 'utf8')
   } catch (error) {
     // Permission failures must not trigger key creation over an existing record.
-    if (hasErrorCode(error, 'ENOENT')) {
+    if (isFileMissing(error)) {
       return { kind: 'absent' }
     }
     return {

@@ -17,11 +17,11 @@ import { botCardChatOpener } from '../session/native-chat/transcript/bot-cards/m
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botGroupRouteHref } from './bot-group-room-host'
-import { botHomeWorktreeId } from './host-bots-read'
-import type { PhoneBot } from './host-bots-operations'
+import { botHomeWorktreeId } from './core/host-bots-read'
+import type { PhoneBot } from './core/host-bots-operations'
 import { openBotItemFile, type OpenBotItemFileOptions } from './items/bot-item-file-open'
 import { openBotItemWorker } from './items/bot-item-worker-open'
-import { useOpenBotHome } from './use-open-bot-home'
+import { useOpenBotHome } from './chats/use-open-bot-home'
 
 export function useMobileBotGroupItemOpeners({
   client,
