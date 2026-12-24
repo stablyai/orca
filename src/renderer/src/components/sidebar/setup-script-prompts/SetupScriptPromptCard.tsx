@@ -1,7 +1,8 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
-import { useAppStoreKey, useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectWorkspaceListMounted } from '@/components/app-rail/app-rail-layout'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
@@ -48,7 +49,7 @@ const SetupScriptPromptCardShell = lazy(() =>
 function SetupScriptPromptCard(): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
-  const sidebarOpen = useAppStoreKey('sidebarOpen')
+  const sidebarOpen = useAppStoreFields(['settings', 'sidebarOpen'], selectWorkspaceListMounted)
   const repos = useAppStoreKey('repos')
   const activeRepoId = useAppStoreKey('activeRepoId')
   const activeWorktree = useWorktreeById(useAppStoreKey('activeWorktreeId'))

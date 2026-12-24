@@ -84,11 +84,11 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
   const introTitleId = useId()
   const introDescriptionId = useId()
-  // Existing users who opted into the former Experimental Agents view get one explanation.
   const listAutoHidden = useAppStoreFields(
     ['settings', 'sidebarOpen'],
     selectWorkspaceListAutoHidden
   )
+  // Existing users who opted into the former Experimental Agents view get one explanation.
   const introOpen =
     migratedFromExperimental &&
     !agentsSidebarIntroShown &&
