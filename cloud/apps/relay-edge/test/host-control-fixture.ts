@@ -69,7 +69,7 @@ export function setup() {
     }
   )
   const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}') }
-  const relay = new HostRelay(ctx as never, env as never)
+  let relay = new HostRelay(ctx as never, env as never)
   const claims = { userId: USER, profileId: 'profile-1', organizationId: '', relayHostId: key.relayHostId, exp: Date.now() + 300_000 }
 
   // `caps`: the x-orca-host-capabilities header (e.g. 'client-keepalive-v1').
@@ -97,5 +97,13 @@ export function setup() {
     await prove(ws)
     return ws
   }
-  return { relay, state, env, key, claims, open, hello, prove, activate }
+  // A hibernated object woken again: new memory, same sockets and storage. The helpers above then
+  // act on the new object; `relay` below is the first one.
+  const wake = (): HostRelay => (relay = new HostRelay(ctx as never, env as never))
+  // A code update or runtime restart: as a wake, but the sockets are gone without a close event.
+  const reset = (): HostRelay => {
+    sockets.length = 0
+    return wake()
+  }
+  return { relay, state, env, key, claims, open, hello, prove, activate, wake, reset }
 }
