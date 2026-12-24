@@ -24051,7 +24051,9 @@
       "railEmptyMessage": "Message",
       "railFilterPlaceholder": "Filter your messages",
       "railNoMatches": "No messages match",
+      "railForkedHere": "Forked here",
       "railTickLabel": "Message {{index}} of {{count}}: {{text}}",
+      "railTickForkedLabel": "Message {{index}} of {{count}}, the first after the fork: {{text}}",
       "railMatchCount": "{{count}} of {{total}}",
       "prompt": {
         "collapse": "Collapse",

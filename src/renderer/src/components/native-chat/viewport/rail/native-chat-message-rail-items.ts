@@ -4,6 +4,7 @@ import {
   nativeChatTurnReplyPreviews,
   nativeChatUserMessagePreview
 } from '../../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
+import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-fork'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 
@@ -37,6 +38,8 @@ export type NativeChatRailItem = {
   reply?: string
   /** On an outline item that did not open its turn: the message that did. */
   turnKey?: string
+  /** The first prompt sent after this chat was forked; the rail marks the fork above it. */
+  forkedHere?: true
 }
 
 /** A user message older than the loaded window, oldest first. */
@@ -98,6 +101,8 @@ export function buildNativeChatRailItems(
   previous: readonly NativeChatRailItem[] = []
 ): readonly NativeChatRailItem[] {
   const items: NativeChatRailItem[] = []
+  const fork = lastForkNotice(slots)
+  let forkMarked = false
   for (let slotIndex = 0; slotIndex < slots.length; slotIndex++) {
     const slot = slots[slotIndex]!
     if (slot.kind !== 'message') {
@@ -121,20 +126,27 @@ export function buildNativeChatRailItems(
         ? { text: run.automation.name, imageCount: 0 }
         : nativeChatUserMessagePreview(message)
       const hasImages = preview.imageCount > 0
+      const forkedHere =
+        !forkMarked &&
+        fork !== null &&
+        (slotIndex > fork.slotIndex || (slotIndex === fork.slotIndex && index > fork.index))
+      forkMarked ||= forkedHere
       const prior = previous[items.length]
       items.push(
         prior?.id === message.id &&
           prior.slotIndex === slotIndex &&
           prior.text === preview.text &&
           prior.hasImages === hasImages &&
-          prior.timestamp === message.timestamp
+          prior.timestamp === message.timestamp &&
+          (prior.forkedHere === true) === forkedHere
           ? prior
           : {
               id: message.id,
               slotIndex,
               text: preview.text,
               hasImages,
-              timestamp: message.timestamp
+              timestamp: message.timestamp,
+              ...(forkedHere ? { forkedHere: true as const } : {})
             }
       )
     }
@@ -142,6 +154,32 @@ export function buildNativeChatRailItems(
   return items.length === previous.length && items.every((item, index) => item === previous[index])
     ? previous
     : items
+}
+
+function isForkNotice(message: NativeChatMessage): boolean {
+  return message.blocks.some(
+    (block) =>
+      block.type === 'text' && block.presentation === AGENT_SESSION_FORKED_FROM_PRESENTATION
+  )
+}
+
+/** A fork of a fork inherits the older divider too, so only the newest one is where this chat began. */
+function lastForkNotice(
+  slots: readonly NativeChatTranscriptSlot[]
+): { slotIndex: number; index: number } | null {
+  for (let slotIndex = slots.length - 1; slotIndex >= 0; slotIndex--) {
+    const slot = slots[slotIndex]!
+    if (slot.kind !== 'message') {
+      continue
+    }
+    const messages = slot.updates ?? [slot.message]
+    for (let index = messages.length - 1; index >= 0; index--) {
+      if (isForkNotice(messages[index]!)) {
+        return { slotIndex, index }
+      }
+    }
+  }
+  return null
 }
 
 /** Merge outline then loaded items, replacing outline copies with jump-capable slot identities. */

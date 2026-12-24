@@ -23379,7 +23379,9 @@
       "railEmptyMessage": "Mensaje",
       "railFilterPlaceholder": "Filtrar tus mensajes",
       "railNoMatches": "Ningún mensaje coincide",
+      "railForkedHere": "Bifurcado aquí",
       "railTickLabel": "Mensaje {{index}} de {{count}}: {{text}}",
+      "railTickForkedLabel": "Mensaje {{index}} de {{count}}, el primero tras la bifurcación: {{text}}",
       "railMatchCount": "{{count}} de {{total}}",
       "ask": {
         "awaiting": "Esperando entrada del usuario:",

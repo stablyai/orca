@@ -23931,7 +23931,9 @@
       "railEmptyMessage": "Mesaj",
       "railFilterPlaceholder": "Mesajlarınızı filtreleyin",
       "railNoMatches": "Eşleşen mesaj yok",
+      "railForkedHere": "Buradan çatallandı",
       "railTickLabel": "Mesaj {{index}} / {{count}}: {{text}}",
+      "railTickForkedLabel": "Mesaj {{index}} / {{count}}, çatallanmadan sonraki ilk mesaj: {{text}}",
       "railMatchCount": "{{count}} / {{total}}",
       "prompt": {
         "collapse": "Daralt",
