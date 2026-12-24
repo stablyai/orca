@@ -41,9 +41,3 @@ export function registerPowerMonitorReconnect(getUserDataPath?: () => string): v
     retrySshConnectionsAfterNetworkReturn()
   )
 }
-
-export function unregisterPowerMonitorReconnect(): void {
-  powerMonitorUnsubscribe?.()
-  powerMonitorUnsubscribe = null
-  registeredGetUserDataPath = undefined
-}

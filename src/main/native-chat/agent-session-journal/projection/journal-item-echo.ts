@@ -27,13 +27,6 @@ export function journalItemDeclaresEcho(
   return declarations.has(itemId) || Object.hasOwn(incoming, 'echoOf')
 }
 
-export function journalItemEchoRestatement(
-  declarations: JournalKeyedRead<string, unknown>,
-  itemId: string
-): JournalItemEcho {
-  return declarations.has(itemId) ? { echoOf: declarations.get(itemId) } : {}
-}
-
 export function isProviderUserMessageEcho(
   itemId: string,
   body: AgentJournalRenderItem['body']
