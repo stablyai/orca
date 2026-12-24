@@ -22,6 +22,8 @@ type ExportSource = {
   sourceSessionId: string
   cut: { throughEntryId: string } | { checkpoint: ClaudeForkCheckpoint }
   title?: string
+  /** Refuses when a rewind or /clear changed the source after it was admitted. */
+  requireCurrent?: () => Promise<unknown>
 }
 
 /** Cuts a Claude chat on this host into a staged transcript another host can fetch. */
@@ -47,6 +49,8 @@ export async function exportChatFork(input: {
     if (!copy) {
       throw new ChatForkTransferError('chat_fork_source_unavailable')
     }
+    // The copy takes a while: a rewind or /clear that landed meanwhile must not release it.
+    await source.requireCurrent?.()
     sourceSessionId = copy.sessionId
     return copy
   })
@@ -122,6 +126,7 @@ async function structuredSource(
     sourcePath: found.sourcePath,
     sourceSessionId: found.sourceSessionId,
     cut: { checkpoint: found.checkpoint },
+    requireCurrent: admitted.requireCurrent,
     ...(title ? { title: sliceAtCodeUnitLimit(title, 200) } : {})
   }
 }
