@@ -208,6 +208,7 @@ export function computeRenderedSidebarRows(
   const plan = planSidebarRows({
     groupBy,
     sortBy,
+    allWorktrees: getIndexedAllWorktrees(worktreesByRepo),
     worktrees: [...visibleWorktrees],
     doneLaneOrder: rankDoneLane(
       withWorkspaceActivityStamps(visibleWorktrees, state),

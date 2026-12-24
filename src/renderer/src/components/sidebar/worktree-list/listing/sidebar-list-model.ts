@@ -60,6 +60,7 @@ export type SectionRowsArgs = {
   defaultHostId: ExecutionHostId
   worktrees: Worktree[]
   doneLaneOrder: readonly string[]
+  allWorktrees?: readonly Worktree[]
   repos: readonly Repo[]
   repoMap: Map<string, Repo>
   worktreeMap: Map<string, Worktree>

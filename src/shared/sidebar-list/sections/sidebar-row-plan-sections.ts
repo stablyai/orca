@@ -16,7 +16,10 @@ import {
 } from '../folders/folder-workspace-occurrences'
 import type { WorktreeOccurrenceSection } from '../lineage/worktree-occurrence-plan'
 import { ALL_GROUP_KEY, PINNED_GROUP_KEY } from './group-keys'
-import type { getProjectGroupOccurrencePaths } from './project-group-sections'
+import {
+  getProjectWorkspaceRevealPath,
+  type getProjectGroupOccurrencePaths
+} from './project-group-sections'
 import type { ProjectGroupingIndex } from './project-section-grouping'
 import { orderMainWorktreeFirst } from './section-order'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
@@ -32,6 +35,7 @@ export function buildSidebarOccurrenceSections(args: {
   doneLaneOrder?: readonly string[]
   pinned: readonly Worktree[]
   natural: readonly Worktree[]
+  projectWorktrees: readonly Worktree[]
   displayRootByIdentity: ReadonlyMap<string, Worktree>
   folders: ReturnType<typeof getSidebarFolderOccurrences>
   lineageChildren: ReadonlyMap<string, readonly Worktree[]>
@@ -81,6 +85,7 @@ export function buildSidebarOccurrenceSections(args: {
       : buildOrderedGroups({
           groupBy,
           naturalWorktrees,
+          projectWorktrees: projectGroupPaths.size > 0 ? args.projectWorktrees : undefined,
           repoMap,
           prGroupOf,
           workspaceStatuses,
@@ -100,6 +105,7 @@ export function buildSidebarOccurrenceSections(args: {
   }
   const boundSet = folderBound && folderBound.bound.size > 0 ? folderBound.bound : null
   const sections: SidebarOccurrenceSection[] = []
+  const extraRowsByRepo = [pendingByRepo, importedWorktreesByRepo, newExternalWorktreesInboxByRepo]
   for (let i = 0; i < groups.length; i += 1) {
     const [key, group] = groups[i]
     const revealPath =
@@ -121,7 +127,12 @@ export function buildSidebarOccurrenceSections(args: {
       placement: key === PINNED_GROUP_KEY ? 'pinned' : 'natural',
       // Folder rows follow the lane's worktrees, as their rows always have.
       items: folderRows.length > 0 ? [...items, ...folderRows] : items,
-      revealPath: { key, parent: revealPath }
+      revealPath: getProjectWorkspaceRevealPath(
+        { key, parent: revealPath },
+        group,
+        items,
+        extraRowsByRepo
+      )
     })
   }
   const folderLaneSections = getFolderLaneSections(folderBound, projectGroupPaths)

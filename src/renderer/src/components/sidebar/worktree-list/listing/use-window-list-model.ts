@@ -135,6 +135,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     defaultHostId,
     worktrees: worktreesForRows,
     doneLaneOrder,
+    allWorktrees: args.allWorktrees,
     repos,
     repoMap,
     worktreeMap: args.worktreeMap,

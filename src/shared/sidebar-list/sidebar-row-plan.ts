@@ -71,6 +71,7 @@ export type SidebarRowPlanInputs = {
   worktrees: Worktree[]
   /** Host identities of the Done lane's rows, when it is ordered apart from `worktrees`. */
   doneLaneOrder?: readonly string[]
+  allWorktrees?: readonly Worktree[]
   repoMap: Map<string, Repo>
   /** Every host's registration of every project (repo.list); repoMap keeps one per id. */
   repos: readonly Repo[]
@@ -117,9 +118,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     repoOrder,
     workspaceStatuses,
     projectOrderBy,
-    lineageById,
-    lineageParentIdentities,
-    worktreeMap,
     nestLineage,
     projectGroups,
     placeholderRepoIds,
@@ -149,10 +147,10 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const lineageChildren = nestLineage
     ? getSidebarLineageChildren(
         worktrees,
-        lineageById,
-        worktreeMap,
+        inputs.lineageById,
+        inputs.worktreeMap,
         filterRepoIds,
-        lineageParentIdentities,
+        inputs.lineageParentIdentities,
         folders.rows
       )
     : EMPTY_LINEAGE_CHILDREN
@@ -176,6 +174,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         doneLaneOrder: inputs.doneLaneOrder,
         pinned,
         natural,
+        projectWorktrees: inputs.allWorktrees ?? worktrees,
         displayRootByIdentity,
         folders: naturalFolders,
         lineageChildren,
