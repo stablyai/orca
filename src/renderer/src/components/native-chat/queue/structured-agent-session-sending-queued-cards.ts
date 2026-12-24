@@ -185,6 +185,7 @@ export async function sendQueuedMessageCard(args: {
   sessionId: string
   messageId: string
   sending: readonly StructuredAgentSessionPendingSend[]
+  sendFingerprintCapable: boolean
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
@@ -195,15 +196,15 @@ export async function sendQueuedMessageCard(args: {
   const body =
     args.queuedMessages?.find((card) => card.messageId === messageId)?.body ??
     args.sending.find((entry) => entry.clientMessageId === messageId)?.body
-  if (!body) {
-    return
-  }
-  const expectedBodyFingerprint = agentSessionSendBodyFingerprint(args.sessionId, body)
+  const reviewed =
+    args.sendFingerprintCapable && body
+      ? { expectedBodyFingerprint: agentSessionSendBodyFingerprint(args.sessionId, body) }
+      : {}
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
     await args.mutate?.<AgentSessionSendResult>(
       'agentSession.queuedMessageSend',
       'agentSession.queuedMessageSend',
-      { messageId, expectedBodyFingerprint }
+      { messageId, ...reviewed }
     )
   }
 }
