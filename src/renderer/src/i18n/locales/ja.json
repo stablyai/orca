@@ -36266,5 +36266,9 @@
     "noticeSettingsLink": "設定 › Agent",
     "turnOff": "オフにする",
     "gotIt": "了解"
+  },
+  "resetUndo": {
+    "message": "{{setting}}をデフォルトに戻しました",
+    "undo": "元に戻す"
   }
 }

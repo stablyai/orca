@@ -36280,5 +36280,9 @@
     "noticeSettingsLink": "Einstellungen › Agenten",
     "turnOff": "Deaktivieren",
     "gotIt": "Verstanden"
+  },
+  "resetUndo": {
+    "message": "{{setting}} auf Standard zurückgesetzt",
+    "undo": "Rückgängig"
   }
 }

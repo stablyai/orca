@@ -36397,5 +36397,9 @@
     "noticeSettingsLink": "设置 › 智能体",
     "turnOff": "关闭",
     "gotIt": "知道了"
+  },
+  "resetUndo": {
+    "message": "{{setting}}已重置为默认值",
+    "undo": "撤销"
   }
 }
