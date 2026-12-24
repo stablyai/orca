@@ -7371,11 +7371,6 @@ var require_dist = __commonJS({
   }
 });
 
-// src/packages/quibo-engine/src/org-config/index.ts
-var import_yaml2 = __toESM(require_dist());
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
-
 // node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -27242,6 +27237,77 @@ var workflowSchema = external_exports.object({
   disabled: external_exports.boolean().optional()
 });
 
+// src/packages/quibo-engine/src/org-config/config-files.ts
+var import_yaml2 = __toESM(require_dist());
+import { readdir, readFile, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative } from "node:path";
+function parseFile(schema, file2, source) {
+  let data;
+  try {
+    data = (0, import_yaml2.parse)(source, { logLevel: "error" });
+  } catch {
+    throw new EngineError("invalid", `${file2} is not valid YAML`);
+  }
+  const result = schema.safeParse(data);
+  if (!result.success) {
+    throw new EngineError("invalid", `${file2}: ${external_exports.prettifyError(result.error)}`);
+  }
+  return result.data;
+}
+async function yamlFiles(dir) {
+  try {
+    const names = await readdir(dir);
+    return names.filter((name) => /\.ya?ml$/.test(name)).sort();
+  } catch (error62) {
+    if (error62 instanceof Error && "code" in error62 && error62.code === "ENOENT") {
+      return [];
+    }
+    throw error62;
+  }
+}
+async function readFolder(root, folder, schema) {
+  const dir = join(root, folder);
+  const files = await yamlFiles(dir);
+  return Promise.all(
+    files.map(async (file2) => parseFile(schema, file2, await readFile(join(dir, file2), "utf8")))
+  );
+}
+var ruleFileSchema = external_exports.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$/, "Name a .md file in the rules/ folder");
+var MAX_RULES_BYTES = 64 * 1024;
+async function readRule(root, role, file2) {
+  const path = join(root, "rules", file2);
+  let text;
+  try {
+    const inside = relative(await realpath(root), await realpath(path));
+    if (inside.startsWith("..") || isAbsolute(inside)) {
+      throw new EngineError(
+        "invalid",
+        `Role ${role}: rules/${file2} links outside the config folder`
+      );
+    }
+    text = (await readFile(path, "utf8")).trim();
+  } catch (error62) {
+    if (error62 instanceof Error && "code" in error62 && error62.code === "ENOENT") {
+      throw new EngineError("invalid", `Role ${role} names rules/${file2}, which does not exist`);
+    }
+    throw error62;
+  }
+  if (!text) {
+    throw new EngineError("invalid", `Role ${role}: rules/${file2} is empty`);
+  }
+  return { file: file2, text };
+}
+var readRules = (root, role, files) => Promise.all([...new Set(files)].map((file2) => readRule(root, role, file2)));
+function roleInstructions(pack) {
+  const rules = pack.rules.map(({ file: file2, text }) => `Rules (${file2}):
+
+${text}`);
+  if (Buffer.byteLength(rules.join("\n\n")) > MAX_RULES_BYTES) {
+    throw new EngineError("invalid", `The rules of the role ${pack.role} are longer than 64 KB`);
+  }
+  return rules.length ? [pack.prompt.trim(), ...rules].filter(Boolean).join("\n\n") : pack.prompt;
+}
+
 // src/packages/quibo-engine/src/org-config/index.ts
 var stepSchema2 = external_exports.strictObject({
   id: nameSchema,
@@ -27284,46 +27350,21 @@ var rolePackSchema = external_exports.strictObject({
   prompt: external_exports.string().default(""),
   skills: external_exports.array(nameSchema).default([]),
   knowledge: external_exports.array(external_exports.string()).default([]),
+  /** Files in the `rules/` folder next to `roles/`; their full text goes into the prompt. */
+  rules: external_exports.array(ruleFileSchema).default([]),
   model: external_exports.string().optional(),
   tools: external_exports.array(external_exports.string()).default([]),
   environment: external_exports.string().optional()
 });
 var EMPTY = { workflows: [], rolePacks: [] };
-function parseFile(schema, file2, source) {
-  let data;
-  try {
-    data = (0, import_yaml2.parse)(source, { logLevel: "error" });
-  } catch {
-    throw new EngineError("invalid", `${file2} is not valid YAML`);
-  }
-  const result = schema.safeParse(data);
-  if (!result.success) {
-    throw new EngineError("invalid", `${file2}: ${external_exports.prettifyError(result.error)}`);
-  }
-  return result.data;
-}
-async function yamlFiles(dir) {
-  try {
-    const names = await readdir(dir);
-    return names.filter((name) => /\.ya?ml$/.test(name)).sort();
-  } catch (error62) {
-    if (error62 instanceof Error && "code" in error62 && error62.code === "ENOENT") {
-      return [];
-    }
-    throw error62;
-  }
-}
-async function readAll(dir, schema) {
-  const files = await yamlFiles(dir);
-  return Promise.all(
-    files.map(async (file2) => parseFile(schema, file2, await readFile(join(dir, file2), "utf8")))
-  );
-}
 async function loadConfigLayer(root) {
-  const [workflows, rolePacks] = await Promise.all([
-    readAll(join(root, "workflows"), workflowSchema2),
-    readAll(join(root, "roles"), rolePackSchema)
+  const [workflows, roles] = await Promise.all([
+    readFolder(root, "workflows", workflowSchema2),
+    readFolder(root, "roles", rolePackSchema)
   ]);
+  const rolePacks = await Promise.all(
+    roles.map(async (pack) => ({ ...pack, rules: await readRules(root, pack.role, pack.rules) }))
+  );
   return { ...EMPTY, workflows, rolePacks };
 }
 function mergeWorkflow(base, over) {
@@ -27430,6 +27471,8 @@ function mergeRolePack(base, over) {
     skills: union2(base.skills, over.skills),
     knowledge: union2(base.knowledge, over.knowledge),
     tools: union2(base.tools, over.tools),
+    // A later layer adds rules, also under a name the earlier one uses; it never replaces them.
+    rules: [...base.rules, ...over.rules],
     model: over.model ?? base.model,
     environment: over.environment ?? base.environment
   };
@@ -27455,6 +27498,7 @@ async function loadMergedConfig(roots) {
   const dirs = [roots.org, roots.repo, roots.personal].filter((dir) => !!dir);
   const config2 = mergeConfigLayers(...await Promise.all(dirs.map(loadConfigLayer)));
   requireRolePacks(config2);
+  config2.rolePacks.forEach(roleInstructions);
   return config2;
 }
 function requireRolePacks({ workflows, rolePacks }) {
@@ -27477,6 +27521,7 @@ export {
   loadConfigLayer,
   loadMergedConfig,
   mergeConfigLayers,
+  roleInstructions,
   rolePackSchema,
   workflowRegistry,
   workflowSchema2 as workflowSchema

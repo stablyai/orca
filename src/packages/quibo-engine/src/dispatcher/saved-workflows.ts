@@ -6,7 +6,12 @@ import {
   type Workflow,
   type WorkflowStep
 } from '../contracts'
-import { loadMergedConfig, type ConfigLayer, type WorkflowDefinition } from '../org-config'
+import {
+  loadMergedConfig,
+  roleInstructions,
+  type ConfigLayer,
+  type WorkflowDefinition
+} from '../org-config'
 import type { Routing } from './routing'
 
 function storedStep(
@@ -27,7 +32,8 @@ function storedStep(
     const passes = passesOn ? { passesOn } : {}
     return { name: id, needsApproval: true, kind, role: 'owner', ...passes, ...back }
   }
-  const instructions = rolePacks.find((pack) => pack.role === role)?.prompt
+  const pack = rolePacks.find((candidate) => candidate.role === role)
+  const instructions = pack && roleInstructions(pack)
   return {
     name: id,
     needsApproval: gate,

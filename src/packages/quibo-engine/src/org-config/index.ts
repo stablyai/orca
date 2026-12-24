@@ -1,11 +1,17 @@
-import { readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { EngineError, STEP_KINDS } from '../contracts'
 import { nameSchema } from '../definitions'
 import type { WorkflowRegistry } from '../router'
 import { sharedPersonStep, stepProblem } from '../workflows'
+import {
+  readFolder,
+  readRules,
+  roleInstructions,
+  ruleFileSchema,
+  type RoleRule
+} from './config-files'
+
+export { roleInstructions }
 
 const stepSchema = z
   .strictObject({
@@ -54,13 +60,15 @@ export const rolePackSchema = z.strictObject({
   prompt: z.string().default(''),
   skills: z.array(nameSchema).default([]),
   knowledge: z.array(z.string()).default([]),
+  /** Files in the `rules/` folder next to `roles/`; their full text goes into the prompt. */
+  rules: z.array(ruleFileSchema).default([]),
   model: z.string().optional(),
   tools: z.array(z.string()).default([]),
   environment: z.string().optional()
 })
 
 export type WorkflowDefinition = z.infer<typeof workflowSchema>
-export type RolePack = z.infer<typeof rolePackSchema>
+export type RolePack = Omit<z.infer<typeof rolePackSchema>, 'rules'> & { rules: RoleRule[] }
 export type ConfigLayer = {
   workflows: WorkflowDefinition[]
   rolePacks: RolePack[]
@@ -68,45 +76,15 @@ export type ConfigLayer = {
 
 const EMPTY: ConfigLayer = { workflows: [], rolePacks: [] }
 
-function parseFile<T>(schema: z.ZodType<T>, file: string, source: string): T {
-  let data: unknown
-  try {
-    data = parseYaml(source, { logLevel: 'error' })
-  } catch {
-    throw new EngineError('invalid', `${file} is not valid YAML`)
-  }
-  const result = schema.safeParse(data)
-  if (!result.success) {
-    throw new EngineError('invalid', `${file}: ${z.prettifyError(result.error)}`)
-  }
-  return result.data
-}
-
-async function yamlFiles(dir: string): Promise<string[]> {
-  try {
-    const names = await readdir(dir)
-    return names.filter((name) => /\.ya?ml$/.test(name)).sort()
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return []
-    }
-    throw error
-  }
-}
-
-async function readAll<T>(dir: string, schema: z.ZodType<T>): Promise<T[]> {
-  const files = await yamlFiles(dir)
-  return Promise.all(
-    files.map(async (file) => parseFile(schema, file, await readFile(join(dir, file), 'utf8')))
-  )
-}
-
 /** Reads `workflows/*.yaml` and `roles/*.yaml` from a git checkout; a missing folder is an empty layer. */
 export async function loadConfigLayer(root: string): Promise<ConfigLayer> {
-  const [workflows, rolePacks] = await Promise.all([
-    readAll(join(root, 'workflows'), workflowSchema),
-    readAll(join(root, 'roles'), rolePackSchema)
+  const [workflows, roles] = await Promise.all([
+    readFolder(root, 'workflows', workflowSchema),
+    readFolder(root, 'roles', rolePackSchema)
   ])
+  const rolePacks = await Promise.all(
+    roles.map(async (pack) => ({ ...pack, rules: await readRules(root, pack.role, pack.rules) }))
+  )
   return { ...EMPTY, workflows, rolePacks }
 }
 
@@ -230,6 +208,8 @@ function mergeRolePack(base: RolePack, over: RolePack): RolePack {
     skills: union(base.skills, over.skills),
     knowledge: union(base.knowledge, over.knowledge),
     tools: union(base.tools, over.tools),
+    // A later layer adds rules, also under a name the earlier one uses; it never replaces them.
+    rules: [...base.rules, ...over.rules],
     model: over.model ?? base.model,
     environment: over.environment ?? base.environment
   }
@@ -268,6 +248,8 @@ export async function loadMergedConfig(roots: {
   const dirs = [roots.org, roots.repo, roots.personal].filter((dir): dir is string => !!dir)
   const config = mergeConfigLayers(...(await Promise.all(dirs.map(loadConfigLayer))))
   requireRolePacks(config)
+  // Every layer's rules count, so their length is known only now.
+  config.rolePacks.forEach(roleInstructions)
   return config
 }
 

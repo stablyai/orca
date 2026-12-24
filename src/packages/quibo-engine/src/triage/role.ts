@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { EngineContext } from '../contracts'
 import { routingSchema } from '../dispatcher/routing'
-import { loadMergedConfig } from '../org-config'
+import { loadMergedConfig, roleInstructions } from '../org-config'
 
 export const TRIAGE_ROLE = 'triage'
 
@@ -32,8 +32,9 @@ export async function triageRole(
     }
     name = workflow?.triage ?? TRIAGE_ROLE
     const pack = config?.rolePacks.find((candidate) => candidate.role === name)
-    if (pack?.prompt) {
-      return { guidance: pack.prompt, model: pack.model }
+    const guidance = pack && roleInstructions(pack)
+    if (guidance) {
+      return { guidance, model: pack.model }
     }
   }
   const definitions = await context.definitions?.enabled().catch(() => [])

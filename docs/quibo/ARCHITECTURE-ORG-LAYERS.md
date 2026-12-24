@@ -129,6 +129,21 @@ Each role gets: prompt, skills, knowledge, model, tools, environment. The org pr
 | Tester   | testing knowledge, Demo environment         |
 | Reviewer | review checklist, any extra reviewers       |
 
+### Rules in a role's prompt
+
+A role file names rule files from the `rules/` folder next to `roles/`. Their full text follows the role's `prompt`, in the order listed.
+
+```yaml
+role: worker
+prompt: Implement the ticket on this branch.
+rules: [common.md, worker.md]
+```
+
+- A changed rule file reaches the next ticket, like a changed workflow file.
+- A later layer adds its own rules after the earlier ones. It cannot remove or replace them.
+- A missing or empty file, or one that links outside the config folder, is refused when the config loads. So are more than 64 KB of rules for one role.
+- `knowledge` only lists files; it does not put them in the prompt.
+
 ## Workflow steps
 
 The engine reads the workflow and role files when it starts and before it starts a ticket, and saves what changed. Runner rules and required secrets are set in the app, so they stay. A broken file holds new tickets and names the problem; at engine start it is only logged.
