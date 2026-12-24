@@ -29,38 +29,57 @@ function startStream(client: RpcClient, entry: Entry): () => void {
   let stopped = false
   // A retained snapshot must not block a later list. Only a snapshot from this call's stream is newer.
   let sawStream = false
-  const accept = (snapshot: AccountsSnapshot): void => {
+  const publish = (snapshot: AccountsSnapshot): void => {
     entry.snapshot = snapshot
     for (const listener of entry.listeners) {
       listener()
     }
   }
+  const accept = (value: unknown): boolean => {
+    let decoded: AccountsSnapshot
+    try {
+      decoded = decodeAccountsSnapshot(value)
+    } catch {
+      return false
+    }
+    publish(decoded)
+    return true
+  }
+  const refreshFromList = (): void => {
+    void client.sendRequest('accounts.list').then(
+      (res) => {
+        if (!stopped && !sawStream && res.ok) {
+          accept(res.result)
+        }
+      },
+      () => undefined
+    )
+  }
+  // Delegate to the shared accounts stream decoder and fall back to accounts.list on error without dropping the last good snapshot.
   const unsubscribe = subscribeAccountsSnapshots(client, {
     onSnapshot: (snapshot) => {
       sawStream = true
-      accept(snapshot)
+      publish(snapshot)
     },
-    onInvalidSnapshot: () => undefined,
-    onStreamError: () => undefined
+    onInvalidSnapshot: () => {
+      sawStream = false
+      refreshFromList()
+    },
+    onStreamError: () => {
+      sawStream = false
+      refreshFromList()
+    }
   })
   // Hosts without the stream still answer the one-shot list; a streamed snapshot is never older.
-  void client.sendRequest('accounts.list').then(
-    (res) => {
-      if (stopped || sawStream || !res.ok) {
-        return
-      }
-      try {
-        accept(decodeAccountsSnapshot(res.result))
-      } catch {
-        // An undecodable list leaves the meter hidden.
-      }
-    },
-    () => undefined
-  )
+  refreshFromList()
   return () => {
     stopped = true
     unsubscribe()
   }
+}
+
+export function readAccountsSnapshot(client: RpcClient): AccountsSnapshot | null {
+  return entries.get(client)?.snapshot ?? null
 }
 
 export function subscribeAccountsSnapshot(client: RpcClient, listener: () => void): () => void {
@@ -95,9 +114,6 @@ export function useAccountsSnapshot(client: RpcClient | null): AccountsSnapshot 
       client ? subscribeAccountsSnapshot(client, listener) : NO_SUBSCRIPTION(),
     [client]
   )
-  const read = useCallback(
-    () => (client ? (entries.get(client)?.snapshot ?? null) : null),
-    [client]
-  )
+  const read = useCallback(() => (client ? readAccountsSnapshot(client) : null), [client])
   return useSyncExternalStore(subscribe, read, read)
 }

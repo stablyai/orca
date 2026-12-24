@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
-import { basename, dirname, resolve } from 'node:path'
+import { basename, dirname, parse, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
 import {
   isWslUncPath,
@@ -25,6 +25,8 @@ type GitRepoProbe = {
   gitDir?: string
   commonDir?: string
   ownershipError?: string
+  /** Why Git failed, for the marker-fallback warning. */
+  gitError?: string
 }
 
 export type GitRepoAccess = {
@@ -54,7 +56,10 @@ function* inspectGitRepoAccessCommands(path: string): GitRepoCommands<GitRepoAcc
   return { isRepo: isGitRepoFromProbe(path, probe), ownershipError: probe.ownershipError }
 }
 
-function isGitRepoFromProbe(path: string, { result, ownershipError }: GitRepoProbe): boolean {
+function isGitRepoFromProbe(
+  path: string,
+  { result, ownershipError, gitError }: GitRepoProbe
+): boolean {
   if (result === 'repo') {
     return true
   }
@@ -67,7 +72,8 @@ function isGitRepoFromProbe(path: string, { result, ownershipError }: GitRepoPro
   if (markerScan.status === 'valid' && !warnedMarkerFallbackThisSession) {
     warnedMarkerFallbackThisSession = true
     console.warn('[isGitRepo] git rev-parse could not confirm repo; accepted via .git marker', {
-      path
+      path,
+      gitError
     })
   }
   return markerScan.status === 'valid'
@@ -100,7 +106,11 @@ function* probeGitRepo(path: string, includeLocation = false): GitRepoCommands<G
         : { gitDir, commonDir }
     return { result, insideWorkTree: insideWorkTree === 'true', ...location }
   } catch (error) {
-    return { result: 'indeterminate', ownershipError: readGitOwnershipError(path, error) }
+    return {
+      result: 'indeterminate',
+      ownershipError: readGitOwnershipError(path, error),
+      gitError: extractExecError(error).stderr
+    }
   }
 }
 
@@ -163,14 +173,20 @@ function* inspectGitRepoForRegistrationCommands(
             insideWorkTree: true,
             ...location
           })
-          mainRepoPath = mainCheckout ? yield* getGitRepoRootCommands(mainCheckout) : null
+          mainRepoPath = mainCheckout
+            ? yield* getGitRepoRootCommands(mainCheckout, { outsideWorkTree: true })
+            : null
         } else {
           rootPath = rootPathFromMarker(path)
         }
       } else {
         rootPath = rootPathFromMarker(path)
       }
-    } catch {
+    } catch (error) {
+      console.warn('[isGitRepo] git could not resolve the repo root; using .git marker root', {
+        path,
+        error: extractExecError(error).stderr
+      })
       rootPath = rootPathFromMarker(path)
     }
   } else if (isRepo) {
@@ -179,12 +195,15 @@ function* inspectGitRepoForRegistrationCommands(
   return { isRepo, ownershipError: probe.ownershipError, rootPath, mainRepoPath }
 }
 
-function* getGitRepoRootCommands(path: string): GitRepoCommands<string> {
+function* getGitRepoRootCommands(
+  path: string,
+  options?: { outsideWorkTree?: boolean }
+): GitRepoCommands<string> {
   try {
     if (!existsSync(path) || !statSync(path).isDirectory()) {
       return path
     }
-    const root = yield* readGitWorktreeRootCommands(path)
+    const root = yield* readGitWorktreeRootCommands(path, options)
     if (root) {
       return normalizeGitRepoRootForInputPath(path, root)
     }
@@ -205,10 +224,18 @@ function* readGitRepoDirectories(
 
 function rootPathFromMarker(path: string): string {
   const markerScan = scanGitMarkerSync(path)
-  if (markerScan.status === 'valid') {
-    return normalizeGitRepoRootForInputPath(path, markerScan.rootPath)
+  let root = markerScan.status === 'valid' ? markerScan.rootPath : path
+  // Why: Git reports long names, so an 8.3 root (C:\Users\RUNNER~1) never matches later long-form paths.
+  if (process.platform === 'win32' && root.includes('~') && !isWslUncPath(root)) {
+    const longRoot = canonicalizeGitDirPath(root)
+    // realpath also unwraps subst and mapped drives; keep the drive the user picked.
+    root = pathRoot(longRoot) === pathRoot(root) ? longRoot : root
   }
-  return path
+  return markerScan.status === 'valid' ? normalizeGitRepoRootForInputPath(path, root) : root
+}
+
+function pathRoot(path: string): string {
+  return parse(normalizeRuntimePathSeparators(path)).root.toLowerCase()
 }
 
 function canonicalizeGitDirPath(path: string): string {

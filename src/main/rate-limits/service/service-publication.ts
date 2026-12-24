@@ -1,3 +1,4 @@
+import type { UsageHistoryRecorder } from '../usage-history/usage-history-recorder'
 import type {
   AntigravityChatBilledMethod,
   ProviderRateLimits,
@@ -10,6 +11,13 @@ import { RateLimitServiceReadings } from './service-readings'
 export type AccountStreamUsage = { rateLimits: RateLimitState; usageRevision: number }
 
 export abstract class RateLimitServicePublication extends RateLimitServiceReadings {
+  setUsageHistoryRecorder(recorder: UsageHistoryRecorder): void {
+    this.usageHistory = recorder
+    recorder.record(this.state)
+    // A client that read state before the saved history loaded gets it without waiting for a poll.
+    void recorder.loaded.then(() => this.usageHistory === recorder && this.pushToRenderer())
+  }
+
   protected stateListeners = new Set<(state: AccountStreamUsage) => void>()
   private readonly usageRevisionListeners = new Set<() => void>()
   protected readonly usagePublication = new AccountUsagePublication()

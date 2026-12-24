@@ -1,5 +1,22 @@
 import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
 
+const previews = new Map<string, symbol>()
+
+/** Body focus during a tab preview does not mean the user wants to edit its draft. */
+export function pauseNativeChatRedirect(tabId: string): () => void {
+  const token = Symbol()
+  previews.set(tabId, token)
+  return () => {
+    if (previews.get(tabId) === token) {
+      previews.delete(tabId)
+    }
+  }
+}
+
+export function isNativeChatRedirectPaused(tabId: string): boolean {
+  return previews.has(tabId)
+}
+
 export type KeyboardRedirectEvent = {
   key: string
   code?: string
@@ -9,11 +26,13 @@ export type KeyboardRedirectEvent = {
   altKey?: boolean
   defaultPrevented: boolean
   isComposing?: boolean
+  keyCode?: number
+  nativeEvent?: { isComposing?: boolean; keyCode?: number }
   target: EventTarget | null
 }
 
 // Plain pressables use only Space and Enter, so other keys may pass them to the chat's input.
-const PRESSABLE_TARGET_SELECTOR = ['a[href]', 'button', '[role="button"]'].join(',')
+const PRESSABLE_TARGET_SELECTOR = ['a[href]', 'button', '[role="button"]', 'summary'].join(',')
 
 const KEY_OWNER_TARGET_SELECTOR = [
   'input',
@@ -42,11 +61,17 @@ export function shouldRedirectNativeChatTyping(
   if (
     event.defaultPrevented ||
     event.isComposing ||
+    event.nativeEvent?.isComposing ||
     event.ctrlKey ||
     event.metaKey ||
     // Option types characters on macOS; elsewhere Alt+key is a shortcut.
     (event.altKey === true && !isMac) ||
-    event.key.length !== 1
+    (event.key.length !== 1 &&
+      event.key !== 'Process' &&
+      !(
+        event.key === 'Unidentified' &&
+        (event.keyCode === 229 || event.nativeEvent?.keyCode === 229)
+      ))
   ) {
     return false
   }
@@ -65,6 +90,7 @@ export function shouldFocusNativeChatComposerFromEditingKey(event: KeyboardRedir
   if (
     event.defaultPrevented ||
     event.isComposing ||
+    event.nativeEvent?.isComposing ||
     event.ctrlKey ||
     event.metaKey ||
     event.shiftKey ||

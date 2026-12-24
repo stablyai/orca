@@ -17,6 +17,7 @@ import { GitHubItemDialogPRHeader } from './github-item-dialog-pr-header'
 import { GitHubItemDialogPRTabs } from './github-item-dialog-pr-tabs'
 import { GHEditSection } from '../edit-item-fields/gh-edit-section'
 import { useGitHubWorkItemDetails } from '../load-item-details/use-github-work-item-details'
+import { WorkItemDetailsErrorPane } from '../load-item-details/work-item-details-error-pane'
 import { useGitHubItemDialogLinkCopy } from './use-github-item-dialog-link-copy'
 
 export default function GitHubItemDialog(props: GitHubItemDialogProps): React.JSX.Element {
@@ -41,6 +42,7 @@ function GitHubItemDialogItem({
   backLabel = 'Back',
   repoLabel = null,
   projectOrigin,
+  openAct,
   onUse,
   onReviewRequestsChange,
   onClose
@@ -116,6 +118,7 @@ function GitHubItemDialogItem({
     addressedWorkItem,
     appendOptimisticComment,
     invalidateCurrentDetailsCache,
+    retryStartingWsl,
     handlePRFileViewedChange,
     pendingViewedPaths,
     isIssuePage
@@ -127,7 +130,9 @@ function GitHubItemDialogItem({
     initialTab,
     projectOrigin,
     onRefreshAccepted: (item: GitHubWorkItem) => setLocalLabels(item.labels),
-    onReviewRequestsChange
+    onReviewRequestsChange,
+    wakeOnOpen: true,
+    openAct
   })
   const { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink } =
     useGitHubItemDialogLinkCopy(workItem)
@@ -238,7 +243,7 @@ function GitHubItemDialogItem({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <div className="px-4 py-6 text-[12px] text-destructive wrap-anywhere">{error}</div>
+          <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
         ) : isIssuePage ? (
           <GitHubItemDialogIssueBody
             workItem={addressedWorkItem ?? workItem}

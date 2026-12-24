@@ -82,6 +82,8 @@ const obs = (
   state: JournalMailObservation['state'],
   body: AgentJournalMessageItem | null = null
 ): JournalMailObservation => ({ epoch: '', state, body, withdrawal: 'unknown' })
+const retryableRejection = () =>
+  obs({ kind: 'rejected', cancelled: false, recovered: false, retryable: true })
 
 function enqueue(db: OrchestrationDb, sessionId: typeof SESSION_A, body: string) {
   const run = db.createRun({
@@ -169,11 +171,7 @@ describe('structured mail bounded start-failure retries', () => {
     h.setPlan((op) => {
       attempt += 1
       if (attempt === 1) {
-        h.setObs(
-          SESSION_A,
-          op,
-          obs({ kind: 'rejected', cancelled: false, recovered: false, retryable: true })
-        )
+        h.setObs(SESSION_A, op, retryableRejection())
         return { kind: 'sent', state: 'rejected' }
       }
       h.setObs(SESSION_A, op, obs({ kind: 'accepted' }, h.sends.at(-1)?.body))
@@ -208,11 +206,7 @@ describe('structured mail bounded start-failure retries', () => {
     h.setPlan((op) => {
       n += 1
       if (n % 2 === 1) {
-        h.setObs(
-          SESSION_A,
-          op,
-          obs({ kind: 'rejected', cancelled: false, recovered: false, retryable: true })
-        )
+        h.setObs(SESSION_A, op, retryableRejection())
         return { kind: 'sent', state: 'rejected' }
       }
       return { kind: 'refused' }
@@ -233,11 +227,7 @@ describe('structured mail bounded start-failure retries', () => {
       operation_id: 'op-restored',
       minted_at_ms: Date.now()
     })
-    h.setObs(
-      SESSION_B,
-      'op-restored',
-      obs({ kind: 'rejected', cancelled: false, recovered: false, retryable: true })
-    )
+    h.setObs(SESSION_B, 'op-restored', retryableRejection())
     await h.delivery.withdrawStale([restored.mailbox])
     expect(vi.getTimerCount()).toBe(0)
 
@@ -826,6 +816,30 @@ describe('structured mail bounded start-failure retries', () => {
     await h.waitSettled()
     expect(h.unread()).toBe(0)
     expect(h.dispatches).toHaveLength(h.sends.length - 3)
+  })
+
+  it('probes a final refusal once per agent that comes up, and delivers once a relaunch is fixed', async () => {
+    let status: string | null = 'idle'
+    const h = createHostWiredHarness({ agentReady: () => status !== null })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    const sendsAfter = async (statuses: readonly (string | null)[]) => {
+      for (status of statuses) {
+        h.delivery.statusChanged(SESSION_A, status)
+        h.delivery.onJournalActivity(SESSION_A)
+        await h.waitSettled()
+      }
+      return h.sends.length
+    }
+    h.setStartFailure(missingProvider)
+    h.delivery.deliverForHandle(h.mailbox)
+    await h.waitSettled()
+    // An agent that stays up after refusing (omp on a removed model) moves status with each resend;
+    // it then stops and relaunches, still refusing, three times.
+    const up = ['working', 'idle', 'working', 'idle']
+    const refused = await sendsAfter([...up, null, ...up, null, ...up, null, ...up, null])
+    h.setStartFailure(null)
+    h.setWriterBusy(false)
+    expect([refused, await sendsAfter(['idle']), h.unread()]).toEqual([5, 6, 0])
   })
 
   it('releases a final hold when the agent came up before the hold was recorded, in order', async () => {
