@@ -111,7 +111,8 @@ export function optionsModelOffers(
 }
 
 /** Whether `modelId` may run an option picked for another model. A model the static catalog has no
- *  options for may: its send skips an effort it lacks, except where the send would refuse it. */
+ *  options for may: its send skips an effort it lacks, except where the send would refuse it.
+ *  A row cannot refuse an option whose choices only the live catalog lists (Codex speed tiers). */
 function modelMayRunOption(
   agent: AgentType,
   modelId: string | undefined,
@@ -122,6 +123,15 @@ function modelMayRunOption(
   const row = catalog && modelId !== undefined ? findCatalogModel(catalog, modelId) : undefined
   if (!(row?.options ?? catalog?.unknownModelOptions)?.length) {
     return !(id === 'effort' && confirmsListedEffortAtSend(agent))
+  }
+  const unlisted = catalog?.unknownModelOptions?.find((option) => option.id === id)?.kind
+  if (
+    row &&
+    !row.options.some((option) => option.id === id) &&
+    unlisted?.type === 'select' &&
+    unlisted.choices.length === 0
+  ) {
+    return true
   }
   return id in optionsModelOffers(agent, modelId ?? '', { [id]: value })
 }

@@ -91,4 +91,19 @@ describe('seatOptionsAfterLaunchEdit', () => {
     expect(codex('high')).toEqual({ model: 'gpt-5.5', effort: 'high' })
     expect(codex('ultra')).toEqual({ model: 'gpt-5.5', effort: 'low' })
   })
+
+  it('applies a speed save to a seat that recorded the model its bot leaves unset', () => {
+    const seat = { model: 'gpt-5.6-sol', effort: 'medium' }
+    expect(
+      seatOptionsAfterLaunchEdit('codex', seat, { serviceTier: 'priority' }, ['serviceTier'])
+    ).toEqual({ ...seat, serviceTier: 'priority' })
+    expect(
+      seatOptionsAfterLaunchEdit(
+        'codex',
+        { ...seat, serviceTier: 'priority' },
+        { serviceTier: 'default' },
+        ['serviceTier']
+      )
+    ).toEqual({ ...seat, serviceTier: 'default' })
+  })
 })
