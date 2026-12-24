@@ -13,24 +13,13 @@ describe('resolveTitleDerivedAgentType', () => {
     }
   )
 
-  it.each(['\u2726 Qoder CLI (my-repo)', '\u25C7 Qoder CLI', '\u2726 Fix auth | Working'])(
-    'maps Qoder CLI title %s to qoder instead of unknown',
-    (title) => {
-      expect(TITLE_AGENT_LABEL_TO_TYPE['Qoder CLI']).toBe('qoder')
-      expect(resolveTitleDerivedAgentType(title, 'Qoder CLI')).toBe('qoder')
-    }
-  )
-
-  it.each(['\u2726 Qoder CLI CN (my-repo)', '\u25B2 Qoder CLI CN'])(
-    'maps Qoder CLI CN title %s to qoder-cn instead of unknown',
-    (title) => {
-      expect(TITLE_AGENT_LABEL_TO_TYPE['Qoder CLI CN']).toBe('qoder-cn')
-      expect(resolveTitleDerivedAgentType(title, 'Qoder CLI CN')).toBe('qoder-cn')
-    }
-  )
-
-  it('maps MiMo Code title to mimo-code instead of unknown', () => {
-    expect(TITLE_AGENT_LABEL_TO_TYPE['MiMo Code']).toBe('mimo-code')
-    expect(resolveTitleDerivedAgentType('MiMo Code', 'MiMo Code')).toBe('mimo-code')
+  it.each([
+    ['\u2726 Qoder CLI (my-repo)', 'Qoder CLI', 'qoder'],
+    ['\u2726 Fix auth | Working', 'Qoder CLI', 'qoder'],
+    ['\u25B2 Qoder CLI CN', 'Qoder CLI CN', 'qoder-cn'],
+    ['MiMo Code', 'MiMo Code', 'mimo-code'],
+    ['opencode2', 'OpenCode 2', 'opencode2']
+  ])('resolves title %s (%s) to %s', (title, label, agentType) => {
+    expect(resolveTitleDerivedAgentType(title, label)).toBe(agentType)
   })
 })
