@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { hostBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { HomeBots } from '../bots/home-bot-rows'
 

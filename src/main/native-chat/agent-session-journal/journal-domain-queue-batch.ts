@@ -25,13 +25,11 @@ import type { JournalDomainSubmissionTarget } from './journal-domain-submission-
 import type { JournalSubmissionInput } from './journal-store-contracts'
 import type { JournalWriterOperation, JournalWriterTarget } from './journal-writer-command'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
-import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
-import {
-  queueBatchRevision,
-  queuePauseHolding,
-  visibleResumableQueuePause
-} from './queued-messages/queued-message-pause'
+import { queuePauseHolding } from './queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
+import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal

@@ -1,11 +1,8 @@
+import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceLiveUsage } from './service-live-usage'
-import {
-  hasKnownProvenanceChange,
-  hasUsageWindows,
-  withoutResetWindows
-} from './service-result-policy'
+import { hasKnownProvenanceChange, withoutResetWindows } from './service-result-policy'
 import {
   MIN_REFETCH_MS,
   normalizeClaudeConfigDir,
@@ -228,7 +225,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       reading?.usageMetadata?.readingAccount ?? reading?.usageMetadata?.attemptedAccount
     return (
       !!reading &&
-      (hasUsageWindows(reading) || usageSignedOutAt(reading) !== undefined) &&
+      (hasUsageData(reading) || usageSignedOutAt(reading) !== undefined) &&
       (!source || (source.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]) === accountId)
     )
   }

@@ -1,6 +1,6 @@
 // What leaves the app for the widget's shared storage, and how old answers are told from live ones.
 import { describe, expect, it } from 'vitest'
-import { phoneBotSchema } from '../../bots/host-bots-operations'
+import { phoneBotSchema } from '../../bots/core/host-bots-operations'
 import type { HomeBotRow } from '../bots/home-bot-rows'
 import {
   botWidgetSnapshotChanged,

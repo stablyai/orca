@@ -1,4 +1,4 @@
-import { keptBotsRevoked } from '../../bots/kept-server-bot-listings'
+import { keptBotsRevoked } from '../../bots/hosts/kept-server-bot-listings'
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import { translate } from '../../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
