@@ -1,7 +1,7 @@
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { CacheEntry } from '../../github/cache/cache-model'
-import type { JiraSlice, JiraSliceSet } from './jira-slice-contract'
+import type { JiraSlice } from './jira-slice-contract'
 import type {
   JiraConnectionStatus,
   JiraIssue,
@@ -18,7 +18,6 @@ import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-h
 import type { RowLessSource } from '@/runtime/hosts/selection/default-creation-host'
 
 const CACHE_TTL = 60_000
-const MAX_CACHE_ENTRIES = 150
 
 export type InflightJiraReadRequest<T> = {
   promise: Promise<T>
@@ -57,22 +56,6 @@ export const EMPTY_JIRA_READ_CACHES = {
 
 export function isFreshJiraCacheEntry<T>(entry: CacheEntry<T> | undefined): entry is CacheEntry<T> {
   return entry !== undefined && Date.now() - entry.fetchedAt < CACHE_TTL
-}
-
-export function evictStaleJiraCacheEntries<T>(
-  cache: Record<string, CacheEntry<T>>,
-  maxEntries = MAX_CACHE_ENTRIES
-): Record<string, CacheEntry<T>> {
-  const keys = Object.keys(cache)
-  if (keys.length <= maxEntries) {
-    return cache
-  }
-  const sorted = keys.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
-  const pruned: Record<string, CacheEntry<T>> = {}
-  for (const key of sorted.slice(sorted.length - maxEntries)) {
-    pruned[key] = cache[key]
-  }
-  return pruned
 }
 
 export function looksLikeJiraAuthError(error: unknown): boolean {
@@ -247,7 +230,7 @@ function nextJiraConnectionRevisions(
   return { ...revisions, [contextKey]: (revisions[contextKey] ?? 0) + 1 }
 }
 
-export function markJiraConnectionLost(set: JiraSliceSet, scope: JiraReadScope): void {
+export function markJiraConnectionLost(set: AppStoreSet, scope: JiraReadScope): void {
   const revisionContextKey = jiraConnectionRevisionContextKey(scope.settings)
   set((state) => ({
     ...(scope.explicitSource ? {} : { jiraStatus: { connected: false, viewer: null } }),

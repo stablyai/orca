@@ -1,6 +1,7 @@
-import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
+import { editorTabRetirement, shouldRememberEditorTab } from '../editor/tabs/editor-tab-retirement'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import { createDraftOverlay } from '../../status-transaction/draft-overlay'
 import {
   landsOnEmptiedWorktree,
   emptiedWorktreeLandingPatch,
@@ -10,7 +11,8 @@ import { retireNativeChatTab } from '@/components/native-chat/session/native-cha
 import { releaseRemovedChatTabsLater } from '@/components/native-chat/session/native-chat-removed-tab-releaser'
 import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 import { anotherChatTabInWorktree, closedChatPaneTabIds } from './closed-chat-pane-ownership'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import { closedChatRecording } from './recently-closed-chat-tabs'
+import type { TabsSlice } from './tabs-slice-contract'
 import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import { pickNextActiveTab, sanitizeRecentTabIds } from './tab-selection-history'
@@ -43,8 +45,8 @@ import {
 } from '../../record-transitions/keyed-record-transitions'
 
 export function createTabsCloseActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'closeUnifiedTab'> {
   return {
     closeUnifiedTab: (tabId, opts) => {
@@ -88,6 +90,11 @@ export function createTabsCloseActions(
           worktreeId,
           (other) => other.executionHostId === tab.executionHostId
         )
+      const recordClosedChat = closedChatRecording(
+        get,
+        tab,
+        opts?.recordClose === 'user' && !retainedChatView
+      )
       if (tab.contentType === 'agent-session' && !retainedChatView) {
         const provisional =
           shouldRetainStructuredAgentSessionLaunchTab(worktreeId, tab.entityId) ||
@@ -217,13 +224,12 @@ export function createTabsCloseActions(
               ...(shouldDeactivateWorktree ? emptiedWorktreeLandingPatch(current, worktreeId) : {}),
               ...(!shouldDeactivateWorktree && ownsGlobalSelection(current, worktreeId)
                 ? buildActiveSurfacePatch(
-                    {
-                      ...current,
+                    createDraftOverlay(current, {
                       unifiedTabsByWorktree: nextUnifiedTabsByWorktree,
                       groupsByWorktree: nextGroupsByWorktree,
                       layoutByWorktree: nextLayoutByWorktree,
                       activeGroupIdByWorktree: nextActiveGroupIdByWorktree
-                    },
+                    }),
                     worktreeId,
                     nextActiveGroupIdByWorktree[worktreeId] ?? null
                   )
@@ -241,6 +247,7 @@ export function createTabsCloseActions(
           closeHere: () => {
             closeHere()
             retireEditor()
+            recordClosedChat()
           },
           // An editor close lands through closeFile, which owns its content.
           ...(isEditorTabContentType(tab.contentType) || opts?.preserveWorktreeSelection
@@ -249,7 +256,8 @@ export function createTabsCloseActions(
           // A chat tab owns its markers; nothing else retires them.
           ...(tab.contentType === 'agent-session'
             ? {
-                closed: () =>
+                closed: () => {
+                  recordClosedChat()
                   settleAttentionRemovedBy(
                     set,
                     get,
@@ -258,8 +266,9 @@ export function createTabsCloseActions(
                       set((current) =>
                         removeTabsAttention(current, [tabId], closedChatPaneTabIds(current, tab))
                       ),
-                    { tabsBefore: state }
+                    { before: state }
                   )
+                }
               }
             : {}),
           ...(isEditorTabContentType(tab.contentType) ? { closed: retireEditor } : {})
@@ -272,6 +281,7 @@ export function createTabsCloseActions(
       }
       closeHere()
       retireEditor()
+      recordClosedChat()
       if (opts?.recordInteraction !== false) {
         get().recordFeatureInteraction?.('terminal-tabs')
       }
@@ -295,12 +305,10 @@ function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): 
     )
 }
 
-/** As the window's own reopen list: an unedited untitled placeholder or a rendered preview is not kept. */
 function editorTabReopenRecord(
   state: Pick<AppState, 'openFiles' | 'editorDrafts'>,
   tab: Pick<Tab, 'entityId'>
 ): 'user' | 'cleanup' {
   const file = state.openFiles.find((entry) => entry.id === tab.entityId)
-  const placeholder = file?.isUntitled && !file.isDirty && !state.editorDrafts[file.id]
-  return placeholder || file?.mode === 'markdown-preview' ? 'cleanup' : 'user'
+  return file && !shouldRememberEditorTab(file, state.editorDrafts) ? 'cleanup' : 'user'
 }

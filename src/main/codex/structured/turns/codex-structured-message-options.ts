@@ -3,7 +3,11 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  StructuredAgentSessionInputNotAdmitted,
+  type StructuredAgentSessionAdmitFreshInput
+} from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { isBoundProviderChildExitedError } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-acquire-aborts'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
@@ -14,7 +18,6 @@ import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-s
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
   compileCodexMessageOptions,
-  codexMessageInputOptions,
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 
@@ -27,30 +30,6 @@ export async function resolvedCodexMessageOptions(
     return undefined
   }
   return compileCodexMessageOptions(captureCodexMessageCompilerInputs(session), choices)
-}
-
-/** Intent belongs to this exact acquisition; catalog/readback differences are not send barriers. */
-export function readCodexAppliedInputOptions(
-  session: CodexSession | undefined,
-  input: {
-    fence: number
-    acquisitionGeneration: string | null
-    next: AgentSessionExecutionOptions | undefined
-  }
-): { active: AgentSessionExecutionOptions; next: AgentSessionExecutionOptions } | null {
-  if (
-    !session ||
-    session.ended ||
-    session.connection.closed ||
-    session.fence !== input.fence ||
-    session.acquisitionGeneration !== input.acquisitionGeneration ||
-    !session.appliedTurnInputOptions
-  ) {
-    return null
-  }
-  const active = session.appliedTurnInputOptions
-  const requested = input.next ?? Object.fromEntries(session.options)
-  return { active, next: codexMessageInputOptions(requested, active, session.appliedTurnOptions) }
 }
 
 /** An exact child-bound observation, with candidate-independent compiler inputs. */
@@ -81,6 +60,59 @@ export function readCodexMessageSteeringInputs(
       defaults,
       active: { ...session.appliedTurnOptions },
       activeInput: { ...session.appliedTurnInputOptions }
+    },
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
+  }
+}
+
+/** Revalidate outside host ordering and re-enter for the final synchronous start or steer. */
+function withPickedSkillRefresh(
+  session: CodexSession,
+  input: Parameters<StructuredAgentSessionAdapter['dispatch']>[0]
+): StructuredAgentSessionAdmitFreshInput | undefined {
+  const { skillReport } = session
+  if (!skillReport) {
+    return input.admitFreshInput
+  }
+  let budget = 3_000
+  let attempted: number | undefined
+  return async (enqueue, signal, kind) => {
+    for (;;) {
+      let refresh = false
+      const write: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (mode, inherit, body) => {
+        const picks = (body ?? input.body).skills
+        const generation = skillReport.pendingGeneration(picks)
+        if (
+          budget > 0 &&
+          generation !== undefined &&
+          generation > 0 &&
+          generation !== attempted &&
+          picks?.length
+        ) {
+          refresh = true
+          attempted = generation
+          return { kind: 'prepare' }
+        }
+        return enqueue(mode, inherit, body)
+      }
+      const admission = input.admitFreshInput
+        ? await input.admitFreshInput(write, signal, kind)
+        : write(
+            (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
+              session.permissions?.acquiredMode ??
+              'ask',
+            false
+          )
+      if (!refresh || admission.kind !== 'prepare') {
+        return admission
+      }
+      input.signal?.throwIfAborted()
+      const start = performance.now()
+      await waitForPromiseWithSignal(
+        withTimeout(skillReport.refresh(), budget, undefined),
+        input.signal
+      )
+      budget -= performance.now() - start
     }
   }
 }
@@ -116,6 +148,7 @@ export async function prepareCodexMessageDispatch(
   return {
     ...input,
     turnOptions,
+    admitFreshInput: withPickedSkillRefresh(session, input),
     isCurrent: () =>
       registered() &&
       !session.ended &&

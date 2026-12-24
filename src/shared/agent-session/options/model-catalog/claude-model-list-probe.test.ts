@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseClaudeModelList } from './claude-model-list-probe'
-import { claudeModelListing } from './claude-model-list.test-fixture'
+import { CLAUDE_WINDOW_SUFFIX_LISTINGS, claudeModelListing } from './claude-model-list.test-fixture'
 
 describe('parseClaudeModelList escape prefix', () => {
   it('reads a listing glued behind the terminal escapes a Command prints before Claude starts', () => {
@@ -55,6 +55,18 @@ describe('parseClaudeModelList labels', () => {
       'Team Gateway',
       'Claude via Gateway'
     ])
+  })
+
+  it('lists a window-suffixed pick once, as the default it runs, without taking the plain row name', () => {
+    for (const { models, rows } of CLAUDE_WINDOW_SUFFIX_LISTINGS) {
+      expect(
+        parseClaudeModelList(claudeModelListing(models)).map((row) => [
+          row.id,
+          row.label,
+          row.isDefault === true
+        ])
+      ).toEqual(rows)
+    }
   })
 
   it("names an alias from its own id when the CLI gives it a listed row's name", () => {

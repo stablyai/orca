@@ -13,8 +13,12 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isHostAuthoritativeLayout } from '../reconciliation/terminal-live-layout-reconciliation'
-import { reconcileMountedPanesToLayout } from '../reconciliation/terminal-pane-frame-reconciliation'
+import {
+  detachMovedPane,
+  reconcileMountedPanesToLayout
+} from '../reconciliation/terminal-pane-frame-reconciliation'
 import { withoutLayoutPersist } from '../persistence/without-layout-persist'
+import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
@@ -27,6 +31,8 @@ type ReconciledLayoutRecord = {
   persistedLayout: TerminalLayoutSnapshot | undefined
   zoomed: boolean
   redraws: number
+  /** Panes still mounted though the tree dropped them: another tab may show them only later. */
+  departedPanes: { id: number; leafId: string }[]
 }
 
 function syncReconciledActiveLeafId(
@@ -106,18 +112,41 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
       if (hostOwnsPanes && frameDrawnServerEnvironmentId(state, worktreeId) === null) {
         return
       }
+      // A moved live pane never sends an exit. Detach only if another tab owns that exact binding.
+      const movedToAnotherTab = (paneId: number, leafId: string): boolean => {
+        const ptyId = paneTransportsRef.current.get(paneId)?.getPtyId()
+        return Boolean(
+          ptyId &&
+          state.tabsByWorktree[worktreeId]?.some(
+            (tab) =>
+              tab.id !== tabId &&
+              state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId?.[leafId] === ptyId
+          )
+        )
+      }
       const previous = lastReconciledRef.current
       if (
         previous &&
         previous.manager === manager &&
         previous.zoomed === isZoomed &&
         previous.redraws === redrawCount &&
-        (previous.layout === layout || previous.persistedLayout === layout)
+        (previous.layout === layout || previous.persistedLayout === layout) &&
+        !previous.departedPanes.some((pane) => movedToAnotherTab(pane.id, pane.leafId))
       ) {
         return
       }
       const isExpanded = expandedPaneIdRef.current !== null || isZoomed
+      const shown = layout.root && new Set(collectLeafIds(layout.root))
+      const departedPanes = () =>
+        shown ? manager.getPanes().filter((pane) => !shown.has(pane.leafId)) : []
       if (hostOwnsPanes) {
+        for (const pane of departedPanes()) {
+          if (movedToAnotherTab(pane.id, pane.leafId)) {
+            withoutLayoutPersist(suppressLayoutPersistRef, () =>
+              detachMovedPane(manager, pane.id, layout, true)
+            )
+          }
+        }
         if (layout.root && !isExpanded) {
           manager.applyLayoutGeometry(layout.root, true)
         }
@@ -128,6 +157,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
             tabId,
             manager,
             layout,
+            movedToAnotherTab,
             closePane: (paneId, leafId, kind) => {
               if (kind === 'user') {
                 closePaneLocally(paneId, leafId, 'user')
@@ -149,7 +179,8 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         layout,
         persistedLayout: useAppStore.getState().terminalLayoutsByTabId[tabId],
         zoomed: isZoomed,
-        redraws: redrawCount
+        redraws: redrawCount,
+        departedPanes: departedPanes().map(({ id, leafId }) => ({ id, leafId }))
       }
     },
     [
@@ -167,13 +198,23 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
 
   useLayoutEffect(
     () =>
-      registerMountedPaneTreeReconciler(tabId, () => {
-        const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
-        if (!layout) {
-          return
+      registerMountedPaneTreeReconciler(tabId, {
+        reconcile: () => {
+          const layout = useAppStore.getState().terminalLayoutsByTabId[tabId]
+          if (!layout) {
+            return
+          }
+          const nextZoomed = layout.expandedLeafId != null || isolatedPaneKey !== null
+          reconcileLayout(layout, nextZoomed, redraws)
+        },
+        awaitsMovedPane: () => {
+          const last = lastReconciledRef.current
+          return Boolean(
+            last?.departedPanes.some(
+              ({ leafId }) => last.manager.getNumericIdForLeaf(leafId) !== null
+            )
+          )
         }
-        const nextZoomed = layout.expandedLeafId != null || isolatedPaneKey !== null
-        reconcileLayout(layout, nextZoomed, redraws)
       }),
     [isolatedPaneKey, reconcileLayout, redraws, tabId]
   )

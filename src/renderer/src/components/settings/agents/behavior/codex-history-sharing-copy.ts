@@ -31,14 +31,10 @@ export function getCodexHistorySharingUpdateFailed(host: string): string {
 
 export function getCodexHistorySharingSearchKeywords(): string[] {
   return searchKeywords([
-    {
-      key: 'auto.components.settings.agents.search.5ded38b843',
-      fallback: 'codex',
-      englishOnly: true
-    },
-    { key: 'auto.components.settings.terminal.search.3982d88725', fallback: 'history' },
-    { key: 'auto.components.settings.privacy.search.ead1deded2', fallback: 'share' },
-    { key: 'auto.components.settings.agents.search.9f3becc4e8', fallback: 'shared' },
-    { key: 'auto.components.settings.accounts.search.06662af91e', fallback: 'account' }
+    ['auto.components.settings.agents.search.5ded38b843', 'codex', { englishOnly: true }],
+    ['auto.components.settings.terminal.search.3982d88725', 'history'],
+    ['auto.components.settings.privacy.search.ead1deded2', 'share'],
+    ['auto.components.settings.agents.search.9f3becc4e8', 'shared'],
+    ['auto.components.settings.accounts.search.06662af91e', 'account']
   ])
 }

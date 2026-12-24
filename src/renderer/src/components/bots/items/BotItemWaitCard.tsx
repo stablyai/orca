@@ -1,7 +1,7 @@
 // What a Waiting item waits on, in Activity where the move to Waiting is: the Needs you card's calm
 // sibling, on the comment card's surface with no tag and nothing to answer. It names who moved it there;
 // when that move is on a page not loaded yet, its tile is the Waiting glyph. Once the item moves on, that
-// move reads as a plain event again.
+// move reads as a plain event again. Its text is Markdown, so an item it waits on opens from its link.
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -10,8 +10,9 @@ import {
   botItemActorName,
   showsBotItemSenderHeader
 } from '../../../../../shared/bots/bot-item-actor-name'
-import { BotAvatarTile } from '../BotAvatar'
+import { BotAvatarTile } from '../avatars/BotAvatar'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
+import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 
 export function BotItemWaitCard({
@@ -60,9 +61,7 @@ export function BotItemWaitCard({
           {title}
         </div>
       ) : null}
-      <p className="min-w-0 text-[13px] leading-[19px] text-foreground [overflow-wrap:anywhere]">
-        {text}
-      </p>
+      <BotItemMarkdown text={text} className="min-w-0 [overflow-wrap:anywhere]" />
     </BotItemActivityCard>
   )
 }

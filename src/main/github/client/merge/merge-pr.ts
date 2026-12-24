@@ -26,7 +26,7 @@ export async function mergePR(
   prRepo?: GitHubApiRepository | null,
   expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,

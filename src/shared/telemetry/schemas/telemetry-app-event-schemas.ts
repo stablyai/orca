@@ -23,15 +23,22 @@ import {
 } from './telemetry-property-schemas'
 import { workspaceCreatedTimingProperties } from './telemetry-workspace-create-schemas'
 
-// Cohort signal (repo count at emit time); `.optional()` lets a fail-soft `undefined` validate. See docs/onboarding-funnel-cohort-addendum.md.
+// Cohort signal (repo count at emit time); `.optional()` lets a fail-soft `undefined` validate.
 export const nthRepoAddedSchema = lazyZodSchema(() => z.number().int().nonnegative().optional())
 
 export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'azure', 'unsigned']))
+
+const activityBarPositionSchema = lazyZodSchema(() => z.enum(['top', 'side']))
+
+export const activityBarPositionChangedSchema = lazyZodSchema(() =>
+  z.object({ position: activityBarPositionSchema }).strict()
+)
 
 export const appOpenedSchema = lazyZodSchema(() =>
   z
     .object({
       nth_repo_added: nthRepoAddedSchema,
+      activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
       automatic_account_switching: z.boolean().optional(),

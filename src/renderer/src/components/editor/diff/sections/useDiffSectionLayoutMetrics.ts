@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { computeLineStats } from './diff-line-stats'
+import { getDiffSectionLineStats } from './diff-line-stats'
 import {
   getDiffSectionBodyHeight,
   getLargeDiffFallbackBodyHeight,
@@ -15,48 +15,42 @@ export function useDiffSectionLayoutMetrics({
   section: DiffSection
   sectionHeight: number | undefined
 }): {
-  lineStats: ReturnType<typeof computeLineStats> | null
+  lineStats: ReturnType<typeof getDiffSectionLineStats>
   sectionBodyHeight: number | undefined
   useIntrinsicImageHeight: boolean
   isLargeDiffLimited: boolean
 } {
   const renderLimit = section.largeDiffRenderLimit
   const isLargeDiffLimited = usesLargeDiffFallbackHeight(section)
+  const { added, area, error, loading, modifiedContent, originalContent, removed, status } = section
+  // The estimate is O(lines), so depend on its inputs, not the often-replaced section object.
   const lineStats = useMemo(
     () =>
-      section.loading || section.error || isLargeDiffLimited
-        ? null
-        : computeLineStats(section.originalContent, section.modifiedContent, section.status),
+      getDiffSectionLineStats(
+        { added, area, error, loading, modifiedContent, originalContent, removed, status },
+        isLargeDiffLimited
+      ),
     [
-      section.error,
-      section.loading,
-      section.originalContent,
-      section.modifiedContent,
-      section.status,
+      added,
+      area,
+      error,
+      loading,
+      modifiedContent,
+      originalContent,
+      removed,
+      status,
       isLargeDiffLimited
     ]
   )
-  const changedLineCount = useMemo(() => {
-    if (isLargeDiffLimited) {
-      return undefined
-    }
-    if (lineStats) {
-      return lineStats.added + lineStats.removed
-    }
-    if (section.added === undefined && section.removed === undefined) {
-      return undefined
-    }
-    return (section.added ?? 0) + (section.removed ?? 0)
-  }, [lineStats, section.added, section.removed, isLargeDiffLimited])
   // Use intrinsic image height because line-count fallback would squash screenshots in combined diffs.
   const useIntrinsicImageHeight = isIntrinsicHeightImageDiff(section.diffResult)
   const sectionBodyHeight = isLargeDiffLimited
     ? getLargeDiffFallbackBodyHeight()
     : getDiffSectionBodyHeight({
         measuredContentHeight: sectionHeight,
-        originalContent: section.originalContent,
-        modifiedContent: section.modifiedContent,
-        changedLineCount,
+        originalContent,
+        modifiedContent,
+        changedLineCount: lineStats ? lineStats.added + lineStats.removed : undefined,
         useIntrinsicImageHeight,
         lineCounts: renderLimit?.lineCounts ?? undefined
       })

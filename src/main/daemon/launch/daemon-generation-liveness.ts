@@ -88,14 +88,13 @@ async function inspectDaemonGeneration(
     return byEndpoint()
   }
   signal?.throwIfAborted()
-  const identity = await inspectDaemonProcessIdentity(
-    parsed.pid,
+  const identity = await inspectDaemonProcessIdentity(parsed.pid, {
     socketPath,
-    getDaemonTokenPath(runtimeDir, protocolVersion),
-    parsed.startedAtMs,
-    parsed.launchSocketPath,
-    parsed.launchTokenPath
-  )
+    tokenPath: getDaemonTokenPath(runtimeDir, protocolVersion),
+    recorded: parsed,
+    launchSocketPath: parsed.launchSocketPath,
+    launchTokenPath: parsed.launchTokenPath
+  })
   if (identity === 'match') {
     return { status: 'live', record: parsed }
   }
@@ -165,7 +164,12 @@ export async function listLiveDaemonGenerations(
     // generation file names only, since a stepped clock must not make a live daemon look exited.
     const files = `daemon-v${protocolVersion}.`
     const aliased =
-      record && (await inspectDaemonProcessIdentity(record.pid, files, files, null)) !== 'mismatch'
+      record &&
+      (await inspectDaemonProcessIdentity(record.pid, {
+        socketPath: files,
+        tokenPath: files,
+        recorded: { ...record, startedAtMs: null }
+      })) !== 'mismatch'
     if (status !== 'exited' || !endpointIsProvenDead(endpoint) || aliased) {
       // An answering endpoint without a matching record is a daemon running from an unknown bundle.
       return null

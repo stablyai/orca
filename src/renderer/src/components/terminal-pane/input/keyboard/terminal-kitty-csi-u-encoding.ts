@@ -97,7 +97,7 @@ export function optionKittyPrimaryCharacterFallback(
   return pc101CharacterForCode(event.code) === undefined ? event.key : undefined
 }
 
-export function kittyFunctionalNumpadCodePointForEvent(
+function kittyFunctionalNumpadCodePointForEvent(
   event: Pick<TerminalOptionKeyboardEvent, 'key' | 'code'>
 ): number | undefined {
   if (!event.code?.startsWith('Numpad')) {

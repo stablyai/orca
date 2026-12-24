@@ -111,7 +111,7 @@ describe('PaneStarter.startWith', () => {
     ).toBeNull()
     const joined = starter.ensureStarted(pane)
     let attached = false
-    const attach = starter.settled(paneKey).then(() => {
+    const attach = starter.settled(pane).then(() => {
       attached = true
     })
     await Promise.resolve()
@@ -140,7 +140,7 @@ describe('PaneStarter.startWith', () => {
       () => null
     )
     await expect(failed).rejects.toThrow('spawn ENOENT')
-    await starter.settled(paneKey)
+    await starter.settled(pane)
     expect(starter.isSpent(pane)).toBe(true)
     await expect(starter.ensureStarted(pane)).resolves.toBeNull()
   })
@@ -219,4 +219,49 @@ describe('PaneStarter stale sleeping status on a live pane', () => {
     )
     expect(statuses.peek(paneKey)).toEqual({ status: 'failed', reason: 'spawn ENOENT' })
   })
+})
+
+describe('PaneStarter restart during a start', () => {
+  // restartPane's own start, and a startPane retiresBinding turned into a restart.
+  it.each([
+    { byLayoutCommand: true, trackAsWindowStart: true },
+    { byLayoutCommand: true }
+  ] as const)(
+    'starts a replacement instead of adopting the in-flight terminal it stopped (#73557): %o',
+    async (restartTrigger) => {
+      const spawned = ['pty-resumed', 'pty-replacement']
+      let finishResume!: () => void
+      const starter = new PaneStarter({
+        boundPtyId: () => undefined,
+        // The stopped terminal has not reported its exit yet.
+        isLive: () => true,
+        start: () => {
+          const id = spawned.shift() ?? 'pty-extra'
+          return id === 'pty-resumed'
+            ? new Promise((resolve) => (finishResume = () => resolve({ id })))
+            : Promise.resolve({ id })
+        }
+      })
+      const resume = starter.ensureStarted(pane, { byLayoutCommand: true })
+      await Promise.resolve()
+      starter.forget('pty-resumed')
+      const restart = starter.ensureStarted(pane, restartTrigger)
+
+      finishResume()
+      await expect(resume).resolves.toEqual({ id: 'pty-resumed' })
+      await expect(restart).resolves.toEqual({ id: 'pty-replacement' })
+      expect(starter.liveStart(paneKey)).toBe('pty-replacement')
+    }
+  )
+})
+
+it('shares a start across Windows spellings of the same worktree', async () => {
+  const { starter, starts } = heldPaneStarter()
+  const opened = await Promise.all(
+    ['repo::C:/Work/App', 'repo::c:\\work\\app'].map((worktreeId) =>
+      starter.ensureStarted({ ...pane, worktreeId })
+    )
+  )
+  expect(starts).toHaveLength(1)
+  expect(opened).toEqual([{ id: 'pty-new' }, { id: 'pty-new' }])
 })

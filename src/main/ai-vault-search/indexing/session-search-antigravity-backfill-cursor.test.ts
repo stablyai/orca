@@ -10,13 +10,13 @@ import {
   selectNextBackfillChunk,
   selectSmallestChunk
 } from './session-search-antigravity-backfill-cursor'
+import type { AntigravityBackfillStore } from './session-search-antigravity-backfill'
+import { backfillAntigravitySessionCwds } from './session-search-antigravity-backfill-columns'
 import {
   AntigravityWorkspaceSearchCache,
   antigravityMetadataFingerprint,
-  backfillAntigravitySessionCwds,
-  type AntigravityCwdBackfillStore
-} from './session-search-antigravity-cwd-backfill'
-import { MAX_PARSED_INDEX_BYTES } from './session-search-antigravity-workspace-cache'
+  MAX_PARSED_INDEX_BYTES
+} from './session-search-antigravity-workspace-cache'
 
 function makeCandidates(
   root: string,
@@ -87,10 +87,10 @@ it('advances past 4096 rows, enforces writer backpressure, retries failed writes
     const applied: [string, string][] = []
     let maxInFlightBatches = 0
     let inFlightBatches = 0
-    const fakeStore: AntigravityCwdBackfillStore = {
+    const fakeStore: AntigravityBackfillStore = {
       retentionCutoff: null,
       acceptingReads: true,
-      updateSessionCwds: async (batch) => {
+      updateAntigravitySessions: async ({ values: batch }) => {
         inFlightBatches += 1
         maxInFlightBatches = Math.max(maxInFlightBatches, inFlightBatches)
         await Promise.resolve()
@@ -167,10 +167,10 @@ it('advances past 4096 rows, enforces writer backpressure, retries failed writes
     const retryCandidates = candidates.slice(0, 2)
     const retryRows = makeRows(retryCandidates)
     const retryApplied: string[] = []
-    const retryStore: AntigravityCwdBackfillStore = {
+    const retryStore: AntigravityBackfillStore = {
       retentionCutoff: null,
       acceptingReads: true,
-      updateSessionCwds: async (batch) => {
+      updateAntigravitySessions: async ({ values: batch }) => {
         if (failWrites) {
           return false
         }
@@ -354,10 +354,10 @@ it('retains forward cursor progress across metadata churn, skips completed rows 
     const distinctVisited = new Set<string>()
     const resolvedLater = new Set<string>()
     let maxPrefetchIds = 0
-    const churnStore: AntigravityCwdBackfillStore = {
+    const churnStore: AntigravityBackfillStore = {
       retentionCutoff: null,
       acceptingReads: true,
-      updateSessionCwds: async (batch) => {
+      updateAntigravitySessions: async ({ values: batch }) => {
         for (const [p] of batch) {
           resolvedLater.add(p)
           const row = churnRows.get(p)
@@ -382,8 +382,7 @@ it('retains forward cursor progress across metadata churn, skips completed rows 
           async enrich<T extends { sessionId: string; cwd: string | null }>(
             session: T
           ): Promise<T> {
-            const ids =
-              typeof getIds === 'function' ? getIds().get(churnHistory) : getIds?.get(churnHistory)
+            const ids = getIds().get(churnHistory)
             if (ids) {
               maxPrefetchIds = Math.max(maxPrefetchIds, ids.size)
             }
@@ -517,7 +516,7 @@ it('retains forward cursor progress across metadata churn, skips completed rows 
       store: {
         retentionCutoff: null,
         acceptingReads: true,
-        updateSessionCwds: async (batch) => {
+        updateAntigravitySessions: async ({ values: batch }) => {
           partialApplied.push(...batch)
           return true
         }
@@ -551,10 +550,10 @@ it('retains forward cursor progress across metadata churn, skips completed rows 
       gapRows.set(c.file.path, { ...gapRows.get(c.file.path)!, sessionRowId: idx + 1 })
     )
     const gapVisited: string[] = []
-    const gapStore: AntigravityCwdBackfillStore = {
+    const gapStore: AntigravityBackfillStore = {
       retentionCutoff: null,
       acceptingReads: true,
-      updateSessionCwds: async () => true
+      updateAntigravitySessions: async () => true
     }
     const runPass = (overrides: Omit<Parameters<typeof runBackfill>[0], 'store'>) =>
       runBackfill({ store: gapStore, ...overrides })
