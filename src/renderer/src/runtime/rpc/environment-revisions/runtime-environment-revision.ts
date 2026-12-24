@@ -13,6 +13,8 @@ const retiredRevisionsByEnvironmentId = new Map<
   string,
   Map<number, RuntimeEnvironmentRegistration>
 >()
+// Registration objects retired as another machine, however later registrations number them.
+const retiredRegistrations = new Set<RuntimeEnvironmentRegistration>()
 type EnvironmentLifetime = {
   signal: AbortSignal
   firstRegistration?: RuntimeEnvironmentRegistration
@@ -43,6 +45,10 @@ export function replaceRuntimeEnvironmentRevisions(
   ])
   for (const id of retired) {
     continuedRevisionsByEnvironmentId.delete(id)
+    const retired = previous.get(id)
+    if (retired) {
+      retiredRegistrations.add(retired)
+    }
     lifetimes.get(id)?.retire()
   }
   // Fence old transports before publishing replacement credentials so retries cannot authenticate to another machine.
@@ -232,11 +238,18 @@ export function isRuntimeEnvironmentRevisionRetired(
   environmentId: string,
   revision: number | undefined
 ): boolean {
-  return (
-    revision !== undefined &&
-    retiredRevisionsByEnvironmentId.get(environmentId)?.get(revision) ===
-      registrations.get(environmentId)
-  )
+  const record =
+    revision === undefined
+      ? undefined
+      : retiredRevisionsByEnvironmentId.get(environmentId)?.get(revision)
+  return record !== undefined && record === registrations.get(environmentId)
+}
+
+/** Whether this registration object was retired as another machine, at any later revision. */
+export function isRuntimeEnvironmentRegistrationRetired(
+  registration: RuntimeEnvironmentRegistration | undefined
+): boolean {
+  return registration !== undefined && retiredRegistrations.has(registration)
 }
 
 export function captureRuntimeEnvironmentRequestRevision(

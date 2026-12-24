@@ -19,6 +19,9 @@ type RevisionReads = {
     environmentId: string
   ) => NativeChatRuntimeSessionAttachmentOwner['registration']
   getRuntimeEnvironmentRevision: (environmentId: string) => number | undefined
+  isRuntimeEnvironmentRegistrationRetired: (
+    registration: NativeChatRuntimeSessionAttachmentOwner['registration']
+  ) => boolean
   isRuntimeEnvironmentRevisionRetired: (
     environmentId: string,
     revision: number | undefined
@@ -40,14 +43,20 @@ async function loadRevisionModule(): Promise<RevisionReads | null> {
   return revisionModule
 }
 
-// A captured owner never continues a registration it did not capture; a proven continuation
-// moves `continued` first, so a later same-host proof still passes.
+// A retired registration never continues, even if a replacement later proves a rotation from
+// the same number; otherwise a captured owner follows only a chain from its own registration.
 function capturedRegistrationMoved(
   m: RevisionReads,
   captured: NativeChatRuntimeSessionAttachmentOwner,
   pairingId: string,
   continued: number | undefined
 ): boolean {
+  if (
+    captured.registration !== undefined &&
+    m.isRuntimeEnvironmentRegistrationRetired(captured.registration)
+  ) {
+    return true
+  }
   if (continued !== captured.pairingRevision) {
     return false
   }
@@ -121,8 +130,11 @@ export function registerStagedUploadRetry(start: StartStagedUploads): void {
   // One attempt per path: host-regain, continuity, manual and reconcile retries all funnel here,
   // and an attempt holds its path until the transfer records success or failure.
   const attemptsInFlight = new Set<string>()
+  // A retry requested while an attempt runs is replayed once that attempt settles failed.
+  const retryAfterSettle = new Set<string>()
   setNativeChatStagedUploadRetryHandler((s, o, p) => {
     if (attemptsInFlight.has(p)) {
+      retryAfterSettle.add(p)
       return
     }
     attemptsInFlight.add(p)
@@ -140,52 +152,66 @@ export function registerStagedUploadRetry(start: StartStagedUploads): void {
     // Rearm recreates watches that baseline on the current stamp, so a publication that landed
     // mid-attempt would be lost. Reconcile at level: retry once only if the stamp moved and now
     // proves this host. Each pass needs a new publication, so attempts cannot loop.
-    const reconcileMissedContinuity = (stampBefore?: string): void => {
+    const reconcileMissedContinuity = (stampBefore?: string): boolean => {
       const m = revisionModule
       if (stampBefore === undefined || !m) {
-        return
+        return false
       }
       const pairingId = pairingEnvironmentId(o.environmentId)
       if (m.runtimeEnvironmentContinuityStamp(pairingId) === stampBefore) {
-        return
+        return false
       }
       const continued = m.resolveContinuedRuntimeEnvironmentRevision(pairingId, o.pairingRevision)
       if (
         continued !== m.getRuntimeEnvironmentRevision(pairingId) ||
         capturedRegistrationMoved(m, o, pairingId, continued)
       ) {
-        return
+        return false
       }
       retryNativeChatStagedUpload(p)
+      return true
+    }
+    const settlePendingRetry = (dispatched: boolean): void => {
+      if (dispatched) {
+        retryAfterSettle.delete(p)
+      } else if (retryAfterSettle.delete(p)) {
+        retryNativeChatStagedUpload(p)
+      }
     }
     void retryStagedUploadWithCurrentOwner(s, o, p, start).then(
       (outcome) => {
         if (!outcome.dispatched) {
           settle()
           rearmAfterRefusal()
+          let dispatched = false
           try {
-            reconcileMissedContinuity(outcome.stampBefore)
+            dispatched = reconcileMissedContinuity(outcome.stampBefore)
           } catch {
             // The rearmed failed state stays; a later publication or a Retry click tries again.
           }
+          settlePendingRetry(dispatched)
           return
         }
         // The transfer records its own failure state; hold the path until that has happened.
         void stagedUploadTransfer(p).then(() => {
           settle()
           if (getNativeChatStagedUploadState(p)?.status !== 'failed') {
+            retryAfterSettle.delete(p)
             return
           }
+          let dispatched = false
           try {
-            reconcileMissedContinuity(outcome.stampBefore)
+            dispatched = reconcileMissedContinuity(outcome.stampBefore)
           } catch {
             // The failed state stays; a later publication or a Retry click tries again.
           }
+          settlePendingRetry(dispatched)
         })
       },
       () => {
         settle()
         rearmAfterRefusal()
+        settlePendingRetry(false)
       }
     )
   })

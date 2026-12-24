@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  captureNativeChatStagedInput,
+  moveNativeChatStagedFiles,
   releaseNativeChatStagedFiles,
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
@@ -306,5 +308,95 @@ describe('native-chat staged upload admission', () => {
     // B starts while A is still pending: admission is per path.
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
     transferB.resolve(uploaded('/tmp/admission-b.png', '/host/agent-session-attachments/u22/b.png'))
+  })
+
+  const flush = async (): Promise<void> => {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  // A blocked B transfer (rev 5) while a rev 6 send prepares A then waits for B's path.
+  const startBlockedSend = async () => {
+    const pathA = '/tmp/cache-a.png'
+    const pathB = '/tmp/cache-b.png'
+    stageNativeChatDraftFile(scope, pathA)
+    stageNativeChatDraftFile(scope, pathB)
+    const deferreds = new Map<string, ReturnType<typeof deferredResult>>()
+    const deferredFor = (key: string) => {
+      const existing = deferreds.get(key)
+      if (existing) {
+        return existing
+      }
+      const deferred = deferredResult()
+      pendingTransfers.add(deferred)
+      deferreds.set(key, deferred)
+      return deferred
+    }
+    uploadMocks.upload.mockImplementation(
+      (paths: string[], target: { expectedEnvironmentPairingRevision: number }) =>
+        deferredFor(`${paths[0]}:${target.expectedEnvironmentPairingRevision}`).promise
+    )
+    await startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 5 }, [pathB])
+    ownerState.pairingRevision = 6
+    const captured = captureNativeChatStagedInput(scope, {
+      text: '',
+      attachments: [{ path: pathA }, { path: pathB }]
+    })
+    return { captured, deferredFor, pathA, pathB }
+  }
+
+  it('rejects send preparation when a file fails while a later file waits for admission', async () => {
+    const { captured, deferredFor, pathA, pathB } = await startBlockedSend()
+    const prepared = captured.prepare(
+      { text: '', attachments: [{ path: pathA }, { path: pathB }] },
+      { sessionId: 'session-1', runtimeEnvironmentId: RELAYED_ID }
+    )
+    const rejection = expect(prepared).rejects.toThrow()
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    deferredFor(`${pathA}:6`).reject(new Error('Link dropped'))
+    await flush()
+    deferredFor(`${pathB}:5`).resolve(uploaded(pathB, '/host/agent-session-attachments/u26/b.png'))
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(3))
+    deferredFor(`${pathB}:6`).resolve(uploaded(pathB, '/host/agent-session-attachments/u27/b.png'))
+    await rejection
+  })
+
+  it('keeps a succeeded file settled when a send stalls while a later file waits', async () => {
+    const { captured, deferredFor, pathA, pathB } = await startBlockedSend()
+    const stall = new AbortController()
+    const prepared = captured.prepare(
+      { text: '', attachments: [{ path: pathA }, { path: pathB }] },
+      { sessionId: 'session-1', runtimeEnvironmentId: RELAYED_ID },
+      { signal: stall.signal }
+    )
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    deferredFor(`${pathA}:6`).resolve(uploaded(pathA, '/host/agent-session-attachments/u28/a.png'))
+    await flush()
+    expect(getNativeChatStagedUploadState(pathA)).toBeUndefined()
+    stall.abort('stalled')
+    deferredFor(`${pathB}:5`).resolve(uploaded(pathB, '/host/agent-session-attachments/u26/b.png'))
+    await expect(prepared).rejects.toThrow('Upload stalled.')
+    expect(getNativeChatStagedUploadState(pathA)).toBeUndefined()
+  })
+
+  it('does not claim a path released from the merged scope while waiting', async () => {
+    const destScope = 'structured:session-2'
+    stageNativeChatDraftFile(destScope, path)
+    const first = deferredResult()
+    pendingTransfers.add(first)
+    uploadMocks.upload.mockReturnValueOnce(first.promise)
+    await startNativeChatStagedUploads(destScope, { ...owner, pairingRevision: 5 }, [path])
+    // The waiting flow captures the destination store before any merge.
+    void startNativeChatStagedUploads(destScope, { ...owner, pairingRevision: 6 }, [path])
+    await flush()
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    // Merging session-1 into the destination makes session-1's store canonical; releasing
+    // the destination then edits only that canonical store.
+    stageNativeChatDraftFile(scope, '/tmp/dummy.png')
+    moveNativeChatStagedFiles(scope, destScope)
+    releaseNativeChatStagedFiles(destScope)
+    first.resolve(uploaded(path, '/host/agent-session-attachments/u29/merged.png'))
+    await flush()
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
   })
 })
