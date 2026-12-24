@@ -92,19 +92,20 @@ export function BotItemCommentImages({
       if (index === undefined) {
         return alt ?? null
       }
-      const { block } = tiles[index]
+      const { block, key } = tiles[index]
       return (
         <NativeChatImageTile
           inline
           block={{ ...block, alt: alt || block.alt }}
           runtimeContext={runtimeContext}
+          preview={{ key, register }}
           onOpen={() => setViewing(index)}
           className="my-0.5 max-w-full"
           imageClassName="block h-auto max-h-[218px] w-auto max-w-full"
         />
       )
     },
-    [resolve, runtimeContext, setViewing, tiles]
+    [register, resolve, runtimeContext, setViewing, tiles]
   )
   const count = remaining.length
   const folded = count > SHOWN + 1 && !all

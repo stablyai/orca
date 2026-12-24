@@ -261,7 +261,7 @@ function createNativeChatImageExtension(
   documentVariant: boolean
 ): CommentMarkdownExtension {
   const autoLoad = renderImages === true
-  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, autoLoad).a
+  const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, !!renderImages).a
   const Image = renderImages === true ? NativeChatDeferredMarkdownImage : renderImages
   const chat = withFileDestinations(
     visualExtension,

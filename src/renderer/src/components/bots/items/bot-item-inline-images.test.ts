@@ -61,3 +61,20 @@ it('ignores code, escaped syntax and paths even when their basenames match attac
   )
   expect(remaining).toEqual([0, 2])
 })
+
+it('resolves image references using the first definition and deduplicates repeated references', () => {
+  const markdown = [
+    '![A][Preview] ![Preview][] ![Preview] ![B][other]',
+    '',
+    '[preview]: option-a.png',
+    '[PREVIEW]: reference.png',
+    '[other]: Option%20B%20%232%20%2850%25%29.png',
+    '[unused]: reference.png'
+  ].join('\n')
+  const { resolve, remaining } = botItemInlineImages(markdown, botItemCommentImages(event))
+
+  expect(resolve('option-a.png')).toBe(0)
+  expect(resolve('Option%20B%20%232%20%2850%25%29.png')).toBe(1)
+  expect(resolve('reference.png')).toBeUndefined()
+  expect(remaining).toEqual([2])
+})

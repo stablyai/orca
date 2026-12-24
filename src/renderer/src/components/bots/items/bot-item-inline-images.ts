@@ -25,7 +25,15 @@ function attachmentFilename(src: string | undefined): string | undefined {
 export function botItemInlineImages(text: string, images: readonly BotItemCommentImage[]) {
   const referenced = new Map<string, number>()
   if (images.length && text.includes('![')) {
-    visit(parser.parse(text), 'image', ({ url }) => {
+    const tree = parser.parse(text)
+    const definitions = new Map<string, string>()
+    visit(tree, 'definition', ({ identifier, url }) => {
+      if (!definitions.has(identifier)) {
+        definitions.set(identifier, url)
+      }
+    })
+    visit(tree, ['image', 'imageReference'] as const, (node) => {
+      const url = node.type === 'image' ? node.url : definitions.get(node.identifier)
       const name = attachmentFilename(url)
       if (!name || referenced.has(name)) {
         return
