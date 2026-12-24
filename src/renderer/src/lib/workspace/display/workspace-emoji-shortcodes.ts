@@ -34,6 +34,19 @@ function exactShortcodeIndex(): ReadonlyMap<string, StandardEmojiShortcodeEntry>
 // Shortcodes the user finished while the dataset was loading; any other literal shortcode stays text.
 const typedBeforeLoad = new Set<string>()
 
+const COMPLETE_SHORTCODES = /(^|\s):([a-z0-9_+-]{1,40}):/gi
+
+/** Keys each shortcode in `value` by name and occurrence, so one repeated in a name is told apart. */
+function shortcodeOccurrenceKeys(value: string): string[] {
+  const counts = new Map<string, number>()
+  return Array.from(value.matchAll(COMPLETE_SHORTCODES), ([, , name]) => {
+    const shortcode = name.toLowerCase()
+    const occurrence = counts.get(shortcode) ?? 0
+    counts.set(shortcode, occurrence + 1)
+    return `${shortcode}:${occurrence}`
+  })
+}
+
 // Lower tiers rank first, so `korea` surfaces `south_korea` above `dishwasher`-style incidental hits.
 const MATCH_TIER = { exact: 0, prefix: 1, wordStart: 2, substring: 3 } as const
 
@@ -113,7 +126,10 @@ export function replaceCompletedWorkspaceEmojiShortcode(
     return null
   }
   if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
-    typedBeforeLoad.add(match[2].toLowerCase())
+    const typed = shortcodeOccurrenceKeys(value.slice(0, cursor)).at(-1)
+    if (typed) {
+      typedBeforeLoad.add(typed)
+    }
     return null
   }
   const suggestion = exactShortcodeIndex().get(match[2].toLowerCase())
@@ -124,7 +140,6 @@ export function replaceCompletedWorkspaceEmojiShortcode(
   return replaceWorkspaceEmojiRange(value, start, cursor, suggestion.emoji)
 }
 
-const COMPLETE_SHORTCODES = /(^|\s):([a-z0-9_+-]{1,40}):/gi
 const SAVE_WAIT_MS = 3_000
 
 /** Completes the shortcodes finished before the dataset loaded, wherever the caret is now. */
@@ -137,12 +152,13 @@ export function completeWorkspaceEmojiShortcodesTypedBeforeLoad(
   }
   let nextCursor = cursor ?? value.length
   let shift = 0
+  let matchIndex = 0
+  const occurrenceKeys = shortcodeOccurrenceKeys(value)
   const nextValue = value.replace(
     COMPLETE_SHORTCODES,
     (literal, lead: string, name: string, index: number) => {
-      const shortcode = name.toLowerCase()
-      const emoji = typedBeforeLoad.has(shortcode)
-        ? exactShortcodeIndex().get(shortcode)?.emoji
+      const emoji = typedBeforeLoad.has(occurrenceKeys[matchIndex++])
+        ? exactShortcodeIndex().get(name.toLowerCase())?.emoji
         : undefined
       if (!emoji) {
         return literal
@@ -166,9 +182,7 @@ export function completeWorkspaceEmojiShortcodesTypedBeforeLoad(
 export function isAwaitingWorkspaceEmojiShortcodes(value: string): boolean {
   return (
     !isWorkspaceEmojiShortcodeDatasetLoaded() &&
-    Array.from(value.matchAll(COMPLETE_SHORTCODES)).some(([, , name]) =>
-      typedBeforeLoad.has(name.toLowerCase())
-    )
+    shortcodeOccurrenceKeys(value).some((key) => typedBeforeLoad.has(key))
   )
 }
 

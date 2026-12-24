@@ -227,7 +227,8 @@ function QuickTabBody({
   )
 
   const createNow = useCallback(async (): Promise<void> => {
-    if (createDisabled) {
+    // A preset edit can start while Create waits for emoji shortcodes.
+    if (createDisabled || composerRef.current?.hasAttribute('data-sparse-preset-editing')) {
       return
     }
     await submitQuick(quickAgent, {
@@ -272,6 +273,7 @@ function QuickTabBody({
       )
     })
   }, [
+    composerRef,
     createDisabled,
     quickAgent,
     launchSelection.choice,

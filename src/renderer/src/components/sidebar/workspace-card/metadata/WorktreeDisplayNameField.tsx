@@ -42,6 +42,7 @@ export function WorktreeDisplayNameField({
           id={inputId}
           ref={inputRef}
           value={value}
+          disabled={disabled}
           onChange={(event) =>
             emojiInput.handleValueChange(event.target.value, event.target.selectionStart)
           }

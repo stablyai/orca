@@ -62,6 +62,15 @@ it('renames to the emoji when Enter lands before the dataset', async () => {
   await vi.waitFor(() => expect(onRename.mock.calls).toEqual([['fix 😉 now']]))
 })
 
+it('leaves a shortcode that was already literal text in the name alone', async () => {
+  const { input, onRename } = await startRename(':wink: old')
+  type(input, ':wink: old :wink:')
+  type(input, ':wink: old :wink: :rocket:')
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await arriveAndSettle()
+  await vi.waitFor(() => expect(onRename.mock.calls).toEqual([[':wink: old 😉 🚀']]))
+})
+
 it('keeps the emoji when the renaming row unmounts before the dataset lands', async () => {
   const { input, onRename, unmount } = await startRename('Old name')
   type(input, ':wink:')
