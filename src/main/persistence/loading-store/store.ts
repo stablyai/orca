@@ -21,6 +21,7 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
 import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta-structure-index'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
+import { restoreMarkdownPreviewsAtLoad } from '../restoring-sessions/markdown-previews-at-load'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
 import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
@@ -158,6 +159,8 @@ export class Store {
       this.state = repairPersistedTabTerminalPanes(this.state)
       this.runtime.state = this.state
     }
+    this.state = restoreMarkdownPreviewsAtLoad(this.state, this.runtime.heldLayouts)
+    this.runtime.state = this.state
     // Imported snapshots cannot own the live hook server or write their source file.
     if (!imported) {
       // Finish interrupted blob installs; shell history waits for post-attach live-process evidence.

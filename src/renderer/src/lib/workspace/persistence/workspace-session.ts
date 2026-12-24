@@ -3,6 +3,7 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { isMarkdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { pruneLocalTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
 import { normalizeBrowserHistoryEntries } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { normalizeWorkspaceDocHistoryEntries } from '../../../../../shared/workspace-session/workspace-doc-history'
@@ -186,15 +187,14 @@ export function buildEditorSessionData(
     for (const [worktreeId, fileId] of Object.entries(activeFileIdByWorktree)) {
       if (
         fileId &&
-        (editFileIdsByWorktree[worktreeId]?.has(fileId) || restorablePrFileIds.has(fileId))
+        (editFileIdsByWorktree[worktreeId]?.has(fileId) ||
+          restorablePrFileIds.has(fileId) ||
+          isMarkdownPreviewFileId(fileId))
       ) {
         activeFileEntries.push([worktreeId, fileId])
       }
     }
-    persistedActiveFileIdByWorktree = Object.fromEntries(activeFileEntries) as Record<
-      string,
-      string
-    >
+    persistedActiveFileIdByWorktree = Object.fromEntries(activeFileEntries)
     const allEditFileIds = new Set(Object.values(editFileIdsByWorktree).flatMap((ids) => [...ids]))
     // Why: preserve the value so per-file hide overrides survive restart (map only carries `false`; visible is the default).
     persistedMarkdownFrontmatterVisible = Object.fromEntries(
@@ -322,7 +322,7 @@ export function buildWorkspaceSessionPayload(
       terminalSessionData.remoteSessionIdsByTabId ?? null
     ),
     remoteSessionIdsByTabId: terminalSessionData.remoteSessionIdsByTabId,
-    // Why: omit when empty so builds that never stamped focus-recency don't bloat the payload. See docs/cmd-j-empty-query-ordering.md.
+    // Why: omit when empty so builds that never stamped focus-recency don't bloat the payload.
     lastVisitedAtByWorktreeId: buildLastVisitedAtByWorktreeId(snapshot),
     defaultTerminalTabsAppliedByWorktreeId:
       snapshot.defaultTerminalTabsAppliedByWorktreeId &&

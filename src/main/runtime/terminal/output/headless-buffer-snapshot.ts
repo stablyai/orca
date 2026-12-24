@@ -9,9 +9,17 @@ import type {
 } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { resolveRemotePaneTerminalHandle } from '../surface/remote-layout-subscription-pool'
 import { randomUUID } from 'node:crypto'
+import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends OrcaRuntimeWithRestoredAgentDialogScreen {
+  readonly kittyFiles = new RuntimeKittyFileReader({
+    resolveLiveLeafForHandle: (handle) => this.resolveLiveLeafForHandle(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWslDistro: (ptyId) => this.wslDistroByPtyId.get(ptyId),
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector)
+  })
+
   /** Keyed by the attachment that carries each one, so releasing it forgets the terminal. */
   protected readonly orchestrationCompatibilitySshTerminals = new Map<
     string,

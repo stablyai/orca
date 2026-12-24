@@ -8,7 +8,8 @@ import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useEffect, useMemo } from 'react'
+import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
+import { useEffect, useMemo, useRef } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -53,6 +54,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
+  const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
@@ -85,7 +87,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
         onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate()}
+        onRotate={() => void sendRotate(reportedOrientationRef.current)}
       />
 
       {selectionRequired && (
@@ -125,6 +127,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             loading={loading}
             isLive={isLive}
             visualOrientation={visualOrientation}
+            reportedOrientationRef={reportedOrientationRef}
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
