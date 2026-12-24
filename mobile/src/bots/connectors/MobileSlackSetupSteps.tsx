@@ -213,7 +213,7 @@ export function SlackAdminStep(props: {
   }[approval]
   return (
     <>
-      <SettingsNote alert={approval === 'denied'}>{words}</SettingsNote>
+      <SettingsNote alert={checked || approval === 'denied'}>{words}</SettingsNote>
       <SettingsSection>
         <ListRow
           title={label}
