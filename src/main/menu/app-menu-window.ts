@@ -1,4 +1,4 @@
-import { BaseWindow, Menu, webContents } from 'electron'
+import { app, BaseWindow, Menu, webContents } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { translateMain } from '../i18n/main-i18n'
 import { labeledAppMenuRole } from './labeled-app-menu-role'
@@ -36,6 +36,19 @@ export type AppWindowMenuState = {
   readonly secondaryWindows: readonly AppWindowMenuItemState[]
 }
 
+// Stricter than "nothing focused": in each of these states AppKit can hand performClose: to an Orca window.
+function isNativePanelFocused(): boolean {
+  if (!app.isActive() || app.isHidden()) {
+    return false
+  }
+  // Detached DevTools appear only as focused webContents.
+  if (BaseWindow.getFocusedWindow() || webContents.getFocusedWebContents()) {
+    return false
+  }
+  // On macOS a window is disabled while it has a sheet, and a sheet forwards performClose: to it.
+  return BaseWindow.getAllWindows().every((window) => window.isEnabled())
+}
+
 /** Hidden Cmd+W for native macOS panels such as About, which no renderer shortcut can reach. */
 function createNativePanelCloseItem(): Electron.MenuItemConstructorOptions {
   return {
@@ -43,8 +56,8 @@ function createNativePanelCloseItem(): Electron.MenuItemConstructorOptions {
     visible: false,
     accelerator: 'Command+W',
     click: () => {
-      // Orca windows own Cmd+W through tab.close; detached DevTools appear only as focused webContents.
-      if (!BaseWindow.getFocusedWindow() && !webContents.getFocusedWebContents()) {
+      // Orca windows own Cmd+W through tab.close.
+      if (isNativePanelFocused()) {
         Menu.sendActionToFirstResponder('performClose:')
       }
     }
