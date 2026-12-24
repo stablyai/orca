@@ -1,6 +1,10 @@
-import type { IDisposable } from '@xterm/xterm'
+import type { IDisposable, Terminal } from '@xterm/xterm'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
+import {
+  markTerminalFollowOutput,
+  syncTerminalScrollIntentFromViewport
+} from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 
 type CapturedTerminalInputDispatch = {
   targetPaneMounted: boolean
@@ -39,6 +43,18 @@ export function sendCapturedTerminalInput({
     onAccepted?.()
   }
   return sent
+}
+
+/** Honor scrollOnUserInput when shortcut-resolved input bypasses xterm's own input path. */
+export function scrollTerminalToBottomOnShortcutInput(terminal: Terminal): void {
+  if (
+    terminal.options.scrollOnUserInput !== false &&
+    terminal.buffer.active.baseY !== terminal.buffer.active.viewportY
+  ) {
+    markTerminalFollowOutput(terminal)
+    terminal.scrollToBottom()
+    syncTerminalScrollIntentFromViewport(terminal)
+  }
 }
 
 /** currentBinding arrives as the pane's raw xterm binding; only its identity is read. */

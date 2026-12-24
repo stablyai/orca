@@ -48,6 +48,16 @@ describe('encodeTerminalKeyForModes', () => {
     expect(encodeTerminalKeyForModes(kitty, kittyModes)).toBe(kitty)
   })
 
+  it('sends unmodified Home and End as SS3 on macOS hosts unless Kitty protocol is active', () => {
+    expect(encodeTerminalKeyForModes('\x1b[H', MODES, 'darwin')).toBe('\x1bOH')
+    expect(encodeTerminalKeyForModes('\x1b[F', MODES, 'darwin')).toBe('\x1bOF')
+    expect(encodeTerminalKeyForModes('\x1b[H', { ...MODES, kittyKeyboardFlags: 1 }, 'darwin')).toBe(
+      '\x1b[H'
+    )
+    expect(encodeTerminalKeyForModes('\x1b[H', MODES, 'linux')).toBe('\x1b[H')
+    expect(encodeTerminalKeyForModes('\x1b[A', MODES, 'darwin')).toBe('\x1b[A')
+  })
+
   it('sends Ctrl+Enter as CSI-u unless the pane may be an unnegotiated ConPTY', () => {
     const ctrlEnter = createTerminalKeyChordInput({
       key: 'enter',

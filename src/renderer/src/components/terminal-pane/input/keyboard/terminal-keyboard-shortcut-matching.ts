@@ -11,6 +11,36 @@ import type {
 } from '../../../../../../shared/keybindings/types'
 import { isFindQueryTooLarge } from '@/lib/text-search/find-query-bounds'
 
+import { isInsideNativeChatCover } from '../../chat/native-chat-covered-pane'
+
+const INTERACTIVE_NON_TERMINAL_CONTROL_SELECTOR =
+  'button, a[href], [role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="slider"], [role="tab"], [role="tablist"]'
+
+export function shouldYieldTerminalShortcutToTarget(
+  e: KeyboardEvent,
+  actionType: string,
+  platform: KeybindingPlatform,
+  keybindings?: KeybindingOverrides
+): boolean {
+  const isTerminalSurfaceAction = actionType === 'sendInput' || actionType === 'scrollViewport'
+  if (
+    isInsideNativeChatCover(e.target) &&
+    (isTerminalSurfaceAction ||
+      actionType === 'toggleSearch' ||
+      actionType === 'selectAll' ||
+      actionType === 'copySelection' ||
+      keybindingMatchesAction('chat.find', e, platform, keybindings))
+  ) {
+    return true
+  }
+  return (
+    isTerminalSurfaceAction &&
+    (e.key === 'Home' || e.key === 'End') &&
+    e.target instanceof Element &&
+    e.target.closest(INTERACTIVE_NON_TERMINAL_CONTROL_SELECTOR) !== null
+  )
+}
+
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false

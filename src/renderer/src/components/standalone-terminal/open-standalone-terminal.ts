@@ -117,6 +117,7 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
       keybindings: useAppStore.getState().keybindings,
       terminalInput: args.getTerminalInput(),
       getKittyKeyboardFlags: () => kittyKeyboardModes.flags,
+      isAlternateScreen: () => terminal.buffer.active.type === 'alternate',
       terminalShortcutPolicy: args.getSettings()?.terminalShortcutPolicy
     })
   })

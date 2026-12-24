@@ -189,10 +189,13 @@ export function installPreviewTerminalKeyHandler(args: {
         optionKittyReleases.armNativeDeadKey(event)
         return true
       case 'scrollViewport':
-        if (action.position === 'top') {
-          terminal.scrollToTop()
-        } else {
-          terminal.scrollToBottom()
+        if (!event.repeat) {
+          nativeOnlyShortcutTracker.armKeyDown(event)
+          if (action.position === 'top') {
+            terminal.scrollToTop()
+          } else {
+            terminal.scrollToBottom()
+          }
         }
         return consumeEvent(event)
       case 'selectAll':

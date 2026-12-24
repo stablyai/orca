@@ -20,6 +20,8 @@ export type PreviewShortcutContext = {
   terminalInput: DashboardCardTerminalInput | null
   /** Live kitty-protocol flags mirrored from this pty's output. */
   getKittyKeyboardFlags: () => number
+  /** Whether the preview terminal is currently in its alternate screen buffer. */
+  isAlternateScreen?: () => boolean
   /** The user's policy for chords shared with shells and TUIs. */
   terminalShortcutPolicy: TerminalShortcutPolicy | null | undefined
 }
@@ -47,6 +49,13 @@ export function resolvePreviewShortcutAction(
     () => hostPlatform === 'win32',
     // Preserve terminal-first tab.close aliases such as Ctrl+W word-kill, matching the pane.
     normalizeTerminalShortcutPolicy(context.terminalShortcutPolicy),
-    () => context.terminalInput?.ctrlEnterCsiU === true
+    () => context.terminalInput?.ctrlEnterCsiU === true,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    () => hostPlatform === 'darwin',
+    context.isAlternateScreen
   )
 }

@@ -16,6 +16,7 @@ import {
 import type { WindowsShiftEnterEncoding } from './terminal-windows-shift-enter'
 import type { CtrlDeleteEncoding } from './terminal-ctrl-delete'
 import { encodeCommandArrow, type KittyCmdArrowEncoding } from './terminal-command-arrow'
+import { resolveTerminalHomeEndAction } from './terminal-home-end'
 import {
   resolveTerminalOptionShortcutAction,
   type MacOptionAsAlt
@@ -73,6 +74,32 @@ export type TerminalShortcutAction =
   | { type: 'trackNativeOptionDeadKey' }
   | { type: 'switchInputSource' }
 
+const REPEATABLE_TERMINAL_ACTIONS: readonly (readonly [
+  KeybindingActionId,
+  TerminalShortcutAction
+])[] = [
+  ['terminal.switchInputSource', { type: 'switchInputSource' }],
+  ['terminal.selectAll', { type: 'selectAll' }],
+  ['terminal.copySelection', { type: 'copySelection' }],
+  ['terminal.copySessionId', { type: 'copySessionId' }]
+]
+
+const NON_REPEAT_TERMINAL_ACTIONS: readonly (readonly [
+  KeybindingActionId,
+  TerminalShortcutAction
+])[] = [
+  ['terminal.search', { type: 'toggleSearch' }],
+  ['terminal.clear', { type: 'clearActivePane' }],
+  ['terminal.focusPreviousPane', { type: 'focusPane', direction: 'previous' }],
+  ['terminal.focusNextPane', { type: 'focusPane', direction: 'next' }],
+  ['terminal.equalizePaneSizes', { type: 'equalizePaneSizes' }],
+  ['terminal.expandPane', { type: 'toggleExpandActivePane' }],
+  ['terminal.setTitle', { type: 'setTitle' }],
+  ['terminal.clearPaneTitle', { type: 'clearPaneTitle' }],
+  ['terminal.splitRight', { type: 'splitActivePane', direction: 'vertical' }],
+  ['terminal.splitDown', { type: 'splitActivePane', direction: 'horizontal' }]
+]
+
 /** Resolve platform-aware Orca shortcuts and byte fallbacks before xterm encoding. */
 export function resolveTerminalShortcutAction(
   event: TerminalShortcutEvent,
@@ -104,75 +131,31 @@ export function resolveTerminalShortcutAction(
   // Why: lazy so the pane's agent lookup runs only on Ctrl+Delete.
   getActivePaneCtrlDeleteEncoding?: () => CtrlDeleteEncoding | null,
   // Why: lazy so the pane's agent lookup runs only on Cmd+Left/Right under kitty flags.
-  getActivePaneKittyCmdArrowEncoding?: () => KittyCmdArrowEncoding | null
+  getActivePaneKittyCmdArrowEncoding?: () => KittyCmdArrowEncoding | null,
+  isMacTerminalHost: () => boolean = () => isMac,
+  isActivePaneAlternateScreen?: () => boolean
 ): TerminalShortcutAction | null {
   const platform: NodeJS.Platform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
   const matchOptions: KeybindingMatchOptions = { context: 'terminal', terminalShortcutPolicy }
   const matches = (action: KeybindingActionId): boolean =>
     keybindingMatchesAction(action, event, platform, keybindings, matchOptions)
 
-  // Why: capture this chord even on repeat without blocking the OS default input-source switch.
-  if (matches('terminal.switchInputSource')) {
-    return { type: 'switchInputSource' }
-  }
-
-  // Retain copy/select-all ownership through repeat and keyup so Kitty cannot leak their lifecycle into the PTY.
-  if (matches('terminal.selectAll')) {
-    return { type: 'selectAll' }
-  }
-
-  if (matches('terminal.copySelection')) {
-    return { type: 'copySelection' }
-  }
-
-  if (matches('terminal.copySessionId')) {
-    return { type: 'copySessionId' }
+  // Retain input-source and copy/select-all ownership through repeat and keyup so Kitty cannot leak their lifecycle.
+  for (const [actionId, shortcutAction] of REPEATABLE_TERMINAL_ACTIONS) {
+    if (matches(actionId)) {
+      return shortcutAction
+    }
   }
 
   if (!event.repeat) {
-    if (matches('terminal.search')) {
-      return { type: 'toggleSearch' }
-    }
-
-    if (matches('terminal.clear')) {
-      return { type: 'clearActivePane' }
-    }
-
-    if (matches('terminal.focusPreviousPane')) {
-      return { type: 'focusPane', direction: 'previous' }
-    }
-
-    if (matches('terminal.focusNextPane')) {
-      return { type: 'focusPane', direction: 'next' }
-    }
-
-    if (matches('terminal.equalizePaneSizes')) {
-      return { type: 'equalizePaneSizes' }
-    }
-
-    if (matches('terminal.expandPane')) {
-      return { type: 'toggleExpandActivePane' }
-    }
-
-    if (matches('terminal.setTitle')) {
-      return { type: 'setTitle' }
-    }
-
-    if (matches('terminal.clearPaneTitle')) {
-      return { type: 'clearPaneTitle' }
-    }
-
     // Treat remapped terminal-scope tab.close as pane close; floating L2 defers so splits never close the whole tab.
     if (isTerminalPaneCloseChord(event, platform, keybindings, matchOptions, matchOptions)) {
       return { type: 'closeActivePane' }
     }
-
-    if (matches('terminal.splitRight')) {
-      return { type: 'splitActivePane', direction: 'vertical' }
-    }
-
-    if (matches('terminal.splitDown')) {
-      return { type: 'splitActivePane', direction: 'horizontal' }
+    for (const [actionId, shortcutAction] of NON_REPEAT_TERMINAL_ACTIONS) {
+      if (matches(actionId)) {
+        return shortcutAction
+      }
     }
   }
 
@@ -268,6 +251,17 @@ export function resolveTerminalShortcutAction(
     }
   }
 
+  const homeEndAction = resolveTerminalHomeEndAction(event, {
+    isMac,
+    isMacTerminalHost,
+    isLocalWindowsConptyPane,
+    getKittyKeyboardFlags: getKittyKeyboardFlagsActivePane,
+    isAlternateScreen: isActivePaneAlternateScreen
+  })
+  if (homeEndAction) {
+    return homeEndAction
+  }
+
   if (
     !event.metaKey &&
     !event.ctrlKey &&
@@ -287,43 +281,18 @@ export function resolveTerminalShortcutAction(
     return { type: 'sendInput', data: event.key === 'Backspace' ? '\x1b\x7f' : '\x1bd' }
   }
 
-  if (
+  const isWordNavArrow =
     !event.metaKey &&
-    !event.ctrlKey &&
-    event.altKey &&
     !event.shiftKey &&
-    event.code?.startsWith('Numpad') !== true &&
-    (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-  ) {
-    // Why: a kitty-protocol TUI binds alt+arrow via xterm's native CSI 1;3D/C; \eb/\ef would reach it as alt+b/f.
-    if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
+    (event.key === 'ArrowLeft' || event.key === 'ArrowRight') &&
+    ((event.altKey && !event.ctrlKey && event.code?.startsWith('Numpad') !== true) ||
+      (!isMac && event.ctrlKey && !event.altKey))
+  if (isWordNavArrow) {
+    // Why: kitty TUIs bind alt/ctrl+arrow natively (CSI 1;3/5D/C), and local ConPTY/PSReadLine handles them itself (#29177).
+    if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0 || isLocalWindowsConptyPane?.()) {
       return null
     }
-    // Why: ConPTY turns \eb/\ef into Alt+B/F, which Codex and PSReadLine don't read as alt+←/→; Git Bash binds the native form (#29177).
-    if (isLocalWindowsConptyPane?.()) {
-      return null
-    }
-    // Why: readline doesn't bind xterm's \e[1;3D/C for alt+←/→, so translate to \eb/\ef for word-nav (iTerm2 "Esc+" behavior).
-    return { type: 'sendInput', data: event.key === 'ArrowLeft' ? '\x1bb' : '\x1bf' }
-  }
-
-  if (
-    !isMac &&
-    !event.metaKey &&
-    event.ctrlKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-  ) {
-    // Why: a kitty-protocol TUI binds ctrl+arrow via xterm's native CSI 1;5D/C; \eb/\ef would reach it as alt+b/f.
-    if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
-      return null
-    }
-    // Why: local Windows ConPTY (PSReadLine) binds Ctrl+←/→ itself; sending \eb/\ef prints stray b/f. Remote/WSL run readline.
-    if (isLocalWindowsConptyPane?.()) {
-      return null
-    }
-    // Why: stock zsh and older readline don't bind xterm's \e[1;5D/C, so translate Ctrl+←/→ to \eb/\ef for word-nav; !isMac since Mac reserves Ctrl+Arrow.
+    // Why: stock zsh and readline don't bind \e[1;3/5D/C, so translate to \eb/\ef for word-nav (!isMac since Mac reserves Ctrl+Arrow).
     return { type: 'sendInput', data: event.key === 'ArrowLeft' ? '\x1bb' : '\x1bf' }
   }
 
@@ -346,16 +315,11 @@ export function resolveTerminalShortcutAction(
     return { type: 'sendInput', data: '\x1bd' }
   }
 
-  const optionAction = resolveTerminalOptionShortcutAction(event, {
+  return resolveTerminalOptionShortcutAction(event, {
     isMac,
     macOptionAsAlt,
     optionKeyLocations,
     getKittyKeyboardFlags: () => getKittyKeyboardFlagsActivePane?.() ?? 0,
     layoutCharacterForCode
   })
-  if (optionAction) {
-    return optionAction
-  }
-
-  return null
 }

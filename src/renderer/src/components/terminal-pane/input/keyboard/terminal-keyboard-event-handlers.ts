@@ -1,4 +1,3 @@
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { KeybindingPlatform } from '../../../../../../shared/keybindings/types'
 import type { KeyboardHandlersDeps } from './terminal-keyboard-dependencies'
 import type { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
@@ -16,7 +15,8 @@ import {
   isEditableTarget,
   matchFileSearchShortcut,
   matchSearchNavigate,
-  runTerminalSearchNavigation
+  runTerminalSearchNavigation,
+  shouldYieldTerminalShortcutToTarget
 } from './terminal-keyboard-shortcut-matching'
 import { dispatchTerminalShortcutAction } from './terminal-keyboard-action-dispatch'
 import { getLayoutCharacterForCode } from '@/lib/keyboard-layout/layout-base-character'
@@ -221,14 +221,8 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
     if (!action) {
       return
     }
-    // Covering chat owns find and selection; the hidden terminal buffer is not the visible surface.
-    if (
-      isInsideNativeChatCover(e.target) &&
-      (action.type === 'toggleSearch' ||
-        action.type === 'selectAll' ||
-        action.type === 'copySelection' ||
-        keybindingMatchesAction('chat.find', e, shortcutPlatform, keybindings))
-    ) {
+    // Covering chat owns find, selection, scroll and input; focused pane controls keep Home/End navigation.
+    if (shouldYieldTerminalShortcutToTarget(e, action.type, shortcutPlatform, keybindings)) {
       return
     }
 
