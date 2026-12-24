@@ -30932,7 +30932,15 @@
       "openUrl": "URL を開く…",
       "shakeFailed": "デバイスをシェイクできませんでした。",
       "screenshotFailed": "スクリーンショットを撮れませんでした。",
-      "openUrlFailed": "リンクを開けませんでした。"
+      "openUrlFailed": "リンクを開けませんでした。",
+      "failed": "デバイスが応答しませんでした。もう一度お試しください。",
+      "back": "戻る",
+      "recentApps": "最近使ったアプリ",
+      "rotateLeft": "左に回転",
+      "rotateRight": "右に回転",
+      "volumeUp": "音量を上げる",
+      "volumeDown": "音量を下げる",
+      "power": "電源ボタン（ロックまたは復帰）"
     },
     "openUrl": {
       "label": "Web リンクまたはディープリンク",

@@ -30898,7 +30898,15 @@
       "openUrl": "URL öffnen…",
       "shakeFailed": "Das Gerät konnte nicht geschüttelt werden.",
       "screenshotFailed": "Der Screenshot konnte nicht aufgenommen werden.",
-      "openUrlFailed": "Der Link konnte nicht geöffnet werden."
+      "openUrlFailed": "Der Link konnte nicht geöffnet werden.",
+      "failed": "Das Gerät hat nicht reagiert. Versuche es erneut.",
+      "back": "Zurück",
+      "recentApps": "Letzte Apps",
+      "rotateLeft": "Nach links drehen",
+      "rotateRight": "Nach rechts drehen",
+      "volumeUp": "Lauter",
+      "volumeDown": "Leiser",
+      "power": "Ein/Aus-Taste (sperren oder aktivieren)"
     },
     "openUrl": {
       "label": "Weblink oder Deep Link",

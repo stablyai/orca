@@ -31155,7 +31155,15 @@
       "openUrl": "Open URL…",
       "shakeFailed": "Couldn't shake the device.",
       "screenshotFailed": "Couldn't take a screenshot.",
-      "openUrlFailed": "Couldn't open the link."
+      "openUrlFailed": "Couldn't open the link.",
+      "failed": "The device didn't respond. Try again.",
+      "back": "Back",
+      "recentApps": "Recent apps",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
+      "volumeUp": "Volume up",
+      "volumeDown": "Volume down",
+      "power": "Power button (lock or wake)"
     },
     "openUrl": {
       "label": "Web link or deep link",
