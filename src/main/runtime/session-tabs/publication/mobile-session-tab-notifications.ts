@@ -44,7 +44,7 @@ export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWi
     getPty: (ptyId) => this.ptysById.get(ptyId),
     paneOf: (pty) => this.paneOfPty(pty),
     setPairedRendererOwnership: (ptyId, owned) =>
-      this.setPairedRendererSessionOwnership(ptyId, owned)
+      this.pairedRendererTerminals.setOwned(ptyId, owned)
   })
 
   protected readonly headlessTabPreservation = new HeadlessMobileTabPreservation(
