@@ -54,7 +54,7 @@ const { useAccountOwnerUsage, useOwnerUsageRateLimits } =
   await import('./use-owner-usage-rate-limits')
 const { readWslProviderUsage, wslProviderUsageKey } =
   await import('@/runtime/provider-accounts/observations/wsl-owner-usage-store')
-const { invalidateWslAntigravityOwnerUsage } =
+const { invalidateWslAntigravityOwnerUsage, readWslAntigravityOwnerUsage, wslAntigravityOwnerKey } =
   await import('@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store')
 
 function provider(id: ProviderRateLimits['provider'], usedPercent: number): ProviderRateLimits {
@@ -414,6 +414,99 @@ describe('WSL host owner usage', () => {
       nextRead.resolve({ reading: provider('antigravity', 3), accounts: [] })
     })
     expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(3)
+  })
+
+  it('drops stale WSL attribution without forcing a probe on a background invalidation', async () => {
+    mocks.distro = 'Ubuntu-DropOnly'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({
+      claude: { accountId: null, reading: provider('claude', 20) }
+    })
+    const agyAccount = {
+      accountId: 'agy-drop',
+      email: 'dev@example.com',
+      active: true,
+      selected: true,
+      rateLimits: provider('antigravity', 15)
+    }
+    mocks.readAntigravityUsageForTarget.mockResolvedValueOnce({
+      reading: provider('antigravity', 15),
+      accounts: [agyAccount]
+    })
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {})
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(15)
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([agyAccount])
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      invalidateWslAntigravityOwnerUsage('Ubuntu-DropOnly', false)
+    })
+    expect(result.current.rateLimits.antigravity?.status).toBe('fetching')
+    expect(result.current.rateLimits.antigravityAccounts).toEqual([])
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    // The preserved expiry still gates a later non-forced request (cooldown/hold intact).
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+    })
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a scheduled switch retry alive across a drop-only invalidation', async () => {
+    vi.useFakeTimers()
+    mocks.distro = 'Ubuntu-SwitchDrop'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    mocks.readAntigravityUsageForTarget
+      .mockResolvedValueOnce({ reading: null, accounts: [], switched: true })
+      .mockResolvedValueOnce({ reading: provider('antigravity', 21), accounts: [] })
+    const { result } = renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {})
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+
+    // A quiet reread drops attribution but must not discharge the pending switch retry.
+    act(() => {
+      invalidateWslAntigravityOwnerUsage('Ubuntu-SwitchDrop', false)
+    })
+    await act(() => vi.advanceTimersByTimeAsync(6_000))
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(2)
+    expect(result.current.rateLimits.antigravity?.session?.usedPercent).toBe(21)
+  })
+
+  it('preserves cooldown and sign-in hold across an unobserved drop-only invalidation', async () => {
+    mocks.distro = 'Ubuntu-UnobservedDrop'
+    mocks.readUsageForRuntimeTarget.mockResolvedValue({})
+    const held = {
+      ...provider('antigravity', 0),
+      session: null,
+      status: 'unavailable' as const,
+      usageMetadata: { failureKind: 'missing-credentials', retryAtMs: FAR_RETRY_AT_MS }
+    }
+    mocks.readAntigravityUsageForTarget.mockResolvedValue({ reading: held, accounts: [] })
+    const first = renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {})
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
+    const seeded = readWslAntigravityOwnerUsage(wslAntigravityOwnerKey('Ubuntu-UnobservedDrop'))
+    expect(seeded?.signInHold).toBe(true)
+
+    // Nobody observes the distro when the quiet reread settles; the hold must survive anyway.
+    first.unmount()
+    act(() => {
+      invalidateWslAntigravityOwnerUsage('Ubuntu-UnobservedDrop', false)
+    })
+    const preserved = readWslAntigravityOwnerUsage(wslAntigravityOwnerKey('Ubuntu-UnobservedDrop'))
+    expect(preserved?.expiresAt).toBe(FAR_RETRY_AT_MS)
+    expect(preserved?.signInHold).toBe(true)
+    // The held unavailable reading survives the drop, not just its expiry and hold flag.
+    expect(preserved?.usage).toBe(seeded?.usage)
+    expect(preserved?.usage).toEqual({ kind: 'read', reading: held })
+
+    mocks.readAntigravityUsageForTarget.mockResolvedValue({
+      reading: provider('antigravity', 31),
+      accounts: []
+    })
+    renderHook(() => useOwnerUsageRateLimits(local))
+    await act(async () => {})
+    expect(mocks.readAntigravityUsageForTarget).toHaveBeenCalledTimes(1)
   })
 
   it('reuses live desktop Antigravity usage for named or default WSL distros and hides unconfigured providers', async () => {

@@ -9,6 +9,13 @@ import {
   reorderAntigravityAccounts,
   selectAntigravityAccount
 } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
+import { attemptedDistroForTarget } from '@/runtime/provider-accounts/sign-in/pinned-wsl-distros'
+import {
+  recoverAfterFailedAntigravityAction,
+  refreshAntigravityUsage,
+  refreshHostAfterAddCurrent,
+  resolvePinnedAntigravityTarget
+} from '@/runtime/provider-accounts/sign-in/refresh-antigravity-usage'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { ANTIGRAVITY_ACCOUNT_ORDER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
@@ -39,11 +46,16 @@ import {
   announceAntigravityAccountSwitch,
   announceAntigravityAccountSwitchFailure
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
-import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
+import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/use-agy-account-list'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
+import {
+  agyAccountSearchText,
+  agyAccountView,
+  agyCurrentLabel,
+  agyDescription
+} from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
@@ -59,6 +71,7 @@ export function AntigravityAccountsSection({
   target,
   label,
   limits,
+  hostUsageError,
   accountUsage,
   inactiveReads,
   renameHostLabel,
@@ -71,6 +84,7 @@ export function AntigravityAccountsSection({
   target: AntigravityAccountTarget
   label: string
   limits?: Parameters<typeof agyAccountView>[1]
+  hostUsageError?: boolean
   accountUsage?: Parameters<typeof agyAccountView>[2]
   inactiveReads?: Parameters<typeof agyAccountView>[3]
   renameHostLabel: string | null
@@ -176,18 +190,30 @@ export function AntigravityAccountsSection({
     }
     return runWithFinally(
       async () => {
+        const attempt = { distro: attemptedDistroForTarget(target, state?.resolvedWslDistro) }
         try {
           if (action === 'List') {
-            await refresh({ fresh: true, quiet: keepShown })
+            const listed = await refresh({
+              fresh: true,
+              quiet: keepShown,
+              // An explicit List may force quota work; a background reread only drops
+              // stale attribution and must not bypass cooldown/sign-in holds.
+              invalidateWslCache: !keepShown,
+              dropWslCache: keepShown
+            })
+            // Quota reads after the list settles, on the distro that same list resolved;
+            // a failed list resolved none, so it must not dispatch from a stale snapshot.
+            if (!keepShown && listed) {
+              refreshAntigravityUsage(owner, target, listed)
+            }
             return
           }
           const startedAt = captureSequence()
           if (action === 'Select' && accountId) {
             setSelectingId(accountId)
-            const previous = state
             const next = await selectAntigravityAccount(
               owner,
-              target,
+              await resolvePinnedAntigravityTarget(owner, target, attempt),
               accountId,
               readAntigravityRunningSessionsPolicy()
             )
@@ -196,7 +222,7 @@ export function AntigravityAccountsSection({
               handleRunningAntigravityTerminalsAfterSelect({
                 owner,
                 target,
-                previous,
+                previous: state,
                 next,
                 accountId
               }) !== 'handled'
@@ -205,27 +231,28 @@ export function AntigravityAccountsSection({
             }
             return
           }
+          const mutationTarget =
+            action === 'Remove' || action === 'AddCurrent' || action === 'Reorder'
+              ? await resolvePinnedAntigravityTarget(owner, target, attempt)
+              : target
           const next =
             action === 'Reorder'
               ? await reorderAntigravityAccounts(
                   owner,
-                  target,
+                  mutationTarget,
                   typeof argument === 'object' ? argument : []
                 )
-              : await callAntigravityAccounts(owner, target, action, accountId)
+              : await callAntigravityAccounts(owner, mutationTarget, action, accountId)
           apply(next, startedAt)
+          // Saving the unsaved host login retires its null-id host reading; on a WSL
+          // live lane nothing else re-reads the host entry, so refresh it now. A failed
+          // AddCurrent never reaches here, leaving the unsaved reading path unchanged.
+          refreshHostAfterAddCurrent(action, owner, target)
         } catch (cause) {
           if (action === 'Select') {
             announceAntigravityAccountSwitchFailure(cause)
           }
-          if (
-            action === 'Select' ||
-            action === 'Remove' ||
-            action === 'AddCurrent' ||
-            action === 'Reorder'
-          ) {
-            await refresh({ fresh: true, quiet: true })
-          }
+          await recoverAfterFailedAntigravityAction(action, refresh, target, attempt.distro)
           // A background re-read fails quietly, and a failed switch says why in its toast.
           if (mounted.current && !keepShown && action !== 'Select') {
             setActionError({
@@ -248,20 +275,7 @@ export function AntigravityAccountsSection({
 
   const finishingSignIn = useSignInRefresh(signIn, chats && shown, reread)
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
-  const description = windowsHost
-    ? t(
-        'accounts.antigravity.descriptionWindows',
-        'Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.'
-      )
-    : chats
-      ? t(
-          'accounts.antigravity.description',
-          'Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.'
-        )
-      : t(
-          'accounts.antigravity.terminalDescription',
-          "Uses agy's own saved accounts. Switching applies to new agy sessions."
-        )
+  const description = agyDescription(t, windowsHost, chats)
 
   const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
@@ -269,8 +283,6 @@ export function AntigravityAccountsSection({
   const fallback = t('accounts.antigravity.saved', 'Saved Google account')
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
-  const expired = !view.launchesUse && view.currentExpiredAt !== undefined
-  const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
   const reorder =
@@ -318,7 +330,7 @@ export function AntigravityAccountsSection({
       finishingSignIn={finishingSignIn}
       current={current}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
-      limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
+      limits={view.headerLimits}
       matches={showCurrent}
       matchedCount={
         query
@@ -370,6 +382,7 @@ export function AntigravityAccountsSection({
         selectingId={selectingId}
         showSetup={showSetup}
         error={error}
+        hostUsageError={hostUsageError}
         busy={busy}
         windowsHost={windowsHost}
         run={(action, accountId) => void run(action, accountId)}

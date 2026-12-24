@@ -4,7 +4,10 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import * as paramsSchema from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { pruneRemovedAgyCooldownsOnStore } from '../../../../providers/accounts/automatic-switch-source-recording'
-import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
+import {
+  getAntigravityAccountService,
+  resolveWslAccountDistro
+} from '../../../../antigravity/native-account-host'
 import { antigravityLoginIsDead } from '../../../../antigravity/native-account-state'
 import * as chatBackend from './antigravity-chat-backend'
 import * as chatRoute from '../../../../antigravity/antigravity-chat-route'
@@ -96,20 +99,30 @@ const accountsAnswer =
     mode: 'read' | 'sync' | 'remove' = 'read'
   ) =>
   async ({ usageMenu, ...target }: ListTarget, ctx: RpcContext) => {
+    const resolvedTarget =
+      target.runtime === 'wsl'
+        ? { ...target, wslDistro: await resolveWslAccountDistro(target.wslDistro) }
+        : target
     const reduced =
       ctx.clientId === 'desktop-renderer' &&
       usageMenu === true &&
       process.platform === 'darwin' &&
       target.runtime === 'host'
-    const run = () => getAntigravityAccountService(target).then(operation)
+    const run = () => getAntigravityAccountService(resolvedTarget).then(operation)
     const state = await (reduced ? withStrictMacOSProbeRunner(run) : run())
     if (target.runtime === 'host' && (mode === 'remove' || state.accounts.length > 0)) {
       prunePausedAccountsOnStore(ctx.runtime.requireStore?.(), 'antigravity', state.accounts)
     }
     if (mode !== 'read') {
-      void loginChange.syncAntigravityUsageAfterAccountMutation(ctx.runtime, target, reduced)
+      void loginChange.syncAntigravityUsageAfterAccountMutation(
+        ctx.runtime,
+        resolvedTarget,
+        reduced
+      )
     }
-    return reduced ? state : chatBackend.withAntigravityChatBackend(ctx.runtime, target, state)
+    return reduced
+      ? state
+      : chatBackend.withAntigravityChatBackend(ctx.runtime, resolvedTarget, state)
   }
 
 async function applyApiKeyChange(

@@ -24,7 +24,10 @@ function isDistroTarget(target: RateLimitRuntimeTarget | undefined, distro: stri
   return target?.runtime === 'wsl' && target.wslDistro?.toLowerCase() === distro.toLowerCase()
 }
 
-function isAntigravityDistroTarget(local: RateLimitState, distro: string): boolean {
+export function isAntigravityDistroTarget(
+  local: Pick<RateLimitState, 'antigravity' | 'antigravityTarget'>,
+  distro: string
+): boolean {
   if (isDistroTarget(local.antigravityTarget, distro)) {
     return true
   }

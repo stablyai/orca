@@ -7,6 +7,7 @@ import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-lin
 import { Button } from '../../../ui/button'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
+import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
@@ -29,6 +30,7 @@ export function AntigravityAgyAccountRows({
   showCurrent = true,
   selectingId,
   error,
+  hostUsageError,
   busy,
   windowsHost,
   run,
@@ -44,6 +46,7 @@ export function AntigravityAgyAccountRows({
   showCurrent?: boolean
   selectingId?: string | null
   error: AntigravityAccountError | null
+  hostUsageError?: boolean
   busy: boolean
   windowsHost: boolean
   run: (action: AntigravityAccountAction, accountId?: string) => void
@@ -60,7 +63,7 @@ export function AntigravityAgyAccountRows({
   const signingIn = signIn?.ownFlow || signIn?.pending
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
-  const { currentExpiredAt, launchesUse, readings } = view
+  const { currentExpiredAt, launchesUse, readings, currentReading } = view
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
   const signInVerification = !adc && !signingIn ? (signIn?.verification ?? null) : null
@@ -121,6 +124,15 @@ export function AntigravityAgyAccountRows({
       state.accounts.some((account) => account.id === state.activeAccountId))
   )
   const cards: React.ReactNode[] = []
+  if (hostUsageError) {
+    cards.push(
+      <p key="host-usage-error" className="text-xs">
+        <ActionError
+          message={t('auto.lib.rateLimits.errors.failedToLoadUsage', 'Failed to load usage data')}
+        />
+      </p>
+    )
+  }
   if (adc) {
     cards.push(
       <AccountCard
@@ -236,6 +248,17 @@ export function AntigravityAgyAccountRows({
             : t('accounts.antigravity.currentLogin', 'Current agy login'))
         }
         active={!adc && !expired}
+        usage={
+          currentReading ? (
+            <AccountCardUsage
+              provider="antigravity"
+              reading={currentReading}
+              isRefreshing={false}
+              t={t}
+            />
+          ) : undefined
+        }
+        info={currentReading && <AccountUsageDetails limits={currentReading} />}
         attention={expired ? expiredTag : undefined}
         detail={
           currentError ??

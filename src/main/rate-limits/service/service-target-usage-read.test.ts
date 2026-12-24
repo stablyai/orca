@@ -285,6 +285,52 @@ it('reads WSL Antigravity usage without switching desktop target, respects polic
   expect(antigravityFetch).not.toHaveBeenCalled()
 })
 
+it('stamps a deferred host target read for the unsaved current login via the direct recorder', async () => {
+  const login = {
+    kind: 'credential',
+    key: 'k1',
+    accountId: null,
+    email: 'personal@example.com',
+    credential: { unified: false }
+  }
+  const directFinish = vi.fn().mockResolvedValue({
+    switched: false,
+    account: { id: null, email: 'personal@example.com' },
+    accounts: []
+  })
+  const directRecorder = {
+    readSnapshot: vi.fn(),
+    finish: directFinish,
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  }
+  const recorderFinish = vi.fn()
+  antigravityFetch
+    .mockReset()
+    .mockImplementation(
+      async (options: { beforeUsage?: (target: unknown) => Promise<unknown> }) => {
+        await options.beforeUsage?.({ runtime: 'host', wslDistro: null })
+        return ok('antigravity', 27)
+      }
+    )
+  const service = new RateLimitService()
+  service.setAntigravityAccountUsageRecorder({
+    readSnapshot: vi.fn().mockResolvedValue({
+      accounts: [],
+      login: null,
+      readDirect: async () => ({ login, recorder: directRecorder })
+    }),
+    finish: recorderFinish,
+    seedCachedUsage: vi.fn().mockResolvedValue([])
+  })
+
+  const host = { runtime: 'host', wslDistro: null } as const
+  const read = await service.readAntigravityUsageForTarget(host)
+  expect(read.reading?.session?.usedPercent).toBe(27)
+  expect(read.reading?.usageMetadata?.account).toEqual({ id: null, email: 'personal@example.com' })
+  expect(directFinish).toHaveBeenCalledWith(host, login, expect.anything(), expect.any(AbortSignal))
+  expect(recorderFinish).not.toHaveBeenCalled()
+})
+
 it('coalesces concurrent WSL Antigravity reads per resolved distro and aborts superseded or stopped reads', async () => {
   resolveWslDefaultDistro.mockResolvedValue('Ubuntu')
   const signals: AbortSignal[] = []

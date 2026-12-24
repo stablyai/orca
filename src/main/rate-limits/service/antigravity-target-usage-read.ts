@@ -136,14 +136,11 @@ export async function executeAntigravityTargetUsageRead(
     return timeoutErrorRead()
   }
   const isStillValid = () => !isAborted() && !timeoutSignal.aborted
+  // Keep the snapshot's direct read for host targets too, exactly like the live lane spread:
+  // a deferred host login is sampled only after the CLI and credentials pass preflight.
   const read =
     ctx.recorder && beforeSnapshot
-      ? {
-          ...beforeSnapshot,
-          readDirect: ctx.target.runtime === 'wsl' ? beforeSnapshot.readDirect : undefined,
-          recorder: ctx.recorder,
-          isStillValid
-        }
+      ? { ...beforeSnapshot, recorder: ctx.recorder, isStillValid }
       : null
   const rawReading = await raceDeadline(
     fetchAntigravityReadingForTarget({

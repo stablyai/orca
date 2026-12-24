@@ -44,11 +44,8 @@ vi.mock('./runtime-antigravity-accounts-client', async (original) => {
   }
 })
 
-import {
-  applyAgyAccountList,
-  applyAgyAccountRename,
-  useAgyAccountList
-} from './agy-account-list-store'
+import { applyAgyAccountList, applyAgyAccountRename } from './agy-account-list-store'
+import { useAgyAccountList } from './use-agy-account-list'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 const HOST: AntigravityAccountTarget = { runtime: 'host' }

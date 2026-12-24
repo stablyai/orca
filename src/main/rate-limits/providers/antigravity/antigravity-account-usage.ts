@@ -152,6 +152,8 @@ export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsage
       }
       const { serviceTarget } = resolved
       // Without a verified login, sample it only after the CLI and credentials pass preflight.
+      // Deferred snapshots carry readDirect for host and WSL alike; Settings visibility still
+      // requires the renderer's exact-email stamp match, and cross-host completeness is unverified.
       const deferred = (
         existingService?: AntigravityAccountService,
         accounts: AntigravityAccountUsage[] = [],

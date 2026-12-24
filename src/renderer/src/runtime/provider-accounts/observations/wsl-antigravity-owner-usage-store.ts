@@ -1,27 +1,11 @@
-import type {
-  AntigravityAccountUsage,
-  ProviderRateLimits
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { WslAntigravityUsageEntry } from './wsl-antigravity-owner-usage-types'
 import { antigravityAccountUnconfirmedUsage } from '../../../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { patchAntigravityAccountDisplayNames } from '../../../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
 
-/** One WSL distro's Antigravity reading, or why this desktop has none for it. */
-export type WslAntigravityUsage =
-  | { kind: 'read'; reading: ProviderRateLimits | null }
-  | { kind: 'failed'; reason: 'unreachable' | 'unsupported-owner' }
-  | { kind: 'pending' }
-
-export type WslAntigravityUsageEntry = {
-  usage: WslAntigravityUsage
-  accounts: AntigravityAccountUsage[]
-  expiresAt: number
-  /** Consecutive mid-fetch login switches; each one doubles the retry wait up to the TTL. */
-  attempts: number
-  /** Consecutive transient errors; each one doubles automatic retry backoff up to MAX_ERROR_BACKOFF_MS. */
-  errorStreak: number
-  /** True when the entry holds an interactive sign-in suppression that resists LRU eviction. */
-  signInHold?: boolean
-}
+export type {
+  WslAntigravityUsage,
+  WslAntigravityUsageEntry
+} from './wsl-antigravity-owner-usage-types'
 
 // Why: mirrors wsl-owner-usage-store cadence on an isolated lane so slow agy probes never block Claude/Codex.
 const TTL_MS = 90_000
@@ -265,40 +249,58 @@ export function requestWslAntigravityOwnerUsage(distro: string, force = false): 
   return request
 }
 
-function invalidateKey(key: string, distro?: string): void {
+function invalidateKey(key: string, distro?: string, forceProbe = true): void {
   detachInFlight(key)
-  if (!listenersByKey.has(key)) {
+  const previous = entries.get(key)
+  if (!listenersByKey.has(key) && (forceProbe || !previous)) {
     entries.delete(key)
     distroByKey.delete(key)
     return
   }
   // Drop cached accounts too so stale active flags cannot override a freshly listed switch.
+  // A drop-only invalidation keeps the prior expiry/hold and any pending switch-retry
+  // obligation: stale attribution goes away without permission to force a probe past the
+  // renderer's cooldown or sign-in hold, and without stranding the scheduled retry. The
+  // same preservation holds with no subscriber, so the next subscriber inherits the hold.
+  // A failed entry carries no attribution, and a held entry keeps its unavailable
+  // reading (sign-in guidance), so a drop leaves both (and their backoff/hold) intact.
+  const keepPrevious =
+    !forceProbe && previous && (previous.signInHold || previous.usage.kind === 'failed')
   storeEntry(key, {
-    usage: { kind: 'pending' },
+    usage: keepPrevious ? (previous?.usage ?? { kind: 'pending' }) : { kind: 'pending' },
     accounts: [],
-    expiresAt: 0,
-    attempts: 0,
-    errorStreak: 0
+    expiresAt: forceProbe ? 0 : (previous?.expiresAt ?? 0),
+    attempts: forceProbe ? 0 : (previous?.attempts ?? 0),
+    errorStreak: previous?.errorStreak ?? 0,
+    ...(previous?.signInHold ? { signInHold: true } : {})
   })
   const targetDistro = distro ?? distroByKey.get(key)
-  if (targetDistro) {
+  if (forceProbe && targetDistro) {
     void requestWslAntigravityOwnerUsage(targetDistro, true)
   }
 }
 
 /** Clears cached quota and active accounts after a WSL Antigravity account mutation; null preserves sign-in holds on other distros. */
-export function invalidateWslAntigravityOwnerUsage(distro: string | null): void {
+export function invalidateWslAntigravityOwnerUsage(distro: string | null, forceProbe = true): void {
   if (!distro?.trim()) {
     const allKeys = new Set([...entries.keys(), ...inFlight.keys(), ...listenersByKey.keys()])
     for (const key of allKeys) {
-      if (entries.get(key)?.signInHold) {
+      if (forceProbe && entries.get(key)?.signInHold) {
         continue
       }
-      invalidateKey(key)
+      invalidateKey(key, undefined, forceProbe)
     }
     return
   }
-  invalidateKey(wslAntigravityOwnerKey(distro), distro)
+  invalidateKey(wslAntigravityOwnerKey(distro), distro, forceProbe)
+}
+
+/** Clears only the given distro's cache; an unresolved distro clears nothing (never every cache). */
+export function clearWslAntigravityCache(distro: string | null | undefined, force = true): void {
+  const trimmed = distro?.trim()
+  if (trimmed) {
+    invalidateWslAntigravityOwnerUsage(trimmed, force)
+  }
 }
 
 /** Updates one account's cached display name in place and preserves it across older in-flight replies. */

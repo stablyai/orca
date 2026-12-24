@@ -45,6 +45,7 @@ vi.mock(
 )
 
 const agy = vi.hoisted(() => new Map<string, unknown>())
+const distroResolution = vi.hoisted(() => ({ target: '' }))
 const login = vi.hoisted(() => {
   const state: {
     shared: boolean
@@ -79,7 +80,13 @@ vi.mock('../../../../antigravity/antigravity-chat-api-key', () => ({
 }))
 vi.mock('../../../../antigravity/native-account-host', async (original) => ({
   ...(await original<object>()),
-  getAntigravityAccountService: async (target: { runtime: string }) => agy.get(target.runtime)
+  getAntigravityAccountService: async (target: { runtime: string; wslDistro?: string | null }) => {
+    if (target.runtime === 'wsl') {
+      distroResolution.target = target.wslDistro ?? ''
+    }
+    return agy.get(target.runtime)
+  },
+  resolveWslAccountDistro: async (distro?: string | null) => distro?.trim() || 'Ubuntu'
 }))
 const signInLaunch = vi.hoisted(() => {
   const env: Record<string, string> = {}
@@ -113,6 +120,19 @@ const select = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
 const remove = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
   (method) => method.name === 'accounts.antigravityRemove'
 )!
+it('returns the distro actually used by a default WSL account list', async () => {
+  const wsl = await accounts()
+  agy.set('wsl', wsl.service)
+  const list = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
+    (method) => method.name === 'accounts.antigravityList'
+  )!
+  if ('stream' in list) {
+    throw new Error('list streams')
+  }
+  const result = await list.handler({ runtime: 'wsl', wslDistro: null }, context)
+  expect(distroResolution.target).toBe('Ubuntu')
+  expect(result).toMatchObject({ resolvedWslDistro: 'Ubuntu' })
+})
 const models = parseAgyModelListing('gemini-4-neon-high\tGemini 4 Neon (high)')
 const saveCatalog = (fingerprint: string) => {
   store.recordSuccess(fingerprint, 'antigravity', { models, origin: 'probe' }, 'discovery')
