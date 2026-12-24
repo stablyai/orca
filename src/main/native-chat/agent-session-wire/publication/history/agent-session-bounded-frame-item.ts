@@ -4,7 +4,6 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BOT_CREATE_OFFER_DESTINATION_FRAME_KIND } from '../../../../../shared/bots/bot-proposal'
 import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../../shared/agent-session/failures/agent-session-failure'
@@ -29,6 +28,7 @@ import {
 } from './agent-session-history-page-bounds'
 import { shortenedAgentJournalItem } from './agent-session-item-wire-form'
 import { jsonBytes } from './json-string-shortening'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 /** Reserve room for several rows per page. */
 export const BOUNDED_FRAME_ROW_BYTES = BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
@@ -111,7 +111,7 @@ function preservesToolInput(body: AgentJournalToolCallItem): boolean {
   ) {
     return true
   }
-  if (isRecord(body.input) && Array.isArray(body.input.changes)) {
+  if (isPlainRecord(body.input) && Array.isArray(body.input.changes)) {
     return true
   }
   return unwrapBeginPatch(body.input) !== null
@@ -128,7 +128,7 @@ function compactToolInput(body: AgentJournalToolCallItem): unknown {
     if (body.input.trimStart().startsWith('{')) {
       try {
         const parsed: unknown = JSON.parse(body.input)
-        if (isRecord(parsed)) {
+        if (isPlainRecord(parsed)) {
           if (Array.isArray(parsed.changes)) {
             return body.input
           }

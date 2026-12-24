@@ -16,9 +16,16 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
   workspaceChanged: () => translate('emulator.errors.workspaceChanged', EN.workspaceChanged),
   noIosSimulators: () => translate('emulator.errors.noIosSimulators', EN.noIosSimulators),
   simctlUnavailable: () => translate('emulator.errors.simctlUnavailable', EN.simctlUnavailable),
+  simulatorNotResponding: (param) => {
+    const command = param('command')
+    return command === null
+      ? null
+      : translate('emulator.errors.simulatorNotResponding', EN.simulatorNotResponding, { command })
+  },
   simulatorToolsUnavailable: () =>
     translate('emulator.errors.simulatorToolsUnavailable', EN.simulatorToolsUnavailable),
   requiresMacosXcode: () => translate('emulator.errors.requiresMacosXcode', EN.requiresMacosXcode),
+  requiresMacos14: () => translate('emulator.errors.requiresMacos14', EN.requiresMacos14),
   simulatorNotFound: (param) => {
     const udid = param('udid')
     return udid === null
@@ -33,6 +40,7 @@ const COPY: Record<EmulatorFailureCode, (params: (name: string) => Param) => str
     translate('emulator.errors.serveSimEndpointUnreachable', EN.serveSimEndpointUnreachable),
   deviceHubInputBlocked: () =>
     translate('emulator.errors.deviceHubInputBlocked', EN.deviceHubInputBlocked),
+  noAppForUrl: () => translate('emulator.errors.noAppForUrl', EN.noAppForUrl),
   androidSdkMissing: () => translate('emulator.errors.androidSdkMissing', EN.androidSdkMissing),
   adbUnavailable: () => translate('emulator.errors.adbUnavailable', EN.adbUnavailable),
   noAndroidDevices: () => translate('emulator.errors.noAndroidDevices', EN.noAndroidDevices),

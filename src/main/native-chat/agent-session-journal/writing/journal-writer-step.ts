@@ -20,6 +20,8 @@ export type JournalHistoryResolution = {
   expectedItems: readonly { key: string; canonicalItemId: string; revision: number }[]
   /** Each mutation's JSON: main posts strings, not their object graph. */
   serializedMutations: readonly string[]
+  /** The import read a compaction of the chat's own context. */
+  compacted?: true
   permit: Int32Array<SharedArrayBuffer>
   deadline: number
 }
