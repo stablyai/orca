@@ -15626,7 +15626,6 @@
           "folder": "Pasta",
           "projectType": "Tipo de projeto",
           "gitRequiredForGitRepo": "O Git é necessário para um repositório Git. Escolha Pasta para criar um sem Git.",
-          "insideGitRepo": "Este local está no repositório Git {{repo}}. O projeto será um repositório separado aninhado nele. Escolha Pasta para criar um sem repositório próprio.",
           "c7b9f94456": "Criar um novo projeto",
           "b100311784": "Dê um nome e o Orca vai criar um projeto real com padrões sensatos.",
           "685b5eefe1": "{{kind}} em {{parent}}",

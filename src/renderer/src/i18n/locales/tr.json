@@ -8945,7 +8945,6 @@
           "folder": "Klasör",
           "projectType": "Proje türü",
           "gitRequiredForGitRepo": "Git reposu için Git gereklidir. Git olmadan oluşturmak için Klasör'ü seçin.",
-          "insideGitRepo": "Bu konum {{repo}} Git reposunun içinde. Proje, onun içine yerleştirilmiş ayrı bir repo olacak. Kendi reposu olmadan oluşturmak için Klasör'ü seçin.",
           "c7b9f94456": "Yeni proje oluştur",
           "b100311784": "Bir ad verin, Orca makul varsayılanlarla gerçek bir proje oluştursun.",
           "685b5eefe1": "{{parent}} içinde {{kind}}",

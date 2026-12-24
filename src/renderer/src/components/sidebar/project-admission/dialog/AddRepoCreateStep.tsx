@@ -71,8 +71,9 @@ export function CreateStep({
   const [attempted, setAttempted] = useSubmitAttempt()
   const nameError = useFieldError(attempted && !createName.trim())
   const isFolderKind = createKind === 'folder'
+  const createsGitRepo = !isFolderKind && gitAvailability !== 'unavailable'
   const enclosingGitRepo = useEnclosingGitRepo(
-    submitDisabled || parentDefaultPending ? '' : createParent.trim(),
+    createsGitRepo && !submitDisabled && !parentDefaultPending ? createParent.trim() : '',
     runtimeEnvironmentId
   )
 
@@ -284,7 +285,7 @@ export function CreateStep({
           </Collapse>
         </div>
 
-        {!isFolderKind && enclosingGitRepo && (
+        {enclosingGitRepo && (
           <p className="text-[11px] text-muted-foreground [overflow-wrap:anywhere]" role="status">
             {t(
               'auto.components.sidebar.AddRepoCreateStep.insideGitRepo',

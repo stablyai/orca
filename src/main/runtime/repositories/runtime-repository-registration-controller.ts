@@ -248,7 +248,13 @@ export class RuntimeRepositoryRegistrationController {
     }
     // Register Git's checkout path so the new project stays its own selected checkout.
     const repoPath =
-      repoKind === 'git' ? ((await this.findGitRepoRoot(targetPath)) ?? targetPath) : targetPath
+      repoKind === 'git'
+        ? (
+            await (
+              await import('../../git/repositories/discovery/repo-detection')
+            ).inspectGitRepoForRegistrationAsync(targetPath)
+          ).rootPath
+        : targetPath
     const [{ detectRepoLocalMetadata }, { prepareLocalWorktreeRootForRepo }] = await Promise.all([
       import('../../repository-icons/repo-icon-autodetect'),
       import('../../workspaces/creation/worktree-root-preparation')
@@ -278,15 +284,14 @@ export class RuntimeRepositoryRegistrationController {
   /** Root of the repository that `folderPath` is the root or a tracked folder of, by Add project's rule. */
   async findGitRepoRoot(folderPath: string): Promise<string | null> {
     const path = withoutWin32Namespace(folderPath.trim())
-    // Awaited first: the inspection's own sync stat would block this process on a dead network mount.
     const folder = isAbsolute(path) ? await stat(path).catch(() => null) : null
     if (!folder?.isDirectory()) {
       return null
     }
     await awaitWindowsHostGitEnvironmentReady({ cwd: path })
-    const detection = await import('../../git/repositories/discovery/repo-detection')
-    const { isRepo, rootPath } = await detection.inspectGitRepoForRegistrationAsync(path)
-    return isRepo ? rootPath : null
+    const { findEnclosingGitRepoRootAsync } =
+      await import('../../git/repositories/discovery/enclosing-git-repo')
+    return findEnclosingGitRepoRootAsync(path)
   }
 
   /** Read on this host so a paired client suggests this host's Workspace Directory, not its own. */
