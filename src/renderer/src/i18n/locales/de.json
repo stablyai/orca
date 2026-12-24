@@ -355,7 +355,7 @@
       "moveToWindow": "In Fenster verschieben",
       "showWindow": "Fenster anzeigen",
       "mainWindow": "Hauptfenster",
-      "andMore_one": "und {{count}} weiteres Element",
+      "andMore_one": "und {{count}} mehr",
       "andMore_other": "und {{count}} weitere",
       "moveBackToMainWindow": "Ins Hauptfenster verschieben",
       "moveAllBackToMainWindow": "Alle {{count}} ins Hauptfenster verschieben",
