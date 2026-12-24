@@ -34981,8 +34981,9 @@
       },
       "admin": {
         "ask": "Demander à l’administrateur",
-        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
-        "waiting": "En attente de votre administrateur Slack…"
+        "asked": "La demande a été envoyée à votre administrateur Slack.",
+        "check": "Revérifier",
+        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela."
       }
     },
     "whoCanAsk": {

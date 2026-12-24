@@ -33,10 +33,8 @@ export type SlackAdminStep = {
   kind: 'admin'
   teamId: string
   approval: 'needed' | 'requested' | 'denied'
-  /** Asking them. */
-  busy?: true
-  /** The computer's Orca account that asks: the next ones are refused under another. */
-  accountId?: string
+  /** Desktop: the Orca account the setup began with, which it stays on. */
+  sharedAccountId?: string
 }
 
 const ADDING_POLL_MS = 3_000
@@ -121,47 +119,6 @@ export function slackOrcaLimit(reason: string | undefined): boolean {
   return reason === 'too_many_new_bots' || reason === 'too_many_bots'
 }
 
-// One check is three calls at Slack, each allowed 20 times a minute for everyone in the workspace.
-const ADMIN_CHECK_MS = 30_000
-const ADMIN_RETURN_GAP_MS = 5_000
-
-/** Slack doesn't report an admin's answer: checks for it while Orca is in sight, and on a return to it.
- *  Returns the stop. */
-export function followSlackAdmin(
-  check: () => Promise<void>,
-  visible: () => boolean,
-  onReturn: (returned: () => void) => () => void
-): () => void {
-  let last = Date.now()
-  let since = last
-  let timer = setTimeout(run, ADMIN_CHECK_MS)
-  function run(): void {
-    const late = Date.now() - since >= 10 * 60_000
-    timer = setTimeout(run, late ? 4 * ADMIN_CHECK_MS : ADMIN_CHECK_MS)
-    if (visible()) {
-      last = Date.now()
-      void check()
-    }
-  }
-  const stopReturns = onReturn(() => {
-    since = Date.now()
-    clearTimeout(timer)
-    timer = setTimeout(run, Math.max(0, last + ADMIN_RETURN_GAP_MS - since))
-  })
-  return () => {
-    clearTimeout(timer)
-    stopReturns()
-  }
-}
-
-/** The step's request that waits for an admin, if it is one. */
-export const slackAdminAsked = (step: { kind: string } | SlackAdminStep): Partial<SlackAdminStep> =>
-  'approval' in step && step.approval === 'requested' ? step : {}
-
-/** Whether a failed check is worth another one: the network, a server or the computer is away. */
-export const slackErrorPasses = (error: string): boolean =>
-  [NO_ANSWER, 'rate_limited', 'host_offline', 'cloud_unreachable', 'cloud_error'].includes(error)
-
 /** Sends a setup until it settles: again while Orca adds this bot, or another one before it. The next
  *  step, or today's link to open; null once `current` says nobody waits for it. */
 export async function settleSlackSetup(
@@ -188,8 +145,7 @@ export async function settleSlackSetup(
     const { value } = result
     if (!('state' in value)) {
       if (value.adminApproval) {
-        const { adminApproval: approval, accountId } = value
-        return { step: { kind: 'admin', teamId, approval, accountId } }
+        return { step: { kind: 'admin', teamId, approval: value.adminApproval } }
       }
       return options.unasked ? { step: ownApproval(teamId) } : { app: value }
     }

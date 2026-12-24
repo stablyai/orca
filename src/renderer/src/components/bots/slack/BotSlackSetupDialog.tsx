@@ -305,9 +305,7 @@ function BotSlackSetupFlow({
           />
         )
       case 'admin':
-        return (
-          <SlackAdminStep botName={bot.name} step={step} onAsk={setup.askAdmin} onClose={onClose} />
-        )
+        return <SlackAdminStep botName={bot.name} step={step} onSetUp={setUp} onClose={onClose} />
       case 'ready':
         return (
           <SlackApproveStep

@@ -1,25 +1,49 @@
 // Waiting for Slack's page on the phone: the reads that follow it, and when its link ends.
 import { useEffect, useState } from 'react'
 import { AppState } from 'react-native'
+import type {
+  SlackAddingStep,
+  SlackAdminStep,
+  SlackOrcaStep
+} from '../../../../src/shared/bots/slack-orca-setup'
 import type { ConnectorBotSlackAppResponse } from '../../../../src/shared/connector-bot-slack-contract'
 
 export type InstallLink = { authorizeUrl: string; expiresAt: number | null }
+
+export type PhoneSlackSetupStep =
+  | { kind: 'checking' }
+  /** Workspaces the host's other bots are in, as the desktop asks when there is more than one. */
+  | { kind: 'pick'; teamIds: readonly string[] }
+  /** `ownApproval`: Orca is allowed there, yet Slack wants this bot approved by itself. */
+  | { kind: 'prepare'; teamId: string; update: boolean; ownApproval?: true }
+  /** `teamId`: the workspace whose token lapsed. `unsure`: Slack refused, yet this bot's app was never
+   *  made there, so no token may ever have been saved. */
+  | {
+      kind: 'token'
+      reconnect: boolean
+      error: string | null
+      teamId?: string
+      unsure?: true
+      only?: true
+    }
+  | { kind: 'setting-up' }
+  | SlackAddingStep
+  | SlackOrcaStep
+  | SlackAdminStep
+  /** The app is made; `opened` once Slack's page was opened, so the install is watched for. */
+  | { kind: 'ready'; teamId: string; link: InstallLink; opened: boolean }
+  | { kind: 'expired'; teamId: string }
+  /** Slack says a Slack user other than the token's approved the link. */
+  | { kind: 'other-user'; teamId: string }
+  | { kind: 'uncertain'; teamId: string }
+  | { kind: 'installed'; teamId: string }
+  /** `detail`: Slack's own reason for a refusal. */
+  | { kind: 'failed'; code: string; detail?: string; teamId?: string }
 
 export const installLink = (app: ConnectorBotSlackAppResponse): InstallLink => ({
   authorizeUrl: app.authorizeUrl,
   expiresAt: app.expiresAt ?? null
 })
-
-export const phoneVisible = (): boolean => AppState.currentState === 'active'
-/** Also after iOS only covered the app, which never puts it in the background. */
-export function onPhoneReturn(returned: () => void): () => void {
-  const change = AppState.addEventListener('change', (state) => {
-    if (state === 'active') {
-      returned()
-    }
-  })
-  return () => change.remove()
-}
 
 const INSTALL_POLL_MS = 3_000
 const INSTALL_POLL_FOR_MS = 10 * 60_000
@@ -40,11 +64,15 @@ export function followInstall(refresh: () => Promise<unknown>): () => void {
     }, INSTALL_POLL_MS)
   }
   poll()
-  const stopReturns = onPhoneReturn(() => void refresh())
+  const foreground = AppState.addEventListener('change', (state) => {
+    if (state === 'active') {
+      void refresh()
+    }
+  })
   return () => {
     stopped = true
     clearTimeout(timer)
-    stopReturns()
+    foreground.remove()
   }
 }
 

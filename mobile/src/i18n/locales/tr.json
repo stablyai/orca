@@ -7569,8 +7569,9 @@
       },
       "admin": {
         "ask": "Yöneticinize sorun",
-        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
-        "waiting": "Slack yöneticiniz bekleniyor…"
+        "asked": "Slack yöneticinize soruldu.",
+        "check": "Yeniden kontrol et",
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
       }
     },
     "cloudSignIn": {

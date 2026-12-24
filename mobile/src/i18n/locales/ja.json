@@ -9605,8 +9605,9 @@
       },
       "admin": {
         "ask": "管理者に依頼",
-        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
-        "waiting": "Slack の管理者の承認を待っています…"
+        "asked": "Slack の管理者に依頼しました。",
+        "check": "再確認",
+        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。"
       }
     },
     "cloudSignIn": {

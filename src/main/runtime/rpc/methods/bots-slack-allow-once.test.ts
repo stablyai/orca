@@ -119,8 +119,7 @@ it('asks the admin for the owner, never for a teammate', async () => {
   const ask = { viaOrca: true, adminRequest: 'send' }
   const requested = { ...TODAY, adminApproval: 'requested' }
   answers.push({ status: 200, body: requested }, { status: 200, body: TODAY })
-  // The account it answers for, which the next ones name.
-  expect(await setUp(ask)).toEqual({ ok: true, value: { ...requested, accountId: 'sam' } })
+  expect(await setUp(ask)).toEqual({ ok: true, value: requested })
   await setUp(ask, { kind: 'bot-share', botId: 'scout', accountId: 'lee' })
   expect(sent).toEqual([
     ['POST', '{"v":1,"teamId":"T1","viaOrca":true,"adminRequest":"send"}'],
@@ -128,26 +127,15 @@ it('asks the admin for the owner, never for a teammate', async () => {
   ])
 })
 
-it('sends an admin check only for the account that asked', async () => {
-  const check = { viaOrca: true, adminRequest: 'offer', expectedAccountId: 'sam' }
-  const named = { botId: 'scout', teamId: 'T1', ...check }
+it('passes the question about an admin on for a named account too', async () => {
   const requested = { ...TODAY, adminApproval: 'requested' }
-  answers.push({ status: 200, body: requested }, { status: 200, body: requested })
-  const answer = { ok: true, value: { ...requested, accountId: 'sam' } }
-  expect(await setUp(check)).toEqual(answer)
-  expect(await call('bots.slack.setUpAppForAccount', named)).toEqual(answer)
-  const body = '{"v":1,"teamId":"T1","viaOrca":true,"adminRequest":"offer"}'
-  expect(sent).toEqual([
-    ['POST', body],
-    ['POST', body]
-  ])
+  const named = { botId: 'scout', teamId: 'T1', viaOrca: true, adminRequest: 'offer' }
+  const send = () => call('bots.slack.setUpAppForAccount', { ...named, expectedAccountId: 'sam' })
+  answers.push({ status: 200, body: requested })
+  expect(await send()).toEqual({ ok: true, value: requested })
   account = 'lee'
-  expect(await setUp(check)).toEqual({ ok: false, error: 'account_changed' })
-  expect(await call('bots.slack.setUpAppForAccount', named)).toEqual({
-    ok: false,
-    error: 'account_changed'
-  })
-  expect(sent).toHaveLength(2)
+  expect(await send()).toEqual({ ok: false, error: 'account_changed' })
+  expect(sent).toEqual([['POST', '{"v":1,"teamId":"T1","viaOrca":true,"adminRequest":"offer"}']])
 })
 
 it('shows a teammate nothing of the owner’s approval', async () => {

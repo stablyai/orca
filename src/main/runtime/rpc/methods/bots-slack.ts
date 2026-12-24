@@ -52,7 +52,8 @@ export function withHostCloudClient<T>(
 
 async function setUpSlackApp(
   context: RpcContext,
-  { botId, teamId, viaOrca, adminRequest, expectedAccountId }: BotSlackSetUp
+  { botId, teamId, viaOrca, adminRequest }: BotSlackSetUp,
+  expectedAccountId?: string
 ) {
   const { runtime } = context
   // The owner's approval of Orca adds bots only for the owner: a teammate gets the bot's own link.
@@ -96,9 +97,6 @@ async function setUpSlackApp(
       const { value } = result
       if ('appId' in value) {
         await recordSlack(runtime, botId, { set: { appId: value.appId, teamId } })
-        if (value.adminApproval && account) {
-          return { ok: true as const, value: { ...value, accountId: account } }
-        }
       } else if (value.state !== 'installed') {
         await recordSlack(runtime, botId, {
           pending: teamId,
@@ -204,7 +202,8 @@ export const BOT_SLACK_METHODS = [
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
     params: BotSlackSetUpForAccount,
-    handler: (params, context) => setUpSlackApp(context, params)
+    handler: ({ expectedAccountId, ...params }, context) =>
+      setUpSlackApp(context, params, expectedAccountId)
   }),
   // Another signed-in Orca account (a paired desktop's own) creates the app with its grant; the code
   // is spent only by that desktop's own cloud session, never through any runtime's RPC.

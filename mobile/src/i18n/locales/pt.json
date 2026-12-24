@@ -9814,8 +9814,9 @@
       },
       "admin": {
         "ask": "Pedir ao admin",
-        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso.",
-        "waiting": "Aguardando seu admin do Slack…"
+        "asked": "O pedido foi enviado ao seu admin do Slack.",
+        "check": "Verificar novamente",
+        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso."
       }
     },
     "cloudSignIn": {

@@ -34349,8 +34349,9 @@
       },
       "admin": {
         "ask": "请求管理员批准",
-        "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。",
-        "waiting": "正在等待你的 Slack 管理员…"
+        "asked": "已向你的 Slack 管理员发出请求。",
+        "check": "重新检查",
+        "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。"
       }
     },
     "page": {

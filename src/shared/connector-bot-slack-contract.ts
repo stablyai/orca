@@ -63,9 +63,7 @@ export const ConnectorBotSlackViaOrcaResponse = lazyZodSchema(() =>
       z.object({ state: z.literal('installed') })
     ]),
     ConnectorBotSlackAppResponse.extend({
-      adminApproval: z.enum(['needed', 'requested', 'denied']).optional().catch(undefined),
-      // Beside adminApproval, added by the bot's computer: its Orca account.
-      accountId: z.string().optional()
+      adminApproval: z.enum(['needed', 'requested', 'denied']).optional().catch(undefined)
     })
   ])
 )

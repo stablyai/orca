@@ -1,6 +1,7 @@
 // Each step of one run of "Add <bot> to Slack", as the setup hook tracks it and the dialog draws it.
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
 import { readHostBots } from '@/lib/bot-catalog'
+import { readBotSlack } from '@/lib/bot-slack-state'
 import {
   slackOrcaLimit,
   slackOrcaStart,
@@ -14,11 +15,11 @@ import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-team
 import {
   slackTeamState,
   type BotSlackResult,
-  type SlackAdminRequest,
   type ConnectorBotSlackStateResponse
 } from '../../../../../shared/connector-bot-slack-contract'
 import type { SlackInstallLink } from './slack-install-link'
 import { openedKey, openedSlackPages } from './slack-opened-pages'
+import { slackApprovalOutcome } from './slack-setup-shown-step'
 import { setupTeams, slackAppMadeIn } from './slack-setup-teams'
 
 export type BotSlackSetupStep =
@@ -90,11 +91,6 @@ export type SetupMount = {
   readonly admission: AbortController
   started: boolean
 }
-export const newSetupMount = (): SetupMount => ({
-  openedAt: Date.now(),
-  admission: new AbortController(),
-  started: false
-})
 
 /** How one setup is sent. */
 export type SlackSetUpOptions = {
@@ -103,10 +99,8 @@ export type SlackSetUpOptions = {
   unasked?: true
   /** The waiting step whose Continue in Slack was pressed: a paired computer's opens at once too. */
   orca?: SlackOrcaStep
-  /** From the admin step, which stays until the answer. */
-  admin?: SlackAdminRequest
-  /** Refused as another Orca account of the bot's computer. */
-  accountId?: string
+  /** Has Slack ask the admin. */
+  ask?: true
 }
 
 export async function initialSlackSetupStep(
@@ -189,6 +183,10 @@ export function refusedSlackSetupStep(
   only: true | undefined,
   result: Extract<BotSlackResult<unknown>, { ok: false }>
 ): BotSlackSetupStep {
+  // Finished on another device meanwhile.
+  if (slackApprovalOutcome(readBotSlack(bot), teamId).installed) {
+    return { kind: 'installed', teamId }
+  }
   if (result.error !== 'grant_expired') {
     return {
       kind: 'failed',

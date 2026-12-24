@@ -104,42 +104,6 @@ export function SlackPickStep(props: {
   )
 }
 
-/** Before Slack's page of the bot's own app. */
-export function SlackPrepareStep(props: {
-  /** The bot Slack wants approved by itself, though Orca is allowed. */
-  ownApproval?: string
-  update: boolean
-  online: boolean
-  onContinue: () => void
-}) {
-  const t = useMobileTranslation()
-  return (
-    <>
-      <SettingsNote>
-        {props.ownApproval
-          ? `${t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', { name: props.ownApproval })} `
-          : null}
-        {t(
-          'bots.slack.setup.prepare',
-          'Continue to set up this bot’s Slack app, then approve it in Slack.'
-        )}
-      </SettingsNote>
-      <SettingsSection>
-        <ListRow
-          title={
-            props.update
-              ? t('bots.slack.connection.update', 'Update in Slack')
-              : t('bots.slack.setup.continue', 'Continue setup')
-          }
-          accent
-          disabled={!props.online}
-          onPress={props.onContinue}
-        />
-      </SettingsSection>
-    </>
-  )
-}
-
 /** Today's way for this bot alone. */
 export function SlackConnectOnly(props: {
   botName: string
@@ -216,53 +180,42 @@ export function SlackOrcaStep(props: {
 }
 
 /** An admin has to approve this bot by itself, as the desktop's SlackAdminStep draws it. */
-export function SlackAdminStep({
-  step: { approval, busy },
-  botName,
-  online,
-  onAsk
-}: {
+export function SlackAdminStep(props: {
   step: AdminStep
   botName: string
   online: boolean
-  onAsk: () => void
+  onSetUp: (teamId: string, ask?: true) => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
-  const disabled = !online || busy === true
-  if (approval === 'requested') {
-    return (
-      <SettingsSection first>
-        <ListRow
-          title={t('bots.slack.admin.waiting', 'Waiting for your Slack admin…')}
-          accessory={<ActivityIndicator size="small" color={colors.textSecondary} />}
-        />
-      </SettingsSection>
-    )
-  }
-  const denied = approval === 'denied'
+  const { teamId, approval } = props.step
+  const [words, label] = {
+    needed: [
+      t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
+        name: props.botName
+      }),
+      t('bots.slack.admin.ask', 'Ask your admin')
+    ],
+    requested: [
+      t('bots.slack.admin.asked', 'Your Slack admin has been asked.'),
+      t('bots.slack.admin.check', 'Check again')
+    ],
+    denied: [
+      t(
+        'bots.slack.admin.denied',
+        'Slack didn’t allow this. Only your Slack admin can change that.'
+      ),
+      t('bots.slack.setup.retry', 'Try again')
+    ]
+  }[approval]
   return (
     <>
-      <SettingsNote alert={denied}>
-        {denied
-          ? t(
-              'bots.slack.admin.denied',
-              'Slack didn’t allow this. Only your Slack admin can change that.'
-            )
-          : t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
-              name: botName
-            })}
-      </SettingsNote>
+      <SettingsNote alert={approval === 'denied'}>{words}</SettingsNote>
       <SettingsSection>
         <ListRow
-          title={
-            denied
-              ? t('bots.slack.setup.retry', 'Try again')
-              : t('bots.slack.admin.ask', 'Ask your admin')
-          }
+          title={label}
           accent
-          disabled={disabled}
-          onPress={onAsk}
+          disabled={!props.online}
+          onPress={() => props.onSetUp(teamId, approval === 'needed' || undefined)}
         />
       </SettingsSection>
     </>

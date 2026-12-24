@@ -9609,8 +9609,9 @@
       },
       "admin": {
         "ask": "Admin fragen",
-        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
-        "waiting": "Warten auf deinen Slack-Admin…"
+        "asked": "Dein Slack-Admin wurde gefragt.",
+        "check": "Erneut prüfen",
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
       }
     },
     "cloudSignIn": {

@@ -82,55 +82,57 @@ export function SlackOrcaStep({
   )
 }
 
-/** An admin has to approve this bot by itself: Orca asks them in Slack, and waits for their answer. */
+/** An admin has to approve this bot by itself. Slack doesn't report their answer, so the person asks. */
 export function SlackAdminStep({
   botName,
-  step,
-  onAsk,
+  step: { teamId, approval, sharedAccountId },
+  onSetUp,
   onClose
 }: {
   botName: string
   step: SlackAdminStepState
-  onAsk: (step: SlackAdminStepState) => Promise<void>
+  onSetUp: (teamId: string, sharedAccountId?: string, ask?: true) => Promise<void>
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { approval, busy } = step
-  const words = {
-    needed: t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
-      name: botName
-    }),
-    requested: t('bots.slack.admin.waiting', 'Waiting for your Slack admin…'),
-    denied: t(
-      'bots.slack.admin.denied',
-      'Slack didn’t allow this. Only your Slack admin can change that.'
-    )
-  }
+  const [words, label] = {
+    needed: [
+      t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
+        name: botName
+      }),
+      t('bots.slack.admin.ask', 'Ask your admin')
+    ],
+    requested: [
+      t('bots.slack.admin.asked', 'Your Slack admin has been asked.'),
+      t('bots.slack.admin.check', 'Check again')
+    ],
+    denied: [
+      t(
+        'bots.slack.admin.denied',
+        'Slack didn’t allow this. Only your Slack admin can change that.'
+      ),
+      t('bots.slack.setup.retry', 'Try again')
+    ]
+  }[approval]
+  const ask = approval === 'needed' || undefined
   return (
     <div className="space-y-4">
-      <p
-        role={approval === 'denied' ? 'alert' : 'status'}
-        className="flex items-center gap-2 text-sm"
-      >
-        {approval === 'requested' ? <Loader2 className="size-4 animate-spin" /> : null}
-        {words[approval]}
+      <p role={approval === 'denied' ? 'alert' : 'status'} className="text-sm">
+        {words}
       </p>
       <DialogFooter>
-        {approval === 'needed' ? (
-          // Not focused first: a stray Enter would message the admin.
-          <Button disabled={busy} onClick={() => void onAsk(step)}>
-            {t('bots.slack.admin.ask', 'Ask your admin')}
-          </Button>
-        ) : (
+        {ask ? null : (
           <Button variant="ghost" onClick={onClose}>
             {t('bots.slack.setup.close', 'Close')}
           </Button>
         )}
-        {approval === 'denied' ? (
-          <Button variant="outline" onClick={() => void onAsk(step)}>
-            {t('bots.slack.setup.retry', 'Try again')}
-          </Button>
-        ) : null}
+        {/* Not focused first: a stray Enter would message the admin. */}
+        <Button
+          variant={ask ? 'default' : 'outline'}
+          onClick={() => void onSetUp(teamId, sharedAccountId, ask)}
+        >
+          {label}
+        </Button>
       </DialogFooter>
     </div>
   )

@@ -1,15 +1,10 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
-import { useEffect, useEffectEvent, useMemo } from 'react'
 import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
-import {
-  followSlackAdmin,
-  slackAdminAsked,
-  slackOrcaShown
-} from '../../../../../shared/bots/slack-orca-setup'
+import { slackOrcaShown } from '../../../../../shared/bots/slack-orca-setup'
 import type { ConnectorBotSlackStateResponse } from '../../../../../shared/connector-bot-slack-contract'
-import { slackInstallState, useSlackLinkExpired } from './slack-install-link'
+import { slackInstallState } from './slack-install-link'
 import type { BotSlackSetupStep } from './slack-setup-step'
 
 export function slackSetupShownStep(
@@ -83,52 +78,4 @@ export function useSlackApprovalOutcome(
     ? slackApprovalOutcome(view, teamId)
     : { installed: false, otherUser: false, uncertain: false }
   return { ...outcome, view }
-}
-
-/** The step to draw, from the one the setup is at and how Slack's approval went. */
-export function useShownSlackStep(
-  bot: Bot,
-  step: BotSlackSetupStep
-): { shown: BotSlackSetupStep; view: BotSlackView } {
-  const linkStep = step.kind === 'waiting' || step.kind === 'ready' ? step : null
-  const expired = useSlackLinkExpired(linkStep?.link?.expiresAt ?? null)
-  const { installed, otherUser, uncertain, view } = useSlackApprovalOutcome(
-    bot,
-    step.kind === 'prepare' || step.kind === 'orca' || step.kind === 'admin'
-      ? step.teamId
-      : (linkStep?.teamId ?? null),
-    (linkStep !== null && !expired) || step.kind === 'orca',
-    step.kind === 'waiting' ? step.returnUrl : null,
-    step.kind === 'orca' ? step : null
-  )
-  // Only a wait for Orca's approval reads more of the state than the outcome.
-  const slack = step.kind === 'orca' && view.status === 'ready' ? view.slack : null
-  // One object per outcome: callers keep the shown step across renders (the outage hook's state).
-  const shown = useMemo(
-    () => slackSetupShownStep(step, { installed, otherUser, uncertain, expired }, slack),
-    [step, installed, otherUser, uncertain, expired, slack]
-  )
-  return { shown, view }
-}
-
-const windowVisible = (): boolean => document.visibilityState === 'visible'
-const onWindowReturn = (returned: () => void): (() => void) => {
-  window.addEventListener('focus', returned)
-  return () => window.removeEventListener('focus', returned)
-}
-
-/** Checks for the admin's answer while the shown step waits for it. */
-export function useSlackAdminWait(
-  shown: BotSlackSetupStep,
-  check: (teamId: string, accountId?: string) => Promise<void>
-): void {
-  const { teamId, accountId } = slackAdminAsked(shown)
-  const onCheck = useEffectEvent(check)
-  useEffect(
-    () =>
-      teamId
-        ? followSlackAdmin(() => onCheck(teamId, accountId), windowVisible, onWindowReturn)
-        : undefined,
-    [teamId, accountId]
-  )
 }

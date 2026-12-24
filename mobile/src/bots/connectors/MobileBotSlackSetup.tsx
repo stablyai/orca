@@ -34,7 +34,6 @@ import {
   SlackConnectOnly,
   SlackOrcaStep,
   SlackPickStep,
-  SlackPrepareStep,
   SlackProblemStep,
   SlackUncertainStep
 } from './MobileSlackSetupSteps'
@@ -205,22 +204,32 @@ export function MobileBotSlackSetup(props: {
           />
         )
       case 'admin':
-        return (
-          <SlackAdminStep
-            step={step}
-            botName={props.botName}
-            online={props.online}
-            onAsk={() => setup.askAdmin(step)}
-          />
-        )
+        return <SlackAdminStep {...props} step={step} onSetUp={setup.setUp} />
       case 'prepare':
         return (
-          <SlackPrepareStep
-            ownApproval={step.ownApproval ? props.botName : undefined}
-            update={step.update}
-            online={props.online}
-            onContinue={() => setup.setUp(step.teamId)}
-          />
+          <>
+            <SettingsNote>
+              {step.ownApproval
+                ? `${t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', { name: props.botName })} `
+                : null}
+              {t(
+                'bots.slack.setup.prepare',
+                'Continue to set up this bot’s Slack app, then approve it in Slack.'
+              )}
+            </SettingsNote>
+            <SettingsSection>
+              <ListRow
+                title={
+                  step.update
+                    ? t('bots.slack.connection.update', 'Update in Slack')
+                    : t('bots.slack.setup.continue', 'Continue setup')
+                }
+                accent
+                disabled={!props.online}
+                onPress={() => setup.setUp(step.teamId)}
+              />
+            </SettingsSection>
+          </>
         )
       case 'token':
         return (
@@ -337,11 +346,9 @@ export function MobileBotSlackSetup(props: {
       case 'pick':
         return (
           <SlackPickStep
-            client={props.client}
-            hostBots={props.hostBots}
+            {...props}
             teamIds={step.teamIds}
             slack={props.slack.view}
-            online={props.online}
             onPick={setup.setUp}
             onAnother={setup.pasteToken}
           />
@@ -350,13 +357,9 @@ export function MobileBotSlackSetup(props: {
       case 'other-user':
         return (
           <SlackProblemStep
+            {...props}
             kind={step.kind}
             teamId={step.teamId}
-            client={props.client}
-            hostBots={props.hostBots}
-            botName={props.botName}
-            hostName={props.hostName}
-            online={props.online}
             onNewLink={() => setup.setUp(step.teamId)}
           />
         )

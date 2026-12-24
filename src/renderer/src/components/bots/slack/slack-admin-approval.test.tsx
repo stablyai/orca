@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Connect Slack through its real hook while an admin decides; bodies are the connector's own.
+// Connect Slack through its real hook where an admin has to approve; bodies are the connector's own.
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -13,13 +13,21 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn()
 const link = { authorizeUrl: 'https://slack.com/oauth/v2/authorize?state=s', expiresAt: 4e12 }
 const app = { appId: 'A1', ...link }
 const answered = (value: object) => ({ ok: true, value })
-const admin = (adminApproval: string) => answered({ ...app, adminApproval, accountId: 'owner' })
+const admin = (adminApproval: string) => answered({ ...app, adminApproval })
 const created = (step: string) => ({
   state: 'created',
   teamId: 'T1',
   appId: 'A1',
   viaOrca: [{ teamId: 'T1', teamName: 'Acme', step }]
 })
+
+const installed = {
+  state: 'installed',
+  teamId: 'T1',
+  appId: 'A1',
+  botUserId: 'UB',
+  installerUserId: 'U1'
+}
 
 let root: ReturnType<typeof createRoot>
 let setup: ReturnType<typeof useBotSlackSetup>
@@ -28,7 +36,7 @@ let answer: object
 let sent: Record<string, unknown>[]
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
-const comeBack = () => act(async () => void window.dispatchEvent(new Event('focus')))
+const press = (ask?: true) => act(async () => void (await setup.setUp('T1', undefined, ask)))
 
 async function open(id: string): Promise<void> {
   const bot = stampBotHost('runtime:box', {
@@ -62,14 +70,14 @@ async function open(id: string): Promise<void> {
 /** The setup of a bot whose admin was just asked. */
 async function ask(id: string): Promise<void> {
   await open(id)
+  sent.length = 0
   answer = admin('needed')
-  await act(async () => void (await setup.setUp('T1')))
+  await press()
+  expect(setup.step).toMatchObject({ kind: 'admin', approval: 'needed' })
   answer = admin('requested')
-  await act(async () => {
-    const { step } = setup
-    await (step.kind === 'admin' ? setup.askAdmin(step) : null)
-  })
+  await press(true)
   expect(setup.step).toMatchObject({ kind: 'admin', approval: 'requested' })
+  expect(sent.map((call) => call.adminRequest)).toEqual(['offer', 'send'])
   sent.length = 0
 }
 
@@ -97,73 +105,83 @@ afterEach(() => {
   vi.resetAllMocks()
 })
 
-it('goes on by itself once the admin approved, with nobody leaving Orca', async () => {
-  await ask('stays')
-  await pass(30_000)
-  expect(setup.step).toMatchObject({ kind: 'admin', approval: 'requested' })
-  answer = answered({ state: 'installed' })
-  await pass(30_000)
-  expect(setup.step.kind).toBe('installed')
-  expect(sent.map((call) => call.adminRequest)).toEqual(['offer', 'offer'])
-  await pass(600_000)
-  expect(sent).toHaveLength(2)
-})
-
-it('sees an approval between two quick returns, and checks less often after ten minutes', async () => {
-  await ask('returns')
-  await pass(20_000)
-  await comeBack()
-  await pass(0)
-  await pass(1_000)
-  await comeBack()
-  await comeBack()
-  await pass(4_000)
-  expect(sent).toHaveLength(2)
-  await pass(600_000)
-  const early = sent.length
-  expect(early).toBeGreaterThan(20)
-  await pass(600_000)
-  expect(sent.length - early).toBeLessThanOrEqual(6)
-})
-
-it('stops with the dialog, and while the window is hidden', async () => {
-  await ask('hidden')
+it('asks nothing without a press: an hour, a hidden window, or a return', async () => {
+  await ask('idle')
   const visible = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
-  await pass(120_000)
-  expect(sent).toEqual([])
+  await pass(60 * 60_000)
   visible.mockReturnValue('visible')
-  await comeBack()
-  await pass(0)
-  expect(sent).toHaveLength(1)
-  act(() => root.unmount())
-  await pass(600_000)
-  expect(sent).toHaveLength(1)
-  root = createRoot(document.createElement('div'))
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('focus'))
+  })
+  await pass(60 * 60_000)
+  expect(sent).toEqual([])
+  expect(setup.step).toMatchObject({ kind: 'admin', approval: 'requested' })
 })
 
-it('keeps waiting through a passing problem, and leaves the wait for a lasting one', async () => {
-  await ask('problems')
-  for (const error of ['cloud_unreachable', 'cloud_error', 'slack_unavailable', 'rate_limited']) {
-    answer = { ok: false, error }
-    await pass(30_000)
-    expect(setup.step).toMatchObject({ kind: 'admin', approval: 'requested' })
-  }
-  expect(sent).toHaveLength(4)
-  for (const error of ['unknown_bot', 'signed_out', 'account_changed', 'wrong_workspace']) {
+it('shows each answer to Check again, which never asks the admin', async () => {
+  const cases: [object, object][] = [
+    [admin('requested'), { kind: 'admin', approval: 'requested' }],
+    [admin('denied'), { kind: 'admin', approval: 'denied' }],
+    [admin('needed'), { kind: 'admin', approval: 'needed' }],
+    [answered({ state: 'installed' }), { kind: 'installed' }],
+    [
+      { ok: false, error: 'signed_out' },
+      { kind: 'failed', code: 'signed_out' }
+    ],
+    [
+      { ok: false, error: 'unknown_bot' },
+      { kind: 'failed', code: 'unknown_bot' }
+    ],
+    [
+      { ok: false, error: 'account_changed' },
+      { kind: 'failed', code: 'account_changed' }
+    ],
+    [
+      { ok: false, error: 'slack_unavailable' },
+      { kind: 'failed', code: 'slack_unavailable' }
+    ]
+  ]
+  for (const [reply, step] of cases) {
+    await ask('answers')
+    answer = reply
+    await press()
+    expect(setup.step).toMatchObject(step)
+    expect(sent.map((call) => call.adminRequest)).toEqual(['offer'])
     act(() => root.unmount())
-    await ask(error)
-    answer = { ok: false, error }
-    await pass(30_000)
-    expect(setup.step).toMatchObject({ kind: 'failed', code: error })
-    await pass(600_000)
-    expect(sent).toHaveLength(1)
   }
+  await open('answers')
 })
 
-it('sends each check for the account that asked', async () => {
-  await ask('account')
-  await pass(30_000)
-  expect(sent[0]).toMatchObject({ method: 'bots.slack.setUpApp', expectedAccountId: 'owner' })
+it('goes on through adding, as after any other press', async () => {
+  await ask('adding')
+  answer = answered({ state: 'adding' })
+  await act(async () => void setup.setUp('T1'))
+  await pass(0)
+  expect(setup.step.kind).toBe('adding')
+  answer = answered({ state: 'installed' })
+  await pass(3_000)
+  expect(setup.step.kind).toBe('installed')
+})
+
+it('shows the bot as installed, not a late error, when another device finished it', async () => {
+  await ask('elsewhere')
+  const late = Promise.withResolvers<object>()
+  answer = late.promise
+  await act(async () => void setup.setUp('T1'))
+  state = { ...installed }
+  await pass(3_100)
+  late.resolve({ ok: false, error: 'wrong_workspace' })
+  await pass(0)
+  expect(setup.step).toMatchObject({ kind: 'installed', teamId: 'T1' })
+})
+
+it('shows the bot as installed once another device finished it, with nothing pressed here', async () => {
+  await ask('seen')
+  state = { ...installed }
+  await pass(3_100)
+  expect(setup.step).toMatchObject({ kind: 'installed', teamId: 'T1' })
+  expect(sent).toEqual([])
 })
 
 it('sends nothing when a setup is opened again, also after a failed hand-off', async () => {
@@ -191,7 +209,7 @@ it('keeps Slack’s new link when Orca’s approval is gone, though the bot has 
   await ask('gone')
   answer = answered({ state: 'allow', ...link })
   state = created('waiting')
-  await pass(30_000)
+  await press()
   await pass(20_000)
   expect(setup.step).toMatchObject({ kind: 'orca', link })
   expect(sent).toHaveLength(1)
