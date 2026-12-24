@@ -24,8 +24,8 @@ const NEW_CHILD_WINDOW_MS = 5 * 60_000
 const HOST_CLOCK_SLACK_MS = 60_000
 
 type ChildWork = {
-  /** Children already listed; anything else is new to this window. */
-  known: Set<string>
+  /** Children already listed, with the instance listed; another instance at the same id was recreated. */
+  known: Map<string, string | undefined>
   /** Hosts whose catalog was listed in the previous pass: a host listed for the first time
    * (startup, a reconnect) is a snapshot of existing work, not a start, so it only sets the baseline. */
   baselineHosts: Set<string>
@@ -139,8 +139,8 @@ function onLineageOrAgentChange(state: AppState, work: ChildWork, seedOnly: bool
     if (rawWorking) {
       working.add(identity)
     }
-    const wasKnown = work.known.has(identity)
-    work.known.add(identity)
+    const wasKnown = work.known.has(identity) && work.known.get(identity) === child.instanceId
+    work.known.set(identity, child.instanceId)
     if (seedOnly || !work.baselineHosts.has(host)) {
       continue
     }
@@ -175,7 +175,7 @@ export function followDoneParentReopen(): void {
   }
   following = true
   const work: ChildWork = {
-    known: new Set(),
+    known: new Map(),
     startedAt: Date.now(),
     baselineHosts: new Set(),
     working: new Set(),

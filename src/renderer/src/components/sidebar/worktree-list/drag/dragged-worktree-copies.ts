@@ -86,6 +86,8 @@ export function collectDropWrites(args: {
   statusIds: readonly string[]
   status: WorkspaceStatus | null
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  /** The lane a row is shown in, when that is not its own status (a board card nested under its ancestor). */
+  currentStatus?: (row: Worktree) => WorkspaceStatus
   /** Manual ranks keyed by host identity. */
   orderUpdatesByKey: ReadonlyMap<string, { manualOrder: number }>
 }): WorktreeMetaBatchUpdate[] {
@@ -104,7 +106,8 @@ export function collectDropWrites(args: {
   if (status !== null) {
     for (const worktreeId of args.statusIds) {
       for (const row of args.rowsFor.status(worktreeId)) {
-        if (getWorkspaceStatus(row, args.workspaceStatuses) !== status) {
+        const current = args.currentStatus?.(row) ?? getWorkspaceStatus(row, args.workspaceStatuses)
+        if (current !== status) {
           write(row, { workspaceStatus: status })
         }
       }

@@ -1,7 +1,9 @@
 import type {
   WorkspaceStatus,
-  WorkspaceStatusDefinition
+  WorkspaceStatusDefinition,
+  Worktree
 } from '../../../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   parseWorkspaceLaneFullIds,
   resolveFullLaneDropIndex
@@ -198,6 +200,19 @@ export function updateWorkspaceKanbanSidebarDropTargetVisual(args: {
   return target
 }
 
+/** The board lane a card is shown in: a nested card follows its shown ancestor, so its own saved status can differ. */
+export function shownBoardLane(
+  groups: readonly WorktreeDragGroup[],
+  row: Worktree,
+  workspaceStatuses: readonly WorkspaceStatusDefinition[]
+): WorkspaceStatus {
+  const key = getWorktreeHostIdentity(row)
+  return (
+    groups.find((group) => group.worktreeIds.includes(key))?.key ??
+    getWorkspaceStatus(row, workspaceStatuses)
+  )
+}
+
 export function buildWorkspaceKanbanSidebarDropUpdates(args: {
   worktreeIds: readonly string[]
   status: WorkspaceStatus
@@ -215,8 +230,10 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
   updates: WorktreeMetaBatchUpdate[]
   shouldSwitchToManual: boolean
 } {
+  const shownLane = (row: Worktree): WorkspaceStatus =>
+    shownBoardLane(args.groups, row, args.workspaceStatuses)
   const sourceGroupKeys = args.worktreeIds.flatMap((worktreeId) =>
-    args.rowsFor.status(worktreeId).map((row) => getWorkspaceStatus(row, args.workspaceStatuses))
+    args.rowsFor.status(worktreeId).map(shownLane)
   )
   const writeManualOrder = shouldWriteManualOrderForGroupDrop({
     sortBy: args.sortBy,
@@ -242,6 +259,7 @@ export function buildWorkspaceKanbanSidebarDropUpdates(args: {
       statusIds: args.worktreeIds,
       status: args.status,
       workspaceStatuses: args.workspaceStatuses,
+      currentStatus: shownLane,
       orderUpdatesByKey: order.updates
     }),
     shouldSwitchToManual: writeManualOrder && order.changed

@@ -12,7 +12,11 @@ import {
   buildManualOrderUpdatesForVisibleGroups,
   shouldWriteManualOrderForGroupDrop
 } from './worktree-manual-order'
-import { buildWorkspaceKanbanSidebarDropUpdates } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
+import {
+  buildWorkspaceKanbanSidebarDropUpdates,
+  getWorkspaceKanbanSidebarDropGroups,
+  shownBoardLane
+} from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import { switchSortToManualAfterDrop } from '../listing/manual-sort-switch-toast'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
@@ -187,7 +191,9 @@ export function shouldShowWorkspaceBoardDropIndicator(
   return shouldWriteManualOrderForGroupDrop({
     sortBy,
     sourceGroupKeys: worktreeIds.flatMap((worktreeId) =>
-      rowsFor.status(worktreeId).map((row) => getWorkspaceStatus(row, workspaceStatuses))
+      rowsFor
+        .status(worktreeId)
+        .map((row) => shownBoardLane(getWorkspaceKanbanSidebarDropGroups(), row, workspaceStatuses))
     ),
     targetGroupKey: status
   })
