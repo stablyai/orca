@@ -112,7 +112,10 @@ export function registerBackendCatalogIpcHandlers(options: {
       void hostSend(null, 'worktrees:changed', [renamed ? { repoId, renamed } : { repoId }])
     },
     workspaceMetadataSet: (set) => void hostSend(null, 'worktrees:metadataSet', [set]),
-    workspaceCleanupRunFinished: (run) => void hostSend(null, 'workspaceCleanup:runFinished', [run])
+    workspaceCleanupRunFinished: (run) =>
+      void hostSend(null, 'workspaceCleanup:runFinished', [run]),
+    codexHistorySizeChanged: () =>
+      void hostSend(null, 'workspaceCleanup:codexHistorySizeChanged', [])
   })
   setWorktreeCatalogRemoteClientNotifier(runtime)
   const stopSparse = registerSparseCheckoutCacheInvalidation(null, store)

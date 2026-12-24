@@ -30,6 +30,8 @@ export type WorkspaceCleanupApi = {
   finishRemovalSnapshotPruneBatch?: (args: WorkspaceCleanupSnapshotPruneBatchArgs) => Promise<void>
   /** This app's own cleanup runner finished a run. */
   onRunFinished: (callback: (run: WorkspaceCleanupRunFinishedEvent['run']) => void) => () => void
+  /** This app freed Codex history outside a cleanup run. */
+  onCodexHistorySizeChanged: (callback: () => void) => () => void
 }
 
 export type WorkspaceSpaceApi = {
