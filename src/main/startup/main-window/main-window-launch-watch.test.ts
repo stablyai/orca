@@ -160,13 +160,13 @@ describe('watchMainWindowLaunch', () => {
     }
   })
 
-  it('re-arms at most once for sleep and once for a late timer, and stays silent on quit', () => {
+  it('re-arms once for sleep (ending quietly on a second sleep) and once for a late timer, and stays silent on quit', () => {
     vi.useFakeTimers()
 
     let currentNow = 0
     vi.spyOn(performance, 'now').mockImplementation(() => currentNow)
 
-    // Sleep re-arms once, not a second time even if the machine sleeps again.
+    // Sleep re-arms once; a second sleep ends quietly without reporting.
     let powerGen = 1
     powerGenerationMock.mockImplementation(() => powerGen)
     const sleepFake = createFakeWindow()
@@ -178,7 +178,8 @@ describe('watchMainWindowLaunch', () => {
     powerGen = 3
     currentNow += MAIN_WINDOW_LAUNCH_TIMEOUT_MS + MAIN_WINDOW_LAUNCH_LATE_GRACE_MS + 1
     vi.advanceTimersByTime(MAIN_WINDOW_LAUNCH_TIMEOUT_MS)
-    expect(reportedReasons()).toEqual(['page_never_loaded'])
+    expect(reportedReasons()).toEqual([])
+    expect(sleepFake.ipcEmitter.listenerCount('crashReports:recordBreadcrumb')).toBe(0)
 
     // Late timer re-arms once, not a second time even if the next timer is also late.
     trackMock.mockClear()
