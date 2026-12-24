@@ -55,13 +55,20 @@ async function getEnforceableExpectUrl(
   }
   const capabilities =
     runtimeCapabilities ?? (await client.call<RuntimeStatus>('status.get')).result.capabilities
-  if (!capabilities?.includes(requiredCapability)) {
+  assertBrowserExpectUrlSupported(capabilities, requiredCapability)
+  return expectUrl
+}
+
+export function assertBrowserExpectUrlSupported(
+  capabilities: unknown,
+  requiredCapability: string = BROWSER_EXPECT_URL_RUNTIME_CAPABILITY
+): void {
+  if (!Array.isArray(capabilities) || !capabilities.includes(requiredCapability)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca runtime cannot check --expect-url yet. Update Orca on it or drop the flag.'
     )
   }
-  return expectUrl
 }
 
 /** Unscoped commands fall back to the tab a person is looking at, so remote callers and chat agents must name their target. */
@@ -107,7 +114,7 @@ export async function getScopedBrowserWorktreeSelector(
   return worktree
 }
 
-async function getBrowserPageTarget(
+export async function getBrowserPageTarget(
   flags: Map<string, string | boolean>,
   pageFlag: string | undefined,
   cwd: string,

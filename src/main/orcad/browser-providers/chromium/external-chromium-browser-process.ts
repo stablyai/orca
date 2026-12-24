@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
 import { notifyRuntimeBrowserEngineTabsChanged } from '../../../runtime/browser/installation/runtime-browser-engine-tab-events'
-import { BrowserError } from '../../../browser/browser-error'
+import { assertNoUnsupportedEvalGuard, BrowserError } from '../../../browser/browser-error'
 import { assertUploadFilesExist } from '../../../browser/cdp/input/browser-upload-files'
 import {
   agentBrowserEvalCommand,
@@ -104,6 +104,7 @@ export class ExternalChromiumBrowserProcess {
     args: unknown[]
   ): Promise<unknown> {
     const params = (args[0] ?? {}) as Record<string, unknown>
+    assertNoUnsupportedEvalGuard(method, params.expectProfileId)
     if (method === 'browserTabCreate') {
       return this.tabs.createTab(host, params)
     }

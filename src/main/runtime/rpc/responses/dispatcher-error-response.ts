@@ -1,5 +1,10 @@
 import { BranchSwitchLandedWithWarningError } from '../../../git/worktrees/checkout/branch-switch'
 import { mapBrowserError } from './browser-error-response'
+import {
+  BROWSER_EVAL_ORIGIN_METHOD,
+  originEvalOutcome,
+  originEvalPublicError
+} from '../../../../shared/browser/automation/browser-eval-origin'
 import { ZodError } from 'zod'
 import {
   InvalidArgumentError,
@@ -41,7 +46,17 @@ export function mapDispatcherError(
   meta: RpcEnvelopeMeta,
   error: unknown
 ): RpcResponse {
-  const reply = withEffectFreeRefusal(request, error, mapErrorByKind(request, meta, error))
+  const response = mapErrorByKind(request, meta, error)
+  if (request.method === BROWSER_EVAL_ORIGIN_METHOD && !response.ok) {
+    return {
+      ...response,
+      error: originEvalPublicError(
+        response.error.code,
+        originEvalOutcome(response.error.data) ?? true
+      )
+    }
+  }
+  const reply = withEffectFreeRefusal(request, error, response)
   if (
     !reply.ok &&
     request.method === 'worktree.rm' &&

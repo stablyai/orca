@@ -53,3 +53,6 @@ export class RuntimeRpcFailureError extends RuntimeClientError {
     }
   }
 }
+
+/** The RPC failure belongs to a staged reply read, after the original reply was staged. */
+export class RuntimeStagedReplyReadError extends RuntimeRpcFailureError {}

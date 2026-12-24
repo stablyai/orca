@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
+  isBrowserEvalOriginId,
+  isExactHttpsOrigin
+} from '../../browser/automation/browser-eval-origin'
+import {
   BrowserTarget,
   ExpectUrlBrowserTarget,
   OptionalFiniteNumber,
@@ -69,7 +73,26 @@ export const FullScreenshot = lazyZodSchema(() =>
 
 export const Eval = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({
-    expression: requiredString('Missing required --expression')
+    expression: requiredString('Missing required --expression'),
+    expectProfileId: z
+      .never({ error: 'Use browser.evalGuarded for a profile precondition' })
+      .optional()
+  })
+)
+
+export const EvalAtOrigin = lazyZodSchema(() =>
+  z.strictObject({
+    expression: requiredString('Missing required --expression'),
+    expectOrigin: z.string().refine(isExactHttpsOrigin, 'Expected a canonical HTTPS origin'),
+    expectProfileId: z.string().refine(isBrowserEvalOriginId, 'Expected a browser profile ID')
+  })
+)
+
+export const EvalGuarded = lazyZodSchema(() =>
+  Eval.extend({
+    page: requiredString('Missing required --page'),
+    expectUrl: ExpectUrlBrowserTarget.shape.expectUrl.unwrap(),
+    expectProfileId: z.string().min(1)
   })
 )
 

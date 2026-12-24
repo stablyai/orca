@@ -1,7 +1,7 @@
 /** Only orcad-local CLI browser calls forward to desktops; paired clients must never bounce back. */
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { BrowserError } from '../../browser/browser-error'
+import { BrowserError, guardedBrowserEvalUnsupported } from '../../browser/browser-error'
 import { stripWithheldActionEffectsPage } from '../../browser/agent-browser/agent-browser-withheld-page-text'
 import { assertUploadFilesExist } from '../../browser/cdp/input/browser-upload-files'
 import {
@@ -90,6 +90,9 @@ export async function routeDesktopBrowserBridgeRpc(options: {
       DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
       DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE
     )
+  }
+  if (method === 'browser.evalGuarded' || method === 'browser.evalAtOrigin') {
+    throw guardedBrowserEvalUnsupported()
   }
   // Never fall back to this host's own browser: goto and click act on the desktop tab.
   if (!forwarded) {

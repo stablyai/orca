@@ -8,6 +8,11 @@ import type {
   BrowserEvalResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../browser-error'
+import type {
+  BrowserEvalAtOriginParams,
+  BrowserEvalAtOriginResult
+} from '../../../../shared/browser/automation/browser-eval-origin'
+import { findOriginEvalPage } from '../session-routing/browser-origin-eval-target'
 import { SCREENSHOT_TIMEOUT_MS, withTimeout } from '../../cdp/commands/cdp-screenshot'
 import { captureFullPageScreenshot } from '../../cdp/commands/cdp-full-page-screenshot'
 import {
@@ -17,6 +22,11 @@ import {
 import { readRasterImageDimensions } from '../../../../shared/file-preview/raster-image-dimensions'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import {
+  GuardedBrowserEvaluation,
+  type GuardedBrowserEvalParams
+} from '../../cdp/commands/cdp-guarded-eval'
+import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { AgentBrowserBridgePageMenuCommands } from './agent-browser-bridge-page-menu-commands'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import { captureRemoteCliBrowserWorkBound } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
@@ -137,6 +147,98 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
       },
       { ensureSession: false }
     )
+  }
+
+  async evaluateAtOrigin(
+    params: BrowserEvalAtOriginParams,
+    signal?: AbortSignal
+  ): Promise<BrowserEvalAtOriginResult> {
+    const select = () =>
+      findOriginEvalPage(params, this.registeredTabsWithoutPopups(), (id) =>
+        this.getWebContents(id)
+      )
+    const selected = select()
+    const { result } = await this.evaluateGuarded(
+      {
+        browserPageId: selected.browserPageId,
+        expectedUrl: selected.url,
+        expectedProfileId: params.expectProfileId,
+        expression: params.expression
+      },
+      undefined,
+      signal,
+      () => {
+        const current = select()
+        if (
+          current.browserPageId !== selected.browserPageId ||
+          current.webContentsId !== selected.webContentsId ||
+          current.url !== selected.url
+        ) {
+          throw new BrowserError(
+            'browser_eval_document_changed',
+            'The selected browser page changed.',
+            {
+              mayHaveStarted: false
+            }
+          )
+        }
+      }
+    )
+    return { result, browserPageId: selected.browserPageId, profileId: params.expectProfileId }
+  }
+
+  async evaluateGuarded(
+    params: GuardedBrowserEvalParams,
+    worktreeId?: string,
+    signal?: AbortSignal,
+    recheckSelection?: () => void
+  ): Promise<BrowserEvalResult> {
+    const evaluation = new GuardedBrowserEvaluation(params)
+    const bound = captureRemoteCliBrowserWorkBound()
+    try {
+      return await this.enqueueTargetedCommand(
+        worktreeId,
+        params.browserPageId,
+        async (_sessionName, target, assertCanDispatch) => {
+          throwIfSignalAborted(signal)
+          const wc = this.requireTargetWebContents(target)
+          const lease = acquireElectronDebugger(wc)
+          try {
+            return await evaluation.run({
+              webContentsId: wc.id,
+              readTarget: () => {
+                const current = this.resolveCommandTarget(worktreeId, params.browserPageId)
+                return {
+                  ...current,
+                  profileId: browserSessionRegistry.profileIdForSession(wc.session),
+                  urls: this.livePageUrls(current)
+                }
+              },
+              send: (method, args) => {
+                const pending = sendGuestCdpCommand(wc, method, args)
+                return method === 'Runtime.callFunctionOn'
+                  ? bound(
+                      pending,
+                      () =>
+                        void wc.debugger.sendCommand('Runtime.terminateExecution').catch(() => {})
+                    )
+                  : pending
+              },
+              assertCanDispatch: () => {
+                assertCanDispatch()
+                recheckSelection?.()
+              },
+              signal
+            })
+          } finally {
+            lease.release()
+          }
+        },
+        { ensureSession: false }
+      )
+    } catch (error) {
+      throw evaluation.failure(error)
+    }
   }
 }
 

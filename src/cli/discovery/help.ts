@@ -13,10 +13,16 @@ import { FLAG_HELP_TEXT } from './flag-help-text'
 import { ROOT_HELP_TEXT_PRIMARY } from './root-help-text-primary'
 import { ROOT_HELP_TEXT_SECONDARY } from './root-help-text-secondary'
 
+import {
+  BROWSER_EVAL_ORIGIN_PATH,
+  isBrowserOriginEvalCommand
+} from '../../shared/browser/automation/browser-eval-origin'
+
 const ROOT_HELP_TEXT = [ROOT_HELP_TEXT_PRIMARY, ROOT_HELP_TEXT_SECONDARY].join('\n')
 
 export function printHelp(specs: CommandSpec[], commandPath: string[] = []): void {
-  console.log(formatHelp(specs, commandPath))
+  const path = isBrowserOriginEvalCommand(commandPath) ? [...BROWSER_EVAL_ORIGIN_PATH] : commandPath
+  console.log(formatHelp(specs, path))
 }
 
 function formatHelp(specs: CommandSpec[], commandPath: string[]): string {

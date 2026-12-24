@@ -6,6 +6,11 @@ import type {
   RpcResponse,
   RpcStreamingMethod
 } from '../core'
+import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import {
+  BROWSER_EVAL_ORIGIN_METHOD,
+  originEvalPublicError
+} from '../../../../shared/browser/automation/browser-eval-origin'
 import { reportAgentShareFailure } from '../../../telemetry/agent-share-failure'
 import { errorResponse } from '../responses/rpc-response'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -59,7 +64,23 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
   options: RpcDispatchStreamingOptions | undefined,
   isTransportSupported: (method: RpcMethod | RpcStreamingMethod) => method is M
 ) {
-  const reject = (rejected: RpcResponse) => ({ rejected })
+  const reject = (rejected: RpcResponse) => ({
+    rejected:
+      rawRequest.method === BROWSER_EVAL_ORIGIN_METHOD && !rejected.ok
+        ? { ...rejected, error: originEvalPublicError(rejected.error.code, false) }
+        : rawRequest.method === 'browser.evalGuarded' && !rejected.ok
+          ? {
+              ...rejected,
+              error: {
+                ...rejected.error,
+                data: {
+                  ...(isRecord(rejected.error.data) ? rejected.error.data : {}),
+                  mayHaveStarted: false
+                }
+              }
+            }
+          : rejected
+  })
   const method = registry.get(rawRequest.method)
   const callerScope = pinnedCallerScope ?? options?.callerScope ?? OWNER_RPC_CALLER_SCOPE
   const denial = denyRpcMethodForCaller(

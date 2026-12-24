@@ -1,4 +1,5 @@
 import { PLUGIN_AUTHORING_KEYS } from '../plugins/plugin-handler-groups'
+import { isBrowserOriginEvalCommand } from '../../shared/browser/automation/browser-eval-origin'
 
 /** Commands that act only on this machine: dispatch ignores --environment / --pairing-code for them, and help does not offer them. */
 export function ignoresRemoteSelection(
@@ -10,6 +11,7 @@ export function ignoresRemoteSelection(
     commandPath[0] === 'auth' ||
     commandPath[0] === 'artifacts' ||
     commandPath[0] === 'environment' ||
+    isBrowserOriginEvalCommand(commandPath) ||
     // Google sign-ins belong to this machine's Orca; the handler refuses explicit remote flags.
     commandPath[0] === 'google' ||
     // Paired servers come from the local store; routing SSH lookup would mix two machines in one list.
