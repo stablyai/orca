@@ -68,6 +68,7 @@ export type SidebarRowPlanInputs = {
   sortBy: WorkspaceSortBy
   /** Visible worktrees in the frozen sort order. */
   worktrees: Worktree[]
+  allWorktrees?: readonly Worktree[]
   repoMap: Map<string, Repo>
   /** Every host's registration of every project (repo.list); repoMap keeps one per id. */
   repos: readonly Repo[]
@@ -113,7 +114,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     workspaceStatuses,
     projectOrderBy,
     lineageById,
-    lineageParentIdentities,
     worktreeMap,
     nestLineage,
     projectGroups,
@@ -121,7 +121,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingCreations,
-    projectGrouping,
     folderWorkspaces,
     hostLabelById,
     defaultHostId,
@@ -133,7 +132,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   )
   const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
   const hiddenGroupIds = fullyHiddenProjectGroupIds(projectGroups, repos)
-  const projectIndex = buildProjectGroupingIndex(projectGrouping)
+  const projectIndex = buildProjectGroupingIndex(inputs.projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
   const renderableFolderWorkspaces = getRenderableFolderWorkspaces(folderWorkspaces, projectGroups)
@@ -148,7 +147,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         lineageById,
         worktreeMap,
         filterRepoIds,
-        lineageParentIdentities,
+        inputs.lineageParentIdentities,
         folders.rows
       )
     : EMPTY_LINEAGE_CHILDREN
@@ -171,6 +170,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         sortBy,
         pinned,
         natural,
+        projectWorktrees: inputs.allWorktrees ?? worktrees,
         displayRootByIdentity,
         folders: naturalFolders,
         lineageChildren,

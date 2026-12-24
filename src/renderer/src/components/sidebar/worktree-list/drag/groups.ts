@@ -32,14 +32,13 @@ export function getDragGroupSectionKey(groupKey: string): string {
 }
 
 /** Group members are host identities: same-id copies on two machines are separate cards to reorder.
- * Rows nested under a folder workspace group by their folder's lane, as getWorktreeDragGroupKeys keys
- * them; every other row groups under the header above it. */
+ * Rows without a section header keep their own drag group. */
 export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup[] {
   const groups: WorktreeDragGroup[] = []
   let hostHeaderKey: string | null = null
   let currentKey: string | null = null
   let currentIds: string[] | null = null
-  let folderLaneIds: Map<string, string[]> | undefined
+  let headerlessIds: Map<string, string[]> | undefined
   let naturalWorktreeKeys: Set<string> | undefined
 
   for (let i = 0; i < rows.length; i += 1) {
@@ -71,13 +70,13 @@ export function getWorktreeDragGroups(rows: HostSectionRow[]): WorktreeDragGroup
         continue
       }
     }
-    if (isFolderLaneSectionKey(row.sectionKey)) {
+    if (isFolderLaneSectionKey(row.sectionKey) || row.inlineProjectName !== undefined) {
       const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
-      folderLaneIds ??= new Map<string, string[]>()
-      let ids = folderLaneIds.get(laneKey)
+      headerlessIds ??= new Map<string, string[]>()
+      let ids = headerlessIds.get(laneKey)
       if (!ids) {
         ids = []
-        folderLaneIds.set(laneKey, ids)
+        headerlessIds.set(laneKey, ids)
         groups.push({ key: laneKey, worktreeIds: ids })
       }
       ids.push(worktreeKey)

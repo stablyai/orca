@@ -203,6 +203,7 @@ export function computeRenderedSidebarRows(
     groupBy: state.groupBy,
     sortBy: state.sortBy,
     worktrees: [...visibleWorktrees],
+    allWorktrees: getIndexedAllWorktrees(worktreesByRepo),
     repoMap,
     repos: state.repos,
     repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap),

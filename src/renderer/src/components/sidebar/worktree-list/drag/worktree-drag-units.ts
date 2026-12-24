@@ -21,6 +21,7 @@ type WorktreeDragUnitRow =
       worktree: { id: string; hostId?: ExecutionHostId }
       depth: number
       sectionKey: string
+      inlineProjectName?: string
     }
   | { type: 'imported-worktrees-card' }
   | { type: 'new-external-worktrees-inbox' }
@@ -73,7 +74,10 @@ export function getWorktreeDragUnitGroups(
   let hostHeaderKey: string | null = null
   let current: { key: string; units: WorktreeDragUnitGroup['units']; fromHeader: boolean } | null =
     null
-  const folderLanes = new Map<string, { key: string; units: WorktreeDragUnitGroup['units'] }>()
+  const headerlessSections = new Map<
+    string,
+    { key: string; units: WorktreeDragUnitGroup['units'] }
+  >()
   // A folder workspace row joins no unit, so the rows nested under it start their own units; within
   // them, a unit is a row plus the deeper rows below it.
   let folderChildUnit: { units: WorktreeDragUnitGroup['units']; depth: number } | null = null
@@ -126,12 +130,12 @@ export function getWorktreeDragUnitGroups(
       }
     }
     let target: { key: string; units: WorktreeDragUnitGroup['units'] } | null = current
-    if (isFolderLaneSectionKey(row.sectionKey)) {
+    if (isFolderLaneSectionKey(row.sectionKey) || row.inlineProjectName !== undefined) {
       const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
-      target = folderLanes.get(laneKey) ?? null
+      target = headerlessSections.get(laneKey) ?? null
       if (!target) {
         target = { key: laneKey, units: [] }
-        folderLanes.set(laneKey, target)
+        headerlessSections.set(laneKey, target)
         groups.push({ key: target.key, units: target.units, worktreeIds: [] })
       }
     } else {

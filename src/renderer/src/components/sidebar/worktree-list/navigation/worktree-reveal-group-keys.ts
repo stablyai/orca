@@ -51,6 +51,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       groupBy: args.groupBy,
       sortBy: 'smart',
       worktrees: [...(args.visibleWorktrees ?? args.worktrees)],
+      allWorktrees: args.worktrees,
       repoMap: args.repoMap,
       // Only the occurrence plan is read, so no row needs every host's registration.
       repos: [...args.repoMap.values()],

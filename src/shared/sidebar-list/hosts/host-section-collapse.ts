@@ -113,6 +113,13 @@ export function scopeHostSectionCollapse(args: {
       sectionCollapsed = args.collapsedGroups.has(collapseKey)
       return [{ ...row, collapseKey }]
     }
+    if (row.type === 'item' && row.inlineProjectName !== undefined) {
+      if (collapsedGroupDepth !== null && row.groupDepth > collapsedGroupDepth) {
+        return []
+      }
+      collapsedGroupDepth = null
+      sectionCollapsed = false
+    }
     return sectionCollapsed || collapsedGroupDepth !== null ? [] : [row]
   })
 }

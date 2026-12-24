@@ -260,6 +260,7 @@ export function planSidebarFeedRows(
     groupBy,
     sortBy: view.sortBy,
     worktrees: visibleWorktrees,
+    allWorktrees,
     repoMap,
     repos,
     repoOfWorktree: index.repoOf,

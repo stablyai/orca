@@ -138,9 +138,15 @@ function headings(args: {
     hasFilters: hide || args.hideSleeping,
     hidePoppedOut: hide
   })
-  return rows.flatMap((row) =>
-    row.type === 'header' ? [row.repo?.id ?? row.projectGroup?.id ?? row.key] : []
-  )
+  return rows.flatMap((row) => {
+    if (row.type === 'project-window-marker') {
+      return [`marker:${row.repoId}`]
+    }
+    if (row.type === 'item' && row.inlineProjectName !== undefined) {
+      return [row.worktree.repoId]
+    }
+    return row.type === 'header' ? [row.repo?.id ?? row.projectGroup?.id ?? row.key] : []
+  })
 }
 
 const ALL = ['Studio', 'api', 'web', 'Vacant', 'zed', 'bare']
@@ -164,6 +170,14 @@ it('hides a project, and then its group, however its workspaces left', () => {
 
 it('keeps every heading with the option off', () => {
   expect(headings({ away: STUDIO, hide: false })).toEqual(ALL)
+  expect(headings({ claimed: ['web'], hide: false })).toEqual([
+    'Studio',
+    'api',
+    'marker:web',
+    'Vacant',
+    'zed',
+    'bare'
+  ])
 })
 
 it('keeps a project another filter empties, one with a workspace being made, and an empty nested group', () => {
