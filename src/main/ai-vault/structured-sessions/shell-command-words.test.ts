@@ -14,7 +14,7 @@ describe('commandProgramIndex', () => {
       ['wsl --distribution-id {0d6c0a4c-3a8e-4f4e-9d4b-1c2d3e4f5a6b} claude --resume s', 'claude']
     ]
     for (const [command, expectedProgram] of cases) {
-      const [words] = [...shellCommands(command)]
+      const [words] = shellCommands(command) ?? []
       const programIndex = commandProgramIndex(words!)
       expect(words?.[programIndex]).toBe(expectedProgram)
     }
@@ -32,29 +32,29 @@ describe('commandProgramIndex', () => {
 
 describe('shellCommands escaping and command substitutions', () => {
   it('keeps escaped parentheses inside words while splitting unescaped grouping after escaped backslashes', () => {
-    expect([...shellCommands('claude --append-system-prompt \\(test\\) --resume sess-1')]).toEqual([
+    expect(shellCommands('claude --append-system-prompt \\(test\\) --resume sess-1')).toEqual([
       ['claude', '--append-system-prompt', '\\(test\\)', '--resume', 'sess-1']
     ])
-    expect([...shellCommands('echo \\\\(claude --resume sess-1)')]).toEqual([
+    expect(shellCommands('echo \\\\(claude --resume sess-1)')).toEqual([
       ['echo', '\\\\()'],
       ['claude', '--resume', 'sess-1']
     ])
-    expect([...shellCommands('\\\\server\\share\\claude.exe --resume sess-1')]).toEqual([
+    expect(shellCommands('\\\\server\\share\\claude.exe --resume sess-1')).toEqual([
       ['\\\\server\\share\\claude.exe', '--resume', 'sess-1']
     ])
   })
 
   it('restores the enclosing command across nested command substitutions and preserves unclosed inner commands', () => {
-    expect([...shellCommands('echo $(pwd) claude --resume sess-1')]).toEqual([
+    expect(shellCommands('echo $(pwd) claude --resume sess-1')).toEqual([
       ['echo', '$()', 'claude', '--resume', 'sess-1'],
       ['pwd']
     ])
-    expect([...shellCommands('echo $(printf %s $(pwd)) claude --resume sess-1')]).toEqual([
+    expect(shellCommands('echo $(printf %s $(pwd)) claude --resume sess-1')).toEqual([
       ['echo', '$()', 'claude', '--resume', 'sess-1'],
       ['printf', '%s', '$()'],
       ['pwd']
     ])
-    expect([...shellCommands('echo $(claude --resume sess-1')]).toEqual([
+    expect(shellCommands('echo $(claude --resume sess-1')).toEqual([
       ['echo', '$()'],
       ['claude', '--resume', 'sess-1']
     ])

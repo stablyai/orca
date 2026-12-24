@@ -258,7 +258,25 @@ function sameIdInAnyCase(target: string, rowSessionId: string): boolean {
   return target.toLowerCase() === rowSessionId.toLowerCase()
 }
 
+/** A line that could not be read may resume any session, from any folder. */
+function possibleResume({
+  definition,
+  sessionHistory
+}: StructuredAgentRuntimeMetadata): ResumeInvocation {
+  return {
+    target: null,
+    provider: definition.agent,
+    history: sessionHistory,
+    commandIndex: 0,
+    launcherWords: []
+  }
+}
+
 export function parseResumeInvocations(command: string | readonly string[]): ResumeInvocation[] {
+  const commands = typeof command === 'string' ? shellCommands(command) : [command]
+  if (!commands) {
+    return STRUCTURED_AGENT_RUNTIME_METADATA.map(possibleResume)
+  }
   // One binary can run the chats of several agents; a resume of it is checked against each.
   const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
   for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
@@ -269,7 +287,7 @@ export function parseResumeInvocations(command: string | readonly string[]): Res
   // Match programs only; agent names in arguments and prompts cannot resume sessions.
   const invocations: ResumeInvocation[] = []
   let commandIndex = 0
-  for (const words of typeof command === 'string' ? shellCommands(command) : [command]) {
+  for (const words of commands) {
     const index = commandIndex++
     const program = commandProgramIndex(words, process.platform === 'win32')
     if (program < 0) {

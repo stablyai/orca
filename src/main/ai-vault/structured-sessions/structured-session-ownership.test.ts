@@ -38,6 +38,18 @@ it.each([
   ).rejects.toThrow('agent_session_conflict')
 })
 
+it('refuses a line with too many commands to read, but not a long quoted prompt', async () => {
+  installOwnership()
+  const ensure = async () => undefined
+  await expect(
+    assertLegacyAiVaultResumeCommandAllowed(
+      `${'echo a; '.repeat(20_000)}codex resume ${PROVIDER_SESSION}`,
+      ensure
+    )
+  ).rejects.toThrow('agent_session_conflict')
+  await assertLegacyAiVaultResumeCommandAllowed(`codex "${'fix (this) '.repeat(20_000)}"`, ensure)
+})
+
 it('blocks an Agent Teams lead from writing a chat-owned Claude session but allows a fork', async () => {
   installOwnership({ provider: 'claude' })
   const command = `env FOO=1 orca-ide claude-teams --resume ${PROVIDER_SESSION}`
