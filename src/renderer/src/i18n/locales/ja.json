@@ -33491,7 +33491,7 @@
         "generated": "{{sender}} の署名（設定済みの署名シークレットを使用）",
         "pasted": "{{sender}} の署名（あなたの {{sender}} シークレットを使用）"
       },
-      "starts": "開始するオートメーション",
+      "starts": "開始",
       "onlyWhen": "次の場合のみ",
       "editInChat": "チャットで編集",
       "everyCall": "すべての呼び出し",
