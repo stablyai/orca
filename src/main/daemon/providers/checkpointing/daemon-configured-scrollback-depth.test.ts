@@ -10,7 +10,7 @@ afterEach(() => setHistoryRestoreScrollbackSource(null))
 
 it.each([
   { name: 'keeps the default depth', configured: 5_000 },
-  { name: 'keeps a raised setting', configured: 12_000 }
+  { name: 'keeps a raised setting', configured: 10_000 }
 ])('$name when history is compacted, revealed and restored', async ({ configured }) => {
   // The setting is raised after the session started.
   let setting = 5_000

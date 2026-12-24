@@ -4,7 +4,7 @@ import {
 } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 
 /** Every save and reveal replays this many rows in the app's main process, so it stays below the setting's own maximum. */
-export const HISTORY_RESTORE_SCROLLBACK_ROWS_MAX = 25_000
+export const HISTORY_RESTORE_SCROLLBACK_ROWS_MAX = 10_000
 
 let readConfiguredRows: (() => unknown) | null = null
 

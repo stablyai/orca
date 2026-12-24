@@ -29,10 +29,10 @@ it('keeps a phone snapshot at its own depth while the local window reads deeper 
   runtime.registerPty('pty', 'repo::/worktree')
   runtime.synchronizePtyOutputSequenceFromProvider('pty', { value: 1, generation: 'continued' })
 
-  const deep = runtime.serializeHiddenOutputRecoveryBuffer('pty', { scrollbackRows: 25_000 })
+  const deep = runtime.serializeHiddenOutputRecoveryBuffer('pty', { scrollbackRows: 10_000 })
   const phone = serializeBudgetedMobileSnapshot(runtime, 'pty')
 
-  expect((await deep)?.data.match(/\n/g)).toHaveLength(25_000)
+  expect((await deep)?.data.match(/\n/g)).toHaveLength(10_000)
   expect((await phone)?.data.match(/\n/g)).toHaveLength(1_000)
   // Overlapping history reads of one session fall back to its live rows.
   expect(overlapped).toBe(false)
