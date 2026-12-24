@@ -448,6 +448,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalAgentDashboardEverEnabled?: boolean
   /** Experimental: panel beside chats and terminals listing the agents each agent works with; off mounts nothing. */
   experimentalOrchestrationPanel?: boolean
+  /** Experimental: a Call button in the chat composer that keeps the microphone open and sends each spoken turn to the chat's agent. */
+  experimentalLiveCall?: boolean
   /** Experimental: icon-only app rail left of the workspace list for switching between Orca destinations; on for new profiles, off for profiles saved before this default. */
   experimentalAppRail?: boolean
   /** App rail slides off-screen and peeks back on left-edge hover or keyboard focus, like the macOS Dock's auto-hide. */

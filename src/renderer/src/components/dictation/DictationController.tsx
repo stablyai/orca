@@ -45,6 +45,7 @@ import {
   type DictationSessionEvent
 } from './dictation-session-machine'
 import { appStoreActions } from '@/store/actions'
+import { LiveCallHost } from '../live/LiveCallController'
 
 export function DictationController() {
   const dictationState = useAppStoreKey('dictationState')
@@ -413,15 +414,18 @@ export function DictationController() {
   })
 
   return (
-    <DictationIndicator
-      key={recordingKey}
-      captureLive={captureLive}
-      anchor={pillAnchor}
-      failure={failure}
-      queued={queuedSend.queuedKind}
-      cleanup={cleanup}
-      setup={setupTarget}
-      onSetupClose={closeSetup}
-    />
+    <>
+      <LiveCallHost />
+      <DictationIndicator
+        key={recordingKey}
+        captureLive={captureLive}
+        anchor={pillAnchor}
+        failure={failure}
+        queued={queuedSend.queuedKind}
+        cleanup={cleanup}
+        setup={setupTarget}
+        onSetupClose={closeSetup}
+      />
+    </>
   )
 }

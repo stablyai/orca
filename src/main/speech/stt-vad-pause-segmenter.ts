@@ -35,10 +35,11 @@ export class VadPauseSegmenter {
     private readonly vad: VadStream,
     sampleRate: number,
     private readonly frameSamples: number,
-    private readonly cutsAtPauses: () => boolean = () => true
+    private readonly cutsAtPauses: () => boolean = () => true,
+    pauseSeconds = VAD_PAUSE_SECONDS
   ) {
     this.phrase = new OfflineAudioChunker(sampleRate)
-    this.pauseFrames = Math.ceil((VAD_PAUSE_SECONDS * sampleRate) / frameSamples)
+    this.pauseFrames = Math.ceil((pauseSeconds * sampleRate) / frameSamples)
     this.minSpeechFrames = Math.ceil((MIN_PHRASE_SPEECH_SECONDS * sampleRate) / frameSamples)
     this.prerollSamples = Math.round(SPEECH_PREROLL_SECONDS * sampleRate)
   }
@@ -51,6 +52,14 @@ export class VadPauseSegmenter {
   /** At least a phrase's worth of speech not cut yet (a lone click isn't); after a detector error, until stop. */
   get phraseOpen(): boolean {
     return this.inSpeech && (this.vadFailed || this.speechFrames >= this.minSpeechFrames)
+  }
+
+  get failed(): boolean {
+    return this.vadFailed
+  }
+
+  openPhrase(): Float32Array | null {
+    return this.phraseOpen ? this.phrase.peek() : null
   }
 
   /** Return the phrases that ended (or reached the decode bound) within these samples. */

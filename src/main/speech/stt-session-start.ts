@@ -3,8 +3,8 @@ import { engineDictationLanguage } from '../../shared/speech/models/dictation-la
 import type { SpeechModelManifest } from '../../shared/speech/speech-types'
 import { getCatalogModel } from './model-catalog'
 import { OpenAiTranscriptionSession } from './openai-transcription-client'
-import { resolveCloudTranscriptionTarget } from './cloud-transcription-target'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
+import type { CloudTranscriptionTarget } from './cloud-transcription-target'
 import type { SttEventSink } from './stt-service'
 import {
   MAX_STT_SESSIONS,
@@ -30,6 +30,10 @@ import {
 import { START_DICTATION_TIMEOUT_MS } from '../../shared/speech/dictation/dictation-finish-deadlines'
 import { STT_WORKER_EXITED_ERROR } from './stt-worker-process'
 import { sileroVadModelPath } from './speech-vad-model'
+import { OpenMicCloudSession, recipientForCall } from './stt-open-mic-cloud-session'
+import { OPEN_MIC_NEEDS_VAD_ERROR } from './stt-open-mic-stream'
+
+export { OPEN_MIC_NEEDS_VAD_ERROR }
 
 export async function startSttDictation(
   state: SttSessionState,
@@ -38,7 +42,9 @@ export async function startSttDictation(
   vocabulary: string[] = [],
   owner = 'desktop',
   language?: string,
-  prepareSink?: () => Promise<SttEventSink>
+  prepareSink?: () => Promise<SttEventSink>,
+  openMic = false,
+  openMicCall?: string
 ): Promise<void> {
   const existing = state.sessions.get(owner)
   if (existing?.phase === 'starting') {
@@ -54,7 +60,17 @@ export async function startSttDictation(
   }
   if (existing?.phase === 'stopping') {
     await existing.stopPromise
-    return startSttDictation(state, modelId, sink, vocabulary, owner, language, prepareSink)
+    return startSttDictation(
+      state,
+      modelId,
+      sink,
+      vocabulary,
+      owner,
+      language,
+      prepareSink,
+      openMic,
+      openMicCall
+    )
   }
 
   const manifest = getCatalogModel(modelId)
@@ -79,6 +95,7 @@ export async function startSttDictation(
     config,
     modelId,
     vocabulary,
+    openMic,
     engine: null,
     cloud: null,
     phase: 'starting',
@@ -98,16 +115,27 @@ export async function startSttDictation(
       if (state.engine !== engine) {
         throw new Error(STT_WORKER_EXITED_ERROR)
       }
+      // No detector in this process. One that landed since reloads it once idle (SttService), so a retry works.
+      if (openMic && !engine.vadModelPath) {
+        throw new Error(OPEN_MIC_NEEDS_VAD_ERROR)
+      }
     } else {
       assertTeamAllowsCloudVoice()
       await requireModelReady(state, modelId)
       // A cloud dictation needs no recognizer; free one nobody else uses.
       await teardownIdleSttEngine(state)
-      session.cloud = new OpenAiTranscriptionSession(
-        () => resolveCloudTranscriptionTarget(modelId),
-        engineDictationLanguage(manifest, language),
-        vocabulary
-      )
+      const cloudLanguage = engineDictationLanguage(manifest, language)
+      const readTarget = (): Promise<CloudTranscriptionTarget> => state.resolveCloudTarget(modelId)
+      session.cloud = openMic
+        ? new OpenMicCloudSession(
+            readTarget,
+            // Why per call: Unmute opens a new session, which must not move the call to a provider chosen since.
+            recipientForCall(state.openMicRecipients, openMicCall, await readTarget()),
+            cloudLanguage,
+            vocabulary,
+            () => session.sink
+          )
+        : new OpenAiTranscriptionSession(readTarget, cloudLanguage, vocabulary)
     }
     throwIfCanceled(state, session)
     session.phase = 'active'
@@ -184,11 +212,12 @@ async function acquireSttEngine(
 // The stream opens before this session can feed it, so all of its audio decodes with its vocabulary.
 function bindSttEngine(session: SttSession, engine: SttEngine): SttEngine {
   session.engine = engine
-  if (session.vocabulary.length > 0) {
+  if (session.vocabulary.length > 0 || session.openMic) {
     engine.worker.postMessage({
       type: 'open',
       streamId: session.streamId,
-      vocabulary: session.vocabulary
+      vocabulary: session.vocabulary,
+      ...(session.openMic ? { openMic: true } : {})
     })
   }
   return engine
@@ -237,6 +266,20 @@ export function spawnSttEngine(
       throw error
     })
   }
+  // Why: the detector's file can be there and still fail to load, and an open mic without it hears no pauses.
+  // Why kept listening: a CPU process that replaces the first one can fail to load it too, mid-call.
+  const noteDetector = (message: { type: string; hearsPauses?: boolean }): void => {
+    if (message.type !== 'ready' || message.hearsPauses !== false) {
+      return
+    }
+    engine.vadModelPath = undefined
+    for (const session of state.sessions.values()) {
+      if (session.engine === engine && session.openMic && session.phase === 'active') {
+        session.sink({ type: 'error', error: OPEN_MIC_NEEDS_VAD_ERROR })
+      }
+    }
+  }
+  worker.on('message', noteDetector)
   // Every awaiting session sees the rejection; this only keeps an unawaited one from being reported.
   engine.ready.catch(() => undefined)
   state.engine = engine

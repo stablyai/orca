@@ -26,6 +26,8 @@ import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
+import { NativeChatCallButton } from './NativeChatCallButton'
+import { useLiveCallEnabled } from '../../../live/LiveCallController'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -35,6 +37,8 @@ export type NativeChatComposerActionsProps = {
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   attachDisabled: boolean
   dictationDisabled: boolean
+  /** The chat a call from this composer talks to; absent where a call cannot start. */
+  callScopeKey?: string
   sendDisabled: boolean
   /** The id of the line saying why Save is disabled, which the message box also points to. */
   saveReasonId?: string
@@ -84,6 +88,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   editSession,
   attachDisabled,
   dictationDisabled,
+  callScopeKey,
   sendDisabled,
   saveReasonId,
   sendBlockedReason,
@@ -115,6 +120,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   launchPrompt = false
 }: NativeChatComposerActionsProps): React.JSX.Element {
   const t = useTranslate()
+  const callEnabled = useLiveCallEnabled()
   useUiLanguageRevision()
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const saveReason =
@@ -230,6 +236,10 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldEnd={onDictationHoldEnd}
     />
   )
+  const call =
+    callEnabled && callScopeKey && !editSession ? (
+      <NativeChatCallButton scopeKey={callScopeKey} disabled={dictationDisabled} />
+    ) : null
   if (launchPrompt) {
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
@@ -317,6 +327,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           }
         ]
       : []),
+    ...(call ? [{ id: 'call', priority: 2, content: call }] : []),
     { id: 'dictation', priority: 2, content: dictation },
     ...(draftNotSaved
       ? [{ id: 'draft', priority: 1, content: <NativeChatComposerDraftNotSavedIcon shown /> }]

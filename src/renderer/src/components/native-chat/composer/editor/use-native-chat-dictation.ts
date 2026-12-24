@@ -2,6 +2,8 @@ import { useCallback, useState, type RefObject } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
 
+export { useLiveCallComposerBridge as useCallBridge } from '../../../live/use-live-call-composer-bridge'
+
 export function useNativeChatDictation(
   textareaRef: RefObject<{ focus: () => void } | null>,
   disabled: boolean
