@@ -9,7 +9,9 @@ import {
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
+  isContainerMemberDeclarator,
   isCppLocalDeclarator,
+  isEnumMember,
   resolveDeclarationNode
 } from './tree-sitter-document-symbol-kinds'
 
@@ -66,8 +68,10 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Class fields, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      // Container members, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
       const secondary: DocumentSymbolItem[] = []
+      // Enum members fill only what is left after fields.
+      const enumMembers: DocumentSymbolItem[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
@@ -91,11 +95,16 @@ export async function findAllDefinitionsInText(
           continue
         }
         const isField = isClassFieldDeclarator(declNode)
-        const isSecondary =
-          isField || declNode.type === 'variable_assignment' || declNode.type === 'declaration'
+        const overflow = isEnumMember(declNode)
+          ? enumMembers
+          : isContainerMemberDeclarator(declNode) ||
+              declNode.type === 'variable_assignment' ||
+              declNode.type === 'declaration'
+            ? secondary
+            : null
         if (
-          isSecondary
-            ? secondary.length >= MAX_DOCUMENT_SYMBOLS
+          overflow
+            ? overflow.length >= MAX_DOCUMENT_SYMBOLS
             : !shouldIncludeDocumentSymbol(declNode)
         ) {
           continue
@@ -119,8 +128,8 @@ export async function findAllDefinitionsInText(
           rangeEndLine: declNode.endPosition.row + 1,
           rangeEndColumn: declNode.endPosition.column + 1
         }
-        if (isSecondary) {
-          secondary.push(item)
+        if (overflow) {
+          overflow.push(item)
           continue
         }
         items.push(item)
@@ -128,9 +137,9 @@ export async function findAllDefinitionsInText(
           break
         }
       }
-      return [...items, ...secondary.slice(0, MAX_DOCUMENT_SYMBOLS - items.length)].sort(
-        (a, b) => a.line - b.line || a.column - b.column
-      )
+      return [...items, ...secondary, ...enumMembers]
+        .slice(0, MAX_DOCUMENT_SYMBOLS)
+        .sort((a, b) => a.line - b.line || a.column - b.column)
     },
     []
   )
