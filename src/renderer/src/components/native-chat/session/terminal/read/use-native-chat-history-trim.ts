@@ -58,9 +58,11 @@ export function useNativeChatHistoryTrim({
     }
   }, [historyHoldsRef])
 
-  const trimHistory = useCallback(() => {
+  const trimHistory = useCallback((): boolean | void => {
+    if (historyHoldsRef.current > 0) {
+      return false
+    }
     if (
-      historyHoldsRef.current > 0 ||
       !latestEnabled.current ||
       latestSessionId.current !== sessionId ||
       latestTransport.current !== transport
