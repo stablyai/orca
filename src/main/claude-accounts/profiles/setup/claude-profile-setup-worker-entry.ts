@@ -1,6 +1,6 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { ClaudeHookService } from '../../../claude/hook-service'
-import { setWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-files'
+import { setWindowsClaudeHookHelperBlocked } from '../../../claude/hooks/windows-hook-helper-state'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 import type { ClaudeProfileSetupJob } from './claude-profile-setup-worker'
 import { installWorkerSendLedger } from '../../../worker-threads/worker-send-ledger'

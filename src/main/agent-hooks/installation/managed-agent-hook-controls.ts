@@ -54,6 +54,7 @@ type InstallOptions = {
   shouldContinue?: (agent: AgentHookWriteTarget) => boolean
   agents?: readonly AgentHookWriteTarget[]
   skipCliCheck?: boolean
+  probeHelper?: boolean
 }
 
 type ApplyOptions = InstallOptions & {
@@ -206,7 +207,7 @@ async function installHooks(
       continue
     }
     const cliVersion =
-      agent === 'claude' ? await probeClaudeHookInstall(presence?.executablePath) : null
+      agent === 'claude' ? await probeClaudeHookInstall(presence?.executablePath, options) : null
     if (admitted && agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
       continue
     }
