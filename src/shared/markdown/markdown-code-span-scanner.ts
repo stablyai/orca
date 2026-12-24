@@ -9,9 +9,9 @@ import {
   forEachMarkdownLine
 } from './markdown-fence-scanner'
 
-const BLANK_LINE = /^[ \t\r]*$/
+export const BLANK_LINE = /^[ \t\r]*$/
 const BLOCKQUOTE_PREFIX = /^(?: {0,3}>[ \t]?)+/
-const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
+export const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
 const LEADING_WHITESPACE = /^[ \t]*/
 
 // Match marked’s block tags: div interrupts a paragraph, while br stays inline.

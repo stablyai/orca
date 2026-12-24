@@ -5,10 +5,7 @@ import type { AgentJournalMessageItem } from '../../../../shared/agent-session/j
 import type * as usageLimitAccounts from '../recovery/structured-agent-session-usage-limit-account-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type {
-  AgentModelCatalogSource,
-  AgentModelCatalogService
-} from '../../agent-model-catalog/agent-model-catalog-service-contract'
+import type * as modelCatalogs from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
 import type * as OpenTypes from './structured-agent-session-conversation-open'
@@ -33,10 +30,7 @@ import type {
   SwitchAccountHomeResolver
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
-import type {
-  AgentSessionNamingError,
-  AgentSessionStatusSummary
-} from '../../../../shared/agent-session/agent-session-wire'
+import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
@@ -67,6 +61,7 @@ import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
+import type { StructuredSidecarPromptSuggestionsHostHook } from '../../prompt-suggestions/structured-prompt-suggestion-wiring'
 
 export type StructuredAgentSessionCaller = {
   callerKey: string
@@ -128,7 +123,7 @@ export type StructuredAgentSessionProviderChild = StructuredAgentSessionProvider
   /** Selection it was prepared for, when a failed restore leaves `accountKey` elsewhere (memory only). */
   readonly accountTarget?: string
   /** The launch source that may publish observations for this child. */
-  readonly catalogSource?: AgentModelCatalogSource
+  readonly catalogSource?: modelCatalogs.AgentModelCatalogSource
   /** Read adapter-held sends at each decision. */
   readonly heldSends?: () => ReadonlySet<string> | undefined
   readonly exitObservation?: DeferredStructuredAgentSessionEventSink['exitObservation']
@@ -173,6 +168,7 @@ export type StructuredAgentSessionHostSession = {
   params: AgentSessionAttachParams
   /** Read-only conversations own no child and prove neither child exit nor lease release. */
   child: StructuredAgentSessionProviderChild | null
+  lastPlanWrite?: JournalWriterCommit['planWrite']
   lastProviderTurnCommit?: IdleRefresh.StructuredAgentSessionTurnCommit
   lastEndedChild?: StructuredAgentSessionEndedChild
   replayProgress?: ReplayProgress
@@ -182,7 +178,9 @@ export type StructuredAgentSessionHostSession = {
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
   /** One live restart action owns progress. */
-  restartResume?: NonNullable<AgentSessionStatusSummary['restartResume']> & { operationId: string }
+  restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
+    operationId: string
+  }
 }
 
 export type StructuredAgentSessionHostDeps = {
@@ -265,6 +263,8 @@ export type StructuredAgentSessionHostDeps = {
     isSupersededRun?: SupersededRunCheck
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** Settles once this start has carried on what the last run cut; groups go on from there. */
+  restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
   hasOpenDispatch?: IdleRefresh.DispatchWorkCheck
@@ -308,13 +308,13 @@ export type StructuredAgentSessionHostDeps = {
   ) => void
   /** replay distinguishes restored/projected state from fresh journal events. */
   onSessionStatusChanged?: (
-    summary: AgentSessionStatusSummary,
+    summary: Wire.AgentSessionStatusSummary,
     options: StructuredAgentSessionStatusObserverOptions
   ) => void
   /** Publishes held sessions; absent means no structured sessions in status-store readers. */
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
-  modelCatalog?: AgentModelCatalogService
+  modelCatalog?: modelCatalogs.AgentModelCatalogService
   /** A bot's look-around or tidy-up launches and runs its turns asking, whatever its chat chose. */
   isReadOnlySession?: (sessionId: string) => boolean
   /** An ephemeral session saves no provider history on disk, so usage-limit auto-continue skips it. */
@@ -353,6 +353,7 @@ export type StructuredAgentSessionHostDeps = {
   nameProviderConversation?: (record: AgentSessionRecord) => void
   /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */
   rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
+  sidecarPromptSuggestions?: StructuredSidecarPromptSuggestionsHostHook
 }
 
 /** Whether a turn of this session that ended with this outcome is no news. */
@@ -362,7 +363,7 @@ export type QuietTurnEnd = (id: string, out: 'success' | 'failure', ul?: boolean
 export type SetUserConversationName = StructuredAgentSessionConversationNaming['setUserName']
 
 /** Published only while the chat is still named forName. */
-export type StructuredChatNamingFailure = AgentSessionNamingError & { forName: string }
+export type StructuredChatNamingFailure = Wire.AgentSessionNamingError & { forName: string }
 
 export type StructuredAgentSessionConversationNaming = {
   publishName: (workspaceId: string, sessionId: string) => void

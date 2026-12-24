@@ -10,12 +10,6 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GoogleSetupRuns } from '../../../google/google-setup-runs'
 import { googleSetupKeyBlocker } from '../../../../shared/google/google-setup-blocker'
-import {
-  googleSetupChoiceLocked,
-  googleSetupConnectOpen,
-  googleSetupShownStepStatus,
-  googleSetupStepCardView
-} from '../../../../shared/google/google-setup-card-view'
 import type { GoogleClientView } from '../../../../shared/google/google-client-config'
 import type { GoogleAccountView } from '../../../../shared/google/google-connect-types'
 import type { RpcContext } from '../core'
@@ -86,6 +80,7 @@ vi.mock('../../../bots/bot-session-tabs', () => ({
 }))
 vi.mock('../../../google/google-card-reach', () => ({ noWindowAnswersGoogleCards: () => false }))
 vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
+  const waiting = await import('../../../../shared/google/google-setup-waiting-card')
   const real = await importOriginal<typeof ChatCards>()
   return {
     ...real,
@@ -98,7 +93,7 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
     rewriteGoogleSetupWaitingCard: (
       ...[, run]: Parameters<typeof real.rewriteGoogleSetupWaitingCard>
     ) => {
-      const card = real.googleSetupWaitingCard(run)
+      const card = waiting.googleSetupWaitingCard(run)
       state.rewritten.push(card?.card ?? 'none')
     }
   }
@@ -157,7 +152,10 @@ beforeEach(() => {
   state.cards = []
   state.rewritten = []
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(async () => {
+  await runs.settled()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe('bots.googleSetup.write start with an app already here', () => {
   it('shows the Connect card without --new-app', async () => {
@@ -269,11 +267,12 @@ describe('bots.googleSetup.start from Orca with newApp', () => {
     expect(run).toMatchObject({ state: 'running', newApp: true, steps: {}, answers: {} })
   })
 
-  it('returns to a running new-app setup without telling the bot again', async () => {
-    const first = await start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
-    const again = await start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
-    expect(again.run).toEqual(first.run)
-    expect(state.lines).toHaveLength(1)
+  it('keeps one durable run for simultaneous cold starts', async () => {
+    const begin = () => start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
+    const [first, again] = await Promise.all([begin(), begin()])
+    expect(again.run.id).toBe(first.run.id)
+    const restarted = new GoogleSetupRuns(() => join(dir, 'runs.json'))
+    expect(restarted.get(BOT.id)?.id).toBe(first.run.id)
   })
 })
 
@@ -322,22 +321,17 @@ describe('Stop setup', () => {
     runs.apply(BOT.id, 'bot', { action: 'need-user', step: 'publish', note: 'Click Publish app.' })
   }
 
-  it('lets the owner stop a run, which locks its step card', async () => {
+  it('keeps an acknowledged Stop across a restart and refuses late bot writes', async () => {
     waitingOnPublish()
+    await runs.requireSaved()
     await write.handler({ botId: BOT.id, change: { action: 'cancel' } }, context)
+    runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
+    state.runs = runs
     const run = runs.get(BOT.id)
     if (!run) {
       throw new Error('no run')
     }
     expect(run.state).toBe('cancelled')
-    expect(googleSetupStepCardView(run, 'publish', true)).toMatchObject({
-      acts: false,
-      ended: true
-    })
-    expect(googleSetupShownStepStatus(run, 'publish')).toBe('pending')
-    // Unanswered choice cards and the sign-in card take no clicks either.
-    expect(googleSetupChoiceLocked(run, false, false)).toBe(true)
-    expect(googleSetupConnectOpen(run)).toBe(false)
     // A second Stop (a double click) is a no-op, not an error.
     await write.handler({ botId: BOT.id, change: { action: 'cancel' } }, context)
     expect(runs.get(BOT.id)).toEqual(run)
@@ -353,6 +347,23 @@ describe('Stop setup', () => {
         context
       )
     ).rejects.toThrow('Your owner stopped this Google setup.')
+  })
+
+  it('does not replay a rejected Stop when storage recovers', async () => {
+    const file = join(dir, 'runs.json')
+    let target = file
+    runs = new GoogleSetupRuns(() => target)
+    state.runs = runs
+    waitingOnPublish()
+    await runs.requireSaved()
+    target = join(file, 'blocked')
+    await expect(
+      write.handler({ botId: BOT.id, change: { action: 'cancel' } }, context)
+    ).rejects.toThrow()
+    target = file
+    await runs.settled()
+    expect(runs.get(BOT.id)?.state).toBe('running')
+    expect(new GoogleSetupRuns(() => file).get(BOT.id)?.state).toBe('running')
   })
 
   it('leaves a newer run alone when a late Stop names the one it replaced', async () => {

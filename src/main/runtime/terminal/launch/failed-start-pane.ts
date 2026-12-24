@@ -69,29 +69,31 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   protected abstract markPaneLiveTitlesDirty(ref: string): void
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
 
+  private readonly paneFactChanged = (key: string): void => this.markPaneLiveTitlesDirty(key)
+
   /** Main's starts into panes it already holds, published until each binds. */
-  protected readonly paneStartStatuses = new PaneStartStatuses((paneKey) =>
-    this.markPaneLiveTitlesDirty(paneKey)
-  )
+  protected readonly paneStartStatuses = new PaneStartStatuses(this.paneFactChanged)
 
   /** The working status a window tab's launch starts with, while its terminal stays bound. */
-  protected readonly paneLaunchStatuses = new PaneLaunchStatuses((paneKey) =>
-    this.markPaneLiveTitlesDirty(paneKey)
-  )
+  protected readonly paneLaunchStatuses = new PaneLaunchStatuses(this.paneFactChanged)
 
   /** Whether main's start of a pane resumed its agent, published while it stays bound. */
-  protected readonly paneResumeOutcomes = new PaneResumeOutcomes((paneKey) =>
-    this.markPaneLiveTitlesDirty(paneKey)
-  )
+  protected readonly paneResumeOutcomes = new PaneResumeOutcomes(this.paneFactChanged)
 
-  /** Main's side of a client's startPane, wake or restartPane; undefined for any other command. */
+  movePaneLaunchFacts(from: string, to: string, ptyId: string | null): void {
+    this.paneLaunchStatuses.move(from, to, ptyId)
+    this.paneResumeOutcomes.move(from, to, ptyId)
+  }
+
+  /** Starts and live pane moves must agree on whether a terminal is still running. */
   protected layoutCommandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
     if (command.type === 'sleep') {
       return sleepLayoutCommandRun(command, this.paneStartStatuses, (id) =>
         this.markPtyStopRequested(id)
       )
     }
-    if (command.type === 'renameTabs' || !startsPanes(command)) {
+    const movesPane = command.type === 'movePaneToTab'
+    if (command.type === 'renameTabs' || (!movesPane && !startsPanes(command))) {
       return undefined
     }
     return {
