@@ -15,7 +15,6 @@ import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
-import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
@@ -155,12 +154,10 @@ export function useWorktreeCardSecondaryDetails({
     },
     [hoverReview, openTaskPage, repo]
   )
-  const openLinkedUrlInBrowser = useCallback(
+  const handleOpenIssueInBrowser = useCallback(
     (url: string): void => void openLinkedUrlInWorkspaceBrowser(worktree.id, url),
     [worktree.id]
   )
-  const handleOpenIssueInBrowser = openLinkedUrlInBrowser
-  const handleOpenReviewInBrowser = openLinkedUrlInBrowser
   const hoverReviewProvider = hoverReview?.provider
   const canUnlinkReview =
     hoverReviewProvider === 'github' ||
@@ -275,7 +272,6 @@ export function useWorktreeCardSecondaryDetails({
     handleOpenIssueInBrowser,
     handleOpenReviewInOrca,
     canUnlinkReview,
-    handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,

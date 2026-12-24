@@ -21,8 +21,8 @@ import {
 } from '../../../../src/shared/file-access/cross-platform-path'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { resolveMobileMarkdownHostFileLink } from '../../files/markdown/mobile-markdown-host-file-link'
-import { readListedHostBots } from '../host-bot-store'
-import { botHomeWorktreeId, hostBotsKey } from '../host-bots-read'
+import { readListedHostBots } from '../core/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../core/host-bots-read'
 import { resolveBotFolderFile } from './bot-item-file-resolve'
 
 // Only the latest tap's host answer opens or toasts, so a second tap while one is out doesn't stack previews.

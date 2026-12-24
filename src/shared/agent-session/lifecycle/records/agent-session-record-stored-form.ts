@@ -105,6 +105,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     reopenedAt,
     lastTurn,
     instructionsKey,
+    openedInstructionsKey,
     botContextKeys: rawContextKeys,
     pastConversations: rawPastConversations,
     asyncQuestionsSkippedThrough: skipped,
@@ -115,6 +116,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   const validReopen =
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey = isKey(instructionsKey)
+  const validOpenedKey = isKey(openedInstructionsKey)
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
   const pastConversations =
     rawPastConversations === undefined ? undefined : decodePastConversations(rawPastConversations)
@@ -125,6 +127,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validSleep ? { sleptAt } : {}),
       ...(validReopen ? { reopenedAt } : {}),
       ...(validKey ? { instructionsKey } : {}),
+      ...(validOpenedKey ? { openedInstructionsKey } : {}),
       ...(botContextKeys ? { botContextKeys } : {}),
       ...(pastConversations ? { pastConversations } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
@@ -137,6 +140,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       (sleptAt !== undefined && !validSleep) ||
       (reopenedAt !== undefined && !validReopen) ||
       (instructionsKey !== undefined && !validKey) ||
+      (openedInstructionsKey !== undefined && !validOpenedKey) ||
       (rawContextKeys !== undefined && botContextKeys === undefined) ||
       (rawPastConversations !== undefined && pastConversations !== rawPastConversations) ||
       Object.hasOwn(record, 'pendingProviderSwitch')

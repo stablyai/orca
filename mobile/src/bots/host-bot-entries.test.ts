@@ -1,4 +1,4 @@
-// The phone moves only its reader's own live workers out of a chat with no tab into Home Chat.
+// Out of a chat with no tab, the phone moves its reader's live workers and hand-attached rows into Home Chat.
 import { describe, expect, it } from 'vitest'
 import { botChatFoldKey, type BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
@@ -7,9 +7,9 @@ import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/worksp
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { hostBotTreeKey } from './bot-chat-tree-reads'
+import { hostBotTreeKey } from './chat-tree/bot-chat-tree-reads'
 import { buildHostBotSections, isProjectListRow, type HostBotListing } from './host-bot-sections'
-import { hostBotsKey } from './host-bots-read'
+import { hostBotsKey } from './core/host-bots-read'
 import { drawnHostBotSections } from './host-bots-cap'
 
 const t: Translate = (_key, fallback) => fallback
@@ -50,6 +50,7 @@ function chat(chatId: string, origin: 'home' | 'side', tab: boolean): BotChatTre
 }
 
 const WORKERS = ['mine-live', 'mine-idle', 'theirs-live']
+const WORKSPACES = [...WORKERS, 'attached-idle']
 
 function drawn(): string[] {
   const home = row('folder:home', {
@@ -57,9 +58,16 @@ function drawn(): string[] {
     workspaceKind: 'folder-workspace',
     botHome: true
   })
-  const workers = WORKERS.map((id) => row(id, id.endsWith('live') ? { status: 'working' } : {}))
+  const workspaces = WORKSPACES.map((id) =>
+    row(id, {
+      status: id.endsWith('live') ? 'working' : undefined,
+      botOwner: WORKERS.includes(id)
+        ? { installationId: 'inst', botId: 'bot', how: 'created' }
+        : undefined
+    })
+  )
   const workspaceLineage: Record<string, WorkspaceLineage> = Object.fromEntries(
-    WORKERS.map((id) => [
+    WORKSPACES.map((id) => [
       `worktree:${id}`,
       {
         childWorkspaceKey: `worktree:${id}`,
@@ -99,7 +107,7 @@ function drawn(): string[] {
     }
   }
   const result = buildHostBotSections({
-    rows: [home, ...workers],
+    rows: [home, ...workspaces],
     listings: [listing],
     collapsedGroups: new Set(),
     repoHostIdByRepoId: new Map(),
@@ -111,7 +119,7 @@ function drawn(): string[] {
         hostBotTreeKey(LOCAL_EXECUTION_HOST_ID, 'bot'),
         {
           chats: [chat('home', 'home', true), chat('source', 'side', false)],
-          workspaceChats: Object.fromEntries(WORKERS.map((id) => [id, 'source']))
+          workspaceChats: Object.fromEntries(WORKSPACES.map((id) => [id, 'source']))
         }
       ]
     ]),
@@ -125,8 +133,8 @@ function drawn(): string[] {
 }
 
 describe('drawHostBotEntries', () => {
-  it('lists the reader’s own live worker from a chat with no tab under Home Chat, and no one else’s', () => {
-    expect(drawn()).toEqual(['Bot', 'home', 'mine-live'])
+  it('lists the reader’s own live worker and an attached row from a chat with no tab under Home Chat, no other worker', () => {
+    expect(drawn()).toEqual(['Bot', 'home', 'mine-live', 'attached-idle'])
   })
 
   it('lists top-level stamped rows and their children under their agent, hides them from Projects when hideBotCreated is on, and shows them in both when off', () => {
@@ -268,8 +276,7 @@ describe('drawHostBotEntries', () => {
     // Top-level working workspace counts in the row's live worker counts just like nested workers.
     expect(on.sections[0].data[0].view.botFacts?.line.workers).toEqual({
       working: 1,
-      permission: 0,
-      failed: 0
+      permission: 0
     })
 
     const off = build(false)

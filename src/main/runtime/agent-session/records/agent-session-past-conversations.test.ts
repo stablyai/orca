@@ -12,9 +12,9 @@ import {
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import {
   historyRowOwnershipLookup,
-  parseResumeInvocations,
   resumeCommandOwners
 } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { copyStructuredChatConversation } from '../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
 import { historyRowsOfChatsNamed } from '../../../ai-vault/structured-sessions/structured-chat-name-search'
 import {

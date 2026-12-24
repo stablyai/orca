@@ -155,6 +155,8 @@ export type AiVaultSession = {
   // Task transcript count doubles as zero-turn recovery evidence; zero for agents without child transcripts.
   subagentTranscriptCount: number
   resumeCommand: string
+  /** Set by resume preparation, never by a scan: replaces the agent's default command, not a user override. */
+  installedAgentCommand?: string
   subagent: AiVaultSessionSubagentInfo | null
   /** Present only when the negotiated client can open the native structured owner. */
   structuredSession?: {

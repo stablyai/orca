@@ -90,9 +90,10 @@ async function stoppedTerminals(
           dispatch && dispatch.consumer_generation
         ]),
         run: async (selected: () => boolean) => {
-          const deadline = Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
-          const cd = readCooldowns(provider)
-          if (limits.isTerminalAccountSpent(adapter, target, cd, Date.now(), limit.group)) {
+          const now = Date.now()
+          const deadline = now + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
+          const cd = readCooldowns(provider, now)
+          if (limits.isTerminalAccountSpent(adapter, target, cd, now, limit.group)) {
             return
           }
           if (db?.isClosed) {
@@ -283,10 +284,11 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]
-    if (settings.automaticAccountSwitching && switchedAt) {
-      void usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>
-        console.warn('[accounts] Could not continue stopped agents', error)
-      )
+    if (!settings.automaticAccountSwitching || !switchedAt) {
+      return undefined
     }
+    return usageLimitedAgents(runtime, { provider, accountId }, { switchedAt }).catch((error) =>
+      console.warn('[accounts] Could not continue stopped agents', error)
+    )
   })
 }

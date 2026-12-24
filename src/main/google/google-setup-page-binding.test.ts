@@ -212,7 +212,7 @@ describe('requireSetupPageInAgentWorkspace', () => {
 })
 
 describe('Google setup page-text withholding', () => {
-  it('withholds during active runs regardless of step status or bridge alias, and stops once done', () => {
+  it('withholds during active runs regardless of step status or bridge alias, and stops once done', async () => {
     let run = makeRun({ steps: {} })
     setPageTextWithheld((page) =>
       googleSetupWithholdsPageText(() => [run], page, {
@@ -221,26 +221,28 @@ describe('Google setup page-text withholding', () => {
     )
     const fx = { ok: true, effects: { settled: true, page: 'GOCSPX-secret' } }
     const stripped = { ok: true, effects: { settled: true } }
-    expect(stripWithheldActionEffectsPage(fx, { browserPageId: 'page-a-1' })).toEqual(stripped)
+    expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'page-a-1' })).toEqual(
+      stripped
+    )
     expect(
-      stripWithheldActionEffectsPage(fx, {
+      await stripWithheldActionEffectsPage(fx, {
         browserPageId: 'unified-alias',
         workspaceId: FOLDER_A,
         unverifiedPageId: true
       })
     ).toEqual(stripped)
     expect(
-      stripWithheldActionEffectsPage(fx, {
+      await stripWithheldActionEffectsPage(fx, {
         browserPageId: 'page-b',
         workspaceId: FOLDER_B,
         unverifiedPageId: true
       })
     ).toEqual(fx)
     run = makeRun({ state: 'done', steps: { client: { status: 'done', at: 2 } } })
-    expect(stripWithheldActionEffectsPage(fx, { browserPageId: 'page-a-1' })).toEqual(fx)
+    expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'page-a-1' })).toEqual(fx)
   })
 
-  it('keeps Google Cloud Clients page changes when no setup run owns the page and skips unrelated URLs', () => {
+  it('keeps Google Cloud Clients page changes when no setup run owns the page and skips unrelated URLs', async () => {
     const clientsUrl = 'https://console.cloud.google.com/auth/clients?project=demo'
     const otherUrl = 'https://console.cloud.google.com/apis/dashboard'
     const fx = { ok: true, url: clientsUrl, effects: { settled: true, page: 'button clicked' } }
@@ -257,7 +259,7 @@ describe('Google setup page-text withholding', () => {
     // Unrelated URLs never consult setup runs or remote-host checks.
     let runReads = 0
     expect(
-      googleSetupWithholdsPageText(
+      await googleSetupWithholdsPageText(
         () => {
           runReads += 1
           return []
@@ -278,14 +280,14 @@ describe('Google setup page-text withholding', () => {
       })
     )
     expect(
-      stripWithheldActionEffectsPage(fx, { browserPageId: 'page-wt-1', workspaceId: 'wt-1' })
+      await stripWithheldActionEffectsPage(fx, { browserPageId: 'page-wt-1', workspaceId: 'wt-1' })
     ).toEqual(fx)
-    expect(stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-only' })).toEqual(fx)
-    expect(isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
+    expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-only' })).toEqual(fx)
+    expect(await isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
 
     // Paired desktop acting for a remote host keeps URL-only withholding on Clients pages.
     expect(
-      googleSetupWithholdsPageText(
+      await googleSetupWithholdsPageText(
         () => [],
         { browserPageId: 'page-remote', url: clientsUrl },
         { botWorkspace, workspaceOfPage, isLoaded: () => true, isRemoteHostedPage: () => true }
@@ -303,18 +305,23 @@ describe('Google setup page-text withholding', () => {
       })
     )
     expect(
-      stripWithheldActionEffectsPage(fx, { browserPageId: 'page-b-1', workspaceId: FOLDER_B })
+      await stripWithheldActionEffectsPage(fx, { browserPageId: 'page-b-1', workspaceId: FOLDER_B })
     ).toEqual(fx)
-    expect(isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
-    expect(isPageTextWithheld({ browserPageId: 'page-a-1', url: clientsUrl })).toBe(true)
-    expect(isPageTextWithheld({ browserPageId: 'page-a-prev', url: clientsUrl })).toBe(true)
+    expect(await isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
+    expect(await isPageTextWithheld({ browserPageId: 'page-a-1', url: clientsUrl })).toBe(true)
+    expect(await isPageTextWithheld({ browserPageId: 'page-a-prev', url: clientsUrl })).toBe(true)
     expect(
-      stripWithheldActionEffectsPage(fx, { browserPageId: 'page-a-prev', workspaceId: FOLDER_A })
+      await stripWithheldActionEffectsPage(fx, {
+        browserPageId: 'page-a-prev',
+        workspaceId: FOLDER_A
+      })
     ).toEqual(stripped)
     // Bridged targets without workspaceId fail closed once a setup run exists (verified or alias).
-    expect(stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-other' })).toEqual(stripped)
+    expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-other' })).toEqual(
+      stripped
+    )
     expect(
-      stripWithheldActionEffectsPage(fx, {
+      await stripWithheldActionEffectsPage(fx, {
         browserPageId: 'unified-alias',
         unverifiedPageId: true
       })
@@ -327,9 +334,9 @@ describe('Google setup page-text withholding', () => {
       makeRun({ state: 'done', browserPageId: 'page-a-1' })
     ]) {
       runs = [next]
-      expect(isPageTextWithheld({ browserPageId: 'page-a-prev', url: clientsUrl })).toBe(true)
-      expect(isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
-      expect(stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-other' })).toEqual(
+      expect(await isPageTextWithheld({ browserPageId: 'page-a-prev', url: clientsUrl })).toBe(true)
+      expect(await isPageTextWithheld({ browserPageId: 'page-wt-1', url: clientsUrl })).toBe(false)
+      expect(await stripWithheldActionEffectsPage(fx, { browserPageId: 'bridged-other' })).toEqual(
         stripped
       )
     }
@@ -344,17 +351,25 @@ describe('Google setup page-text withholding', () => {
       makeRun({ state: 'running', browserPageId: 'page-mate-a', home: { accountId: 'acct-1' } })
     ]
     expect(
-      isPageTextWithheld({
+      await isPageTextWithheld({
         browserPageId: 'page-mate-prev',
         workspaceId: teammateWs,
         url: clientsUrl
       })
     ).toBe(true)
     expect(
-      isPageTextWithheld({ browserPageId: 'page-a-1', workspaceId: FOLDER_A, url: clientsUrl })
+      await isPageTextWithheld({
+        browserPageId: 'page-a-1',
+        workspaceId: FOLDER_A,
+        url: clientsUrl
+      })
     ).toBe(true)
     expect(
-      isPageTextWithheld({ browserPageId: 'page-b-1', workspaceId: FOLDER_B, url: clientsUrl })
+      await isPageTextWithheld({
+        browserPageId: 'page-b-1',
+        workspaceId: FOLDER_B,
+        url: clientsUrl
+      })
     ).toBe(false)
   })
 
@@ -368,34 +383,89 @@ describe('Google setup page-text withholding', () => {
     // Absent runs file (ENOENT) resolves as loaded-and-empty: Clients page is not withheld.
     const missingRuns = new GoogleSetupRuns(() => join(root, 'missing-runs.json'))
     expect(
-      googleSetupWithholdsPageText(
+      await googleSetupWithholdsPageText(
         () => missingRuns.list('with-pending'),
         { browserPageId: 'page-wt-1', workspaceId: 'wt-1', url: clientsUrl },
-        { botWorkspace, isLoaded: () => missingRuns.isLoaded() }
+        {
+          botWorkspace,
+          isLoaded: () => missingRuns.isLoaded(),
+          load: () => missingRuns.load()
+        }
       )
     ).toBe(false)
     expect(missingRuns.isLoaded()).toBe(true)
 
     // Unreadable runs file (EISDIR): fail closed on Clients URL and no-URL replies; skip other URLs.
+    // Passive tryLoad() throttles retries during cooldown and recovers once the cooldown elapses.
     const blockedPath = join(root, 'blocked-runs.json')
     mkdirSync(blockedPath)
-    const blockedRuns = new GoogleSetupRuns(() => blockedPath)
+    let now = 10_000
+    const blockedRuns = new GoogleSetupRuns(
+      () => blockedPath,
+      () => now
+    )
     const blockedCheck = (page: { browserPageId: string; workspaceId?: string; url?: string }) =>
-      googleSetupWithholdsPageText(() => blockedRuns.list('with-pending'), page, {
-        botWorkspace,
-        isLoaded: () => blockedRuns.isLoaded()
-      })
-    expect(blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1', url: otherUrl })).toBe(
-      false
-    )
-    expect(blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1', url: clientsUrl })).toBe(
-      true
-    )
-    expect(blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1' })).toBe(true)
+      googleSetupWithholdsPageText(
+        (scope) =>
+          scope === 'active'
+            ? blockedRuns.listActive('with-pending')
+            : blockedRuns.list('with-pending'),
+        page,
+        {
+          botWorkspace,
+          isLoaded: () => blockedRuns.isLoaded(),
+          load: () => blockedRuns.tryLoad()
+        }
+      )
+    expect(
+      await blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1', url: otherUrl })
+    ).toBe(false)
+    expect(
+      await blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1', url: clientsUrl })
+    ).toBe(true)
+    expect(await blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1' })).toBe(true)
     expect(blockedRuns.isLoaded()).toBe(false)
 
-    // Pending writes ('with-pending') withhold immediately before the async disk write lands.
+    // Once the unreadable blocker clears, passive retries stay fail-closed until the cooldown elapses,
+    // then recover automatically without restarting Orca.
+    rmSync(blockedPath, { recursive: true, force: true })
+    now += 4_000
+    expect(await blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1' })).toBe(true)
+    expect(blockedRuns.isLoaded()).toBe(false)
+    now += 1_000
+    expect(await blockedCheck({ browserPageId: 'page-wt-1', workspaceId: 'wt-1' })).toBe(false)
+    expect(blockedRuns.isLoaded()).toBe(true)
+
+    // Explicit load() bypasses passive cooldown so user-initiated Google setup recovers immediately.
+    const immediatePath = join(root, 'immediate-runs.json')
+    mkdirSync(immediatePath)
+    let immediateNow = 10_000
+    const immediateRuns = new GoogleSetupRuns(
+      () => immediatePath,
+      () => immediateNow
+    )
+    expect(await immediateRuns.tryLoad()).toBe(false)
+    rmSync(immediatePath, { recursive: true, force: true })
+    immediateNow += 100
+    await immediateRuns.load()
+    expect(immediateRuns.isLoaded()).toBe(true)
+
+    // Pending writes ('with-pending') withhold immediately before the async disk write lands,
+    // and active-run withholding stays closed until a queued cancel settles on disk.
     const pendingRuns = new GoogleSetupRuns(() => join(root, 'pending-runs.json'))
+    const pendingCheck = (page: { browserPageId: string; workspaceId?: string; url?: string }) =>
+      googleSetupWithholdsPageText(
+        (scope) =>
+          scope === 'active'
+            ? pendingRuns.listActive('with-pending')
+            : pendingRuns.list('with-pending'),
+        page,
+        {
+          botWorkspace,
+          isLoaded: () => pendingRuns.isLoaded(),
+          load: () => pendingRuns.load()
+        }
+      )
     try {
       pendingRuns.apply(BOT_A.id, 'owner', {
         action: 'start',
@@ -403,19 +473,22 @@ describe('Google setup page-text withholding', () => {
         browserPageId: 'page-a-1'
       })
       expect(
-        googleSetupWithholdsPageText(
-          () => pendingRuns.list('with-pending'),
-          { browserPageId: 'page-a-1', workspaceId: FOLDER_A, url: clientsUrl },
-          { botWorkspace, isLoaded: () => pendingRuns.isLoaded() }
-        )
+        await pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A, url: clientsUrl })
       ).toBe(true)
+      expect(await pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(true)
       expect(
-        googleSetupWithholdsPageText(
-          () => pendingRuns.list('with-pending'),
-          { browserPageId: 'page-b-1', workspaceId: FOLDER_B, url: clientsUrl },
-          { botWorkspace, isLoaded: () => pendingRuns.isLoaded() }
-        )
+        await pendingCheck({ browserPageId: 'page-b-1', workspaceId: FOLDER_B, url: clientsUrl })
       ).toBe(false)
+      expect(await pendingCheck({ browserPageId: 'page-b-1', workspaceId: FOLDER_B })).toBe(false)
+      await pendingRuns.settled()
+
+      pendingRuns.apply(BOT_A.id, 'owner', { action: 'cancel' })
+      expect(await pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(true)
+      await pendingRuns.settled()
+      expect(await pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A })).toBe(false)
+      expect(
+        await pendingCheck({ browserPageId: 'page-a-1', workspaceId: FOLDER_A, url: clientsUrl })
+      ).toBe(true)
     } finally {
       await pendingRuns.settled()
     }

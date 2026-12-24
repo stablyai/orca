@@ -94,10 +94,13 @@ export function directoryTranscriptImport(directories: {
 
 /** null permits any conversation, e.g. bare --continue.
  *  `scope: 'cwd'` marks targetless invocations that only resume sessions in the process's
- *  working directory (e.g. `claude --continue`). */
+ *  working directory (e.g. `claude --continue`).
+ *  `opensPicker` marks targetless invocations where the user picks inside the CLI, from any project
+ *  (e.g. bare `claude --resume`); only a chat that may still be writing refuses one. */
 export type StructuredAgentResumeInvocation = {
   target: string | null
   scope?: 'cwd'
+  opensPicker?: true
 }
 
 export type StructuredAgentSessionHistory = {
