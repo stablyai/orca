@@ -85,12 +85,9 @@ export function VoicePane({
 
   const updateVoiceSettings = useCallback(
     (updates: Partial<VoiceSettings>): void => {
-      updateSettings({
-        voice: {
-          ...voiceSettingsRef.current,
-          ...updates
-        }
-      })
+      // The store publishes only after the write lands; later reads must already see this change.
+      voiceSettingsRef.current = { ...voiceSettingsRef.current, ...updates }
+      updateSettings({ voice: voiceSettingsRef.current })
     },
     [updateSettings]
   )
@@ -341,6 +338,11 @@ export function VoicePane({
               <DeepgramTranscriptionKeySettings
                 voiceSettings={voiceSettings}
                 onUpdateVoiceSettings={updateVoiceSettings}
+                modelReady={modelStates.some(
+                  (s) =>
+                    s.status === 'ready' &&
+                    catalog.find((m) => m.id === s.id)?.provider === 'deepgram'
+                )}
                 setup={deepgramSetup}
                 onSetupChange={setDeepgramSetup}
                 onSaved={(modelId) => {

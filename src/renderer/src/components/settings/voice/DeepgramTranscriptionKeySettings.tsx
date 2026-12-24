@@ -14,6 +14,8 @@ type DeepgramKeyStatus = { configured: boolean; protection: SecretAtRestProtecti
 type DeepgramTranscriptionKeySettingsProps = {
   voiceSettings: VoiceSettings
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
+  /** Re-reads the key status when it flips: a save or clear can finish after a tab switch. */
+  modelReady: boolean
   /** Non-null while the key dialog is open; `modelId` is the model to select once a key is saved. */
   setup: { modelId: string | null } | null
   onSetupChange: (setup: { modelId: string | null } | null) => void
@@ -24,6 +26,7 @@ type DeepgramTranscriptionKeySettingsProps = {
 export function DeepgramTranscriptionKeySettings({
   voiceSettings,
   onUpdateVoiceSettings,
+  modelReady,
   setup,
   onSetupChange,
   onSaved,
@@ -52,7 +55,7 @@ export function DeepgramTranscriptionKeySettings({
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [modelReady])
 
   const close = (): void => {
     setDraft('')

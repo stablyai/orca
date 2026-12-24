@@ -73,6 +73,10 @@ export default function VoiceSettingsScreen({
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
   const [modePickerOpen, setModePickerOpen] = useState(false)
   const [languagePickerOpen, setLanguagePickerOpen] = useState(false)
+  // A choice made while disconnected would be dropped without a word.
+  if (!operations && languagePickerOpen) {
+    setLanguagePickerOpen(false)
+  }
   const refresh = useCallback(async () => {
     if (!operations) {
       return false
@@ -146,6 +150,7 @@ export default function VoiceSettingsScreen({
         return
       }
       setError(null)
+      const before = setup
       setSetup((prev) => (prev ? withDictationChange(prev, params) : prev))
       const result = await sendChange(() => operations.configure(params))
       if (!result.latest) {
@@ -154,10 +159,12 @@ export default function VoiceSettingsScreen({
       if (result.ok) {
         setSetup(result.reply)
       } else {
+        // The re-read can fail too, which would leave the unsaved value showing.
+        setSetup(before)
         setError(result.error instanceof Error ? { message: result.error.message } : 'updateFailed')
       }
     },
-    [operations, sendChange]
+    [operations, sendChange, setup]
   )
 
   const handleUseModel = useCallback(
