@@ -131,3 +131,27 @@ it('fills the limit after excluding checkout ancestors and descendants at path b
     )
   ).toEqual(['.agent/one-more/keep.log', 'svc-a/.envrc'])
 })
+
+it('includes files inside gitignored subdirectories under a named parent', async () => {
+  write('.gitignore', 'apps/web/\npackages/ui/\nnode_modules/\n')
+  write('apps/web/.env')
+  write('apps/web/node_modules/pkg/.env')
+  write('packages/ui/.env')
+  expect(await resolveLines('apps/*/.env')).toEqual(['apps/web/.env'])
+  expect(await resolveLines('apps/**/.env')).toEqual(['apps/web/.env'])
+  expect(await resolveLines('packages/*/.env')).toEqual(['packages/ui/.env'])
+  write('.gitignore', '/config/\n')
+  write('config/config/a.json')
+  expect(await resolveLines('*/config/*.json')).toEqual(['config/config/a.json'])
+})
+
+it('still searches an ignored folder whose own name a pattern spells out', async () => {
+  write('.gitignore', 'config/config/\npackages/config/\n')
+  write('config/tracked')
+  write('packages/tracked')
+  git('add', 'config/tracked', 'packages/tracked')
+  write('config/config/a.json')
+  write('packages/config/.env')
+  expect(await resolveLines('config/**', '!config/*/')).toEqual(['config/config/a.json'])
+  expect(await resolveLines('config/*.json', '**/.env')).toEqual(['packages/config/.env'])
+})
