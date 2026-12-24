@@ -19,6 +19,7 @@ import {
   writeTempFileDurable
 } from '../filesystem/durable-file-write'
 import { isHardLinkUnsupported } from '../filesystem/hard-link-unsupported-error'
+import { hasErrorCode, isFileMissing } from '../../shared/errors/errno-code'
 
 export type SettingsFileRead =
   | { kind: 'ok'; text: string }
@@ -26,16 +27,12 @@ export type SettingsFileRead =
   | { kind: 'missing'; text?: string }
   | { kind: 'unreadable'; error?: string }
 
-function errorCode(error: unknown): unknown {
-  return error instanceof Error && 'code' in error ? error.code : undefined
-}
-
 export async function readSettingsFile(path: string): Promise<SettingsFileRead> {
   try {
     const text = await readFile(path, 'utf8')
     return text.trim() === '' ? { kind: 'missing', text } : { kind: 'ok', text }
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') {
+    if (isFileMissing(error)) {
       // A link to a dotfiles folder that is not there yet must not read as "no settings".
       const isLink = await lstat(path).then(
         (entry) => entry.isSymbolicLink(),
@@ -69,7 +66,7 @@ async function publishNewFile(temp: string, path: string): Promise<boolean> {
     await link(temp, path)
     return true
   } catch (error) {
-    if (errorCode(error) === 'EEXIST') {
+    if (hasErrorCode(error, 'EEXIST')) {
       return false
     }
     if (!isHardLinkUnsupported(error)) {
