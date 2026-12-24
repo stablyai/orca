@@ -46,7 +46,7 @@ export type BotItemQuestionNotificationsController = {
   onDismissalStoreRecovered?(listener: () => void): () => void
 }
 
-async function hasStatusEventAfter(
+async function hasRetiringEventAfter(
   store: BotItemsRemote,
   itemUid: string,
   afterEventId: number
@@ -54,7 +54,7 @@ async function hasStatusEventAfter(
   let cursor = afterEventId
   for (;;) {
     const page = await store.events(itemUid, cursor, 50)
-    if (page.some((event) => event.kind === 'status')) {
+    if (page.some((event) => event.kind === 'status' || event.kind === 'snoozed')) {
       return true
     }
     if (page.length < 50) {
@@ -160,13 +160,13 @@ export function createBotItemQuestionNotificationReconciler(deps: {
         questionRecord.actor.kind !== 'owner' &&
         botItemQuestionShape(questionRecord.data).decisions.length > 0 &&
         waitingAskId === null
-      let supersededInStore = false
+      let retiredInStore = false
       if (
         !(superseded || settled || snoozed || structuredAskAnswered) &&
         item.status === 'needs_you' &&
         item.lastEventId > askedEventId
       ) {
-        supersededInStore = await hasStatusEventAfter(store, itemUid, askedEventId)
+        retiredInStore = await hasRetiringEventAfter(store, itemUid, askedEventId)
         if (disposed || controller !== activeController) {
           return
         }
@@ -174,7 +174,7 @@ export function createBotItemQuestionNotificationReconciler(deps: {
           return
         }
       }
-      if (superseded || settled || snoozed || structuredAskAnswered || supersededInStore) {
+      if (superseded || settled || snoozed || structuredAskAnswered || retiredInStore) {
         activeController.retireLiveDelivery(delivery)
       }
     }

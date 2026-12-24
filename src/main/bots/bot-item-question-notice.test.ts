@@ -577,3 +577,68 @@ it('reconciles immediately after dispatching a push so an ask answered before di
     `bot-item-ask:${item.uid}:${item.askedId}`
   ])
 })
+
+it('retires a persisted ask snoozed and unsnoozed before recovery without retiring a later ask', async () => {
+  const store = BotItemsStore.open(':memory:')
+  cleanupFns.push(() => store.dispose())
+  const item = addItemWithQuestion(store, { structured: true, title: 'Snoozed offline' })
+
+  const first = makeController(state.directory)
+  const firstHost = makeHost(first.controller, wrapStore(store))
+  sendAskNotice(firstHost, first.controller, item.record, item.askedId)
+  const delivered = first.sent[0]!
+  const priorEpoch = first.controller.getEpoch()
+  await first.controller.closeDismissals()
+  firstHost.dispose()
+
+  store.ownerSnooze(
+    {
+      items: [{ uid: item.uid, othersLastEventId: item.askedId }],
+      until: Date.now() + 60_000
+    },
+    OWNER_ACTOR
+  )
+  store.ownerSnooze(
+    { items: [{ uid: item.uid, othersLastEventId: item.askedId }], until: null },
+    OWNER_ACTOR
+  )
+
+  const second = makeController(state.directory, { configure: false })
+  const secondHost = makeHost(second.controller, wrapStore(store))
+  secondHost.startRecovery()
+  second.controller.configureDismissalStore(state.directory)
+  await flushAsync()
+
+  const firstNotificationId = `bot-item-ask:${item.uid}:${item.askedId}`
+  expect(second.dismissed).toEqual([
+    {
+      type: 'dismiss',
+      notificationId: firstNotificationId,
+      notificationEpoch: second.controller.getEpoch(),
+      notificationSeq: 1,
+      dismissedDelivery: {
+        notificationId: firstNotificationId,
+        notificationEpoch: priorEpoch,
+        notificationSeq: delivered.notificationSeq!
+      }
+    }
+  ])
+
+  const { eventId: secondAskId } = store.set(
+    item.uid,
+    {
+      status: 'needs_you',
+      ask: { questions: [{ prompt: 'Still ship?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
+    },
+    BOT_ACTOR
+  )
+  sendAskNotice(secondHost, second.controller, store.get(item.uid)!, secondAskId!)
+  await flushAsync()
+
+  expect(second.dismissed).toHaveLength(1)
+  expect(
+    second.controller
+      .liveDeliveriesWithPrefix(BOT_ITEM_QUESTION_NOTIFICATION_PREFIX)
+      .map((entry) => entry.notificationId)
+  ).toEqual([`bot-item-ask:${item.uid}:${secondAskId!}`])
+})
