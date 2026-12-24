@@ -25937,7 +25937,7 @@
         "inlineVisualsToggleLabel": "Eingebettete Grafiken umschalten",
         "followUpBehaviorShortcutCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. {{shortcut}} kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
         "sendShortcutTitle": "Nachrichten senden mit",
-        "sendShortcutCopy": "Wähle {{shortcut}}, um mit Enter neue Zeilen einzufügen.",
+        "sendShortcutCopy": "Wähle {{shortcut}} oder {{shiftShortcut}}, um mit Enter neue Zeilen einzufügen.",
         "sendShortcutSearchNewLine": "neue Zeile",
         "sendShortcutSearchShortcut": "Tastenkürzel",
         "followUpBehaviorCopy": "Nachrichten und Bilder bis zum Ende des Durchgangs zurückhalten. Cmd/Ctrl+Enter kehrt dies für eine Nachricht um. Bei leerem Feld wird die erste wartende Nachricht sofort gesendet.",
@@ -34499,7 +34499,7 @@
       "errors": {
         "capacityReached": "Orca kann derzeit keinen weiteren Discord-Servern hinzugefügt werden. Versuche es später erneut.",
         "off": "Discord ist noch nicht verfügbar.",
-        "notAllowed": "Discord ist für dieses Orca-Konto noch nicht aktiviert.",
+        "notAllowed": "Discord ist für dieses Konto nicht verfügbar.",
         "notLinked": "Verknüpfe zuerst dein Discord-Konto und versuche es dann erneut.",
         "notInstalled": "Orca ist auf diesem Discord-Server nicht installiert.",
         "notConnected": "Dieser Discord-Server ist bereits getrennt.",

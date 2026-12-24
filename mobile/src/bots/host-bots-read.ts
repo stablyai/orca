@@ -85,6 +85,12 @@ export function pairedHostIdOfBotsKey(key: string): string | undefined {
   return newline === -1 ? undefined : key.slice(0, newline)
 }
 
+/** The execution host a `hostBotsKey` names; undefined for a bare id or empty key. */
+export function executionHostOfBotsKey(key: string): string | undefined {
+  const newline = key.indexOf('\n')
+  return newline === -1 ? undefined : key.slice(newline + 1) || undefined
+}
+
 const clientIds = new WeakMap<RpcClient, number>()
 let nextClientId = 0
 

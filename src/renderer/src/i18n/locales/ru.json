@@ -26922,7 +26922,7 @@
         "inlineVisualsToggleLabel": "Включить визуализации в чате",
         "followUpBehaviorShortcutCopy": "Удерживать сообщения и изображения до конца хода. {{shortcut}} меняет это поведение для одного сообщения. При пустом поле ввода отправляет первое сообщение из очереди немедленно.",
         "sendShortcutTitle": "Отправлять сообщения по",
-        "sendShortcutCopy": "Выберите {{shortcut}}, чтобы Enter добавлял новую строку.",
+        "sendShortcutCopy": "Выберите {{shortcut}} или {{shiftShortcut}}, чтобы Enter добавлял новую строку.",
         "sendShortcutSearchNewLine": "новая строка",
         "sendShortcutSearchShortcut": "сочетание клавиш",
         "followUpBehaviorCopy": "Удерживать сообщения и изображения до конца хода. Cmd/Ctrl+Enter меняет это поведение для одного сообщения. При пустом поле ввода отправляет первое сообщение из очереди немедленно.",
@@ -35764,7 +35764,7 @@
       "errors": {
         "capacityReached": "Сейчас нельзя добавить Orca на новые серверы Discord. Попробуйте ещё раз позже.",
         "off": "Discord пока недоступен.",
-        "notAllowed": "Discord пока не включён для этой учётной записи Orca.",
+        "notAllowed": "Discord недоступен для этой учётной записи.",
         "notLinked": "Сначала привяжите учётную запись Discord и попробуйте ещё раз.",
         "notInstalled": "Orca не установлена на этом сервере Discord.",
         "notConnected": "Этот сервер Discord уже отключён.",
