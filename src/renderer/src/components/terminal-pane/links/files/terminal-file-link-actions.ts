@@ -4,7 +4,12 @@ import {
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { statConfinedFile, type TerminalFileOpenDeps } from './terminal-file-open-deps'
+import {
+  isLiveCwdLink,
+  statConfinedFile,
+  type LiveCwdLink,
+  type TerminalFileOpenDeps
+} from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
@@ -16,6 +21,7 @@ import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-des
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
+import { findPathFromTerminalCwd } from '../../host-files/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
 import {
@@ -84,8 +90,31 @@ export function handleTerminalFileLink(
   return requestTerminalLinkAction(event, actionContext, {
     ...actions,
     destination: actionDestination ?? actions.destination,
-    copyValue: actions.destination
+    copyValue: actions.destination,
+    ...(actions.kind === 'file' && isLiveCwdLink(deps)
+      ? { lookUpCopyValue: () => lookUpLiveCwdPath(deps, actions.destination) }
+      : {})
   })
+}
+
+/** Copy must name the file Open opens, so it asks for the terminal's live cwd as Open does. */
+async function lookUpLiveCwdPath(deps: LiveCwdLink, paneCwdPath: string): Promise<string> {
+  const context = getTerminalFileContext(
+    deps.worktreeId,
+    deps.worktreePath,
+    deps.runtimeEnvironmentId
+  )
+  try {
+    return (
+      (await findPathFromTerminalCwd(context, deps.relativeLinkPath, {
+        terminalHandle: deps.terminalHandle,
+        cwd: deps.relativeLinkCwd
+      })) ?? paneCwdPath
+    )
+  } catch {
+    // Why: an unreachable or older host can't name it; the pane's cwd is still the best guess.
+    return paneCwdPath
+  }
 }
 
 /** The file-link popover's rows (open in Orca, default app, reveal), shared by terminal and chat. */
