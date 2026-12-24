@@ -147,7 +147,8 @@ export function shouldAttemptCreateHostedReviewForIntent(
 
 export function resolveCreatePrIntentGeneratedReviewFields(
   current: CreatePrIntentReviewFields,
-  generated: CreatePrIntentReviewGeneration
+  generated: CreatePrIntentReviewGeneration,
+  draftCreationSupported = true
 ): CreatePrIntentGeneratedReviewFields {
   if (!generated.success) {
     return { ok: false, error: generated.error }
@@ -161,7 +162,7 @@ export function resolveCreatePrIntentGeneratedReviewFields(
       // Empty descriptions are valid across composer/providers and must remain valid generation results.
       body: generated.fields.body,
       // Without a review form, generation may mark unfinished work but cannot override the user's draft choice.
-      draft: current.draft || generated.fields.draft
+      draft: current.draft || (draftCreationSupported && generated.fields.draft)
     }
   }
 }

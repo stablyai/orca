@@ -165,8 +165,8 @@ export function useCreatePullRequestDialogFields({
         setBody(fields.body)
       }
       if (currentRevisions.draft === seedRevisions.draft) {
-        nextFields.draft = fields.draft
-        setDraft(fields.draft)
+        nextFields.draft = draft || fields.draft
+        setDraft(nextFields.draft)
       }
       return nextFields
     },
@@ -272,6 +272,7 @@ export function useCreatePullRequestDialogFields({
     setDraft: setUserDraft,
     fieldsAreSeedPlaceholders: title === seedText.title && body === seedText.body,
     stackedCreationSupported: eligibility?.stackedCreationSupported === true,
+    bitbucketDraftCreationSupported: eligibility?.bitbucketDraftCreationSupported === true,
     repoDefaultBaseRef,
     fieldRevisions: fieldRevisionsRef.current,
     applyGeneratedFields,
