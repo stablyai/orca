@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../dispatch/dispatch'
+import { pressEmulatorKey } from './emulator-key-command'
 import { tapEmulatorLabel, waitForEmulatorLabel } from './emulator-label-commands'
 import { formatLogcat } from './emulator-logcat-format'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
@@ -172,6 +173,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(res, json, () => 'Typed text')
   },
+  'emulator key': pressEmulatorKey,
   'emulator gesture': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const points = parseEmulatorGesturePoints(getRequiredStringFlag(flags, 'points'))
@@ -186,12 +188,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   'emulator button': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const name = getRequiredStringFlag(flags, 'name')
-    const res = await client.call('emulator.button', {
-      name,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
+    const res = await client.call('emulator.button', { name, ...target })
     printResult(res, json, () => `Pressed ${name}`)
   },
   'emulator rotate': async ({ flags, client, cwd, json }) => {

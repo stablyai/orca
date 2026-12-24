@@ -13,6 +13,7 @@ import {
   EmulatorUnregisterActiveParams,
   ExecParams,
   GestureParams,
+  KeyParams,
   KillParams,
   LaunchParams,
   ListParams,
@@ -77,6 +78,13 @@ export const EMULATOR_METHODS = [
     share: 'not-shared',
     params: TypeParams,
     handler: async (params, { runtime }) => runtime.emulatorType(params)
+  }),
+  defineMethod({
+    name: 'emulator.key',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: KeyParams,
+    handler: async (params, { runtime }) => runtime.emulatorKey(params)
   }),
   defineMethod({
     name: 'emulator.button',

@@ -129,6 +129,9 @@ export function getDeleteDecisionLabel(
   if (worktree.status !== 'ok') {
     return worktree.error ?? getWorkspaceSpaceStatusLabel(worktree.status, t)
   }
+  if (worktree.isFolder) {
+    return t('workspaceSpace.delete.folder', 'Folder projects are protected.')
+  }
   if (worktree.isMainWorktree) {
     return t(
       'auto.components.status.bar.workspaceSpaceDecision.mainWorktreeProtected',
