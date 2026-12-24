@@ -119,8 +119,8 @@ export type MobileRelayRecipeEnvironmentLookup = (
   | ReadonlyMap<string, RecipeEnvironmentDescription>
   | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
 
-// A VM lookup can recover without a server row change. Each watch owns its last failed lookup.
-const failedSleepChecks = new WeakMap<RelayRowsWatch, { fence: string }>()
+// One contact spans both activity modes and readers joining or leaving the watch.
+const failedSleepChecks = new WeakMap<RelayRowsWatch | AbortSignal, { fence: string }>()
 
 /** Resolve live or asleep phone rows and stamp desktop-only metadata onto them. */
 export async function finalizeRelayedWorktreesResult(
@@ -147,22 +147,15 @@ export async function finalizeRelayedWorktreesResult(
   const recipe = isRecipeVmRuntimeEnvironment(environment)
   const contact = cached && deps.serverRows.reads?.contactSignal(environment.id)
   const watch = args.rowsAnnouncer?.watchFor(environment.id, 'held')
-  const fence = watch && relayHostFence(environment)
-  const previous = recipe && watch && failedSleepChecks.get(watch)
+  const fence = relayHostFence(environment)
+  const owner = recipe && (contact ?? watch)
+  const previous = owner ? failedSleepChecks.get(owner) : undefined
   const asleepRuntimes = await Promise.resolve()
     .then(() => deps.asleepRuntimesFor?.(environment))
     .catch(() => undefined)
-  const failure = watch && failedSleepChecks.get(watch)
-  const stale = failure && failure.fence === fence && failure !== previous
-  const rows =
-    cached && recipe && (!asleepRuntimes || stale) ? withoutRelayedChatIcons(cached) : cached
-  if (
-    watch &&
-    !asleepRuntimes &&
-    rows !== cached &&
-    fence === relayHostFence(watch.host.identity)
-  ) {
-    failedSleepChecks.set(watch, { fence })
+  const rows = cached && recipe && !asleepRuntimes ? withoutRelayedChatIcons(cached) : cached
+  if (owner && !asleepRuntimes && (!watch || fence === relayHostFence(watch.host.identity))) {
+    failedSleepChecks.set(owner, { fence })
   }
   const resolved = resolveRelayedWorktreesForPhone(rows, environment.id, asleepRuntimes ?? [], {
     tooLarge,
@@ -187,15 +180,17 @@ export async function finalizeRelayedWorktreesResult(
       )
   const pending = deps.pendingVmCheckouts?.()
   let current = resolved.worktrees
+  // A refresh can replace or evict both slots while this phone waits for VM metadata.
+  const latest = newerServerRows(deps.serverRows, environment.id, fence)
+  const failure = owner && failedSleepChecks.get(owner)
+  const stale = failure && failure.fence === fence && failure !== previous
+  const confirmed = latest && deps.serverRows.rowsInContact?.(environment.id, latest)
   if (contact?.aborted) {
-    // A fetch can replace the rows while this phone waits, before or after contact returns.
-    const latest = fence && newerServerRows(deps.serverRows, environment.id, fence)
-    const restored = latest && deps.serverRows.rowsInContact?.(environment.id, latest)
-    current = restored
+    current = confirmed
       ? withoutRelayedChatIcons(current)
       : withdrawRelayedChatIcons(current, latest || current)
     if (
-      restored &&
+      confirmed &&
       current !== resolved.worktrees &&
       watch &&
       fence === relayHostFence(watch.host.identity) &&
@@ -204,16 +199,24 @@ export async function finalizeRelayedWorktreesResult(
     ) {
       args.rowsAnnouncer.iconsChanged(watch.host)
     }
-  } else if (hasWithdrawnChatIcons(cached)) {
+  } else if (
+    latest === null ||
+    confirmed === false ||
+    stale ||
+    hasWithdrawnChatIcons(cached) ||
+    hasWithdrawnChatIcons(latest)
+  ) {
     current = withoutRelayedChatIcons(current)
+  }
+  if (stale && watch && (rows !== cached || current !== resolved.worktrees)) {
+    failedSleepChecks.set(watch, failure)
   }
   const listed = current.filter(
     (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
   )
   if (
     watch &&
-    previous &&
-    previous.fence === fence &&
+    previous?.fence === fence &&
     failedSleepChecks.get(watch) === previous &&
     fence === relayHostFence(watch.host.identity) &&
     args.rowsAnnouncer?.watchFor(environment.id, 'live') === watch &&
