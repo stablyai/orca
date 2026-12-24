@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import { emptyDormantPayload } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
@@ -17,6 +18,7 @@ function digest(tab: Partial<TerminalTab>): string {
   return exportWslMoveManifest(
     {
       getRepos: () => [repo],
+      getSettings: () => getDefaultSettings('/home/dev'),
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
       inspectOrcadMigrationSourceDormantState: () => ({

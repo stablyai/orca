@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   emptyDormantPayload,
@@ -44,6 +45,7 @@ function exported(counts: { automation: number; run: number }, inFlightRunIds: s
   return exportWslMoveManifest(
     {
       getRepos: () => [repo],
+      getSettings: () => getDefaultSettings('/home/dev'),
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
       inspectOrcadMigrationSourceDormantState: () => inspection

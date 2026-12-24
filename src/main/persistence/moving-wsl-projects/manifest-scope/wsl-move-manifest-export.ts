@@ -39,6 +39,7 @@ import {
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { withWslMoveWorktreeVisibility } from './wsl-move-worktree-visibility'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
 import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
 
@@ -93,6 +94,7 @@ const UNSIGNED_DIGEST = '0'.repeat(64)
 export type WslMoveManifestExportStore = Pick<
   Store,
   | 'getRepos'
+  | 'getSettings'
   | 'getFolderWorkspaces'
   | 'getProjectGroups'
   | 'inspectOrcadMigrationSourceDormantState'
@@ -171,6 +173,11 @@ export function exportWslMoveManifest(
       )
     }
   }
+  catalog.repositories = withWslMoveWorktreeVisibility(
+    repos,
+    store.getSettings(),
+    inspection.payload
+  )
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
   const workspaceSession =
     inspection.payload.workspaceSession &&
