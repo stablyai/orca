@@ -57,5 +57,7 @@ export function printPreservedBranchWarning(result: PreservedBranchResult, json:
   }
   if (result.branchDeleteOutcome === 'checked-out') {
     console.error('warning: local branch was kept because it is checked out in another worktree')
+  } else if (result.branchDeleteOutcome === 'preserved') {
+    console.error('warning: local branch was kept')
   }
 }

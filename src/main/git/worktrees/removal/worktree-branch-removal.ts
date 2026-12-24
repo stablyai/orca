@@ -123,6 +123,10 @@ export async function deleteBranchAfterWorktreeRemoval(
       options
     })
     if (hasNoUnmergedChanges) {
+      if (await isProtectedDefaultBranch(repoPath, branchName, runGit)) {
+        // No preservedBranch: the desktop would offer to force-delete it, or do so by preference.
+        return { branchDeleted: false, branchDeleteOutcome: 'preserved' }
+      }
       await forceDeleteLocalBranch(repoPath, branchName, liveHead, runGit, options)
       return { branchDeleted: true, branchDeleteOutcome: 'deleted' }
     }
