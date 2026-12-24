@@ -51,8 +51,16 @@ function card(
     width,
     store: {
       settings: createGlobalSettingsFixture({ uiLanguage: language }),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the card reads only id and sourceRepoIds
-      projects: [{ id: 'p', displayName: PROJECT, sourceRepoIds: ['r'] }] as AppState['projects'],
+      projects: [
+        {
+          id: 'p',
+          displayName: PROJECT,
+          badgeColor: '#000',
+          sourceRepoIds: ['r'],
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
       repos: [
         {
           id: 'r',
