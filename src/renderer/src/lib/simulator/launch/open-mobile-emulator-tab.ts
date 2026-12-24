@@ -101,17 +101,15 @@ export async function openMobileEmulatorTab(
   cancelPendingSimulatorPaneShutdown(worktreeId)
   if (options.chooseDevice) {
     requestSimulatorDeviceChoice(worktreeId)
-    const tabId = ensureSimulatorTab(worktreeId, {
+    return ensureSimulatorTab(worktreeId, {
       placement: options.placement ?? 'rightSplit',
       targetGroupId,
       surfacePane: true,
       executionHostId
     })
-    if (!tabId) {
-      clearSimulatorDeviceChoice(worktreeId)
-    }
-    return tabId
   }
+  // An earlier request whose tab never opened must not turn this launch into a question.
+  clearSimulatorDeviceChoice(worktreeId)
   const capabilities = target.kind === 'local' ? readLocalRuntimeCapabilitiesOrUnknown() : null
   if (
     capabilities?.includes(EMULATOR_OPENING_PREFERENCES_CAPABILITY) ||
