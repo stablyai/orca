@@ -19,15 +19,11 @@ import {
   removeManagedAgentHooksAsync
 } from '../agent-hooks/installation/managed-agent-hook-controls'
 import { clearManagedAgentHookOutcomes } from '../agent-hooks/installation/managed-agent-hook-status-report'
+import { antigravityHookService } from '../antigravity/hook-service'
 import { claudeHookService } from '../claude/hook-service'
-import {
-  CodexHookLaunchPreparation,
-  type CodexLaunchConfigPreparation
-} from '../codex/hooks/installation/codex-hook-launch-preparation'
 import * as codexReconcile from '../codex/hooks/reconciliation/codex-hook-reconcile'
 import * as codexRealHome from '../codex/hooks/reconciliation/codex-real-home-hook-install'
 import * as codexHashLookup from '../codex/trust/hooks/codex-hook-hash-lookup'
-import * as codexTrustWorker from '../codex/trust/project-trust/codex-project-trust-worker-client'
 import { grokHookService } from '../grok/hook-service'
 import { registerTelemetryHandlers } from '../ipc/telemetry'
 import { Store } from '../persistence/loading-store/store'
@@ -144,22 +140,23 @@ describe('agent_hook_failed', () => {
     captured.length = 0
     let installWanted = true
     const installStarted = Promise.withResolvers<void>()
-    let finishInstall!: (status: ReturnType<typeof claudeHookService.install>) => void
-    vi.spyOn(claudeHookService, 'install').mockImplementationOnce(
+    let finishInstall!: (status: Awaited<ReturnType<typeof antigravityHookService.install>>) => void
+    vi.spyOn(antigravityHookService, 'install').mockImplementationOnce(
       () =>
         new Promise((r) => {
           finishInstall = r
           installStarted.resolve()
-        }) as unknown as ReturnType<typeof claudeHookService.install>
+        })
     )
     const supersededInstall = installManagedAgentHooks(store.getSettings(), {
       ...opts,
+      agents: ['antigravity'],
       shouldContinue: () => installWanted
     })
     await installStarted.promise
     installWanted = false
     finishInstall({
-      agent: 'claude',
+      agent: 'antigravity',
       state: 'error',
       configPath: '',
       managedHooksPresent: false,
@@ -167,6 +164,18 @@ describe('agent_hook_failed', () => {
       detail: 'full'
     })
     await supersededInstall
+    expectFailed()
+
+    // Non-explicit surface transitions do not report when superseded back to Chat.
+    vi.spyOn(claudeHookService, 'install').mockReturnValueOnce({
+      agent: 'claude',
+      state: 'error',
+      configPath: '',
+      managedHooksPresent: false,
+      errorCode: 'ENOSPC',
+      detail: 'full'
+    })
+    await installManagedAgentHooks(store.getSettings(), { ...opts, userInitiated: false })
     expectFailed()
 
     vi.spyOn(cliPresence, 'detectLocalManagedAgentCliPresence').mockRejectedValueOnce(
@@ -184,19 +193,19 @@ describe('agent_hook_failed', () => {
 
     captured.length = 0
     const removeStarted = Promise.withResolvers<void>()
-    let finishRemove!: (status: ReturnType<typeof claudeHookService.remove>) => void
-    vi.spyOn(claudeHookService, 'remove').mockImplementationOnce(
+    let finishRemove!: (status: Awaited<ReturnType<typeof antigravityHookService.remove>>) => void
+    vi.spyOn(antigravityHookService, 'remove').mockImplementationOnce(
       () =>
         new Promise((r) => {
           finishRemove = r
           removeStarted.resolve()
-        }) as unknown as ReturnType<typeof claudeHookService.remove>
+        })
     )
-    const supersededRemove = removeManagedAgentHooks({ agents: ['claude'] })
+    const supersededRemove = removeManagedAgentHooks({ agents: ['antigravity'] })
     await removeStarted.promise
     store.updateSettings({ agentStatusHooksEnabled: true })
     finishRemove({
-      agent: 'claude',
+      agent: 'antigravity',
       state: 'error',
       configPath: '',
       managedHooksPresent: false,
@@ -227,69 +236,52 @@ describe('agent_hook_failed', () => {
     await removeManagedAgentHooksAsync({ agents: ['grok'] })
     expectFailed({ step: 'remove', agent: 'grok', reason: 'permission' })
 
-    // Real Codex launch-preparation effectsError and reconcile error; mirror error and refused version excluded.
+    // Codex reconciliation reports real-home errors while active; refused versions and switched homes stay silent.
     captured.length = 0
-    const prep = new CodexHookLaunchPreparation()
-    const managedHome = join(testHome, 'codex-managed')
-    mkdirSync(managedHome, { recursive: true })
-    vi.spyOn(codexHashLookup, 'resolveCodexHookAnswerForLaunch').mockResolvedValue({
-      kind: 'hashes',
-      codexVersion: '0.1.0',
-      hashes: {}
-    })
-    vi.spyOn(codexTrustWorker, 'runCodexHookPassOnTrustWorker').mockResolvedValueOnce({
-      effectsError: Object.assign(new Error('script denied'), { code: 'EACCES' })
-    })
-    await expect(prep.installForLaunchPrep(managedHome, true, () => true)).rejects.toThrow(
-      'script denied'
-    )
-    expectFailed({ step: 'setup', agent: 'codex', reason: 'permission' })
-
-    captured.length = 0
-    const mirrorErr = Object.assign(new Error('mirror disk full'), { code: 'ENOSPC' })
-    let mirrorOutcome: { value: boolean } | { error: Error } | undefined
-    const mirrorPrep: CodexLaunchConfigPreparation = {
-      pendingMirror: () => ({
-        runtimeHomePath: managedHome,
-        systemHomePath: join(testHome, '.codex')
-      }),
-      settle: (res) => void (mirrorOutcome = res),
-      run: () => {
-        if (mirrorOutcome && 'error' in mirrorOutcome) {
-          throw mirrorOutcome.error
-        }
-        return true
-      },
-      complete: () => {}
-    }
-    vi.spyOn(codexTrustWorker, 'runCodexHookPassOnTrustWorker').mockResolvedValueOnce({
-      config: { error: mirrorErr }
-    })
-    await expect(
-      prep.installForLaunchPrep(managedHome, true, () => true, mirrorPrep)
-    ).rejects.toThrow('mirror disk full')
-    expectFailed()
-
     vi.spyOn(codexHashLookup, 'resolveAppCodexPath').mockResolvedValue('/usr/bin/codex')
-    vi.spyOn(codexHashLookup, 'resolveCodexHookAnswer').mockResolvedValueOnce({
+    const codexAnswer = vi.spyOn(codexHashLookup, 'resolveCodexHookAnswer').mockResolvedValue({
       kind: 'refused',
       codexVersion: '0.1.0',
       failure: 'old codex'
     })
     let codexOn = true
+    let codexHome: string | null = null
     codexReconcile.startCodexHooks({
       pathReady: Promise.resolve(),
       isEnabled: () => codexOn,
-      resolveLaunchHome: () => null
+      resolveLaunchHome: () => codexHome
     })
     await codexReconcile._internals.settledForTesting()
     expectFailed()
 
-    vi.spyOn(codexHashLookup, 'resolveCodexHookAnswer').mockResolvedValueOnce({
-      kind: 'hashes',
-      codexVersion: '0.1.0',
-      hashes: {}
+    const realHomeStarted = Promise.withResolvers<void>()
+    let finishRealHome!: (
+      status: Awaited<ReturnType<typeof codexRealHome.reconcileRealHomeCodexHookEntries>>
+    ) => void
+    codexAnswer.mockResolvedValueOnce({ kind: 'hashes', codexVersion: '0.1.0', hashes: {} })
+    vi.spyOn(codexRealHome, 'reconcileRealHomeCodexHookEntries').mockImplementationOnce(
+      () =>
+        new Promise((r) => {
+          finishRealHome = r
+          realHomeStarted.resolve()
+        })
+    )
+    const switchedHome = codexReconcile.reconcileCodexHooks()
+    await realHomeStarted.promise
+    codexHome = join(testHome, 'codex-managed')
+    finishRealHome({
+      agent: 'codex',
+      state: 'error',
+      configPath: '',
+      managedHooksPresent: false,
+      errorCode: 'EACCES',
+      detail: 'denied'
     })
+    await switchedHome
+    expectFailed()
+
+    codexHome = null
+    codexAnswer.mockResolvedValueOnce({ kind: 'hashes', codexVersion: '0.1.0', hashes: {} })
     vi.spyOn(codexRealHome, 'reconcileRealHomeCodexHookEntries').mockResolvedValueOnce({
       agent: 'codex',
       state: 'error',
@@ -327,7 +319,7 @@ describe('agent_hook_failed', () => {
     await setOptIn('settings', false)
     captured.length = 0
     codexOn = true
-    vi.spyOn(codexHashLookup, 'resolveCodexHookAnswer').mockResolvedValueOnce({
+    codexAnswer.mockResolvedValueOnce({
       kind: 'hashes',
       codexVersion: '0.1.0',
       hashes: {}
@@ -347,7 +339,7 @@ describe('agent_hook_failed', () => {
       throw new Error('sink boom')
     })
     await expect(installManagedAgentHooks(store.getSettings(), opts)).resolves.toEqual([
-      expect.objectContaining({ agent: 'claude', state: 'error' })
+      expect.objectContaining({ agent: 'claude', state: 'error', failureKind: 'parse' })
     ])
   })
 

@@ -29,7 +29,7 @@ import {
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
-import * as hookFailure from './agent-hook-failure-sink'
+import { observeRemoveStatus, reportAgentHookFailure } from './agent-hook-failure-sink'
 import {
   pluginAgents,
   installPluginAgents,
@@ -158,6 +158,7 @@ async function installHooks(
             isAgentStatusHooksEnabledForAgent(settings, agent)
         )
       : []
+  const { shouldContinue, userInitiated } = options
   let presenceByAgent
   try {
     presenceByAgent =
@@ -167,8 +168,8 @@ async function installHooks(
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {
-    if (installers.some(([a]) => !disabled.has(a) && options.shouldContinue?.(a) !== false)) {
-      hookFailure.reportAgentHookFailure('setup', 'none', error)
+    if (userInitiated !== false && targets.some((t) => shouldContinue?.(t.agent) !== false)) {
+      reportAgentHookFailure('setup', 'none', error)
     }
     const detail = errorMessage(error)
     const skipped = installers.map(([agent]) =>
@@ -180,8 +181,7 @@ async function installHooks(
     return skipped
   }
 
-  const { shouldContinue } = options
-  const results = installPluginAgents(plugins, shouldContinue)
+  const results = installPluginAgents(plugins, shouldContinue, userInitiated !== false)
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {
@@ -195,8 +195,13 @@ async function installHooks(
     }
     const presence = presenceByAgent[agent]
     if (presence?.state !== 'found' && !options.skipCliCheck) {
-      const why = presence?.state === 'unknown' ? 'cli_presence_unknown' : 'cli_not_found'
-      results.push(skippedStatus(agent, why, 'CLI not found; managed hook install skipped.'))
+      results.push(
+        skippedStatus(
+          agent,
+          presence?.state === 'unknown' ? 'cli_presence_unknown' : 'cli_not_found',
+          'CLI not found; managed hook install skipped.'
+        )
+      )
       continue
     }
     const cliVersion =
@@ -231,16 +236,15 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
-  const removeOpts = { launchSettings: options.launchSettings }
+  const { launchSettings } = options
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
     if (allowed !== null && !allowed.has(agent)) {
       continue
     }
     try {
-      results.push(hookFailure.observeRemoveStatus(agent, await remove(removeOpts), false))
+      results.push(observeRemoveStatus(agent, await remove({ launchSettings }), false))
     } catch (error) {
-      hookFailure.reportAgentHookFailure('remove', agent, error, false)
-      results.push(errorStatus(agent, error))
+      results.push(observeRemoveStatus(agent, errorStatus(agent, error), false))
     }
   }
   return results
@@ -255,10 +259,9 @@ export async function removeManagedAgentHooksAsync(
       ([agent]) => allowed === null || allowed.has(agent)
     ).map(async ([agent, remove]) => {
       try {
-        return hookFailure.observeRemoveStatus(agent, await remove())
+        return observeRemoveStatus(agent, await remove())
       } catch (error) {
-        hookFailure.reportAgentHookFailure('remove', agent, error)
-        return errorStatus(agent, error)
+        return observeRemoveStatus(agent, errorStatus(agent, error))
       }
     })
   )

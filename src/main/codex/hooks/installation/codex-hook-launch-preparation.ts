@@ -1,4 +1,3 @@
-import { isAgentHookInstallFailure } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { NamedCodexHomeGuard } from '../../trust/project-trust/codex-project-trust-worker-protocol'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
@@ -12,11 +11,7 @@ import {
 } from '../../trust/hooks/codex-hook-orca-approvals'
 import { refreshCodexRuntimeUserHooksExclusively } from './codex-hook-local-maintenance'
 import { readCodexHookHomeStatus } from '../reconciliation/codex-hook-status'
-import {
-  finishCodexHookPass,
-  isNonHookCodexStatus,
-  runCodexHookPassEffectsOffMain
-} from './codex-hook-pass-off-main'
+import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import {
   CODEX_ANSWER_AWAITED,
   readEveryKnownCodexHookHashesAsync,
@@ -27,7 +22,6 @@ import {
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
 import { CodexLaunchPreparationCache } from './codex-launch-preparation-cache'
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
-import { reportAgentHookFailure } from '../../../agent-hooks/installation/agent-hook-failure-sink'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 
 export type CodexLaunchConfigPreparation = {
@@ -146,13 +140,6 @@ export class CodexHookLaunchPreparation {
           configPreparation
         )
         if (isHooksEnabled()) {
-          if (
-            !(answer.kind === 'pending' && answer.codexMissing) &&
-            isAgentHookInstallFailure(status) &&
-            !isNonHookCodexStatus(status)
-          ) {
-            reportAgentHookFailure('setup', 'codex', status)
-          }
           return status
         }
         // Why: Off landed while the worker installed; take this home's hooks back out before launch.

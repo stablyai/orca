@@ -148,7 +148,11 @@ export function rememberPlugin(id: string, agent: Agent, path: string, write: Wr
   }
 }
 
-export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: Agent) => boolean) {
+export function installPluginAgents(
+  agents: readonly Agent[],
+  allowed?: (agent: Agent) => boolean,
+  report = true
+) {
   const results: AgentHookInstallStatus[] = []
   for (const agent of agents) {
     const installed = new Map<string, boolean>()
@@ -186,7 +190,7 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
       }
     }
     const success = { agent, managedHooksPresent: true, configPath: '', detail: null }
-    if (failure && allowed?.(agent) !== false) {
+    if (report && failure && allowed?.(agent) !== false) {
       reportAgentHookFailure('setup', agent, failure)
     }
     if (failure || (installed.size && !missing)) {
