@@ -115,8 +115,13 @@ function callShowsMore(patch: NativeChatEditPatch, input: unknown, toolUseResult
   if (edits.some((edit) => typeof edit?.old_string !== 'string')) {
     return false
   }
+  const snippets = edits.flatMap((edit) =>
+    [edit?.old_string, edit?.new_string].flatMap((text) =>
+      typeof text === 'string' ? text.split('\n') : []
+    )
+  )
   const fileKnown = !multiple && typeof asRecord(toolUseResult)?.originalFile === 'string'
-  if (!fileKnown && JSON.stringify(input).includes('\\t')) {
+  if (!fileKnown && snippets.some((line) => line.includes('\t'))) {
     return true
   }
   const rows = patch.hunks.flatMap((hunk) => hunk.lines)
@@ -124,11 +129,6 @@ function callShowsMore(patch: NativeChatEditPatch, input: unknown, toolUseResult
     // The call names one place of many, so even a cut patch shows more unless a line was clipped.
     return patch.cut !== undefined && rows.some((row) => row.length > MAX_CUT_LINE_CHARS)
   }
-  const snippets = edits.flatMap((edit) =>
-    [edit?.old_string, edit?.new_string].flatMap((text) =>
-      typeof text === 'string' ? text.split('\n') : []
-    )
-  )
   return (
     patch.cut !== undefined ||
     (rows.some((row) => /^[+-]/.test(row) && row.length > MAX_MARKED_LINE_CHARS) &&
