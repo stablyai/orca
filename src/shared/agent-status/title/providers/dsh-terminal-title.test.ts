@@ -29,6 +29,14 @@ describe('DeepSeek Harness terminal titles', () => {
     }
   )
 
+  it.each(['\u2733', '.', '*'])('keeps a Claude %s title whose task names the whale', (prefix) => {
+    const title = `${prefix} Fix ${DSH_WHALE} parser`
+    expect(isClaudeAgent(title)).toBe(true)
+    expect(isTerminalClaudeAgent(title)).toBe(true)
+    expect(getAgentLabel(title)).toBe('Claude Code')
+    expect(getTerminalAgentLabel(title)).toBe('Claude Code')
+  })
+
   it('keeps non-DSH Claude braille and Gemini star titles under their own owners', () => {
     const claudeTitle = '\u280b Fix DSH parser'
     expect(isClaudeAgent(claudeTitle)).toBe(true)
