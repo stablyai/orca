@@ -27,7 +27,7 @@ function heldFile(name: string, mime: string, bytes: Uint8Array): PickedMobileFi
     name,
     mime,
     byteLength: bytes.byteLength,
-    readBytes: async function* () {
+    async *readBytes() {
       yield bytes
     }
   }

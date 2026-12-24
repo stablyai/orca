@@ -136,7 +136,7 @@ export function useMobileNativeChatFileAttachments(args: {
           name: agentSessionPastedTextName(Date.now(), createUuidV4()),
           mime: 'text/plain',
           byteLength: bytes.byteLength,
-          readBytes: async function* () {
+          async *readBytes() {
             yield bytes
           }
         }
