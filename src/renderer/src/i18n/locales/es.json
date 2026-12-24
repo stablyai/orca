@@ -31543,7 +31543,15 @@
       "openUrl": "Abrir URL…",
       "shakeFailed": "No se pudo agitar el dispositivo.",
       "screenshotFailed": "No se pudo hacer la captura de pantalla.",
-      "openUrlFailed": "No se pudo abrir el enlace."
+      "openUrlFailed": "No se pudo abrir el enlace.",
+      "failed": "El dispositivo no respondió. Inténtalo de nuevo.",
+      "back": "Atrás",
+      "recentApps": "Aplicaciones recientes",
+      "rotateLeft": "Girar a la izquierda",
+      "rotateRight": "Girar a la derecha",
+      "volumeUp": "Subir volumen",
+      "volumeDown": "Bajar volumen",
+      "power": "Botón de encendido (bloquear o activar)"
     },
     "openUrl": {
       "label": "Enlace web o enlace profundo",

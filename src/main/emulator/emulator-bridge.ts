@@ -177,14 +177,10 @@ export class EmulatorBridge {
     opts?: EmulatorTargetOpts,
     options: { paste?: boolean; sensitive?: boolean } = {}
   ): Promise<string | undefined> {
-    if (options.sensitive) {
-      const { backend, udid } = await this.resolveTargetUdid(opts)
-      await backend.type(udid, text, false, true)
-      return udid
-    }
     const { backend, device } = await this.resolveTarget(opts)
-    await backend.type(device, text, options.paste)
-    return undefined
+    const udid = options.sensitive ? await backend.resolveDeviceId(device) : undefined
+    await backend.type(udid ?? device, text, !udid && options.paste, options.sensitive)
+    return udid
   }
 
   async key(key: EmulatorKeyName, opts?: EmulatorTargetOpts): Promise<void> {
@@ -289,6 +285,9 @@ export class EmulatorBridge {
           ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
           .catch(() => {})
       })
+    )
+    await Promise.allSettled(
+      this.backends.map(async (backend) => backend.shutdownDevicesBootedByOrca?.())
     )
     this.sessionRegistry.clear()
   }
