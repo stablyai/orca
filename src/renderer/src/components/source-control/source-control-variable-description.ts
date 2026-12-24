@@ -69,5 +69,35 @@ export function sourceControlVariableDescription(
         'sourceControl.variables.linkedIssue',
         'The GitHub issue number linked to this workspace. Empty when no GitHub issue is linked (including GitLab-linked workspaces). Prefer instructional templates: a bare "Fixes #{linkedIssue}" becomes "Fixes #" when unlinked.'
       )
+    case 'comments':
+      return t(
+        'sourceControl.variables.comments',
+        'Only the selected review threads and standalone comments, as untrusted JSON data.'
+      )
+    case 'reviewUrl':
+      return t(
+        'sourceControl.variables.reviewUrl',
+        'The URL of the pull request or merge request under review.'
+      )
+    case 'reviewTitle':
+      return t(
+        'sourceControl.variables.reviewTitle',
+        'The title of the pull request or merge request under review.'
+      )
+    case 'reviewNumber':
+      return t(
+        'sourceControl.variables.reviewNumber',
+        'The pull request or merge request number, without a prefix.'
+      )
+    case 'worktreePath':
+      return t(
+        'sourceControl.variables.worktreePath',
+        'The path of the active worktree on its host. Empty when the path is unavailable.'
+      )
+    case 'rules':
+      return t(
+        'sourceControl.variables.rules',
+        'Orca’s built-in rules for acting on the selected review feedback.'
+      )
   }
 }

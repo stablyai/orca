@@ -12,7 +12,7 @@ import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/for
 import { toast } from 'sonner'
 import { buildResolvePullRequestConflictsPrompt } from '../../../../../../shared/source-control/recovery/source-control-conflict-prompts'
 import {
-  buildPRCommentsResolutionPrompt,
+  buildPRCommentsResolutionVariables,
   isResolvablePRCommentGroup
 } from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
@@ -105,6 +105,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
         connectionId: model.activeConnectionId,
         repoId: repo?.id,
         launchPlatform: model.activeSourceControlLaunchPlatform,
+        templateVariables: composer.templateVariables,
         ...callbacks
       }
       return {
@@ -252,6 +253,14 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
       githubResolveTarget,
       gitlabTarget
     }
+    const { basePrompt, ...templateVariables } = buildPRCommentsResolutionVariables({
+      reviewKind: activeReview.provider === 'gitlab' ? 'MR' : 'PR',
+      reviewNumber: activeReview.number,
+      reviewTitle: activeReview.title,
+      reviewUrl: activeReview.url,
+      groups: selectedGroups,
+      worktreePath: activeWorktreePath
+    })
     openOrStart({
       actionId: 'resolveComments',
       title: t(
@@ -270,14 +279,8 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
               'auto.components.right.sidebar.ChecksPanel.abf59262fb',
               'Review and edit the full command input before starting an agent.'
             ),
-      prompt: buildPRCommentsResolutionPrompt({
-        reviewKind: activeReview.provider === 'gitlab' ? 'MR' : 'PR',
-        reviewNumber: activeReview.number,
-        reviewTitle: activeReview.title,
-        reviewUrl: activeReview.url,
-        groups: selectedGroups,
-        worktreePath: activeWorktreePath
-      }),
+      prompt: basePrompt,
+      templateVariables,
       launchSource: 'task_page',
       commentResolution
     })

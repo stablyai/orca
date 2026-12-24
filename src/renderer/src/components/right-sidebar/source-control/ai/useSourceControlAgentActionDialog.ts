@@ -40,6 +40,7 @@ export function useSourceControlAgentActionDialog({
   onOpenChange,
   actionId,
   baseCommandInput,
+  templateVariables,
   worktreeId,
   groupId,
   placementWorkspaceId,
@@ -107,6 +108,7 @@ export function useSourceControlAgentActionDialog({
   const saveTargetValue = explicitSaveTarget ?? defaultSaveTargetValue
   const { selectedAgent, detectedAgents, detecting, selection } = choice
   const commandInput = renderSourceControlActionCommandTemplate(commandTemplate, {
+    ...templateVariables,
     basePrompt: baseCommandInput
   })
   const trimmedCommandInput = commandInput.trim()

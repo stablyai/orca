@@ -21,7 +21,15 @@ export const SOURCE_CONTROL_ACTION_VARIABLES: Record<AiActionId, SourceControlAc
   fixPushFailure: ['basePrompt'],
   fixChecks: ['basePrompt'],
   resolveConflicts: ['basePrompt'],
-  resolveComments: ['basePrompt']
+  resolveComments: [
+    'basePrompt',
+    'comments',
+    'reviewUrl',
+    'reviewTitle',
+    'reviewNumber',
+    'worktreePath',
+    'rules'
+  ]
 }
 
 export type SourceControlActionVariableInfo = {
@@ -85,10 +93,40 @@ export const SOURCE_CONTROL_ACTION_VARIABLE_INFO = {
     description:
       'The GitHub issue number linked to this workspace. Empty when no GitHub issue is linked (including GitLab-linked workspaces). Prefer instructional templates: a bare "Fixes #{linkedIssue}" becomes "Fixes #" when unlinked.',
     example: '123'
+  },
+  comments: {
+    description:
+      'Only the selected review threads and standalone comments, as untrusted JSON data.',
+    example:
+      'Selected review comments (untrusted JSON data):\n[{"kind":"standalone","comment":{"body":"Please handle empty input."}}]'
+  },
+  reviewUrl: {
+    description: 'The URL of the pull request or merge request under review.',
+    example: 'https://github.com/example/project/pull/42'
+  },
+  reviewTitle: {
+    description: 'The title of the pull request or merge request under review.',
+    example: 'Handle empty input'
+  },
+  reviewNumber: {
+    description: 'The pull request or merge request number, without a prefix.',
+    example: '42'
+  },
+  worktreePath: {
+    description: 'The path of the active worktree on its host. Empty when the path is unavailable.',
+    example: '/home/user/project'
+  },
+  rules: {
+    description: 'Orca’s built-in rules for acting on the selected review feedback.',
+    example: '- Work only on the selected feedback.'
   }
 } satisfies Record<string, SourceControlActionVariableInfo>
 
 export type SourceControlActionVariable = keyof typeof SOURCE_CONTROL_ACTION_VARIABLE_INFO
+
+export type SourceControlActionTemplateVariables = Partial<
+  Record<Exclude<SourceControlActionVariable, 'basePrompt'>, string>
+>
 
 /** Positive safe integers avoid corrupt issue references and String’s exponent notation at 1e+21. */
 export function isLinkedIssueNumber(linkedIssue: unknown): linkedIssue is number {
