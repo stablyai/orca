@@ -7,6 +7,7 @@ import type {
   WslMoveCutover,
   WslMoveFocusBeforePause
 } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
 import { journalWslMove } from '../manifest-scope/wsl-move-delta-plan'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import {
@@ -22,6 +23,9 @@ import {
   daemonHistoryLeafOf,
   type WslMoveSleptScrollback
 } from '../terminal-state/wsl-move-slept-scrollback'
+
+// The move's plain errors start with their code; what follows can hold paths.
+const CODE_BEFORE_TEXT = /^[a-z]+_\w+(?=[:\s]|$)/u
 
 export async function journalSleptWslMove(
   deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'userDataPath' | 'initiator'>,
@@ -77,6 +81,7 @@ export async function journalSleptWslMove(
     }
     console.warn('[wsl-move] Could not prepare the move:', error)
     return refusal('wsl_move_export_incomplete', {
+      errorCode: wslMoveErrorCode(error) ?? CODE_BEFORE_TEXT.exec(message)?.[0] ?? 'Error',
       reasons: [`Orca could not prepare these projects' saved state (${message}).`]
     })
   }

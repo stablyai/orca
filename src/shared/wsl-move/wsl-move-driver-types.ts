@@ -124,6 +124,8 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
+  /** With `wsl_move_export_incomplete`, for telemetry: the caught failure's code, never its text. */
+  errorCode?: string
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
