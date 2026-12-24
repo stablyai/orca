@@ -1,5 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { sliceAtCodeUnitLimit } from '../../../../../../../shared/text/surrogate-safe-text-slice'
 
 export function workerDockStateLabel(t: Translate, state: WorkerDockEntry['state']): string {
   switch (state) {
@@ -37,23 +38,36 @@ export function workerDockKindLabel(t: Translate, kind: string): string {
     case 'monitor':
       return t('components.native-chat.workerDock.monitor', 'Monitor')
     case 'agent':
-      return t('components.native-chat.workerDock.agent', 'Agent')
+      return t('components.native-chat.workerDock.agent', 'Subagent')
     default:
       return t('components.native-chat.workerDock.task', 'Task')
   }
 }
-/** Agents count as workers: orchestration workers (whose identities carry no kind) and subagents.
+/** Provider subagents carry kind 'agent' and are counted apart from orchestration workers. */
+export function workerDockIsSubagentKind(kind: string | undefined): boolean {
+  return kind === 'agent'
+}
+
+/** Agents sit in the top group: orchestration workers (whose identities carry no kind) and subagents.
  *  Commands, monitors, workflows (whose agents are listed on their own) and unclassified tasks are
- *  background work, listed in their own group and never counted as workers. */
+ *  background work, listed in their own group. */
 export function workerDockIsAgentKind(kind: string | undefined): boolean {
   return kind === undefined || kind === 'worker' || kind === 'agent'
 }
 
-/** "1 worker", "3 workers": agents only. */
+/** "1 worker", "3 workers": orchestration workers only. */
 export function workerDockWorkerCount(t: Translate, count: number): string {
   return t('components.native-chat.workerDock.workerCount', '{{count}} workers', {
     count,
     defaultValue_one: '{{count}} worker'
+  })
+}
+
+/** "1 subagent", "3 subagents": provider subagents only. */
+export function workerDockSubagentCount(t: Translate, count: number): string {
+  return t('components.native-chat.workerDock.subagentCount', '{{count}} subagents', {
+    count,
+    defaultValue_one: '{{count}} subagent'
   })
 }
 
@@ -69,7 +83,7 @@ export function workerDockBackgroundCommandCount(t: Translate, count: number): s
   )
 }
 
-/** "1 command": beside a worker count, which already says what the tray holds. */
+/** "1 command": beside a worker or subagent count, which already says what the tray holds. */
 export function workerDockCommandCount(t: Translate, count: number): string {
   return t('components.native-chat.workerDock.commandCount', '{{count}} commands', {
     count,
@@ -95,12 +109,57 @@ export function workerDockMixedCount(
       })
 }
 
-export function workerDockRegionLabel(t: Translate, workers: number, commands: number): string {
-  return workers && commands
-    ? t('components.native-chat.workerDock.mixedRegion', 'Workers and background commands')
-    : commands
-      ? t('components.native-chat.workerDock.commandsRegion', 'Background commands')
-      : t('components.native-chat.workerDock.workersRegion', 'Workers')
+/** Join one or more count segments with the locale's visual or spoken separator. */
+export function workerDockJoinCounts(
+  t: Translate,
+  parts: readonly string[],
+  spoken: boolean
+): string {
+  if (parts.length === 0) {
+    return ''
+  }
+  return parts.reduce((acc, part) => workerDockMixedCount(t, acc, part, spoken))
+}
+
+export function workerDockAgentGroupLabel(
+  t: Translate,
+  workers: number,
+  subagents: number
+): string {
+  if (workers && subagents) {
+    return t('components.native-chat.workerDock.workersAndSubagentsRegion', 'Workers and subagents')
+  }
+  if (subagents) {
+    return t('components.native-chat.workerDock.subagentsRegion', 'Subagents')
+  }
+  return t('components.native-chat.workerDock.workersRegion', 'Workers')
+}
+
+export function workerDockRegionLabel(
+  t: Translate,
+  workers: number,
+  subagents: number,
+  commands: number
+): string {
+  if (commands) {
+    if (workers && subagents) {
+      return t(
+        'components.native-chat.workerDock.allMixedRegion',
+        'Workers, subagents, and background commands'
+      )
+    }
+    if (workers) {
+      return t('components.native-chat.workerDock.mixedRegion', 'Workers and background commands')
+    }
+    if (subagents) {
+      return t(
+        'components.native-chat.workerDock.subagentsAndCommandsRegion',
+        'Subagents and background commands'
+      )
+    }
+    return t('components.native-chat.workerDock.commandsRegion', 'Background commands')
+  }
+  return workerDockAgentGroupLabel(t, workers, subagents)
 }
 
 /** The pill and card with no rows: work the provider reports but does not list, or a failed read. */
@@ -125,13 +184,13 @@ export function workerDockEmptyCopy(
       }
 }
 
-// A command line read aloud stops here; the tooltip and the details dialog keep all of it.
+// A command line read aloud stops here; the details dialog keeps all of it.
 const SPOKEN_COMMAND_MAX = 60
 
 /** A row's title as assistive technology hears it, wherever it is spoken (the row, its Stop, the
  *  chip's "latest"): a command line is cut near 60 characters. */
 export function workerDockSpokenTitle(kind: string | undefined, title: string): string {
   return kind === 'command' && title.length > SPOKEN_COMMAND_MAX
-    ? `${title.slice(0, SPOKEN_COMMAND_MAX - 1).trimEnd()}…`
+    ? `${sliceAtCodeUnitLimit(title, SPOKEN_COMMAND_MAX - 1).trimEnd()}…`
     : title
 }

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 /** Use a stable system cwd: inherited worktrees can vanish, while WSL can keep a profile cwd busy after exit. */
 
 let cachedSpawnCwd: string | null = null
+let pendingSpawnCwdAsync: Promise<string | undefined> | null = null
 
 function candidateDirectories(): (string | undefined)[] {
   const env = process.env
@@ -41,6 +42,7 @@ async function isExistingDirectoryAsync(path: string | undefined | null): Promis
 
 export function resetWslInteropSpawnDirectoryCache(): void {
   cachedSpawnCwd = null
+  pendingSpawnCwdAsync = null
 }
 
 export function resolveWslInteropSpawnCwd(): string | undefined {
@@ -58,16 +60,21 @@ export function resolveWslInteropSpawnCwd(): string | undefined {
   return undefined
 }
 
-export async function resolveWslInteropSpawnCwdAsync(): Promise<string | undefined> {
-  if (cachedSpawnCwd && (await isExistingDirectoryAsync(cachedSpawnCwd))) {
-    return cachedSpawnCwd
-  }
-  for (const candidate of candidateDirectories()) {
-    if (candidate && (await isExistingDirectoryAsync(candidate))) {
-      cachedSpawnCwd = candidate
-      return candidate
+export function resolveWslInteropSpawnCwdAsync(): Promise<string | undefined> {
+  pendingSpawnCwdAsync ??= (async () => {
+    if (cachedSpawnCwd && (await isExistingDirectoryAsync(cachedSpawnCwd))) {
+      return cachedSpawnCwd
     }
-  }
-  cachedSpawnCwd = null
-  return undefined
+    for (const candidate of candidateDirectories()) {
+      if (candidate && (await isExistingDirectoryAsync(candidate))) {
+        cachedSpawnCwd = candidate
+        return candidate
+      }
+    }
+    cachedSpawnCwd = null
+    return undefined
+  })().finally(() => {
+    pendingSpawnCwdAsync = null
+  })
+  return pendingSpawnCwdAsync
 }

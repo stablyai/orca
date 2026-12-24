@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import type { GitLabMRInvolvement } from '../../../shared/gitlab/gitlab-types'
+import type { GitLabMergeMRResult, GitLabMRInvolvement } from '../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 
 type GitLabRepoSelectorArgs = {
@@ -32,6 +32,7 @@ export const glApi = {
       perPage?: number
       query?: string
       involvement?: GitLabMRInvolvement
+      wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listMRs', args),
 
@@ -41,6 +42,8 @@ export const glApi = {
       page?: number
       perPage?: number
       query?: string
+      /** A user's Retry: may start the repo's stopped WSL distro (E9). */
+      wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listWorkItems', args),
 
@@ -53,6 +56,8 @@ export const glApi = {
       assignee?: string
       limit?: number
       page?: number
+      query?: string
+      wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listIssues', args),
 
@@ -75,13 +80,14 @@ export const glApi = {
   addIssueComment: (args: GitLabRepoSelectorArgs & { number: number; body: string }) =>
     ipcRenderer.invoke('gitlab:addIssueComment', args),
 
-  listLabels: (args: GitLabRepoSelectorArgs): Promise<string[]> =>
+  listLabels: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }): Promise<string[]> =>
     ipcRenderer.invoke('gitlab:listLabels', args),
 
-  listAssignableUsers: (args: GitLabRepoSelectorArgs) =>
+  listAssignableUsers: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) =>
     ipcRenderer.invoke('gitlab:listAssignableUsers', args),
 
-  todos: (args: GitLabRepoSelectorArgs) => ipcRenderer.invoke('gitlab:todos', args),
+  todos: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) =>
+    ipcRenderer.invoke('gitlab:todos', args),
 
   workItemDetails: (
     args: GitLabRepoSelectorArgs & {
@@ -89,12 +95,14 @@ export const glApi = {
       type: 'issue' | 'mr'
       includeReviewDetails?: boolean
       background?: boolean
+      projectRef?: unknown
     }
   ) => ipcRenderer.invoke('gitlab:workItemDetails', args),
 
   closeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:closeMR', args),
@@ -102,6 +110,7 @@ export const glApi = {
   reopenMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:reopenMR', args),
@@ -109,14 +118,15 @@ export const glApi = {
   mergeMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
       method?: 'merge' | 'squash' | 'rebase'
     }
-  ): Promise<{ ok: true } | { ok: false; error: string }> =>
-    ipcRenderer.invoke('gitlab:mergeMR', args),
+  ): Promise<GitLabMergeMRResult> => ipcRenderer.invoke('gitlab:mergeMR', args),
 
   updateMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
+      projectRef?: unknown
       updates: unknown
     }
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
@@ -146,6 +156,7 @@ export const glApi = {
       iid: number
       discussionId: string
       resolved: boolean
+      projectRef?: unknown
     }
   ) => ipcRenderer.invoke('gitlab:resolveMRDiscussion', args),
 

@@ -102,6 +102,9 @@ export type WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateArgs = Parameters
 export type WorkspaceSessionWorktreeHasRuntimeOwnedPtyCandidateResult = ReturnType<
   ReconcileHeadlessMobileSessionBrowserTabs['workspaceSessionWorktreeHasRuntimeOwnedPtyCandidate']
 >
+export type CollectRecentExpiredSshLeaseTabIdsByWorktreeResult = ReturnType<
+  ReconcileHeadlessMobileSessionBrowserTabs['collectRecentExpiredSshLeaseTabIdsByWorktree']
+>
 export type ResolveTerminalWorkspaceLaunchScopeArgs = Parameters<
   ResolveBrowserNetworkExecutionHostForWorktree['resolveTerminalWorkspaceLaunchScope']
 >

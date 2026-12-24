@@ -1,4 +1,5 @@
 import { CLAUDE_ENTRYPOINT_ENV } from './claude-chat-entrypoint'
+import { stripAutoAppliedWindowsCompatLayers } from './windows-compat-layer-env'
 
 // A launching Claude or Codex task's identity, messaging access and runtime selection do not belong to independent processes.
 export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
@@ -28,7 +29,20 @@ export const PARENT_AGENT_SESSION_STAMP_ENV_KEYS = [
   'CODEX_WINDOWS_REGISTERED_CORE'
 ] as const
 
-const stampKeys = new Set<string>(PARENT_AGENT_SESSION_STAMP_ENV_KEYS)
+// Host-owned integration tokens read by Orca itself; child agents, chats, and terminals should not inherit them.
+export const ORCA_HOST_CREDENTIAL_ENV_KEYS = [
+  'ORCA_AZURE_DEVOPS_TOKEN',
+  'ORCA_AZURE_DEVOPS_PAT',
+  'ORCA_AZURE_DEVOPS_ACCESS_TOKEN',
+  'ORCA_GITEA_TOKEN',
+  'ORCA_BITBUCKET_ACCESS_TOKEN',
+  'ORCA_BITBUCKET_API_TOKEN'
+] as const
+
+const stampKeys = new Set<string>([
+  ...PARENT_AGENT_SESSION_STAMP_ENV_KEYS,
+  ...ORCA_HOST_CREDENTIAL_ENV_KEYS
+])
 
 export function canonicalAgentSessionStampEnvKey(key: string, platform: NodeJS.Platform): string {
   const normalized = platform === 'win32' ? key.toUpperCase() : key
@@ -66,6 +80,7 @@ export function stripInheritedAgentSessionEnv(
       delete env[canonical]
     }
   }
+  stripAutoAppliedWindowsCompatLayers(env, platform)
 }
 
 /** Orca's own environment as an independent child's base, without the agent session that launched Orca. */

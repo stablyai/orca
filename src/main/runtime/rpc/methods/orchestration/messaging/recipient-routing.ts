@@ -20,6 +20,13 @@ import {
 } from './session-recipient'
 import { reportFollowUpAction } from '../../../../orchestration/workers/reports/report-follow-up-action'
 import { formatReportFollowUpNext } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import {
+  legacyAttachedRecipient,
+  refusedRecipient as refused,
+  type LegacyAttachmentRefusal
+} from './legacy-attachment-recipient-refusal'
+import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import type { SendRecipientWarning } from './send-recipient-warning'
 
 const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatched']
 
@@ -165,6 +172,7 @@ export function resolveReplyRecipient(params: {
   db: OrchestrationDb
   originalFrom: string
   originalRunId: string | undefined
+  senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
 }): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
   const { runtime, db, originalFrom, originalRunId } = params
@@ -187,6 +195,7 @@ export function resolveReplyRecipient(params: {
     db,
     handle: originalFrom,
     senderRunId: originalRunId,
+    senderCoordinates: params.senderCoordinates,
     terminalRecipient: params.terminalRecipient
   })
   if (!recipient.ok) {
@@ -196,25 +205,13 @@ export function resolveReplyRecipient(params: {
   }
   return {
     to: recipient.to,
-    runId: recipient.runId ?? originalRunId,
+    // Unset for a hand-back; the original's Run would route the reply back to its coordinator.
+    runId: recipient.runId,
     ...(recipient.warning ? { warning: recipient.warning } : {})
   }
 }
 
-export type SendRecipientWarning = {
-  code:
-    | 'legacy_terminal_recipient'
-    | 'recipient_run_bound_redirect'
-    | 'recipient_unreachable'
-    | 'recipient_ambiguous'
-    | 'recipient_run_mismatch'
-    | 'recipient_delivery_held'
-    | 'recipient_delivery_unknown'
-    | 'stale_task_id'
-    | 'files_not_sent'
-  recipient: string
-  message: string
-}
+export type { SendRecipientWarning }
 
 export type BareRecipientResolution =
   | {
@@ -230,6 +227,7 @@ export type BareRecipientResolution =
         | 'recipient_ambiguous'
         | 'recipient_run_mismatch'
         | SessionRecipientRefusal['code']
+        | LegacyAttachmentRefusal['code']
       message: string
       warning: SendRecipientWarning
     }
@@ -239,15 +237,17 @@ export function resolveBareOrchestrationRecipient(params: {
   db: OrchestrationDb
   handle: string
   senderRunId?: string
+  senderCoordinates?: (runId: string) => boolean
   explicitRunId?: string
   legacyAdoptedMailboxOwner?: LegacyAdoptedMailboxOwner | null
   /** `resolveTerminalAgentRecipient(handle)`, awaited first; omit only where the handle cannot
    *  name a terminal agent. */
   terminalRecipient?: TerminalAgentRecipient
+  /** For mail coming home to this Orca's own sender, whose routing this refusal must not change. */
+  keepLegacyAttachedRouting?: true
 }): BareRecipientResolution {
-  const { runtime, db } = params
+  const { runtime, db, terminalRecipient: terminal = null } = params
   const sessionStore = readAgentSessionRecordStore()
-  const terminal = params.terminalRecipient ?? null
   const session = readSessionRecipient(params.handle, sessionStore, terminal)
   if (session && 'code' in session) {
     return refused(params.handle, session)
@@ -269,7 +269,11 @@ export function resolveBareOrchestrationRecipient(params: {
           ? db.runsBoundToPane(paneKey)
           : [],
     dispatches,
+    legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
     ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    readsOwnMail: session
+      ? party.terminalHandle === null
+      : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),
     fallback: () => {
       if (session) {
         const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)
@@ -310,13 +314,4 @@ export function resolveBareOrchestrationRecipient(params: {
       ? resolveRunBoundDispatchRecipient(runtime, db, worked[0].id, params.explicitRunId)
       : undefined
   return runBound ? { ok: true, ...runBound } : resolution
-}
-
-function refused(recipient: string, refusal: SessionRecipientRefusal): BareRecipientResolution {
-  return {
-    ok: false,
-    code: refusal.code,
-    message: refusal.message,
-    warning: { code: 'recipient_unreachable', recipient, message: refusal.message }
-  }
 }

@@ -57,30 +57,32 @@ export function ProjectSingleSelectCell({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-56 p-1">
-        {options.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            className="flex w-full items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted/50"
+      <PopoverContent className="w-56" wheelScroll>
+        <div className="popover-scroll-content scrollbar-sleek p-1">
+          {options.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-sm hover:bg-muted/50"
+              onClick={() => {
+                onEditField?.(field.id, { kind: 'single-select', optionId: option.id })
+                setOpen(false)
+              }}
+            >
+              <span
+                className="inline-block size-2 rounded-full"
+                style={{ background: colorHex(option.color) }}
+              />
+              {option.name}
+            </button>
+          ))}
+          <ClearSelectionButton
             onClick={() => {
-              onEditField?.(field.id, { kind: 'single-select', optionId: option.id })
+              onEditField?.(field.id, null)
               setOpen(false)
             }}
-          >
-            <span
-              className="inline-block size-2 rounded-full"
-              style={{ background: colorHex(option.color) }}
-            />
-            {option.name}
-          </button>
-        ))}
-        <ClearSelectionButton
-          onClick={() => {
-            onEditField?.(field.id, null)
-            setOpen(false)
-          }}
-        />
+          />
+        </div>
       </PopoverContent>
     </Popover>
   )
@@ -124,23 +126,25 @@ export function ProjectIterationCell({
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-1">
-        <IterationGroup
-          label={t('auto.components.github.project.ProjectCell.e17bb96881', 'Completed')}
-          iterations={iterations.filter((iteration) => iteration.completed)}
-          onPick={pick}
-        />
-        <IterationGroup
-          label={t('auto.components.github.project.ProjectCell.191905e20e', 'Current & upcoming')}
-          iterations={iterations.filter((iteration) => !iteration.completed)}
-          onPick={pick}
-        />
-        <ClearSelectionButton
-          onClick={() => {
-            onEditField?.(field.id, null)
-            setOpen(false)
-          }}
-        />
+      <PopoverContent className="w-64" wheelScroll>
+        <div className="popover-scroll-content scrollbar-sleek p-1">
+          <IterationGroup
+            label={t('auto.components.github.project.ProjectCell.e17bb96881', 'Completed')}
+            iterations={iterations.filter((iteration) => iteration.completed)}
+            onPick={pick}
+          />
+          <IterationGroup
+            label={t('auto.components.github.project.ProjectCell.191905e20e', 'Current & upcoming')}
+            iterations={iterations.filter((iteration) => !iteration.completed)}
+            onPick={pick}
+          />
+          <ClearSelectionButton
+            onClick={() => {
+              onEditField?.(field.id, null)
+              setOpen(false)
+            }}
+          />
+        </div>
       </PopoverContent>
     </Popover>
   )

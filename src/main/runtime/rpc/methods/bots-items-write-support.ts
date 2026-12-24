@@ -8,6 +8,10 @@ import {
   parseBotItemPrRef,
   type BotItem
 } from '../../../../shared/bots/bot-items'
+import {
+  terminalItemLinkRefusal,
+  terminalWorkerTargetOfRef
+} from '../../../../shared/bots/bot-item-terminal-ref'
 import type { BotItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
 import { botNotFound } from '../../../bots/bot-request-policy'
 import { BotItemError } from '../../../bots/bot-item-error'
@@ -15,7 +19,7 @@ import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-it
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
-import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
+import { askingMove, notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
 import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
@@ -78,6 +82,7 @@ export async function writeResult(
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
+  runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
@@ -89,8 +94,18 @@ export async function writeResult(
       outcome.eventId,
       item!.links
     )
-    const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
-    notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
+    // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
+    const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
+    if (!later.some((event) => event.kind === 'status')) {
+      const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
+      notifyBotItemQuestion(
+        runtimeBotOwnerNotice(runtime),
+        owner,
+        item!,
+        write,
+        record.actsForAccounts
+      )
+    }
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
@@ -131,6 +146,22 @@ export function parseItemLink(ref: string): BotItemLinkInput {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs
+ *  (which the CLI sends when a matching bare file exists in the caller's folder) are kept. */
+export function parseWritableItemLink(ref: string, item: number | string): BotItemLinkInput {
+  const parsed = parseItemLink(ref)
+  const value = ref.trim()
+  const [scheme = '', ...rest] = value.split(':')
+  const explicitFile = scheme === 'file' && rest.join(':').length > 0
+  if (parsed.kind === 'file' && !explicitFile) {
+    const terminal = terminalWorkerTargetOfRef(value)
+    if (terminal !== null) {
+      throw new BotItemError('invalid_argument', terminalItemLinkRefusal(terminal, item))
+    }
+  }
+  return parsed
 }
 
 /** A list cursor as a list printed it. */

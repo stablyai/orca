@@ -1,6 +1,7 @@
 import {
+  journalLegacySourceAbsorbed,
   readJournalLegacySourceReceipt,
-  sameJournalLegacySource
+  type JournalLegacyAbsorbedSource
 } from './database/journal-legacy-source-receipt'
 import { journalDomainDatabasePath } from './database/journal-host-database'
 import { legacyDestinationMain, legacyFilePresent } from './journal-legacy-retirement-files'
@@ -14,6 +15,7 @@ import type { JournalLegacyProof, LegacyProofObservation } from './journal-legac
 import type { LegacyJournalRetirementOutcome } from './journal-legacy-retirement-outcome'
 import type { JournalSqlMaintenanceResult } from './journal-sql-maintenance'
 import type { JournalSqlOwner } from './journal-sql-owner'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type RetirementState = Extract<
   JournalSqlMaintenanceResult,
@@ -73,33 +75,11 @@ export function laterVersion(running: string, convertedBy: string | null): boole
   )
 }
 
-/** The WAL a saved retirement proved absorbed, so a removal cut short after the main file can finish. */
-export function absorbedWal(
-  saved: string | null
-): { size: string; ino?: string; mtimeNs?: string } | undefined {
-  try {
-    const record: unknown = saved ? JSON.parse(saved) : null
-    if (!isRecord(record) || record.phase !== 'retiring' || typeof record.proof !== 'string') {
-      return undefined
-    }
-    const proof: unknown = JSON.parse(record.proof)
-    const wal = isRecord(proof) && isRecord(proof.wal) ? proof.wal : undefined
-    return wal?.kind === 'nonempty' &&
-      typeof wal.size === 'string' &&
-      typeof wal.ino === 'string' &&
-      typeof wal.mtimeNs === 'string'
-      ? { size: wal.size, ino: wal.ino, mtimeNs: wal.mtimeNs }
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** This store saved that it was deleting the original: written durably before the unlink. */
 export function deletedBefore(saved: string | null): boolean {
   try {
     const record: unknown = saved ? JSON.parse(saved) : null
-    return isRecord(record) && record.phase === 'retiring'
+    return isPlainRecord(record) && record.phase === 'retiring'
   } catch {
     return false
   }
@@ -110,7 +90,7 @@ export function sourceBytes(observation: { proof: string; walBytes: string }): n
   try {
     const receipt: unknown = JSON.parse(observation.proof)
     const main =
-      isRecord(receipt) && isRecord(receipt.main) ? Number(receipt.main.size) : Number.NaN
+      isPlainRecord(receipt) && isPlainRecord(receipt.main) ? Number(receipt.main.size) : Number.NaN
     return Number.isFinite(main) ? main + (Number(observation.walBytes) || 0) : null
   } catch {
     return null
@@ -125,7 +105,7 @@ export function heldFor(
   try {
     const record: unknown = saved ? JSON.parse(saved) : null
     if (
-      !isRecord(record) ||
+      !isPlainRecord(record) ||
       record.phase !== 'held' ||
       !isLegacyProofLayout(record.layout) ||
       record.proof !== observation.proof ||
@@ -134,7 +114,7 @@ export function heldFor(
       return null
     }
     const count = (name: string) => {
-      const value = isRecord(record.counts) ? record.counts[name] : undefined
+      const value = isPlainRecord(record.counts) ? record.counts[name] : undefined
       return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0
     }
     return {
@@ -143,7 +123,7 @@ export function heldFor(
       layout: record.layout,
       proof: observation.proof,
       store: observation.store,
-      counts: !isRecord(record.counts)
+      counts: !isPlainRecord(record.counts)
         ? null
         : {
             chats: count('chats'),
@@ -170,6 +150,7 @@ export function provenOutcome(
 ): Partial<LegacyJournalRetirementOutcome> {
   return {
     outcome,
+    ...(outcome === 'delete_failed' ? { delete_step: 'helper', delete_errno: 'other' } : {}),
     // Counts that cover every page; a walk resumed from progress without them covers fewer.
     completeness: proven.whole ? 'complete' : 'partial',
     cumulative: proven.whole && proven.counts !== null,
@@ -180,8 +161,12 @@ export function provenOutcome(
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+export function createLegacyRetirementHold(
+  layout: JournalLegacyProof['layout'],
+  { proof, store }: LegacyProofObservation,
+  { counts, whole }: JournalLegacyProof['walked']
+): LegacySourceHeld {
+  return { version: 2, phase: 'held', layout, proof, store, counts, whole }
 }
 
 /**
@@ -191,14 +176,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export async function observeLegacySource(
   filename: string,
   directory: string,
-  saved: { kept: boolean; receipt: string | null }
+  saved: JournalLegacyAbsorbedSource
 ): Promise<(LegacyProofObservation & { walBytes: string }) | null> {
   const current = await readJournalLegacySourceReceipt(filename)
-  if (
-    !saved.kept ||
-    current.disposition !== 'copied-source' ||
-    !sameJournalLegacySource(saved.receipt ?? undefined, current)
-  ) {
+  if (current.disposition !== 'copied-source' || !journalLegacySourceAbsorbed(saved, current)) {
     return null
   }
   if (await legacyFilePresent(`${filename}-journal`)) {
@@ -233,4 +214,20 @@ export function walkedFor(
 ): JournalLegacyProof['walked'] | undefined {
   const same = finished?.proof === observation?.proof && finished?.store === observation?.store
   return same ? finished?.walked : undefined
+}
+
+/** Saves a finished proof the file is kept under; unsaved, the next launch would walk again. */
+export async function saveLegacyRetirementHold(
+  writer: Pick<JournalSqlOwner, 'maintain'>,
+  proven: LegacySourceHeld
+): Promise<void> {
+  const saved = await writer.maintain({
+    kind: 'legacy-retirement-save',
+    value: JSON.stringify(proven),
+    durable: false
+  })
+  if (saved !== true) {
+    // Reported and retried like one that threw.
+    throw new Error('legacy retirement hold was not acknowledged')
+  }
 }

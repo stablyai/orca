@@ -29,16 +29,16 @@ export function shortPluginBranchName(branch: string): string {
  *  before host API 1.7. */
 const workspaceListId = lazyZodSchema(() => pluginWorkspaceIdSchema.optional())
 
-const workspaceIdentity = {
+const workspaceIdentity = () => ({
   workspaceId: z.string().min(1).max(2048),
   workspaceListId,
   /** Folder workspaces have no branch; only worktrees emit lifecycle events today. */
   kind: z.enum(['worktree', 'folder'])
-}
+})
 
 export const workspaceCreatedPayloadSchema = lazyZodSchema(() =>
   z.object({
-    ...workspaceIdentity,
+    ...workspaceIdentity(),
     path: z
       .string()
       .min(1)
@@ -49,7 +49,7 @@ export const workspaceCreatedPayloadSchema = lazyZodSchema(() =>
 
 export const workspaceRemovedPayloadSchema = lazyZodSchema(() =>
   z.object({
-    ...workspaceIdentity,
+    ...workspaceIdentity(),
     path: z
       .string()
       .min(1)
@@ -111,7 +111,7 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.removed':
     'A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it.',
   'agent.status.changed':
-    'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes.',
+    'An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
   'editor.typography.changed':

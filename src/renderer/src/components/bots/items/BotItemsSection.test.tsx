@@ -97,3 +97,40 @@ it('shows the idle status above planned items after the owner resolves the last 
     status.compareDocumentPosition(plannedFold) & Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy()
 })
+
+function InProgress({ count }: { count: number }): React.JSX.Element {
+  const items = Array.from({ length: count }, (_, i) =>
+    makeTestBotItem(10 + i, { status: 'working', lastActivityAt: NOW - i })
+  )
+  const list = useBotItemsShownList(
+    BOT,
+    { items, counts: {}, seenEventId: 'e0' },
+    BOT_ITEM_NO_FILTER,
+    NOW,
+    'e0'
+  )
+  return (
+    <BotItemsSection
+      bot={BOT}
+      list={list}
+      seenEventId="e0"
+      filter={BOT_ITEM_NO_FILTER}
+      onFilter={() => {}}
+      now={NOW}
+      focusUid={null}
+      onOpen={() => {}}
+      botRead={{ state: 'ready', retry: () => {} }}
+      asks={NO_ASKS}
+      offline={false}
+      focusFallback={{ current: null }}
+    />
+  )
+}
+
+it('lists a group of six rows whole rather than behind "Show 1 more"', () => {
+  render(<InProgress count={6} />, { wrapper: TooltipProvider })
+  expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull()
+  cleanup()
+  render(<InProgress count={7} />, { wrapper: TooltipProvider })
+  expect(screen.getByRole('button', { name: 'Show 2 more' })).toBeTruthy()
+})

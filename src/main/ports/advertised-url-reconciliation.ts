@@ -2,10 +2,69 @@ import {
   cacheKey,
   scanStateChanged,
   shouldReplace,
+  worktreeIdFromCacheKey,
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
 import type { AdvertisedUrl } from './advertised-url-watcher'
+
+const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
+
+export type AdvertisedUrlScanSnapshot = {
+  source: 'local' | 'ssh'
+  listeners: Map<number, number | undefined>
+}
+
+export function listenerScanState(
+  listeners: ReadonlyMap<number, number | undefined>,
+  port: number
+): ListenerScanState {
+  return listeners.has(port) ? { kind: 'present', pid: listeners.get(port) } : { kind: 'absent' }
+}
+
+export function pruneOrphanedLocalSnapshots(
+  snapshots: Map<string, AdvertisedUrlScanSnapshot>,
+  observations: ReadonlyMap<string, unknown>,
+  isCurrent?: (worktreeId: string) => boolean
+): void {
+  for (const [id, snapshot] of snapshots) {
+    if (snapshot.source === 'local' && !observations.has(id) && (!isCurrent || isCurrent(id))) {
+      snapshots.delete(id)
+    }
+  }
+}
+
+export function updateAdvertisedUrlScanSnapshots(
+  scanSnapshots: Map<string, AdvertisedUrlScanSnapshot>,
+  source: AdvertisedUrlScanSnapshot['source'],
+  observations: ReadonlyMap<string, Map<number, number | undefined>>
+): void {
+  for (const [worktreeId, observedByPort] of observations) {
+    scanSnapshots.delete(worktreeId)
+    if (observedByPort.size === 0) {
+      continue
+    }
+    scanSnapshots.set(worktreeId, { source, listeners: new Map(observedByPort) })
+    while (scanSnapshots.size > MAX_ADVERTISED_URL_SCAN_SNAPSHOTS) {
+      const oldest = scanSnapshots.keys().next()
+      if (oldest.done || oldest.value === worktreeId) {
+        break
+      }
+      scanSnapshots.delete(oldest.value)
+    }
+  }
+}
+
+export function collectTrackedAdvertisedUrlWorktreeIds(
+  cache: ReadonlyMap<CacheKey, AdvertisedUrl>,
+  scanSnapshots: ReadonlyMap<string, AdvertisedUrlScanSnapshot>
+): Set<string> {
+  const ids = new Set<string>(scanSnapshots.keys())
+  for (const [key, entry] of cache) {
+    ids.add(worktreeIdFromCacheKey(key, entry.port))
+  }
+  return ids
+}
 
 export function shouldEvictAdvertisedUrlAfterScan(args: {
   key: CacheKey

@@ -3,6 +3,8 @@
 
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { salvagedOptional } from '../../validation/zod-salvage'
+import { botItemOwnerSchema } from '../../bots/bot-item-owner'
 
 const AutomationRef = lazyZodSchema(() => z.object({ id: z.string().min(1), name: z.string() }))
 
@@ -60,12 +62,14 @@ export const BOT_JOURNAL_ITEM_BODIES = [
       entries: z.array(
         z.object({
           uid: z.string().min(1),
+          question: z.object({ id: z.string().min(1), text: z.string().min(1) }).optional(),
           number: z.number().int(),
           title: z.string(),
           status: z.string().min(1),
           event: z.string().min(1)
         })
-      )
+      ),
+      owner: salvagedOptional('owner', botItemOwnerSchema)
     })
   )
 ] as const

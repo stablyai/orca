@@ -1,6 +1,8 @@
 import {
+  getRuntimePathBasename,
   normalizeRuntimePathForComparison,
-  relativePathInsideRoot
+  relativePathInsideRoot,
+  resolveRuntimePath
 } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import {
@@ -104,41 +106,48 @@ function buildWslWorkspaceLayouts(
 }
 
 export function classifyWorktreeOwnership(args: {
-  repo: Repo
+  repo: Pick<Repo, 'path' | 'worktreeBasePath'>
   worktree: Pick<Worktree, 'path' | 'isMainWorktree'>
   meta?: WorktreeMeta
+  hasStrongOrcaMeta?: boolean
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'>
   knownOrcaLayouts: OrcaWorkspaceLayout[]
   agentScratchWorktreePathMatcher?: AgentScratchWorktreePathMatcher
   worktreeVisibilitySourceMatcher?: WorktreeVisibilitySourceMatcher
+  visibilitySource?: ReturnType<WorktreeVisibilitySourceMatcher>
 }): WorktreeOwnership {
-  if (hasStrongOrcaMetadata(args.meta)) {
+  if (args.hasStrongOrcaMeta ?? hasStrongOrcaMetadata(args.meta)) {
     return 'orca-managed'
   }
 
+  const visibilitySource =
+    args.visibilitySource !== undefined
+      ? args.visibilitySource
+      : args.worktreeVisibilitySourceMatcher?.(args.worktree.path)
+  if (visibilitySource?.kind === 'built-in') {
+    return 'agent-scratch'
+  }
+  const configuredBasePaths = resolveConfiguredWorktreeBasePaths(args.repo)
   // Classify tool scratch before layout heuristics; explicitly configured project bases remain exempt (#9388, #15232).
   if (
-    args.worktreeVisibilitySourceMatcher?.(args.worktree.path)?.kind === 'built-in' ||
-    (args.agentScratchWorktreePathMatcher?.(args.worktree.path) ??
-      isAgentScratchWorktreePath(
-        args.repo.path,
-        args.worktree.path,
-        resolveConfiguredWorktreeBasePaths(args.repo)
-      ))
+    args.agentScratchWorktreePathMatcher?.(args.worktree.path) ??
+    isAgentScratchWorktreePath(args.repo.path, args.worktree.path, configuredBasePaths)
   ) {
     return 'agent-scratch'
   }
 
-  if (
-    resolveConfiguredWorktreeBasePaths(args.repo).some(
-      (basePath) => relativePathInsideRoot(basePath, args.worktree.path) !== null
-    )
-  ) {
-    // Why: an explicit project base is trusted even when global workspace nesting is flat.
-    return 'external'
+  for (let i = 0; i < configuredBasePaths.length; i += 1) {
+    if (relativePathInsideRoot(configuredBasePaths[i], args.worktree.path) !== null) {
+      // Why: an explicit project base is trusted even when global workspace nesting is flat.
+      return 'external'
+    }
   }
 
   if (isUnderFlatOrUntrustedOrcaRoot(args.worktree.path, args.knownOrcaLayouts)) {
+    return 'unknown-legacy'
+  }
+
+  if (isUnderBlankWorkspaceDirRoot(args)) {
     return 'unknown-legacy'
   }
 
@@ -172,8 +181,13 @@ export function toDetectedWorktree(args: {
     )
   const visibilitySource = sourceMatcher(args.worktree.path)
   const ownership = classifyWorktreeOwnership({
-    ...args,
-    worktreeVisibilitySourceMatcher: sourceMatcher
+    repo: args.repo,
+    worktree: args.worktree,
+    meta: args.meta,
+    settings: args.settings,
+    knownOrcaLayouts: args.knownOrcaLayouts,
+    agentScratchWorktreePathMatcher: args.agentScratchWorktreePathMatcher,
+    visibilitySource
   })
   const selectedCheckout = areRuntimePathsEqual(args.worktree.path, args.repo.path)
   const isLegacyRepoForVisibility =
@@ -216,7 +230,7 @@ export function areRuntimePathsEqual(leftPath: string, rightPath: string): boole
   )
 }
 
-function hasStrongOrcaMetadata(meta: WorktreeMeta | undefined): boolean {
+export function hasStrongOrcaMetadata(meta: WorktreeMeta | undefined): boolean {
   return Boolean(
     meta?.orcaCreatedAt ||
     meta?.orcaCreationWorkspaceLayout ||
@@ -243,6 +257,26 @@ function isUnderFlatOrUntrustedOrcaRoot(
     }
   }
   return false
+}
+
+/** A blank nested workspaceDir put worktrees in <repo>/<repoName>; hiding those as external reads as lost work (#23896). */
+function isUnderBlankWorkspaceDirRoot(args: {
+  repo: Pick<Repo, 'path'>
+  worktree: Pick<Worktree, 'path'>
+  settings: Pick<GlobalSettings, 'workspaceDirHistory'>
+}): boolean {
+  if (
+    !args.settings.workspaceDirHistory?.some(
+      (layout) => layout.path === '' && layout.nestWorkspaces
+    )
+  ) {
+    return false
+  }
+  const repoName = getRuntimePathBasename(args.repo.path).replace(/\.git$/, '')
+  return (
+    relativePathInsideRoot(resolveRuntimePath(args.repo.path, repoName), args.worktree.path) !==
+    null
+  )
 }
 
 function canClassifyAsExternal(

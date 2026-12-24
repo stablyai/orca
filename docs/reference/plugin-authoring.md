@@ -109,6 +109,22 @@ Aborting the `signal` rejects the call with `cancelled`. Treat an error `code` y
 `action_failed`. Params are strict: a field the running Orca does not know is refused with
 `invalid_params`, so check `orca.host.has` or `orca.api.minor` before using a newer one.
 
+#### When a panel is hidden
+
+An html panel's page closes when another sidebar tab is picked or the sidebar is closed, and loads
+again when the panel is shown, so keep anything that must outlast it in storage or the worker. To
+keep the page running instead (a long form, a view that is slow to rebuild), set
+`"whenHidden": "keep"` on the panel (needs `engines.orca` `>=1.4.291`; older releases refuse the
+manifest, and a strict manifest has no fallback). A `components` panel ignores `"keep"`, with a
+warning. It is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make
+room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or
+its page crashes.
+
+A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`,
+`visibilitychange` or slowed timers to learn that your panel is hidden: a kept page may see none of
+them and keep running at full speed. Keep its polling, animation and other background work light. It
+also holds its memory the whole time it is hidden.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,
@@ -136,9 +152,13 @@ for images and fonts, and do not rely on storage, workers or WASM loaded by URL 
 A worker's `main` module's **default export** is `activate(orca)`, which Orca calls once when the
 worker starts; it may be `async`. A named `export function activate` is not called: the worker
 fails to start with an error saying so.
-An optional `export function deactivate()` runs (and is awaited) before the worker stops, for
-flushing state; the worker may also stop when it has been idle for a while, and starts again on
-its next command, event or panel request.
+An optional `export function deactivate()` runs (and is awaited, for up to 2 seconds) before the
+worker stops, for flushing state. If Orca's main process crashes or is force-quit, every pending
+or new `orca` call rejects with code `unavailable`, and `deactivate` still runs within the same
+2 seconds (but not if this happens while `activate` is still running). Catch those rejections: an
+unhandled one, even in background code, ends the worker before `deactivate` finishes. The worker
+may also stop when it has been idle for a while, and starts again on its next command, event or
+panel request.
 
 ```ts
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -206,7 +226,8 @@ environment, so `git` credential helpers (such as libsecret) and ssh-agent can r
 Orca started in. `ORCA_USER_DATA_PATH` names the profile Orca runs from, and on Windows the
 worker also keeps `APPDATA` and `LOCALAPPDATA`, so the `orca` CLI reaches the running app. `GIT_TERMINAL_PROMPT=0` is set, so `git` fails instead of asking
 for a password. TLS trust settings (`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`,
-`SSL_CERT_DIR`) pass through when Orca's launch environment sets them.
+`SSL_CERT_DIR`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`) pass
+through when Orca's launch environment sets them.
 This filter only keeps secrets held in Orca's environment out of plugins; it is not a sandbox. A
 worker runs as you and can read your files, saved logins and SSH keys like any other program.
 
@@ -266,8 +287,11 @@ plugin.on('todos.changed', ({ count }) => {})
   (default 30 s, at most 120 s; the handler's `signal` aborts then, and when the panel closes),
   `unavailable` when the worker cannot start, or the `code` the handler threw (`invalid_params`,
   `conflict` and the other host error codes; anything else is `action_failed`).
-- Inputs and answers are JSON: an input up to 64 KiB, an answer up to 1 MiB. Posts are fire and
-  forget, up to 256 KiB each and 200 per 10 seconds per plugin.
+- JSON inputs can be up to 64 KiB and answers up to 1 MiB. A plugin can post up to 200 messages
+  per 10 seconds, each up to 256 KiB. Answers and posts may contain up to 10,000 objects (including
+  arrays) and 100 levels of nesting.
+- `orca.panels.post` is fire and forget. If Orca drops a post for exceeding a limit, check
+  `orca plugin logs <plugin-key>` for the reason.
 - Only the same plugin's panels and worker can reach each other.
 
 Storage, settings and secrets are the plugin's own, shared by every surface:
@@ -302,26 +326,27 @@ Panels hear workspace and agent events the same way workers do, with the same ca
 `on('agent.status.changed', handler)` needs `agent:read`, the workspace events `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
 
-To show the workspace's agents, list them once with `agents.list` (`agent:read`), then follow
-`agent.status.changed`. Both name each agent's terminal with `terminalId`, the id
-`workspace.readContext` lists (with each terminal's `title`) and `terminal.sendText` takes; an
-event's `paneKey` is Orca's own pane id. `workspace.changed` (`workspace:read`) carries the new
-`workspace.readContext` answer whenever focus moves to another workspace or its terminals open,
-close or are renamed, and once right when a panel or worker subscribes, so a panel never polls
-and never starts out stale.
+To show the workspace's agents, call `agents.list` (`agent:read`) again on each
+`agent.status.changed`. Don't merge events into the list: they come from every workspace, and a
+native chat has no terminal, so its `terminalId` is `null` in the list and missing from the event.
+Otherwise `terminalId` is the id `workspace.readContext` lists (with each terminal's `title`) and
+`terminal.sendText` takes; an event's `paneKey` is Orca's own pane id. `workspace.changed`
+(`workspace:read`) carries the new `workspace.readContext` answer whenever focus moves to another
+workspace or its terminals open, close or are renamed, and once right when a panel or worker
+subscribes, so a panel never polls and never starts out stale.
 
 ```ts
-import { atom, host, on, read, set, update } from 'orca'
+import { atom, host, on, set } from 'orca'
 const agents = atom<{ terminalId: string | null; title: string | null; state: string }[]>([])
-export async function setup() {
-  set(agents, (await host.call('agents.list')).agents)
-  on('agent.status.changed', ({ terminalId, title, state }) =>
-    update(agents, (list) => [
-      { terminalId: terminalId ?? null, title: title ?? null, state },
-      ...list.filter((agent) => agent.terminalId !== terminalId)
-    ])
-  )
-  on('workspace.changed', async () => set(agents, (await host.call('agents.list')).agents))
+let latest = 0
+async function refresh() {
+  const current = ++latest
+  const result = await host.call('agents.list')
+  if (current === latest) set(agents, result.agents) // a newer refresh replaces this one
+}
+export function setup() {
+  on('agent.status.changed', refresh)
+  on('workspace.changed', refresh)
 }
 ```
 
@@ -630,9 +655,11 @@ panels and custom editors, and `import type { OrcaWorkerApi } from 'orca/worker'
 `orca.host.call` checks each method's params and result, and only offers the methods your
 surface may call; `orca.events.on` types each [event payload](plugin-host-api.md#events).
 Development folders skip every `.orca/`, `.git/` and `node_modules/`, at any depth (such as a
-nested `build/node_modules/`): they never count toward the size limits below, and editing them
-never re-reviews the plugin or remounts its frames. An install still hashes every file it copies
-except the root `.git/`, so do not commit them.
+nested `build/node_modules/`), and every linked Git worktree (such as `.claude/worktrees/<name>`)
+unless it holds a file the manifest names. They never count toward the size limits below, and
+editing them never re-reviews the plugin or remounts its frames. Submodules and clones are plugin
+content like any other folder. An install still hashes every file it copies except the root
+`.git/`, so do not commit them.
 
 A plugin folder holds at most 2,000 files and 50 MiB in total. A panel or custom editor `entry`
 is at most 10 MiB, and each `.ts`, `.tsx`, `.mts` or `.jsx` file Orca transpiles at most 1 MiB;

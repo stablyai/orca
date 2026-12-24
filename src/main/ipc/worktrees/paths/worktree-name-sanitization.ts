@@ -1,8 +1,11 @@
+import { escapeWindowsDeviceName } from '../../../../shared/browser/downloads/browser-download-filename'
+import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import {
   containsEmoji,
   replaceKnownEmojiWithShortcodes,
   setEmojiShortcodeDatasetLoader
 } from '../../../../shared/text/emoji-shortcode-catalog'
+import { clampUtf8TextPrefix } from '../../../../shared/text/utf8-byte-limits'
 import { requireEmojiShortcodeDataset } from './deferred-emoji-shortcode-dataset'
 
 setEmojiShortcodeDatasetLoader(requireEmojiShortcodeDataset)
@@ -21,22 +24,73 @@ function sanitizeNameSegment(input: string): string {
     .replace(/[^\p{L}\p{M}\p{N}._-]+|(?=\p{M})\p{Default_Ignorable_Code_Point}/gu, '-')
     .replace(/(^|[._-])\p{M}+/gu, '$1')
     .replace(/-+/g, '-')
-    .replace(/\.{2,}/g, '.')
-    .replace(/^[.-]+|[.-]+$/g, '')
 }
 
-export function sanitizeWorktreeBranchName(input: string): string {
-  const sanitized = replaceKnownEmojiWithShortcodes(input)
+/** Makes one already-sanitized folder or ref segment acceptable to Git and, on Windows, to the filesystem. */
+export function finishWorktreeNameSegment(segment: string, gitPlatform: NodeJS.Platform): string {
+  // Why: Git rejects `..` and edge dots in a ref, Windows drops a folder's trailing dot, and Git for
+  // Windows cannot create a folder or ref file named like a device. The lookbehind keeps the trailing
+  // strip linear on long inner dot/hyphen runs.
+  return escapeWindowsDeviceName(
+    segment.replace(/\.{2,}/g, '.').replace(/^[.-]+|(?<![.-])[.-]+$/g, ''),
+    gitPlatform
+  )
+}
+
+export function finishWorktreeBranchSegment(segment: string, gitPlatform: NodeJS.Platform): string {
+  // Why: Git rejects a ref component ending in .lock.
+  return finishWorktreeNameSegment(segment, gitPlatform).replace(/-?\.lock$/, '-lock')
+}
+
+// Why: ext4 caps a folder or ref file name at 255 UTF-8 bytes; this leaves room for a `-N` suffix and Git's `.lock`.
+const MAX_TASK_NAME_SEGMENT_BYTES = 240
+
+export function clampTaskNameSegment(segment: string): string {
+  const prefix = clampUtf8TextPrefix(segment, MAX_TASK_NAME_SEGMENT_BYTES)
+  // Why: a cut before a combining mark would keep its base letter without the mark.
+  return /^\p{M}/u.test(segment.slice(prefix.length)) ? prefix.replace(/\P{M}\p{M}*$/u, '') : prefix
+}
+
+/** WSL-backed repos keep device names: only Git for Windows rejects them, distro Git does not. */
+export function getWorktreeNameGitPlatform(
+  repoPath: string,
+  localWorktreeGitOptions: { wslDistro?: string }
+): NodeJS.Platform {
+  return wslDistroForCommand(repoPath, localWorktreeGitOptions.wslDistro)
+    ? 'linux'
+    : process.platform
+}
+
+/** Sanitizes each `/` segment of a branch name; returns '' when nothing Git-safe remains. */
+export function sanitizeWorktreeBranchSegments(
+  input: string,
+  gitPlatform: NodeJS.Platform
+): string {
+  return replaceKnownEmojiWithShortcodes(input)
     .split('/')
-    .map(sanitizeNameSegment)
+    .map((segment) => finishWorktreeBranchSegment(sanitizeNameSegment(segment), gitPlatform))
     .filter(Boolean)
     .join('/')
-  return sanitized || sanitizeWorktreeName(input)
 }
 
-export function sanitizeWorktreeName(input: string): string {
+export function sanitizeWorktreeBranchName(
+  input: string,
+  gitPlatform: NodeJS.Platform = process.platform
+): string {
+  return (
+    sanitizeWorktreeBranchSegments(input, gitPlatform) || sanitizeWorktreeName(input, gitPlatform)
+  )
+}
+
+export function sanitizeWorktreeName(
+  input: string,
+  gitPlatform: NodeJS.Platform = process.platform
+): string {
   // Preserve Unicode letters/numbers: Git permits them and workspace names must support users' languages.
-  const sanitized = sanitizeNameSegment(replaceKnownEmojiWithShortcodes(input))
+  const sanitized = finishWorktreeNameSegment(
+    sanitizeNameSegment(replaceKnownEmojiWithShortcodes(input)),
+    gitPlatform
+  )
 
   if (!sanitized && containsEmoji(input)) {
     return 'workspace'

@@ -3,6 +3,8 @@ import type { CodexSettingsPromotionHomes } from '../../codex/configuration/sett
 import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type CodexHomeLaunchOptions = {
+  assertHome?: (home: string | null) => void | Promise<void>
+  reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
   /** Hands the launch the config mirror it owes, as data, so it can run on the Codex trust worker. */
   deferConfigSync?: (homes: CodexSettingsPromotionHomes) => void
@@ -66,6 +68,6 @@ export type CodexMirroredHomeStatus =
 
 /** Result used by quota polling, where `skip` means no process should be spawned. */
 export type CodexRateLimitHomeResolution =
-  /** `readingAccount`: the saved account whose own home this is; absent for System default and the shared mirror. */
+  /** `readingAccount`: whose own home this is (null id: System default); absent when the shared mirror may hold a saved account's login. */
   | { kind: 'ready'; codexHomePath: string | null; readingAccount?: UsageReadingAccount }
   | { kind: 'skip' }
