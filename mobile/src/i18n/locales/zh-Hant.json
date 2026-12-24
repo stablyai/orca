@@ -5433,7 +5433,8 @@
     },
     "commitRunners": {
       "actionFailed": "原始碼控制操作失敗",
-      "commitFailed": "提交失敗"
+      "commitFailed": "提交失敗",
+      "unconfirmed": "無法確認提交。重試前請先檢查提交記錄。"
     },
     "conflictAbort": {
       "abortMerge": "中止合併",

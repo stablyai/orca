@@ -5355,7 +5355,8 @@
     },
     "commitRunners": {
       "actionFailed": "Aktion der Quellcodeverwaltung fehlgeschlagen",
-      "commitFailed": "Commit fehlgeschlagen"
+      "commitFailed": "Commit fehlgeschlagen",
+      "unconfirmed": "Der Commit konnte nicht bestätigt werden. Prüfe Commits vor einem erneuten Versuch."
     },
     "conflictAbort": {
       "abortMerge": "Merge abbrechen",

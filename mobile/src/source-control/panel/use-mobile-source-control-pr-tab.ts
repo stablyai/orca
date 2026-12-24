@@ -92,13 +92,21 @@ export function useMobileSourceControlPrTab({
   useLayoutEffect(() => {
     commitMessageRef.current = state.commitMessage
   })
-  const { setCommitMessage, setCreatedPrUrl, setCreatedPrWarning, cancelGenerateCommitMessage } =
-    state
+  const {
+    setCommitMessage,
+    setSentCommit,
+    setCreatedPrUrl,
+    setCreatedPrWarning,
+    cancelGenerateCommitMessage
+  } = state
   const onCreateSettled = useCallback(
-    ({ created, committed }: MobilePrCreateSettled) => {
+    ({ created, committed, unconfirmedCommit }: MobilePrCreateSettled) => {
       // The run may commit before push or create fails; the composer and Changes must catch up either way.
       if (committed) {
         setCommitMessage('')
+      }
+      if (unconfirmedCommit) {
+        setSentCommit(unconfirmedCommit)
       }
       void loadStatus({ force: true })
       if (!created) {
@@ -123,7 +131,8 @@ export function useMobileSourceControlPrTab({
       selectTab,
       setCommitMessage,
       setCreatedPrUrl,
-      setCreatedPrWarning
+      setCreatedPrWarning,
+      setSentCommit
     ]
   )
   const prTab = useMobilePrTab({

@@ -5349,7 +5349,8 @@
     },
     "commitRunners": {
       "actionFailed": "源代码控制操作失败",
-      "commitFailed": "提交失败"
+      "commitFailed": "提交失败",
+      "unconfirmed": "无法确认提交。请先检查提交记录再重试。"
     },
     "conflictAbort": {
       "abortMerge": "中止合并",

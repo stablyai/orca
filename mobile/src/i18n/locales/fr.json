@@ -5493,7 +5493,8 @@
     },
     "commitRunners": {
       "actionFailed": "Échec de l'action de contrôle de code source",
-      "commitFailed": "Échec du commit"
+      "commitFailed": "Échec du commit",
+      "unconfirmed": "Impossible de confirmer le commit. Vérifiez Commits avant de réessayer."
     },
     "conflictAbort": {
       "abortMerge": "Abandonner le merge",

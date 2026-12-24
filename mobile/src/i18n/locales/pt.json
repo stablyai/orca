@@ -5494,7 +5494,8 @@
     },
     "commitRunners": {
       "actionFailed": "Falha na ação de controle de versão",
-      "commitFailed": "Falha no commit"
+      "commitFailed": "Falha no commit",
+      "unconfirmed": "Não foi possível confirmar o commit. Verifique Commits antes de tentar novamente."
     },
     "conflictAbort": {
       "abortMerge": "Abortar merge",

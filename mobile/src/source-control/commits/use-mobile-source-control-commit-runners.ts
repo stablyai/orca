@@ -6,6 +6,7 @@ import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
+import { UnconfirmedCommitError } from './unconfirmed-commit'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
@@ -70,14 +71,16 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         try {
           await sendCommitRequest(message)
         } catch (err) {
-          recordCommitFailure({
-            error:
-              err instanceof Error
-                ? err.message
-                : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
-            commitMessage: message,
-            stagedEntries
-          })
+          if (!(err instanceof UnconfirmedCommitError)) {
+            recordCommitFailure({
+              error:
+                err instanceof Error
+                  ? err.message
+                  : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
+              commitMessage: message,
+              stagedEntries
+            })
+          }
           throw err
         }
       },
@@ -120,7 +123,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           err instanceof Error
             ? err.message
             : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
-        if (!didCommit) {
+        if (!didCommit && !(err instanceof UnconfirmedCommitError)) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
         if (didCommit) {

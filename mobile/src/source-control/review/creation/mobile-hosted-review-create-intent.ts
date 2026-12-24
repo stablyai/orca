@@ -1,5 +1,6 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { requestMobileCommitMessage } from '../../commits/mobile-commit-message-ai'
+import { sentCommitMark } from '../../commits/unconfirmed-commit'
 import { getStageablePaths } from '../../changes/mobile-git-status'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import { getMobilePrEligibilityReadiness } from './mobile-open-pr-prefill'
@@ -32,6 +33,8 @@ type MobileHostedReviewCreateIntentFailure = {
   committed?: boolean
   status?: MobileGitStatusResult | null
   commitMessage?: string
+  /** The sentCommitMark of a commit whose reply was lost; `committed` is absent then. */
+  unconfirmedCommit?: string
 }
 
 export type MobileHostedReviewCreateIntentOutcome =
@@ -173,6 +176,14 @@ async function ensureLocalChangesCommitted(
 
   input.onProgress?.('committing')
   const committed = await commitMobileHostedReviewStagedChanges(client, worktreeId, message)
+  if (!committed.ok && committed.unconfirmed) {
+    return {
+      ok: false,
+      error: committed.error,
+      status: currentStatus,
+      unconfirmedCommit: sentCommitMark(currentStatus?.head ?? '', message)
+    }
+  }
   if (!committed.ok) {
     // Hooks may rewrite files during a failed commit; restage them so a retry commits what they wrote.
     // Best effort: the commit failure, not this recovery, is what the caller reports.

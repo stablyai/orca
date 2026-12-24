@@ -68,7 +68,11 @@ type Input = {
   onCreateSettled?: (settled: MobilePrCreateSettled) => void
 }
 
-export type MobilePrCreateSettled = { created: MobilePrCreated | null; committed: boolean }
+export type MobilePrCreateSettled = {
+  created: MobilePrCreated | null
+  committed: boolean
+  unconfirmedCommit?: string
+}
 
 export type MobilePrCreated = {
   url: string

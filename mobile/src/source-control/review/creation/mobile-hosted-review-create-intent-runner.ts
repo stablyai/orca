@@ -38,6 +38,7 @@ export type MobileHostedReviewCreateIntentRunOutcome =
       committed?: boolean
       status?: MobileGitStatusResult | null
       commitMessage?: string
+      unconfirmedCommit?: string
     }
 
 export function isMobileHostedReviewCommitFailure(

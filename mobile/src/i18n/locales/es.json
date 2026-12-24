@@ -5496,7 +5496,8 @@
     },
     "commitRunners": {
       "actionFailed": "No se pudo realizar la acción de control de código fuente",
-      "commitFailed": "No se pudo hacer commit"
+      "commitFailed": "No se pudo hacer commit",
+      "unconfirmed": "No se pudo confirmar el commit. Revisa Commits antes de volver a intentarlo."
     },
     "conflictAbort": {
       "abortMerge": "Cancelar fusión",

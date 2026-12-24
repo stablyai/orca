@@ -14,6 +14,7 @@ import {
   gitPushRun
 } from '../../git/mobile-git-mutation-operations'
 import { gitStatusProjectionRead } from '../../git/mobile-git-read-operations'
+import { isCommitReplyLost, unconfirmedCommitText } from '../../commits/unconfirmed-commit'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
@@ -120,7 +121,7 @@ export async function commitMobileHostedReviewStagedChanges(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
   message: string
-): Promise<MobileHostedReviewMutationResult> {
+): Promise<{ ok: true } | { ok: false; error: string; unconfirmed?: true }> {
   let reply: RpcResponse
   try {
     reply = await gitCommitRun.request(
@@ -129,6 +130,9 @@ export async function commitMobileHostedReviewStagedChanges(
       { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
     )
   } catch (error) {
+    if (isCommitReplyLost(error)) {
+      return { ok: false, error: unconfirmedCommitText(), unconfirmed: true }
+    }
     return {
       ok: false,
       error:
