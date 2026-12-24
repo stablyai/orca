@@ -1,3 +1,4 @@
+import type { ExpectedRuntimeSource } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import * as z from 'zod'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { ConnectorCloudStatus } from '../../../../src/shared/bots/connector-cloud-status'
@@ -239,6 +240,21 @@ export async function readHostBots(
   }
 }
 
+function botHostChanged(error: unknown): boolean {
+  const code = error && typeof error === 'object' && 'code' in error && error.code
+  return (
+    code === 'runtime_source_mismatch' ||
+    code === 'runtime_source_unverifiable' ||
+    code === 'runtime_environment_changed'
+  )
+}
+
+class UnverifiedBotHomeError extends Error {}
+
+export type BotHomeSource = { runtimeId: string; sourceId?: string }
+
+type HomeOptions = SendRequestOptions & { source?: BotHomeSource }
+
 const botHomeChatOpen = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.chat.open',
@@ -254,13 +270,30 @@ const botHomeChatOpen = bindDeferredRpcOperation(
 export async function openBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions,
+  options?: HomeOptions,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
 ): Promise<{ sessionId: string } | { refusal: string }> {
+  const { source, ...request } = options ?? {}
+  if (source?.sourceId) {
+    const expectedRuntimeSource: ExpectedRuntimeSource = {
+      sourceId: source.sourceId,
+      runtimeId: source.runtimeId
+    }
+    request.envelope = { ...request.envelope, expectedRuntimeSource }
+  }
+  let awaitingReply = !!source
   try {
-    return botHomeChatOpen.interpret(await botHomeChatOpen.request(client, { botId }, options))
+    const response = await botHomeChatOpen.request(client, { botId }, source ? request : options)
+    awaitingReply = false
+    if (source && response._meta?.runtimeId !== source.runtimeId) {
+      throw new UnverifiedBotHomeError()
+    }
+    return botHomeChatOpen.interpret(response)
   } catch (error) {
+    if (awaitingReply) {
+      throw new UnverifiedBotHomeError()
+    }
     const refusal = readAgentSessionErrorRefusal(error)
     if (refusal) {
       return { refusal: mobileAgentSessionRefusalText(refusal, translate, hostUpdate) }
@@ -275,18 +308,19 @@ export async function openBotHomeChat(
 export async function ensureBotHomeChat(
   client: RpcClient,
   botId: string,
-  options?: SendRequestOptions,
+  options?: HomeOptions,
   /** The computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
-): Promise<{ sessionId: string | null; refusal: string | null }> {
+): Promise<{ sessionId: string | null; refusal: string | null; unverified?: boolean }> {
   try {
     const opened = await openBotHomeChat(client, botId, options, hostUpdate)
     return 'refusal' in opened
       ? { sessionId: null, refusal: opened.refusal }
       : { sessionId: opened.sessionId, refusal: null }
-  } catch {
-    // Opening the workspace without the chat beats not opening it.
-    return { sessionId: null, refusal: null }
+  } catch (error) {
+    // A verified host can fail to start Chat and still open its workspace.
+    const unverified = error instanceof UnverifiedBotHomeError || botHostChanged(error)
+    return { sessionId: null, refusal: null, unverified }
   }
 }
 
