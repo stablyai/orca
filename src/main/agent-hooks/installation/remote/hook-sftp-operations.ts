@@ -287,9 +287,9 @@ function isUnsupportedExtensionError(err: unknown): boolean {
   }
   const code = 'code' in err ? err.code : undefined
   const message = 'message' in err ? err.message : undefined
-  // Match only ssh2's own wording: other messages carry paths, which can contain "unsupported".
+  // Exact ssh2 message only: other error text carries paths, which can contain any wording.
   return (
     code === 8 ||
-    (typeof message === 'string' && /does not support this extended request/i.test(message))
+    (code === undefined && message === 'Server does not support this extended request')
   )
 }
