@@ -1,7 +1,7 @@
 // The owner's choice at creation: a new bot starts with its own copies of another bot's SOUL.md and
 // memory. Copies, never the same files: each bot's MEMORY.md is tracked on its own, and two bots
 // writing one file would put back what the other removed.
-import { mkdir, readdir, realpath, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
@@ -49,14 +49,26 @@ function unreadable(home: Home, segments: readonly string[]): InvalidArgumentErr
 }
 
 /** One of the other bot's own files, and only a regular one: opened without blocking, so a FIFO
- *  named like SOUL.md cannot hold the bots queue in `open` until a writer comes, and so a file
- *  swapped for one after the check is refused rather than waited on. */
-async function readOwnFile(path: string): Promise<Buffer | null> {
+ *  named like SOUL.md cannot hold the bots queue in `open` until a writer comes. The opened file
+ *  must be the very file the validated path names, and that path must still be the bot's own, so a
+ *  file or folder swapped for a link after the check is refused; the bytes then come from the
+ *  handle, which nothing can swap. */
+async function readOwnFile(home: Home, segments: readonly string[]): Promise<Buffer | null> {
+  const path = await ownOrRefuse(home, segments)
   const opened = await openLocalRegularFile(path).catch(() => null)
   if (opened === null) {
     return null
   }
   try {
+    const again = await ownPath(home, ...segments)
+    const named =
+      again !== null && again !== 'linked'
+        ? await lstat(again.own, { bigint: true }).catch(() => null)
+        : null
+    const held = await opened.handle.stat({ bigint: true }).catch(() => null)
+    if (named === null || held === null || named.dev !== held.dev || named.ino !== held.ino) {
+      return null
+    }
     return await opened.handle.readFile()
   } catch {
     return null
@@ -66,7 +78,7 @@ async function readOwnFile(path: string): Promise<Buffer | null> {
 }
 
 async function copyText(home: Home, name: string, to: string): Promise<void> {
-  const bytes = await readOwnFile(await ownOrRefuse(home, [name]))
+  const bytes = await readOwnFile(home, [name])
   if (bytes === null) {
     throw unreadable(home, [name])
   }
@@ -83,13 +95,11 @@ async function copyTree(home: Home, segments: readonly string[], to: string): Pr
   await mkdir(to, { recursive: true })
   for (const entry of entries) {
     const next = [...segments, entry.name]
-    // Resolved again on the way down, so a path swapped for a link since the listing is refused.
-    const own = await ownOrRefuse(home, next)
     if (entry.isDirectory()) {
       await copyTree(home, next, join(to, entry.name))
       continue
     }
-    const bytes = await readOwnFile(own)
+    const bytes = await readOwnFile(home, next)
     if (bytes === null) {
       throw unreadable(home, next)
     }

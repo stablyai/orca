@@ -150,6 +150,19 @@ describe('sharing a bot home into a new one', () => {
     )
   })
 
+  it('refuses a memory folder that is itself a link', async () => {
+    const to = await seedNewHome()
+    const outside = join(root, 'outside')
+    await mkdir(outside)
+    await writeFile(join(outside, 'roster.md'), OUTSIDE)
+    await rm(join(from, 'memory'), { recursive: true })
+    await symlink(outside, join(from, 'memory'), process.platform === 'win32' ? 'junction' : 'dir')
+
+    await expect(shareBotSoulAndMemory({ from, soul: false, memory: true }, to)).rejects.toThrow(
+      'it is a link'
+    )
+  })
+
   it('refuses when memory is not a folder', async () => {
     const to = await seedNewHome()
     await rm(join(from, 'memory'), { recursive: true })

@@ -18,6 +18,9 @@ import type { BotCreateParams } from '../../../../shared/rpc-contract/bots-param
 
 export type NewBotShareChoice = NonNullable<BotCreateParams['shareFrom']>
 
+/** The pick as it is kept: the computer it was made on, and the choice. */
+export type NewBotSharePick = { hostId: ExecutionHostId; choice: NewBotShareChoice | null }
+
 const NONE = '__none__'
 
 function NewBotSharePicker({
@@ -99,19 +102,24 @@ function NewBotSharePicker({
  *  what `reset` puts back when the dialog closes; `dirty` says the owner changed it. The choice
  *  belongs to the computer it was made on, so switching computers starts over. `sourceHostId` is
  *  a second computer that must take the choice too: the offer's source, which reserves the create
- *  and may be older. */
+ *  and may be older. `value` and `onValue` hand the pick to a caller that keeps it, for a view
+ *  that is released and comes back; without them the hook keeps it. */
 export function useNewBotShare({
   hostId,
   bots,
   initial,
   sourceHostId,
-  disabled
+  disabled,
+  value,
+  onValue
 }: {
   hostId: ExecutionHostId
   bots: readonly Bot[]
   initial?: NewBotShareChoice | null
   sourceHostId?: ExecutionHostId
   disabled?: boolean
+  value?: NewBotSharePick
+  onValue?: (pick: NewBotSharePick) => void
 }): {
   choice: NewBotShareChoice | null
   shareFrom: BotCreateParams['shareFrom']
@@ -119,10 +127,9 @@ export function useNewBotShare({
   reset: () => void
   picker: React.ReactNode
 } {
-  const [picked, setPicked] = useState<{
-    hostId: ExecutionHostId
-    choice: NewBotShareChoice | null
-  }>({ hostId, choice: initial ?? null })
+  const [own, setOwn] = useState<NewBotSharePick>({ hostId, choice: initial ?? null })
+  const picked = value ?? own
+  const setPicked = onValue ?? setOwn
   const hostSupports = useBotHostHas(hostId, BOTS_CREATE_SHARE_FROM_RUNTIME_CAPABILITY)
   const sourceSupports = useBotHostHas(
     sourceHostId ?? hostId,

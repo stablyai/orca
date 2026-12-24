@@ -32,7 +32,8 @@ import {
 } from './bot-offer-acceptance'
 import { botErrorMessage } from './bot-presentation'
 import { useOwnInstallation } from './use-paired-server-client-mentions'
-import { useNewBotShare } from './NewBotSharePicker'
+import { useNativeChatViewGuard } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
+import { useNewBotShare, type NewBotShareChoice } from './NewBotSharePicker'
 import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 
 type OfferState = ReturnType<typeof botCreateOfferState>
@@ -122,10 +123,18 @@ export function useBotOfferCard({
 }) {
   const t = useTranslate()
   const explicit = offer.proposal.destination
-  // The owner's own choice, among the bots on the computer that would make it.
+  // The owner's own choice, among the bots on the computer that would make it. Kept with the chat
+  // tab under this offer's own id, as `creating` is: a card scrolled out of the transcript's window
+  // comes back with its pick, and so does one remounted while its create is pending.
+  const [pick, setPick] = useNativeChatViewGuard<NewBotShareChoice | null>(
+    `bot-create-share:${offer.botId}:${offer.offerId}`,
+    null
+  )
   const share = useNewBotShare({
     hostId: proposer.hostId,
     bots: useHostBots(proposer.hostId),
+    value: { hostId: proposer.hostId, choice: pick },
+    onValue: (next) => setPick(next.choice),
     disabled: creating
   })
   const marker = proposer.acceptedOffers?.find(({ offerId }) => offerId === offer.offerId)?.botId
