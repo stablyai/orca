@@ -22,6 +22,7 @@ import type { AgentSessionFastModeState } from '../../../shared/agent-session/ag
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import type { ClaudeChildWorkDecoder } from '../child-work/claude-child-work-decoder'
+import type { ClaudeLiveSchedules } from '../child-work/claude-live-schedules'
 import type { ClaudeSlashCommandCatalog } from '../command-catalog/claude-slash-command-catalog'
 import type { ClaudeAtRestCommandCatalog } from '../command-catalog/claude-at-rest-commands'
 import type { ClaudeInitProof } from './startup/claude-structured-init-proof'
@@ -191,6 +192,7 @@ export type ClaudeSession = {
   capabilities: readonly string[]
   backgroundTasks: ClaudeBackgroundTaskTracker
   childWork: ClaudeChildWorkDecoder
+  schedules: ClaudeLiveSchedules
   /** Commands seeded by init and updated by later init or commands_changed frames. */
   commands: ClaudeSlashCommandCatalog
   mcpSkills?: ClaudeMcpSkills
@@ -299,10 +301,7 @@ export class ClaudeAcquisitionRegistry {
   start(
     sessionId: string,
     prompts: ClaudePromptRegistry
-  ): {
-    previous: ClaudeAcquisitionAttempt | undefined
-    attempt: ClaudeAcquisitionAttempt
-  } {
+  ): { previous: ClaudeAcquisitionAttempt | undefined; attempt: ClaudeAcquisitionAttempt } {
     if (this.closing) {
       throw new Error('claude structured session adapter is closing')
     }
