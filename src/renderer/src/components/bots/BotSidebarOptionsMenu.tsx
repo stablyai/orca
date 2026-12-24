@@ -30,16 +30,9 @@ import {
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
 } from '../../../../shared/bots/bot-sidebar-view'
+import { BOT_SORT_LABELS } from './bot-manual-sort-switch'
 import { appStoreActions } from '@/store/actions'
 
-// Take the render's t: React Compiler caches the choices on their inputs, so module translate()
-// here kept the sort menu in the previous language after a switch.
-const SORT_LABELS: Record<BotSidebarSortBy, (t: Translate) => string> = {
-  manual: (t) => t('bots.options.sortManual', 'Manual'),
-  smart: (t) => t('bots.options.sortSmart', 'Agent Activity'),
-  recent: (t) => t('bots.options.sortRecent', 'Recent'),
-  name: (t) => t('bots.options.sortName', 'Name')
-}
 const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => string>> = {
   manual: (t) =>
     t('bots.options.sortManualDescription', 'Drag bots to arrange them. New bots go on top.'),
@@ -107,7 +100,7 @@ export function BotSidebarOptionsMenu({
   const title = t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
-    label: SORT_LABELS[id](t),
+    label: BOT_SORT_LABELS[id](t),
     description: SORT_DESCRIPTIONS[id]?.(t) ?? null
   }))
   return (

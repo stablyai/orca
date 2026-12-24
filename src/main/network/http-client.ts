@@ -22,7 +22,7 @@ export type MainHttpClient = {
   fetchThroughProxy?(
     proxy: NetworkProxySettings,
     url: string,
-    init?: RequestInit
+    init?: MainHttpFetchInit
   ): Promise<Response>
   /** Desktop only: fetch using an isolated partition with Orca's proxy + proxy-login policy applied. */
   fetchFromPartition?(
@@ -38,7 +38,7 @@ export type MainHttpClient = {
 async function fetchThroughNodeProxy(
   proxy: NetworkProxySettings,
   url: string,
-  init?: RequestInit
+  init?: MainHttpFetchInit
 ): Promise<Response> {
   const normalized = normalizeProxyUrl(proxy.httpProxyUrl)
   if (!normalized.ok || !normalized.value) {
@@ -52,6 +52,10 @@ async function fetchThroughNodeProxy(
   const port = proxyUrl.port ? Number(proxyUrl.port) : proxyUrl.protocol === 'https:' ? 443 : 80
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('Proxy settings are invalid')
+  }
+  if (init?.beforeSend) {
+    const { beforeSend, ...requestInit } = init
+    return fetchWithNodeEnvProxy(url, requestInit, buildConfiguredProxyEnv(proxy), beforeSend)
   }
   return fetchWithNodeEnvProxy(url, init, buildConfiguredProxyEnv(proxy))
 }

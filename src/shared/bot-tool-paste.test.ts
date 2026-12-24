@@ -127,14 +127,21 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
-  it('reads codex mcp add lines', () => {
+  it('reads codex mcp add lines, with or without -- before the command', () => {
     expect(
       paste(
-        'codex mcp add docs --env TOKEN=x -- uvx docs-mcp --port 1\ncodex mcp add ctx --url https://mcp.context7.com/mcp'
+        [
+          'codex mcp add docs --env TOKEN=x -- uvx docs-mcp --port 1',
+          'codex mcp add ctx --url https://mcp.context7.com/mcp',
+          'codex mcp add playwright npx "@playwright/mcp@latest"',
+          'codex mcp add api --env K=1 node srv.js --env X=2'
+        ].join('\n')
       )
     ).toEqual([
       { name: 'docs', command: 'uvx', args: ['docs-mcp', '--port', '1'], env: { TOKEN: 'x' } },
-      { name: 'ctx', url: 'https://mcp.context7.com/mcp' }
+      { name: 'ctx', url: 'https://mcp.context7.com/mcp' },
+      { name: 'playwright', command: 'npx', args: ['@playwright/mcp@latest'] },
+      { name: 'api', command: 'node', args: ['srv.js', '--env', 'X=2'], env: { K: '1' } }
     ])
   })
 
@@ -194,6 +201,7 @@ describe('parseMcpServersPaste', () => {
     expect(() =>
       paste('codex mcp add gh --url https://x.dev/mcp --bearer-token-env-var T')
     ).toThrow(/SSE/)
+    expect(() => paste('codex mcp add docs https://x.dev/mcp')).toThrow(/mcp add command/)
     expect(() => paste('{"mcpServers": {"a": {"type": "sse", "url": "https://x.dev"}}}')).toThrow(
       /no server/
     )

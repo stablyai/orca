@@ -135,6 +135,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     models.some((model) => model.id === currentModel && model.isLegacy)
   )
   const modelRows = agentLaunchSetupModelRows(
+    entry.agent,
     searching ? [] : models,
     currentModel,
     modelQuery,
@@ -336,7 +337,6 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       ) : null}
                       {[
                         ...modelRows.rows.map(renderModelRow),
-                        ...modelRows.legacyRows.map(renderModelRow),
                         <AgentPickerLegacyModelsToggle
                           key="legacy-toggle"
                           total={modelRows.legacyCount}
@@ -344,7 +344,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                           disabled={disabled}
                           selection="palette"
                           onToggle={toggleLegacy}
-                        />
+                        />,
+                        ...modelRows.legacyRows.map(renderModelRow)
                       ]}
                     </>
                   )}

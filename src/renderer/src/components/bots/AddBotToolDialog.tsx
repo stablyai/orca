@@ -8,7 +8,12 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotOwnTool, BotToolContext, BotToolDetails } from '../../../../shared/bot-tools'
+import type {
+  BotOwnTool,
+  BotToolContext,
+  BotToolDetails,
+  BotTools
+} from '../../../../shared/bot-tools'
 import {
   botToolErrorMessage,
   readBotToolContext,
@@ -39,6 +44,11 @@ export function LoadedEditor({
   const t = useTranslate()
   // Names only, to keep a new one free: no check starts the servers.
   const { view } = useBotTools(bot, 'none')
+  // The last list read: a re-read must not unmount the editor and its unsaved text.
+  const [tools, setTools] = useState<BotTools | null>(null)
+  if (view.status === 'ready' && view.tools !== tools) {
+    setTools(view.tools)
+  }
   const [loaded, setLoaded] = useState<{ context: BotToolContext; saved?: BotToolDetails } | null>(
     null
   )
@@ -66,7 +76,7 @@ export function LoadedEditor({
       live = false
     }
   }, [hostId, botId, name])
-  if (!loaded || view.status !== 'ready') {
+  if (!loaded || !tools) {
     return (
       <div className="scrollbar-sleek min-h-0 overflow-y-auto wrap-anywhere">
         {heading}
@@ -80,10 +90,10 @@ export function LoadedEditor({
     )
   }
   const taken = new Set(
-    'own' in view.tools
+    'own' in tools
       ? [
-          ...view.tools.own.filter((tool) => tool.name !== name).map((tool) => tool.name),
-          ...view.tools.inherited.filter((tool) => !tool.plugin).map((tool) => tool.name)
+          ...tools.own.filter((tool) => tool.name !== name).map((tool) => tool.name),
+          ...tools.inherited.filter((tool) => !tool.plugin).map((tool) => tool.name)
         ]
       : []
   )

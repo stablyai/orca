@@ -10,6 +10,7 @@ import {
   type AgentInputFocusGuard
 } from './agent-input-focus-guard'
 import {
+  consumeGuestFullscreenEscape,
   dispatchPageKeyEvent,
   isEmbeddedGuest,
   pageInputRouteUnavailableError,
@@ -114,6 +115,12 @@ export class CdpPageInputCommands {
     }
     if (method === 'Input.dispatchKeyEvent' && !sessionId) {
       return await dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
+    }
+    if (
+      method === 'Input.dispatchKeyEvent' &&
+      consumeGuestFullscreenEscape(this.webContents, params)
+    ) {
+      return {}
     }
     if (!isEmbeddedGuest(this.webContents)) {
       // Popup and serve pages never borrow native focus, so emulate it as the bridge does.

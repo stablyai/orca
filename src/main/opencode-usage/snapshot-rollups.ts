@@ -1,11 +1,11 @@
 import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
+import { countScopedBreakdownSessions } from '../usage/rollups/scoped-breakdown-session-counts'
 import type {
   OpenCodeUsageBreakdownKind,
   OpenCodeUsageBreakdownRow,
   OpenCodeUsageDailyPoint,
   OpenCodeUsageRange,
   OpenCodeUsageScope,
-  OpenCodeUsageSessionRow,
   OpenCodeUsageSummary
 } from '../../shared/agent-usage/analytics/opencode-usage-types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from './types'
@@ -93,6 +93,7 @@ export function buildOpenCodeUsageDailyPoints(
 
 export function buildOpenCodeUsageBreakdownRows(
   kind: OpenCodeUsageBreakdownKind,
+  scope: OpenCodeUsageScope,
   filteredDaily: OpenCodeUsageDailyAggregate[],
   filteredSessions: OpenCodeUsageSession[]
 ): OpenCodeUsageBreakdownRow[] {
@@ -123,50 +124,7 @@ export function buildOpenCodeUsageBreakdownRows(
     rows.set(key, existing)
   }
 
-  if (kind === 'model') {
-    for (const session of filteredSessions) {
-      for (const entry of session.modelBreakdown) {
-        const row = rows.get(entry.modelKey)
-        if (row) {
-          row.sessions++
-        }
-      }
-    }
-  } else {
-    for (const session of filteredSessions) {
-      for (const entry of session.locationBreakdown) {
-        const row = rows.get(entry.locationKey)
-        if (row) {
-          row.sessions++
-        }
-      }
-    }
-  }
+  countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
-}
-
-export function buildOpenCodeUsageRecentSessions(
-  filteredSessions: OpenCodeUsageSession[],
-  limit = 10
-): OpenCodeUsageSessionRow[] {
-  return filteredSessions.slice(0, limit).map((session): OpenCodeUsageSessionRow => ({
-    sessionId: session.sessionId,
-    lastActiveAt: session.lastTimestamp,
-    durationMinutes: Math.max(
-      0,
-      Math.round(
-        (new Date(session.lastTimestamp).getTime() - new Date(session.firstTimestamp).getTime()) /
-          60_000
-      )
-    ),
-    projectLabel: session.primaryProjectLabel,
-    model: session.primaryModel,
-    events: session.eventCount,
-    inputTokens: session.totalInputTokens,
-    cachedInputTokens: session.totalCachedInputTokens,
-    outputTokens: session.totalOutputTokens,
-    reasoningOutputTokens: session.totalReasoningOutputTokens,
-    totalTokens: session.totalTokens
-  }))
 }
