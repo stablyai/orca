@@ -183,8 +183,7 @@ function GitHubRichMarkdownComposer({
       },
       handleClick: linkEvents.handleProseMirrorClick,
       transformPastedHTML: images.transformPastedHTML,
-      transformPastedText: markdownPaste.transformPastedText,
-      handleDrop: markdownPaste.handleDrop,
+      ...markdownPaste.editorProps,
       handlePaste: (view: Editor['view'], event: ClipboardEvent) =>
         markdownPaste.handlePaste(editorRef.current, view, event),
       attributes: {

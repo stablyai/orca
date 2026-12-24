@@ -20,14 +20,16 @@ const PLUS_LINE = /^\+/m
 export function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
   let plain = false
   return {
-    // Also called for a text drop, and with `plain` for a code block.
-    transformPastedText: (text: string, asPlainText: boolean): string => {
-      plain = asPlainText
-      return text
-    },
-    handleDrop: (): boolean => {
-      plain = false
-      return false
+    editorProps: {
+      // Also called for a text drop, and with `asPlainText` for a code block.
+      transformPastedText: (text: string, asPlainText: boolean): string => {
+        plain = asPlainText
+        return text
+      },
+      handleDrop: (): boolean => {
+        plain = false
+        return false
+      }
     },
     handlePaste: (editor: Editor | null, view: EditorView, event: ClipboardEvent): boolean => {
       const isPlainPaste = plain
