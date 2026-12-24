@@ -9,9 +9,9 @@ import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../browser/browser-backend'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
-import { RuntimeWorkspaceNavigation } from './startup/runtime-workspace-navigation'
+import { RuntimeWorkspaceCatalogEvents } from './catalog/runtime-workspace-catalog-events'
 
-export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorkspaceNavigation {
+export abstract class OrcaRuntimeWithNotifySshStateChanged extends RuntimeWorkspaceCatalogEvents {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
     ...args: Parameters<
       OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']

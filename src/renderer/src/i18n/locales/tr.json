@@ -33678,7 +33678,8 @@
         "ask": "Yöneticinize sorun",
         "asked": "Slack yöneticiniz bilgilendirildi.",
         "check": "Yeniden kontrol et",
-        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
+        "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
       }
     },
     "whoCanAsk": {

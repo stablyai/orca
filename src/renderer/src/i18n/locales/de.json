@@ -32930,7 +32930,8 @@
         "ask": "Admin fragen",
         "asked": "Dein Slack-Admin wurde benachrichtigt.",
         "check": "Erneut prüfen",
-        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
+        "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       }
     },
     "whoCanAsk": {
