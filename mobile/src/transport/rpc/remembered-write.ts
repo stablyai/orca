@@ -55,8 +55,7 @@ export async function sendRememberedWrite(
     unanswered = { lost: error }
   }
   const { method, repo, options } = write
-  const maxAsks = 'lost' in unanswered ? MAX_ASKS : 1
-  for (let asks = 0; asks < maxAsks; asks += 1) {
+  for (let asks = 0; asks < MAX_ASKS; asks += 1) {
     if (!(await waitForRpcClientReconnected(client, RECONNECT_WAIT_MS))) {
       break
     }
