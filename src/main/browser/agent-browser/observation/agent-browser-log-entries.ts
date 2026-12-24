@@ -24,7 +24,7 @@ function keepLast<T, U>(
 ): { entries: U[]; truncated: boolean } {
   const truncated = limit !== undefined && items.length > limit
   return {
-    entries: (truncated ? items.slice(items.length - limit) : items).map(toEntry),
+    entries: (truncated ? items.slice(Math.ceil(items.length - limit)) : items).map(toEntry),
     truncated
   }
 }
