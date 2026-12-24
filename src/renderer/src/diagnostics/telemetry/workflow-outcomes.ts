@@ -56,6 +56,8 @@ export type RemovalOutcome = {
 export type WorkflowTelemetryInput = Pick<TelemetrySettings, 'optedIn' | 'installId'> | undefined
 type Tel = WorkflowTelemetryInput
 type Out = RemovalOutcome | undefined
+type EdC = 'success' | 'failed'
+type RmRes = RemoveWorktreeResult | undefined
 
 export const isWorkflowOutcomeCohortSelected = (t: Tel): boolean =>
   t?.optedIn === true && sc.isWorkflowOutcomeSampledInstallId(t.installId)
@@ -69,17 +71,24 @@ const claim = (t: Tel, ev: Ev, key: string, cls: Cls) => {
 }
 const hasStop = (t: Tel, ev: Ev, k: string) =>
   openSlot(t, ev, k, 'blocked') !== null || openSlot(t, ev, k, 'failed') !== null
-export const hasEditorExternalRefreshSlot = (
-  t: Tel,
-  op: 'content' | 'diff',
-  c: 'success' | 'failed'
-) => openSlot(t, 'editor_external_refresh_outcome', op, c) !== null
+export const hasEditorExternalRefreshSlot = (t: Tel, op: 'content' | 'diff', c: EdC) =>
+  openSlot(t, 'editor_external_refresh_outcome', op, c) !== null
 const delMode = (o: DelOpts, p: DelOpts): DelP['mode'] =>
   (o?.allowUnverifiedPtyStop && 'force_override') ||
   (o?.allowFailedArchiveHook && 'archive_override') ||
   (p?.allowUnverifiedPtyStop && 'always_force') ||
   'confirmed'
-export const stripQuotedErrorPaths = (s: string) => s.replace(/(?<!\w)'[^']*'|"[^"]*"/g, ' ')
+const PATH_QUOTE_RE =
+  /(\b(?:open|read|stat|lstat|scandir|access|watch|unlink)[ \t]+)(?:'(?:[^'\r\n]|'(?=[\w\\/]))*(?:'|(?=\r|\n|$))|"[^"\r\n]*(?:"|(?=\r|\n|$)))|(?<!\w)(?:'(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)(?:[^'\r\n]|'(?=[\w\\/]))*(?:'|(?=\r|\n|$))|"(?:~?[\\/]|\.\.?[\\/]|[a-z]:[\\/]|(?:https?|ssh|git|file):\/\/)[^"\r\n]*(?:"|(?=\r|\n|$))|'(?!http\/\d)[^\s'"\r\n\\/]+[\\/](?:[^\s'\r\n]|(?<=\w)'(?=[\w\\/]))*(?:'|(?=\r|\n|$))|"(?!http\/\d)[^\s'"\r\n\\/]+[\\/][^\s"\r\n]*(?:"|(?=\r|\n|$)))/gi
+export const stripQuotedErrorPaths = (s: string) =>
+  s.replace(PATH_QUOTE_RE, (m, op?: string) =>
+    op &&
+    (/[\\/]/.test(m)
+      ? /['"]http\/\d/i.test(m)
+      : !/^['"]\S+\.[a-z\d]+['"]?$/i.test(m.slice(op.length)))
+      ? m
+      : `${op ?? ''} `
+  )
 export function classifyTransportError(err: unknown, raw: string, code = '') {
   const rep = rpcErr.toRemoteRuntimeClientErrorLike(err)
   const [c, msg] = [(code || rep.code || '').toLowerCase(), stripQuotedErrorPaths(raw)]
@@ -177,11 +186,7 @@ const emitDel = (t: Tel, p: DelP) => {
     track('workspace_delete_outcome', p)
   }
 }
-export function resolveArchiveDisposition(
-  r: RemoveWorktreeResult | undefined,
-  w: boolean,
-  out?: Out
-) {
+export function resolveArchiveDisposition(r: RmRes, w: boolean, out?: Out) {
   const skip =
     r?.archiveHookSkipped !== undefined || w || r?.warning?.includes('archive hook skipped')
   const v: DelP['archive'] =
@@ -192,12 +197,8 @@ export function resolveArchiveDisposition(
   return out ? (out.archive = v) : v
 }
 export function markHostError<T>(out: Out, err: T, make?: () => Error): T {
-  if (
-    out &&
-    (!make ||
-      (!(err instanceof rm.PairedServerUpdateRequiredRemovalError) &&
-        errorMessage(err) === make().message))
-  ) {
+  const isPaired = err instanceof rm.PairedServerUpdateRequiredRemovalError
+  if (out && (!make || (!isPaired && errorMessage(err) === make().message))) {
     out.hostSelection = true
   }
   return err
@@ -264,9 +265,8 @@ type RefreshArgs =
   | ['content', 'failed', 'read_failed']
   | ['diff', 'failed', 'diff_failed']
 export function recordEditorRefresh(t: Tel, ...a: RefreshArgs) {
-  if (
-    !claim(t, 'editor_external_refresh_outcome', a[0], a[1] === 'failed' ? 'failed' : 'success')
-  ) {
+  const cls = a[1] === 'failed' ? 'failed' : 'success'
+  if (!claim(t, 'editor_external_refresh_outcome', a[0], cls)) {
     return
   }
   const p = { operation: a[0], result: a[1], ...(a[1] === 'failed' ? { reason: a[2] } : {}) }

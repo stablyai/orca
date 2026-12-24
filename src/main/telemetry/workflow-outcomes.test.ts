@@ -108,6 +108,19 @@ const delP = (mode: string, archive: string, result: string, reason?: string) =>
 const edP = (operation: string, result: string, reason?: string) =>
   reason ? { operation, result, reason } : { operation, result }
 
+const [G, D, E] = [
+  'git_remote_outcome',
+  'workspace_delete_outcome',
+  'editor_external_refresh_outcome'
+] as const
+const QUOTED_SIGNAL_CASES: [string, string, string][] = [
+  ['read failed: "ETIMEDOUT"', 'timeout', 'timeout'],
+  ["remote: 'connection refused'", 'network', 'offline'],
+  ['server said "HTTP 403"', 'permission', 'permission'],
+  ["can't open '/repo/foo': ETIMEDOUT", 'timeout', 'timeout'],
+  ["doesn't work: connection refused", 'network', 'offline']
+]
+
 describe('workflow outcome schemas, slots, and sampling', () => {
   beforeEach(() => {
     vi.resetModules()
@@ -127,11 +140,6 @@ describe('workflow outcome schemas, slots, and sampling', () => {
 
   it('maps 39 distinct slots and enforces strict closed-enum schemas', () => {
     const slots = new Set<number>()
-    const [G, D, E] = [
-      'git_remote_outcome',
-      'workspace_delete_outcome',
-      'editor_external_refresh_outcome'
-    ] as const
     for (const [ev, keys] of [
       [G, sc.GIT_OPS],
       [D, sc.DELETE_MODES],
@@ -165,11 +173,9 @@ describe('workflow outcome schemas, slots, and sampling', () => {
       ['editor_external_change_conflict_shown', conflict]
     ]
     valids.forEach(([n, p]) => expect(validate(n, p).ok).toBe(true))
-    const {
-      gitRemoteOutcomeSchema: gS,
-      workspaceDeleteOutcomeSchema: dS,
-      editorExternalRefreshOutcomeSchema: eS
-    } = sc
+    const gS = sc.gitRemoteOutcomeSchema
+    const dS = sc.workspaceDeleteOutcomeSchema
+    const eS = sc.editorExternalRefreshOutcomeSchema
     const invalids: [{ safeParse: (v: unknown) => { success: boolean } }, unknown][] = [
       [gS, { ...gitP('push', 'push', 'success'), branch: 'main' }],
       [gS, gitP('push', 'push', 'success', 'push_hook')],
@@ -192,22 +198,19 @@ describe('workflow outcome schemas, slots, and sampling', () => {
       gitP('push', 'push', 'failed', 'network'),
       gitP('push', 'push', 'failed', 'timeout')
     ]
-    const rate = sampling.telemetryEventSampleRate
+    const r = (p: Rec, n: number, f = sampled) => sampling.telemetryEventSampleRate(G, p, n, f)
     expect([
-      rate('git_remote_outcome', ok, 1, unsampled),
-      rate('git_remote_outcome', ok, 1, () => undefined),
-      rate('git_remote_outcome', { operation: 'bad', result: 'success' }, 1, sampled),
-      rate('git_remote_outcome', ok, 1, sampled)
+      r(ok, 1, unsampled),
+      r(ok, 1, () => undefined),
+      r({ operation: 'bad', result: 'success' }, 1),
+      r(ok, 1)
     ]).toEqual([0, 0, 0, 1])
-    sampling.noteTelemetryEventQueued('git_remote_outcome', ok, 1, store)
-    expect([
-      rate('git_remote_outcome', ok, 2, sampled),
-      rate('git_remote_outcome', fail1, 3, sampled)
-    ]).toEqual([0, 1])
-    sampling.noteTelemetryEventQueued('git_remote_outcome', fail1, 3, store)
-    expect(rate('git_remote_outcome', fail2, 4, sampled)).toBe(0)
+    sampling.noteTelemetryEventQueued(G, ok, 1, store)
+    expect([r(ok, 2), r(fail1, 3)]).toEqual([0, 1])
+    sampling.noteTelemetryEventQueued(G, fail1, 3, store)
+    expect(r(fail2, 4)).toBe(0)
     sampling.resetEventSamplingForSession()
-    expect(rate('git_remote_outcome', ok, 5, sampled)).toBe(1)
+    expect(r(ok, 5)).toBe(1)
 
     const client = await import('./client')
     let runStart: (() => void) | undefined
@@ -224,23 +227,23 @@ describe('workflow outcome schemas, slots, and sampling', () => {
     } as const
     const ph = fakeInstances[0]
     expect([
-      client.track('git_remote_outcome', pullOk),
-      client.track('git_remote_outcome', pullOk),
-      client.track('git_remote_outcome', pullErr),
+      client.track(G, pullOk),
+      client.track(G, pullOk),
+      client.track(G, pullErr),
       ph?.captured.length
     ]).toEqual([true, false, true, 2])
     expect(ph?.captured[0]?.properties).not.toHaveProperty('sample_rate')
     // Live opt-out on an active initialized client (SDK still opted in) blocks a fresh slot.
     setOptedIn(false)
-    expect([ph?.optedOut, client.track('workspace_delete_outcome', delOk)]).toEqual([false, false])
+    expect([ph?.optedOut, client.track(D, delOk)]).toEqual([false, false])
     // Pending opt-out fence blocks a fresh slot while persisted consent is still true.
     setOptedIn(true)
     const pendingOptOut = client.setOptIn('settings', false)
-    expect(client.track('workspace_delete_outcome', delOk)).toBe(false)
+    expect(client.track(D, delOk)).toBe(false)
     await pendingOptOut
     expect([
-      fakeInstances[0]?.captured.some((c) => c.event === 'workspace_delete_outcome'),
-      client.track('editor_external_refresh_outcome', { operation: 'content', result: 'success' })
+      fakeInstances[0]?.captured.some((c) => c.event === D),
+      client.track(E, { operation: 'content', result: 'success' })
     ]).toEqual([false, false])
     await client.shutdownTelemetry()
   })
@@ -252,49 +255,32 @@ describe('raw classification and workflow outcome owners', () => {
   const trackSpy = () =>
     vi.fn((name: string, props: Rec) => (tracked.push({ name, props }), Promise.resolve(true)))
 
+  const resetOwners = () => {
+    wo.__resetWorkflowOutcomeTelemetryForTests()
+    pause.__resetLocalWatchPauseStoreForTests()
+  }
   beforeEach(() => {
     tracked.length = 0
-    wo.__resetWorkflowOutcomeTelemetryForTests()
-    pause.__resetLocalWatchPauseStoreForTests()
+    resetOwners()
     storeMod.useAppStore.setState({ settings: mkSettings(true, SAMPLED) })
     watchMock = vi.fn()
-    const unwatch = vi.fn(() => Promise.resolve(undefined))
-    vi.stubGlobal('window', {
-      api: {
-        telemetryTrack: trackSpy(),
-        fs: { watchWorktree: watchMock, unwatchWorktree: unwatch }
-      }
-    })
+    const fs = { watchWorktree: watchMock, unwatchWorktree: vi.fn(async () => undefined) }
+    vi.stubGlobal('window', { api: { telemetryTrack: trackSpy(), fs } })
   })
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.clearAllMocks()
-    wo.__resetWorkflowOutcomeTelemetryForTests()
-    pause.__resetLocalWatchPauseStoreForTests()
-  })
+  afterEach(() => (vi.unstubAllGlobals(), vi.clearAllMocks(), resetOwners()))
 
   it('classifies raw Git stops, records sync, and skips unsampled installs', async () => {
+    const [lc, ut, mc] = [
+      'local changes to the following files would be overwritten:',
+      'untracked working tree files would be overwritten by merge:',
+      'CONFLICT (content): Merge conflict\nAutomatic merge failed'
+    ]
     const rawStops: [string, string, string, string][] = [
       ['pull', 'pull', 'fatal: Not possible to fast-forward, aborting.', 'ff_only'],
       ['push', 'push', 'failed to push\nhusky - pre-push script failed (code 1)', 'push_hook'],
-      [
-        'pull',
-        'pull',
-        'local changes to the following files would be overwritten:',
-        'local_changes'
-      ],
-      [
-        'pull',
-        'pull',
-        'untracked working tree files would be overwritten by merge:',
-        'untracked_files'
-      ],
-      [
-        'sync',
-        'pull',
-        'CONFLICT (content): Merge conflict\nAutomatic merge failed',
-        'merge_conflict'
-      ]
+      ['pull', 'pull', lc, 'local_changes'],
+      ['pull', 'pull', ut, 'untracked_files'],
+      ['sync', 'pull', mc, 'merge_conflict']
     ]
     const classify = (op: string, st: string, msg: string) =>
       wo.classifyGitRemoteOutcomeError(op, st, new Error(msg))
@@ -303,18 +289,17 @@ describe('raw classification and workflow outcome owners', () => {
     )
     const u = "fatal: unable to access 'https://github.com/o/r.git/': "
     const u403 = "fatal: unable to access 'https://example.org/o/issue-403.git/': "
-    const [perm, net] = [
-      { result: 'failed', reason: 'permission' },
-      { result: 'failed', reason: 'network' }
+    const gitCases: [string, string][] = [
+      [`${u}The requested URL returned error: 403`, 'permission'],
+      [`${u403}The requested URL returned error: 403`, 'permission'],
+      [`${u}Could not resolve host: github.com`, 'network'],
+      [`${u403}Could not resolve host: example.org`, 'network'],
+      [`${u403}Failed to connect to example.org port 443: Connection refused`, 'network'],
+      ...QUOTED_SIGNAL_CASES.map(([m, g]): [string, string] => [m, g])
     ]
-    const pushErr = (m: string) => classify('push', 'push', m)
-    expect([
-      pushErr(`${u}The requested URL returned error: 403`),
-      pushErr(`${u403}The requested URL returned error: 403`),
-      pushErr(`${u}Could not resolve host: github.com`),
-      pushErr(`${u403}Could not resolve host: example.org`),
-      pushErr(`${u403}Failed to connect to example.org port 443: Connection refused`)
-    ]).toEqual([perm, perm, net, net, net])
+    expect(gitCases.map(([m]) => classify('push', 'push', m))).toEqual(
+      gitCases.map(([, reason]) => ({ result: 'failed', reason }))
+    )
     const st = {
       settings: mkSettings(true, SAMPLED),
       beginRemoteOperation: () => () => {},
@@ -327,10 +312,9 @@ describe('raw classification and workflow outcome owners', () => {
     syncMocks.fetchRuntimeGit.mockResolvedValue(undefined)
     syncMocks.getRuntimeGitUpstreamStatus.mockResolvedValueOnce(up(1)).mockResolvedValueOnce(up(0))
     syncMocks.pullRuntimeGit.mockResolvedValue({ autostashConflict: false })
-    const syncer = syncMod.createGitRemoteSync(vi.fn(), () => st)
-    await syncer.syncBranch('wt-1', '/repo', undefined, undefined, {
-      runtimeTarget: { kind: 'local' }
-    })
+    await syncMod
+      .createGitRemoteSync(vi.fn(), () => st)
+      .syncBranch('wt-1', '/repo', undefined, undefined, { runtimeTarget: { kind: 'local' } })
     wo.recordGitRemoteError(SAMPLED_TEL, 'sync', 'push', new Error('Could not resolve host'))
     expect(tracked.map((e) => e.props)).toEqual([
       gitP('sync', 'pull', 'success'),
@@ -374,15 +358,15 @@ describe('raw classification and workflow outcome owners', () => {
     })
     const target = { id: worktreeId, executionHostId: 'local' }
     const noHooks = { status: 'ok', hasHooks: false, hooks: null, mayNeedUpdate: false }
-    const stubRm = (remove: () => Promise<U>) =>
-      vi.stubGlobal('window', {
-        api: {
-          telemetryTrack: trackSpy(),
-          worktrees: { remove: vi.fn(remove) },
-          hooks: { check: vi.fn(async () => noHooks) },
-          ephemeralVm: { listRuntimes: vi.fn(async () => []) }
-        }
-      })
+    const stubRm = (remove: () => Promise<U>) => {
+      const api = {
+        telemetryTrack: trackSpy(),
+        worktrees: { remove: vi.fn(remove) },
+        hooks: { check: vi.fn(async () => noHooks) },
+        ephemeralVm: { listRuntimes: vi.fn(async () => []) }
+      }
+      vi.stubGlobal('window', { api })
+    }
     stubRm(() => Promise.reject(new Error('Request timed out')))
     const complete = rmBodyMod.createCompleteWorktreeRemoval(store.setState, store.getState)
     const runRm = (fn = complete, opts?: Rec) =>
@@ -454,9 +438,13 @@ describe('raw classification and workflow outcome owners', () => {
       ["ENOENT: no such file or directory, open '/repo/timeout.txt'", 'missing'],
       ["EACCES: permission denied, open '/repo/timeout.txt'", 'permission'],
       ['EACCES: permission denied, open "/repo/enoent.txt"', 'permission'],
+      ["EACCES: permission denied, open 'C:\\repo\\timeout.txt'", 'permission'],
       ["EIO: i/o error, read '/repo/econnreset.ts'", 'read_failed'],
+      ["EIO: read '/repo/O'Brien/timeout.txt'", 'read_failed'],
+      ["EIO: open '/repo/timeout.txt", 'read_failed'],
       ['ETIMEDOUT: request timed out', 'timeout'],
-      ['read ECONNRESET', 'offline']
+      ['read ECONNRESET', 'offline'],
+      ...QUOTED_SIGNAL_CASES.map(([m, , ed]): [string, string] => [m, ed])
     ]
     for (const [msg, reason] of readCases) {
       resetTracked()
