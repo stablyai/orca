@@ -5,14 +5,11 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { WorkerTransferParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-control-params'
-import { dispatchItemUid } from '../../../../../bots/bot-item-dispatch-facts'
 import { botHomeOfChat } from '../../../../../bots/bot-conversation-acts-for'
 import { isBotOwnChat } from '../../../../../bots/bot-own-chat'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
   planWorkerTransfer,
@@ -20,17 +17,18 @@ import {
   type WorkerTransferResult
 } from '../../../../orchestration/db/runs/worker-transfer'
 import { workerRunBindingRefusal } from '../../../../orchestration/db/runs/worker-run-binding'
-import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { botChatTakingMail } from '../../bots-chats'
 import { notShared } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
-
-function refuse(code: string, message: string): never {
-  throw new OrchestrationError(code, `${message} Nothing changed.`, { effectsApplied: false })
-}
+import {
+  assertNoLinkedWorkerStays,
+  moveWithItems,
+  planWithItems,
+  refuse
+} from './worker-transfer-items'
 
 function chatOfSameBot(runtime: OrcaRuntimeService, bot: Bot, sessionId: string): boolean {
   const store = readAgentSessionRecordStore()
@@ -69,81 +67,6 @@ async function admitChats(
     refuse('transfer_forbidden', 'Those chats work for different people.')
   }
   return { bot, destination }
-}
-
-/** Open Items of this bot that track the moving Dispatches, and the other Dispatches they track. */
-async function linkedItems(runtime: OrcaRuntimeService, bot: Bot, dispatchIds: readonly string[]) {
-  const db = runtime.getOrchestrationDb()
-  const store = await runtime.botItems.existingStore()
-  const items: BotItemRecord[] = []
-  const linked: string[] = []
-  if (!store) {
-    return { store, items, dispatchIds: linked }
-  }
-  const uids = new Set([
-    ...dispatchIds.flatMap((id) => dispatchItemUid(db, id) ?? []),
-    ...(await store.itemsLinking('dispatch', dispatchIds))
-  ])
-  for (const uid of uids) {
-    const item = await store.get(uid)
-    if (item && item.ownerBotId === bot.id && isOpenBotItemStatus(item.status)) {
-      items.push(item)
-      for (const link of await store.links(uid)) {
-        if (link.kind === 'dispatch') {
-          linked.push(link.ref)
-        }
-      }
-    }
-  }
-  return { store, items, dispatchIds: linked }
-}
-
-/** Moves the Items' owning chat first, so a failed worker move can put them back. */
-export async function moveWithItems(
-  runtime: OrcaRuntimeService,
-  bot: Bot,
-  to: OrcaSessionId,
-  linked: Awaited<ReturnType<typeof linkedItems>>,
-  move: () => WorkerTransferResult
-): Promise<WorkerTransferResult & { itemNumbers: number[] }> {
-  const { store } = linked
-  const chatId = runtime.botItems.chatRootOf(to)
-  const moved: BotItemRecord[] = []
-  const reassign = async (
-    item: BotItemRecord,
-    into: string,
-    source = runtime.botItems.chatSource(bot, into, runtime.botItems.chatRootOf, null)
-  ): Promise<void> => {
-    await store?.reassign(
-      item.uid,
-      {
-        kind: 'bot',
-        botId: bot.id,
-        name: bot.name,
-        chatId: into,
-        source
-      },
-      { kind: 'bot', botId: bot.id, chatId: into },
-      { fromBotName: bot.name }
-    )
-  }
-  try {
-    for (const item of linked.items) {
-      // An Item the owner took stays theirs.
-      if (item.chatId !== chatId && !item.assigneeKind) {
-        await reassign(item, chatId)
-        moved.push(item)
-      }
-    }
-    return { ...move(), itemNumbers: linked.items.map((item) => item.number) }
-  } catch (error) {
-    for (const item of moved.splice(0)) {
-      await reassign(item, item.chatId, item.source)
-    }
-    throw error
-  } finally {
-    runtime.botItems.changed(moved)
-  }
 }
 
 function announce(
@@ -185,6 +108,21 @@ function announce(
   runtime.notifyMessageArrived(mailbox, 'status')
 }
 
+const transfersInProgress = new WeakMap<OrcaRuntimeService, Promise<unknown>>()
+
+/** Items are read, moved and restored across awaits, so transfers take turns. */
+export function oneTransferAtATime<T>(
+  runtime: OrcaRuntimeService,
+  transfer: () => Promise<T>
+): Promise<T> {
+  const turn = (transfersInProgress.get(runtime) ?? Promise.resolve()).then(transfer)
+  transfersInProgress.set(
+    runtime,
+    turn.catch(() => {})
+  )
+  return turn
+}
+
 export const ORCHESTRATION_WORKER_TRANSFER_METHOD = defineOrchestrationMethod({
   name: 'orchestration.workerTransfer',
   access: { kind: 'localOnly', caller: 'from', targets: { dispatch: 'dispatch' } },
@@ -200,50 +138,51 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHOD = defineOrchestrationMethod({
     if (!caller.orcaSessionId) {
       refuse('transfer_forbidden', 'Only a bot’s chat can transfer a worker.')
     }
-    const db = runtime.getOrchestrationDb()
-    const plan = planWorkerTransfer(db, params.dispatch)
-    const { bot, destination } = await admitChats(runtime, {
-      caller: caller.orcaSessionId,
-      source: plan.sourceSessionId,
-      toChat: params.toChat
-    })
-    for (const party of [
-      caller,
-      { orcaSessionId: destination, paneKey: null, terminalHandle: null }
-    ]) {
-      const workerRefusal = workerRunBindingRefusal(db, party, plan.sourceRun.id, {
-        takeover: false,
-        bind: true
+    const callerSession = caller.orcaSessionId
+    return oneTransferAtATime(runtime, async () => {
+      const db = runtime.getOrchestrationDb()
+      const admitted = planWorkerTransfer(db, params.dispatch)
+      const { bot, destination } = await admitChats(runtime, {
+        caller: callerSession,
+        source: admitted.sourceSessionId,
+        toChat: params.toChat
       })
-      if (workerRefusal) {
-        throw workerRefusal
+      for (const party of [
+        caller,
+        { orcaSessionId: destination, paneKey: null, terminalHandle: null }
+      ]) {
+        const workerRefusal = workerRunBindingRefusal(db, party, admitted.sourceRun.id, {
+          takeover: false,
+          bind: true
+        })
+        if (workerRefusal) {
+          throw workerRefusal
+        }
       }
-    }
-    const linked = await linkedItems(
-      runtime,
-      bot,
-      plan.dispatches.map((dispatch) => dispatch.id)
-    )
-    const result = await moveWithItems(runtime, bot, destination, linked, () =>
-      transferWorker(db, {
-        dispatchId: params.dispatch,
-        alsoDispatchIds: linked.dispatchIds,
-        to: destination
-      })
-    )
-    const transferred = result.runId !== result.sourceRunId
-    if (transferred) {
-      announce(runtime, result, caller.orcaSessionId, destination)
-    }
-    return {
-      transferred,
-      runId: result.runId,
-      previousRunId: result.sourceRunId,
-      coordinator: formatOrcaSessionAddress(destination),
-      dispatchIds: result.dispatchIds,
-      taskIds: result.taskIds,
-      itemNumbers: result.itemNumbers,
-      pendingQuestionIds: result.pendingQuestionIds
-    }
+      const { plan, linked } = await planWithItems(runtime, bot, params.dispatch)
+      assertNoLinkedWorkerStays(runtime, bot, plan, linked.dispatchIds, destination)
+      const result = await moveWithItems(runtime, bot, destination, linked, () =>
+        transferWorker(db, {
+          dispatchId: params.dispatch,
+          alsoDispatchIds: linked.dispatchIds,
+          to: destination,
+          from: { runId: admitted.sourceRun.id, sessionId: admitted.sourceSessionId }
+        })
+      )
+      const transferred = result.runId !== result.sourceRunId
+      if (transferred) {
+        announce(runtime, result, callerSession, destination)
+      }
+      return {
+        transferred,
+        runId: result.runId,
+        previousRunId: result.sourceRunId,
+        coordinator: formatOrcaSessionAddress(destination),
+        dispatchIds: result.dispatchIds,
+        taskIds: result.taskIds,
+        itemNumbers: result.itemNumbers,
+        pendingQuestionIds: result.pendingQuestionIds
+      }
+    })
   }
 })

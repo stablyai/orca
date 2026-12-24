@@ -11,6 +11,7 @@ import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestrat
 import { generateId } from '../generated-id'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
+import { noteQuestionEdge } from '../messages/question-edges'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
 import type { OrchestrationDb } from '../orchestration-db'
 
@@ -171,7 +172,7 @@ function moveMail(
     .all(source, ids)
     .map((row) => String(row.message_id))
   // Mail the worker sent its coordinator now belongs to the new coordinator's mailbox.
-  db.db
+  const movedMail = db.db
     .prepare(
       `UPDATE messages SET to_handle = ?1, run_id = ?2
        WHERE run_id = ?3 AND to_handle = ?4 AND (
@@ -181,9 +182,11 @@ function moveMail(
          OR CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END
               IN (SELECT value FROM json_each(?6))
          OR id IN (SELECT message_id FROM question_threads
-                   WHERE dispatch_id IN (SELECT value FROM json_each(?6))))`
+                   WHERE dispatch_id IN (SELECT value FROM json_each(?6))))
+       RETURNING id`
     )
-    .run(`run:${destination}`, destination, source, sourceMailbox, addresses, ids)
+    .all(`run:${destination}`, destination, source, sourceMailbox, addresses, ids)
+    .map((row) => String(row.id))
   // Mail addressed to the worker itself keeps its address and follows its Dispatch.
   db.db
     .prepare(
@@ -214,7 +217,16 @@ function moveMail(
        WHERE run_id = ? AND mailbox_handle IN (SELECT value FROM json_each(?))`
     )
     .run(destination, source, addresses)
-  db.fenceUnacknowledgedMailboxDeliveries(sourceMailbox)
+  // The old coordinator may still acknowledge a batch that lost no mail.
+  db.db
+    .prepare(
+      `UPDATE deliveries SET status = 'fenced'
+       WHERE mailbox_handle = ? AND status = 'outstanding' AND EXISTS (
+         SELECT 1 FROM json_each(message_ids)
+         WHERE value IN (SELECT value FROM json_each(?)))`
+    )
+    .run(sourceMailbox, JSON.stringify(movedMail))
+  noteQuestionEdge({ kind: 'mailbox', mailbox: sourceMailbox })
   return { pendingQuestionIds }
 }
 
@@ -229,14 +241,26 @@ export type WorkerTransferResult = {
 
 export function transferWorker(
   db: OrchestrationDb,
-  params: { dispatchId: string; alsoDispatchIds?: readonly string[]; to: OrcaSessionId }
+  params: {
+    dispatchId: string
+    alsoDispatchIds?: readonly string[]
+    to: OrcaSessionId
+    /** The Run and coordinator the caller admitted; a worker that has left them is refused. */
+    from?: { runId: string; sessionId: OrcaSessionId }
+  }
 ): WorkerTransferResult {
   db.db.exec('BEGIN IMMEDIATE')
   let result: WorkerTransferResult
   try {
     // Planned again under the write lock: the preflight read may be stale.
     const plan = planWorkerTransfer(db, params.dispatchId, params.alsoDispatchIds)
-    const destination = destinationRunId(db, params.to)
+    const { from } = params
+    if (from && (from.runId !== plan.sourceRun.id || from.sessionId !== plan.sourceSessionId)) {
+      refuse('transfer_unsupported', 'The worker changed coordinator during the transfer.')
+    }
+    // A chat can hold several Runs; one that already coordinates the worker keeps it where it is.
+    const destination =
+      plan.sourceSessionId === params.to ? plan.sourceRun.id : destinationRunId(db, params.to)
     const moving = {
       sourceRunId: plan.sourceRun.id,
       runId: destination,

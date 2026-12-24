@@ -108,6 +108,67 @@ describe('transferring one worker to another chat', () => {
     })
   })
 
+  it('leaves a worker in place when its chat already coordinates it from an older Run', () => {
+    db = new OrchestrationDb(':memory:')
+    const older = runOf(SOURCE)
+    const moving = workerIn(older.id, 'term_moving')
+    runOf(SOURCE)
+
+    const result = transferWorker(db, { dispatchId: moving.dispatch.id, to: SOURCE })
+
+    expect(result.runId).toBe(older.id)
+    expect(db.getDispatchContextById(moving.dispatch.id)!.run_id).toBe(older.id)
+  })
+
+  it('refuses a worker that left the Run its caller was admitted for', () => {
+    db = new OrchestrationDb(':memory:')
+    const source = runOf(SOURCE)
+    const moving = workerIn(source.id, 'term_moving')
+    const admitted = runOf(DESTINATION)
+
+    expect(() =>
+      transferWorker(db, {
+        dispatchId: moving.dispatch.id,
+        to: DESTINATION,
+        from: { runId: admitted.id, sessionId: DESTINATION }
+      })
+    ).toThrow(/changed coordinator.*Nothing changed/)
+
+    expect(db.getDispatchContextById(moving.dispatch.id)!.run_id).toBe(source.id)
+  })
+
+  it('fences only the unacknowledged batches that lose mail', () => {
+    db = new OrchestrationDb(':memory:')
+    const source = runOf(SOURCE)
+    const moving = workerIn(source.id, 'term_moving')
+    workerIn(source.id, 'term_staying')
+    const batch = (id: string, from: string) => {
+      const mail = db.insertMessage({
+        runId: source.id,
+        from,
+        to: `run:${source.id}`,
+        subject: 's',
+        type: 'status'
+      })
+      db.db
+        .prepare(
+          `INSERT INTO deliveries (id, run_id, mailbox_handle, consumer_generation, message_ids)
+           VALUES (?, ?, ?, 1, ?)`
+        )
+        .run(id, source.id, `run:${source.id}`, JSON.stringify([mail.id]))
+    }
+    // One outstanding batch per mailbox and generation, so each case is taken in turn.
+    batch('delivery_staying', 'term_staying')
+    transferWorker(db, { dispatchId: moving.dispatch.id, to: DESTINATION })
+    expect(db.getDeliveryRaw('delivery_staying')!.status).toBe('outstanding')
+
+    db.db.prepare(`UPDATE deliveries SET status = 'acknowledged'`).run()
+    const next = workerIn(source.id, 'term_next')
+    batch('delivery_moving', 'term_next')
+    transferWorker(db, { dispatchId: next.dispatch.id, to: DESTINATION })
+    expect(db.getDeliveryRaw('delivery_moving')!.status).toBe('fenced')
+  })
+
   it('changes nothing when an unfinished dependency would be split between chats', () => {
     db = new OrchestrationDb(':memory:')
     const source = runOf(SOURCE)
