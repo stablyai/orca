@@ -76,7 +76,16 @@ function unverifiedTurnBody(body: AgentJournalItemBody): AgentJournalItemBody | 
 export function keptClaudeToolCalls(items: readonly AgentJournalRenderItem[]): ClaudeToolUse[] {
   return items.flatMap((item) =>
     item.body.kind === 'tool-call' && item.body.state === 'running' && item.body.callId
-      ? [{ id: item.body.callId, name: item.body.name, input: item.body.input }]
+      ? [
+          {
+            id: item.body.callId,
+            name: item.body.name,
+            input: item.body.input,
+            ...(item.body.observedTiming
+              ? { observedStartedAt: item.body.observedTiming.startedAt }
+              : {})
+          }
+        ]
       : []
   )
 }

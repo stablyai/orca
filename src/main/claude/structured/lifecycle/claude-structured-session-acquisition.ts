@@ -35,6 +35,7 @@ import { observeClaudeRootInit } from '../permissions/claude-permission-mode-lad
 import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
   acceptsClaudeAcquisitionMessage,
+  claudeMessageReceiptTime,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-frames'
@@ -126,9 +127,8 @@ export async function acquireClaudeSession(
         )
       : null
     const startsTurn = turnOrigin !== null
-    // Use host time for turn endpoints; provider timestamps may use a different clock.
-    const observedAt =
-      startsTurn || message.type === 'result' ? { observedAt: deps.now?.() ?? Date.now() } : {}
+    // Use host time for turn/tool endpoints; provider timestamps may use a different clock.
+    const observedAt = claudeMessageReceiptTime(message, startsTurn, deps.now)
     const requestedAt = turnOrigin?.requestedAt
     const sendFacts = claudeFrameSendFacts(liveSession, message, startsTurn)
     replay.withClaudeReplaySettlements(

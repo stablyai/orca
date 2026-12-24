@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { keepSavedToolTiming } from './journal-tool-row-revision'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
@@ -112,6 +113,8 @@ type TimelineItemResolution =
 export type JournalTimelineItemResolution = TimelineItemResolution & {
   /** Related rows own placement even after the producer forgets their turn. */
   scopeItemIds?: readonly string[]
+  /** Replay and late decorations cannot replace the host's original observation. */
+  keepsSavedToolTiming?: true
 }
 
 export type JournalTimelineItemResult = (
@@ -143,7 +146,11 @@ export function resolveJournalTimelineItem(
       break
     }
   }
-  const result = resolveTimelineItem(view, resolution, scope, reservedBytes)
+  const result = keepSavedToolTiming(
+    view,
+    resolveTimelineItem(view, resolution, scope, reservedBytes),
+    resolution.keepsSavedToolTiming
+  )
   return result.kind === 'resolved' && scope !== placement
     ? { ...result, item: { ...result.item, turnScope: scope } }
     : result

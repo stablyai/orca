@@ -13,6 +13,7 @@ import type {
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { ClaudeSubagentLinkageSource } from './claude-subagent-linkage'
+import { estimateToolTimingRevisionBytes } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 
 export type ClaudeRowStamp = (
   identity: AgentJournalItemIdentity,
@@ -191,6 +192,13 @@ export function claudeProvisionalCorrectionWriter(
   sink: StructuredAgentSessionEventSink
 ): ClaudeProvisionalRowCorrectionsDeps['rewrite'] {
   return (identity, body, options) => {
+    if (body.kind === 'tool-call' && sink.tryReviseResolvedItem) {
+      return sink.tryReviseResolvedItem(
+        estimateToolTimingRevisionBytes(identity, body),
+        { kind: 'literal', identity, body, keepsSavedToolTiming: true },
+        options
+      ).accepted
+    }
     // Keep refused corrections pending under backpressure; legacy sinks accept unconditionally.
     const admission = sink.tryAppendItem?.(identity, body, options)
     if (admission === undefined) {

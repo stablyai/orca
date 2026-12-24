@@ -25,7 +25,9 @@ export const AgentShowParams = lazyZodSchema(() =>
 export const AgentReadParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing agent ID'),
-    limit: z.number().int().positive().max(AGENT_READ_MAX_LIMIT).optional()
+    limit: z.number().int().positive().max(AGENT_READ_MAX_LIMIT).optional(),
+    includeToolDetails: z.boolean().optional(),
+    timings: z.boolean().optional()
   })
 )
 

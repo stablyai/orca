@@ -62,6 +62,14 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatAgentShow)
   },
   'agent read': async ({ flags, client, json }) => {
+    const includeToolDetails = flags.get('include-tool-details') === true
+    const timings = flags.get('timings') === true
+    if ((includeToolDetails || timings) && !json) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--include-tool-details and --timings require --json.'
+      )
+    }
     const limit = getOptionalPositiveIntegerValueFlag(flags, 'limit')
     if (limit !== undefined && limit > AGENT_READ_MAX_LIMIT) {
       throw new RuntimeClientError(
@@ -71,8 +79,19 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
     }
     const result = await callAgentMethod<AgentReadResult>(client, 'agent.read', {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
-      ...(limit !== undefined ? { limit } : {})
+      ...(limit !== undefined ? { limit } : {}),
+      ...(includeToolDetails ? { includeToolDetails: true } : {}),
+      ...(timings ? { timings: true } : {})
     })
+    if (
+      (includeToolDetails && !result.result.included?.toolDetails) ||
+      (timings && !result.result.included?.timings)
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This Orca host cannot export the requested tool details or timings. Update Orca on that host.'
+      )
+    }
     printResult(result, json, formatAgentRead)
   }
 }

@@ -4,7 +4,7 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionItemAppendOptions
 } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
+import { estimateToolTimingRevisionBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 
 /** A result whose tool use this translator never saw, as in a replay that starts after it, carries
  *  only a fallback name: it leaves a finished row, and the app it may hold, as it is. A running or
@@ -20,8 +20,8 @@ export function writeClaudeUnseenToolResult(
     return
   }
   sink.tryReviseResolvedItem(
-    estimateStructuredAgentSessionItemBytes(identity, body),
-    { kind: 'guarded-item', identity, body, change: 'close' },
+    estimateToolTimingRevisionBytes(identity, body),
+    { kind: 'guarded-item', identity, body, change: 'close', keepsSavedToolTiming: true },
     options
   )
 }

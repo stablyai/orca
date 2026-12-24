@@ -2,6 +2,7 @@ import {
   AGENT_CONVERSATION_REFUSAL_CODES as CODES,
   AGENT_READ_DEFAULT_LIMIT,
   type AgentReadEntry,
+  type AgentReadOptions,
   type AgentReadResult
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
@@ -29,7 +30,7 @@ import {
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 
-type ReadRequest = { limit?: number }
+type ReadRequest = { limit?: number } & AgentReadOptions
 
 /** One page of what an agent said, by its conversation, never by a pane: a chat's own history,
  *  or a terminal agent's transcript. Reading needs no running agent and never starts one.
@@ -44,15 +45,22 @@ export async function readAgentConversation(
   request: ReadRequest
 ): Promise<AgentReadResult> {
   const limit = request.limit ?? AGENT_READ_DEFAULT_LIMIT
+  if (resolved.kind === 'terminal' && (request.includeToolDetails || request.timings)) {
+    throw new AgentConversationRefusal(
+      CODES.terminalUnsupported,
+      'Tool details and timings are available for native chats. Read this terminal transcript without those flags.'
+    )
+  }
   return resolved.kind === 'chat'
-    ? readChat(ctx, resolved, limit)
+    ? readChat(ctx, resolved, limit, request)
     : readTerminalTranscript(ctx, resolved.orcaSessionId, limit)
 }
 
 async function readChat(
   ctx: RpcContext,
   resolved: Extract<ResolvedAgentConversation, { kind: 'chat' }>,
-  limit: number
+  limit: number,
+  options: AgentReadOptions
 ): Promise<AgentReadResult> {
   const { record, store, orcaSessionId } = resolved
   requireStructuredAgentAudience(ctx, record.provider)
@@ -72,7 +80,10 @@ async function readChat(
   }
   const sessionId = running.sessionId
   const host = await requireInstalledStructuredHost(ctx, sessionId)
-  const page = await host.reads.agentReadPage(sessionId, limit)
+  const page = await host.reads.agentReadPage(sessionId, limit, {
+    includeToolDetails: options.includeToolDetails,
+    timings: options.timings
+  })
   return {
     orcaSessionId,
     kind: 'chat',
@@ -80,6 +91,14 @@ async function readChat(
     source: 'chat',
     entries: page.entries,
     limited: page.limited,
+    ...(options.includeToolDetails || options.timings
+      ? {
+          included: {
+            toolDetails: options.includeToolDetails === true,
+            timings: options.timings === true
+          }
+        }
+      : {}),
     ...(page.state ? { state: page.state } : {})
   }
 }

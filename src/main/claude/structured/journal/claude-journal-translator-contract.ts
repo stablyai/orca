@@ -20,6 +20,7 @@ import type { ClaudeCommandStart } from '../turns/claude-command-turn'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
+export type { ClaudeToolUse } from './claude-structured-item-translation'
 import type { ClaudeMcpAppCapture } from '../mcp-apps/claude-mcp-apps'
 
 import type { AgentSessionDeltaCoalescerDeps } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
@@ -52,6 +53,8 @@ export type ClaudeJournalTranslatorDeps = {
   takeAccountOverrideNotice?: () => ClaudeAccountOverrideNotice | null
   /** Live sessions only: an imported transcript has no agent to read an app's document from. */
   mcpApps?: ClaudeMcpAppCapture
+  /** Live child only; transcript imports must not measure their replay as tool execution. */
+  observeToolTimings?: boolean
 }
 
 export type ClaudeJournalTranslator = {
