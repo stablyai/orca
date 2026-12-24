@@ -167,25 +167,32 @@ export const createWorkspaceAttentionSlice: StateCreator<
     },
     setTabUnreadByUser: ({ worktreeId, tabId, sessionId }, isUnread) => {
       if (isUnread) {
-        markWorkspaceUnreadFlag(set, get, worktreeId)
+        markWorkspaceUnreadFlag(set, get, worktreeId, true)
         markTabUnread(tabId, 'manual-mark-unread')
         return
       }
       const paneTabId = sessionId === undefined ? tabId : chatPaneAddressTabId(sessionId)
-      removeAndDismiss([tabId], { ofTabs: [paneTabId] })
+      const removed = removeAndDismiss([tabId], { ofTabs: [paneTabId] })
       settleWorkspaceUnreadFlag(set, get, worktreeId, 'markers')
-      const paneKeys = workspaceAgentPaneKeys(get(), worktreeId).filter(
-        (paneKey) => paneKeyTabId(paneKey) === paneTabId
-      )
-      if (paneKeys.length > 0) {
-        get().acknowledgeAgents(paneKeys, undefined, 'explicit')
+      // A completion can outlive its agent's status row; its host still needs the read.
+      const paneKeys = new Set([
+        ...(removed?.paneKeys ?? []),
+        ...workspaceAgentPaneKeys(get(), worktreeId).filter(
+          (paneKey) => paneKeyTabId(paneKey) === paneTabId
+        )
+      ])
+      if (paneKeys.size > 0) {
+        get().acknowledgeAgents([...paneKeys], undefined, 'explicit')
       }
     },
-    readOnScreenAttention: ({ workspaceIds, targets: shown }, { screenArrived, markersRead }) => {
-      // Marking the tab on screen would otherwise be undone by the next scan.
-      const targets = screenArrived
-        ? shown
-        : shown.filter(({ tabId }) => !isTabMarkedUnreadByUser(get(), tabId))
+    readOnScreenAttention: (
+      { workspaceIds, targets: shown },
+      { screenArrived, returnedTabIds, markersRead }
+    ) => {
+      // Marking a tab on screen would otherwise be undone by the next scan, or by another split.
+      const targets = shown.filter(
+        ({ tabId }) => returnedTabIds?.has(tabId) || !isTabMarkedUnreadByUser(get(), tabId)
+      )
       // Arriving fulfils "come back to this", even while other tabs still hold markers.
       if (screenArrived) {
         const state = get()

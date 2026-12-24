@@ -44,10 +44,14 @@ export type WorkspaceAttentionSlice = {
     target: OnScreenAttentionTarget & { worktreeId: string },
     isUnread: boolean
   ) => void
-  /** Read all markers of tabs shown in a focused, present window. screenArrived includes tab/workspace/host/focus changes and settles flags even without removed markers. */
+  /** Read all markers of tabs shown in a focused, present window. screenArrived includes tab/workspace/host/focus changes and settles flags even without removed markers. returnedTabIds: the tabs just shown or focused, whose own Mark as unread this reads too. */
   readOnScreenAttention: (
     screen: OnScreenAttention,
-    options: { screenArrived: boolean; markersRead?: boolean }
+    options: {
+      screenArrived: boolean
+      returnedTabIds?: ReadonlySet<string>
+      markersRead?: boolean
+    }
   ) => void
   /**
    * Host-qualified workspaces whose persisted flag this renderer's markers raised (the flag was down when the

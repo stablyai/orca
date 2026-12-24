@@ -27,12 +27,13 @@ import { folderRowOnHost, folderRowToMark, isWorkspaceFlagSet } from './workspac
 export function markWorkspaceUnreadFlag(
   set: WorkspaceAttentionSet,
   get: WorkspaceAttentionGet,
-  worktreeId: string
+  worktreeId: string,
+  /** The user marked a tab: no owner sees that as news to raise for, and it is not activity. */
+  byUser = false
 ): void {
   noteMarkerRaise(set, get, worktreeId)
-  if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
-    raiseWorkspaceUnreadFlag(set, get, worktreeId)
-    return
+  if (byUser || !ORCA_SIDEBAR_INPUTS_IS_MAIN) {
+    return raiseWorkspaceUnreadFlag(set, get, worktreeId, undefined, byUser ? {} : undefined)
   }
   // Capture the row’s host before async owner check: same-ID folder focus may move meanwhile. Current owners raise flags; legacy owners need renderer fallback.
   const state = get()
@@ -151,9 +152,9 @@ function raiseWorkspaceUnreadFlag(
   get: WorkspaceAttentionGet,
   worktreeId: string,
   /** The folder row's host when the news arrived; unset picks the on-screen row now. */
-  folderHostId?: ExecutionHostId
+  folderHostId?: ExecutionHostId,
+  stamp: { lastActivityAt?: number } = { lastActivityAt: Date.now() }
 ): void {
-  const stamp = { lastActivityAt: Date.now() }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {
     const folderWorkspaceId = workspaceScope.folderWorkspaceId
