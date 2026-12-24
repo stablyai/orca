@@ -112,7 +112,7 @@ export abstract class OrcaRuntimeWithAdoptTerminalOrphansFromInventory extends O
         getSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
         setSession: (worktreeId, next) => this.setWorkspaceSessionForWorktree(worktreeId, next),
         ...(runDurableMutation ? { runDurableMutation } : {}),
-        flushSession: () => this.flushWorkspaceSessionOrThrowAsync(),
+        flushSession: () => this.workspaceSessions.flushOrThrow(),
         hydrateSession: (worktreeId) => {
           this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
             force: true,

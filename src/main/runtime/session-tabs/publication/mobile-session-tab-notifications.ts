@@ -171,20 +171,13 @@ export abstract class RuntimeMobileSessionTabNotifications extends OrcaRuntimeWi
   notifyMobileSessionTabsChanged(worktreeId?: string): void {
     if (!worktreeId) {
       this.clientHostedBrowserRows.publishAll()
-      for (const id of new Set([
-        ...this.persistedClientHostedBrowserWorktreeIds,
-        ...getRuntimeBrowserPageRegistry(this)
-          .everyPage()
-          .map((page) => page.workspaceId)
-      ])) {
-        this.persistClientHostedBrowserPagesForWorktree(id)
-      }
+      this.clientBrowserPageSaves.saveAll()
       this.notifyMobileSessionTabSnapshots()
       return
     }
     // Derive host rows from the page registry's single announcement for every mutation, including quit/recovery.
     this.clientHostedBrowserRows.publish(worktreeId)
-    this.persistClientHostedBrowserPagesForWorktree(worktreeId)
+    this.clientBrowserPageSaves.save(worktreeId)
     syncRuntimeBrowserTabsForWorktree({
       worktreeId,
       hasOffscreenBackend: Boolean(this.offscreenBrowserBackend),
