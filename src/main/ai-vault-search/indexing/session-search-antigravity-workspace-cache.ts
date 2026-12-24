@@ -25,8 +25,6 @@ import {
 
 const MAX_ROOT_MEMOS = 2_048
 export const MAX_PARSED_INDEX_BYTES = ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES
-export const ALL_MISSING_FINGERPRINT = 'missing|missing|missing|missing|missing|missing'
-export const ACP_ALL_MISSING_FINGERPRINT = 'missing|missing|missing'
 
 type WorkspaceIndex = Parameters<AntigravityWorkspaceIndexCache['set']>[2]
 
@@ -36,39 +34,11 @@ type CachedRootIndex = {
   bytes: number
 }
 
-/** Cross-pass caches for Antigravity workspace metadata indexes and backfill cursors. */
-export class AntigravityWorkspaceSearchCache {
+/** Cross-pass cursors and root rotation for one Antigravity backfill. */
+export class AntigravityBackfillProgress {
   private readonly roots = new Map<string, RootBackfillState>()
-  private readonly parsedIndexes = new Map<string, CachedRootIndex>()
-  private parsedIndexBytes = 0
   private lastRootCursor: string | null = null
   private lastRetentionCutoff: number | null | undefined = undefined
-
-  readonly indexCache: AntigravityWorkspaceIndexCache = {
-    get: (historyPath, fingerprint) => {
-      const entry = this.parsedIndexes.get(historyPath)
-      if (!entry || entry.fingerprint !== fingerprint) {
-        return undefined
-      }
-      this.parsedIndexes.delete(historyPath)
-      this.parsedIndexes.set(historyPath, entry)
-      return entry.index
-    },
-    set: (historyPath, fingerprint, index) => {
-      const existing = this.parsedIndexes.get(historyPath)
-      if (existing) {
-        this.parsedIndexes.delete(historyPath)
-        this.parsedIndexBytes -= existing.bytes
-      }
-      const bytes = estimateAntigravityWorkspaceIndexBytes(index)
-      if (bytes > MAX_PARSED_INDEX_BYTES) {
-        return
-      }
-      this.parsedIndexes.set(historyPath, { fingerprint, index, bytes })
-      this.parsedIndexBytes += bytes
-      this.evictParsedIndexes()
-    }
-  }
 
   getBackfill(historyPath: string): RootBackfillState | undefined {
     const entry = this.roots.get(historyPath)
@@ -153,10 +123,48 @@ export class AntigravityWorkspaceSearchCache {
 
   clear(): void {
     this.roots.clear()
-    this.parsedIndexes.clear()
-    this.parsedIndexBytes = 0
     this.lastRootCursor = null
     this.lastRetentionCutoff = undefined
+  }
+}
+
+/** Cross-pass caches for Antigravity workspace metadata indexes and backfill cursors. */
+export class AntigravityWorkspaceSearchCache extends AntigravityBackfillProgress {
+  readonly titleProgress = new AntigravityBackfillProgress()
+  private readonly parsedIndexes = new Map<string, CachedRootIndex>()
+  private parsedIndexBytes = 0
+
+  readonly indexCache: AntigravityWorkspaceIndexCache = {
+    get: (historyPath, fingerprint) => {
+      const entry = this.parsedIndexes.get(historyPath)
+      if (!entry || entry.fingerprint !== fingerprint) {
+        return undefined
+      }
+      this.parsedIndexes.delete(historyPath)
+      this.parsedIndexes.set(historyPath, entry)
+      return entry.index
+    },
+    set: (historyPath, fingerprint, index) => {
+      const existing = this.parsedIndexes.get(historyPath)
+      if (existing) {
+        this.parsedIndexes.delete(historyPath)
+        this.parsedIndexBytes -= existing.bytes
+      }
+      const bytes = estimateAntigravityWorkspaceIndexBytes(index)
+      if (bytes > MAX_PARSED_INDEX_BYTES) {
+        return
+      }
+      this.parsedIndexes.set(historyPath, { fingerprint, index, bytes })
+      this.parsedIndexBytes += bytes
+      this.evictParsedIndexes()
+    }
+  }
+
+  override clear(): void {
+    super.clear()
+    this.titleProgress.clear()
+    this.parsedIndexes.clear()
+    this.parsedIndexBytes = 0
   }
 
   private evictParsedIndexes(): void {
@@ -225,7 +233,11 @@ export async function antigravityWorkspaceFingerprint(
   )
 }
 
-async function statFingerprint(
+export function isAllMissingFingerprint(fingerprint: string): boolean {
+  return /^missing(?:\|missing)*$/.test(fingerprint)
+}
+
+export async function statFingerprint(
   paths: readonly string[],
   walPath: string | undefined,
   signal?: AbortSignal,
@@ -267,12 +279,13 @@ async function statFingerprint(
   }
 }
 
-export function collectMissingCwdItems(args: {
+export function collectBackfillItems(args: {
   retentionCutoff: number | null
   candidates: readonly SessionFileChoice[]
   rows: ReadonlyMap<string, SessionSearchFileRow>
   readPaths: ReadonlySet<string>
   retiredPaths: ReadonlySet<string>
+  includeRow: (row: SessionSearchFileRow) => boolean
 }): Map<string, BackfillItem[]> {
   const cutoffMs = args.retentionCutoff
   const byHistoryPath = new Map<string, BackfillItem[]>()
@@ -289,7 +302,7 @@ export function collectMissingCwdItems(args: {
         continue
       }
       const row = args.rows.get(path)
-      if (!row || row.state !== 'current' || !row.cwdMissing) {
+      if (!row || row.state !== 'current' || !args.includeRow(row)) {
         continue
       }
       const sessionId = antigravityConversationIdFromTranscriptPath(path)

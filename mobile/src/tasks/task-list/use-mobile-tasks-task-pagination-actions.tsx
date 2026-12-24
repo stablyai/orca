@@ -8,11 +8,7 @@ import {
 } from '../../../../src/shared/work-items/work-item-empty-page'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
-import {
-  CROSS_REPO_DISPLAY_LIMIT,
-  PER_REPO_FETCH_LIMIT,
-  getTaskPagePerRepoLimit
-} from '../../../../src/shared/work-items/work-item-pagination'
+import { githubRowsPerRepo } from './github-task-order'
 import { useCallback, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
@@ -43,6 +39,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     fetchGitHubItemsPage,
     firstPageIncompleteRepoIds,
     githubPages,
+    githubPagesShifted,
     githubPaginationLoading,
     githubCountedTotalPages,
     hostCapabilities,
@@ -51,6 +48,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     linearApiKeyDraft,
     linearConnectState,
     loadGenerationRef,
+    pagesGenerationRef,
     loadLinearContext,
     loadTasks,
     loading,
@@ -59,13 +57,13 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     setError,
     setGithubCountedTotalPages,
     setGithubPages,
+    setGithubPagesShifted,
     setGithubPaginationLoading,
     setItems,
     setLinearApiKeyDraft,
     setLinearConnectError,
     setLinearConnectState,
     setLinearConnected,
-    setProvider,
     setRetryingGithubSourceRepoPaths,
     setShowLinearConnect,
     setVisibleProviders,
@@ -114,7 +112,6 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       setVisibleProviders((current) =>
         current.includes('linear') ? current : [...current, 'linear']
       )
-      setProvider('linear')
       await loadLinearContext()
     } catch (err) {
       if (!isCurrent()) {
@@ -175,18 +172,14 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
 
   const [windowLimit, setWindowLimit] = useState<{ generation: number; pages: number } | null>(null)
   const provenPageLimit =
-    windowLimit?.generation === loadGenerationRef.current ? windowLimit.pages : null
+    windowLimit?.generation === pagesGenerationRef.current ? windowLimit.pages : null
   const githubTotalPages = deriveAdvertisedTotalPages({
     loadedPages: githubPages.length,
     countedTotalPages: githubCountedTotalPages,
     fallbackTotalPages: githubPages.length,
     provenPageLimit
   })
-  const githubPerRepoLimit = getTaskPagePerRepoLimit(
-    selectedHostedRepos.length,
-    PER_REPO_FETCH_LIMIT,
-    CROSS_REPO_DISPLAY_LIMIT
-  )
+  const githubPerRepoLimit = githubRowsPerRepo(selectedHostedRepos.length)
   // One full per-repo page may have more; all-repo mode skips counts and relies on this to reach page two.
   const githubCanLoadUncountedNextPage =
     !githubCountedTotalPages &&
@@ -196,7 +189,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
   // The end of this read, whatever the count said; Refresh starts a new read.
   const [stoppedAt, setStoppedAt] = useState<{ generation: number; page: number } | null>(null)
   const nextPageStopped =
-    stoppedAt?.generation === loadGenerationRef.current && stoppedAt.page <= githubPages.length
+    stoppedAt?.generation === pagesGenerationRef.current && stoppedAt.page <= githubPages.length
   // Page offsets depend on the repo count, so a retry must repeat the original request's repos.
   const [incompletePage, setIncompletePage] = useState<{
     generation: number
@@ -205,7 +198,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
   } | null>(null)
   const retryRepos =
     !nextPageStopped &&
-    incompletePage?.generation === loadGenerationRef.current &&
+    incompletePage?.generation === pagesGenerationRef.current &&
     incompletePage.page === githubPages.length
       ? incompletePage.repos
       : null
@@ -239,14 +232,48 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       const generation = loadGenerationRef.current
       const isCurrent = () =>
         loadGenerationRef.current === generation && clientRef.current === client
+      // What is known about these pages' end outlives a re-read that keeps them.
+      const pagesGeneration = pagesGenerationRef.current
       const holdPageForRetry = () =>
-        setIncompletePage({ generation, page: targetPage, repos: requestRepos })
+        setIncompletePage({ generation: pagesGeneration, page: targetPage, repos: requestRepos })
       setError('')
       setGithubPaginationLoading(true)
-      try {
-        const page = await fetchGitHubItemsPage(client, requestRepos, targetPage, isCurrent, {
-          wakeWslDistro: retry
+      // Shown rows carry edits made since their page loaded, so they win over the read ones.
+      const append = (items: TaskItem[]) =>
+        setItems((current) => {
+          const seen = new Set(current.map((item) => item.key))
+          return [
+            ...current,
+            ...items.filter((item) => {
+              if (seen.has(item.key)) {
+                return false
+              }
+              seen.add(item.key)
+              return true
+            })
+          ]
         })
+      try {
+        const readPage = (page: number) =>
+          fetchGitHubItemsPage(client, requestRepos, page, isCurrent, { wakeWslDistro: retry })
+        // A row that moved up onto the last loaded page is on no later one.
+        if (githubPagesShifted && targetPage > 0) {
+          const lastLoaded = await readPage(targetPage - 1)
+          if (!isCurrent()) {
+            return
+          }
+          append(lastLoaded.items)
+          const missed = lastLoaded.incompleteRepoIds.filter(
+            (repoId) => !firstPageIncompleteRepoIds.includes(repoId)
+          )
+          if (missed.length > 0) {
+            holdPageForRetry()
+            setError(buildPartialRepositoryNotice(missed.length, requestRepos.length))
+            return
+          }
+          setGithubPagesShifted(false)
+        }
+        const page = await readPage(targetPage)
         if (!isCurrent()) {
           return
         }
@@ -266,7 +293,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
           }
           const { reason } = resolveEmptyPageOutcome({ ...emptyPage, countedTotalPages: null })
           if (!incomplete) {
-            setStoppedAt({ generation, page: targetPage })
+            setStoppedAt({ generation: pagesGeneration, page: targetPage })
           }
           if (reason === 'window-unreachable') {
             setError(
@@ -277,9 +304,9 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
               )
             )
             setWindowLimit((previous) => ({
-              generation,
+              generation: pagesGeneration,
               pages: applyWindowPageLimit(
-                previous?.generation === generation ? previous.pages : null,
+                previous?.generation === pagesGeneration ? previous.pages : null,
                 targetPage
               )
             }))
@@ -305,20 +332,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
           // Pages stay as read so a full page still asks for the next; only the rows drop repeats.
           setGithubPages([...githubPages, page.items])
         }
-        // Shown rows carry edits made since their page loaded, so they win over the stored pages.
-        setItems((current) => {
-          const seen = new Set(current.map((item) => item.key))
-          return [
-            ...current,
-            ...page.items.filter((item) => {
-              if (seen.has(item.key)) {
-                return false
-              }
-              seen.add(item.key)
-              return true
-            })
-          ]
-        })
+        append(page.items)
       } catch (err) {
         if (isCurrent()) {
           holdPageForRetry()
@@ -341,8 +355,10 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       fetchGitHubItemsPage,
       firstPageIncompleteRepoIds,
       githubPages,
+      githubPagesShifted,
       githubPaginationLoading,
       loadGenerationRef,
+      pagesGenerationRef,
       loading,
       retryRepos,
       revalidating,
@@ -357,6 +373,10 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     retryGitHubIssueSourceFetch,
     githubTotalPages,
     githubCanLoadUncountedNextPage,
+    githubPerRepoLimit,
+    // Reading a page keeps this, so rows held for it don't show and then move.
+    githubHasMorePages:
+      !nextPageStopped && (githubPages.length < githubTotalPages || githubCanLoadUncountedNextPage),
     githubCanShowPagination,
     githubCanRetryPage,
     handleGitHubPageChange,

@@ -1,6 +1,6 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { mobileNativeChatWithoutLeadingName } from '../tool-results/mobile-native-chat-step-words'
-import { Fragment, memo, useContext, useMemo } from 'react'
+import { memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ArrowUpRight, ListTodo } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -39,10 +39,11 @@ import {
   useMobileAgentMessageView
 } from './mobile-agent-message-context'
 import {
-  EVENT_GLYPH_SIZE,
-  MobileNativeChatEventName,
-  MobileNativeChatEventRow
-} from '../messages/MobileNativeChatEventRow'
+  MAIL_TILE_LOGO,
+  MobileAgentMailRow,
+  mobileAgentMailNames,
+  useMobileAgentMailSenderNames
+} from './MobileAgentMailRow'
 import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 import { MobileFoldedMailCard } from './MobileFoldedMailCard'
 import { MobileAgentMessageSheetBody } from './MobileAgentMessageSheetBody'
@@ -73,8 +74,8 @@ type AgentMessageCardProps = {
   status?: React.ReactNode
 }
 
-/** A message between agents (a start, a task, a worker's update) as one status row: the sender's agent
- *  mark with its live state, a kind word for a start or a task, the name and the message's first line;
+/** A message between agents (a start, a task, a worker's update) as a notification row: the sender's
+ *  agent mark with its live state, a kind word and the name, the message's first line and its time;
  *  it opens to the sender's link and the whole message. */
 export const MobileNativeChatAgentMessageCard = memo(function MobileNativeChatAgentMessageCard(
   props: AgentMessageCardProps
@@ -160,21 +161,27 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
     opensSender ||
     merged.length > 0 ||
     message.blocks.some((block) => block.type === 'image-ref')
+  const names = useMobileAgentMailSenderNames(shown, unnamed, senderDispatchId)
+  const itemsWords =
+    items.length > 0
+      ? ` ${t('chat.agentMessage.row.forItems', 'for')} ${items.map((item) => item.title).join(', ')}`
+      : ''
   const spokenHead = isItemMail
     ? itemOwnerName
       ? t('bots.items.chat.itemUpdateForBot', 'Item update, for {{name}}', { name: itemOwnerName })
       : itemUpdateLabel
-    : `${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${
-        items.length > 0
-          ? ` ${t('chat.agentMessage.row.forItems', 'for')} ${items.map((item) => item.title).join(', ')}`
-          : ''
-      }`
-  const row = (
-    <MobileNativeChatEventRow
+    : `${words} ${senderName}${from.senders.length > 1 ? ` +${from.senders.length - 1}` : ''}${itemsWords}`
+  const title = isItemMail
+    ? itemOwnerName
+      ? `${t('bots.items.chat.forBotLead', 'For')} ${itemOwnerName}`
+      : itemUpdateLabel
+    : `${kind ? `${kind} ` : ''}${names.length === 0 ? unnamed : mobileAgentMailNames(names, more, t)}${itemsWords}`
+  return (
+    <MobileAgentMailRow
       testID={waiting ? 'agent-message-card-waiting' : 'agent-message-card'}
-      icon={
+      leading={
         isItemMail ? (
-          <ListTodo size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
+          <ListTodo size={MAIL_TILE_LOGO} color={colors.textSecondary} strokeWidth={2} />
         ) : (
           <MobileAgentMessageSenderMark
             agentType={view.agentType}
@@ -185,13 +192,13 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
       }
       // A sender that is still working isn't news on its mail row; the chat keeps one spinner.
       badge={isItemMail || waiting ? null : badge}
+      title={title}
+      preview={preview}
+      timestamp={message.timestamp}
+      waiting={waiting}
       label={`${spokenHead}${waiting ? `, ${t('chat.agentMessage.row.notSentYet', 'not sent yet')}` : ''}${
         preview ? `: ${preview}` : ''
       }`}
-      preview={(open) =>
-        // The open message shows its first line itself.
-        open ? null : preview
-      }
       fontScale={fontScale}
       onLongPress={onLongPress}
       sheetTitle={isItemMail ? itemUpdateLabel : senderName}
@@ -275,52 +282,9 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
             )
           : null
       }
-    >
-      {isItemMail ? (
-        <>
-          {itemOwnerName ? (
-            <MobileNativeChatEventName>
-              {`${t('bots.items.chat.forBotLead', 'For')} ${itemOwnerName}`}
-            </MobileNativeChatEventName>
-          ) : (
-            <MobileNativeChatEventName>{itemUpdateLabel}</MobileNativeChatEventName>
-          )}
-        </>
-      ) : (
-        <>
-          <MobileNativeChatEventName>
-            {kind ? `${kind} ` : null}
-            {shown.length === 0
-              ? unnamed
-              : shown.map((shownSender, index) => (
-                  <Fragment key={shownSender.party.address}>
-                    {index > 0 ? ', ' : null}
-                    <SenderName
-                      sender={shownSender}
-                      unnamed={unnamed}
-                      dispatchId={senderDispatchId}
-                    />
-                  </Fragment>
-                ))}
-            {more > 0 ? ` +${more}` : null}
-          </MobileNativeChatEventName>
-          {items.length > 0 ? (
-            <>
-              {` ${t('chat.agentMessage.row.forItems', 'for')} `}
-              {items.map((item) => item.title).join(', ')}
-            </>
-          ) : null}
-        </>
-      )}
-    </MobileNativeChatEventRow>
+    />
   )
-  return waiting ? <View style={styles.waiting}>{row}</View> : row
 })
-
-type SenderNameProps = { sender: Sender; unnamed: string; dispatchId?: string }
-function SenderName({ sender, unnamed, dispatchId }: SenderNameProps) {
-  return <>{useMobileAgentMessageName(sender, dispatchId) ?? unnamed}</>
-}
 
 /** Opens the sender's chat or terminal, where this phone can open one. */
 function OpenSender({
@@ -370,7 +334,6 @@ function OpenSender({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  waiting: { opacity: 0.7 },
   mergedEntry: { gap: spacing.xs },
   mergedMeta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   mergedWords: { color: colors.textMuted, flexShrink: 1 },

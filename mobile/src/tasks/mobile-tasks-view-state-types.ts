@@ -8,17 +8,13 @@ import type { JiraIssueFilter } from '../../../src/shared/jira/jira-types'
 
 export type GitHubTaskKind = 'issues' | 'prs'
 
-export type GitHubMode = GitHubTaskKind | 'project'
-
-export type GitHubPreset = 'issues' | 'my-issues' | 'prs' | 'my-prs' | 'review'
+type GitHubPreset = 'issues' | 'my-issues' | 'prs' | 'my-prs' | 'review'
 
 export type GitLabView = 'project' | 'todos'
 
 export type GitLabFilter = 'opened' | 'merged' | 'closed' | 'all'
 
 export type LinearFilter = 'assigned' | 'created' | 'all' | 'completed'
-
-export type LinearViewMode = 'list' | 'board'
 
 export type LinearGroupBy = 'none' | 'status' | 'assignee' | 'priority' | 'team'
 

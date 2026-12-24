@@ -1,3 +1,5 @@
+import { foldLatinAccents } from '../../text/latin-accent-folding'
+
 const HOST_LABEL_MAX_LENGTH = 48
 const TRAILING_MAIN_PATTERN = /(?:^|[-_\s/])main$/i
 
@@ -66,7 +68,7 @@ export type LocalhostWorktreeLabelResult = {
 }
 
 export function slugifyLocalhostWorktreeLabel(value: string): string {
-  const normalized = value
+  const normalized = foldLatinAccents(value)
     .trim()
     .toLowerCase()
     .replace(/['"]/g, '')

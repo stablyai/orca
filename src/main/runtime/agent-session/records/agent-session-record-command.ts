@@ -1,3 +1,8 @@
+import {
+  applyAccountMove,
+  reconcileAccountMove,
+  type AccountMoveCommand
+} from './agent-session-account-move'
 import type {
   AgentSessionBotContextKeys,
   AgentSessionProviderConversationTitle,
@@ -123,6 +128,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | AccountMoveCommand
   | AgentSessionProviderSwitchCommand
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
@@ -189,8 +195,12 @@ export function applyAgentSessionRecordCommand(
     case 'process':
       next = commitAgentSessionProcessIdentity({ ...command.args, record })
       break
+    case 'account-move':
+      next = applyAccountMove(record, command)
+      break
     case 'prove':
       next = applyAgentSessionOwnerProof(record, command.args, command.leaseTtlMs)
+      next = reconcileAccountMove(record, next, command.args.launchAccount.kind)
       break
     case 'evict':
       next = evictAgentSessionOwner({ ...command.args, record })
