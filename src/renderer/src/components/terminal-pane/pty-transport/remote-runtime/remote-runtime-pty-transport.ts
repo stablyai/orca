@@ -1,4 +1,5 @@
 import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
+import { isRelayedPairingRefusal } from '../../../../../../shared/remote-runtime/relay/relayed-pairing-refusal'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
@@ -183,6 +184,11 @@ type RetiredHostSurface = { retiredHandle: string; ptyId: string; incarnationId?
 
 /** What a call says of who asked, for a relayed WSL host; empty for any other host. */
 type RelayedCallTags = { wake?: true; personAsked?: true; background?: true }
+
+/** Only pairing again helps, never a retry. */
+function isPairingRefusedError(error: unknown): error is RuntimeRpcCallError {
+  return error instanceof RuntimeRpcCallError && isRelayedPairingRefusal(error.response.error)
+}
 
 type PersistedHostPaneResolution =
   | { kind: 'resolved'; terminal: RuntimeTerminalResolvePane }
@@ -394,8 +400,8 @@ export function createRemoteRuntimePtyTransport(
   let resubscribeWokeForUse = false
   // The user asked and waits for an answer: a refusal ends the attempt rather than retry for minutes.
   let wakeStopsWhenRefused = false
-  // Why the user's last try failed, in the host's own words; shown once the pane stops retrying.
-  let wakeFailure: string | null = null
+  // Why the user's last try failed, or the pairing was refused; shown once the pane stops retrying.
+  let stopReason: string | null = null
   // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
   let sleptWakeHandle: string | null = null
   // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
@@ -464,7 +470,7 @@ export function createRemoteRuntimePtyTransport(
     const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
     previousRecoveryPhase = recovery.currentPhase
     if (leftLatchForRetry || recovery.currentPhase === 'idle') {
-      wakeFailure = null
+      stopReason = null
     }
     // Why: a wake belongs to the attempt it started; a failed or parked one must not wake a later reconnect.
     if (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger) {
@@ -760,7 +766,7 @@ export function createRemoteRuntimePtyTransport(
       ...(recoveryCause && recovery.currentPhase !== 'idle' ? { cause: recoveryCause } : {}),
       ...(recovery.awaitingExternalTrigger ? { waiting: true as const } : {}),
       ...(noPtyParkActive() ? { waitReason: 'no-pty' as const } : {}),
-      ...(wakeFailure && phase === 'disconnected' ? { failure: wakeFailure } : {}),
+      ...(stopReason && phase === 'disconnected' ? { failure: stopReason } : {}),
       ...(ownership
         ? { reason: 'ownership' as const }
         : awaitingSignIn
@@ -1235,6 +1241,9 @@ export function createRemoteRuntimePtyTransport(
         }
       } catch (error) {
         // Why: the inventory can race the reconnect that invalidated the handle; unknown liveness must not retire the pane.
+        if (isPairingRefusedError(error)) {
+          throw error
+        }
         lastRequestError = error
         if (request === 'activate') {
           // Why: no activation failure is absence proof, whether the surface is missing or the host predates the method.
@@ -1369,7 +1378,7 @@ export function createRemoteRuntimePtyTransport(
       }
       if (recovery.currentPhase === 'disconnected') {
         // Why: a bounded wait still in flight at the cutoff stays revivable; a settled single-shot retry wait does not.
-        if (waitOutcome.boundedWaitEnded || wakeFailure) {
+        if (waitOutcome.boundedWaitEnded || stopReason) {
           recovery.parkRetryAfterDeadline(replayAttach)
         }
       } else {
@@ -1485,7 +1494,7 @@ export function createRemoteRuntimePtyTransport(
     ) {
       return
     }
-    wakeFailure = error.message
+    stopReason = error.message
     if (wakeStopsWhenRefused && error.code === 'remote_runtime_unavailable') {
       recovery.markDisconnected()
     }
@@ -1516,7 +1525,9 @@ export function createRemoteRuntimePtyTransport(
       }
       return result
     } catch (error) {
-      if (tags.wake) {
+      if (isPairingRefusedError(error)) {
+        stopReason = error.message
+      } else if (tags.wake) {
         noteUserWakeFailure(error, recoveryEpoch)
       }
       // Why await: the caller's retry must read the new revision, not race the catalog re-read.

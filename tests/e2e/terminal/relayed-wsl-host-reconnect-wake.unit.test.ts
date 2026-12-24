@@ -11,9 +11,10 @@ import type { PtyTransportRecoveryState } from '../../../src/renderer/src/compon
 
 type Machine = {
   host: 'running' | 'idle' | 'stopped'
+  snapshot: object
   requests: { idlePassive: boolean; personAsked: boolean }[]
 }
-const machine = vi.hoisted((): Machine => ({ host: 'running', requests: [] }))
+const machine = vi.hoisted((): Machine => ({ host: 'running', snapshot: {}, requests: [] }))
 const answerAsHost = vi.hoisted(
   (): { call: ((request: { method: string; params: unknown }) => unknown) | null } => ({
     call: null
@@ -26,10 +27,7 @@ vi.mock('../../../src/renderer/src/store/index', () => ({
 vi.mock(
   '../../../src/main/ipc/runtime-environments/connections/runtime-environment-request-connections',
   () => ({
-    getRuntimeEnvironmentStatusSnapshot: () => ({
-      verification: 'verified',
-      status: { capabilities: ['runtime.client-relay.v1'] }
-    })
+    getRuntimeEnvironmentStatusSnapshot: () => machine.snapshot
   })
 )
 vi.mock(
@@ -79,6 +77,10 @@ vi.mock(
   })
 )
 
+const connected = {
+  verification: 'verified',
+  status: { capabilities: ['runtime.client-relay.v1'] }
+}
 const wsl = 'relayed-wsl:server:wsl%3AUbuntu'
 let callbacks: MultiplexSubscriptionCallbacks = null
 const bridge = createRemoteRuntimeTransportMocks({
@@ -93,6 +95,7 @@ const bridge = createRemoteRuntimeTransportMocks({
 beforeEach(async () => {
   bridge.resetRemoteRuntimeTransport()
   machine.host = 'running'
+  machine.snapshot = connected
   machine.requests = []
   const answer = bridge.runtimeCall.getMockImplementation()!
   answerAsHost.call = (request) =>
@@ -198,4 +201,27 @@ it("does not start the host for the pane's own second open", async () => {
   void transport.connect({ url: '', callbacks: {} })
   await vi.waitFor(() => expect(machine.requests.length).toBeGreaterThan(2), 5_000)
   expect(machine.host).toBe('idle')
+})
+
+it('stops retrying and says how to pair again once the computer revoked access', async () => {
+  const states: PtyTransportRecoveryState[] = []
+  await openPane((state) => states.push(state))
+  bridge.runtimeCall.mockClear()
+  // Only its link dropped so far: an offline computer keeps the pane retrying.
+  machine.snapshot = { verification: 'unavailable' }
+  callbacks?.onClose?.()
+  await vi.waitFor(() => expect(bridge.runtimeCall.mock.calls.length).toBeGreaterThan(2), 5_000)
+  expect(states.at(-1)?.phase).toBe('recovering')
+  // Back, but its WSL host refuses it until it repairs that pairing: temporary too.
+  machine.requests = []
+  answerAsHost.call = () => ({ ok: false, error: { code: 'unauthorized', message: 'Invalid' } })
+  machine.snapshot = connected
+  await vi.waitFor(() => expect(machine.requests.length).toBeGreaterThan(2), 5_000)
+  expect(states.at(-1)?.phase).toBe('recovering')
+
+  machine.snapshot = { verification: 'blocked', blockedReason: 'access-revoked' }
+  await vi.waitFor(() => expect(states.at(-1)?.phase).toBe('disconnected'), 5_000)
+  expect(states.at(-1)?.failure).toBe(
+    'This server revoked access for this computer. Re-pair with a new pairing link from the server to reconnect.'
+  )
 })
