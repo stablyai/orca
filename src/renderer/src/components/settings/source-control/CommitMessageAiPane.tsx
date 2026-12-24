@@ -24,7 +24,7 @@ const RESOLVED_WRITE_QUEUE = Promise.resolve()
 import { SOURCE_CONTROL_AI_SETTINGS_SECTION_ID } from './source-control-ai-settings-targets'
 import { SourceControlAiActionRecipeDefaults } from './SourceControlAiActionRecipeDefaults'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
-import { searchKeywordTranslator } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
@@ -116,36 +116,23 @@ export function CommitMessageAiPane({
 
   const showSourceControlAiActionsSearchEntry = getShowSourceControlAiActionsSearchEntry()
   const customCommandSearchEntry = useMemo((): SettingsSearchEntry => {
-    const translateSearchKeyword = searchKeywordTranslator(t)
     return {
       title: t('auto.components.settings.CommitMessageAiPane.47e45cbd5a', 'Custom command'),
       description: t(
         'auto.components.settings.CommitMessageAiPane.1ef29f8c29',
         'Command line Orca runs when a text recipe uses Custom command.'
       ),
-      keywords: [
-        ...translateSearchKeyword(
-          'auto.components.settings.CommitMessageAiPane.25350d670f',
-          'custom'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.CommitMessageAiPane.54038660e0',
-          'command'
-        ),
-        ...translateSearchKeyword('auto.components.settings.CommitMessageAiPane.407d28bde6', 'cli'),
-        ...translateSearchKeyword(
-          'auto.components.settings.CommitMessageAiPane.1df7d71313',
-          'binary'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.CommitMessageAiPane.a69e1fe91a',
-          'prompt'
-        ),
-        ...translateSearchKeyword(
-          'auto.components.settings.CommitMessageAiPane.fc1a525fa5',
-          'placeholder'
-        )
-      ]
+      keywords: searchKeywords(
+        [
+          ['auto.components.settings.CommitMessageAiPane.25350d670f', 'custom'],
+          ['auto.components.settings.CommitMessageAiPane.54038660e0', 'command'],
+          ['auto.components.settings.CommitMessageAiPane.407d28bde6', 'cli'],
+          ['auto.components.settings.CommitMessageAiPane.1df7d71313', 'binary'],
+          ['auto.components.settings.CommitMessageAiPane.a69e1fe91a', 'prompt'],
+          ['auto.components.settings.CommitMessageAiPane.fc1a525fa5', 'placeholder']
+        ],
+        t
+      )
     }
   }, [t])
 

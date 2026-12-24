@@ -9,7 +9,7 @@ import {
   beginLocalCommandSelection,
   isCommandOnLocalPath,
   listLocalCommandPaths
-} from '../command-path/command-path-resolver'
+} from '../../command-path/command-path-resolver'
 import { buildLocalPreflightEnv } from './preflight-local-env'
 import { withWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'
@@ -48,7 +48,7 @@ async function withPreflightTimeout<T>(
   }
 }
 
-/** Reject execution failures; callers must distinguish them from absence (docs/reference/wsl-probe-failure-semantics.md). */
+/** Reject execution failures; callers must distinguish them from absence. */
 export async function execLocalPreflightCommandOrThrow(
   command: string,
   args: string[],
@@ -101,7 +101,7 @@ export async function execLocalPreflightCommandOrThrow(
   return withPreflightTimeout(command, commandPromise, timeoutMs)
 }
 
-// Unreachable distros and absent commands both reject; see docs/reference/wsl-probe-failure-semantics.md.
+// Unreachable distros and absent commands both reject.
 export async function execCommandInWslOrThrow(
   target: WslPreflightTarget,
   command: string
