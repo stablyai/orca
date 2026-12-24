@@ -668,6 +668,22 @@ describe('TelegramHostService leave-thread end-to-end', () => {
     await activeStore.flushPendingOrThrowAsync()
 
     expect(await leaveRpc(chainExtId, 2003)).toEqual({ ok: true })
+    const replyToRoot = {
+      message_id: 50,
+      date: FIXED_NOW_SEC + 10,
+      chat: plainGroup,
+      from: member,
+      text: '@scout_orca_bot check chain'
+    }
+    // Another chain in the same group must not reach the left chain's context when it reopens.
+    fake.pushUpdate(SCOUT_TOKEN, {
+      message: {
+        ...replyToRoot,
+        message_id: 510,
+        reply_to_message: { ...replyToRoot, message_id: 49 },
+        text: 'reply in another chain'
+      }
+    })
     // Unmentioned reply to human message 50 in the chain is ignored, yet stays linked to the chain.
     fake.pushUpdate(SCOUT_TOKEN, {
       message: {
@@ -675,13 +691,7 @@ describe('TelegramHostService leave-thread end-to-end', () => {
         date: FIXED_NOW_SEC + 11,
         chat: plainGroup,
         from: member,
-        reply_to_message: {
-          message_id: 50,
-          date: FIXED_NOW_SEC + 10,
-          chat: plainGroup,
-          from: member,
-          text: '@scout_orca_bot check chain'
-        },
+        reply_to_message: replyToRoot,
         text: 'side chat on the chain'
       }
     })
@@ -723,13 +733,6 @@ describe('TelegramHostService leave-thread end-to-end', () => {
     const photoOf = (id: string) => [
       { file_id: id, file_unique_id: `u-${id}`, width: 10, height: 10 }
     ]
-    const replyToRoot = {
-      message_id: 50,
-      date: FIXED_NOW_SEC + 10,
-      chat: plainGroup,
-      from: member,
-      text: '@scout_orca_bot check chain'
-    }
     fake.pushUpdate(SCOUT_TOKEN, {
       message: {
         message_id: 53,

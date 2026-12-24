@@ -6,38 +6,14 @@ import {
   type SameHostBotIndex
 } from '../../../src/shared/agent-session/view/messages/agent-message-sender-bot'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
-import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
 import type { PhoneBot } from './host-bots-operations'
-import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
+import type { HostBotsEntry, PendingHostBotRead } from './host-bot-store-types'
 
-// Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
-type HostBotsEntry = {
-  listedUpdatedAt: number
-  source?: number
-  installationId?: string | null
-  epoch?: string
-  bots: readonly PhoneBot[]
-  hideBotCreated: boolean
-  /** The status the host list rolled up for each bot, which its header shows too. */
-  statusByBotId: ReadonlyMap<string, BotRowStatus>
-  /** Each bot's Needs you items that aren't stale, by bot id; empty from an older host. */
-  needsYou: Readonly<Record<string, number>>
-  /** This host's Orca Cloud link. A list that omits it clears a status kept from an older read. */
-  connectorStatus?: ConnectorCloudStatus
-  /** Its Orca Cloud answers an event in that event's thread; false from an older host. */
-  threadReplies: boolean
-  /** Each bot's work that is someone else's, as the list read it, which its panel's count leaves out. */
-  othersWork?: Readonly<Record<string, BotOthersWork>>
-}
+export type { PendingHostBotRead } from './host-bot-store-types'
 
 type HostBotIndex = SameHostBotIndex<PhoneBot>
 
-export type PendingHostBotRead = {
-  source: number
-  readers: number
-  flight?: { epoch: string; reply: Promise<RpcResponse> }
-}
 export const pendingHostBotReads = new Map<string, PendingHostBotRead>()
 
 const entries = new Map<string, HostBotsEntry>()
@@ -66,15 +42,46 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+const once = (fn: () => void) => {
+  let active = true
+  return () => void (active && ((active = false), fn()))
+}
+
 /** Subscribes only to bot catalog edits, skipping status and othersWork ticks. */
-export function subscribeHostBots(listener: (changedKey?: string) => void): () => void {
-  botsListeners.add(listener)
-  return () => botsListeners.delete(listener)
+export function subscribeHostBots(l: (changedKey?: string) => void, key?: string): () => void {
+  void (botsListeners.add(l), key && bumpKey(key, 1))
+  return once(() => (botsListeners.delete(l), void (key && bumpKey(key, -1))))
 }
 
 export const getHostBotsVersion = (): number => botsVersion
 
 const subscribeToNothing = () => () => {}
+const keyWatchers = new Map<string, number>()
+const pendingEvict = new Set<string>()
+let allWatchers = 0
+const flushPending = (k: string) => {
+  const ok = !allWatchers && !keyWatchers.get(k) && pendingEvict.delete(k)
+  void (ok && entries.delete(k) && notifyBots(k))
+}
+const bumpKey = (k: string, d: number, n = (keyWatchers.get(k) ?? 0) + d) =>
+  void (n > 0 ? keyWatchers.set(k, n) : (keyWatchers.delete(k), flushPending(k)))
+const dropAll = () => void (--allWatchers === 0 && [...pendingEvict].forEach(flushPending))
+const subAllBots = (l: () => void) => {
+  const off = ((allWatchers += 1), subscribeHostBots(l))
+  return once(() => (off(), dropAll()))
+}
+const useWatchSub = (k: string | null, sub: (l: () => void) => () => void) =>
+  useCallback(
+    (l: () => void) =>
+      k === null ? () => {} : (bumpKey(k, 1), ((o) => once(() => (o(), bumpKey(k, -1))))(sub(l))),
+    [k, sub]
+  )
+export const cancelPendingHostBotsEviction = (key: string): boolean => pendingEvict.delete(key)
+export const evictUnwatchedHostBots = (key: string): boolean =>
+  allWatchers > 0 || keyWatchers.get(key)
+    ? (void (entries.has(key) && pendingEvict.add(key)), false)
+    : (pendingEvict.delete(key), entries.delete(key) ? (notifyBots(key), true) : false)
+
 const emptyCatalog: ReadonlyMap<string, readonly PhoneBot[]> = new Map()
 let snapshotVersion = 0
 let snapshot = emptyCatalog
@@ -123,7 +130,9 @@ export function readListedHostBotsForSource(
     installationId !== undefined &&
     (entry.source === undefined ||
       (source !== undefined && entry.source !== source) ||
-      (installationId !== null && entry.installationId !== installationId))
+      !installationId ||
+      !entry.installationId ||
+      entry.installationId !== installationId)
   return peerMismatch ? undefined : entry.bots
 }
 
@@ -132,7 +141,7 @@ export function useListedHostBots(
   source?: number
 ): readonly PhoneBot[] | undefined {
   return useSyncExternalStore(
-    key === null ? subscribeToNothing : subscribeHostBots,
+    useWatchSub(key, subscribeHostBots),
     () => (key === null ? undefined : readListedHostBotsForSource(key, source)),
     () => undefined
   )
@@ -140,7 +149,7 @@ export function useListedHostBots(
 
 export function useAllListedHostBots(enabled: boolean): ReadonlyMap<string, readonly PhoneBot[]> {
   return useSyncExternalStore(
-    enabled ? subscribeHostBots : subscribeToNothing,
+    enabled ? subAllBots : subscribeToNothing,
     enabled ? allListedHostBots : () => emptyCatalog,
     () => emptyCatalog
   )
@@ -152,6 +161,10 @@ export function listedHostBotsUpdatedAt(key: string): number | null {
 
 export const listedHostBotsEpoch = (key: string): string | undefined => entries.get(key)?.epoch
 
+export const listedHostBotsMeta = (
+  key: string
+): Pick<HostBotsEntry, 'source' | 'installationId' | 'epoch'> | undefined => entries.get(key)
+
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
@@ -160,6 +173,7 @@ export function publishHostBots(
   installationId?: string | null,
   epoch?: string
 ): void {
+  pendingEvict.delete(key)
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
   for (const bot of bots) {
     botHostKeys.set(bot, key)
@@ -265,7 +279,7 @@ export function readHostBotById(key: string, botId: string): PhoneBot | null {
 
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   return useSyncExternalStore(
-    subscribe,
+    useWatchSub(key, subscribe),
     () => (key ? (entries.get(key) ?? null) : null),
     () => null
   )

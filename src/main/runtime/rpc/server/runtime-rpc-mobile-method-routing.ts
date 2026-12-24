@@ -176,6 +176,7 @@ export const EXECUTION_HOST_METHODS = [
   'github.listAssignableUsers',
   'github.listLabels',
   'github.listWorkItems',
+  'github.listWorkItemsBatch',
   'github.markPRDraft',
   'github.markPRReadyForReview',
   'github.mergePR',

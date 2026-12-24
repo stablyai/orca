@@ -1,4 +1,3 @@
-import { sessionTabPaneKey } from '../../../../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 import {
   useCallback,
   useEffect,
@@ -40,7 +39,10 @@ import {
   readMobileNativeChatDraftEditGeneration,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
-import { useNotificationReplyChatDraft } from '../../../../notifications/reply/use-notification-reply-chat-draft'
+import {
+  readMobileNativeChatBoxQuestion,
+  shownMobileNativeChatDraft
+} from './mobile-native-chat-draft-table'
 import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
 
 const NO_PENDING_MESSAGES: MobileNativeChatPendingMessage[] = []
@@ -51,7 +53,6 @@ export function useMobileNativeChatDrafts(args: {
   hostId: string
   worktreeId: string
   tabId: string | null
-  notificationTab?: Parameters<typeof sessionTabPaneKey>[0]
   sessionId: string | null
   messages: readonly NativeChatMessage[]
   launchDraft?: string | null
@@ -105,12 +106,6 @@ export function useMobileNativeChatDrafts(args: {
     onSendError = NO_SEND_ERROR
   } = args
   const draftKey = mobileNativeChatScopeKey(hostId, worktreeId, tabId)
-  useNotificationReplyChatDraft(
-    hostId,
-    worktreeId,
-    draftKey,
-    sessionTabPaneKey(args.notificationTab) ?? null
-  )
   const pendingKey = draftKey && sessionId ? `${draftKey}\0${sessionId}` : null
   const [pendingBySession, setPendingBySession] = useState<
     Record<string, MobileNativeChatPendingMessage[]>
@@ -176,6 +171,7 @@ export function useMobileNativeChatDrafts(args: {
         draftKey,
         draftDestination: mobileNativeChatDraftDestination(draftKey),
         draftEditGeneration: readMobileNativeChatDraftEditGeneration(draftKey),
+        draftQuestion: readMobileNativeChatBoxQuestion(draftKey),
         pendingKey,
         normalizedText: normalizeReconcileText(text),
         boundary: {
@@ -193,7 +189,8 @@ export function useMobileNativeChatDrafts(args: {
 
   // Clear at send time because slow/lost acknowledgements must not leave delivered text in the composer; restore only on rejection.
   const clearDraftForSend = useCallback((origin: MobileNativeChatSendOrigin, text: string) => {
-    clearMobileNativeChatDraftForSend(origin.draftDestination, origin.draftEditGeneration, text)
+    const { draftDestination, draftEditGeneration, draftQuestion } = origin
+    clearMobileNativeChatDraftForSend(draftDestination, draftEditGeneration, text, draftQuestion)
   }, [])
 
   const restoreRejectedDraft = useCallback(
@@ -202,8 +199,11 @@ export function useMobileNativeChatDrafts(args: {
       text: string,
       options?: { preserveConversationCommands?: boolean }
     ) => {
-      setMobileNativeChatDraftText(origin.draftDestination, (current) =>
-        appendReturnedDraftText(current, text, options)
+      setMobileNativeChatDraftText(
+        origin.draftDestination,
+        (current) => appendReturnedDraftText(current, text, options),
+        'set',
+        shownMobileNativeChatDraft(origin.draftKey, origin.draftQuestion)
       )
     },
     []
