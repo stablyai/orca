@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { joinSentences } from './sentence-joining'
+import { endsInCjkText, joinSentences, sentenceStop } from './sentence-joining'
 
 describe('joining catalog sentences', () => {
   it('puts the stop after a closing mark that ends a Chinese sentence', () => {
@@ -20,5 +20,13 @@ describe('joining catalog sentences', () => {
 
   it('skips empty sentences', () => {
     expect(joinSentences(['', '第一句', '', 'Second.'])).toBe('第一句。Second.')
+  })
+
+  it('treats text ending in 々, 〇 or an astral ideograph as CJK', () => {
+    expect(endsInCjkText('人々')).toBe(true)
+    expect(endsInCjkText('田中𠮷')).toBe(true)
+    expect(endsInCjkText('値は〇')).toBe(true)
+    expect(sentenceStop('𠮷')).toBe('。')
+    expect(joinSentences(['人々」', '次へ'])).toBe('人々」。次へ')
   })
 })
