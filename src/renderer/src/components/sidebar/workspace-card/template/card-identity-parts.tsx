@@ -211,7 +211,7 @@ function CardTitlePrSlot({
   }
   const baseLabel = getReviewStatusLabel(titleReview!, t)
   const label = reviewStale
-    ? `${baseLabel} 路 ${t('workspace.links.lastKnownStatus', 'Last known status')}`
+    ? `${baseLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
     : baseLabel
   // Why: when the title shows a live review that is not the stored link, the hover lists both so
   // each row's Unlink acts on its own review.

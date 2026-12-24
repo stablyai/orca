@@ -3354,6 +3354,32 @@ html.native-shell body > .status-bar-change-notice-card {
   }
 }
 
+@media (hover: none) {
+  [data-worktree-card-hover-trigger]:has([data-workspace-new-tab-quick-action])
+    [data-worktree-card-delete-covers-status]
+    :is(
+      [data-worktree-card-slot='time'],
+      [data-worktree-card-slot='working'],
+      [data-worktree-card-slot='monitoring'],
+      [data-worktree-card-slot='offline']
+    ),
+  [data-worktree-card-hover-trigger]:has([data-workspace-new-tab-quick-action])
+    [data-worktree-card-delete-covers-end]
+    > [class]:last-child:not(
+      [data-worktree-title-inline-rename],
+      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
+      :focus-visible
+    ) {
+    visibility: hidden;
+  }
+
+  [data-worktree-card-hover-trigger]:has([data-workspace-new-tab-quick-action])
+    [data-worktree-card-delete-covers-end]
+    > [data-worktree-title-inline-rename]:last-child {
+    margin-right: calc(var(--spacing) * 5.5);
+  }
+}
+
 [data-worktree-card-hover-trigger]:focus-within
   [data-worktree-card-delete-covers-status]
   :is(
