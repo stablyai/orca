@@ -66,7 +66,7 @@ async function readLoginShellAgentHome(
 // Resolve both variables in one shell without adopting a guest XDG root for unrelated agents.
 export async function readPolytokenConfigOverride(
   shell: string,
-  mode: string
+  mode = ['bash', 'zsh', 'fish'].includes(basename(shell)) ? '-ilc' : '-lc'
 ): Promise<string | null | undefined> {
   const result = await runProcess({
     program: shell,
@@ -97,9 +97,7 @@ export async function adoptLoginShellAgentHomes(
   }
   const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
   const shell = resolveLoginShell()
-  const polytoken = env.POLYTOKEN_CONFIG_PATH
-    ? undefined
-    : readPolytokenConfigOverride(shell, '-lc')
+  const polytoken = env.POLYTOKEN_CONFIG_PATH ? undefined : readPolytokenConfigOverride(shell)
   await Promise.all(
     names
       .filter((name) => !env[name])

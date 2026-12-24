@@ -25,7 +25,7 @@ const PROVIDER_HOME_ENVS = SKILL_INSTALL_PROVIDERS.flatMap((provider) =>
 )
 // Why $HOME first: unusable homes are judged against the guest's own home.
 const WSL_PROVIDER_HOMES_PROBE = buildWslCapturedLoginShellCommand(
-  `printf '%s\\0' "$HOME" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')}`
+  `printf '%s\\0' "$HOME" "\${XDG_CONFIG_HOME:-}" "\${POLYTOKEN_CONFIG_PATH:-}" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')}`
 )
 
 type HomePathApi = Pick<typeof posix, 'dirname' | 'isAbsolute' | 'relative' | 'sep'>
@@ -229,21 +229,30 @@ function cleanWslPath(value: string): string | null {
 /** Read every table homeEnv in one guest login-shell probe. */
 export async function resolveWslSkillProviderRoots(
   distro: string,
+  purpose: 'install' | 'discovery' = 'install',
   probe: WslEnvironmentProbe = probeWslProviderHomes
 ): Promise<SkillProviderRootOverrides> {
   try {
-    // `$HOME` then each value, all NUL-terminated; any other shape is a broken probe.
+    // HOME, XDG, Polytoken, then provider homes, all NUL-terminated.
     const fields = (await probe(distro))?.split('\0') ?? []
-    if (fields.length !== PROVIDER_HOME_ENVS.length + 2) {
+    if (fields.length !== PROVIDER_HOME_ENVS.length + 4 || fields.at(-1) !== '') {
       return {}
     }
-    const [rawUserHome, ...values] = fields
+    const [rawUserHome, rawXdg, rawPolytoken, ...values] = fields
     // Without the guest home the root/home/ancestor guard cannot run.
     const userHome = cleanWslPath(rawUserHome)
     if (!userHome) {
       return {}
     }
     const roots: SkillProviderRootOverrides = {}
+    // Polytoken reads its own skill tree but installs into the shared .agents root.
+    if (purpose === 'discovery') {
+      const xdg = cleanWslPath(rawXdg)
+      const home = cleanWslPath(rawPolytoken) ?? (xdg && posix.join(xdg, 'polytoken'))
+      if (home && isUsableProviderHome(home, userHome, posix)) {
+        roots.polytoken = toWindowsWslPath(posix.join(home, 'skills'), distro)
+      }
+    }
     PROVIDER_HOME_ENVS.forEach(({ id }, index) => {
       const home = cleanWslPath(values[index])
       if (home && isUsableProviderHome(home, userHome, posix)) {

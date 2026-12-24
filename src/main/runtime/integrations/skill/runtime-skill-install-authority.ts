@@ -78,13 +78,14 @@ export async function resolveSkillProviderRoots(
     homeDirectory: string
     workspaceDirectory?: string
     wslDistro?: string
-  }
+  },
+  purpose: 'install' | 'discovery' = 'install'
 ): Promise<SkillProviderRootOverrides> {
   if (destination.scope !== 'global') {
     return {}
   }
   const roots = destination.wslDistro
-    ? await resolveWslSkillProviderRoots(destination.wslDistro)
+    ? await resolveWslSkillProviderRoots(destination.wslDistro, purpose)
     : resolveEnvironmentSkillProviderRoots()
   const config = host.getClaudeConfigDirectory?.(
     destination.wslDistro
@@ -101,11 +102,15 @@ export async function resolveSkillDiscoveryProviderRoots(
     distro?: string
   }
 ) {
-  const roots = await resolveSkillProviderRoots(host, {
-    scope: 'global',
-    homeDirectory: homedir(),
-    ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
-  })
+  const roots = await resolveSkillProviderRoots(
+    host,
+    {
+      scope: 'global',
+      homeDirectory: homedir(),
+      ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
+    },
+    'discovery'
+  )
   return target.kind === 'wsl'
     ? Object.fromEntries(
         Object.entries(roots).map(([provider, root]) => [provider, toLinuxPath(root)])

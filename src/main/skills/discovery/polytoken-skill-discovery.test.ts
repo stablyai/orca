@@ -2,6 +2,9 @@ import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { resolveSkillProviderDestinations } from '../providers/skill-provider-destinations'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
+import { resolveWslSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
 import { buildSkillDiscoverySources } from './skill-discovery-sources'
 
 it('installs to shared roots and never applies desktop XDG paths to guest skill scans', () => {
@@ -38,4 +41,24 @@ it('installs to shared roots and never applies desktop XDG paths to guest skill 
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+it('uses the guest Polytoken root for discovery but keeps installation canonical', async () => {
+  const homes = SKILL_INSTALL_PROVIDERS.filter((provider) => provider.homeEnv).map(() => '')
+  const probe = async () => ['/home/u', '/home/u/xdg', '', ...homes, ''].join('\0')
+  const overridden = await resolveWslSkillProviderRoots('Ubuntu', 'discovery', async () =>
+    ['/home/u', '/home/u/xdg', '/home/u/custom', ...homes, ''].join('\0')
+  )
+  expect(parseWslUncPath(overridden.polytoken ?? '')?.linuxPath).toBe('/home/u/custom/skills')
+  const roots = await resolveWslSkillProviderRoots('Ubuntu', 'discovery', probe)
+  const guest = buildSkillDiscoverySources({
+    pathApi: posix,
+    homeDir: '/home/u',
+    includeCwd: false,
+    providerRootOverrides: { polytoken: parseWslUncPath(roots.polytoken ?? '')?.linuxPath }
+  })
+  expect(guest.filter((r) => r.owner === 'polytoken').map((r) => r.path)).toEqual([
+    '/home/u/xdg/polytoken/skills'
+  ])
+  expect((await resolveWslSkillProviderRoots('Ubuntu', 'install', probe)).polytoken).toBeUndefined()
 })

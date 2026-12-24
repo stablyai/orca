@@ -228,7 +228,7 @@ export function buildSkillDiscoverySources(
         `home-${agent}`,
         `${name} home`,
         args.pathApi
-          ? pathApi.join(home, '.config', agent, 'skills')
+          ? (providerRootOverrides[agent] ?? pathApi.join(home, '.config', agent, 'skills'))
           : join(resolveConfig(env, home, agent), 'skills'),
         'home',
         ['agent-skills'],
