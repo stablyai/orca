@@ -46,7 +46,8 @@ export function agentListPreview(
   group: AgentStatusGroup | null,
   title: string
 ): string {
-  const tool = group === null ? '' : oneLine(formatAgentToolPreviewLine(agent, false))
+  const tool =
+    group === null ? '' : oneLine(formatAgentToolPreviewLine(agent, false, group !== 'needs-you'))
   const preview =
     group === 'needs-you' || group === 'working'
       ? tool || lastMessage(agent)

@@ -16,7 +16,9 @@ vi.mock('../source-search/use-work-item-source-search', () => ({
       mode,
       setMode,
       disabled,
-      crossRepoPrompt: null
+      crossRepoPrompt: null,
+      rows: [],
+      jiraSource: { boundSourceContext: null }
     }
   }
 }))

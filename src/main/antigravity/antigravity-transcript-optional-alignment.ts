@@ -1,4 +1,4 @@
-// DP alignment over optional Antigravity turns (unanswered steers and output-less failed turns).
+// DP alignment over optional Antigravity turns (unanswered steers and failed attempts).
 
 import type { AntigravityPromptMatchCache } from './antigravity-transcript-prompt-digests'
 import {
@@ -23,17 +23,49 @@ export type AntigravityTranscriptMatch = {
 }
 
 const isOptional = (t: AntigravityJournalTurn): boolean =>
-  !t.importedOnly && (t.unansweredSteer || t.unrecordedFailure === true)
-const isDirty = (j: AntigravityJournalTurn, tr: AntigravityTranscriptTurn): boolean =>
-  j.unrecordedFailure === true && tr.hasAssistText
+  !t.importedOnly && (t.unansweredSteer || t.unrecordedFailure === true || Boolean(t.recordedRetry))
+
+function failureMatch(
+  turn: AntigravityJournalTurn,
+  transcript: readonly AntigravityTranscriptTurn[],
+  index: number,
+  cache: AntigravityPromptMatchCache
+): 'retry' | 'either' | undefined {
+  const recorded = transcript[index]!
+  if (turn.unrecordedFailure && recorded.hasAssistText) {
+    return 'retry'
+  }
+  const retry = turn.recordedRetry
+  if (!retry) {
+    return undefined
+  }
+  const next = transcript[index + 1]
+  const ownReply = turn.hasAssistText && assistMatch(turn, recorded)
+  for (const digest of [recorded.fullAssistDigest, recorded.boundedAssistDigest]) {
+    if (digest && (retry.answers?.get(digest) ?? -1) > retry.index) {
+      // Identical replies favor keeping both attempts unless skipping one preserves more turns.
+      return ownReply ||
+        (next &&
+          (next.fullAssistDigest === digest || next.boundedAssistDigest === digest) &&
+          promptMatch(turn, next, cache))
+        ? 'either'
+        : 'retry'
+    }
+  }
+  // A reply after a silent failure or the next native prompt can identify a retry despite reply drift.
+  const resumed = next && retry.following && !ownReply && promptMatch(retry.following, next, cache)
+  const answered = retry.answers && recorded.hasAssistText && !turn.hasAssistText
+  return resumed || answered ? 'either' : undefined
+}
 
 export function hasDirtyFailureInPrefix(
   journal: readonly AntigravityJournalTurn[],
   transcript: readonly AntigravityTranscriptTurn[],
-  prefix: number
+  prefix: number,
+  cache: AntigravityPromptMatchCache
 ): boolean {
   for (let i = 0; i < prefix; i++) {
-    if (isDirty(journal[i]!, transcript[i]!)) {
+    if (failureMatch(journal[i]!, transcript, i, cache) === 'retry') {
       return true
     }
   }
@@ -53,7 +85,7 @@ function matchWithPreserved(
   return { journalTurns, matchedPrefix, ...(ids.size > 0 ? { preservedTurnItemIds: ids } : {}) }
 }
 
-/** Aligns optional turns (unanswered steers, output-less failures), minimizing dirty matches then skips. */
+/** Aligns optional turns (unanswered steers, failed attempts), minimizing dirty matches then skips. */
 export function alignOptionalAntigravityTurns(
   journal: readonly AntigravityJournalTurn[],
   transcript: readonly AntigravityTranscriptTurn[],
@@ -85,7 +117,7 @@ export function alignOptionalAntigravityTurns(
   }
   if (rows * width > MAX_OPTIONAL_ALIGNMENT_CELLS) {
     const raw = allowSuffixFallback ? prefixMatch(journal, transcript, 0, cache) : 0
-    if (!budget?.exceeded && raw > 0 && !hasDirtyFailureInPrefix(journal, transcript, raw)) {
+    if (!budget?.exceeded && raw > 0 && !hasDirtyFailureInPrefix(journal, transcript, raw, cache)) {
       const tailJ = journal.slice(raw)
       const tail = alignOptionalAntigravityTurns(
         tailJ,
@@ -123,15 +155,24 @@ export function alignOptionalAntigravityTurns(
         continue
       }
       const k = i - s
-      if (k < transcript.length && promptMatch(turn, transcript[k]!, cache)) {
-        const cost = prior + Number(isDirty(turn, transcript[k]!))
+      const recorded = transcript[k]
+      const matches = recorded && promptMatch(turn, recorded, cache)
+      const failure = matches && failureMatch(turn, transcript, k, cache)
+      if (matches) {
+        const cost = prior + Number(failure === 'retry')
         if (cost < next[s]!) {
           next[s] = cost
           choice[row * width + s] = 1
           nextMax = Math.max(nextMax, s)
         }
       }
-      if (opt && s + 1 < width && prior < next[s + 1]!) {
+      // Output-bearing failures require evidence that agy recorded the retry.
+      if (
+        opt &&
+        s + 1 < width &&
+        prior < next[s + 1]! &&
+        (!turn.recordedRetry || turn.unrecordedFailure || failure)
+      ) {
         next[s + 1] = prior
         choice[row * width + s + 1] = 2
         nextMax = Math.max(nextMax, s + 1)
@@ -215,7 +256,10 @@ export function alignOptionalAntigravityTurns(
     const end = Math.min(prefix, keptPos + journal.length - entry.index)
     for (let i = keptPos; i < end && gapIdx === -1; i++) {
       const turn = journal[entry.index + (i - keptPos)]!
-      if (!promptMatch(turn, transcript[i]!, cache) || isDirty(turn, transcript[i]!)) {
+      if (
+        !promptMatch(turn, transcript[i]!, cache) ||
+        failureMatch(turn, transcript, i, cache) === 'retry'
+      ) {
         break
       }
       gapIdx =
@@ -232,7 +276,6 @@ export function alignOptionalAntigravityTurns(
       losesReplied =
         keptPos + (idxAt(a) - entry.index) >= nextPrefix &&
         !t.importedOnly &&
-        !isOptional(t) &&
         t.hasAssistText &&
         assistMatch(t, transcript[a]!)
     }
