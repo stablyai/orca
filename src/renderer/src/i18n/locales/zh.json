@@ -24430,6 +24430,8 @@
           "noWorkspaces": "未找到工作区",
           "fallbackRepository": "仓库",
           "gitListFailed": "Git 无法列出工作树",
+          "sharedReasonWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）：{{reason}}。部分工作区可能未显示。请刷新后重试",
+          "sharedReasonWithMore_one": "无法检查 {{count}} 个仓库（{{names}}，以及另外 {{moreCount}} 个）：{{reason}}。部分工作区可能未显示。请刷新重试。",
           "multipleErrorsWithMore_other": "无法检查 {{count}} 个仓库（{{names}}，另有 {{moreCount}} 个）。部分工作区可能未显示。请刷新后重试",
           "multipleErrorsCount_other": "无法检查 {{count}} 个仓库（{{names}}）。部分工作区可能未显示。请刷新后重试",
           "readyCount_other": "找到 {{count}} 个工作区",

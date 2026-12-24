@@ -24509,6 +24509,8 @@
           "noWorkspaces": "ワークスペースが見つかりません。",
           "fallbackRepository": "リポジトリ",
           "gitListFailed": "Git はワークツリーをリストできませんでした",
+          "sharedReasonWithMore_other": "{{count}} 件のリポジトリ（{{names}}、ほか {{moreCount}} 件）を確認できませんでした: {{reason}}。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
+          "sharedReasonWithMore_one": "{{count}} 個のリポジトリ（{{names}}、他 {{moreCount}} 件）を確認できませんでした: {{reason}}。一部のワークスペースが表示されない場合があります。更新して再試行してください。",
           "multipleErrorsWithMore_other": "{{count}} 件のリポジトリ（{{names}}、ほか {{moreCount}} 件）を確認できませんでした。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
           "multipleErrorsCount_other": "{{count}} 件のリポジトリ（{{names}}）を確認できませんでした。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
           "readyCount_other": "{{count}} 件のワークスペースが見つかりました。",
