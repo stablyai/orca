@@ -6,12 +6,18 @@ import {
   type LoadedMarkdownAttachmentPreview
 } from './markdown-attachment-preview'
 
-it('confines attachment file links to anchors in the same document', () => {
-  const path = '/attachments/release-notes.md'
-
+it.each([
+  ['/attachments/release-notes.md', 'file:///attachments/other.md'],
+  [String.raw`C:\attachments\release-notes.md`, 'file:///D:/attachments/release-notes.md#summary'],
+  [
+    String.raw`\\server\share\release-notes.md`,
+    'file://other-server/share/release-notes.md#summary'
+  ]
+])('confines attachment file links to anchors in %s', (path, otherFile) => {
   expect(isAllowedAttachmentMarkdownHref('./release-notes.md#summary', path)).toBe(true)
+  expect(isAllowedAttachmentMarkdownHref('./release-notes.md', path)).toBe(false)
   expect(isAllowedAttachmentMarkdownHref('../other.md#summary', path)).toBe(false)
-  expect(isAllowedAttachmentMarkdownHref('file:///attachments/other.md', path)).toBe(false)
+  expect(isAllowedAttachmentMarkdownHref(otherFile, path)).toBe(false)
 })
 
 it('keeps a failed render in source fallback until the attachment source is replaced', () => {

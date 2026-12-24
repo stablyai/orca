@@ -1,10 +1,11 @@
-import { Suspense, useMemo, useRef, useState, useEffect, useCallback } from 'react'
+import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { Code, Eye } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { MarkdownPreview } from '@/components/editor/editor-lazy-views'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { MarkdownPreviewSizeGate } from '@/components/editor/markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachmentPreviewHeader'
@@ -319,7 +320,15 @@ export function NativeChatTextAttachmentPreview({
                 "Couldn't render Markdown preview. Showing source instead."
               )}
             </span>
-            <Button variant="outline" size="sm" disabled={busy} onClick={retry}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                setViewMode('preview')
+                retry()
+              }}
+            >
               {t('common.retry', 'Retry')}
             </Button>
           </div>
@@ -343,9 +352,15 @@ export function NativeChatTextAttachmentPreview({
             onClickCapture={(event) => handleAttachmentMarkdownClickCapture(event, path)}
           >
             {previewState.status === 'ready' ? (
-              <Suspense fallback={<MarkdownPreviewLoading />}>
+              <RecoverableRenderErrorBoundary
+                boundaryId="native-chat-markdown-attachment-preview"
+                surface="modal"
+                onError={handleRenderFailure}
+                fallback={() => null}
+              >
                 <MarkdownPreviewSizeGate content={previewState.content}>
-                  <MarkdownPreview
+                  <MarkdownPreview.WithFallback
+                    fallback={<MarkdownPreviewLoading />}
                     content={previewState.content}
                     filePath={path}
                     sourceRuntimeEnvironmentId={
@@ -356,7 +371,7 @@ export function NativeChatTextAttachmentPreview({
                     onRenderFailure={handleRenderFailure}
                   />
                 </MarkdownPreviewSizeGate>
-              </Suspense>
+              </RecoverableRenderErrorBoundary>
             ) : (
               <MarkdownPreviewLoading />
             )}
