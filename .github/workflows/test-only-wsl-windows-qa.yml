@@ -18,12 +18,15 @@ jobs:
     timeout-minutes: 5
     outputs:
       runs: ${{ steps.p.outputs.runs }}
+      apps: ${{ steps.p.outputs.apps }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - id: p
-        run: echo "runs=$(jq -c . qa/runs.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "runs=$(jq -c . qa/runs.json)" >> "$GITHUB_OUTPUT"
+          echo "apps=$(jq -c 'map(select(.serverOnly | not))' qa/runs.json)" >> "$GITHUB_OUTPUT"
   server:
     needs: plan
     strategy:
@@ -73,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: ${{ fromJson(needs.plan.outputs.runs) }}
+        run: ${{ fromJson(needs.plan.outputs.apps) }}
     name: ${{ matrix.run.name }}
     runs-on: windows-2025
     timeout-minutes: 180
@@ -129,6 +132,11 @@ jobs:
         with:
           name: server-${{ matrix.run.name }}
           path: out/orcad-template
+      - uses: actions/download-artifact@v8
+        if: matrix.run.old
+        with:
+          name: server-${{ matrix.run.old }}
+          path: old-template
       - name: Round 1
         id: r1
         if: ${{ !cancelled() }}
