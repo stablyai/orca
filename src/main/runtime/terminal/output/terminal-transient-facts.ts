@@ -1,5 +1,5 @@
 import { TerminalCommandPaint, type CommandPaintMarks } from '../input/terminal-command-paint'
-import { TerminalAgentStatusPublisher } from './terminal-agent-status-publisher'
+import { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
 import { TerminalPaneAttribution } from './terminal-pane-attribution'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
