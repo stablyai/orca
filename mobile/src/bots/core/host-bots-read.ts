@@ -40,6 +40,10 @@ export type HostBotsRead =
   | {
       kind: 'bots'
       bots: PhoneBot[]
+      listedInstallationId?: string | null
+      listedRuntimeId?: string
+      listedPeer?: string
+      listedEpoch?: string
       hideBotCreated: boolean
       view: BotSidebarView
       folders?: BotFolderMirror
@@ -115,6 +119,9 @@ export const botListEpoch = (
 // Scoped views share a client across relay returns. Detail readers need the listing's generation too.
 export const botRelayFeeds = new WeakMap<RpcClient, RelayHostsFeed>()
 
+export const botRelayFeed = (client: RpcClient) =>
+  botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+
 const installs = new WeakMap<readonly MobileRelayHost[], Map<string, string | null>>()
 export function relayInstall(feed: RelayHostsFeed | undefined, exec: string) {
   const hosts = feed?.getAllSnapshot()
@@ -167,7 +174,7 @@ export async function readHostBots(
   try {
     const exec = key.slice(key.indexOf('\n') + 1)
     const generation = () => {
-      const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+      const feed = botRelayFeed(client)
       const install = relayInstall(feed, exec)
       const returns = feed?.getServerReturns(exec)?.count
       return JSON.stringify([key, hostConnectionEpoch(client), install, returns])
@@ -226,9 +233,16 @@ export async function readHostBots(
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
-    const feed = botRelayFeeds.get(client) ?? botRelayFeeds.get(readViewBase(client))
+    const feed = botRelayFeed(client)
     const verifiedInstall = installation ?? relayInstall(feed, exec) ?? null
-    publishHostBots(key, read, source, verifiedInstall, botListEpoch(client, exec, feed))
+    const listedEpoch = botListEpoch(client, exec, feed)
+    if (options?.signal) {
+      read.listedRuntimeId = status?.runtimeId
+      read.listedInstallationId = verifiedInstall
+      read.listedEpoch = listedEpoch
+      read.listedPeer = typeof peer === 'string' ? peer : undefined
+    }
+    publishHostBots(key, read, source, verifiedInstall, listedEpoch)
     noteListedBots(client, key, read.bots)
     return read
   } catch {
@@ -240,7 +254,7 @@ export async function readHostBots(
   }
 }
 
-function botHostChanged(error: unknown): boolean {
+export function botHostChanged(error: unknown): boolean {
   const code = error && typeof error === 'object' && 'code' in error && error.code
   return (
     code === 'runtime_source_mismatch' ||

@@ -23,6 +23,7 @@ import {
   type SidebarFeedWorkspace
 } from './sidebar-feed-worktrees'
 import { sortWorktreesByStamps } from '../sorting/smart-sort'
+import { recencyRankedDoneRows, type StatusLaneView } from '../sorting/done-lane-recency'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import type { PairedServerWorkspaceRow } from '../feed-facts/paired-server-rows'
 import type { WorkspaceRow } from '../feed-facts/workspace-rows'
@@ -200,6 +201,18 @@ export function rankSidebarFeedWorktrees(
   return sortWorktreesByStamps(
     index.worktrees.filter((worktree) => !worktree.isArchived),
     sortBy,
+    index.repoMap
+  ).map(getWorktreeHostIdentity)
+}
+
+/** The Done lane's own order, apart from the rank above; see planSidebarRows' doneLaneOrder. */
+export function rankSidebarFeedDoneLane(
+  index: SidebarFeedIndex,
+  view: StatusLaneView
+): HostScopedWorktreeKey[] {
+  return sortWorktreesByStamps(
+    recencyRankedDoneRows(index.worktrees, view),
+    'recent',
     index.repoMap
   ).map(getWorktreeHostIdentity)
 }

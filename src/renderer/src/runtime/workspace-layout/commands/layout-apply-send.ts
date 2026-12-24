@@ -178,7 +178,7 @@ export type WindowLayoutCommand =
       recordOnly?: true
     }
   /** Main starts the pane if its terminal is not live; the window then attaches. */
-  | { type: 'startPane'; tabId: string; paneKey: string }
+  | { type: 'startPane'; tabId: string; paneKey: string; automatic?: true }
   /** Main stops the pane's terminal and starts it again; the window then attaches. */
   | { type: 'restartPane'; tabId: string; paneKey: string; launchAgent?: TuiAgent }
   | { type: 'wake'; tabId: string; paneKeys: [string] }
