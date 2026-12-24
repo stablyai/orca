@@ -4880,6 +4880,8 @@
           "cleanup": {
             "9d6e531da6": "O espaço de trabalho não existe mais.",
             "changedSinceConfirmation": "O espaço de trabalho mudou após a confirmação. Atualize para revisá-lo antes de remover.",
+            "hostCollisionUpdateNamedServer": "Este espaço de trabalho existe no mesmo caminho em vários hosts. Para removê-lo com segurança, atualize o Orca em {{server}}.",
+            "hostCollisionUpdateServer": "Este espaço de trabalho existe no mesmo caminho em vários hosts. Para removê-lo com segurança, atualize o Orca no servidor pareado.",
             "hostCollision": "Erro: este espaço de trabalho existe em vários hosts no mesmo caminho",
             "hostUnresolved": "O Orca não consegue determinar qual host possui este espaço de trabalho. Atualize os projetos e revise novamente.",
             "gitStatusUnavailable": "O Orca não conseguiu verificar o status do git deste espaço de trabalho. Tente novamente, ou exclua-o na barra lateral ou lista de projetos específica do host.",
@@ -24439,6 +24441,8 @@
       },
       "notices": {
         "compaction": "Contexto compactado",
+        "configurationWarning": "{{agent}}: aviso de configuração. Ver detalhes.",
+        "deprecationNotice": "{{agent}}: aviso de obsolescência. Ver detalhes.",
         "details": "Detalhes",
         "plan": "Plano",
         "contextCleared": "Contexto limpo",
@@ -36490,6 +36494,7 @@
           "nestedWorkspaceFailed": "Não foi possível remover o espaço de trabalho aninhado",
           "workspaceMissing": "O espaço de trabalho não existe mais",
           "forceNeedsApproval": "Requer confirmação antes da exclusão forçada",
+          "pairedServerUpdateRequired": "O servidor pareado precisa de uma atualização",
           "hostOwnerUnclear": "Host proprietário indefinido",
           "removalFailed": "Falha ao remover"
         },

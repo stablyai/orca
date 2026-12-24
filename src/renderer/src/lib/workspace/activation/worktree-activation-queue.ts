@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
+import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { dispatchHibernatedAgentWake } from '../../agent-session/resume/hibernated-agent-wake-owners'
 import type { ResumeSleepingAgentSessionsOptions } from '../../agent-session/resume/sleeping-agent-session-launch'
@@ -8,6 +9,9 @@ import type { WorktreeAgentActivationOutcome } from './worktree-agent-activation
 import { resolveActivationPtyListScope } from './worktree-activation-pty-inventory'
 
 type Wake = ResumeSleepingAgentSessionsOptions
+export type MobileWake = Pick<Wake, 'onSessionLaunched' | 'skipClaimKeys'> & {
+  requestedRecords: readonly SleepingAgentSessionRecord[]
+}
 type Activation = {
   connectionId: string | null
   gate: Promise<WorktreeAgentActivationOutcome>
@@ -21,15 +25,12 @@ const pendingWakes = new Map<string, Wake & { release: () => void }>()
 
 // Provider heartbeats replace the record object. Keep a wake only while the
 // same pane still represents the requested conversation on its original host.
-function rememberWake(owner: string, worktreeId: string, wake: Wake) {
+function rememberWake(owner: string, { requestedRecords, ...wake }: MobileWake) {
   pendingWakes.get(owner)?.release()
-  const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
   const claims = new Map(
-    sleepingAgentRecordIndex
-      .entries(records, worktreeId)
-      .map(([key, record]) => [key, getProviderSessionClaimKey(record)] as const)
+    requestedRecords.map((record) => [record.paneKey, getProviderSessionClaimKey(record)] as const)
   )
-  const unsubscribe = subscribeAppStoreKeys(['sleepingAgentSessionsByPaneKey'], () => {
+  const pruneClaims = () => {
     const current = useAppStore.getState().sleepingAgentSessionsByPaneKey
     for (const [key, claim] of claims) {
       const record = current[key]
@@ -40,7 +41,8 @@ function rememberWake(owner: string, worktreeId: string, wake: Wake) {
     if (claims.size === 0) {
       pending.release()
     }
-  })
+  }
+  const unsubscribe = subscribeAppStoreKeys(['sleepingAgentSessionsByPaneKey'], pruneClaims)
   const pending = {
     ...wake,
     matchesWake: (record) => claims.get(record.paneKey) === getProviderSessionClaimKey(record),
@@ -51,11 +53,9 @@ function rememberWake(owner: string, worktreeId: string, wake: Wake) {
       }
     }
   } satisfies Wake & { release: () => void }
-  if (claims.size > 0) {
-    pendingWakes.set(owner, pending)
-  } else {
-    unsubscribe()
-  }
+  pendingWakes.set(owner, pending)
+  // Waking an in-place pane can synchronously retire its sleeping record.
+  pruneClaims()
   return pending
 }
 
@@ -65,7 +65,7 @@ export function queueWorktreeActivation(
     isCurrent: () => boolean,
     getWake: (liveClaims?: ReadonlySet<string>) => Wake | undefined
   ) => Promise<WorktreeAgentActivationOutcome>,
-  mobileWake?: Wake
+  mobileWake?: MobileWake
 ): Promise<WorktreeAgentActivationOutcome> {
   const inventoryConnection = () =>
     resolveActivationPtyListScope(useAppStore.getState(), worktreeId)?.connectionId
@@ -77,7 +77,7 @@ export function queueWorktreeActivation(
 
   const owner = JSON.stringify([worktreeId, connectionId])
   const existing = inFlight.get(worktreeId)
-  const wake = mobileWake ? rememberWake(owner, worktreeId, mobileWake) : pendingWakes.get(owner)
+  const wake = mobileWake ? rememberWake(owner, mobileWake) : pendingWakes.get(owner)
   if (existing?.connectionId === connectionId) {
     existing.desktopRequested ||= !mobileWake
     existing.hasFreshClaims ||= Boolean(mobileWake)
