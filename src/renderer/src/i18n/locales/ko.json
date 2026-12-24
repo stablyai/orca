@@ -1523,12 +1523,6 @@
       }
     },
     "general": {
-      "ambiguousCharactersTitle": "모호한 문자 강조",
-      "ambiguousCharactersDescription": "터키어의 점 없는 ı처럼 일반 ASCII 문자와 비슷한 글자에 테두리를 표시합니다. Markdown에는 표시하지 않습니다.",
-      "ambiguousCharactersKeywordUnicode": "unicode",
-      "ambiguousCharactersKeywordAmbiguous": "모호한",
-      "ambiguousCharactersKeywordConfusable": "혼동",
-      "ambiguousCharactersKeywordHighlight": "강조",
       "settingsFile": {
         "edit": "파일 편집",
         "unreadable": "Orca가 이 파일을 읽을 수 없어 기존 설정을 계속 사용합니다.",

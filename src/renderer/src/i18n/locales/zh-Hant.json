@@ -2858,12 +2858,6 @@
       }
     },
     "general": {
-      "ambiguousCharactersTitle": "醒目提示易混淆字元",
-      "ambiguousCharactersDescription": "為與常見 ASCII 字元相似的字母加框，例如土耳其文無點 ı。Markdown 檔案不加框。",
-      "ambiguousCharactersKeywordUnicode": "unicode",
-      "ambiguousCharactersKeywordAmbiguous": "易混淆",
-      "ambiguousCharactersKeywordConfusable": "相似",
-      "ambiguousCharactersKeywordHighlight": "醒目提示",
       "settingsFile": {
         "edit": "編輯檔案",
         "unreadable": "Orca 無法讀取此檔案，因此會繼續使用先前的設定。",

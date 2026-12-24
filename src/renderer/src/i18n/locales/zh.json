@@ -1087,12 +1087,6 @@
       }
     },
     "general": {
-      "ambiguousCharactersTitle": "高亮易混淆字符",
-      "ambiguousCharactersDescription": "为与常见 ASCII 字符相似的字母加框，例如土耳其语无点 ı。Markdown 文件不加框。",
-      "ambiguousCharactersKeywordUnicode": "unicode",
-      "ambiguousCharactersKeywordAmbiguous": "易混淆",
-      "ambiguousCharactersKeywordConfusable": "相似",
-      "ambiguousCharactersKeywordHighlight": "高亮",
       "settingsFile": {
         "edit": "编辑文件",
         "unreadable": "Orca 无法读取此文件，将继续使用之前的设置。",
