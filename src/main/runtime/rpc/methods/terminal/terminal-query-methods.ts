@@ -13,6 +13,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   TerminalAgentId,
+  TerminalAgentStatus,
   TerminalHandle,
   TerminalInspectProcess,
   TerminalListParams,
@@ -186,9 +187,11 @@ export const TERMINAL_QUERY_METHODS = [
     name: 'terminal.agentStatus',
     permission: 'workspace',
     share: 'not-shared',
-    params: TerminalHandle,
+    params: TerminalAgentStatus,
     handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal)
+      agentStatus: await runtime.getTerminalAgentStatus(params.terminal, {
+        retryForegroundWrappers: params.retryForegroundWrappers
+      })
     })
   }),
   defineLayoutWriteMethod({

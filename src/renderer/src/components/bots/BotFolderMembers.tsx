@@ -7,11 +7,11 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { botGroupMemberBots } from '../../../../shared/bots/bot-group-roster'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useBotComputerLabel, useBotHostLabels } from './use-bot-host-label'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotPickFilter, BotPickNoMatches, BotPickRow } from './BotPickList'
 import { FolderGlyph } from './BotFolderMenu'
 import { folderNameKey, type BotFolder } from './bot-sidebar-folders'
-import { useKnownBotPurposes } from './use-bot-purposes'
+import { useKnownBotPurposes } from './create/use-bot-purposes'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 type Candidate = { entry: Entry; parent?: BotFolder }

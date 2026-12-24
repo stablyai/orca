@@ -22,6 +22,7 @@ import type {
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import { ClaudeBackgroundTaskTracker } from '../../background-tasks/claude-background-task-tracker'
 import { ClaudeChildWorkDecoder } from '../../child-work/claude-child-work-decoder'
+import { ClaudeLiveSchedules } from '../../child-work/claude-live-schedules'
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
@@ -184,9 +185,11 @@ export function createClaudeSessionPublication(input: {
       replayContentFallbackBlocked: false,
       backgroundTasks: new ClaudeBackgroundTaskTracker(),
       childWork: new ClaudeChildWorkDecoder(input.translator?.taskInvocations),
+      schedules: new ClaudeLiveSchedules(),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,
+      latestReadDispatchSequence: 0,
       optionMutationSequence: 0,
       options: new Map(input.launch.savedOptions.options),
       capabilities: [],

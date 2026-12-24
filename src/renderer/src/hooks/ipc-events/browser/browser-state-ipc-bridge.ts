@@ -1,3 +1,4 @@
+import { watchBrowserHostPixelRatio } from './browser-host-pixel-ratio'
 import { isBrowserPagePlacedOnThisDesktop } from '@/store/slices/browser/hosts/browser-host-state'
 import {
   acceptBrowserGuestMetadata,
@@ -191,7 +192,7 @@ export function registerBrowserStateIpcBridge(
       capturePaintHolds.releaseAll()
     })
   }
-  unsubs.push(mirrorBrowserAgentViewports())
+  unsubs.push(mirrorBrowserAgentViewports(), watchBrowserHostPixelRatio())
   const unsubScreencast = window.api.browser.onScreencastViewportApplied?.((event) =>
     handleScreencastViewportApplied(event, setBrowserPageScreencastViewportSize, (token) =>
       window.api.browser.screencastViewportReady?.(token)

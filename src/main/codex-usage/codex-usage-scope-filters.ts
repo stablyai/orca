@@ -71,17 +71,3 @@ export function getScopedSessionModels(
   }
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
 }
-
-export function getScopedSessionPrimaryModel(
-  session: CodexUsagePersistedState['sessions'][number],
-  scope: CodexUsageScope
-): string | null {
-  const scopedModels = getScopedSessionModels(session, scope)
-  if (scopedModels.length === 0) {
-    return session.primaryModel
-  }
-  if (scopedModels.length === 1) {
-    return scopedModels[0]?.modelLabel ?? null
-  }
-  return 'Mixed models'
-}
