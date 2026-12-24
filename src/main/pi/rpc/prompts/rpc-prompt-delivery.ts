@@ -130,11 +130,13 @@ export class PiRpcPromptDelivery {
     return this.waiting.flatMap(({ id, unread }) => (unread ? [{ id, frame: unread }] : []))
   }
 
-  /** Pi echoes prompts in the order it reads them; this one is now first. */
-  readsFirst(id: string): void {
-    const index = this.waiting.findIndex((submission) => submission.id === id)
-    if (index > 0) {
-      this.waiting.unshift(...this.waiting.splice(index, 1))
+  /** Pi echoes prompts in the order it reads them; these are written again, behind all others. */
+  requeue(ids: readonly string[]): void {
+    for (const id of ids) {
+      const index = this.waiting.findIndex((submission) => submission.id === id)
+      if (index !== -1) {
+        this.waiting.push(...this.waiting.splice(index, 1))
+      }
     }
   }
 

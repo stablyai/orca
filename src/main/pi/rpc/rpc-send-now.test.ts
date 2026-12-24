@@ -50,5 +50,5 @@ it('writes every cleared prompt again or settles it when the abort and a resend 
   expect(settled.mock.calls.map(([id, outcome]) => [id, outcome.state])).toEqual([
     ['first', 'rejected']
   ])
-  expect(delivery.unread().map((prompt) => prompt.id)).toEqual(['second', 'late'])
+  expect(delivery.unread().map((prompt) => prompt.id)).toEqual(['late', 'second'])
 })

@@ -42,7 +42,9 @@ async function sendPiMessageNow(session: PiRpcSession, clientMessageId: string):
   // Pi reads its queue oldest first, so what it handed back is the newest of what is unread.
   const returned = count > 0 ? unread.slice(-count) : []
   const target = returned.find((prompt) => prompt.id === clientMessageId)
-  // Pi no longer holds these, so from here every one is written again or settled.
+  // Pi no longer holds these, so from here every one is written again or settled. One added since
+  // is still in Pi's queue, ahead of them, and the abort reads it.
+  turns.delivery.requeue(returned.map((prompt) => prompt.id))
   let aborted = false
   if (target) {
     turns.stop()
@@ -50,13 +52,13 @@ async function sendPiMessageNow(session: PiRpcSession, clientMessageId: string):
     try {
       await connection.request('abort', {}, { timeoutMs: 2_000 })
       await turnClosed(session)
-      turns.delivery.readsFirst(clientMessageId)
       aborted = true
     } catch {
       // The run goes on, so all of them queue again in their old order.
     }
   }
   const ordered = aborted ? [target!, ...returned.filter((prompt) => prompt !== target)] : returned
+  turns.delivery.requeue(ordered.map((prompt) => prompt.id))
   let sent = aborted
   for (const prompt of ordered) {
     const { type: _type, streamingBehavior: _behavior, ...params } = prompt.frame
