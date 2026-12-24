@@ -3,6 +3,7 @@ import { getRepoExecutionHostId } from '../../../shared/execution-host/execution
 // Automations observe PTYs, so launch terminal agents regardless of the chat default.
 
 import type { AgentLaunchSurfaceExecution } from '../../agent-launch/agent-launch-execution'
+import { resolveLocalWorkspaceRuntime } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import { openAgentLaunch } from '../../agent-launch/agent-launch-executor'
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { RuntimeTerminalCreate } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -57,6 +58,29 @@ export async function launchAutomationTerminalAgent(
     )
     if (reused) {
       return reused
+    }
+  }
+  if (agent === 'dsh' && !selectedTarget?.scope.folderWorkspace) {
+    const store = runtime.requireStore()
+    const projectRuntime = resolveLocalWorkspaceRuntime(
+      store,
+      target.repo,
+      selectedWorkspace?.path ?? target.repo.path
+    )
+    // A terminal needs dsh-tui alongside dsh. Never wake a WSL distro for a scheduled probe.
+    if (projectRuntime?.status === 'resolved' && projectRuntime.runtime.kind !== 'wsl') {
+      const { detectInstalledAgentsWithShellPathHydration } =
+        await import('../../preflight/installed-agent-detection')
+      const agents = await detectInstalledAgentsWithShellPathHydration(
+        { projectRuntime },
+        { onlyTuiAgent: agent, agentCmdOverrides: store.getSettings().agentCmdOverrides }
+      ).catch(() => null)
+      gate.check()
+      if (agents && !agents.includes(agent)) {
+        throw new Error(
+          'Orca could not find both dsh and dsh-tui on the project host. Install both or switch the automation to Chat.'
+        )
+      }
     }
   }
   const execution: AgentLaunchSurfaceExecution = {
