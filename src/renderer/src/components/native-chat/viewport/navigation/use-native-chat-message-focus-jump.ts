@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect } from 'react'
 import {
   settleAgentChatMessageFocus,
   useAgentChatMessageFocusTarget
@@ -6,7 +6,7 @@ import {
 import type { HistoryJumpResult, NativeChatHistoryJumpTarget } from './use-native-chat-history-jump'
 
 /** Scrolls to and briefly highlights a message requested by `agent.focus` once this chat is shown
- *  and ready; missing messages degrade gracefully without error. */
+ *  and ready; resolves only from actual viewport landing and aborts its jump if the request expires. */
 export function useNativeChatMessageFocusJump({
   isVisible,
   ready,
@@ -24,7 +24,7 @@ export function useNativeChatMessageFocusJump({
   startHistoryJump: (
     target: NativeChatHistoryJumpTarget,
     settled?: (result: HistoryJumpResult) => void
-  ) => void
+  ) => () => boolean
   beginNavigation: () => void
   cancelRailJump: () => void
   releaseHistory: () => void
@@ -34,24 +34,85 @@ export function useNativeChatMessageFocusJump({
       ? state.target
       : null
   )
+  const cancelPriorRailJump = useEffectEvent(() => cancelRailJump())
+  const startNavigation = useEffectEvent(() => beginNavigation())
+  const runHistoryJump = useEffectEvent(
+    (
+      target: NativeChatHistoryJumpTarget,
+      settled?: (result: HistoryJumpResult) => void
+    ): (() => boolean) => startHistoryJump(target, settled)
+  )
+  const releaseHistoryHold = useEffectEvent(() => releaseHistory())
+
   useLayoutEffect(() => {
     if (focusTarget) {
-      cancelRailJump()
+      cancelPriorRailJump()
     }
-  }, [cancelRailJump, focusTarget])
+  }, [focusTarget])
+
   useEffect(() => {
-    if (!focusTarget) {
+    if (!focusTarget || focusTarget.signal.aborted) {
       return
     }
-    beginNavigation()
-    startHistoryJump({ kind: 'item', id: focusTarget.messageId, highlight: true }, (result) => {
-      if (useAgentChatMessageFocusTarget.getState().target !== focusTarget) {
+    let finished = false
+    let cancelHistory: () => boolean = () => false
+    let cancelRail: (() => boolean) | null = null
+
+    const complete = (landed: boolean, shouldReleaseHistory: boolean): void => {
+      if (finished) {
         return
       }
-      if (result !== 'landed') {
-        releaseHistory()
+      finished = true
+      focusTarget.signal.removeEventListener('abort', onExpiredOrCancelled)
+      if (!landed && shouldReleaseHistory) {
+        releaseHistoryHold()
       }
-      settleAgentChatMessageFocus(focusTarget, result === 'landed')
-    })
-  }, [focusTarget, startHistoryJump, beginNavigation, releaseHistory])
+      settleAgentChatMessageFocus(focusTarget, landed)
+    }
+
+    const cancelOwnedNavigation = (): boolean => {
+      const abortedHistory = cancelHistory()
+      const abortedRail = cancelRail?.() ?? false
+      return abortedHistory || abortedRail
+    }
+
+    const onExpiredOrCancelled = (): void => {
+      if (finished) {
+        return
+      }
+      finished = true
+      if (cancelOwnedNavigation()) {
+        releaseHistoryHold()
+      }
+    }
+
+    focusTarget.signal.addEventListener('abort', onExpiredOrCancelled, { once: true })
+    startNavigation()
+    cancelHistory = runHistoryJump(
+      {
+        kind: 'item',
+        id: focusTarget.messageId,
+        highlight: true,
+        onLanding: (landed) => complete(landed, true),
+        onRailJump: (cancel) => {
+          cancelRail = cancel
+        }
+      },
+      (result) => {
+        if (result !== 'landed') {
+          complete(false, result !== 'aborted')
+        }
+      }
+    )
+
+    return () => {
+      focusTarget.signal.removeEventListener('abort', onExpiredOrCancelled)
+      if (!finished) {
+        finished = true
+        cancelOwnedNavigation()
+        releaseHistoryHold()
+        settleAgentChatMessageFocus(focusTarget, false)
+      }
+    }
+  }, [focusTarget])
 }

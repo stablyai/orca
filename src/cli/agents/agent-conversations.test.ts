@@ -102,7 +102,7 @@ it('focuses a chat session with optional --message and formats scrolled/fallback
     json: false
   })
   expect(log).toHaveBeenLastCalledWith(
-    `Focused chat orca_session_id:${sessionId} (message msg-missing was not found in the transcript).`
+    `Focused chat orca_session_id:${sessionId}, but could not scroll to message msg-missing.`
   )
 })
 

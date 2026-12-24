@@ -28,7 +28,7 @@ const agentFocusResult = lazyZodSchema(() =>
     /** False when Orca's window did not move to the chat tab. */
     focused: z.boolean(),
     /** True when `messageId` was provided and the chat scrolled to and highlighted it; false when
-     *  omitted, not found in the transcript, or `focused` is false. */
+     *  omitted, the message could not be reached, or `focused` is false. */
     scrolledToMessage: z.boolean()
   })
 )
@@ -36,7 +36,7 @@ const agentFocusResult = lazyZodSchema(() =>
 export const PLUGIN_AGENT_FOCUS_API = {
   'agent.focus': spec({
     summary:
-      "Shows a native chat session's workspace and focuses its tab in Orca's window; desktop app only. When `messageId` is provided, scrolls to that message and briefly highlights it; if the message is not found, the chat still focuses and `scrolledToMessage` is false.",
+      "Shows a native chat session's workspace and focuses its tab in Orca's window; desktop app only. When `messageId` is provided, scrolls to that message and briefly highlights it; if the message cannot be reached, the chat still focuses and `scrolledToMessage` is false.",
     since: 11,
     scope: 'any-workspace',
     capability: 'workspace:write',

@@ -97,15 +97,18 @@ export function useNativeChatNavigation({
           readerLeavesEnd,
           scrollMessageToTop,
           holdHistory,
-          issueItemJump: (itemTarget) =>
-            issue({
+          issueItemJump: (itemTarget) => {
+            const cancelRail = issue({
               kind: 'rail',
               messageId: itemTarget.id,
               requestId: nextRequestId(),
               fromLink: true,
               offset: itemTarget.offset,
-              ...(itemTarget.highlight ? { highlight: true } : {})
+              ...(itemTarget.highlight ? { highlight: true } : {}),
+              ...(itemTarget.onLanding ? { onSettled: itemTarget.onLanding } : {})
             })
+            itemTarget.onRailJump?.(cancelRail)
+          }
         })
       }
       if (target.kind === 'rail') {

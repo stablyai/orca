@@ -5,6 +5,8 @@ const DEFAULT_MESSAGE_FOCUS_TIMEOUT_MS = 6_000
 export type AgentChatMessageFocusTarget = {
   sessionId: string
   messageId: string
+  /** Aborted when this focus request expires, is cancelled, or is superseded before landing. */
+  signal: AbortSignal
   settle: (scrolledToMessage: boolean) => void
 }
 
@@ -26,6 +28,7 @@ export function requestAgentChatMessageFocus(
 ): PendingAgentChatMessageFocus {
   useAgentChatMessageFocusTarget.getState().target?.settle(false)
 
+  const controller = new AbortController()
   let resolved = false
   let resolvePromise!: (value: boolean) => void
   const promise = new Promise<boolean>((resolve) => {
@@ -45,10 +48,18 @@ export function requestAgentChatMessageFocus(
     if (useAgentChatMessageFocusTarget.getState().target === target) {
       useAgentChatMessageFocusTarget.setState({ target: null })
     }
+    if (!scrolledToMessage) {
+      controller.abort()
+    }
     resolvePromise(scrolledToMessage)
   }
 
-  const target: AgentChatMessageFocusTarget = { sessionId, messageId, settle }
+  const target: AgentChatMessageFocusTarget = {
+    sessionId,
+    messageId,
+    signal: controller.signal,
+    settle
+  }
   useAgentChatMessageFocusTarget.setState({ target })
   timer = setTimeout(() => settle(false), timeoutMs)
 

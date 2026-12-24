@@ -85,7 +85,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       '<id> is the `orca_session_id:` ID from `orca agent list` or Copy Orca Session ID.',
       'Focuses the chat tab in its workspace in the Orca desktop window. Terminal agents are refused; focus them with `orca terminal switch`.',
-      'With --message <messageId>, scrolls the chat transcript to that message and briefly highlights it. If the message cannot be found, the chat still focuses and `--json` reports `scrolledToMessage: false`.',
+      'With --message <messageId>, scrolls the chat transcript to that message and briefly highlights it. If the message cannot be reached, the chat still focuses and `--json` reports `scrolledToMessage: false`.',
       'With --json, `focused: false` means no Orca desktop window confirmed navigation.'
     ],
     examples: [

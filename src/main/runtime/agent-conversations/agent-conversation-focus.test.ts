@@ -7,6 +7,7 @@ import {
 } from '../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import type { RpcContext } from '../rpc/core'
@@ -50,17 +51,25 @@ function createContext(options: {
   records?: readonly AgentSessionConversationView[]
   focusResult?: { focused: boolean; scrolledToMessage: boolean }
   clientKind?: RpcContext['clientKind']
+  pluginAssertActive?: () => void
+  beforeStoreResolve?: () => Promise<void>
 }) {
   const store = createStore(options.records ?? [chatRecord(ROOT_ID)])
   const focusAgentChat = vi.fn(
     async () => options.focusResult ?? { focused: true, scrolledToMessage: false }
   )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent.focus reads only openAgentSessionRecordStore, focusAgentChat and clientKind.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent.focus reads only openAgentSessionRecordStore, focusAgentChat, plugin.assertActive and clientKind.
   const ctx = {
     runtime: {
-      openAgentSessionRecordStore: async () => store,
+      openAgentSessionRecordStore: async () => {
+        await options.beforeStoreResolve?.()
+        return store
+      },
       focusAgentChat
     },
+    ...(options.pluginAssertActive
+      ? { plugin: { key: 'acme.focus', name: 'Focus', assertActive: options.pluginAssertActive } }
+      : {}),
     clientKind: options.clientKind,
     ...(options.clientKind
       ? {
@@ -82,6 +91,7 @@ async function callAgentFocus(params: unknown, ctx: RpcContext) {
 }
 
 afterEach(() => {
+  setStructuredAgentSessionHost(null)
   vi.restoreAllMocks()
 })
 
@@ -189,5 +199,48 @@ describe('agent.focus', () => {
     await expect(callAgentFocus({ id: UNKNOWN_ID }, ctx)).rejects.toMatchObject({
       code: CODES.unknown
     })
+  })
+
+  it('passes the host layout tab ID when present and falls back to legacy tab ID otherwise', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chatTabId reads getSessionTabId and record store lookup checks deps.store.
+    setStructuredAgentSessionHost({
+      deps: {},
+      getSessionTabId: (id: string) =>
+        id === ROOT_ID ? 'agent-chat-tab-v1-reopened' : `agent-session:${id}`
+    } as never)
+    const { ctx, focusAgentChat } = createContext({
+      focusResult: { focused: true, scrolledToMessage: true }
+    })
+
+    await callAgentFocus({ id: ROOT_ID, messageId: 'msg-1' }, ctx)
+
+    expect(focusAgentChat).toHaveBeenCalledWith({
+      worktreeId: 'wt-1',
+      sessionId: ROOT_ID,
+      tabId: 'agent-chat-tab-v1-reopened',
+      messageId: 'msg-1'
+    })
+  })
+
+  it('rechecks plugin cancellation after resolving the conversation and before focusing desktop', async () => {
+    let cancelled = false
+    const gate = Promise.withResolvers<void>()
+    const assertActive = vi.fn(() => {
+      if (cancelled) {
+        throw new Error('plugin_cancelled')
+      }
+    })
+    const { ctx, focusAgentChat } = createContext({
+      pluginAssertActive: assertActive,
+      beforeStoreResolve: () => gate.promise
+    })
+
+    const pending = callAgentFocus({ id: ROOT_ID, navigation: 'host' }, ctx)
+    cancelled = true
+    gate.resolve()
+
+    await expect(pending).rejects.toThrow('plugin_cancelled')
+    expect(assertActive).toHaveBeenCalledOnce()
+    expect(focusAgentChat).not.toHaveBeenCalled()
   })
 })

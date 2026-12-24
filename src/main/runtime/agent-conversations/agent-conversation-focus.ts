@@ -7,7 +7,7 @@ import {
   resolveRuntimeNavigationTarget,
   type RuntimeNavigationTarget
 } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
-import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatTabId } from '../session-tabs/chat/agent-session-tab-layout'
 import type { RpcContext } from '../rpc/core'
 import { requireStructuredAgentAudience } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -62,10 +62,11 @@ export async function focusAgentConversation(
       scrolledToMessage: false
     }
   }
+  ctx.plugin?.assertActive?.()
   const result = await ctx.runtime.focusAgentChat({
     worktreeId,
     sessionId,
-    tabId: structuredAgentSessionTabId(sessionId),
+    tabId: chatTabId(sessionId),
     ...(request.messageId ? { messageId: request.messageId } : {})
   })
   return {

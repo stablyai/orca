@@ -18,6 +18,10 @@ export type NativeChatHistoryJumpTarget =
       sequence?: number
       budget?: { pages: number }
       highlight?: true
+      /** Confirmed once the viewport actually scrolls to (or abandons) this item. */
+      onLanding?: (landed: boolean) => void
+      /** Receives a scoped canceller for the rail jump queued for this item. */
+      onRailJump?: (cancel: () => boolean) => void
     }
   | { kind: 'subagent'; agentId: string }
 
@@ -70,7 +74,7 @@ export function useNativeChatHistoryJump({
   start: (
     target: NativeChatHistoryJumpTarget,
     settled?: (result: HistoryJumpResult) => void
-  ) => void
+  ) => () => boolean
   abort: () => void
 } {
   const [pending, setPending] = useState<NativeChatHistoryJumpTarget | null>(null)
@@ -178,20 +182,41 @@ export function useNativeChatHistoryJump({
 
   // The latest pick wins; a page the previous jump started is joined, not repeated.
   const start = useCallback(
-    (target: NativeChatHistoryJumpTarget, settled?: (result: HistoryJumpResult) => void) => {
+    (
+      target: NativeChatHistoryJumpTarget,
+      settled?: (result: HistoryJumpResult) => void
+    ): (() => boolean) => {
       controllerRef.current?.abort()
       const controller = new AbortController()
       controllerRef.current = controller
       setPending(target)
+      let done = false
+      const finish = (result: HistoryJumpResult): void => {
+        if (done) {
+          return
+        }
+        done = true
+        settled?.(result)
+        if (controllerRef.current === controller) {
+          controllerRef.current = null
+          setPending(null)
+        }
+      }
+      controller.signal.addEventListener('abort', () => queueMicrotask(() => finish('aborted')), {
+        once: true
+      })
       void run(target, controller.signal)
         .catch((): HistoryJumpResult => (controller.signal.aborted ? 'aborted' : 'failed'))
-        .then((result) => {
-          settled?.(result)
-          if (controllerRef.current === controller) {
-            controllerRef.current = null
-            setPending(null)
-          }
-        })
+        .then(finish)
+      return () => {
+        if (controllerRef.current !== controller) {
+          return false
+        }
+        controllerRef.current = null
+        controller.abort()
+        setPending(null)
+        return true
+      }
     },
     [run]
   )

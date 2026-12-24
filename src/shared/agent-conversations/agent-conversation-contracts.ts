@@ -53,7 +53,7 @@ export type AgentFocusResult = {
   /** True when Orca's desktop window moved to the chat tab. */
   focused: boolean
   /** True when `messageId` was requested and the chat scrolled to and highlighted it;
-   *  false when no `messageId` was passed, the message was not found, or focus did not land. */
+   *  false when no `messageId` was passed, the message could not be reached, or focus did not land. */
   scrolledToMessage: boolean
 }
 

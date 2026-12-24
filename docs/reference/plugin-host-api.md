@@ -53,7 +53,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`automation.update`](#automationupdate) | `automation:write` | worker | yes | 1.8 | Changes an automation's name, prompt, schedule, time zone or whether it is enabled. Orca first asks the person about an automation this plugin did not create (or created before it was removed or disabled); if they decline or cannot be asked, or it changes while they are asked, nothing changes and `reason` says why. Orca also asks before a new prompt or schedule, or resuming, for any automation whose runs use extra agent settings the person chose. |
 | [`automation.delete`](#automationdelete) | `automation:write` | worker | yes | 1.8 | Deletes an automation. Orca first asks the person about an automation this plugin did not create (or created before it was removed or disabled); if they decline or cannot be asked, or it changes while they are asked, nothing changes and `reason` says why. |
 | [`agent.listSessions`](#agentlistsessions) | `history:read` | worker | no | 1.9 | Past agent sessions in Orca's Agent Session History on this computer (WSL distributions included on Windows), newest first: title, agent, workspace, branch, times, message and token counts, and whether an Orca terminal here runs it. Leaves out Antigravity IDE conversations and subagent transcripts, and never gives the conversation or file paths, though a title can be the start of its first message. `agent.resume` resumes one by its `sessionId`, for agents that resume by id. |
-| [`agent.focus`](#agentfocus) | `workspace:write` | worker | yes | 1.11 | Shows a native chat session's workspace and focuses its tab in Orca's window; desktop app only. When `messageId` is provided, scrolls to that message and briefly highlights it; if the message is not found, the chat still focuses and `scrolledToMessage` is false. |
+| [`agent.focus`](#agentfocus) | `workspace:write` | worker | yes | 1.11 | Shows a native chat session's workspace and focuses its tab in Orca's window; desktop app only. When `messageId` is provided, scrolls to that message and briefly highlights it; if the message cannot be reached, the chat still focuses and `scrolledToMessage` is false. |
 | [`editor.readTypography`](#editorreadtypography) | none | worker, panel, editor | no | 1.6 | The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. |
 
 ### `workspace.readContext`
@@ -386,7 +386,7 @@ Past agent sessions in Orca's Agent Session History on this computer (WSL distri
 
 ### `agent.focus`
 
-Shows a native chat session's workspace and focuses its tab in Orca's window; desktop app only. When `messageId` is provided, scrolls to that message and briefly highlights it; if the message is not found, the chat still focuses and `scrolledToMessage` is false.
+Shows a native chat session's workspace and focuses its tab in Orca's window; desktop app only. When `messageId` is provided, scrolls to that message and briefly highlights it; if the message cannot be reached, the chat still focuses and `scrolledToMessage` is false.
 
 ```ts
 (params: { sessionId: string; messageId?: string }) => { focused: boolean; scrolledToMessage: boolean }

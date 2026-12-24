@@ -41,13 +41,20 @@ export function stepNativeChatItemJump(
   }
 ): 'landed' | 'page' | 'stop' {
   const pending = deps.journalItems?.find((item) => item.itemId === target.id)?.body
+  const index = nativeChatSlotIndexOf(deps.slots, target.id)
   if (
     (pending?.kind === 'approval' || pending?.kind === 'question') &&
     pending.resolution.state === 'pending'
   ) {
-    return 'landed'
+    if (!target.onLanding) {
+      return 'landed'
+    }
+    // Pending approvals/questions render in the prompt dock unless a transcript slot draws them;
+    // never report a confirmed scroll-and-highlight when no row was scrolled.
+    if (index < 0) {
+      return 'stop'
+    }
   }
-  const index = nativeChatSlotIndexOf(deps.slots, target.id)
   const waiting =
     index < 0 && (target.offset !== undefined || target.highlight)
       ? waitingRowOf(deps.scrollRoot, deps.waitingSlots, target.id)
@@ -58,6 +65,7 @@ export function stepNativeChatItemJump(
     if (target.highlight) {
       highlightNativeChatMessageElement(waiting)
     }
+    target.onLanding?.(true)
     return 'landed'
   }
   // A returning reader's row inside a collapsed turn is loaded but drawn by nothing; don't page for it.

@@ -172,7 +172,7 @@ function formatAgentFocus(result: AgentFocusResult, requestedMessageId?: string)
   if (requestedMessageId !== undefined) {
     return result.scrolledToMessage
       ? `Focused chat ${id} and scrolled to message ${requestedMessageId}.`
-      : `Focused chat ${id} (message ${requestedMessageId} was not found in the transcript).`
+      : `Focused chat ${id}, but could not scroll to message ${requestedMessageId}.`
   }
   return `Focused chat ${id}.`
 }

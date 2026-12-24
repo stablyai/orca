@@ -10,6 +10,7 @@ export type NativeChatRailJump = {
   requestId: number
   offset?: number
   highlight?: true
+  onSettled?: (landed: boolean) => void
   signal: AbortSignal
 }
 
@@ -142,6 +143,7 @@ export function useNativeChatRailJumpLanding({
     if (landed) {
       onActivate(jump.messageId)
     }
+    jump.onSettled?.(landed)
     if (!jump.signal.aborted) {
       release(null)
     }

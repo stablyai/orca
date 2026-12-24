@@ -19,7 +19,7 @@ export type NativeChatNavigationRequest = {
   railJump: (NativeChatRailJump & { fromLink?: true }) | null
   /** The one slot the window keeps mounted until the request lands. */
   revealIndex: number
-  issue: (request: NavigationRequest | null) => void
+  issue: (request: NavigationRequest | null) => () => boolean
   cancelRailJump: () => void
   nextRequestId: () => number
 }
@@ -48,20 +48,48 @@ export function useNativeChatNavigationRequest(
     }
   }, [owner])
   const issue = useCallback(
-    (next: NavigationRequest | null) => {
+    (next: NavigationRequest | null): (() => boolean) => {
       railController.current?.controller.abort()
       railController.current = null
       if (next?.kind === 'rail') {
         if (owner === null) {
+          next.onSettled?.(false)
           setRequest(null)
-          return
+          return () => false
         }
         const controller = new AbortController()
+        let settled = false
+        const report = next.onSettled
+          ? (landed: boolean) => {
+              if (settled) {
+                return
+              }
+              settled = true
+              next.onSettled?.(landed)
+            }
+          : undefined
+        if (report) {
+          controller.signal.addEventListener('abort', () => report(false), { once: true })
+        }
         railController.current = { owner, controller }
-        setRequest({ ...next, owner, signal: controller.signal })
-      } else {
-        setRequest(next)
+        setRequest({
+          ...next,
+          ...(report ? { onSettled: report } : {}),
+          owner,
+          signal: controller.signal
+        })
+        return () => {
+          if (railController.current?.controller !== controller) {
+            return false
+          }
+          railController.current = null
+          controller.abort()
+          setRequest(null)
+          return true
+        }
       }
+      setRequest(next)
+      return () => false
     },
     [owner]
   )

@@ -2,9 +2,9 @@ import type { AgentChatFocusTarget } from '../../../../../shared/agent-conversat
 import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
-  isTabOwnedByThisWindow,
-  selectInOwnerWindow,
-  workspaceRefForRenderer
+  currentWindowKey,
+  ownerWindowKeyOfAgentSession,
+  ownerWindowKeyOfTab
 } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   activateStructuredAgentSessionTab,
@@ -16,15 +16,17 @@ import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { useAppStore } from '@/store/index'
 
-/** Switches to the chat's workspace, focuses its native chat tab (opening it if closed), and
- *  optionally scrolls to and highlights `messageId`. */
-export async function focusAgentChat(
-  target: AgentChatFocusTarget
-): Promise<{ focused: boolean; scrolledToMessage: boolean }> {
-  const pendingScroll = target.messageId
-    ? requestAgentChatMessageFocus(target.sessionId, target.messageId)
-    : null
+export type FocusAgentChatResult = {
+  focused: boolean
+  scrolledToMessage: boolean
+  delegateToWindowKey?: string
+  delegateTabId?: string
+}
 
+/** Switches to the chat's workspace, focuses its native chat tab (opening it if closed), and
+ *  optionally scrolls to and highlights `messageId`. When another window owns the chat, reports
+ *  that owner back to main instead of firing a one-way cross-window select. */
+export async function focusAgentChat(target: AgentChatFocusTarget): Promise<FocusAgentChatResult> {
   const state = useAppStore.getState()
   const openTab =
     findStructuredAgentSessionTab(state.unifiedTabsByWorktree, {
@@ -32,18 +34,28 @@ export async function focusAgentChat(
       sessionId: target.sessionId
     }) ?? findTabByIdOrChatAlias(state.unifiedTabsByWorktree[target.worktreeId], target.tabId)
 
-  let focused = false
-  if (openTab && openTab.contentType === 'agent-session') {
-    const hostId =
-      structuredAgentSessionOwnerForTab(state, openTab) ??
-      findKnownWorktreeById(state, target.worktreeId)?.hostId
-    if (
-      !isTabOwnedByThisWindow(target.worktreeId, openTab.id, hostId) &&
-      selectInOwnerWindow(workspaceRefForRenderer(target.worktreeId, hostId), openTab.id)
-    ) {
-      pendingScroll?.cancel()
-      return { focused: true, scrolledToMessage: false }
+  const openChatTab = openTab && openTab.contentType === 'agent-session' ? openTab : null
+  const hostId =
+    (openChatTab ? structuredAgentSessionOwnerForTab(state, openChatTab) : undefined) ??
+    findKnownWorktreeById(state, target.worktreeId)?.hostId
+  const ownerWindowKey = openChatTab
+    ? ownerWindowKeyOfTab(target.worktreeId, openChatTab.id, hostId)
+    : ownerWindowKeyOfAgentSession(target.worktreeId, target.sessionId, hostId)
+  if (ownerWindowKey !== currentWindowKey()) {
+    return {
+      focused: false,
+      scrolledToMessage: false,
+      delegateToWindowKey: ownerWindowKey,
+      ...(openChatTab ? { delegateTabId: openChatTab.id } : {})
     }
+  }
+
+  const pendingScroll = target.messageId
+    ? requestAgentChatMessageFocus(target.sessionId, target.messageId)
+    : null
+
+  let focused = false
+  if (openChatTab) {
     const activated = activateAndRevealWorkspace(
       target.worktreeId,
       hostId ? { executionHostId: hostId } : undefined
@@ -51,7 +63,7 @@ export async function focusAgentChat(
     if (activated !== false) {
       focused = activateStructuredAgentSessionTab({
         worktreeId: target.worktreeId,
-        tabId: openTab.id,
+        tabId: openChatTab.id,
         sessionId: target.sessionId,
         flashPane: true
       })

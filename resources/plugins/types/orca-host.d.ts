@@ -280,7 +280,7 @@ declare module 'orca/host' {
       result: { sessions: { sessionId: string; agent: string; title: string; workspaceId: string | null; hostId: string; branch: string | null; createdAt: number | null; updatedAt: number; messageCount: number; totalTokens: number; running: boolean }[]; truncated: boolean }
       surfaces: "worker"
     }
-    /** Shows a native chat session's workspace and focuses its tab in Orca's window; desktop app only. When `messageId` is provided, scrolls to that message and briefly highlights it; if the message is not found, the chat still focuses and `scrolledToMessage` is false. Since host API 1.11. */
+    /** Shows a native chat session's workspace and focuses its tab in Orca's window; desktop app only. When `messageId` is provided, scrolls to that message and briefly highlights it; if the message cannot be reached, the chat still focuses and `scrolledToMessage` is false. Since host API 1.11. */
     "agent.focus": {
       params: { sessionId: string; messageId?: string }
       result: { focused: boolean; scrolledToMessage: boolean }
