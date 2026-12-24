@@ -43,6 +43,7 @@ function startSession(): (exitCode: number) => void {
         cause = observed
       }
     }),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activation reads only these plan fields without a startup command.
     plan: { cwd: '/w', shellPath: '/bin/sh' } as never,
     env: {},
     proc,
