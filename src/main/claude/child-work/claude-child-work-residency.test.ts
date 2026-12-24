@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ClaudeBackgroundTaskTracker } from '../background-tasks/claude-background-task-tracker'
 import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 
@@ -525,5 +526,59 @@ describe("a workflow agent's command", () => {
     const frames = [...restarted, memberStarted, later, movedToBackground, ended('run-1')]
     expect(residencyOf([...frames, movedToBackground])).toBe('foreground')
     expect(residencyOf([...frames, ended('run-2'), movedToBackground])).toBe('background')
+  })
+
+  it.each([
+    ['the roster dropped the workflow before it ended', [workflowStarted, memberStarted]],
+    ['the roster named it before its start', [workflowStarted, roster, memberStarted]]
+  ])('shows, and can be stopped, once it outlives its workflow: %s', (_, starts) => {
+    const decoder = new ClaudeChildWorkDecoder()
+    const tracker = new ClaudeBackgroundTaskTracker(undefined, (id) =>
+      decoder.workflowMembers.has(id)
+    )
+    const see = (...frames: Record<string, unknown>[]) => {
+      for (const frame of frames) {
+        decoder.observe(frame)
+        tracker.observe(frame)
+      }
+      return tracker.stoppableTaskIds
+    }
+    const ended = (task_id: string) => ({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id,
+      status: 'completed'
+    })
+    expect(see(...starts, roster, movedToBackground)).toEqual(['run-1'])
+    expect(see({ ...roster, tasks: roster.tasks.slice(1) }, ended('run-1'))).toEqual(['bash-1'])
+    expect(decoder.live.get('bash-1')).toMatchObject({ backgrounded: true })
+    expect(see(ended('bash-1'))).toEqual([])
+  })
+
+  it('stays gone when it ends before its workflow', () => {
+    const decoder = new ClaudeChildWorkDecoder()
+    const tracker = new ClaudeBackgroundTaskTracker(undefined, (id) =>
+      decoder.workflowMembers.has(id)
+    )
+    const ended = (task_id: string) => ({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id,
+      status: 'completed'
+    })
+    for (const frame of [
+      workflowStarted,
+      roster,
+      memberStarted,
+      movedToBackground,
+      ended('bash-1'),
+      ended('run-1')
+    ]) {
+      decoder.observe(frame)
+      tracker.observe(frame)
+    }
+    expect(tracker.stoppableTaskIds).toEqual([])
+    expect(tracker.goalBackgroundWork).toBe('exited')
+    expect(decoder.live.has('bash-1')).toBe(false)
   })
 })

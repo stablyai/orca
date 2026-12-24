@@ -19,6 +19,7 @@ import {
   hasLiveClaudeBackgroundWork,
   type TrackedClaudeBackgroundTask
 } from './claude-settled-background-tasks'
+import { ClaudeWorkflowHiddenTasks } from './claude-workflow-hidden-tasks'
 import { combineClaudeBackgroundTaskRoster } from './claude-background-task-roster-merge'
 
 // Bound terminal IDs without evicting live tasks.
@@ -29,6 +30,7 @@ export class ClaudeBackgroundTaskTracker {
   private readonly tasks = new Map<string, TrackedClaudeBackgroundTask>()
   private readonly retention = new ClaudeSettledBackgroundTasks()
   private readonly terminalTaskIds = new Set<string>()
+  private readonly hidden: ClaudeWorkflowHiddenTasks
   private aggregateRosterObserved = false
   private coverageIncomplete = false
   private monitoring = false
@@ -38,7 +40,9 @@ export class ClaudeBackgroundTaskTracker {
     private readonly now: () => number = () => Date.now(),
     /** A workflow agent's own command, which its workflow's row stands for. */
     private readonly isWorkflowMember: (id: string) => boolean = () => false
-  ) {}
+  ) {
+    this.hidden = new ClaudeWorkflowHiddenTasks(isWorkflowMember)
+  }
 
   get state(): AgentSessionBackgroundTaskState | null {
     if (!this.monitoring) {
@@ -96,6 +100,7 @@ export class ClaudeBackgroundTaskTracker {
     this.tasks.clear()
     this.retention.clear()
     this.terminalTaskIds.clear()
+    this.hidden.clear()
     this.aggregateRosterObserved = false
     this.coverageIncomplete = false
     return this.refreshMonitoring()
@@ -124,8 +129,12 @@ export class ClaudeBackgroundTaskTracker {
       return true
     }
     const id = taskId(message)
-    if (!id || this.isWorkflowMember(id)) {
+    if (!id) {
       return false
+    }
+    if (this.isWorkflowMember(id)) {
+      this.hidden.observe(id, message, this.tasks.get(id))
+      return this.tasks.delete(id)
     }
     if (message.subtype === 'task_notification') {
       // A terminal notification settles liveness even if its status is unreadable.
@@ -218,6 +227,7 @@ export class ClaudeBackgroundTaskTracker {
     const prior = new Map(this.tasks)
     this.aggregateRosterObserved = true
     this.tasks.clear()
+    const hidden = this.hidden.takeAll()
     const roster = new Map<string, TrackedClaudeBackgroundTask>()
     let coverageIncomplete = false
     for (const valueTask of value) {
@@ -234,14 +244,12 @@ export class ClaudeBackgroundTaskTracker {
         coverageIncomplete = true
         continue
       }
-      if (this.isWorkflowMember(id)) {
-        continue
-      }
       // Only explicitly rostered IDs supersede terminal evidence; preserve finished foreground IDs.
       this.terminalTaskIds.delete(id)
-      const existing = prior.get(id) ?? this.retention.resume(id)
+      const existing = prior.get(id) ?? hidden.get(id) ?? this.retention.resume(id)
       const kind = classifyClaudeBackgroundTaskKind(task.task_type)
-      roster.set(id, {
+      const shown = this.isWorkflowMember(id) ? this.hidden : roster
+      shown.set(id, {
         backgrounded: true,
         liveInTurn: true,
         kind: kind !== 'unknown' ? kind : (existing?.kind ?? 'unknown'),
@@ -296,6 +304,9 @@ export class ClaudeBackgroundTaskTracker {
   }
 
   private refreshMonitoring(): boolean {
+    for (const [id, task] of this.hidden.takeOutlived()) {
+      this.tasks.set(id, task)
+    }
     const details = this.backgroundTaskDetails()
     if (details.length === 0 && this.retention.hasSettled) {
       this.retention.flushSettled()
