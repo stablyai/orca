@@ -5,6 +5,7 @@ import {
 import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
 import {
   findCliCommand,
+  firstRunnable,
   resolveCliCommand
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
@@ -149,10 +150,18 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string> {
       return opencode
     }
   }
-  return (
-    managedAgentCommand('opencode2') ??
-    (mounts.length ? `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode` : 'opencode')
+  const managed = managedAgentCommand('opencode2')
+  if (managed || !allowed) {
+    return managed ?? 'opencode'
+  }
+  // Preserve execvp's last resort for entries the CLI search dropped or trimmed, with the same mount check.
+  const extra = process.env.PATH?.split(':').filter((dir) => !dir || dir.trim() !== dir) ?? []
+  const fallback = await runCliFsReadsAsync(
+    firstRunnable(process.platform, extra, ['opencode']),
+    {},
+    allowed
   )
+  return fallback ? resolve(fallback) : `${WINDOWS_ONLY_AGENT_CLI_DIR}/opencode`
 }
 
 export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
