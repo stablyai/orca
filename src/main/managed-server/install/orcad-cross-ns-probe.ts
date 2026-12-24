@@ -69,17 +69,17 @@ export const CROSS_NS_NODE_SOCKET_PROBE =
   'const t=net.createConnection({host:h,port:p});const tm=setTimeout(onTo,1000);t.setTimeout(1000);' +
   't.on("connect",()=>{conn=true;t.write(`GET / HTTP/1.1\\r\\nHost: ${u.host}\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\\r\\nSec-WebSocket-Version: 13\\r\\n\\r\\n`);});' +
   't.on("data",(ch)=>{buf=Buffer.concat([buf,ch]);if(buf.length>8192)return done("UNKNOWN");' +
-  'if(buf.length>=5&&!buf.subarray(0,5).toString("latin1").startsWith("HTTP/"))return done(er);' +
+  'if(buf.length>=5&&!buf.subarray(0,5).toString("latin1").startsWith("HTTP/"))return done(rv());' +
   'const i=buf.indexOf("\\r\\n\\r\\n");if(i<0)return;' +
-  'const st=buf.subarray(0,i).toString("latin1");if(!/^HTTP\\/1\\.1 101\\b/i.test(st))return done(/^HTTP\\/1\\.[01] (?:[23]\\d\\d|40[1345])\\b/i.test(st)?er:"UNKNOWN");' +
+  'const st=buf.subarray(0,i).toString("latin1");if(!/^HTTP\\/1\\.1 101\\b/i.test(st))return done(/^HTTP\\/1\\.[01] (?:[23]\\d\\d|40[1345])\\b/i.test(st)?rv():"UNKNOWN");' +
   'if(!sent){sent=true;t.write(wf);}' +
   'const b=buf.subarray(i+4);if(b.length<2)return;' +
   'let ln=b[1]&127,o=2;if(ln===126){if(b.length<4)return;ln=(b[2]<<8)|b[3];o=4;}else if(ln===127)return done("UNKNOWN");' +
   'if(b.length<o+ln)return;const f=b.subarray(o,o+ln).toString("utf8");' +
   'if((b[0]&15)===8)return done(f.includes("Invalid e2ee_hello")?"BUSY":"UNKNOWN");' +
-  'try{const j=JSON.parse(f);done(j&&j.type==="e2ee_ready"?(!kp||j.desktopPublicKeyB64===kp?"BUSY":typeof j.desktopPublicKeyB64==="string"?er:"UNKNOWN"):"UNKNOWN");}catch{done("UNKNOWN");}});' +
+  'try{const j=JSON.parse(f);done(j&&j.type==="e2ee_ready"?(!kp||j.desktopPublicKeyB64===kp?"BUSY":typeof j.desktopPublicKeyB64==="string"?rv():"UNKNOWN"):"UNKNOWN");}catch{done("UNKNOWN");}});' +
   't.on("end",()=>done("UNKNOWN"));t.on("close",()=>done("UNKNOWN"));t.on("timeout",onTo);' +
-  't.on("error",(te)=>done(te&&te.code==="ECONNREFUSED"?er:te&&te.code==="ETIMEDOUT"&&!conn&&nl(h,p)?rv():"UNKNOWN"));return true;}catch{return false;}}' +
+  't.on("error",(te)=>done(te&&te.code==="ECONNREFUSED"?rv():te&&te.code==="ETIMEDOUT"&&!conn&&nl(h,p)?rv():"UNKNOWN"));return true;}catch{return false;}}' +
   'if(!s){if(w&&tcp(X(l)?"MISSING_SOCK":"CLEAN"))return;E(X(l)||X(m)?"BAD_META":"CLEAN");}' +
   'const c=net.createConnection(s);c.setTimeout(1000);' +
   'c.on("connect",()=>{c.destroy();E("BUSY");});c.on("timeout",()=>{c.destroy();E("UNKNOWN");});' +
@@ -108,9 +108,10 @@ export function posixCrossNamespaceDeadProbeCommand(
   const slotProbe =
     `{ unset BUN_OPTIONS BUN_BE_BUN; ${selectRt} && ` +
     'if [ -f "$(dirname "$orcad_runtime")/.aot" ] && [ "$(cat "$(dirname "$orcad_runtime")/.aot" 2>/dev/null)" = "1" ]; then ' +
-    '"$orcad_runtime" --orca-internal-child cross-ns-socket-probe "$orcad_np_m" "$orcad_np_l" "$orcad_np_r" || ' +
-    '{ orcad_np_f="${orcad_llock:-$(dirname "$orcad_np_m")/.orcad-probe}.p.$$.cjs"; trap \'rm -f "$orcad_np_f" 2>/dev/null\' EXIT; printf "%s" "$orcad_np_js" > "$orcad_np_f" 2>/dev/null && ' +
-    '"$orcad_runtime" --orca-internal-child run-script "$orcad_np_f" "$orcad_np_m" "$orcad_np_l" "$orcad_np_r"; }; ' +
+    'orcad_np_aot=$("$orcad_runtime" --orca-internal-child cross-ns-socket-probe "$orcad_np_m" "$orcad_np_l" "$orcad_np_r") || orcad_np_aot=; ' +
+    'if [ -n "$orcad_np_aot" ] && [ "$orcad_np_aot" != "UNKNOWN" ]; then printf "%s\\n" "$orcad_np_aot"; ' +
+    'else orcad_np_f="${orcad_llock:-$(dirname "$orcad_np_m")/.orcad-probe}.p.$$.cjs"; trap \'rm -f "$orcad_np_f" 2>/dev/null\' EXIT; printf "%s" "$orcad_np_js" > "$orcad_np_f" 2>/dev/null && ' +
+    '"$orcad_runtime" --orca-internal-child run-script "$orcad_np_f" "$orcad_np_m" "$orcad_np_l" "$orcad_np_r"; fi; ' +
     'else BUN_BE_BUN=1 "$orcad_runtime" -e "$orcad_np_js" "$orcad_np_m" "$orcad_np_l" "$orcad_np_r"; fi; }'
   return (
     `orcad_np_m=${metaPath}; orcad_np_l=${lockPath}; orcad_np_r=${readinessPath}; ` +

@@ -252,6 +252,27 @@ describe('runOrcadInternalCrossNsSocketProbe loopback timeout fallback', () => {
     writeFileSync(lockPath2, JSON.stringify({ pid: 424244 }))
     socket2.emit('error', errno('ETIMEDOUT'))
     expect(await pendingEtimedout).toBe('MISSING_SOCK')
+
+    const dir3 = tempDir()
+    const metaPath3 = join(dir3, 'orca-runtime.json')
+    const lockPath3 = join(dir3, 'orcad.lock')
+    writeFileSync(
+      metaPath3,
+      JSON.stringify({
+        pid: 424242,
+        transports: [{ kind: 'websocket', endpoint: 'ws://127.0.0.1:6800' }]
+      })
+    )
+    const socket3 = new HangingTcpSocket()
+    const pendingRefused = runProbe({
+      metaPath: metaPath3,
+      lockPath: lockPath3,
+      socket: socket3,
+      loopbackDeps: procNetDeps(`${PROC_TCP_HEADER}\n`)
+    })
+    writeFileSync(lockPath3, JSON.stringify({ pid: 424245 }))
+    socket3.emit('error', errno('ECONNREFUSED'))
+    expect(await pendingRefused).toBe('MISSING_SOCK')
   })
 
   it('recovers as CLEAN when ETIMEDOUT fires before connect and no listener exists', async () => {

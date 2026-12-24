@@ -122,12 +122,12 @@ export function runOrcadInternalCrossNsSocketProbe(
         socket.destroy()
         done(value)
       }
-      const timeoutRefusedResult = (): string =>
+      const refusedVerdict = (): string =>
         refusedResult === 'CLEAN' && existsSync(lockPath) ? 'MISSING_SOCK' : refusedResult
       const onTimeout = (): void => {
         finish(
           !connected && hasNoLinuxLoopbackTcpListener(host, port, options?.loopbackDeps)
-            ? timeoutRefusedResult()
+            ? refusedVerdict()
             : 'UNKNOWN'
         )
       }
@@ -146,7 +146,7 @@ export function runOrcadInternalCrossNsSocketProbe(
           return
         }
         if (buf.length >= 5 && !buf.subarray(0, 5).toString('latin1').startsWith('HTTP/')) {
-          finish(refusedResult)
+          finish(refusedVerdict())
           return
         }
         const headerEnd = buf.indexOf('\r\n\r\n')
@@ -157,7 +157,9 @@ export function runOrcadInternalCrossNsSocketProbe(
         if (!/^HTTP\/1\.1 101\b/i.test(statusLine)) {
           // Live orcad WebSocketServer upgrades valid GET / requests to 101 (or drops at TCP accept); 2xx/3xx/401/403/404/405 prove another HTTP service.
           finish(
-            /^HTTP\/1\.[01] (?:[23]\d\d|40[1345])\b/i.test(statusLine) ? refusedResult : 'UNKNOWN'
+            /^HTTP\/1\.[01] (?:[23]\d\d|40[1345])\b/i.test(statusLine)
+              ? refusedVerdict()
+              : 'UNKNOWN'
           )
           return
         }
@@ -195,7 +197,7 @@ export function runOrcadInternalCrossNsSocketProbe(
             if (!expectedPubKey || reply.desktopPublicKeyB64 === expectedPubKey) {
               finish('BUSY')
             } else if (typeof reply.desktopPublicKeyB64 === 'string') {
-              finish(refusedResult)
+              finish(refusedVerdict())
             } else {
               finish('UNKNOWN')
             }
@@ -211,14 +213,14 @@ export function runOrcadInternalCrossNsSocketProbe(
       socket.on('timeout', onTimeout)
       socket.on('error', (error: NodeJS.ErrnoException) => {
         if (error?.code === 'ECONNREFUSED') {
-          finish(refusedResult)
+          finish(refusedVerdict())
           return
         }
         finish(
           error?.code === 'ETIMEDOUT' &&
             !connected &&
             hasNoLinuxLoopbackTcpListener(host, port, options?.loopbackDeps)
-            ? timeoutRefusedResult()
+            ? refusedVerdict()
             : 'UNKNOWN'
         )
       })
