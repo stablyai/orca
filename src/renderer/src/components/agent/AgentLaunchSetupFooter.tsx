@@ -75,7 +75,7 @@ export function AgentLaunchSetupSelectFooter({
   }
   const showOptions = installed && !searching
   const optionsDocked = Boolean(effortSlot)
-  const showDone = Boolean(onDone) && optionsDocked
+  const showDone = Boolean(onDone) && optionsDocked && installed
   const column =
     effortSlot && installed
       ? createPortal(
@@ -120,12 +120,14 @@ export function AgentLaunchSetupSelectFooter({
           onEdit={onEdit}
         />
       ) : null}
-      <div className="flex min-w-0 items-center gap-2">
-        {permissionRow ?? (showOptions ? children : null)}
-        {showDone && onDone ? (
-          <AgentLaunchSetupDoneButton disabled={disabled} onDone={onDone} />
-        ) : null}
-      </div>
+      {permissionRow || showDone || (showOptions && Boolean(children)) ? (
+        <div className="flex min-w-0 items-center gap-2">
+          {permissionRow ?? (showOptions ? children : null)}
+          {showDone && onDone ? (
+            <AgentLaunchSetupDoneButton disabled={disabled} onDone={onDone} />
+          ) : null}
+        </div>
+      ) : null}
       {permissionRow && showOptions ? children : null}
       {column}
     </div>
