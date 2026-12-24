@@ -797,7 +797,7 @@ describe('durable workspace botOwner', () => {
             orchestrationProvenance: prov
           }),
           recordCreatedWorktreeLineage: () => ({}),
-          notifyActivateWorktree: () => {},
+          workspaceNavigation: { activate: () => {} },
           invalidateResolvedWorktreeCache: () => {},
           invalidateWorktreeScanCacheForRepo: () => {},
           notifyWorktreesChanged: () => {},
