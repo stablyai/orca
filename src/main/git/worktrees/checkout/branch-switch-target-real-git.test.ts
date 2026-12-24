@@ -52,4 +52,17 @@ describe('resolveBranchSwitchTarget against real Git', () => {
       resolveBranchSwitchTarget(repoPath, { kind: 'remote', name: 'origin/main' }, {})
     ).resolves.toEqual({ branch: 'main' })
   })
+
+  it.each(['@', 'feat　space', 'a b'])('switches to the valid Git branch %j', async (name) => {
+    git(repoPath, 'branch', '--quiet', name)
+    await expect(resolveBranchSwitchTarget(repoPath, { kind: 'local', name }, {})).resolves.toEqual(
+      { branch: name }
+    )
+  })
+
+  it('creates a new branch named @', async () => {
+    await expect(
+      resolveBranchSwitchTarget(repoPath, { kind: 'new', name: '@' }, {})
+    ).resolves.toEqual({ branch: '@', creation: { kind: 'new' } })
+  })
 })
