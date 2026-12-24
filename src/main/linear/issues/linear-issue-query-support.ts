@@ -73,6 +73,7 @@ export function mapRawIssueForWorkspace(
     estimate: issue.estimate ?? null,
     priority: issue.priority,
     dueDate: issue.dueDate ?? null,
+    ...(issue.createdAt ? { createdAt: issue.createdAt } : {}),
     updatedAt: issue.updatedAt,
     workspaceId: entry.workspace.id,
     workspaceName: entry.workspace.organizationName

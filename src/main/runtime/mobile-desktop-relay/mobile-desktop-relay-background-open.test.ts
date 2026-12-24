@@ -59,12 +59,47 @@ function relayWithResolve(resolveImpl?: MobileDesktopRelayHosts['resolve']) {
 }
 
 describe('a relayed request opening a link to a WSL host', () => {
+  it('asks a phone’s refusal worded for the phone, and a desktop client’s for a computer', async () => {
+    const { relay, resolve, client, replies } = relayWithResolve()
+    const request = { id: 'r1', method: 'worktree.activate' }
+    const phone = {
+      ...client,
+      delegatedScope: undefined,
+      connectionId: 'phone-1',
+      deviceId: 'phone'
+    }
+    await relay.forward(phone, 'wsl-1', request, JSON.stringify(request))
+    await relay.forward(client, 'wsl-2', request, JSON.stringify(request))
+    await vi.waitFor(() => expect(replies).toHaveLength(2))
+    expect(resolve).toHaveBeenCalledWith(
+      'wsl-1',
+      'worktree.activate',
+      expect.any(AbortSignal),
+      false,
+      'phone'
+    )
+    expect(resolve).toHaveBeenCalledWith(
+      'wsl-2',
+      'worktree.activate',
+      expect.any(AbortSignal),
+      false,
+      'computer'
+    )
+    relay.dispose()
+  })
+
   it('asks the host prepared without a wake when its client tagged it a poll', async () => {
     const { relay, resolve, client, replies } = relayWithResolve()
     const request = { id: 'r1', method: 'repo.list', idlePassive: true }
     await relay.forward(client, 'wsl-1', request, JSON.stringify(request))
     await vi.waitFor(() => expect(replies).toHaveLength(1))
-    expect(resolve).toHaveBeenCalledWith('wsl-1', 'repo.list', expect.any(AbortSignal), true)
+    expect(resolve).toHaveBeenCalledWith(
+      'wsl-1',
+      'repo.list',
+      expect.any(AbortSignal),
+      true,
+      'computer'
+    )
     relay.dispose()
   })
 
@@ -77,7 +112,8 @@ describe('a relayed request opening a link to a WSL host', () => {
       'wsl-1',
       'worktree.activate',
       expect.any(AbortSignal),
-      false
+      false,
+      'computer'
     )
     relay.dispose()
   })
@@ -97,12 +133,35 @@ describe('a relayed request opening a link to a WSL host', () => {
       'wsl-1',
       'worktree.activate',
       expect.any(AbortSignal),
-      false
+      false,
+      'computer'
     )
     pollOpen.resolve(null)
     await vi.waitFor(() => expect(replies.length).toBeGreaterThanOrEqual(2))
     relay.dispose()
   })
+
+  it.each([undefined, true])(
+    'asks again for a person’s call that joined a refused feed (feed tagged: %s)',
+    async (feedTag) => {
+      const untagged = Promise.withResolvers<null>()
+      const { relay, resolve, client, replies } = relayWithResolve(
+        async (_id, _method, _signal, _background, _audience, personAsked) =>
+          personAsked ? null : untagged.promise
+      )
+      const timer = { id: 'timer', method: 'runtime.clientEvents.subscribe', personAsked: feedTag }
+      await relay.forward(client, 'wsl-1', timer, JSON.stringify(timer))
+      const call = { id: 'call', method: 'repo.list', personAsked: true }
+      await relay.forward(client, 'wsl-1', call, JSON.stringify(call))
+      untagged.reject(new Error('The host is down.'))
+      await vi.waitFor(() => expect(replies).toHaveLength(2))
+      expect(resolve.mock.calls.map((args) => [args[1], args[5]])).toEqual([
+        ['runtime.clientEvents.subscribe', undefined],
+        ['repo.list', true]
+      ])
+      relay.dispose()
+    }
+  )
 
   it('lets a second poll join a link still opening for the first, without ending it', async () => {
     const pollOpen = Promise.withResolvers<null>()

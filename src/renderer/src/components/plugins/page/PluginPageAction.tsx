@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// Why: the install and enable buttons and their failure copy.
 import { useState } from 'react'
 import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'

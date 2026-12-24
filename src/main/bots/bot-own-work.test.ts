@@ -20,6 +20,14 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import { botOthersWorkScope, scopeBotActivityForStatus } from '../../shared/bots/bot-others-work'
 import type { BotSessionActivityRow } from '../../shared/bots/bot-activity-model'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import { agentSessionConversationView } from '../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 
 const BOT = makeTestBot({ id: 'bot-1', folderWorkspaceId: 'home-1' })
 const alice: BotRequestAsker = {
@@ -100,6 +108,7 @@ function read(
     reader,
     sources: {
       getOrchestrationDb: () => db,
+      getExistingOrchestrationDb: () => db,
       listAutomationRuns: () => [],
       showAutomation: () => {
         throw new Error('gone')
@@ -246,6 +255,7 @@ it('shows each reader, in Chats by default, exactly the chats and live workers t
   }
   const sources = {
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     listAutomationRuns: () => [],
     showAutomation: () => {
       throw new Error('gone')
@@ -306,6 +316,7 @@ it('keeps a chat in Mine for a worker of theirs the rows leave out, an older fin
   }
   const sources = {
     getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
     listAutomationRuns: () => [],
     showAutomation: () => {
       throw new Error('gone')
@@ -391,4 +402,46 @@ it('counts a teammate’s chat and the worker they start under the owner’s cha
   const alices = await read(ALICE, base)
   expect(alices?.chatIds).toEqual(['chat-owner'])
   expect(alices?.dispatchIds).toEqual([])
+})
+
+it('counts its group room member chat as its own after one of its automations ran there', async () => {
+  const room = testOrcaSessionId('bot-group-member-4d1f6c2a-0b8e-4f53-9a51-7c1b2d3e4f50')
+  const base = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: room }))
+  const record = agentSessionConversationView({
+    ...base,
+    conversationName: 'Launch room',
+    location: { ...base.location, workspaceId: folderWorkspaceKey(BOT.folderWorkspaceId) }
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the read uses.
+  const automation = {
+    id: 'auto-room',
+    name: 'Morning standup',
+    workspaceId: folderWorkspaceKey(BOT.folderWorkspaceId),
+    bot: { botId: BOT.id, runsIn: 'chat', chat: { sessionId: room } }
+  } as unknown as Automation
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the read uses.
+  const run = {
+    id: 'run-room',
+    automationId: automation.id,
+    chatSessionId: room
+  } as unknown as AutomationRun
+  const host: BotChatTreeHost = {
+    bots: () => [BOT],
+    externalConversations: () => [],
+    chatTabs: async () => [],
+    statusRows: () => [],
+    automations: () => [automation],
+    automationRuns: () => new Map([[automation.id, [run]]]),
+    recordedWorkers: async () => [],
+    sessionRecords: async () => ({
+      getRecord: (id) => (id === room ? record : null),
+      listRecords: () => [record]
+    }),
+    db: () => db,
+    dispatchWorkers: async () => [],
+    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null }
+  }
+  expect((await readBotOwnWork(host)).chats[BOT.id]).toEqual([
+    { paneKey: chatPaneKey(room), title: 'Launch room' }
+  ])
 })

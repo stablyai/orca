@@ -114,11 +114,11 @@ export function useFileExplorerNodeCommands({
     pathOwner
   })
 
-  // Delete the multi-selection only when the context-menu target belongs to it.
+  // Like the Delete key, skip rows behind an outside folder link; main refuses their writes.
   const handleContextMenuDelete = useCallback(
     (node: TreeNode) => {
       if (selectedPaths.has(node.path) && selectedNodes.length > 1) {
-        requestDeleteAll(selectedNodes)
+        requestDeleteAll(selectedNodes.filter((selected) => !selected.outsideProject))
       } else {
         requestDelete(node)
       }

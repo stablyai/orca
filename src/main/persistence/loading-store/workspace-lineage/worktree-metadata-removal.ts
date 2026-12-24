@@ -1,3 +1,4 @@
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
@@ -83,6 +84,8 @@ export function removeWorktreeMetaRowsBatch(
     }
   }
 
+  // Removing session owners can notify readers before the metadata save.
+  invalidateWorktreeMetaStructureIndex(state.worktreeMeta)
   // Match legacy deletion scope; surviving hosts retain their identity rows.
   removeWorktreeMetadataForTargets(state, targets)
 
