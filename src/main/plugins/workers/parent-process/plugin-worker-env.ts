@@ -156,8 +156,7 @@ export function resolvePluginHostAotLaunch(): {
     ...desktopAppResourcesPathEnv(),
     ...(serialization === 'json' ? { [PLUGIN_HOST_STRUCTURED_IPC_ENV]: '1' } : {})
   }
-  // Keep ELECTRON_RUN_AS_NODE: on Windows a plugin's bare `orca` resolves in cwd to Orca.exe, which would open the desktop app.
-  deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
+  deleteEnvKeys(env, ['ELECTRON_RUN_AS_NODE', 'BUN_BE_BUN', 'BUN_OPTIONS'])
   env.BUN_OPTIONS = '--smol'
   return {
     program,
