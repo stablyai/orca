@@ -169,18 +169,22 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
-  setPairedRuntimeProxyResolver((target) =>
-    lookupPairedRuntimeRoute(target, async (origin) => {
-      const decision = await control.call(
-        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-        { op: 'pairedSystemProxy', origin },
-        abortSignal
-      )
-      if (typeof decision !== 'string') {
-        throw new Error('Desktop system proxy lookup unavailable')
-      }
-      return decision
-    })
+  setPairedRuntimeProxyResolver((target, environmentId) =>
+    lookupPairedRuntimeRoute(
+      target,
+      async (origin) => {
+        const decision = await control.call(
+          BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+          { op: 'pairedSystemProxy', origin },
+          abortSignal
+        )
+        if (typeof decision !== 'string') {
+          throw new Error('Desktop system proxy lookup unavailable')
+        }
+        return decision
+      },
+      environmentId
+    )
   )
   registerCleanup(() => setPairedRuntimeProxyResolver(null))
   registerCleanup(() => setNetworkProxySettingsSource(null))

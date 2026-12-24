@@ -38,7 +38,9 @@ export function installElectronNativeServices(): void {
   setDefaultProxySessionResolver((policy) =>
     policy === 'system' ? session.fromPartition('orca-system-proxy') : session.defaultSession
   )
-  setPairedRuntimeProxyResolver(lookupPairedRuntimeRoute)
+  setPairedRuntimeProxyResolver((target, environmentId) =>
+    lookupPairedRuntimeRoute(target, undefined, environmentId)
+  )
   // Desktop integrations use Chromium networking; Node differs in proxy environment and user agent.
   setMainHttpClient(electronHttpClient)
   // Only Electron supplies streaming speech services; other hosts reject speech calls.

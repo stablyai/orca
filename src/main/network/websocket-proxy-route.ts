@@ -7,6 +7,7 @@ import { matchesProxyBypassRules } from '../../shared/network/proxy-bypass-rules
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import {
   isWebSocketProxyBypassed,
+  resolvePairedEnvProxyUrl,
   resolveEnvProxyUrlForWebSocket
 } from '../../shared/network/websocket/env-proxy-websocket-agent'
 import {
@@ -65,12 +66,16 @@ export async function resolvePairedSystemProxy(origin: string): Promise<string |
 // Paired hosts can be reachable only through a private route. Never race it with a direct dial.
 export async function lookupPairedRuntimeRoute(
   target: URL,
-  resolveSystem = resolvePairedSystemProxy
+  resolveSystem = resolvePairedSystemProxy,
+  environmentId?: string
 ): Promise<WebSocketRoute | null> {
   if (isLoopbackAddress(target.hostname)) {
     return null
   }
   const settings = readNetworkProxySettings()
+  if (environmentId && settings?.pairedRuntimeDirectServerIds?.includes(environmentId)) {
+    return null
+  }
   if (settings?.httpProxyUrl?.trim()) {
     const port = Number(target.port || (target.protocol === 'wss:' ? 443 : 80))
     const rules = normalizeProxyBypassRules(settings.httpProxyBypassRules).split(';')
@@ -83,15 +88,19 @@ export async function lookupPairedRuntimeRoute(
       throw new Error('Invalid paired runtime proxy')
     }
     const proxy = new URL(configured.value)
-    if (proxy.protocol !== 'http:' && proxy.protocol !== 'https:') {
-      throw new Error('Paired runtime connections require an HTTP or HTTPS proxy')
+    if (proxy.protocol === 'socks5:') {
+      // Chromium resolves SOCKS5 destination names at the proxy.
+      proxy.protocol = 'socks5h:'
+    }
+    if (!['http:', 'https:', 'socks5h:'].includes(proxy.protocol)) {
+      throw new Error('Paired runtime connections require an HTTP, HTTPS or SOCKS5 proxy')
     }
     return { proxy, directFallback: false }
   }
   if (isWebSocketProxyBypassed(target)) {
     return null
   }
-  const inherited = resolveEnvProxyUrlForWebSocket(target)
+  const inherited = resolvePairedEnvProxyUrl(target)
   if (inherited) {
     return { proxy: inherited, directFallback: false }
   }
@@ -107,10 +116,14 @@ export async function lookupPairedRuntimeRoute(
     return null
   }
   const proxy = rules.proxies[0]
-  if (!proxy || !/^https?:/.test(proxy)) {
-    throw new Error('Paired runtime connections require an HTTP or HTTPS proxy')
+  if (!proxy || !/^(?:https?|socks5):/.test(proxy)) {
+    throw new Error('Paired runtime connections require an HTTP, HTTPS or SOCKS5 proxy')
   }
-  return { proxy: new URL(proxy), directFallback: false }
+  const url = new URL(proxy)
+  if (url.protocol === 'socks5:') {
+    url.protocol = 'socks5h:'
+  }
+  return { proxy: url, directFallback: false }
 }
 
 export function createCachedWebSocketRouteResolver(

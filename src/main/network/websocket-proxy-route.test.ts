@@ -118,10 +118,61 @@ describe('lookupWebSocketRoute', () => {
   })
 
   it('rejects unsupported explicit proxies without leaking credentials or dialing directly', async () => {
-    setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'socks5://user:pass@127.0.0.1:1080' }))
+    setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'socks4://user:pass@127.0.0.1:1080' }))
     await expect(lookupPairedRuntimeRoute(new URL('ws://10.0.0.4:6768'))).rejects.toThrow(
-      /^Paired runtime connections require an HTTP or HTTPS proxy$/
+      /^Paired runtime connections require an HTTP, HTTPS or SOCKS5 proxy$/
     )
+  })
+
+  it('honors SOCKS5 for paired routes without changing generic proxy selection', async () => {
+    const target = new URL('wss://paired.example:6768')
+    const resolveSystem = vi.fn(async () => 'SOCKS5 os.example:1080; DIRECT')
+    setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'socks5://app.example:1080' }))
+    expect(await lookupPairedRuntimeRoute(target, resolveSystem)).toEqual({
+      proxy: new URL('socks5h://app.example:1080'),
+      directFallback: false
+    })
+
+    setNetworkProxySettingsSource(null)
+    vi.stubEnv('ALL_PROXY', 'socks5://env.example:1080')
+    expect(await lookupPairedRuntimeRoute(target, resolveSystem)).toEqual({
+      proxy: new URL('socks5://env.example:1080'),
+      directFallback: false
+    })
+    vi.stubEnv('HTTPS_PROXY', 'socks5h://secure.example:1081')
+    expect(await lookupPairedRuntimeRoute(target, resolveSystem)).toEqual({
+      proxy: new URL('socks5h://secure.example:1081'),
+      directFallback: false
+    })
+    vi.stubEnv('HTTPS_PROXY', '')
+    vi.stubEnv('ALL_PROXY', '')
+    expect(await lookupPairedRuntimeRoute(target, resolveSystem)).toEqual({
+      proxy: new URL('socks5h://os.example:1080'),
+      directFallback: false
+    })
+  })
+
+  it('applies a deliberate direct preference only to its saved server on fresh dials', async () => {
+    const target = new URL('wss://paired.example:6768')
+    let directIds = ['server-a']
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: 'http://app.example:3128',
+      pairedRuntimeDirectServerIds: directIds
+    }))
+    expect(await lookupPairedRuntimeRoute(target, undefined, 'server-a')).toBeNull()
+    expect(await lookupPairedRuntimeRoute(target, undefined, 'server-b')).toEqual({
+      proxy: new URL('http://app.example:3128'),
+      directFallback: false
+    })
+    expect(await lookupPairedRuntimeRoute(target)).toEqual({
+      proxy: new URL('http://app.example:3128'),
+      directFallback: false
+    })
+    directIds = []
+    expect(await lookupPairedRuntimeRoute(target, undefined, 'server-a')).toEqual({
+      proxy: new URL('http://app.example:3128'),
+      directFallback: false
+    })
   })
 
   it("uses Orca's proxy setting, honoring its bypass rules", async () => {
