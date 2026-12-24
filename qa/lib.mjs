@@ -26,13 +26,17 @@ export async function step(name, fn, max = 1800) {
   return v
 }
 export function hold(d) { spawn('wsl.exe', ['-d', d, '--', 'sleep', 'infinity'], { detached: true, stdio: 'ignore', windowsHide: true }).unref(); execFileSync('ping', ['-n', '4', '127.0.0.1']) }
-export const CDP = 9881, INSP = 9899, bin = join(tmp, 'stand-in'), agentLog = join(bin, 'claude-stand-in.jsonl.turns.log')
+// a leftover child can keep the old port, so every start takes a new pair
+const portFile = join(tmp, 'app.port')
+export let CDP = existsSync(portFile) ? Number(readFileSync(portFile, 'utf8')) : 9881, INSP = CDP + 1
+export const bin = join(tmp, 'stand-in'), agentLog = join(bin, 'claude-stand-in.jsonl.turns.log')
 export function buildAgent() { mkdirSync(bin, { recursive: true }); return sh(join(root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', join(here, 'stand-in-claude.cjs'), '--outfile', join(bin, 'claude.exe')], 120000).slice(-200) + ' version: ' + sh(join(bin, 'claude.exe'), ['--version']) }
 let n = 0
 export async function startApp(tag = 'a', extra = {}) {
   const h = join(tmp, `home-${tag}`), ud = join(tmp, `ud-${tag}`)
   for (const d of ['AppData/Roaming', 'AppData/Local', '.claude', '.codex']) mkdirSync(join(h, d), { recursive: true })
   mkdirSync(ud, { recursive: true }); writeFileSync(join(h, '.gitconfig'), '[user]\n\tname = qa\n\temail = qa@example.invalid\n')
+  CDP = 20000 + Math.floor(Math.random() * 20000); INSP = CDP + 1; writeFileSync(portFile, String(CDP))
   const env = {}
   for (const [k, v] of Object.entries(process.env)) if (!/^(ORCA_|GITHUB_|ACTIONS_|RUNNER_|QA_|CI$|NODE_OPTIONS$|WSL_UTF8$|WSLENV$|GH_|PATH$)/i.test(k)) env[k] = v
   Object.assign(env, { PATH: `${bin};${process.env.PATH}`, USERPROFILE: h, HOME: h, APPDATA: join(h, 'AppData/Roaming'), LOCALAPPDATA: join(h, 'AppData/Local'), CLAUDE_CONFIG_DIR: join(h, '.claude'), CODEX_HOME: join(h, '.codex'), ORCA_BACKGROUND_LAUNCH: '1' }, extra)
@@ -119,3 +123,5 @@ export const allSnap = () => 'files\n' + snap('qarun', 'qastop') + '\n' + winSna
 export const letter = (l = 'R') => sh('pwsh', ['-NoProfile', '-File', join(here, 'letters.ps1'), l]) + ' | net use: ' + cmd('net use').split(/\r?\n/).filter((x) => /[A-Z]:/.test(x)).join(' ; ') + ' | subst: ' + cmd('subst')
 export async function clear(l) { const o = []; for (let i = 0; i < 6; i++) { const r = cmd(`net use ${l}: /delete /y`).replace(/\s+/g, ' '); o.push(r); if (/2250/.test(r)) break } o.push(cmd(`subst ${l}: /d`)); return o }
 export async function killApp() { const pid = readFileSync(join(tmp, 'app.pid'), 'utf8'); return sh('taskkill', ['/PID', pid, '/T', '/F']) }
+/** remove a mapped letter the way a script or Explorer does (WNetCancelConnection2), until Windows lists none */
+export function dropLetter(l) { return ps(`$w=New-Object -ComObject WScript.Network; for($i=0;$i -lt 6;$i++){ try{ $w.RemoveNetworkDrive('${l}:',$true,$true); 'removed' }catch{ $_.Exception.Message.Trim(); break } }`) + ' | ' + cmd(`subst ${l}: /d`) }
