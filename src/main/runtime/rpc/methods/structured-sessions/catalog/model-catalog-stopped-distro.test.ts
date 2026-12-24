@@ -9,6 +9,8 @@ import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from './structured-agent-session-options-read'
 
+type ModelCatalog = Awaited<ReturnType<OrcaRuntimeService['structuredAgentModelCatalog']>>
+
 const CHAT = '2f0e6a0c-6a0b-4a55-9b37-0f1f6d0c1a11'
 const WORKSPACE = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo'
 const PINNED = `${WORKSPACE}\\app`
@@ -31,7 +33,12 @@ function picker(launchDirectory?: string) {
     ...agentSessionRecordFixture({ sessionId: CHAT, provider: 'claude' }),
     ...(launchDirectory ? { launchDirectory } : {})
   }
-  const modelCatalog = { captureRead: () => ({ current: () => true }), demand: noteFolder }
+  const modelCatalog = {
+    captureRead: () => ({ current: () => true }),
+    demand: noteFolder,
+    demandAndRead: noteFolder,
+    read: noteFolder
+  }
   const host = {
     sessionAgent: () => 'claude',
     deps: { modelCatalog, store: { getConversation: () => record } },
@@ -41,6 +48,8 @@ function picker(launchDirectory?: string) {
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   const runtime = new OrcaRuntimeService(partialRuntimeStore())
   runtime.resolveStructuredAgentCatalogWorkspacePath = async () => WORKSPACE
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a model read uses only these members.
+  runtime.structuredAgentModelCatalog = async () => modelCatalog as unknown as ModelCatalog
   const dispatcher = new RpcDispatcher({
     runtime,
     methods: STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS
@@ -52,7 +61,14 @@ function picker(launchDirectory?: string) {
       method: 'agentSession.modelCatalog',
       params: { agent: 'claude', sessionId: CHAT, worktree }
     })
-  return { open, readFrom }
+  const openForAgent = (waitForListing: boolean) =>
+    dispatcher.dispatch({
+      id: 'agent-models',
+      authToken: 'test',
+      method: 'agentSession.modelCatalog',
+      params: { agent: 'codex', worktree: 'id:repo::folder', waitForListing }
+    })
+  return { open, openForAgent, readFrom }
 }
 
 it.each([
@@ -67,6 +83,18 @@ it.each([
     blocked.mockResolvedValue(null)
     await expect(open()).resolves.toMatchObject({ ok: true })
     expect(readFrom).toEqual([null, folder])
+  }
+)
+
+it.each([false, true])(
+  "never reads another agent's models from the folder while its distro is stopped (waits: %s)",
+  async (waits) => {
+    const blocked = vi.spyOn(distroGate, 'blockedWslDistroForPath').mockResolvedValue(STOPPED)
+    const { openForAgent, readFrom } = picker()
+    await expect(openForAgent(waits)).resolves.toMatchObject({ ok: true })
+    blocked.mockResolvedValue(null)
+    await expect(openForAgent(waits)).resolves.toMatchObject({ ok: true })
+    expect(readFrom).toEqual([null, WORKSPACE])
   }
 )
 

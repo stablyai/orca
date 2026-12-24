@@ -174,9 +174,9 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           launchDirectory || worktree === undefined
             ? undefined
             : ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(worktree)
-        // Showing a chat's models must not boot its stopped distro; null reads as uninspectable.
+        // Showing models must not boot a stopped distro; null reads as uninspectable.
         const readable = async (folder: string | null): Promise<string | null> =>
-          record && folder && (await blockedWslDistroForPath(folder)) ? null : folder
+          folder && (await blockedWslDistroForPath(folder)) ? null : folder
         const inTime = (folder: Promise<string | null>): Promise<string | null> =>
           withTimeout(folder.then(readable), Math.max(0, deadline - Date.now()), null)
         const later = !waits && isFloatingWorkspaceSelector(worktree)
