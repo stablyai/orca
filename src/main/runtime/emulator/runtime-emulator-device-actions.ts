@@ -2,6 +2,7 @@ import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { setConfiguredAndroidSdkPath } from '../../emulator/android/android-sdk-host-discovery'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import type {
   EmulatorCaptureChunk,
   EmulatorCaptureHandle
@@ -38,6 +39,17 @@ export class RuntimeEmulatorDeviceActions {
   ): Promise<{ hardwareKeyboard: boolean | null }> {
     const bridge = this.requireEmulatorBridge()
     return runSimulatorKeyboardAction(bridge, await this.resolveWorktreeId(params.worktree), params)
+  }
+
+  async emulatorAddFile(
+    params: EmulatorTargetParams & { path: string }
+  ): Promise<EmulatorAddedFile> {
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    return this.requireEmulatorBridge().runCapability(
+      'install',
+      { device: params.device ?? params.emulator, worktreeId },
+      (backend, device) => backend.addFile(device, params.path)
+    )
   }
 
   async emulatorOpenUrl(params: EmulatorTargetParams & { url: string }): Promise<{ ok: true }> {

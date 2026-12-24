@@ -41,6 +41,8 @@ function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatfo
           onSelectDevice={() => {}}
           onAttach={() => {}}
           onShutdown={() => {}}
+          frame="match"
+          onFrameChange={() => {}}
           platform={platform}
           keyboard={{
             worktreeId: 'fixture-worktree',

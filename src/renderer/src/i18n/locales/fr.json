@@ -23802,10 +23802,8 @@
         "byteCount_many": "{{count}} octets"
       },
       "backgroundTasks": {
-        "monitoring": "Surveillance des tâches en arrière-plan",
         "stop": "Arrêter",
         "stopTask": "Arrêter {{value0}}",
-        "stopAll": "Arrêter les tâches en arrière-plan",
         "agent": "Agent d'arrière-plan",
         "workflow": "Flux de travail en arrière-plan",
         "command": "Commande d'arrière-plan",
@@ -23813,7 +23811,6 @@
         "task": "Tâche en arrière-plan",
         "outputFile": "Sortie : {{value0}}",
         "detailsUnavailable": "Les détails des tâches ne sont pas disponibles pour cette session.",
-        "countShellCommandOne": "1 commande shell",
         "stateWorking": "fonctionnement",
         "stateMonitoring": "surveillance",
         "stateWaiting": "en attendant",
@@ -23828,53 +23825,6 @@
         "groupMonitors": "Moniteurs",
         "groupWorkflows": "Flux de travail",
         "groupTasks": "Tâches",
-        "countAgents_one": "{{count}} agent",
-        "countAgents_other": "{{count}} agents",
-        "countAgents_many": "{{count}} agents",
-        "countShell_one": "{{count}} shell",
-        "countShell_other": "{{count}} shells",
-        "countShell_many": "{{count}} shells",
-        "countMonitors_one": "{{count}} moniteur",
-        "countMonitors_other": "{{count}} moniteurs",
-        "countMonitors_many": "{{count}} moniteurs",
-        "countWorkflows_one": "{{count}} flux de travail",
-        "countWorkflows_other": "{{count}} flux de travail",
-        "countWorkflows_many": "{{count}} flux de travail",
-        "countTasks_one": "{{count}} tâche",
-        "countTasks_other": "{{count}} tâches",
-        "countTasks_many": "{{count}} tâches",
-        "headerTotal_one": "{{count}} tâche en arrière-plan",
-        "headerTotal_other": "{{count}} tâches en arrière-plan",
-        "headerTotal_many": "{{count}} tâches en arrière-plan",
-        "stateWorkingCount_one": "{{value0}} en cours",
-        "stateWorkingCount_other": "{{value0}} en cours",
-        "stateWorkingCount_many": "{{value0}} en cours",
-        "stateMonitoringCount_one": "{{value0}} en surveillance",
-        "stateMonitoringCount_other": "{{value0}} en surveillance",
-        "stateMonitoringCount_many": "{{value0}} en surveillance",
-        "stateWaitingCount_one": "{{value0}} en attente",
-        "stateWaitingCount_other": "{{value0}} en attente",
-        "stateWaitingCount_many": "{{value0}} en attente",
-        "stateBlockedCount_one": "{{value0}} à l'état bloqué",
-        "stateBlockedCount_other": "{{value0}} à l'état bloqué",
-        "stateBlockedCount_many": "{{value0}} à l'état bloqué",
-        "stateDoneCount_one": "{{value0}} à l'état terminé",
-        "stateDoneCount_other": "{{value0}} à l'état terminé",
-        "stateDoneCount_many": "{{value0}} à l'état terminé",
-        "stateIdleCount_one": "{{value0}} à l'état arrêté",
-        "stateIdleCount_other": "{{value0}} à l'état arrêté",
-        "stateIdleCount_many": "{{value0}} à l'état arrêté",
-        "stateUnverifiableCount_one": "{{value0}} au statut indisponible",
-        "stateUnverifiableCount_other": "{{value0}} au statut indisponible",
-        "stateUnverifiableCount_many": "{{value0}} au statut indisponible",
-        "headerTotal": "{{value0}} tâches en arrière-plan",
-        "stateBlockedCount": "{{value0}} à l'état bloqué",
-        "stateDoneCount": "{{value0}} à l'état terminé",
-        "stateIdleCount": "{{value0}} à l'état arrêté",
-        "stateMonitoringCount": "{{value0}} en surveillance",
-        "stateUnverifiableCount": "{{value0}} au statut indisponible",
-        "stateWaitingCount": "{{value0}} en attente",
-        "stateWorkingCount": "{{value0}} en cours",
         "openAgent": "Ouvrir {{value0}}"
       },
       "railLabel": "Vos messages",
@@ -27098,6 +27048,24 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Pour appairer un téléphone avec ce serveur, ouvrez un terminal et exécutez `orca pair --mobile`."
+      }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} installé",
+        "addedToPhotos": "{{name}} ajouté à Photos",
+        "savedToDownloads": "{{name}} enregistré dans Téléchargements",
+        "adding": "Ajout à {{device}}…",
+        "addingFile": "Ajout de {{name}}…",
+        "addingFileOfMany": "Ajout de {{name}}… ({{position}} sur {{total}})",
+        "unknownSource": "Faites glisser ces fichiers depuis l'explorateur de fichiers pour les ajouter.",
+        "serverCannotReceive": "Impossible de copier les fichiers sur l'ordinateur qui exécute cet appareil. Les espaces de travail sur un hôte SSH ne sont pas pris en charge.",
+        "otherComputer": "Ces fichiers se trouvent sur un autre ordinateur que cet appareil et ne peuvent donc pas être ajoutés.",
+        "addedCount": "{{count}} fichiers ajoutés",
+        "addedCount_one": "{{count}} fichier ajouté",
+        "addedCount_other": "{{count}} fichiers ajoutés",
+        "moreFailures": "…et {{count}} de plus",
+        "addedCount_many": "{{count}} fichiers ajoutés"
       }
     }
   },
@@ -31487,7 +31455,14 @@
       "scrcpyServerInvalid": "Le serveur scrcpy téléchargé était invalide ou tronqué.",
       "simulatorNotResponding": "Le simulateur ne répond plus (délai dépassé pour simctl {{command}}). Redémarrez le simulateur, puis réessayez.",
       "simulatorChanged": "Cet espace de travail n’utilise plus ce simulateur, rien n’a donc été modifié. Réessayez sur le simulateur actuel.",
-      "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien."
+      "noAppForUrl": "Aucune application de cet appareil ne peut ouvrir ce lien.",
+      "foldersUnsupported": "Les dossiers ne peuvent pas être ajoutés à un appareil.",
+      "uninstallableFile": "Les fichiers {{extension}} ne peuvent pas être installés ici.",
+      "androidAppOnIos": "Les applications Android ne peuvent pas s'exécuter sur un iOS Simulator.",
+      "iosAppOnAndroid": "Les applications iOS ne peuvent pas s'exécuter sur un émulateur Android.",
+      "droppedFileMissing": "Fichier introuvable.",
+      "noFilesStorage": "Ce simulateur n'a pas de stockage Fichiers.",
+      "mediaScanFailed": "{{name}} a été enregistré, mais Photos pourrait ne pas l'afficher : l'analyse des médias a échoué."
     },
     "pane": {
       "listDevicesFailed": "Impossible de lister les appareils d’émulation.",
@@ -31574,6 +31549,13 @@
       "toggleSoftware": "Afficher ou masquer le clavier virtuel",
       "simulateHardware": "Simuler un clavier physique",
       "capture": "Capture du clavier"
+    },
+    "frame": {
+      "label": "Cadre de l'appareil",
+      "match": "Selon l'appareil",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Sans cadre"
     }
   },
   "ephemeralVm": {
