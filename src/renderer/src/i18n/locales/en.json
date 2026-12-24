@@ -418,6 +418,10 @@
       "madeWithCli": "Made with the Orca CLI",
       "stopPort": "Stop",
       "stopNamedPort": "Stop {{name}}"
+    },
+    "workspaceDelete": {
+      "startFailed": "Couldn't start the delete",
+      "startFailedDetail": "Nothing was deleted. Try again."
     }
   },
   "app": {
@@ -1010,7 +1014,8 @@
         "cap": "You can choose up to {{max}} sites.",
         "cookieCount_one": "{{count}} cookie",
         "cookieCount_other": "{{count}} cookies"
-      }
+      },
+      "detectFailed": "Couldn't look for installed browsers."
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
@@ -29539,6 +29544,7 @@
       "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
       "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
       "blockedWslGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.",
+      "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
       "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
     },
@@ -30397,7 +30403,8 @@
       "unreadable": "Orca couldn’t read these workspace folders: {{paths}}. Check that their drive is available, then try again.",
       "otherRepo": "These workspace folders now belong to another repository: {{paths}}. Fix or remove them with git in a WSL terminal, then try again."
     },
-    "reviewWorktreeLinks": "Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along."
+    "reviewWorktreeLinks": "Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along.",
+    "reviewSiblings": "The project’s other repositories reopen at their Windows paths too: {{paths}}."
   },
   "runtime": {
     "health": {
