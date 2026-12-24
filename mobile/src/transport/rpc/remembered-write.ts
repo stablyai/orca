@@ -66,7 +66,8 @@ export async function sendRememberedWrite(
     if (answer?.ok) {
       return answer
     }
-    if (answer) {
+    // No answer on a live connection means the write is still running; asking again would only wait longer.
+    if (answer || client.getState() === 'connected') {
       break
     }
   }
