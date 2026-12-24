@@ -198,6 +198,9 @@ it('restarts the countdown when the background work that refused the close ends'
   expect(releaseState()).toBe('not_requested')
   expect(deadline()).toBeNull()
 
+  rig.host.publishChildWorkEvidence(chat, [command('live')])
+  expect(deadline()).toBeNull()
+
   rig.host.publishChildWorkEvidence(chat, [command('ended')])
   await eventually(() => expect(deadline()).not.toBeNull())
   expect(claimAtDeadline()).toBe(1)

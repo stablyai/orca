@@ -132,7 +132,7 @@ export class StructuredAgentSessionHostRuntimeState {
       return
     }
     const release = database.holdActivity()
-    this.setActive(sessionId, false)
+    database.setSessionActive(sessionId, false)
     session.activityRead = Promise.resolve()
       .then(() => this.readActivity(sessionId, session))
       .finally(release)
