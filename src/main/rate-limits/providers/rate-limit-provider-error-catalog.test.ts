@@ -206,6 +206,11 @@ const CASES: Case[] = [
   [AG_GATE, 'antigravitySignedOut', `${NA} Sign in with \`agy\` to report this account’s quota.`],
   [AG_GATE, 'antigravityRefreshCancelled', 'Antigravity usage refresh was cancelled.'],
   [
+    '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage.ts',
+    'antigravityAccountUnconfirmed',
+    `${NA} Orca could not confirm which account it belongs to. Refresh usage to try again.`
+  ],
+  [
     AG_CMD,
     'antigravityCliTooOld',
     'Antigravity usage needs agy 1.1.11 or newer (found 1.0.9). Update the agy CLI to show quota in the status bar.',

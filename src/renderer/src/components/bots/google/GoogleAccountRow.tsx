@@ -19,7 +19,7 @@ import type {
 import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { joinSentences } from '../../../../../shared/text/sentence-joining'
-import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
+import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
 import {
   googleAccountChoices,
   googleSignInChoices,

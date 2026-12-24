@@ -104,6 +104,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
+  protected abstract releaseScreenIdle(ptyId: string, inFront: TerminalAgent | null): void
   protected abstract repointPendingMessagesForHandle(handle: string): void
   protected abstract getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform
   protected abstract getPtyAgent(ptyId: string): TerminalAgent | null

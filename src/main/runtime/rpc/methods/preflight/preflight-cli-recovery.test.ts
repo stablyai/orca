@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
-import { resolveSelectedLocalCommand } from '../../../../ipc/command-path/command-path-resolver'
+import { resolveSelectedLocalCommand } from '../../../../command-path/command-path-resolver'
 import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'
 import {
   _resetHydrateShellPathCache,

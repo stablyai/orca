@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { resolveHostSessionTabIdForWebSessionTab } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
 import { subscribeHostSessionTabMappings } from '@/runtime/web-session-tabs-sync/state'
@@ -23,13 +23,12 @@ export function findChatTab(row: SavedThread, tabs: ChatTabs) {
 }
 
 /** A host lists a chat under one tab, so listing another one means the tab being stopped is gone. */
-function isStopSettled(row: SavedThread, saved: SavedThread | undefined, tabs: ChatTabs) {
-  if (saved?.pendingClose?.kind !== 'chat') {
+function isStopSettled(row: SavedThread, tab: ChatTabs[number]) {
+  if (row.pendingClose?.kind !== 'chat') {
     return false
   }
-  const tab = findChatTab(row, tabs)
   const target = structuredAgentSessionTargetForHost(row.host)
-  if (!tab || !target) {
+  if (!target) {
     return false
   }
   const { environmentId } = structuredAgentSessionFocusOwner(target)
@@ -41,23 +40,46 @@ function isStopSettled(row: SavedThread, saved: SavedThread | undefined, tabs: C
   // Without either, the host has not confirmed the tab yet.
   return (
     !!hostTabId &&
-    resolveStructuredSessionHostTabId(tab.entityId, hostTabId) !== saved.pendingClose.tabId
+    resolveStructuredSessionHostTabId(tab.entityId, hostTabId) !== row.pendingClose.tabId
   )
 }
 
+const noStops: string[] = []
+const skipMappings = () => () => {}
+
 export function useSettledChatStops(
-  snapshots: readonly { row: SavedThread | null }[],
-  base: ReadonlyMap<string, SavedThread>,
+  pendingChats: readonly SavedThread[],
   recent: ReadonlyMap<string, SavedThread>,
   tabs: ChatTabs
 ): string[] {
-  const read = useShallow(() =>
-    snapshots.flatMap(({ row }) =>
-      row && isStopSettled(row, recent.get(row.key) ?? base.get(row.key), tabs) ? [row.key] : []
-    )
-  )
+  // Stops start in saved history. The live overlay can carry or clear them.
+  const watched = useMemo(() => {
+    const result: { row: SavedThread; tab: ChatTabs[number] }[] = []
+    for (const saved of pendingChats) {
+      const row = recent.get(saved.key) ?? saved
+      if (row.pendingClose?.kind === 'chat') {
+        const tab = findChatTab(row, tabs)
+        if (tab) {
+          result.push({ row, tab })
+        }
+      }
+    }
+    return result
+  }, [pendingChats, recent, tabs])
+  const read = useShallow(() => {
+    if (!watched.length) {
+      return noStops
+    }
+    const settled: string[] = []
+    for (const { row, tab } of watched) {
+      if (isStopSettled(row, tab)) {
+        settled.push(row.key)
+      }
+    }
+    return settled
+  })
   return useSyncExternalStore(
-    subscribeHostSessionTabMappings,
+    watched.length ? subscribeHostSessionTabMappings : skipMappings,
     useCallback(() => read(undefined), [read])
   )
 }
