@@ -1,3 +1,4 @@
+import { terminalJumpList } from '../../../shared/plugins/workers/plugin-host-api-terminal-methods'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { PluginViewReply } from '../../../shared/plugins/view/plugin-view-protocol'
@@ -38,6 +39,8 @@ export const pluginViewReplySchema: z.ZodType<PluginViewReply> = lazyZodSchema((
     z.object({
       requestId: z.string().max(128),
       ok: z.literal(true),
+      terminalJumpList: terminalJumpList.optional(),
+      accepted: z.boolean().optional(),
       panel: drawnPanelSchema.optional(),
       restored: z.boolean().optional()
     }),

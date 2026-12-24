@@ -44,7 +44,47 @@ const terminalFocusResult = lazyZodSchema(() =>
 )
 const terminalCloseResult = lazyZodSchema(() => z.object({ closed: z.literal(true) }))
 
+const terminalJumpTargetId = lazyZodSchema(() => z.uuid())
+export const terminalJumpList = lazyZodSchema(() => {
+  const label = z.string().max(PLUGIN_WORKSPACE_LABEL_MAX_LENGTH)
+  return z.object({
+    targets: z
+      .array(
+        z.object({
+          targetId: terminalJumpTargetId,
+          title: label,
+          workspace: label,
+          hostId: label
+        })
+      )
+      .max(PLUGIN_WORKSPACE_TERMINAL_LIMIT),
+    truncated: z.boolean()
+  })
+})
+export type TerminalJumpList = z.infer<typeof terminalJumpList>
+
 export const PLUGIN_TERMINAL_ACTIONS_API = {
+  'terminal.listJumpTargets': spec({
+    summary: `Lists up to ${PLUGIN_WORKSPACE_TERMINAL_LIMIT} live terminal tabs across this desktop's windows, including paired hosts. Use the opaque targetId only with terminal.jump and refresh the list when a target expires.`,
+    since: 11,
+    scope: 'desktop',
+    capability: 'workspace:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: lazyZodSchema(() => z.strictObject({})),
+    result: terminalJumpList
+  }),
+  'terminal.jump': spec({
+    summary:
+      'Selects a listed tab and its active split in the owning desktop window. False means the target is stale, unavailable or superseded. Acceptance does not confirm keyboard focus.',
+    since: 11,
+    scope: 'desktop',
+    capability: 'workspace:write',
+    mutation: true,
+    surfaces: WORKER_ONLY,
+    params: lazyZodSchema(() => z.strictObject({ targetId: terminalJumpTargetId })),
+    result: lazyZodSchema(() => z.object({ accepted: z.boolean() }))
+  }),
   'terminal.list': spec({
     summary: `Lists a workspace's terminals, at most ${PLUGIN_WORKSPACE_TERMINAL_LIMIT}; \`workspace.readContext\` lists the focused one's.`,
     since: 7,

@@ -1,3 +1,4 @@
+import { authorizeTerminalJump } from '../../plugins/view/terminal-jump-approval'
 import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -232,6 +233,10 @@ export function registerPluginHandlers(
     const startBy = parsed.timeoutMs === undefined ? undefined : askedAt + parsed.timeoutMs
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
   })
+
+  ipc.handle('plugins:authorizeTerminalJump', (event, requestId: unknown, effect: unknown) =>
+    authorizeTerminalJump(event.sender.id, requestId, effect)
+  )
 
   ipc.handle('plugins:getLogs', async (_event, args: unknown) => {
     const parsed = logsArgsSchema.parse(args)

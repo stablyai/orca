@@ -24,13 +24,15 @@ type TerminalStartupController = Pick<
 
 export function useTerminalStartupActivation(controller: TerminalStartupController): void {
   const {
-    activeWorktreeId,
+    activeWorktreeId: selectedWorktreeId,
     workspaceSessionReady,
     terminalStartupRestorationReady,
     hydrationSucceeded,
     reconcileWorktreeTabModel,
     createTab
   } = controller
+  const skipRecovery = useAppStoreKey('skipStartupRecoveryForWorktreeId')
+  const activeWorktreeId = selectedWorktreeId === skipRecovery ? null : selectedWorktreeId
   const startupActivationGateWorktreeIdsRef = useRef(new Set<string>())
   // Subscribe so host answers rerun the passes; retain owner resolution to avoid repeating catalog walks on every store write (STA-3363).
   const hostAuthoritySelector = useMemo(

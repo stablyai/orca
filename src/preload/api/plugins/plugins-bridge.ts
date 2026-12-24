@@ -101,6 +101,8 @@ export const pluginsApi = {
       ipcRenderer.removeListener('plugins:changed', listener)
     }
   },
+  authorizeTerminalJump: (requestId, effect) =>
+    ipcRenderer.invoke('plugins:authorizeTerminalJump', requestId, effect),
   onViewRequest: (callback): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, request: PluginViewRequest): void =>
       callback(request)

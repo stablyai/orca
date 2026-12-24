@@ -1,3 +1,4 @@
+import { listTerminalJumpTargets, jumpToTerminal } from './plugin-terminal-jump'
 import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
@@ -235,6 +236,26 @@ export async function handlePluginViewRequest(
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
+      case 'list-terminal-jump-targets':
+        return {
+          requestId: request.requestId,
+          ok: true,
+          terminalJumpList: listTerminalJumpTargets(request.retain)
+        }
+      case 'jump-to-terminal':
+        return {
+          requestId: request.requestId,
+          ok: true,
+          accepted:
+            (await window.api.plugins?.authorizeTerminalJump?.(request.requestId, 'select')) ===
+              true &&
+            jumpToTerminal(
+              request.targetId,
+              () =>
+                window.api.plugins?.authorizeTerminalJump?.(request.requestId, 'focus') ??
+                Promise.resolve(false)
+            )
+        }
       case 'open-panel':
         return await openPanel(request)
       case 'open-editor':

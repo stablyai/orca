@@ -100,7 +100,12 @@ function validateTarget(
 }
 
 export function activateWorkspaceTabPaletteResult(
-  result: WorkspaceTabPaletteActivationTarget
+  result: WorkspaceTabPaletteActivationTarget,
+  options?: {
+    existingTabOnly: true
+    stillLive: () => boolean
+    authorizeFocus?: () => Promise<boolean>
+  }
 ): WorkspaceTabPaletteActivationResult {
   const initialState = useAppStore.getState()
   const initialFailure = validateTarget(initialState, result)
@@ -110,9 +115,15 @@ export function activateWorkspaceTabPaletteResult(
 
   const executionHostId =
     result.executionHostId ?? initialState.getKnownWorktreeById(result.worktreeId)?.hostId
-  const activated = executionHostId
-    ? activateAndRevealWorkspace(result.worktreeId, { executionHostId })
-    : activateAndRevealWorkspace(result.worktreeId)
+  const activated = options?.existingTabOnly
+    ? activateAndRevealWorkspace(result.worktreeId, {
+        executionHostId,
+        existingTabOnly: true,
+        fromOwnerRouting: true
+      })
+    : executionHostId
+      ? activateAndRevealWorkspace(result.worktreeId, { executionHostId })
+      : activateAndRevealWorkspace(result.worktreeId)
   if (!activated) {
     return { status: 'blocked' }
   }
@@ -123,6 +134,9 @@ export function activateWorkspaceTabPaletteResult(
     return { status: 'failed', reason: finalFailure }
   }
 
+  if (options && !options.stillLive()) {
+    return { status: 'blocked' }
+  }
   if (result.contentType === 'agent-session') {
     // Same path as clicking the chat's tab: drops a paired-device placeholder over it, focuses the
     // composer and tells the chat's host.
@@ -139,7 +153,7 @@ export function activateWorkspaceTabPaletteResult(
   if (result.contentType === 'terminal') {
     // Why: the palette already took focus, so a tab-wide focus or host activation picks the first split pane.
     const activeLeafId = state.terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null
-    if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
+    if (!options?.existingTabOnly && isWebRuntimeSessionActive(runtimeEnvironmentId)) {
       void activateWebRuntimeSessionTab({
         worktreeId: result.worktreeId,
         tabId: result.entityId,
@@ -149,7 +163,25 @@ export function activateWorkspaceTabPaletteResult(
     }
     state.setActiveTab(result.entityId)
     state.setActiveTabType('terminal', result.worktreeId)
-    focusTerminalTabSurface(result.entityId, activeLeafId)
+    focusTerminalTabSurface(
+      result.entityId,
+      activeLeafId,
+      options && {
+        authorizeFocus: options.authorizeFocus,
+        shouldFocus: () => {
+          const current = useAppStore.getState()
+          return (
+            current.activeWorktreeId === result.worktreeId &&
+            current.activeTabId === result.entityId &&
+            current.activeView === 'terminal' &&
+            current.activeTabType === 'terminal' &&
+            (current.terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null) ===
+              activeLeafId &&
+            options.stillLive()
+          )
+        }
+      }
+    )
     return { status: 'activated' }
   }
 

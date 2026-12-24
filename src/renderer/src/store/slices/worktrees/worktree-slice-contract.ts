@@ -100,6 +100,7 @@ export type WorktreeSlice = {
   activeWorktreeId: string | null
   activeWorkspaceKey: WorkspaceKey | PersonWorkspaceKey | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
+  skipStartupRecoveryForWorktreeId: string | null
   /** Session-only pending creates stay outside real worktree rows until git succeeds; fake rows would reach status, tabs, persistence and PTY spawn. */
   pendingWorktreeCreations: Record<string, PendingWorktreeCreation>
   /** Pending content surface, separate from real activeWorktreeId so navigation/history never receives a fake ID. */
@@ -297,6 +298,7 @@ export type WorktreeSlice = {
       fromOwnerRouting?: boolean
       /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
       skipActivationSpawn?: boolean
+      existingTabOnly?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */
@@ -314,7 +316,7 @@ export type WorktreeSlice = {
   setActiveFolderWorkspace: (
     folderWorkspaceId: string,
     executionHostId?: ExecutionHostId,
-    options?: { fromOwnerRouting?: boolean }
+    options?: { fromOwnerRouting?: boolean; existingTabOnly?: boolean }
   ) => boolean
   setRenamingWorktreeId: (request: string | WorktreeRenameRequest | null) => void
   allWorktrees: () => Worktree[]

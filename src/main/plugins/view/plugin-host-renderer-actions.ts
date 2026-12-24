@@ -4,18 +4,24 @@ import {
   type PluginViewRequestBody
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { PluginCommandAliasActionId } from '../../../shared/plugins/contributions/plugin-command-actions'
-import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
+import {
+  PluginHostCallError,
+  type PluginHostCallScope
+} from '../workers/host-api/plugin-host-call-scope'
+import type { TerminalJumpList } from '../../../shared/plugins/workers/plugin-host-api-terminal-methods'
 
-/** What a worker's `editor.open` and `commands.run` ask of Orca's window. */
 export type PluginHostRendererActions = {
+  listTerminalJumpTargets(): Promise<TerminalJumpList>
+  jumpToTerminal(targetId: string, scope: PluginHostCallScope): Promise<boolean>
   openFile(worktreeId: string, relativePath: string): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string): Promise<void>
 }
 
-/** Sends one request to the main window's renderer; null when there is no window to ask. */
+/** Sends one request to the owning renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
-  body: PluginViewRequestBody
+  body: PluginViewRequestBody,
+  scope?: PluginHostCallScope
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -25,8 +31,11 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(body: PluginViewRequestBody): Promise<void> {
-  const pending = request?.(body) ?? null
+async function ask(
+  body: PluginViewRequestBody,
+  scope?: PluginHostCallScope
+): Promise<Extract<PluginViewReply, { ok: true }>> {
+  const pending = request?.(body, scope) ?? null
   if (!pending) {
     throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
   }
@@ -41,16 +50,30 @@ async function ask(body: PluginViewRequestBody): Promise<void> {
       reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'
     throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
   }
+  return reply
+}
+
+async function perform(body: PluginViewRequestBody): Promise<void> {
+  await ask(body)
 }
 
 export function getPluginHostRendererActions(): PluginHostRendererActions | null {
   return request
     ? {
+        listTerminalJumpTargets: async () => {
+          const { terminalJumpList } = await ask({ kind: 'list-terminal-jump-targets' })
+          if (!terminalJumpList) {
+            throw new PluginHostCallError('unavailable', 'No terminal list from the desktop')
+          }
+          return terminalJumpList
+        },
+        jumpToTerminal: async (targetId, scope) =>
+          (await ask({ kind: 'jump-to-terminal', targetId }, scope)).accepted === true,
         openFile: (worktreeId, relativePath) =>
-          ask({ kind: 'open-file', worktreeId, relativePath }),
-        runAction: (action) => ask({ kind: 'run-action', action }),
+          perform({ kind: 'open-file', worktreeId, relativePath }),
+        runAction: (action) => perform({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId) =>
-          ask({ kind: 'open-folder-workspace', folderWorkspaceId })
+          perform({ kind: 'open-folder-workspace', folderWorkspaceId })
       }
     : null
 }

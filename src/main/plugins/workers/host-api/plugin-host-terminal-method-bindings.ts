@@ -76,6 +76,12 @@ export const PLUGIN_TERMINAL_ACTION_HANDLERS = {
       truncated: truncated === true || (totalCount ?? terminals.length) > listed.length
     }
   }),
+  'terminal.listJumpTargets': bind(api['terminal.listJumpTargets'], async (_, { services }) =>
+    renderer(services).listTerminalJumpTargets()
+  ),
+  'terminal.jump': bind(api['terminal.jump'], async ({ targetId }, { services, scope }) => ({
+    accepted: await renderer(services).jumpToTerminal(targetId, scope)
+  })),
   'terminal.focus': bind(api['terminal.focus'], async ({ terminalId }, ctx) => {
     // Focus means Orca's window; headless serve has none to show.
     renderer(ctx.services)

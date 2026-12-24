@@ -4,6 +4,7 @@
  * renderer state changes: nothing here shows, raises or focuses a window.
  */
 
+import type { TerminalJumpList } from '../workers/plugin-host-api-terminal-methods'
 import type { PluginDeclarativeNode } from '../declarative/plugin-declarative-catalog'
 import type { PluginShotAct, PluginShotActResult } from './plugin-shot-acts'
 import type { PluginCommandAliasActionId } from '../contributions/plugin-command-actions'
@@ -57,6 +58,8 @@ export type PluginViewEditorCapture = {
 }
 
 export type PluginViewRequestBody =
+  | { kind: 'list-terminal-jump-targets'; retain?: string[] }
+  | { kind: 'jump-to-terminal'; targetId: string }
   | { kind: 'open-panel'; pluginKey: string; panelId: string; capture?: PluginViewCapture }
   | {
       kind: 'open-editor'
@@ -122,7 +125,14 @@ export type PluginViewDrawnPanel = {
 
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
+  | {
+      requestId: string
+      ok: true
+      terminalJumpList?: TerminalJumpList
+      accepted?: boolean
+      panel?: PluginViewDrawnPanel
+      restored?: boolean
+    }
   | { requestId: string; ok: false; code: string; message: string }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */
