@@ -15,13 +15,18 @@ import { setLastMacDaemonForkReason } from './macos-daemon-fork-reason'
 import type { MacDaemonLaunchOptions } from './macos-daemon-launch-job'
 import {
   launchMacDaemonJob,
-  nodePrepareAfterBunByMs,
+  STARTUP_TIMEOUT_MS,
   type MacStableBundleLaunchResult
 } from './macos-daemon-launchd'
 
 // The fork fallback's readiness wait plus the lease and adapter connects must still fit the gate.
 export const MAC_STABLE_LAUNCH_HANDOFF_MS =
   LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS - DAEMON_CHILD_STARTUP_TIMEOUT_MS - 5_000
+
+/** A failed Bun attempt used some of the budget; bootstrap is quick, and readiness still ends at the deadline. */
+function nodePrepareAfterBunByMs(deadlineMs: number): number {
+  return deadlineMs - STARTUP_TIMEOUT_MS
+}
 
 /** Use a signed launchd helper to survive app updates; fallback result carries its per-call reason. */
 export async function launchMacDaemonFromStableBundle(

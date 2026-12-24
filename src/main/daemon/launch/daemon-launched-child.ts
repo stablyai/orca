@@ -26,7 +26,7 @@ import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spa
 import { takeLastDaemonExit, watchLaunchedDaemonExit } from './daemon-exit-record'
 
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
-export { terminateLaunchedDaemonChild }
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const STARTUP_STDERR_MAX_BYTES = 8192
 
@@ -98,7 +98,7 @@ export async function launchDaemonChild(
       // Try the next launch source; the current mount remains available while this window lives.
       console.warn(
         `[daemon] Launch from ${rung.from} failed, ${rung === appImageRungs.at(-1) ? 'retrying from the current mount' : 'falling back'}:`,
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
   }
@@ -122,7 +122,7 @@ export async function launchDaemonChild(
       }
       console.warn(
         '[daemon] Bun AOT launch failed; falling back to standard runtime:',
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
       recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, options.forkEntryPath, bunRole)
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
@@ -153,7 +153,7 @@ async function launchDaemonChildInEitherScope(
     }
     console.warn(
       '[daemon] durable cgroup-scope launch failed, retrying without cgroup isolation:',
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return launchDaemonChildAttempt(options, false, signal)
   }

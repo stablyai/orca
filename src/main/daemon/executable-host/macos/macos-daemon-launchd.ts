@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { DaemonClient } from '../../transport/client/daemon-client'
@@ -31,7 +32,7 @@ import { markDaemonReady, startDaemonHealthProbe } from '../../observability/dae
 import { killUnreadyMacDaemonJob, removeUnreadyMacDaemonPidFile } from './macos-unready-daemon-job'
 
 const BOOTSTRAP_TIMEOUT_MS = 10_000
-const STARTUP_TIMEOUT_MS = 15_000
+export const STARTUP_TIMEOUT_MS = 15_000
 const JOB_CHECK_INTERVAL_MS = 250
 const CONNECT_RETRY_INTERVAL_MS = 25
 /** Held back from a Bun attempt so the Node helper can still copy, bootstrap and answer. */
@@ -45,11 +46,6 @@ export type MacStableBundleLaunchResult =
 /** Leaves Node time for bootstrap and readiness, and the fork fallback its turn before the deadline. */
 export function nodePrepareByMs(deadlineMs: number): number {
   return deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
-}
-
-/** A failed Bun attempt used some of the budget; bootstrap is quick, and readiness still ends at the deadline. */
-export function nodePrepareAfterBunByMs(deadlineMs: number): number {
-  return deadlineMs - STARTUP_TIMEOUT_MS
 }
 
 /** One launch on one runtime; the fallback result carries its per-call reason. */
@@ -140,7 +136,7 @@ export async function launchMacDaemonJob(
     const neverRunWaitMs = reason === 'deadline' ? 0 : undefined
     const releaseWaitMs = isBun ? Date.now() + KILLED_JOB_EXIT_WAIT_MS : undefined
     if (!(await jobState.releaseMacDaemonJob(service, releaseWaitMs, undefined, neverRunWaitMs))) {
-      const base = error instanceof Error ? error.message : String(error)
+      const base = errorMessage(error)
       throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
     }
     if (isBun) {

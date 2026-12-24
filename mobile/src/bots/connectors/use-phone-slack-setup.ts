@@ -8,6 +8,7 @@ import {
   slackOrcaStart,
   slackOrcaWorkspace,
   slackSetupTeamIds,
+  type SlackAdminPress,
   type SlackOrcaStep
 } from '../../../../src/shared/bots/slack-orca-setup'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -36,7 +37,7 @@ type SetUpOptions = {
   unasked?: true
   /** The waiting step whose Continue was pressed: its fresh link opens at once. */
   orca?: SlackOrcaStep
-  ask?: true
+  press?: SlackAdminPress
 }
 
 export function usePhoneSlackSetup(props: {
@@ -54,8 +55,7 @@ export function usePhoneSlackSetup(props: {
 }): {
   step: PhoneSlackSetupStep
   retry: () => void
-  /** `ask`: has Slack ask the admin. */
-  setUp: (teamId: string, ask?: true) => void
+  setUp: (teamId: string, press?: SlackAdminPress) => void
   /** Today's way for this bot alone. */
   connectOnly: (teamId: string) => void
   /** Opens Slack's page of Orca, with a fresh link after the first. */
@@ -92,7 +92,7 @@ export function usePhoneSlackSetup(props: {
 
   const setUp = useCallback(
     // `unasked`: Orca goes on by itself, so no page is asked for.
-    async (teamId: string, { only, unasked, orca, ask }: SetUpOptions = {}) => {
+    async (teamId: string, { only, unasked, orca, press }: SetUpOptions = {}) => {
       // A cancelled setup sends nothing more.
       if (!client || !alive.current) {
         return
@@ -103,7 +103,7 @@ export function usePhoneSlackSetup(props: {
       } else {
         show(orca ? { ...orca, busy: true } : { kind: 'setting-up' })
       }
-      const viaOrca = { viaOrca: true, adminRequest: ask ? 'send' : 'offer' } as const
+      const viaOrca = { viaOrca: true, adminRequest: press === 'ask' ? 'send' : 'offer' } as const
       const params = { botId, teamId, ...(only ? {} : viaOrca) }
       const result = await settleSlackSetup(
         teamId,
@@ -112,7 +112,7 @@ export function usePhoneSlackSetup(props: {
             () => slackSetUpApp.request(client, params, { failWhenDisconnected: true }),
             slackSetUpApp.interpret
           ),
-        { current: () => alive.current, onAdding: adding, unasked }
+        { current: () => alive.current, onAdding: adding, unasked, press }
       )
       if (result === null) {
         return
@@ -176,31 +176,24 @@ export function usePhoneSlackSetup(props: {
       )
       return
     }
-    const goOn = (teamId: string): boolean => {
-      const orca = slackOrcaStart(view.slack, teamId)
-      if (orca?.kind === 'adding') {
-        void setUp(orca.teamId, { unasked: true })
-      } else if (orca) {
-        show(orca)
-      }
-      return orca !== null
+    const orca = props.teamId ? slackOrcaStart(view.slack, props.teamId) : null
+    if (orca?.kind === 'adding') {
+      return void setUp(orca.teamId, { unasked: true })
     }
-    if (props.teamId && goOn(props.teamId)) {
-      return
+    if (orca) {
+      return show(orca)
     }
     const state = slackTeamState(view.slack, props.teamId)
     // Opened without a workspace, a setup left waiting in one is a choice, so another can start.
     const choose = props.teamId === undefined && slackOrcaWorkspace(view.slack) !== null
     const chooseWorkspace = () => {
-      const known = slackSetupTeamIds(view.slack, props.teamId ? [props.teamId] : props.knownTeams)
-      // More than one workspace on this host: the owner picks, never the latest by default.
-      if (choose || known.length > 1) {
-        return show({ kind: 'pick', teamIds: known })
-      }
-      if (!known[0]) {
-        return show({ kind: 'token', reconnect: false, error: null })
-      }
-      return goOn(known[0]) || show({ kind: 'prepare', teamId: known[0], update: false })
+      // These are guesses, even one alone: this bot may be meant for another workspace.
+      const teamIds = slackSetupTeamIds(view.slack, props.knownTeams)
+      return show(
+        teamIds.length > 0
+          ? { kind: 'pick', teamIds }
+          : { kind: 'token', reconnect: false, error: null }
+      )
     }
     if (choose) {
       return chooseWorkspace()
@@ -219,7 +212,9 @@ export function usePhoneSlackSetup(props: {
       case 'grant_expired':
         return show({ kind: 'token', reconnect: true, error: null, teamId: state.teamId })
       case 'not_created':
-        return chooseWorkspace()
+        return props.teamId
+          ? show({ kind: 'prepare', teamId: props.teamId, update: false })
+          : chooseWorkspace()
     }
   }, [slack, props.teamId, props.inSlack, props.knownTeams, setUp])
 
@@ -328,7 +323,7 @@ export function usePhoneSlackSetup(props: {
   return {
     step: shown,
     retry: () => void start(),
-    setUp: (teamId, ask) => void setUp(teamId, { ask }),
+    setUp: (teamId, press) => void setUp(teamId, { press }),
     connectOnly: (teamId) => void setUp(teamId, { only: true }),
     continueInSlack,
     pasteToken: () => show({ kind: 'token', reconnect: false, error: null }),
