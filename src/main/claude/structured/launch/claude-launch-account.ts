@@ -26,7 +26,10 @@ import {
   claudeConfigDirEnvPatch,
   withoutInheritedClaudeConfigDir
 } from './claude-config-dir-pin'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import {
+  acquiredAgentSessionAccount,
+  type ClaudeAccountRecipe
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
@@ -136,6 +139,22 @@ async function claudeTargetId(
   return managed ? accountId : null
 }
 
+export async function claudeSessionPinnedHome(
+  accountId: string | null,
+  env: NodeJS.ProcessEnv
+): Promise<string> {
+  const router = getClaudeProfileRouter()
+  if (!router) {
+    throw claudeProfileMissing()
+  }
+  const configDir =
+    readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR')?.trim() || router.userConfigDir() || null
+  const managedId = await claudeTargetId(router, accountId, configDir)
+  return managedId === null
+    ? (configDir ?? router.systemDefaultHome())
+    : router.accountHome(managedId)
+}
+
 export async function checkClaudeTarget(
   target: TargetAccount,
   router: ClaudeProfileRouter | undefined,
@@ -168,6 +187,14 @@ export async function prepareClaudeTarget(
   const target = basis.targetAccount
   if (!target) {
     return undefined
+  }
+  if (kept && basis.record.claudeAccount?.accountId === target.accountId) {
+    const receipt = acquiredAgentSessionAccount(basis.record)
+    if (!receipt) {
+      throw launchAccountFencedError()
+    }
+    await checkClaudeTarget(target, router, receipt.recipe)
+    return receipt.recipe
   }
   if (
     !router ||

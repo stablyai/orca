@@ -1,3 +1,4 @@
+import { CLAUDE_PINNED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -105,10 +106,9 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (!movesHost || policy === 'keep') {
       return undefined
     }
-    const keepsUnsentText = !onlyPtyIds
-    const saved = settings?.claudeManagedAccounts ?? []
-    const host = change.after.state
-    const panes = this.listClaudePanes()
+    const panes = this.listClaudePanes().filter(
+      ({ pty }) => !pty.launchConfig?.agentEnv[CLAUDE_PINNED_CONFIG_DIR_ENV]
+    )
     const holders = countClaudeSessionHolders(panes)
     const restart: ClaudePaneRestart[] = []
     const canRestartPtyIds = new Set<string>()
@@ -121,11 +121,11 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       const folder = resolveHostClaudePaneFolder(
         this.restartedClaudePanes.get(pane.pty.ptyId),
         pane.session?.transcriptPath,
-        saved,
-        host,
+        settings?.claudeManagedAccounts ?? [],
+        change.after.state,
         process.platform
       )
-      const onOutgoing = isClaudePaneOnAccount(folder, fromAccountId, host)
+      const onOutgoing = isClaudePaneOnAccount(folder, fromAccountId, change.after.state)
       // The renderer's rule: an unread folder or session may be on the outgoing account.
       const mayBeOnOutgoing = !pane.session || !folder || onOutgoing
       // A window that holds the pane moves it itself.
@@ -146,7 +146,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         // A restart would refuse it: counted here, so the switch's toast says it stayed behind.
         this.restartRefusalBeforeStop(pane.pty) !== null ||
         (policy === 'restart' &&
-          keepsUnsentText &&
+          !onlyPtyIds &&
           (await this.readUnsentText(pane.pty.ptyId)) !== false)
       ) {
         notMoved += 1
@@ -159,7 +159,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         canRestartPtyIds.add(pane.pty.ptyId)
         continue
       }
-      restart.push({ ...pane, session: pane.session, keepsUnsentText })
+      restart.push({ ...pane, session: pane.session, keepsUnsentText: !onlyPtyIds })
       this.restartingClaudePanes.add(pane.paneKey)
     }
     let askId: string | undefined
@@ -253,6 +253,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     const handle = this.handleByPtyId.get(ptyId)
     if (
       !pane ||
+      pane.pty.launchConfig?.agentEnv[CLAUDE_PINNED_CONFIG_DIR_ENV] ||
       pane.session?.id !== session.id ||
       (handle !== undefined && this.claudeAgentTeams.holdsHandle(handle))
     ) {

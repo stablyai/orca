@@ -41,6 +41,7 @@ export async function prepareStructuredAgentSessionFork(
     provider: input.agent,
     agent: input.agent,
     accountHome: record.accountHome,
+    ...(record.claudeAccount ? { claudeAccount: record.claudeAccount } : {}),
     runtimeKind: 'native' as const,
     options: {
       ...record.options,

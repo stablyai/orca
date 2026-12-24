@@ -1,3 +1,4 @@
+import { useSessionFeed } from '../../status/structured-agent-session-status-hooks'
 import {
   useCallback,
   useEffect,
@@ -85,13 +86,18 @@ export function useHostModelCatalogUpgrade(args: {
     updateOptionState,
     worktree
   } = args
+  const { feed, subscribe } = useSessionFeed(sessionId, target)
+  const accountId = useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.claudeAccount?.accountId
+  )
   const receiver = useRef(args.receiveCatalog)
-  const recordsNewChat = useRef(newLaunch && args.hasTurn !== true)
+  const recordsNewChat = useRef(newLaunch && args.hasTurn !== true && accountId === undefined)
   const recordingWait = useRef<string | null>(null)
   useEffect(() => {
     receiver.current = args.receiveCatalog
-    recordsNewChat.current = newLaunch && args.hasTurn !== true
-  }, [args.receiveCatalog, newLaunch, args.hasTurn])
+    recordsNewChat.current = newLaunch && args.hasTurn !== true && accountId === undefined
+  }, [args.receiveCatalog, newLaunch, args.hasTurn, accountId])
   const waitKey = `${structuredAgentSessionHostKey(target)}\u0000${agent}\u0000${sessionId}`
   // Re-read Antigravity's catalog and drop stale signed-out verdicts on sign-in or auth changes across threads.
   const antigravityCatalogVersion = useSyncExternalStore(
@@ -118,7 +124,7 @@ export function useHostModelCatalogUpgrade(args: {
     const active = id ? accounts?.find((entry) => entry.id === id) : undefined
     return `${id ?? ''}:${active?.lastAuthenticatedAt ?? ''}`
   })
-  const catalogVersion = `${antigravityCatalogVersion}\u0000${managedAccountKey}`
+  const catalogVersion = `${antigravityCatalogVersion}\u0000${managedAccountKey}\u0000${JSON.stringify(accountId)}`
   const [verdict, setVerdict] = useState<{
     key: string
     unavailable: AgentSessionUnavailable | null

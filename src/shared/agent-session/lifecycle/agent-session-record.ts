@@ -1,6 +1,14 @@
+import {
+  isClaudeSessionAccount,
+  type ClaudeSessionAccount
+} from './accounts/claude-session-account'
 import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
-import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
+import {
+  isAgentSessionDeathEvidence,
+  type AgentSessionDeathEvidence
+} from './leases/agent-session-death-evidence'
+export { MAX_AGENT_SESSION_DEATH_DETAIL_CHARS } from './leases/agent-session-death-evidence'
 import {
   isAgentSessionRewindRecord,
   type AgentSessionRewindRecord
@@ -133,6 +141,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   providerHandleChain: AgentSessionProviderHandleLink[]
   providerContextBoundary?: AgentSessionProviderContextBoundary
   accountHome: AgentSessionAccountHome
+  /** Explicit per-chat account; absent keeps the host selection policy. */
+  claudeAccount?: ClaudeSessionAccount
   /** Where the latest proven runtime actually launched; absent before any or from older hosts. */
   launchedAccount?: AgentSessionLaunchedAccount
   /** Where the last run started (in this app or under which daemon start); read through
@@ -183,8 +193,6 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
 }
 
 const MAX_ID_LENGTH = 512
-/** A death evidence's `detail` past this fails a load, so whoever writes one cuts it here. */
-export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
 const MAX_LAUNCH_ENV_ENTRIES = 256
 const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
 export { isAgentSessionId }
@@ -259,27 +267,6 @@ export function isAgentSessionLaunchEnv(value: unknown): value is AgentSessionLa
   )
 }
 
-function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeathEvidence {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  const evidence = value as Partial<AgentSessionDeathEvidence>
-  const { observedAt, lastProvenAliveAt, ownerFence, runtimeEnd } = evidence
-  return (
-    (evidence.kind === 'exit-observed' ||
-      evidence.kind === 'kill-delivered' ||
-      evidence.kind === 'pid-absent' ||
-      evidence.kind === 'identity-mismatch') &&
-    isBoundedString(evidence.detail, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS) &&
-    isNonNegativeSafeInteger(observedAt) &&
-    (ownerFence === undefined || isNonNegativeSafeInteger(ownerFence)) &&
-    [evidence.resumeByMail, evidence.evictedIdle].every((v) => v === undefined || v === true) &&
-    (lastProvenAliveAt === undefined ||
-      (isNonNegativeSafeInteger(lastProvenAliveAt) && lastProvenAliveAt <= observedAt)) &&
-    (runtimeEnd === undefined || isBoundedString(runtimeEnd, MAX_ID_LENGTH))
-  )
-}
-
 function isStoredRecordObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -330,6 +317,7 @@ export function isPersistedAgentSessionObservationRecord(
     isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
     (record.launchDirectory === undefined ||
       isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
+    (record.claudeAccount === undefined || isClaudeSessionAccount(record.claudeAccount)) &&
     (record.options === undefined || isAgentSessionOptions(record.options)) &&
     (record.permissionMode === undefined ||
       isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&

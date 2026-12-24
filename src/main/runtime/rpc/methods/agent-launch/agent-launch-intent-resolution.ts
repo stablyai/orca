@@ -1,3 +1,4 @@
+import { prepareClaudeTerminalAccount } from '../../../../claude-accounts/profiles/routing/claude-terminal-account'
 import { decideAgentLaunchIntentMode } from '../../../../agent-launch/agent-launch-intent-mode'
 /** Resolve selectors and validate terminal reuse without creating a surface. */
 
@@ -43,9 +44,24 @@ async function agentLaunchIntent(
   publishedPaneKey: string | undefined
 ): Promise<ResolvedAgentLaunchIntent> {
   const paneKey = publishedPaneKey ?? params.paneKey
+  const target = await agentLaunchTarget(params, runtime)
+  if (
+    params.claudeAccountId &&
+    (params.agent !== 'claude' ||
+      params.surface !== 'terminal' ||
+      params.reuseTerminal ||
+      target.kind !== 'existing' ||
+      target.connectionId ||
+      params.accountEnv)
+  ) {
+    throw new Error('Explicit Claude accounts require a fresh terminal on its account host.')
+  }
+  const accountEnv = params.claudeAccountId
+    ? await prepareClaudeTerminalAccount(params.claudeAccountId)
+    : params.accountEnv
   return {
     agent: params.agent,
-    target: await agentLaunchTarget(params, runtime),
+    target,
     ...(params.prompt ? { prompt: params.prompt } : {}),
     ...(params.sessionOptions ? { sessionOptions: params.sessionOptions } : {}),
     ...(params.chatOptions ? { chatOptions: params.chatOptions } : {}),
@@ -56,7 +72,7 @@ async function agentLaunchIntent(
     ...(params.launchSource ? { launchSource: params.launchSource } : {}),
     ...(paneKey ? { paneKey } : {}),
     ...(params.sessionId ? { sessionId: params.sessionId } : {}),
-    ...(params.accountEnv ? { accountEnv: params.accountEnv } : {}),
+    ...(accountEnv ? { accountEnv } : {}),
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),

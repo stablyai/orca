@@ -1,3 +1,4 @@
+import { CLAUDE_PINNED_CONFIG_DIR_ENV } from '../../../../../../shared/agent-accounts/claude/claude-profile-routing'
 /** Find sessions affected by account selection; resume preserves the session while launch reads the newly selected account folder. */
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -93,6 +94,13 @@ function scanPane(
     hooksEnabled: boolean
   }
 ): ScannedPane | null {
+  const launch = useAppStore.getState().getAgentLaunchConfigForStatusEntry
+  const status = useAppStore
+    .getState()
+    .agentStatusByPaneKey.get(makePaneKey(pane.tabId, pane.leafId))
+  if (status && launch(status)?.agentEnv[CLAUDE_PINNED_CONFIG_DIR_ENV]) {
+    return null
+  }
   if (!pane.inLane) {
     // Why: a host switch leaves WSL alone; SSH and server panes keep independent logins and are not listed.
     return args.hostSwitch && isWslLane(pane.laneKey)

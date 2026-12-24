@@ -1,3 +1,4 @@
+import { CLAUDE_PINNED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import {
   offHostLimitRecorder,
   type CooldownStore
@@ -119,7 +120,11 @@ export function createClaudeAutomaticTerminalAdapter(
     pty: pane.pty,
     paneKey,
     session: pane.session,
-    ...(!pane.session || isTeam(pane.pty.ptyId) ? { cannotFollow: true } : {})
+    ...(!pane.session ||
+    isTeam(pane.pty.ptyId) ||
+    pane.pty.launchConfig?.agentEnv[CLAUDE_PINNED_CONFIG_DIR_ENV]
+      ? { cannotFollow: true }
+      : {})
   })
   return {
     agents: ['claude'],

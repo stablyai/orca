@@ -1,3 +1,4 @@
+import * as claudeAccount from './claude-session-account-choice'
 import {
   applyAccountMove,
   reconcileAccountMove,
@@ -129,6 +130,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
   | AccountMoveCommand
+  | claudeAccount.ClaudeSessionAccountCommand
   | AgentSessionProviderSwitchCommand
 
 export type AgentSessionRecordCommandResult<C extends AgentSessionRecordCommand> = C extends {
@@ -194,6 +196,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'process':
       next = commitAgentSessionProcessIdentity({ ...command.args, record })
+      break
+    case 'claude-account':
+      next = claudeAccount.chooseClaudeSessionAccount(record, command)
       break
     case 'account-move':
       next = applyAccountMove(record, command)

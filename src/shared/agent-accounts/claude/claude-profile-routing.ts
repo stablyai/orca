@@ -1,3 +1,6 @@
+export const CLAUDE_PINNED_CONFIG_DIR_ENV = 'ORCA_CLAUDE_PINNED_CONFIG_DIR'
+export const CLAUDE_SESSION_ACCOUNT_ID_ENV = 'ORCA_CLAUDE_SESSION_ACCOUNT_ID'
+
 /** The pane's path to the which-account file the `claude` shell function re-reads on every launch. */
 export const CLAUDE_PROFILE_POINTER_ENV = 'ORCA_CLAUDE_PROFILE_POINTER'
 

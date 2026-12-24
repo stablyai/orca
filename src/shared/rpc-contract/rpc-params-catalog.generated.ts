@@ -1085,6 +1085,7 @@ import {
   ReadVisualImageParams,
   ReadVisualParams
 } from './structured-agent-session/agent-session-visual-params'
+import { ClaudeSessionAccountParams } from './structured-agent-session/claude-session-account-params'
 import { SkipAsyncQuestionsParams } from './structured-agent-session/skip-async-questions-params'
 import { AutoReviewApprovalParams } from './structured-agent-session/structured-agent-session-auto-review-params'
 import { ContinueInterruptedParams } from './structured-agent-session/structured-agent-session-continue-params'
@@ -1399,6 +1400,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.backgroundCommand': BackgroundCommandParams,
   'agentSession.cancel': CancelParams,
   'agentSession.cancelUsageLimitContinue': CancelUsageLimitContinueParams,
+  'agentSession.claudeAccount': ClaudeSessionAccountParams,
   'agentSession.close': OptionsParams,
   'agentSession.commands': CommandsParams,
   'agentSession.continuationContext': ContinuationContextParams,

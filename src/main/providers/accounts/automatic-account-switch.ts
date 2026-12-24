@@ -125,6 +125,7 @@ export async function switchAccountAfterLimit(
   let paused = readPausedAccountIds(settings, provider)
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
+  cuts = cuts.filter((cut) => cut.record?.provider !== 'claude' || !cut.record.claudeAccount)
   const { onward, pending } = filterManagedSwitchCuts(
     cuts,
     after,

@@ -28802,6 +28802,17 @@
         "keyring": "API key saved by Vibe in the system keyring",
         "oidc": "Vibe browser sign-in"
       }
+    },
+    "session": {
+      "system": "System default",
+      "unknown": "Account unknown",
+      "failed": "Could not choose this account. The session may have started, or the account is unavailable.",
+      "choose": "Claude account: {{account}}",
+      "terminalFailed": "Could not start Claude on this account. Check its sign-in and update Orca on the host.",
+      "newTerminal": "Claude terminal on account",
+      "kept": "Account stays with this session",
+      "defaultAccount": "Default: {{account}}",
+      "followDefault": "Follow host default"
     }
   },
   "fileSearch": {

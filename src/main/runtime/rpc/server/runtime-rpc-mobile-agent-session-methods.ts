@@ -37,6 +37,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.mcp',
   // `/usage` in a Codex chat; phones offer it where the host advertises agent-session.account-usage.phone.v1.
   'agentSession.accountUsage',
+  'agentSession.claudeAccount',
   'agentSession.history',
   'agentSession.currentRequests',
   'agentSession.subscribe',
