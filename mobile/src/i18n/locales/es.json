@@ -4468,7 +4468,7 @@
       "workspaceFile": "Archivo del espacio de trabajo"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continuar en terminal"
+      "continueInTerminal": "Abrir una copia en el terminal"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Ir a lo más reciente"
@@ -5080,7 +5080,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentarlo.",
-      "continueInChat": "Continuar en el chat",
+      "continueInChat": "Reanudar en un nuevo chat",
       "failed": "No se pudo continuar en el chat. {{detail}}",
       "failedAfterClose": "No se pudo continuar en el chat. {{detail}} La conversación está en el historial de agentes.",
       "otherJob": "{{process}} se está ejecutando en esta terminal. Ciérralo y luego continúa en el chat.",

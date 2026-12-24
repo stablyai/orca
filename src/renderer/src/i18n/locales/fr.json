@@ -18215,7 +18215,7 @@
             "resumeInNewNativeChat": "Reprendre dans un nouveau chat",
             "resumeInNewCli": "Reprendre dans un nouveau terminal",
             "resumeInNewCliTooltipFork": "Démarre une nouvelle session de l’agent de terminal avec une copie de cette conversation.",
-            "resumeInNewCliTooltipChat": "Ce chat reste inchangé."
+            "resumeInNewCliTooltipChat": "Ce chat conserve sa propre session et le travail en cours."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "« {{value0}} » sera supprimée. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
@@ -23606,6 +23606,8 @@
         "showTerminal": "Afficher le terminal"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Déplace la conversation vers un nouveau chat.",
+        "tooltipClose": "Si l’agent est encore en cours d’exécution, ce terminal se ferme.",
         "hostUpdateRequired": "Mettez à jour Orca sur cet hôte pour continuer dans l'interface de chat.",
         "exitUnconfirmedFromTerminal": "{{agent}} exécute encore cette conversation dans ce terminal. Quittez {{agent}} ici, puis ouvrez cette conversation depuis l’historique des sessions.",
         "notSavedYet": "{{agent}} n'a pas encore enregistré cette conversation. Réessayez après sa réponse.",
@@ -25471,6 +25473,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Ouvrir une copie dans le terminal",
           "switchToTerminalView": "Continuer dans le terminal",
           "switchToChatView": "Continuer dans le chat",
           "allowAutoClose": "Autoriser la fermeture automatique",
@@ -26052,7 +26055,7 @@
         "claudeArtifactToolSearchPublish": "publier",
         "claudeArtifactToolSearchTokens": "jetons",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "Afficher le bouton « Continuer dans le terminal »",
+        "continueInTerminalButtonTitle": "Afficher le bouton « Ouvrir une copie dans le terminal »",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Activer ou désactiver la compaction en arrière-plan",
         "backgroundCompactionTitle": "Compaction en arrière-plan",

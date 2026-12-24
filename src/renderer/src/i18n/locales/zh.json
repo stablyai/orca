@@ -17293,7 +17293,7 @@
             "resumeInNewNativeChat": "在新聊天中恢复",
             "resumeInNewCli": "在新终端中恢复",
             "resumeInNewCliTooltipFork": "使用此对话的副本启动新的终端智能体会话",
-            "resumeInNewCliTooltipChat": "此聊天保持不变"
+            "resumeInNewCliTooltipChat": "此聊天会保留自己的会话和正在运行的工作"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "“{{value0}}”将被删除，删除后，也将无法通过 {{value1}} 自身的命令行恢复",
@@ -22593,6 +22593,8 @@
         "showTerminal": "显示终端"
       },
       "resumeInNewChat": {
+        "tooltipMove": "将对话移至新聊天。",
+        "tooltipClose": "如果智能体仍在运行，此终端会关闭。",
         "hostUpdateRequired": "请更新此主机上的 Orca 以在聊天界面中继续",
         "notSavedYet": "{{agent}} 尚未保存此对话，请在它回复后重试",
         "exitUnconfirmed": "{{agent}} 正在另一个终端中运行此对话。请在那里退出它或关闭该终端，然后重试",
@@ -24425,6 +24427,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "在终端中打开副本",
           "switchToTerminalView": "在终端中继续",
           "switchToChatView": "在聊天中继续",
           "allowAutoClose": "允许自动关闭",
@@ -24992,7 +24995,7 @@
         "claudeArtifactToolSearchPublish": "发布",
         "claudeArtifactToolSearchTokens": "令牌",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "显示“在终端中继续”按钮",
+        "continueInTerminalButtonTitle": "显示“在终端中打开副本”按钮",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "切换后台压缩",
         "backgroundCompactionTitle": "后台压缩",

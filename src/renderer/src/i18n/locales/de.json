@@ -18368,7 +18368,7 @@
             "resumeInNewNativeChat": "In neuem Chat fortsetzen",
             "resumeInNewCli": "In neuem Terminal fortsetzen",
             "resumeInNewCliTooltipFork": "Eine neue Agentensitzung im Terminal mit einer Kopie dieser Unterhaltung starten.",
-            "resumeInNewCliTooltipChat": "Dieser Chat bleibt unverändert."
+            "resumeInNewCliTooltipChat": "Dieser Chat behält seine eigene Sitzung und alle laufenden Aufgaben."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "„{{value0}}“ wird gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
@@ -23945,6 +23945,8 @@
         "showTerminal": "Terminal anzeigen"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Verschiebt die Unterhaltung in einen neuen Chat.",
+        "tooltipClose": "Falls der Agent noch läuft, wird dieses Terminal geschlossen.",
         "hostUpdateRequired": "Orca auf diesem Host aktualisieren, um in der Chat-Oberfläche fortzufahren.",
         "exitUnconfirmedFromTerminal": "{{agent}} führt diese Unterhaltung noch in diesem Terminal aus. {{agent}} hier beenden und die Unterhaltung dann über den Sitzungsverlauf öffnen.",
         "notSavedYet": "{{agent}} hat diese Unterhaltung noch nicht gespeichert. Nach der Antwort erneut versuchen.",
@@ -25608,6 +25610,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Kopie im Terminal öffnen",
           "switchToTerminalView": "Im Terminal fortsetzen",
           "switchToChatView": "Im Chat fortsetzen",
           "allowAutoClose": "Automatisches Schließen erlauben",
@@ -26050,7 +26053,7 @@
         "claudeArtifactToolSearchPublish": "veröffentlichen",
         "claudeArtifactToolSearchTokens": "Tokens",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "Schaltfläche „Im Terminal fortsetzen“ anzeigen",
+        "continueInTerminalButtonTitle": "Schaltfläche „Kopie im Terminal öffnen“ anzeigen",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Kontextkomprimierung im Hintergrund ein- oder ausschalten",
         "backgroundCompactionTitle": "Kontextkomprimierung im Hintergrund",

@@ -17559,7 +17559,7 @@
             "resumeInNewNativeChat": "Reanudar en un nuevo chat",
             "resumeInNewCli": "Reanudar en un nuevo terminal",
             "resumeInNewCliTooltipFork": "Inicia una nueva sesión del agente de terminal con una copia de esta conversación.",
-            "resumeInNewCliTooltipChat": "Este chat permanece sin cambios."
+            "resumeInNewCliTooltipChat": "Este chat conserva su propia sesión y el trabajo en curso."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" se eliminará. Una vez eliminada, tampoco podrá reanudarse desde la línea de comandos propia de {{value1}}.",
@@ -22950,6 +22950,8 @@
         "showTerminal": "Mostrar terminal"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Mueve la conversación a un nuevo chat.",
+        "tooltipClose": "Si el agente sigue en ejecución, este terminal se cierra.",
         "hostUpdateRequired": "Actualiza Orca en este host para continuar en la interfaz de chat.",
         "exitUnconfirmedFromTerminal": "{{agent}} todavía está ejecutando esta conversación en esta terminal. Cierra {{agent}} aquí y luego abre esta conversación desde el historial de sesiones.",
         "notSavedYet": "{{agent}} aún no ha guardado esta conversación. Inténtalo de nuevo cuando responda.",
@@ -24815,6 +24817,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Abrir una copia en el terminal",
           "switchToTerminalView": "Continuar en terminal",
           "switchToChatView": "Continuar en el chat",
           "allowAutoClose": "Permitir cierre automático",
@@ -25205,7 +25208,7 @@
         "claudeArtifactToolSearchPublish": "publicar",
         "claudeArtifactToolSearchTokens": "tokens",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "Mostrar el botón «Continuar en terminal»",
+        "continueInTerminalButtonTitle": "Mostrar el botón «Abrir una copia en el terminal»",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Activar o desactivar la compactación en segundo plano",
         "backgroundCompactionTitle": "Compactación en segundo plano",

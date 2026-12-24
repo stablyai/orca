@@ -17262,7 +17262,7 @@
             "resumeInNewNativeChat": "新しいチャットで再開",
             "resumeInNewCli": "新しいターミナルで再開",
             "resumeInNewCliTooltipFork": "この会話のコピーを使って、新しいターミナル Agent のセッションを開始します。",
-            "resumeInNewCliTooltipChat": "このチャットは変更されません。"
+            "resumeInNewCliTooltipChat": "このチャットのセッションと実行中の作業はそのまま残ります。"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "「{{value0}}」を削除します。削除すると、{{value1}} 自体のコマンドラインからも再開できなくなります。",
@@ -22674,6 +22674,8 @@
         "showTerminal": "ターミナルを表示"
       },
       "resumeInNewChat": {
+        "tooltipMove": "会話を新しいチャットに移動します。",
+        "tooltipClose": "Agent が実行中の場合、このターミナルは閉じます。",
         "hostUpdateRequired": "チャット UI で続けるには、このホストの Orca を更新してください。",
         "exitUnconfirmedFromTerminal": "{{agent}} はまだこのターミナルでこの会話を実行しています。ここで {{agent}} を終了してから、セッション履歴からこの会話を開いてください。",
         "notSavedYet": "{{agent}} はまだこの会話を保存していません。応答してから再度お試しください。",
@@ -24504,6 +24506,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "ターミナルでコピーを開く",
           "switchToTerminalView": "ターミナルで続行",
           "switchToChatView": "チャットで続行",
           "allowAutoClose": "自動で閉じるのを許可",
@@ -24952,7 +24955,7 @@
         "claudeArtifactToolSearchPublish": "公開",
         "claudeArtifactToolSearchTokens": "トークン",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "「ターミナルで続行」ボタンを表示",
+        "continueInTerminalButtonTitle": "「ターミナルでコピーを開く」ボタンを表示",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "バックグラウンド圧縮のオンとオフを切り替える",
         "backgroundCompactionTitle": "バックグラウンド圧縮",
