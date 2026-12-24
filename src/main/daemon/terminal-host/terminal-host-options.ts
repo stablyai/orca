@@ -29,7 +29,7 @@ export type TerminalHostOptions = {
     cancelSignal?: AbortSignal
   }) => SubprocessHandle | Promise<SubprocessHandle>
   // Login-session death detection needs exits even when no viewer is attached.
-  onSessionReaped?: (sessionId: string) => void
+  onSessionReaped?: (sessionId: string, incarnationId?: string) => void
   /** A watched foreground agent's process exited; the session itself lives on. */
   onSessionForegroundChange?: (sessionId: string) => void
   /** Use an injected file-log sink because detached daemon stdio is ignored. */

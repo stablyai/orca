@@ -41,9 +41,9 @@ import {
   disposeDaemonServerResources
 } from './daemon-server-disposal'
 
-export class DaemonServer {
-  private static readonly INITIAL_ADOPTION_TIMEOUT_MS = 2 * 60 * 1000
+import { announceInventoryExit } from './inventory-exit-watch'
 
+export class DaemonServer {
   private readonly log: DaemonFileLog
   readonly automaticWork: DaemonAutomaticWorkGuard
   readonly host: TerminalHost
@@ -81,7 +81,8 @@ export class DaemonServer {
       spawnSubprocess: options.spawnSubprocess,
       spawnGate: this.automaticWork.gate,
       reportReadinessEvent: (event, details) => this.log.log(event, details),
-      onSessionReaped: (sessionId) => {
+      onSessionReaped: (sessionId, incarnationId) => {
+        announceInventoryExit(this.connections.values(), sessionId, incarnationId)
         this.attachments.release(sessionId)
         this.transientFactRelay.onSessionExit(sessionId)
         this.streamDataBatcher.refreshSessionDroppability(sessionId)
@@ -195,8 +196,7 @@ export class DaemonServer {
     }
     this.lifecycle = new DaemonServerLifecycle({
       protocolVersion,
-      initialAdoptionTimeoutMs:
-        options.initialAdoptionTestConfig?.timeoutMs ?? DaemonServer.INITIAL_ADOPTION_TIMEOUT_MS,
+      initialAdoptionTimeoutMs: options.initialAdoptionTestConfig?.timeoutMs ?? 2 * 60 * 1000,
       clock: lifecycleClock,
       endpoint: this.endpoint,
       log: this.log,

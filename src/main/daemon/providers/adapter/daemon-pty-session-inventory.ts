@@ -11,7 +11,7 @@ import { cloneAgentSessionOwnerBinding } from '../../../../shared/agent-session/
 import { recordAuthenticatedInventory } from '../../observability/daemon-audit-classifier'
 import { isMissingWindowsNamedPipeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { DaemonPtyProcessInspection } from './daemon-pty-process-inspection'
-import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
+import { observePtyInventory } from './observe-pty-inventory'
 import type { ConnectedSessionObservation } from './daemon-pty-inventory-observation'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
@@ -156,48 +156,9 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
 
   /** Observational recovery must not reconnect, reset adapter state or touch terminal sessions. */
   observeConnectedSessions(signal: AbortSignal): ConnectedSessionObservation {
-    signal.throwIfAborted()
-    const connectionOrdinal = daemonConnectionOrdinal(this.client)
-    if (!this.client.isConnected() || connectionOrdinal === undefined) {
-      throw new Error('Daemon connection is unavailable for session inventory')
-    }
-    const observation = this.ptyInventory.beginReadObservation()
-    const isConnectionCurrent = () =>
-      this.client.isConnected() && daemonConnectionOrdinal(this.client) === connectionOrdinal
-    const dispose = () => {
-      this.ptyInventory.end(observation)
-      signal.removeEventListener('abort', dispose)
-    }
-    signal.addEventListener('abort', dispose, { once: true })
-    const sessions = (async () => {
-      try {
-        const result = await this.client.request<ListSessionsResult>(
-          'listSessions',
-          undefined,
-          undefined,
-          signal
-        )
-        if (!isConnectionCurrent()) {
-          throw new Error('Daemon changed during session inventory')
-        }
-        return this.validatedLiveSessions(result.sessions)
-      } catch (error) {
-        dispose()
-        throw error
-      }
-    })()
-    return {
-      sessions,
-      isCurrent: (session) =>
-        !signal.aborted &&
-        isConnectionCurrent() &&
-        this.ptyInventory.isCurrentObservation(
-          observation,
-          session.sessionId,
-          session.incarnationId
-        ),
-      dispose
-    }
+    return observePtyInventory(this.client, this.ptyInventory, signal, (rows) =>
+      this.validatedLiveSessions(rows)
+    )
   }
 
   /** Live sessions plus the chat relays a restart would also end (zero on daemons before them). */
