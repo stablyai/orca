@@ -230,7 +230,7 @@ describe('openMobileStructuredSessionWithRedirect', () => {
           return { ok: true, result: { worktree: 'wt-ha', tabs: [] } }
         }
       }
-      throw new Error(`unexpected rpc ${execHost ?? 'local'} ${method}`)
+      throw new Error(`unexpected rpc ${String(execHost)} ${method}`)
     })
 
     const outcome = await openMobileStructuredSessionWithRedirect({
@@ -318,7 +318,7 @@ describe('openMobileStructuredSessionWithRedirect', () => {
           return { ok: true, result: { worktree: 'wt-c', tabs: [] } }
         }
       }
-      throw new Error(`unexpected rpc ${execHost ?? 'local'} ${method}`)
+      throw new Error(`unexpected rpc ${String(execHost)} ${method}`)
     })
 
     const orcaHaClient = serverRouteRpcClient(mac.client, 'runtime:env_orca_ha')
@@ -481,7 +481,7 @@ describe('openBotItemWorker cross-host navigation', () => {
           return { ok: true, result: { worktree: 'wt-auk', tabs: [] } }
         }
       }
-      throw new Error(`unexpected rpc ${execHost ?? 'local'} ${method}`)
+      throw new Error(`unexpected rpc ${String(execHost)} ${method}`)
     })
 
     const orcaHaClient = serverRouteRpcClient(mac.client, 'runtime:env_orca_ha')
