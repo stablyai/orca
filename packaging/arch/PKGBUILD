@@ -7,7 +7,7 @@
 # Why each checksum array stays on one line: build.sh replaces these lines with sed.
 
 pkgname=orca-ide
-pkgver=1.4.214
+pkgver=1.4.321
 pkgrel=1
 pkgdesc='Next-gen IDE for parallel agentic development'
 arch=('x86_64' 'aarch64')
@@ -16,6 +16,8 @@ license=('MIT')
 depends=(
   'alsa-lib'
   'at-spi2-core'
+  'dbus'
+  'glib2'
   'gtk3'
   'libnotify'
   'libsecret'
@@ -31,7 +33,7 @@ depends=(
   'xdotool'
   'xorg-server-xvfb'
 )
-optdepends=('libappindicator-gtk3: tray icon support on desktops that need it')
+optdepends=('libappindicator: tray icon support on desktops that need it')
 # Why: Electron ships prebuilt, already-stripped binaries; stripping again can break them.
 options=('!strip' '!debug')
 
@@ -40,10 +42,10 @@ source_x86_64=("${pkgname}-${pkgver}-x86_64.deb::${url}/releases/download/v${pkg
 source_aarch64=("${pkgname}-${pkgver}-aarch64.deb::${url}/releases/download/v${pkgver}/orca-ide_${pkgver}_arm64.deb")
 noextract=("${pkgname}-${pkgver}-x86_64.deb" "${pkgname}-${pkgver}-aarch64.deb")
 
-# Real BLAKE2 sums of the v1.4.214 assets; build.sh recomputes and injects them for each release.
+# Real BLAKE2 sums of the v1.4.321 assets; build.sh recomputes and injects them for each release.
 b2sums=('fdce4a5f4313d37ca3f4a68dc9c31a242cd7f0fb7eae5a9764b9ca79b9316d328d2374154443338f9addc9134490c95fd1973c79c307d5f228f0f37dd6e3fa45')
-b2sums_x86_64=('63abff42c1ad42b3cbfdc308fdd67c9f07332822ce9f7e6a4b6fa3dd7cc57e604ad4fb4a3e7a8bdd4de88ee8570e3a1cfd05b370a959a2379f11dee57effd948')
-b2sums_aarch64=('f0d241c050ee427f44500e5ac98c3ff3d27163c2ad89a3245c715a0472d40aec4f35e0dcc8a74230619aa64bc680afceac930418fbe8ab5c6474ae2e7144b6ee')
+b2sums_x86_64=('16aa12b2f252d138e68a8d616c57b59ddaed92ac42a54446756b83525e6758e862ac72fb0fc8c53753e6195cf7385635d616cc66748e21d124de43b87bc853b9')
+b2sums_aarch64=('aa1449983705c2c4e4bc2ac089fa2a966191997aed981c84125724ee03f75cfe0bea5fd9b447d2560bcaede874f48069add90166d9c7a553ca0be0abcff02420')
 
 package() {
   local deb="${srcdir}/${pkgname}-${pkgver}-${CARCH}.deb"

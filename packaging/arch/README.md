@@ -22,8 +22,9 @@ prereleases (and never "latest") so they cannot become the app's latest release:
 - `arch-repo-aarch64`: the same, with `orca-ide-<ver>-<rel>-aarch64.pkg.tar.zst` and its `.sig`
 
 `orca.db` and `orca.files` are real copies, not symlinks, because release assets cannot be
-symlinks. Each publish replaces the package and prunes the old one, so the repo always holds
-exactly the current stable version. Users point pacman at both with one line:
+symlinks. Each publish uploads the new package, then the database, and only then prunes the old
+package, so the published database never points at a missing file. Users point pacman at both with
+one line:
 
 ```
 [orca]
@@ -31,7 +32,28 @@ SigLevel = PackageRequired DatabaseRequired TrustedOnly
 Server = https://github.com/stablyai/orca/releases/download/arch-repo-$arch
 ```
 
-User-facing install steps live in `docs/site/content/docs/install.mdx`.
+## Publishing
+
+Run the **Arch Linux Repo Publish** workflow manually with a stable tag (`vX.Y.Z`) and a `pkgrel`
+(default `1`). It needs the signing secret described below.
+
+Published packages are never overwritten. If a package or `.sig` with the same name is already on
+either release, the run stops before changing anything. To rebuild a version, or to retry after a
+run failed partway, start it again with a higher `pkgrel`.
+
+If the database upload fails, the workflow restores the previous database, signatures, public key
+and `VERSION`, and exits with an error. Publishes run one at a time.
+
+## Updates
+
+Orca's own updater treats this package as externally managed (`isExternallyManagedLinuxInstall` in
+`src/main/updater/linux-package/linux-update-package-type.ts`), so updates come from pacman.
+
+## Follow-ups after the first publish
+
+- Add the Arch install steps (key import, `pacman.conf` entry, `pacman -Syu orca-ide`) and the key
+  fingerprint to `docs/site/content/docs/install.mdx`. The releases they link to do not exist yet.
+- Call the workflow from `release-cut.yml` after stable releases, as `homebrew-bump.yml` is.
 
 ## Building locally
 
@@ -46,29 +68,29 @@ sudo pacman -S --needed base-devel pacman-contrib gnupg github-cli
 Unsigned smoke test, which downloads the release `.deb` files:
 
 ```
-packaging/arch/build.sh 1.4.214 /tmp/orca-arch-out
+packaging/arch/build.sh 1.4.321 /tmp/orca-arch-out
 ```
 
 Signed release build:
 
 ```
-GPGKEY=<key-fingerprint> GNUPGHOME=<dir-with-secret-key> packaging/arch/build.sh 1.4.214 out
+GPGKEY=<key-fingerprint> GNUPGHOME=<dir-with-secret-key> packaging/arch/build.sh 1.4.321 out
 ```
 
 Set `ORCA_DEB_DIR=<dir>` to reuse already-downloaded `orca-ide_<ver>_{amd64,arm64}.deb` files,
-and `ARCHES=x86_64` to build one architecture. An x86_64 host builds the aarch64 package too,
-because the package only repackages a binary. `build.sh` passes `CARCH` through a temporary
-`makepkg.conf` and unsets inherited makepkg environment overrides so the target architecture
-is always honored, then checks the `arch` field in `.PKGINFO`.
+`ARCHES=x86_64` to build one architecture, and `PKGREL=<n>` to set the package release. An x86_64
+host builds the aarch64 package too, because the package only repackages a binary. `build.sh`
+passes `CARCH` through a temporary `makepkg.conf` and unsets inherited makepkg environment
+overrides so the target architecture is always honored, then checks the `arch` field in `.PKGINFO`.
 
 ## Signing key
 
 The repository is signed with a dedicated CI key that has no passphrase. Its armored private half
 lives only in the `ARCH_GPG_PRIVATE_KEY` repository secret, and the optional `ARCH_GPG_KEY_ID`
-secret pins which key to use. **Never commit the private key.** The public half is published as
-`orca-arch-key.asc` on each repo release, and the fingerprint appears in the release notes. If
-`ARCH_GPG_PRIVATE_KEY` is not set, the publish job logs that signing is not configured and exits
-successfully without publishing.
+secret selects which key to use (short ID, long ID, or fingerprint). **Never commit the private
+key.** The public half is published as `orca-arch-key.asc` on each repo release, and the fingerprint
+appears in the release notes. If `ARCH_GPG_PRIVATE_KEY` is not set, the publish job logs that
+signing is not configured and exits successfully without publishing.
 
 To create the key once:
 

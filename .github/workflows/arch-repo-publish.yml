@@ -15,12 +15,22 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Stable release tag to package (e.g. v1.4.214)
+        description: Stable release tag to package (e.g. v1.4.321)
         required: true
         type: string
+      pkgrel:
+        description: Package release number; raise it to rebuild or retry an already uploaded version
+        required: false
+        type: string
+        default: '1'
 
 permissions:
   contents: read
+
+# Why: container jobs default to `sh`, and these scripts use bash features.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   validate:
@@ -76,12 +86,17 @@ jobs:
 
           as_builder env ORCA_DEB_DIR="$smoke/debs" \
             bash packaging/arch/build.sh 0.0.1 "$smoke/out-unsigned"
-          as_builder env ORCA_DEB_DIR="$smoke/debs" GPGKEY="$key" \
+          if as_builder env ORCA_DEB_DIR="$smoke/debs" PKGREL=0 \
+            bash packaging/arch/build.sh 0.0.1 "$smoke/out-invalid"; then
+            echo "::error::build.sh accepted PKGREL=0" >&2
+            exit 1
+          fi
+          as_builder env ORCA_DEB_DIR="$smoke/debs" GPGKEY="$key" PKGREL=2 \
             bash packaging/arch/build.sh 0.0.1 "$smoke/out"
 
           for arch in x86_64 aarch64; do
             repo="$smoke/out/$arch"
-            pkg="$repo/orca-ide-0.0.1-1-${arch}.pkg.tar.zst"
+            pkg="$repo/orca-ide-0.0.1-2-${arch}.pkg.tar.zst"
             for f in "$pkg" "$pkg.sig" orca.db orca.files orca.db.sig orca.files.sig orca-arch-key.asc VERSION; do
               [[ "$f" = /* ]] || f="$repo/$f"
               [[ -f "$f" && ! -L "$f" ]] || { echo "::error::missing or symlinked $f" >&2; exit 1; }
@@ -95,7 +110,7 @@ jobs:
               echo "::error::$pkg still ships usr/share/doc" >&2
               exit 1
             fi
-            bsdtar -tf "$repo/orca.db" | grep -q "^orca-ide-0.0.1-1/desc$"
+            bsdtar -tf "$repo/orca.db" | grep -q "^orca-ide-0.0.1-2/desc$"
             as_builder gpg --batch --verify "$pkg.sig" "$pkg"
             as_builder gpg --batch --verify "$repo/orca.db.sig" "$repo/orca.db"
             [[ ! -e "$smoke/out-unsigned/$arch/orca.db.sig" && -f "$smoke/out-unsigned/$arch/orca.db" ]]
@@ -122,6 +137,7 @@ jobs:
         id: tag
         env:
           INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PKGREL: ${{ inputs.pkgrel }}
         run: |
           set -euo pipefail
           # Why: only stable desktop tags. RCs would pull every Arch user onto prereleases, and
@@ -130,8 +146,15 @@ jobs:
             echo "::error::Unsupported tag shape (need stable vX.Y.Z): $INPUT_TAG" >&2
             exit 1
           fi
-          echo "tag=$INPUT_TAG" >>"$GITHUB_OUTPUT"
-          echo "version=${INPUT_TAG#v}" >>"$GITHUB_OUTPUT"
+          if [[ ! "$INPUT_PKGREL" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::pkgrel must be a positive integer: $INPUT_PKGREL" >&2
+            exit 1
+          fi
+          {
+            echo "tag=$INPUT_TAG"
+            echo "version=${INPUT_TAG#v}"
+            echo "pkgrel=$INPUT_PKGREL"
+          } >>"$GITHUB_OUTPUT"
 
       - name: Check signing configuration
         id: signing
@@ -205,11 +228,12 @@ jobs:
         if: steps.signing.outputs.configured == 'true'
         env:
           VERSION: ${{ steps.tag.outputs.version }}
+          PKGREL: ${{ steps.tag.outputs.pkgrel }}
         run: |
           set -euo pipefail
           # Public release assets; curl fallback in build.sh needs no token, so none is passed.
           runuser -u builder -- env HOME=/home/builder GNUPGHOME="$GNUPGHOME_BUILDER" \
-            GPGKEY="$FINGERPRINT_BUILDER" ORCA_REPO="$REPO" \
+            GPGKEY="$FINGERPRINT_BUILDER" ORCA_REPO="$REPO" PKGREL="$PKGREL" \
             bash packaging/arch/build.sh "${VERSION}" /home/builder/out
           echo "OUT_DIR=/home/builder/out" >>"$GITHUB_ENV"
 
@@ -224,9 +248,35 @@ jobs:
             echo "::error::FINGERPRINT_BUILDER is not a full fingerprint: '$fpr'" >&2
             exit 1
           fi
-          db_assets=(orca.db orca.db.sig orca.files orca.files.sig)
+          db_assets=(orca.db orca.db.sig orca.files orca.files.sig orca-arch-key.asc VERSION)
           backup_root=$(mktemp -d)
           trap 'rm -rf "$backup_root"' EXIT
+
+          # Why: a published DB pins each package's checksum, so package names are immutable.
+          # Check both architectures before changing either release.
+          declare -A release_exists
+          collisions=0
+          for arch in x86_64 aarch64; do
+            release="arch-repo-${arch}"
+            if names=$(gh release view "$release" --repo "$REPO" --json assets -q '.assets[].name' 2>"$backup_root/err"); then
+              release_exists[$arch]=1
+            elif grep -qx 'release not found' "$backup_root/err"; then
+              release_exists[$arch]=0
+              names=""
+            else
+              echo "::error::Could not read $release: $(<"$backup_root/err")" >&2
+              exit 1
+            fi
+            for file in "$OUT_DIR/$arch"/*.pkg.tar.zst{,.sig}; do
+              [[ -f "$file" ]] || { echo "::error::Missing build output $file" >&2; exit 1; }
+              if grep -qxF "${file##*/}" <<<"$names"; then
+                echo "::error::${file##*/} already exists on $release; nothing was changed. Re-run with a higher pkgrel." >&2
+                collisions=1
+              fi
+            done
+          done
+          if (( collisions )); then exit 1; fi
+
           for arch in x86_64 aarch64; do
             release="arch-repo-${arch}"
             dir="$OUT_DIR/$arch"
@@ -238,18 +288,16 @@ jobs:
               Server = https://github.com/${REPO}/releases/download/arch-repo-\$arch
 
           Signing key: orca-arch-key.asc (fingerprint ${fpr}). See https://github.com/${REPO}/tree/main/packaging/arch."
-            if ! gh release view "$release" --repo "$REPO" >/dev/null 2>&1; then
+            if (( ! release_exists[$arch] )); then
               gh release create "$release" --repo "$REPO" --prerelease --latest=false \
                 --title "Arch Linux repository (${arch})" --notes "$notes"
-            else
-              gh release edit "$release" --repo "$REPO" --prerelease --latest=false --notes "$notes"
             fi
 
             # Why: packages go first and the DB last, so the published DB never references a
             # package that is not downloadable yet; the old DB stays valid while packages upload.
             # Stale assets are pruned only after the new DB is fully published. The signing key
             # asset is always kept (and refreshed by the upload).
-            gh release upload "$release" --repo "$REPO" --clobber "$dir"/*.pkg.tar.zst "$dir"/*.pkg.tar.zst.sig
+            gh release upload "$release" --repo "$REPO" "$dir"/*.pkg.tar.zst "$dir"/*.pkg.tar.zst.sig
 
             # Why: --clobber is not atomic across files. Back up the published DB/sig set into a
             # separate dir (never $dir, which holds the fresh build) so a partial upload can be
@@ -295,6 +343,11 @@ jobs:
                 echo "::error::Restoring the previous DB set on $release failed; check the release manually" >&2
               fi
               exit 1
+            fi
+
+            # Why: only now is TAG what the repo serves; a rolled-back publish keeps the old notes.
+            if (( release_exists[$arch] )); then
+              gh release edit "$release" --repo "$REPO" --prerelease --latest=false --notes "$notes"
             fi
 
             while IFS= read -r asset; do

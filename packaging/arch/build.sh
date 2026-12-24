@@ -15,7 +15,7 @@
 #   GPGKEY        Signing key ID/fingerprint. Its secret key must be in GNUPGHOME without a
 #                 passphrase (dedicated CI key). Empty = unsigned build for local dry runs.
 #   GNUPGHOME     gpg home holding that secret key (defaults to gpg's own default).
-#   PKGREL        pkgrel to build (default 1).
+#   PKGREL        pkgrel to build, a positive integer (default 1). Raise it to rebuild a version.
 #   ARCHES        Architectures to build (default "x86_64 aarch64").
 #   ORCA_DEB_DIR  Directory with pre-downloaded orca-ide_<ver>_{amd64,arm64}.deb files. Missing
 #                 files are downloaded into it. Default: a temporary directory.
@@ -60,6 +60,11 @@ pkgrel="${PKGREL:-1}"
 arches="${ARCHES:-x86_64 aarch64}"
 orca_repo="${ORCA_REPO:-stablyai/orca}"
 gpgkey="${GPGKEY:-}"
+
+if [[ ! "$pkgrel" =~ ^[1-9][0-9]*$ ]]; then
+  echo "error: PKGREL must be a positive integer (got: $pkgrel)" >&2
+  exit 2
+fi
 
 missing=()
 for cmd in makepkg fakeroot repo-add b2sum bsdtar sed; do
@@ -150,6 +155,7 @@ for arch in $arches; do
     "$pkgbuild_src" >"$build/pkg/PKGBUILD"
   # Fail loudly if the PKGBUILD layout drifted and the substitutions silently missed.
   grep -qx "pkgver=${version}" "$build/pkg/PKGBUILD"
+  grep -qx "pkgrel=${pkgrel}" "$build/pkg/PKGBUILD"
   grep -qF "b2sums_${arch}=('${deb_sum}')" "$build/pkg/PKGBUILD"
   grep -qF "b2sums=('${license_sum}')" "$build/pkg/PKGBUILD"
 
