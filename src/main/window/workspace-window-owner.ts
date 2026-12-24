@@ -1,6 +1,8 @@
 // Resolves which full window holds a workspace for terminal reveal routing.
-// The desktop window-ownership adapter installs its owner resolver here. Once installed its answer is
-// final; the PTY-holder/view-report/fallback chain below runs only without one.
+// The desktop window-ownership adapter installs its owner resolver here.
+// Once installed, that resolver's answer is final.
+// The chain below (PTY holder, view report, then any live full window)
+// runs only while no resolver is installed.
 
 import type { PtyRendererDelivery } from '../ipc/pty/session'
 import {
