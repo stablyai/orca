@@ -10,6 +10,7 @@ import {
   joinWorktreePath,
   normalizePosixUnderRoot
 } from './import-candidate-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
 
 export type PackageSubpathRule = {
   prefix: string
@@ -52,7 +53,7 @@ export function parsePackageSubpathImportsJson(
 ): PackageSubpathConfig {
   let parsed: unknown
   try {
-    parsed = JSON.parse(jsonText)
+    parsed = parseJsonWithoutByteOrderMark(jsonText)
   } catch {
     return { pkgDirRel, rules: [] }
   }
@@ -201,11 +202,17 @@ export async function loadNearestPackageSubpathImports(
     if (!dirs.includes('')) {
       dirs.push('')
     }
-    const flags = await pathsExist(
-      dirs.map((dir) =>
-        joinWorktreePath(worktreePath, dir ? `${dir}/package.json` : 'package.json')
+    let flags: boolean[]
+    try {
+      flags = await pathsExist(
+        dirs.map((dir) =>
+          joinWorktreePath(worktreePath, dir ? `${dir}/package.json` : 'package.json')
+        )
       )
-    ).catch(() => [])
+    } catch {
+      // A transient stat failure must not be cached as "no package.json".
+      return null
+    }
     const hitIndex = flags.findIndex(Boolean)
     pkgDirRel = hitIndex !== -1 && hitIndex < dirs.length ? dirs[hitIndex] : null
     if (epoch === cacheEpoch) {
@@ -229,8 +236,14 @@ export async function loadNearestPackageSubpathImports(
     pkgDirRel ? `${pkgDirRel}/package.json` : 'package.json'
   )
   const promise = Promise.resolve()
-    .then(() => readFile(pkgAbsPath))
-    .then((data) => {
+    .then(async () => {
+      let data: { content: string; isBinary?: boolean } | null
+      try {
+        data = await readFile(pkgAbsPath)
+      } catch {
+        // A transient read failure must not be cached as "no #imports".
+        return null
+      }
       const config =
         data && !data.isBinary && data.content.length <= MAX_PACKAGE_JSON_BYTES
           ? parsePackageSubpathImportsJson(data.content, pkgDirRel, mode)

@@ -2,17 +2,24 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { botHostTarget, type BotRef } from '@/lib/bot-hosts'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import {
+  getStructuredAgentSessionStatusFeed,
+  type StructuredAgentSessionStatusFeedOwner
+} from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type {
   AgentStatusEntry,
   AgentStatusState
 } from '../../../../shared/agent-status/contracts/agent-status-types'
+import { botGroupRoomMembers, type BotGroup } from '../../../../shared/bots/bot-group'
+import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { WindowOwnershipSnapshot } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentPaneActivityFlags } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
   agentStatusEntryFromSessionSummary,
+  botGroupFeedStatus,
   botHomeFeedAgentStatusEntries,
   EMPTY_FEED_AGENT_STATUS_ENTRIES,
   feedAgentPaneActivityFlags,
@@ -108,6 +115,57 @@ export function useBotHomeFeedAgentStatusEntries(
   }, [feed, homeWorkspaceId])
 
   return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_FEED_AGENT_STATUS_ENTRIES)
+}
+
+/** The feed to read a group's rooms from while another window holds them, whose rows this store lacks. */
+export function movedRoomFeed(group: BotGroup, ownership?: WindowOwnershipSnapshot) {
+  const home = folderWorkspaceKey(group.folderWorkspaceId)
+  return isWorkspaceOwnedByThisWindow(home, group.hostId, ownership)
+    ? null
+    : getStructuredAgentSessionStatusFeed(botHostTarget(group.hostId))
+}
+
+export function subscribeRoomFeed(
+  feed: StructuredAgentSessionStatusFeedOwner,
+  members: BotGroup['members'],
+  listener: () => void
+): () => void {
+  const stops = [
+    feed.activate(),
+    ...members.map(({ sessionId }) => feed.subscribeSession(sessionId, listener))
+  ]
+  return () => stops.forEach((stop) => stop())
+}
+
+/** The dot of one of a group's rooms: from the feed while it is moved, else from the store. */
+export const readBotRoomStatus = (
+  feed: StructuredAgentSessionStatusFeedOwner | null,
+  members: BotGroup['members'],
+  statusByPaneKey: Parameters<typeof botGroupStatus>[1]
+): ReturnType<typeof botGroupStatus> =>
+  feed
+    ? botGroupFeedStatus({ members }, feed.getSnapshot())
+    : botGroupStatus({ members }, statusByPaneKey, Date.now())
+
+/** A moved group's dot from its host's feed; null while its rooms are this window's. */
+export function useMovedGroupStatus(
+  group: BotGroup,
+  moved: boolean
+): ReturnType<typeof botGroupStatus> {
+  const feed = useMemo(
+    () => (moved ? getStructuredAgentSessionStatusFeed(botHostTarget(group.hostId)) : null),
+    [moved, group.hostId]
+  )
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      feed ? subscribeRoomFeed(feed, botGroupRoomMembers(group).flat(), listener) : NO_SUBSCRIBE(),
+    [feed, group]
+  )
+  const read = useCallback(
+    () => (feed ? botGroupFeedStatus(group, feed.getSnapshot()) : null),
+    [feed, group]
+  )
+  return useSyncExternalStore(subscribe, read, () => null)
 }
 
 /** Reads a single session's live `AgentStatusState` from its host's status feed only while `enabled` is true. */
@@ -226,16 +284,20 @@ export function useUnownedBotHomeFeedActivityFlags(
     const next = new Map<string, AgentPaneActivityFlags>()
     const sessionIds = new Set<string>()
     for (const { feed, homeKeys } of feedsByHost.values()) {
-      const snapshot = feed.getSnapshot()
-      for (const summary of snapshot.values()) {
-        if (homeKeys.has(summary.workspaceId)) {
-          sessionIds.add(summary.sessionId)
+      const byHome = new Map(
+        [...homeKeys].map((key) => [key, new Map<string, AgentSessionStatusSummary>()])
+      )
+      for (const [sessionId, summary] of feed.getSnapshot()) {
+        const home = byHome.get(summary.workspaceId)
+        if (home) {
+          home.set(sessionId, summary)
+          sessionIds.add(sessionId)
         }
       }
-      for (const homeKey of homeKeys) {
+      for (const [homeKey, summaries] of byHome) {
         next.set(
           homeKey,
-          feedAgentPaneActivityFlags(botHomeFeedAgentStatusEntries(snapshot, homeKey))
+          feedAgentPaneActivityFlags(botHomeFeedAgentStatusEntries(summaries, homeKey))
         )
       }
     }

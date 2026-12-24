@@ -1,6 +1,7 @@
 import React from 'react'
 import { Loader2, LogIn, LogOut, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -15,6 +16,7 @@ import {
   type HelpMenuController,
   type SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
+import { cancelOrcaSignIn } from '@/components/orca-profiles/OrcaSignInProgress'
 import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
@@ -42,9 +44,20 @@ export function AppRailAccountMenuContent({
   viewAtOpenRef
 }: AppRailAccountMenuContentProps): React.JSX.Element {
   const t = useTranslate()
-  const canSignIn = useAppStore((s) => s.orcaProfileAuthStatus?.configured === true)
-  const reconnect = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'reconnect-required')
-  const signingIn = useAppStore((s) => Boolean(s.orcaProfileSignInProgress))
+  const canSignIn = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.configured === true
+  )
+  const reconnect = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.state === 'reconnect-required'
+  )
+  const signingIn = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
+    Boolean(orcaProfileSignInProgress)
+  )
+  const canCancelSignIn = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
+    Boolean(orcaProfileSignInProgress?.link)
+  )
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
 
   return (
@@ -52,7 +65,7 @@ export function AppRailAccountMenuContent({
       side="right"
       align="end"
       sideOffset={8}
-      className="w-52"
+      className={canCancelSignIn ? 'w-max min-w-52' : 'w-52'}
       onCloseAutoFocus={(event) => {
         // Why: Settings and Keyboard Shortcuts open the settings page, which focuses its search (or the deep-linked
         // pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
@@ -91,8 +104,14 @@ export function AppRailAccountMenuContent({
         </div>
       ) : canSignIn ? (
         <DropdownMenuItem
-          disabled={signingIn}
-          onSelect={() => void useAppStore.getState().connectCurrentOrcaProfile()}
+          disabled={signingIn && !canCancelSignIn}
+          onSelect={() => {
+            if (canCancelSignIn) {
+              cancelOrcaSignIn()
+            } else {
+              void useAppStore.getState().connectCurrentOrcaProfile()
+            }
+          }}
         >
           {signingIn ? (
             <Loader2 className="size-3.5 animate-spin" />
@@ -104,6 +123,11 @@ export function AppRailAccountMenuContent({
             : reconnect
               ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
               : t('appRail.signIn', 'Sign in')}
+          {canCancelSignIn ? (
+            <span className="ml-auto text-2xs text-muted-foreground">
+              {t('auto.components.OrcaSignInProgress.cancel', 'Cancel')}
+            </span>
+          ) : null}
         </DropdownMenuItem>
       ) : null}
       {account || canSignIn ? <DropdownMenuSeparator /> : null}

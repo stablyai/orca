@@ -2,12 +2,20 @@ import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
 import type { EditorOpenTargetOptions, OpenFile } from '../types/open-file'
 import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-access/wsl-path-aliases'
-import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
+import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import {
+  canReuseLocalWslAlias,
+  canReuseWindowsPathSpellingAlias,
+  executionHostKey,
+  matchesWindowsPathSpelling
+} from './windows-editor-path-aliases'
+
+export { canReuseLocalWslAlias, canReuseWindowsPathSpellingAlias }
 
 export function runtimeOwnerKey(runtimeEnvironmentId: string | null | undefined): string | null {
   return runtimeEnvironmentId?.trim() || null
@@ -26,38 +34,97 @@ export function isSameEditorOwner(
 
 export function mayShareEditorBackingFile(candidate: OpenFile, file: OpenFile): boolean {
   if (
-    candidate.filePath !== file.filePath ||
     runtimeOwnerKey(candidate.runtimeEnvironmentId) !== runtimeOwnerKey(file.runtimeEnvironmentId)
   ) {
     return false
   }
-  const candidateHost =
-    candidate.operationProvenance?.generation.route.executionHostId ??
-    (candidate.externalSshTargetId
-      ? toSshExecutionHostId(candidate.externalSshTargetId)
-      : undefined)
-  const fileHost =
-    file.operationProvenance?.generation.route.executionHostId ??
-    (file.externalSshTargetId ? toSshExecutionHostId(file.externalSshTargetId) : undefined)
+  const sameExactPath = candidate.filePath === file.filePath
+  if (
+    !sameExactPath &&
+    (!isWindowsAbsolutePathLike(candidate.filePath) || !isWindowsAbsolutePathLike(file.filePath))
+  ) {
+    return false
+  }
+  const candidateHost = executionHostKey(candidate)
+  const fileHost = executionHostKey(file)
   // Missing provenance cannot prove that a retained view uses a different backing file.
-  return !candidateHost || !fileHost || candidateHost === fileHost
+  if (candidateHost && fileHost && candidateHost !== fileHost) {
+    return false
+  }
+  if (sameExactPath) {
+    return true
+  }
+  return matchesWindowsPathSpelling(
+    candidate.filePath,
+    file.filePath,
+    () =>
+      isLocalWindowsDesktopClient() &&
+      runtimeOwnerKey(candidate.runtimeEnvironmentId) === null &&
+      !candidate.externalSshTargetId?.trim() &&
+      !file.externalSshTargetId?.trim() &&
+      (!candidateHost || candidateHost === LOCAL_EXECUTION_HOST_ID) &&
+      (!fileHost || fileHost === LOCAL_EXECUTION_HOST_ID)
+  )
 }
 
-export function canReuseLocalWslAlias(
+export function findReusableEditorFile(
   state: AppState,
-  existing: OpenFile,
-  file: Pick<OpenFile, 'filePath' | 'worktreeId' | 'runtimeEnvironmentId' | 'externalSshTargetId'>,
-  runtimeEnvironmentId: string | null | undefined
-): boolean {
-  return (
-    isLocalWindowsDesktopClient() &&
-    runtimeOwnerKey(runtimeEnvironmentId) === null &&
-    !existing.externalSshTargetId?.trim() &&
-    !file.externalSshTargetId?.trim() &&
-    areLocalWindowsWslPathAliases(existing.filePath, file.filePath) &&
-    getConnectionIdForFileFromState(state, file.worktreeId, file.filePath) === null &&
-    getConnectionIdForFileFromState(state, existing.worktreeId, existing.filePath) === null
-  )
+  file: Pick<
+    OpenFile,
+    | 'filePath'
+    | 'worktreeId'
+    | 'runtimeEnvironmentId'
+    | 'externalSshTargetId'
+    | 'terminalArtifactGrantId'
+    | 'operationProvenance'
+  >,
+  runtimeEnvironmentId: string | null | undefined,
+  modes?: readonly OpenFile['mode'][],
+  options?: {
+    executionHostId?: string
+    alias?: OpenFile
+    onAliasInState?: (open: OpenFile) => void
+  }
+): OpenFile | undefined {
+  const fileWindowsKey = isWindowsAbsolutePathLike(file.filePath)
+    ? editorBufferPathKey(file.filePath, true)
+    : undefined
+  let pathSpellingMatch: OpenFile | undefined
+  const exact = state.openFiles.find((open) => {
+    if (
+      !matchesEditorMode(open, modes) ||
+      !isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId)
+    ) {
+      return false
+    }
+    if (
+      options?.alias &&
+      open.id === options.alias.id &&
+      open.filePath === options.alias.filePath
+    ) {
+      options.onAliasInState?.(open)
+    }
+    if (open.filePath === file.filePath) {
+      return true
+    }
+    if (
+      !pathSpellingMatch &&
+      (canReuseLocalWslAlias(state, open, file, runtimeEnvironmentId, options?.executionHostId) ||
+        (fileWindowsKey !== undefined &&
+          canReuseWindowsPathSpellingAlias(
+            state,
+            open,
+            file,
+            runtimeEnvironmentId,
+            options?.executionHostId,
+            fileWindowsKey
+          )))
+    ) {
+      pathSpellingMatch = open
+    }
+    return false
+  })
+  return exact ?? pathSpellingMatch
 }
 
 export function buildOwnedEditorFileId(
@@ -110,7 +177,11 @@ export function isEditorFileIdOccupiedByOtherOwner(
   if (isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)) {
     return false
   }
-  return file.id === filePath || file.markdownPreviewSourceFileId === filePath
+  return (
+    file.id === filePath ||
+    file.markdownPreviewSourceFileId === filePath ||
+    file.id === `markdown-preview::${filePath}`
+  )
 }
 
 export function matchesEditorMode(
@@ -123,6 +194,71 @@ export function matchesEditorMode(
 export function getReusableOpenFileModes(mode: OpenFile['mode']): readonly OpenFile['mode'][] {
   // Why: one path can be open as both a diff and an editable tab; matching by path alone would collapse them onto one OpenFile.
   return [mode]
+}
+
+export function resolveMarkdownPreviewTarget(
+  state: AppState,
+  file: Pick<
+    OpenFile,
+    | 'filePath'
+    | 'worktreeId'
+    | 'runtimeEnvironmentId'
+    | 'externalSshTargetId'
+    | 'terminalArtifactGrantId'
+    | 'operationProvenance'
+  >,
+  runtimeEnvironmentId: string | null | undefined,
+  explicitSourceFileId?: string
+): { id: string; sourceFileId: string } {
+  const explicitSource =
+    explicitSourceFileId !== undefined
+      ? state.openFiles.find((open) => open.id === explicitSourceFileId)
+      : undefined
+  const fileWithSourceAuthority = explicitSource
+    ? {
+        ...file,
+        externalSshTargetId: file.externalSshTargetId ?? explicitSource.externalSshTargetId,
+        terminalArtifactGrantId:
+          file.terminalArtifactGrantId ?? explicitSource.terminalArtifactGrantId,
+        operationProvenance: file.operationProvenance ?? explicitSource.operationProvenance
+      }
+    : file
+  const existingPreview =
+    (explicitSourceFileId !== undefined
+      ? state.openFiles.find(
+          (open) =>
+            open.mode === 'markdown-preview' &&
+            isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId) &&
+            (open.markdownPreviewSourceFileId === explicitSourceFileId ||
+              open.id === `markdown-preview::${explicitSourceFileId}`)
+        )
+      : undefined) ??
+    findReusableEditorFile(state, fileWithSourceAuthority, runtimeEnvironmentId, [
+      'markdown-preview'
+    ])
+  const fileWithPreviewAuthority =
+    existingPreview && explicitSourceFileId === undefined
+      ? {
+          ...file,
+          externalSshTargetId: file.externalSshTargetId ?? existingPreview.externalSshTargetId,
+          terminalArtifactGrantId:
+            file.terminalArtifactGrantId ?? existingPreview.terminalArtifactGrantId,
+          operationProvenance: file.operationProvenance ?? existingPreview.operationProvenance
+        }
+      : fileWithSourceAuthority
+  const liveEditId =
+    explicitSourceFileId ??
+    findReusableEditorFile(state, fileWithPreviewAuthority, runtimeEnvironmentId, ['edit'])?.id
+  const sourceFileId =
+    liveEditId ??
+    existingPreview?.markdownPreviewSourceFileId ??
+    resolveEditorFileIdForOwner(state, file.filePath, file.worktreeId, runtimeEnvironmentId, [
+      'edit'
+    ])
+  return {
+    id: existingPreview?.id ?? `markdown-preview::${sourceFileId}`,
+    sourceFileId
+  }
 }
 
 export function resolveEditorFileIdForOwner(

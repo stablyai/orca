@@ -31,6 +31,7 @@ import {
 } from '../../../pty/history/terminal-history'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 
 export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
   // Checked again in doSpawn: retirement can close admission while spawn awaits.
@@ -214,7 +215,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       await this.replaceSeveredMacTccDaemonBeforeNewPty()
     }
 
-    await this.ensureConnected()
+    await Promise.all([this.ensureConnected(), loadHeadlessEmulator()])
     // Clear stale background state before attach when the preserved daemon cannot safely thin or retract 2031 facts.
     if (!this.canDelegateBackgroundToDaemon) {
       this.setPtyBackgrounded(sessionId, false)
@@ -258,7 +259,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveRows,
       shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted, effectiveRows),
+      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted),
       detectColdRestore
     }
     activeSpawnContext = context

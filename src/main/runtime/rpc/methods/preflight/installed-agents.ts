@@ -130,24 +130,22 @@ export function listInstalledWorkspaceAgents(
     runtime,
     params,
     { method: 'preflight.installedAgents' },
-    (host, workspacePath) => readInstalledAgentsOnHost(runtime, host, undefined, workspacePath)
+    (host) => readInstalledAgentsOnHost(runtime, host)
   )
 }
 
 export async function readInstalledAgentsOnHost(
   runtime: InstalledAgentsRuntime,
   host: AgentDetectionHost,
-  onlyTuiAgent?: TuiAgent,
-  workspacePath?: string
+  onlyTuiAgent?: TuiAgent
 ) {
   await assertAgentDetectionHostRunning(host)
   const settings = runtime.requireStore().getSettings()
   const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
-  const terminalAgents = await detectAgentsOnHost(host, {
-    ...overrides,
-    ...(onlyTuiAgent ? { onlyTuiAgent } : {}),
-    ...(workspacePath ? { cwd: workspacePath } : {})
-  })
+  const terminalAgents = await detectAgentsOnHost(
+    host,
+    onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
+  )
   const agents = [...terminalAgents]
   const known = new Set(terminalAgents)
   if (
@@ -157,8 +155,7 @@ export async function readInstalledAgentsOnHost(
   ) {
     const chatAgents = await installedStructuredChatAgents(runtime, {
       onlyAgent: onlyTuiAgent,
-      skipAgents: known,
-      ...(workspacePath ? { cwd: workspacePath } : {})
+      skipAgents: known
     })
     for (const agent of chatAgents) {
       if (isTuiAgent(agent)) {
