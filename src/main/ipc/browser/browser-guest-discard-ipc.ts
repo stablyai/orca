@@ -68,20 +68,19 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
       return
     }
     const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
-    if (guest?.id === report.webContentsId) {
-      if (
-        scheduler.report(report, event.sender.id, (request) => {
-          // A cached frame veto can refuse the request in the renderer before reservation.
-          const current = browserManager.getAuthorizedGuest(request.browserPageId, event.sender.id)
-          if (current?.id === request.webContentsId) {
-            noteBrowserGuestIdleDiscard(current)
-          }
-          event.sender.send('browser:guest-idle-discard-due', request)
-        })
-      ) {
-        setBrowserGuestSemanticVisibility(guest, report.visible)
-        setGuestHtmlFullscreenVisibility(guest, report.visible)
-      }
+    if (
+      guest?.id === report.webContentsId &&
+      scheduler.report(report, event.sender.id, (request) => {
+        // A cached frame veto can refuse the request in the renderer before reservation.
+        const current = browserManager.getAuthorizedGuest(request.browserPageId, event.sender.id)
+        if (current?.id === request.webContentsId) {
+          noteBrowserGuestIdleDiscard(current)
+        }
+        event.sender.send('browser:guest-idle-discard-due', request)
+      })
+    ) {
+      setBrowserGuestSemanticVisibility(guest, report.visible)
+      setGuestHtmlFullscreenVisibility(guest, report.visible)
     }
   })
   ipcMain.removeAllListeners('browser:refuseGuestIdleDiscard')
