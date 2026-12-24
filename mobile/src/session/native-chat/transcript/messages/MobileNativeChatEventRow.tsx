@@ -195,7 +195,7 @@ export function MobileNativeChatEventRow({
           </Pressable>
         ) : null}
         {/* A row with no button says its state on its mark, read just before its words. */}
-        {icon ? (
+        {icon === undefined ? null : (
           <View
             pointerEvents="none"
             accessible={!toggles && state !== null}
@@ -206,7 +206,7 @@ export function MobileNativeChatEventRow({
               {icon}
             </MobileNativeChatEventIcon>
           </View>
-        ) : null}
+        )}
         {/* box-none keeps a subtitle's own buttons tappable over the row's button. */}
         <View pointerEvents="box-none" style={subtitle ? styles.stack : styles.wordsBox}>
           <Text

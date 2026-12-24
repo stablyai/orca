@@ -70,11 +70,12 @@ function SubagentRow({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const name = subagentGivenName(agent.label)
-  const kind =
-    listed && name === agent.label.trim() ? '' : t('chat.nativeChatToolLine.subagent', 'Subagent')
+  const saysKind = !listed || name === '' || name !== agent.label.trim()
+  const kind = saysKind ? t('chat.nativeChatToolLine.subagent', 'Subagent') : ''
   const words = [kind, name].filter(Boolean).join(' ')
   const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const state = normalizeSubagentState(agent.state)
+  const working = state === 'working' ? t('chat.liveRail.working', 'Working') : null
   // A token count guarantees sheet content, so other details can wait until it opens.
   const hasTokens = typeof agent.tokens === 'number'
   const needsDetails = !hasTokens || sheet !== 'closed'
@@ -91,9 +92,14 @@ function SubagentRow({
       return t('chat.eventRow.failedValue', 'failed')
     }
     if (state === 'working') {
-      return workStartedAt !== null ? (
-        <MobileNativeChatElapsed startedAt={workStartedAt} settledAt={null} counting />
-      ) : null
+      return workStartedAt === null ? (
+        working
+      ) : (
+        <>
+          {working} ·{' '}
+          <MobileNativeChatElapsed startedAt={workStartedAt} settledAt={null} counting />
+        </>
+      )
     }
     if (state !== 'completed') {
       return subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
@@ -107,12 +113,12 @@ function SubagentRow({
     ) : (
       t('chat.eventRow.doneValue', 'done')
     )
-  }, [agent.settledAt, state, t, workStartedAt])
+  }, [agent.settledAt, state, t, workStartedAt, working])
   return (
     <>
       <MobileNativeChatEventRow
         testID="subagent-row"
-        label={result ? `${words}: ${result}` : words}
+        label={result ? `${words}: ${result}` : [words, working].filter(Boolean).join(', ')}
         preview={result}
         value={value}
         valueTone={state === 'failed' ? 'failed' : undefined}
