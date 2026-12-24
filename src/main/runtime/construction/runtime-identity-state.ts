@@ -21,7 +21,6 @@ import type {
 } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalFocus,
-  RuntimeTerminalResolvePane,
   RuntimeWorktreeTerminalSleepResult
 } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
@@ -218,8 +217,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
 
   protected terminalSleepGeneration = 0
-
-  protected terminalPaneRecoveryByIdentity = new Map<string, Promise<RuntimeTerminalResolvePane>>()
 
   // Mobile connection migration and CLI timeout retries reuse the same mutation's worktree create.
   protected readonly worktreeCreateIdempotency = new WorktreeCreateIdempotencyLedger()

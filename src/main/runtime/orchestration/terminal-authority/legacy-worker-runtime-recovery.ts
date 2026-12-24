@@ -2,7 +2,7 @@ import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree
 import { listWorkerRestartOffers } from '../db/worker-dispatch/worker-restart-resume'
 import type { LegacyWorkerTerminalRecoveryPlan } from './release/orchestration-legacy-worker-terminal-recovery'
 import type { LegacyWorkerTerminalRecoveryResult } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import type { OrcaRuntimeWithAgentPromptRequestCorrelation as PromptCorrelation } from '../../terminal/input/orca-runtime-agent-prompt-request-correlation'
+import type { AgentPromptReceipts } from '../../terminal/input/agent-prompt-receipts'
 import { RuntimeWorkspaceSessionFlush } from '../../workspaces/session-hosts/runtime-workspace-session-flush'
 import { StartupWorkerAuthorityRestore } from './startup-worker-authority-restore'
 import type { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport as StructuredSessionStartup } from '../../session-tabs/chat/structured-session-create-support'
@@ -50,8 +50,8 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   ): ReturnType<StructuredSessionStartup['prepareStructuredAgentSessionStartupRestoration']>
   abstract projectVisibleStructuredAgentSessionTabs(sessionIds: Iterable<string>): void
   abstract readTerminalAgentPromptAftermath(
-    ...args: Parameters<PromptCorrelation['readTerminalAgentPromptAftermath']>
-  ): ReturnType<PromptCorrelation['readTerminalAgentPromptAftermath']>
+    ...args: Parameters<AgentPromptReceipts['readAftermath']>
+  ): ReturnType<AgentPromptReceipts['readAftermath']>
 
   /** Continues after startup restoration, whichever path ran it, and off the startup path. A failed
    *  restoration only lets waiters go on, so a retry that reconciles leases still continues. */
