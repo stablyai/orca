@@ -14,6 +14,8 @@ import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { forkCreationHostId } from '@/lib/workspace/creation/fork-worktree'
 import { slugifyForWorkspaceName } from '../../../../../../shared/workspace/naming/workspace-name'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -53,6 +55,9 @@ function WorktreeForkDialog({
   const t = useTranslate()
   const id = useId()
   const [plan] = useState(() => nativeChatWorktreeForkPlan(sourceWorktreeId))
+  const [sourceHostId] = useState(() =>
+    forkCreationHostId(useAppStore.getState(), sourceWorktreeId)
+  )
   const [name, setName] = useState(plan?.name ?? '')
   const [base, setBase] = useState<NativeChatWorktreeForkBase>('main')
   const [task, setTask] = useState('')
@@ -70,6 +75,7 @@ function WorktreeForkDialog({
       if (
         await runNativeChatWorktreeFork({
           sourceWorktreeId,
+          sourceHostId,
           base,
           agent,
           throughItemId: dialog.throughItemId,

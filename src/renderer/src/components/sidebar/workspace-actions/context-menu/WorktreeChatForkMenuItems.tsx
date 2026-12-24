@@ -52,7 +52,11 @@ export function WorktreeChatForkMenuItems({
   const ambiguous = useAppStoreFields(['folderWorkspaces', 'worktreesByRepo'], (state) =>
     findAmbiguousWorktreeIds(getPaletteOwnershipWorktreeIds(state)).has(worktreeId)
   )
-  const offered = useNativeChatWorktreeForkOffered(worktreeId, executionHostId)
+  const offered = useNativeChatWorktreeForkOffered(
+    worktreeId,
+    executionHostId,
+    worktree.runtimeOwnerEnvironmentId
+  )
   const chats = workspaceChats(tabs, worktree, ambiguous)
   if (chats.length === 0 || !offered) {
     return null

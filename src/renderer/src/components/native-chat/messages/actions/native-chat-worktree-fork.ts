@@ -40,12 +40,20 @@ export function nativeChatWorktreeForkSourceBranch(sourceWorktreeId: string): st
  *  A sidebar row names its host, since the same worktree ID can exist on several. */
 export function useNativeChatWorktreeForkOffered(
   worktreeId: string,
-  executionHostId?: ExecutionHostId
+  executionHostId?: ExecutionHostId,
+  runtimeOwnerEnvironmentId?: string
 ): boolean {
   const ownerTarget = useWorktreeRuntimeTarget(worktreeId)
+  // An SSH row a paired server lists has no target of its own; that server reaches it.
   const rowTarget = useMemo(
-    () => (executionHostId ? runtimeRpcTargetForAuthorityKey(executionHostId) : null),
-    [executionHostId]
+    () =>
+      executionHostId
+        ? (runtimeRpcTargetForAuthorityKey(executionHostId) ??
+          (runtimeOwnerEnvironmentId
+            ? { kind: 'environment' as const, environmentId: runtimeOwnerEnvironmentId }
+            : null))
+        : null,
+    [executionHostId, runtimeOwnerEnvironmentId]
   )
   const host = useStructuredAgentSessionHostCapabilityState(
     executionHostId ? rowTarget : ownerTarget,
@@ -124,6 +132,8 @@ async function subagentFirstMessage(
  *  A subagent starts on its task in the background and you stay in this chat; the source is never touched. */
 export async function runNativeChatWorktreeFork(input: {
   sourceWorktreeId: string
+  /** The source's host as the dialog opened, so a later focus change never moves the fork. */
+  sourceHostId?: ExecutionHostId
   base: NativeChatWorktreeForkBase
   agent: TuiAgent
   throughItemId: string
@@ -169,6 +179,7 @@ export async function runNativeChatWorktreeFork(input: {
   try {
     created = await createForkWorktree({
       sourceWorktreeId: input.sourceWorktreeId,
+      ...(input.sourceHostId ? { executionHostId: input.sourceHostId } : {}),
       repoId: worktree.repoId,
       sourceName: worktree.displayName || branch,
       sourceDisplayName: worktree.displayName,

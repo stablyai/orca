@@ -78,6 +78,8 @@ type CreatedForkWorktree = Awaited<
  *  starts from the project's default base. `otherOwner` is set when another window owns it. */
 export async function createForkWorktree(input: {
   sourceWorktreeId: string
+  /** The source's host when the caller already settled it; otherwise resolved now. */
+  executionHostId?: ExecutionHostId
   repoId: string
   /** Names the fork; its display name also leads with the source's own display name when set. */
   sourceName: string
@@ -96,7 +98,7 @@ export async function createForkWorktree(input: {
 } | null> {
   const store = useAppStore.getState()
   const name = input.name || forkWorkspaceName(input.sourceName)
-  const executionHostId = forkCreationHostId(store, input.sourceWorktreeId)
+  const executionHostId = input.executionHostId ?? forkCreationHostId(store, input.sourceWorktreeId)
   const confirmedSetup = await confirmWorkspaceSetupDecision(
     useAppStore.getState,
     input.repoId,
