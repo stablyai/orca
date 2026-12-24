@@ -8015,6 +8015,7 @@
           "folder": "Carpeta",
           "projectType": "Tipo de proyecto",
           "gitRequiredForGitRepo": "Se necesita Git para un repositorio Git. Elige Carpeta para crear uno sin Git.",
+          "insideGitRepo": "Esta ubicación está en el repositorio Git {{repo}}. El proyecto será un repositorio independiente anidado en él. Elige Carpeta para crear uno sin repositorio propio.",
           "5e97f0c4b9": "Proyecto creado",
           "2c12db1511": "Proyecto ya agregado",
           "875dda0995": "Introduce una ruta padre del host.",

@@ -1264,6 +1264,7 @@
     "repo.cloneCancellable",
     "repo.create",
     "repo.defaultCreateParent",
+    "repo.enclosingGitRepo",
     "repo.reorder",
     "runtime.automaticWork.resume",
     "runtime.automaticWork.status",
