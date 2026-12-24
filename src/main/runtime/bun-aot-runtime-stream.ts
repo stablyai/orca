@@ -12,6 +12,10 @@ export type BunAotDownloadErrorCode =
   | 'write_error'
   | 'noexec_filesystem'
   | 'network_error'
+  | 'no_space'
+  | 'too_large'
+  | 'unpack_failed'
+  | 'self_check_failed'
 
 export class BunAotDownloadError extends Error {
   readonly code: BunAotDownloadErrorCode
