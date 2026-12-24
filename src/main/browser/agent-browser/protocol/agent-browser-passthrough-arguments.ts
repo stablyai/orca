@@ -158,7 +158,7 @@ function refuse(what: string, hint: string): never {
 /** Refuses raw agent-browser lines that would move the helper off Orca's selected page. */
 export function assertAgentBrowserPassthroughStaysOnPage(
   args: readonly string[],
-  options?: { blockCookies?: boolean }
+  options: { blockCookies?: boolean; allowCookieWrites?: boolean } = {}
 ): void {
   for (const arg of args) {
     const option = arg.split('=')[0]
@@ -177,7 +177,7 @@ export function assertAgentBrowserPassthroughStaysOnPage(
   if (refusal) {
     refuse(`\`${command}\``, refusal)
   }
-  if (options?.blockCookies && command === 'cookies') {
+  if (options.blockCookies && command === 'cookies') {
     throw new BrowserError(
       'browser_cookie_access_disabled',
       'Agent cookie access is turned off by your team.'
@@ -189,6 +189,9 @@ export function assertAgentBrowserPassthroughStaysOnPage(
   }
   if (command === 'set' && subcommand === 'credentials') {
     refuse('`set credentials`', 'Use the typed `set credentials` command.')
+  }
+  if (options.allowCookieWrites === false && command === 'cookies' && subcommand !== 'get') {
+    refuse('cookie changes', 'Manage cookies in the attached browser.')
   }
   // It ignores --name/--domain and clears every site's cookies in the profile.
   if (command === 'cookies' && subcommand === 'clear') {

@@ -2,14 +2,12 @@ import { access, mkdir, open, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import type { RuntimeMobileSessionBrowserTab } from '../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   setRuntimeBrowserUnavailableCause,
-  type RuntimeBrowserCommandsFactory,
-  type RuntimeBrowserIdentity,
   type RuntimeBrowserUnavailableCause
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import { ExternalChromiumBrowserProcess } from './chromium/external-chromium-browser-process'
+import { parseChromiumCdpEndpoint } from './chromium/external-chromium-agent-browser-environment'
 import type { ExternalChromiumLaunch } from './chromium/external-chromium-browser-session'
 import { windowsRegisteredInstallDirectories } from '../../windows/windows-registered-install-directories'
 import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
@@ -27,33 +25,12 @@ import {
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
-export type OrcadBrowserProvider = {
-  kind: 'electron' | 'chromium'
-  factory: RuntimeBrowserCommandsFactory
-  isAvailable(): boolean
-  /** Engine-served capabilities, such as the cookie clears, that an older browser engine lacks. */
-  supportsEngineCapability?(capability: string): boolean
-  /** Configured non-default profile on the engine for new tabs, or null for Default. */
-  getEngineDefaultProfileId?(): Promise<string | null>
-  /** Streamable engine pages in a workspace, published to clients' session tabs. */
-  listEngineSessionTabs?(worktreeId: string): readonly RuntimeMobileSessionBrowserTab[]
-  /** Single-probe reader for synchronous multi-workspace inventory passes. */
-  createEngineSessionTabsReader?(): (
-    worktreeId: string
-  ) => readonly RuntimeMobileSessionBrowserTab[]
-  /** Owning workspace of a live tab registered in this browser provider. */
-  getWorktreeIdForTab?(browserPageId: string): string | undefined
-  identity?(): RuntimeBrowserIdentity | null
-  stop(): Promise<void>
-}
+import type {
+  OrcadBrowserProvider,
+  OrcadBrowserProviderOptions
+} from './orcad-browser-provider-types'
 
-export type OrcadBrowserProviderOptions = {
-  userDataPath: string
-  signal?: AbortSignal
-  environment?: NodeJS.ProcessEnv
-  resolveInstalledElectronExecutable?: () => Promise<string | null>
-  resolveAgentBrowserBinary?: () => string | null
-}
+export type * from './orcad-browser-provider-types'
 
 type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
 
@@ -94,10 +71,6 @@ async function probeExecutable(path: string): Promise<ExecutableProbe> {
   } catch {
     return 'missing'
   }
-}
-
-async function executableExists(path: string): Promise<boolean> {
-  return (await probeExecutable(path)) === 'ok'
 }
 
 export function installedElectronCandidates(
@@ -152,7 +125,7 @@ export async function resolveInstalledElectronExecutable(
   candidates: string[] = installedElectronCandidates(process.platform, homedir(), process.env)
 ): Promise<string | null> {
   for (const candidate of candidates) {
-    if ((await executableExists(candidate)) && !(await isScriptShim(candidate))) {
+    if ((await probeExecutable(candidate)) === 'ok' && !(await isScriptShim(candidate))) {
       return candidate
     }
   }
@@ -250,9 +223,18 @@ export async function resolveOrcadBrowserProvider(
     return null
   }
 
-  const installedElectronExecutable = await (
-    options.resolveInstalledElectronExecutable ?? resolveInstalledElectronExecutable
-  )()
+  const configuredEndpoint = environment.ORCA_BROWSER_CDP_URL?.trim()
+  const endpoint = configuredEndpoint ? parseChromiumCdpEndpoint(configuredEndpoint) : null
+  if (configuredEndpoint && !endpoint) {
+    return declined({
+      reason: 'chromium_start_failed',
+      detail: 'ORCA_BROWSER_CDP_URL must be an HTTP(S) or WebSocket browser endpoint.'
+    })
+  }
+
+  const installedElectronExecutable = endpoint
+    ? null
+    : await (options.resolveInstalledElectronExecutable ?? resolveInstalledElectronExecutable)()
   if (options.signal?.aborted) {
     return null
   }
@@ -284,41 +266,59 @@ export async function resolveOrcadBrowserProvider(
 
   // Read configuration before probing drivers so missing drivers cannot look like missing configuration.
   const chromiumExecutable = environment.ORCA_BROWSER_EXECUTABLE?.trim()
-  if (!chromiumExecutable) {
+  const launch: ExternalChromiumLaunch | null = endpoint
+    ? { provider: 'chromium', cdpEndpoint: endpoint.href }
+    : chromiumExecutable
+      ? { provider: 'chromium', executablePath: chromiumExecutable }
+      : null
+  if (!launch) {
     return declined(electronFailure ?? { reason: 'unconfigured' })
   }
 
-  const agentBrowserPath = (options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary)()
+  const agentBrowserPath = await (
+    options.resolveAgentBrowserBinary ?? resolveOrcadAgentBrowserBinary
+  )()
+  if (options.signal?.aborted) {
+    return null
+  }
   if (!agentBrowserPath) {
     return declined({ reason: 'driver_missing' })
   }
 
-  const probe = await probeExecutable(chromiumExecutable)
-  if (options.signal?.aborted) {
-    return null
-  }
-  if (probe !== 'ok') {
-    return declined({
-      reason: probe === 'missing' ? 'executable_not_found' : 'executable_not_executable',
-      detail: chromiumExecutable
-    })
+  if ('executablePath' in launch) {
+    const probe = await probeExecutable(launch.executablePath)
+    if (options.signal?.aborted) {
+      return null
+    }
+    if (probe !== 'ok') {
+      return declined({
+        reason: probe === 'missing' ? 'executable_not_found' : 'executable_not_executable',
+        detail: launch.executablePath
+      })
+    }
   }
 
   try {
     const started = await startProvider(
       agentBrowserPath,
-      { executablePath: chromiumExecutable, provider: 'chromium' },
+      launch,
       options.userDataPath,
       options.signal
     )
     setRuntimeBrowserUnavailableCause(null)
     return started
   } catch (error) {
-    if (error instanceof OrcadBrowserCleanupError) {
+    if (error instanceof OrcadBrowserCleanupError && !endpoint) {
       throw error
     }
     if (options.signal?.aborted) {
       return null
+    }
+    if (endpoint) {
+      return declined({
+        reason: 'chromium_start_failed',
+        detail: 'Could not connect to the browser configured by ORCA_BROWSER_CDP_URL.'
+      })
     }
     console.warn('[orcad] External Chromium browser provider unavailable:', error)
     return declined({ reason: 'chromium_start_failed', detail: errorMessage(error) })

@@ -1,15 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   type AgentBrowserRunOptions,
   agentBrowserBatchInput,
-  isAgentBrowserStaleRefError,
   UnreadableAgentBrowserReply,
   parseAgentBrowserJsonOutput
 } from '../../../browser/agent-browser/protocol/agent-browser-batch-command'
@@ -24,73 +21,40 @@ import { runProcess } from '@orca/process-host'
 import type { ExternalChromiumCommandBudgetOptions } from './external-chromium-command-budget'
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
+import { AttachedChromiumTabs } from './attached-chromium-tabs'
+import {
+  AgentBrowserBatch,
+  AgentBrowserCreatedTab,
+  AgentBrowserEnvelope,
+  agentBrowserError,
+  parseAgentBrowserTabs,
+  normalizeAttachedChromiumTabKeys,
+  type AgentBrowserStep,
+  type AgentBrowserTab
+} from './external-chromium-agent-browser-protocol'
+
+export {
+  agentBrowserError,
+  agentBrowserEvalCommand,
+  parseAgentBrowserTabs,
+  type AgentBrowserStep,
+  type AgentBrowserTab
+} from './external-chromium-agent-browser-protocol'
 
 type RunOptions = ExternalChromiumCommandBudgetOptions & AgentBrowserRunOptions
 
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 const CLOSE_TIMEOUT_MS = 5_000
 
-export type ExternalChromiumLaunch = {
+export type OwnedChromiumLaunch = {
   executablePath: string
   browserArgs?: readonly string[]
   provider: 'electron' | 'chromium'
 }
 
-const AgentBrowserTab = lazyZodSchema(() =>
-  z.object({
-    active: z.boolean(),
-    tabId: z.string(),
-    targetId: z.string().optional(),
-    title: z.string(),
-    url: z.string()
-  })
-)
-const AgentBrowserTabsResult = lazyZodSchema(() =>
-  z.object({ tabs: z.array(AgentBrowserTab).optional() })
-)
-const AgentBrowserStep = lazyZodSchema(() =>
-  z.object({
-    success: z.boolean(),
-    result: z.unknown().optional(),
-    error: z.string().nullable().optional()
-  })
-)
-const AgentBrowserBatch = lazyZodSchema(() =>
-  z.object({
-    success: z.boolean().optional(),
-    data: z.array(AgentBrowserStep).optional(),
-    error: z.string().nullable().optional()
-  })
-)
-const AgentBrowserEnvelope = lazyZodSchema(() =>
-  z.object({
-    success: z.boolean(),
-    data: z.unknown().optional(),
-    error: z.string().nullable().optional()
-  })
-)
-
-export type AgentBrowserTab = z.infer<typeof AgentBrowserTab>
-export type AgentBrowserStep = z.infer<typeof AgentBrowserStep>
-
-function classifyAgentBrowserError(message: string): string {
-  if (isAgentBrowserStaleRefError(message)) {
-    return 'browser_stale_ref'
-  }
-  if (/evaluation error/i.test(message)) {
-    return 'browser_eval_error'
-  }
-  if (/navigation|net::err/i.test(message)) {
-    return 'browser_navigation_failed'
-  }
-  if (/timed out|timeout/i.test(message)) {
-    return 'browser_timeout'
-  }
-  if (/tab.*not found|unknown tab/i.test(message)) {
-    return 'browser_tab_not_found'
-  }
-  return 'browser_error'
-}
+export type ExternalChromiumLaunch =
+  | OwnedChromiumLaunch
+  | { provider: 'chromium'; cdpEndpoint: string }
 
 // A profile held by another Chromium also fails ProcessSingleton; only an access failure means unwritable.
 function unwritableProfileLockLine(message: string): string | undefined {
@@ -103,6 +67,7 @@ function unwritableProfileLockLine(message: string): string | undefined {
 export class ExternalChromiumBrowserSession {
   private readonly identity: string
   private readonly sessionName: string
+  private readonly attachedTabs: AttachedChromiumTabs | null
   private profilePathResolution: Promise<string> | null = null
   private configPathWrite: Promise<string> | null = null
 
@@ -112,19 +77,20 @@ export class ExternalChromiumBrowserSession {
     private readonly statePath: string,
     private readonly onLaunch?: (relaunched: boolean) => void
   ) {
+    this.attachedTabs =
+      'cdpEndpoint' in launch ? new AttachedChromiumTabs(this, launch.cdpEndpoint) : null
     this.identity = createHash('sha256')
-      .update(`${statePath}:${launch.provider}`)
+      .update(`${statePath}:${'cdpEndpoint' in launch ? randomUUID() : launch.provider}`)
       .digest('hex')
       .slice(0, 16)
     this.sessionName = `orca-orcad-${this.identity}`
   }
 
   private profilePath(): Promise<string> {
-    this.profilePathResolution ??= resolveExternalChromiumProfilePath(
-      this.launch,
-      this.statePath,
-      this.identity
-    )
+    this.profilePathResolution ??=
+      'cdpEndpoint' in this.launch
+        ? Promise.resolve(join(this.statePath, 'browser-cdp-artifacts'))
+        : resolveExternalChromiumProfilePath(this.launch, this.statePath, this.identity)
     return this.profilePathResolution
   }
 
@@ -156,6 +122,9 @@ export class ExternalChromiumBrowserSession {
     await mkdir(profilePath, { recursive: true, mode: 0o700 })
     await chmod(profilePath, 0o700)
     signal?.throwIfAborted()
+    if (this.attachedTabs) {
+      return this.attachedTabs.start(signal)
+    }
     // Stable sessions survive orcad restarts without --cdp binding; reuse them to preserve live tabs.
     const reusable = await this.readActiveTabId(signal)
     signal?.throwIfAborted()
@@ -203,10 +172,26 @@ export class ExternalChromiumBrowserSession {
 
   async stop(): Promise<void> {
     try {
+      await this.attachedTabs?.closeAll(CLOSE_TIMEOUT_MS).catch(() => undefined)
       await this.run(['close'], { timeoutMs: CLOSE_TIMEOUT_MS })
     } catch {
       // Closing an already-dead browser is complete cleanup.
     }
+  }
+
+  async createTab(url: string): Promise<string> {
+    if (this.attachedTabs) {
+      return this.attachedTabs.create(url)
+    }
+    const { tabId } = AgentBrowserCreatedTab.parse(await this.run(['tab', 'new', url]))
+    return tabId
+  }
+
+  async closeTab(tabId: string): Promise<void> {
+    if (this.attachedTabs) {
+      return this.attachedTabs.close(tabId)
+    }
+    await this.run(['tab', 'close', tabId])
   }
 
   async readTabs(signal?: AbortSignal): Promise<AgentBrowserTab[]> {
@@ -244,9 +229,11 @@ export class ExternalChromiumBrowserSession {
       (reply) => AgentBrowserEnvelope.parse(reply)
     )
     if (!envelope.success) {
-      throw agentBrowserError(envelope.error ?? stderr)
+      throw agentBrowserError(this.redactEndpoint(envelope.error ?? stderr))
     }
-    return envelope.data
+    return this.attachedTabs
+      ? normalizeAttachedChromiumTabKeys(command, envelope.data)
+      : envelope.data
   }
 
   /** Runs commands in one helper process; `bail` stops at the first failed step. */
@@ -262,9 +249,21 @@ export class ExternalChromiumBrowserSession {
     )
     // A launch or daemon failure answers the whole batch with one envelope.
     if (!envelope.success || !envelope.data) {
-      throw agentBrowserError(envelope.error ?? stderr)
+      throw agentBrowserError(this.redactEndpoint(envelope.error ?? stderr))
     }
-    return envelope.data
+    return envelope.data.map((step, index) => ({
+      ...step,
+      ...(step.error ? { error: this.redactEndpoint(step.error) } : {}),
+      ...(this.attachedTabs && step.success
+        ? { result: normalizeAttachedChromiumTabKeys(commands[index], step.result) }
+        : {})
+    }))
+  }
+
+  private redactEndpoint(text: string): string {
+    return 'cdpEndpoint' in this.launch
+      ? text.replaceAll(this.launch.cdpEndpoint, '[CDP endpoint]')
+      : text
   }
 
   private async execute<T>(
@@ -279,19 +278,22 @@ export class ExternalChromiumBrowserSession {
     signal?.throwIfAborted()
     const configPath = await this.configPath()
     signal?.throwIfAborted()
-    // Pinned per command so a daemon started headed by an older environment relaunches headless.
-    const args = ['--session', this.sessionName, '--profile', profilePath, '--headed', 'false']
-    if (this.launch.browserArgs?.length) {
-      args.push('--args', this.launch.browserArgs.join('\n'))
+    const attachment = 'cdpEndpoint' in this.launch ? this.launch : undefined
+    const args = ['--session', this.sessionName]
+    if ('executablePath' in this.launch) {
+      // A daemon from an older environment must still launch headless.
+      args.push('--profile', profilePath, '--headed', 'false')
+      if (this.launch.browserArgs?.length) {
+        args.push('--args', this.launch.browserArgs.join('\n'))
+      }
     }
     args.push(...command)
     const env = externalChromiumAgentBrowserEnvironment({
       inheritedEnv: process.env,
-      executablePath: this.launch.executablePath,
+      launch: this.launch,
       profilePath,
       sessionName: this.sessionName,
-      configPath,
-      browserArgs: this.launch.browserArgs
+      configPath
     })
     onDispatch?.()
     const result = await runProcess({
@@ -312,24 +314,11 @@ export class ExternalChromiumBrowserSession {
     }
     try {
       const reply = parseAgentBrowserJsonOutput(result.stdout, options, this.onLaunch)
-      return { envelope: read(reply), stderr: result.stderr }
+      return { envelope: read(reply), stderr: this.redactEndpoint(result.stderr) }
     } catch {
-      const detail = sliceAtCodeUnitLimit(result.stderr.trim() || `exit ${result.code}`, 1000)
+      const error = attachment ? `exit ${result.code}` : result.stderr.trim()
+      const detail = sliceAtCodeUnitLimit(error || `exit ${result.code}`, 1000)
       throw new UnreadableAgentBrowserReply(`Browser command failed: ${detail}`)
     }
   }
-}
-
-export function parseAgentBrowserTabs(raw: unknown): AgentBrowserTab[] {
-  return AgentBrowserTabsResult.parse(raw).tabs ?? []
-}
-
-export function agentBrowserError(error: string | null | undefined): BrowserError {
-  const message = error?.trim() || 'Unknown browser error.'
-  return new BrowserError(classifyAgentBrowserError(message), message)
-}
-
-export function agentBrowserEvalCommand(script: string): string[] {
-  // eval reads a leading -b or --stdin as its own option; base64 never starts with "-".
-  return ['eval', '-b', Buffer.from(script).toString('base64')]
 }

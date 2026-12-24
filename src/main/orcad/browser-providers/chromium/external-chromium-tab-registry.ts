@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { AgentBrowserOfflineState as OfflineState } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { BrowserError } from '../../../browser/browser-error'
@@ -15,8 +13,6 @@ import {
   type ExternalChromiumPageRecord
 } from './external-chromium-tab-projection'
 import { ExternalChromiumOfflineTracker } from './external-chromium-offline-state'
-
-const AgentBrowserCreatedTab = lazyZodSchema(() => z.object({ tabId: z.string().min(1) }))
 
 export class ExternalChromiumTabRegistry {
   private readonly pagesByPublicId = new Map<string, ExternalChromiumPageRecord>()
@@ -119,7 +115,7 @@ export class ExternalChromiumTabRegistry {
       await this.selectPage(agentPageId)
       await this.session.run(['open', url])
     } else {
-      agentPageId = AgentBrowserCreatedTab.parse(await this.session.run(['tab', 'new', url])).tabId
+      agentPageId = await this.session.createTab(url)
       // Creating a tab switches agent-browser's active tab, resetting child-frame scope.
       this.onTabSwitched?.()
     }
@@ -228,7 +224,7 @@ export class ExternalChromiumTabRegistry {
       }
       return { closed: false }
     }
-    await this.session.run(['tab', 'close', page.agentPageId])
+    await this.session.closeTab(page.agentPageId)
     this.deletePage(page)
     // Closing a tab can change agent-browser's active tab and reset its child-frame scope.
     this.onTabSwitched?.()

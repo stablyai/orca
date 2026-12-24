@@ -1,4 +1,5 @@
-import { accessSync, constants, existsSync } from 'node:fs'
+import { constants } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { arch, platform } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -17,7 +18,7 @@ function hostLibcs(): ('glibc' | 'musl')[] {
   return platform() === 'linux' ? ['glibc', 'musl'] : ['glibc']
 }
 
-export function resolveOrcadAgentBrowserBinary(): string | null {
+export async function resolveOrcadAgentBrowserBinary(): Promise<string | null> {
   const checkoutRoot = resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname))
   // A relative or Electron argv[1] is not an entry script; fall back to the install dir, never process.cwd().
   const entryDir = resolveEntryScriptDir() ?? installSiblingDir(dirname(__filename))
@@ -28,11 +29,8 @@ export function resolveOrcadAgentBrowserBinary(): string | null {
       : [])
   ])
   for (const candidate of candidates) {
-    if (!existsSync(candidate)) {
-      continue
-    }
     try {
-      accessSync(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)
+      await access(candidate, process.platform === 'win32' ? constants.F_OK : constants.X_OK)
       return candidate
     } catch {
       // Keep searching; a copied but non-executable binary is not a provider.

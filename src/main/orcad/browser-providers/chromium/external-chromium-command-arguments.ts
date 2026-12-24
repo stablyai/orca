@@ -30,7 +30,7 @@ export function externalChromiumWaitCommand(
 export function externalChromiumCommandArguments(
   method: string,
   params: Record<string, unknown>,
-  offline: AgentBrowserOfflineState = false
+  options: { attached?: boolean; offline?: AgentBrowserOfflineState } = {}
 ): string[] | null {
   const text = (key: string): string => String(params[key] ?? '')
   const optional = (key: string): string[] => (params[key] == null ? [] : [String(params[key])])
@@ -74,7 +74,7 @@ export function externalChromiumCommandArguments(
     case 'browserSetDevice':
       return ['set', 'device', text('name')]
     case 'browserSetOffline':
-      return agentBrowserOfflineCommand(params.state, offline)
+      return agentBrowserOfflineCommand(params.state, options.offline ?? false)
     case 'browserSetHeaders':
       return ['set', 'headers', text('headers')]
     case 'browserSetCredentials':
@@ -122,7 +122,7 @@ export function externalChromiumCommandArguments(
       return ['network', 'har', 'stop']
     case 'browserExec': {
       const args = splitAgentBrowserCommandLine(text('command'), { keepEmptyWords: true })
-      assertAgentBrowserPassthroughStaysOnPage(args)
+      assertAgentBrowserPassthroughStaysOnPage(args, { allowCookieWrites: !options.attached })
       return resolveCallerPassthroughPaths(args, {
         cwd: typeof params.cwd === 'string' ? params.cwd : undefined,
         wslDistro: typeof params.wslDistro === 'string' ? params.wslDistro : undefined

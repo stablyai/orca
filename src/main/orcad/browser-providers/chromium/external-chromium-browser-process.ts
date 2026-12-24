@@ -18,7 +18,10 @@ import {
 } from './external-chromium-command-arguments'
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
 import { ExternalChromiumTabRegistry } from './external-chromium-tab-registry'
-import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
+import {
+  deleteExternalChromiumCookie,
+  withExternalChromiumPageCdp
+} from './external-chromium-page-cdp'
 import { runExternalChromiumPageInput, type PageInputSession } from './external-chromium-page-input'
 import {
   runExternalChromiumCommandTrackingFrame,
@@ -36,12 +39,14 @@ const AgentBrowserCurrentUrl = lazyZodSchema(() => z.object({ url: z.string() })
 export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
   private readonly tabs: ExternalChromiumTabRegistry
+  private readonly attached: boolean
   private readonly childFrameScopedPages = new Set<string>()
   private readonly heldButtons = { mask: 0 }
   private queue: Promise<void> = Promise.resolve()
   private available = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
+    this.attached = 'cdpEndpoint' in launch
     const onLaunch = (relaunched: boolean): void => this.tabs.resetOffline(relaunched)
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, onLaunch)
     this.tabs = new ExternalChromiumTabRegistry(
@@ -159,6 +164,13 @@ export class ExternalChromiumBrowserProcess {
       )
     }
 
+    if (this.attached && (method === 'browserCookieDelete' || method === 'browserCookieSet')) {
+      throw new BrowserError(
+        'browser_command_unavailable',
+        'Cookie changes are disabled for attached Chromium profiles.'
+      )
+    }
+
     const page = await this.tabs.resolveTargetPage(host, params)
     const { switched, tab: selectedTab } = await this.tabs.selectPage(page.agentPageId)
     if (switched) {
@@ -259,21 +271,7 @@ export class ExternalChromiumBrowserProcess {
       )
     }
     if (method === 'browserCookieDelete') {
-      // agent-browser's `cookies clear` ignores filters and wipes the whole jar, as on the desktop.
-      return withExternalChromiumPageCdp(
-        session,
-        this.session,
-        page.agentPageId,
-        async (send, tab) => {
-          const { deleteCookieByName } =
-            await import('../../../browser/cookies/browser-cookie-delete-by-name')
-          return deleteCookieByName(send, String(params.name ?? ''), {
-            domain: typeof params.domain === 'string' ? params.domain : undefined,
-            url: typeof params.url === 'string' ? params.url : undefined,
-            pageUrl: tab.url
-          })
-        }
-      )
+      return deleteExternalChromiumCookie(session, this.session, page.agentPageId, params)
     }
     if (method === 'browserBack' || method === 'browserForward' || method === 'browserReload') {
       return runExternalChromiumHistoryOrReload({
@@ -296,7 +294,10 @@ export class ExternalChromiumBrowserProcess {
       await verifyExpectedUrl()
       session = this.session
     }
-    const command = externalChromiumCommandArguments(method, params, this.tabs.offlineMode(page))
+    const command = externalChromiumCommandArguments(method, params, {
+      attached: this.attached,
+      offline: this.tabs.offlineMode(page)
+    })
     if (!command) {
       throw new BrowserError(
         'browser_command_unavailable',
