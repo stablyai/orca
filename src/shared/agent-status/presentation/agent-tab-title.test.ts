@@ -20,6 +20,25 @@ describe('deriveGeneratedTabTitle', () => {
     expect(deriveGeneratedTabTitle(prompt)).toBe(title)
   })
 
+  // Status prompts reach the title with their line breaks folded to spaces.
+  it.each([
+    ['1. Fix login timeout 2. Add a test', 'Fix login timeout'],
+    ['1) Fix login timeout 2) Add a test', 'Fix login timeout'],
+    ['1、修复登录超时 2、添加测试', '修复登录超时'],
+    ['1) Finish step 2. Then add a test', 'Finish step 2']
+  ])('names the tab after the first item of a numbered list: %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
+  it.each([
+    ['1.2.3 release notes', '1.2.3 Release notes'],
+    ['2026. Plan the year', '2026'],
+    ['Upgrade to version 2. Then add a test', 'Upgrade to version 2'],
+    ['1.', '1']
+  ])('keeps a number that is not a list marker: %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
   it('keeps vowel signs and combining accents in the title', () => {
     expect(deriveGeneratedTabTitle('เพิ่มปุ่มค้นหา')).toBe('เพิ่มปุ่มค้นหา')
     expect(deriveGeneratedTabTitle('हिंदी में बटन जोड़ो')).toBe('हिंदी में बटन जोड़ो')

@@ -310,6 +310,16 @@ describe('resolvePaneHeaderTitle', () => {
       source: 'prompt'
     })
 
+    expect(
+      resolvePaneHeaderTitle({
+        agentStatus: { agentType: 'codex', prompt: '1. Fix login timeout 2. Add a test' }
+      })
+    ).toEqual({
+      title: 'Fix login timeout',
+      subLabel: 'Codex',
+      source: 'prompt'
+    })
+
     // 5. Agent name when no prompt or conversation exists; subLabel omitted to avoid repeat.
     expect(
       resolvePaneHeaderTitle({
