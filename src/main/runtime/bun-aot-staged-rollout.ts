@@ -67,9 +67,14 @@ let activePolicy: BunAotStagedHelperPolicy | null = null
 let reportTrip: typeof trackBunAotRuntimeAutoDisabled | null = null
 const unreportedTrips: { reason: string; enrollment: BunAotRolloutEnrollment }[] = []
 
+/** Null in `orca serve`, where the JIT daemon is untested, so it is neither downloaded nor started. */
+export function daemonJitHelper(): BunAotStagedHelper | null {
+  return process.argv.includes('--serve') ? null : (DAEMON_JIT_HELPERS[process.platform] ?? null)
+}
+
 function stagedRolesForPlatform(): readonly StagedRole[] {
   const roles = process.platform === 'darwin' ? MACOS_STAGED_ROLES : TERMINAL_DAEMON_STAGED_ROLES
-  const jitDaemon = DAEMON_JIT_HELPERS[process.platform]
+  const jitDaemon = daemonJitHelper()
   return jitDaemon ? [...roles, { helper: jitDaemon, role: 'jit_daemon' }] : roles
 }
 
@@ -187,7 +192,7 @@ export async function prepareStagedBunAotHelpers(options: {
       bucket: options.bucket,
       policy: activePolicy
     })
-  const jitHelper = DAEMON_JIT_HELPERS[process.platform]
+  const jitHelper = daemonJitHelper()
   selectDaemonJit = () => {
     if (!jitHelper || isAllKilled() || !decide(jitHelper).enabled) {
       return 'off'
@@ -209,23 +214,20 @@ export async function prepareStagedBunAotHelpers(options: {
       return null
     }
     const decision = decide(helper)
-    const isJitDaemon = helper === jitHelper
+    const helperPath = (helper === jitHelper ? daemonJitPath : binaryPath) ?? null
     setBunAotHelperSwitch(
       role,
       decision.enabled
-        ? isJitDaemon && !daemonJitPath
-          ? 'no_binary'
-          : 'on'
+        ? helperPath
+          ? 'on'
+          : 'no_binary'
         : decision.killSwitched
           ? 'killed'
           : options.isOptedOut()
             ? 'opted_out'
             : 'not_in_rollout'
     )
-    if (isJitDaemon) {
-      return decision.enabled ? daemonJitPath : null
-    }
-    return decision.enabled ? (binaryPath ?? null) : null
+    return decision.enabled ? helperPath : null
   })
 }
 

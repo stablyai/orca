@@ -1,6 +1,5 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
-import { DAEMON_JIT_HELPERS } from '../../shared/runtime/desktop-bun-aot-runtime'
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import { normalizeTagToVersion } from '../../shared/updater/release-channel'
 import {
@@ -15,6 +14,7 @@ import {
 } from './bun-aot-runtime-boot'
 import { resolveBunAotTarget, sanitizeBunAotTelemetryErrorCode } from './bun-aot-runtime-download'
 import {
+  daemonJitHelper,
   daemonJitSelection,
   onStagedBunAotPolicyFetched,
   setInstalledDaemonJitPath
@@ -46,7 +46,7 @@ export function startDaemonJitDelivery(): void {
   const userDataPath = environment.getPath('userData')
   const appVersion = environment.getVersion()
   const current = normalizeTagToVersion(appVersion)
-  const helper = DAEMON_JIT_HELPERS[process.platform]
+  const helper = daemonJitHelper()
   // Windows releases do not publish the file.
   if (process.platform === 'win32' || !helper || !resolveBunAotTarget()) {
     return
@@ -158,6 +158,10 @@ export function startDaemonJitDelivery(): void {
     if (isWanted(current)) {
       await installOnce(current)
     }
+    // The switch may have selected this install only after the offer.
+    if (nextVersion && isWanted(nextVersion)) {
+      await installOnce(nextVersion)
+    }
   }
 
   const schedule = (): void => {
@@ -184,13 +188,13 @@ export function startDaemonJitDelivery(): void {
       isValidAppVersion(version) &&
       channel !== null &&
       releaseAssetPolicyChannelForAppVersion(version) === channel &&
-      version !== current &&
-      isUsable() &&
-      daemonJitSelection() !== 'off'
+      version !== current
     ) {
       nextVersion = version
-      await installOnce(version)
-      await removeUnused()
+      if (isWanted(version)) {
+        await installOnce(version)
+        await removeUnused()
+      }
     }
   }
   environment.onWillQuit(() => {
