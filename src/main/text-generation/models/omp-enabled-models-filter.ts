@@ -15,11 +15,13 @@ type OmpModelNames = {
 }
 
 const THINKING_SUFFIX = /:(?:inherit|off|minimal|low|medium|high|xhigh|max|persistent|auto)$/
+// As in OMP, only these are tried as part of a model's own id first, so such a glob can run twice.
+const LITERAL_FIRST_SUFFIX = /:(?:max|auto)$/
 const WILDCARD = /[*?[]/
 // Bun.Glob syntax the matcher below lacks: a leading `!` and groups such as `@(a|b)`.
 const UNSUPPORTED_GLOB = /^!|[!@?*+]\(/
 // Models x globs x length after a glob's first wildcard: caps how long a repo's config can block main.
-const MATCH_WORK_LIMIT = 100_000
+const MATCH_WORK_LIMIT = 50_000
 
 function ompModelNames(model: CommitMessageModel): OmpModelNames {
   const selector = model.id.toLowerCase()
@@ -49,8 +51,7 @@ function patternReadings(
   const base = pattern.replace(THINKING_SUFFIX, '')
   if (WILDCARD.test(pattern)) {
     const baseGlobs = globs.map((glob) => glob.replace(THINKING_SUFFIX, ''))
-    // As in OMP, only `:max` and `:auto` are tried as part of a model's own id first.
-    return (/:(?:max|auto)$/.test(pattern) ? [globs, baseGlobs] : [baseGlobs]).map(globMatcher)
+    return (LITERAL_FIRST_SUFFIX.test(pattern) ? [globs, baseGlobs] : [baseGlobs]).map(globMatcher)
   }
   // OMP never reads provider/id as another listed provider's id, so nor may this.
   const namesProvider = providers.has(pattern.split('/', 1)[0]) && pattern.includes('/')
@@ -79,7 +80,8 @@ export function filterOmpModelsByEnabledModels(
   let work = MATCH_WORK_LIMIT / Math.max(1, models.length)
   for (const pattern of patterns.map((entry) => entry.trim().toLowerCase()).filter(Boolean)) {
     const isGlob = WILDCARD.test(pattern)
-    const cost = 1 + (isGlob ? pattern.length - pattern.search(/[*?[{\\]/) : 0)
+    const runs = isGlob && LITERAL_FIRST_SUFFIX.test(pattern) ? 2 : 1
+    const cost = runs * (1 + (isGlob ? pattern.length - pattern.search(/[*?[{\\]/) : 0))
     if (UNSUPPORTED_GLOB.test(pattern) || cost > work) {
       return models
     }
