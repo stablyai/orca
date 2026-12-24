@@ -44,23 +44,22 @@ export function groupRequestChat(
 export function assertOwnGroupSeat(
   runtime: OrcaRuntimeService,
   callerSessionId: string | null | undefined,
-  { bot, chat, via }: Pick<ReceivingBot, 'bot' | 'chat' | 'via'>
+  { bot, chat }: Pick<ReceivingBot, 'bot' | 'chat'>
 ): void {
-  if (isBotGroupMemberSession(callerSessionId)) {
+  if (!isBotGroupMemberSession(chat) || isBotGroupMemberSession(callerSessionId)) {
     return
   }
   const callerBot = callerSessionId ? botOfSession(runtime.bots, callerSessionId) : null
   if (
     !callerSessionId ||
     callerBot?.id !== bot.id ||
-    via !== 'address' ||
     botHomeOfChat(runtime, callerBot, callerSessionId) !== 'owner'
   ) {
     throw new Error(
       "Group bot sessions accept peer requests only from current members of their own group, or from that same bot's own chats with its owner. To post into a room on a schedule, make an automation with --runs-in chat:<member chat>."
     )
   }
-  const seat = chat ? loadedBotGroups(runtime)?.store.memberOf(chat) : null
+  const seat = loadedBotGroups(runtime)?.store.memberOf(chat)
   if (seat?.member.botId !== bot.id) {
     throw new Error('This bot is no longer a member of the group.')
   }

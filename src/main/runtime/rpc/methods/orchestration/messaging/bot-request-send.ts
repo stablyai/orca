@@ -122,9 +122,7 @@ async function admitBotRequestMail(
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
-    if (isBotGroupMemberSession(receiving.chat)) {
-      assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
-    }
+    assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
