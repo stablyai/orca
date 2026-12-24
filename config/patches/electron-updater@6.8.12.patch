@@ -199,6 +199,18 @@ index 78b89a7ac91d2158583f642f6c608cbef8d5e711..77726b0b380f3cf9d2795ee0cf7499e9
                  this.nativeUpdater.checkForUpdates();
              }
          }
+diff --git a/out/NsisUpdater.js b/out/NsisUpdater.js
+--- a/out/NsisUpdater.js
++++ b/out/NsisUpdater.js
+@@ -105,6 +105,7 @@ class NsisUpdater extends BaseUpdater_1.BaseUpdater {
+             return false;
+         }
+-        const args = ["--updated"];
++        // Orca: distinguish an admitted native install (including install-on-quit) from external silent upgrades.
++        const args = ["--updated", "--orca-update-handoff"];
+         if (options.isSilent) {
+             args.push("/S");
+         }
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
 index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js
