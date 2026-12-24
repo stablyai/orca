@@ -1,3 +1,4 @@
+import { codexVoiceTranscripts } from './codex-structured-journal-voice-transcripts'
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
@@ -57,6 +58,7 @@ function createCodexTranslation(
     goals,
     prompts
   } = createCodexJournalTranslatorWriters(deps)
+  const voiceTranscripts = codexVoiceTranscripts(deps.sink, attributionFor)
   const flushStreams = (threadId?: string): CodexJournalTranslationAdmission =>
     items.streams.flush(threadId)
       ? CODEX_JOURNAL_ADMITTED
@@ -239,13 +241,10 @@ function createCodexTranslation(
         }
         return admission
       }
-      const compaction = compactions.handle(event)
-      if (compaction) {
-        return publishActivity(event, compaction)
-      }
-      const goal = goals.handle(event)
-      if (goal) {
-        return publishActivity(event, goal)
+      const framed =
+        compactions.handle(event) ?? goals.handle(event) ?? voiceTranscripts.handle(event)
+      if (framed) {
+        return publishActivity(event, framed)
       }
       if (event.method === 'item/started' || event.method === 'item/completed') {
         const routed = routeThreadItem(event)

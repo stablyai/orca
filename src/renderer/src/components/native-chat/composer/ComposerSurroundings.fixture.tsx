@@ -13,6 +13,8 @@ import {
   running
 } from '../tools/tasks/dock/worker-dock-stack-fixture'
 import { NativeChatUsageLimitDock } from '../usage/NativeChatUsageLimitDock'
+import { NativeChatCodexVoiceStrip } from '../voice/NativeChatCodexVoiceStrip'
+import type { CodexVoiceCallState } from '../voice/codex-voice-call'
 import {
   UsageLimitFixtureProviders,
   usageLimitFixtureMessages,
@@ -37,7 +39,28 @@ type Scene = {
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
   trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
+  /** A live Codex voice call's row, first in the tray stack. */
+  voice?: boolean
 }
+
+const liveVoiceCall: CodexVoiceCallState = {
+  phase: 'live',
+  muted: false,
+  speaking: 'assistant',
+  captions: [{ id: 'rt-1', role: 'assistant', text: 'Write-through keeps reads fresh.' }],
+  unavailableVoice: null,
+  failure: null
+}
+
+const voiceRow = (
+  <NativeChatCodexVoiceStrip
+    call={liveVoiceCall}
+    awaitingInput={null}
+    onMute={() => {}}
+    onEnd={() => {}}
+    onDismiss={() => {}}
+  />
+)
 
 const mcpRow = (
   <NativeChatComposerTabStrip layout="row" data-native-chat-mcp-tray="">
@@ -159,7 +182,8 @@ function scene(
     stopped = true,
     prompt,
     zh = false,
-    trayRows
+    trayRows,
+    voice = false
   }: Scene
 ) {
   const showTasks = trayRows ? Boolean(trayRows.tasks) : !bare
@@ -187,7 +211,13 @@ function scene(
                     ? 'queue'
                     : undefined,
                 {
-                  goal: showGoal ? goal : undefined,
+                  goal:
+                    voice || showGoal ? (
+                      <>
+                        {voice ? voiceRow : null}
+                        {showGoal ? goal : null}
+                      </>
+                    ) : undefined,
                   mcp: showMcp ? mcpRow : undefined,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
                   queued: 2,
@@ -271,3 +301,6 @@ export const trayFourRows720 = scene(720, {
   stopped: false,
   trayRows: { tasks: true, goal: true, mcp: true, queue: true }
 })
+export const voice320 = scene(320, { voice: true, usage: back })
+export const voice390 = scene(390, { voice: true, usage: back })
+export const voice720 = scene(720, { voice: true, usage: back })

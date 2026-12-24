@@ -360,6 +360,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               )}
               <NativeChatStructuredComposerTrayStack
                 hideTabStrips={prompt !== null}
+                promptKind={prompt?.body.kind}
                 runtimeContext={imageRuntimeContext}
                 {...{ controller, pane: activeProps, transport, focusComposer }}
                 queue={{

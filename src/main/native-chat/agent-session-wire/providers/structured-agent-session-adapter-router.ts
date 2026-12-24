@@ -3,6 +3,7 @@ import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter as Adapter } from './structured-agent-session-adapter'
+import { liveVoiceStart, liveVoiceVoices } from './structured-agent-session-voice-routes'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'
 import type {
   StructuredAgentRegistration,
@@ -13,6 +14,7 @@ import {
   acknowledgeSessionRouteRelease,
   acquireSessionRoute,
   releaseSessionRoute,
+  routeCompact,
   routeInterruptTurn,
   routeSupportsTurnInterrupt,
   stopSessionRoute,
@@ -130,13 +132,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.owner(input.sessionId).recoverRewind?.(input) ??
     Promise.resolve({ ok: false, reason: 'unsupported' })
 
-  compact: NonNullable<Adapter['compact']> = (input) => {
-    const compact = this.owner(input.sessionId).compact
-    if (!compact) {
-      throw new Error('Compaction is unavailable for this provider.')
-    }
-    return compact(input)
-  }
+  compact: NonNullable<Adapter['compact']> = (input) =>
+    routeCompact(this.owner(input.sessionId), input)
 
   cancelTurn: Adapter['cancelTurn'] = (input) => this.owner(input.sessionId).cancelTurn(input)
   supportsTurnInterrupt: NonNullable<Adapter['supportsTurnInterrupt']> = (id, agent) =>
@@ -157,6 +154,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   private live = (id: string) => this.liveOwnerOrNull(id)
   holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
   confirmIdle = (id: string) => this.live(id)?.confirmIdle?.(id)
+  startVoiceConversation = liveVoiceStart(this.live)
+  listVoiceConversationVoices = liveVoiceVoices(this.live)
   reconcileStaleChildWork = (id: string) => !!this.live(id)?.reconcileStaleChildWork?.(id)
   relayOpenWork = (id: string, run: boolean) => this.live(id)?.relayOpenWork?.(id, run) ?? null
   liveTurnId = (id: string) => this.live(id)?.liveTurnId?.(id)

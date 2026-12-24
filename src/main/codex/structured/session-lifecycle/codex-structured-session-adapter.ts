@@ -18,7 +18,6 @@ import * as messageOptions from '../turns/codex-structured-message-options'
 import {
   CodexAcquisitionRegistry,
   requireLiveCodexSession,
-  type CodexAcquisitionAttempt,
   type CodexSession,
   type CodexStructuredSessionAdapterDeps,
   type CodexStructuredSessionEvent
@@ -33,25 +32,28 @@ import * as backgroundStops from '../background-work/codex-background-task-stops
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
 import { approveCodexAutoReviewDenial } from './codex-auto-review-approval'
-import * as codexRewind from '../threads/codex-structured-rewind'
 import * as turnEnd from '../turns/codex-structured-turn-end-settlement'
 import { codexAcquireFailure } from '../../app-server/codex-startup-outcome'
 import { codexSessionLaunchOutgrown } from '../launch/codex-background-compaction'
-import { openCodexStart, recoverCodexRewindAtStart } from './codex-structured-start-verdict'
+import { openCodexStart } from './codex-structured-start-verdict'
 import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
 import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
+import { deliverCodexAcquisitionEvent } from './codex-structured-acquisition-delivery'
+import { codexVoiceMembers } from './codex-structured-voice-members'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
   private readonly acquisitions = new CodexAcquisitionRegistry()
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
+  private readonly voiceKit = codexVoiceMembers(this.sessions, () => this.deps.requestTimeoutMs)
   private readonly predictions = new CodexComposerPredictions(this.sessions, () => this.deps)
 
   constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
+    this.deps = deps = this.voiceKit.adopt(deps)
     this.atRestCommands = deps.atRestCommands
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
@@ -118,8 +120,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       sessions: this.sessions,
       acquisitions: this.acquisitions,
       notificationRetries: this.notificationRetries,
-      deliver: (acquisition, sessionId, event, retainedBytes) =>
-        this.deliver(acquisition, sessionId, event, retainedBytes),
+      deliver: deliverCodexAcquisitionEvent(this.sessions),
       handleServerRequest: (id, req) =>
         ev.deliverCodexServerRequest(id, this.sessions.get(id), req, (s, e) => this.emit(s, e)),
       handleUnhandledFrame: (id, kind, payload) =>
@@ -127,7 +128,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
           this.emit(s, e)
         ),
       forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
-        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason)
+        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason),
+      observeRealtime: this.voiceKit.voice.observe,
+      connectionClosed: this.voiceKit.voice.connectionClosed
     }).catch((error: unknown) => {
       throw codexAcquireFailure(error)
     })
@@ -135,26 +138,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   open: SessionAdapter['open'] = (input) => openCodexStart(this.acquisitions, input)
 
   promptSuggestionInterestChanged = this.predictions.interestChanged
-
-  /** Buffers pre-publication events and drops events from superseded children. */
-  private deliver(
-    acquisition: CodexAcquisitionAttempt['window'],
-    sessionId: string,
-    event: () => unknown,
-    retainedBytes?: number
-  ): void {
-    if (acquisition.buffer(event, retainedBytes)) {
-      return
-    }
-    if (this.sessions.get(sessionId)?.connection === acquisition.connection) {
-      event()
-    } else if (acquisition.isOverflowed) {
-      // Overflow fails acquisition; close the child so callers can retry. A kept run rebuilt from
-      // Codex goes on as it was instead, for the next open: closing it would stop its work.
-      const relay = acquisition.connection?.relay
-      void (relay?.rebuilt === true && relay.keep ? relay.keep() : acquisition.connection?.close())
-    }
-  }
 
   /** Journal first so observers never see an event ahead of its durable row. */
   private emit(
@@ -278,14 +261,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       ? { supported: false, reason: 'history-not-paginated' }
       : { supported: true }
 
-  prepareRewind: NonNullable<SessionAdapter['prepareRewind']> = (input) =>
-    codexRewind.prepareCodexRewind(this.session(input.sessionId), input, this.deps.requestTimeoutMs)
-
-  rewind: NonNullable<SessionAdapter['rewind']> = (input) =>
-    codexRewind.rewindCodexSession(this.session(input.sessionId), input, this.deps.requestTimeoutMs)
-
-  recoverRewind: NonNullable<SessionAdapter['recoverRewind']> = (input) =>
-    recoverCodexRewindAtStart(this.sessions, input, this.deps.requestTimeoutMs)
+  prepareRewind: NonNullable<SessionAdapter['prepareRewind']> = this.voiceKit.rewinds.prepare
+  rewind: NonNullable<SessionAdapter['rewind']> = this.voiceKit.rewinds.rewind
+  recoverRewind: NonNullable<SessionAdapter['recoverRewind']> = this.voiceKit.rewinds.recover
 
   startupEnding = (id: string, generation: string) => this.acquisitions.endings.get(id, generation)
   retireStartup = (id: string, generation: string) =>
@@ -303,6 +281,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       () => this.sessions.get(input.sessionId) === session
     )
   }
+
+  startVoiceConversation = this.voiceKit.startVoiceConversation
+  listVoiceConversationVoices = this.voiceKit.listVoiceConversationVoices
+  confirmIdle = this.voiceKit.confirmIdle
 
   answerPrompt: SessionAdapter['answerPrompt'] = (request) =>
     prompts.answerCodexStructuredPrompt({ request, sessions: this.sessions })

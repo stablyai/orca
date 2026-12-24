@@ -15,33 +15,15 @@ import { codexSpawnedProcessIdentity } from './codex-structured-owner-identity'
 import * as sessionClose from '../session-lifecycle/codex-structured-session-close'
 import { openCodexStructuredSession } from '../session-lifecycle/codex-structured-session-start'
 import * as sessionState from '../session-lifecycle/codex-structured-session-state'
-import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-structured-session-teardown'
-import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
-import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
+import type { CodexStructuredSessionAcquireRequest } from './codex-structured-session-acquire-request'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import * as startupOutcome from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 import * as authRetirement from '../launch/codex-auth-retirement'
 
-export async function acquireCodexStructuredSession(input: {
-  input: Adapter.StructuredAgentSessionAcquireInput
-  deps: sessionState.CodexStructuredSessionAdapterDeps
-  sessions: Map<string, sessionState.CodexSession>
-  acquisitions: sessionState.CodexAcquisitionRegistry
-  notificationRetries: CodexStructuredNotificationRetry
-  deliver: (
-    acquisition: sessionState.CodexAcquisitionAttempt['window'],
-    sessionId: string,
-    event: () => unknown,
-    retainedBytes?: number
-  ) => void
-  handleServerRequest: (
-    sessionId: string,
-    request: Parameters<typeof deliverCodexServerRequest>[2]
-  ) => void
-  handleUnhandledFrame: (sessionId: string, kind: string, payload: unknown) => void
-  forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
-}): Promise<Adapter.AgentSessionAcquisition & accounts.NamedCheck> {
+export async function acquireCodexStructuredSession(
+  input: CodexStructuredSessionAcquireRequest
+): Promise<Adapter.AgentSessionAcquisition & accounts.NamedCheck> {
   const { input: acquireInput, deps, sessions, acquisitions, notificationRetries } = input
   const sessionId = acquireInput.identity.sessionId
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
@@ -140,7 +122,8 @@ export async function acquireCodexStructuredSession(input: {
           primaryThreadId: () => primaryThreadId,
           notificationRetries,
           deliver: input.deliver,
-          now: deps.now ?? Date.now
+          now: deps.now ?? Date.now,
+          observeRealtime: input.observeRealtime
         }),
         onServerRequest: (request) =>
           input.deliver(
@@ -157,7 +140,10 @@ export async function acquireCodexStructuredSession(input: {
             Buffer.byteLength(JSON.stringify(payload ?? null), 'utf8')
           ),
         onSpawned: spawnIdentity.onSpawned,
-        onClose: (error) => attempt.historyCatchUp?.abort(error),
+        onClose: (error) => {
+          attempt.historyCatchUp?.abort(error)
+          input.connectionClosed?.(sessionId, acquisition.connection)
+        },
         onExit: (error, exit) => {
           attempt.historyCatchUp?.abort()
           acquisition.appliedSettings.end()

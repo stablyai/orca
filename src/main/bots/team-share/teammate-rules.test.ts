@@ -37,7 +37,10 @@ describe('the workspace tier’s method table', () => {
       'agentSession.restartResumable',
       'agentSession.restartResumableDismiss',
       'agentSession.restartResume',
-      'agentSession.toolCaller'
+      'agentSession.toolCaller',
+      // Voice runs on the owner's Codex voice allowance.
+      'agentSession.codexVoices',
+      'agentSession.voiceConversation'
     ])
     const refusedChat = ALL_RPC_METHODS.filter(
       (method) =>

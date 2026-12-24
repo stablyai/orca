@@ -27,8 +27,14 @@ import { codexFileChangePatch } from './codex-file-change-patch'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 import { journalReasoningBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
+import { unwrapCodexRealtimeDelegation } from './codex-realtime-delegation-text'
 
 export function codexMessageBlocks(item: CodexThreadItem): NativeChatBlock[] {
+  const blocks = codexMessageContentBlocks(item)
+  return item.type === 'userMessage' ? unwrapCodexRealtimeDelegation(blocks) : blocks
+}
+
+function codexMessageContentBlocks(item: CodexThreadItem): NativeChatBlock[] {
   const text =
     item.type === 'agentMessage'
       ? (readString(item, 'text') ?? readTextContent(item, 'content'))

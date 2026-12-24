@@ -1,5 +1,7 @@
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
+import { nativeChatVoiceTranscriptSpeaker } from '../../../../../../shared/native-chat/native-chat-voice-transcript'
+import { NativeChatVoiceTranscriptLine } from '../../voice/NativeChatVoiceTranscriptLine'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { NativeChatPiGoalEventRow } from './NativeChatPiGoalEventRow'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
@@ -16,10 +18,9 @@ import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { planMarkdown } from './native-chat-plan-markdown'
 import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
 import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
-import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -73,19 +74,6 @@ function toneClass(tone: NativeChatNoticeTone): string {
       : 'text-chat-foreground-faint'
 }
 
-function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
-  return (
-    <NativeChatMarkdown
-      rowKey={rowKey}
-      content={content}
-      variant="document"
-      renderCodeBlock={NativeChatCodeBlock}
-      className="text-sm text-chat-foreground"
-      linkifyFilePaths
-    />
-  )
-}
-
 export function NativeChatNoticeRow({
   block,
   messageId,
@@ -124,6 +112,10 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
+  }
+  const voiceSpeaker = nativeChatVoiceTranscriptSpeaker(block.presentation)
+  if (voiceSpeaker) {
+    return <NativeChatVoiceTranscriptLine speaker={voiceSpeaker} text={block.text} />
   }
   const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {

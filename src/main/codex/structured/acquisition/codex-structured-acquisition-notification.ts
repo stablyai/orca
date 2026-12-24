@@ -9,6 +9,7 @@ import {
   codexThreadIsActive,
   readCodexThreadId
 } from '../../app-server/codex-structured-thread-facts'
+import type { CodexRealtimeVoice } from '../realtime/codex-realtime-voice'
 
 /** Stamp provider receipt before pre-publication buffering or retry. */
 export function codexAcquisitionNotificationHandler(input: {
@@ -24,8 +25,13 @@ export function codexAcquisitionNotificationHandler(input: {
     retainedBytes?: number
   ) => void
   now: () => number
+  observeRealtime?: CodexRealtimeVoice['observe']
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
+    // A completed item tells a live call which replies answer typed messages.
+    if (method.startsWith('thread/realtime/') || method === 'item/completed') {
+      input.observeRealtime?.(input.sessionId, input.acquisition.connection, method, params)
+    }
     const relay = input.acquisition.connection?.relay
     const directRelayReplay = isCodexRelayReplay(relay)
     const replayedAtReceipt = directRelayReplay || relay?.replaying?.() === true

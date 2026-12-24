@@ -24,7 +24,10 @@ export type StructuredAgentSessionAdapterAccount = {
   forgetAtRestHistory?(sessionId: string): void
 }
 
+import type { StructuredAgentSessionVoiceAdapter } from './structured-agent-session-voice-adapter'
+
 /** How a provider stops, changes the permission mode of, and names the account of its children. */
 export type StructuredAgentSessionAdapterControls = StructuredAgentSessionAdapterStop &
   StructuredAgentSessionAdapterPermission &
-  StructuredAgentSessionAdapterAccount
+  StructuredAgentSessionAdapterAccount &
+  StructuredAgentSessionVoiceAdapter

@@ -84,6 +84,7 @@ export function codexTurn(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these two members.
     dispatchEchoes: { latestSequence: () => 0, observeStatus: () => {} } as never,
     primaryThreadId: () => THREAD,
+    observeRealtime: undefined,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler calls only handle.
     notificationRetries: notificationRetries as never,
     deliver: (_acquisition, _sessionId, event) => {

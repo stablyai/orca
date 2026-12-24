@@ -147,6 +147,16 @@ export function routeSupportsTurnInterrupt(
   return adapter.supportsTurnInterrupt?.(sessionId, agent) ?? true
 }
 
+export function routeCompact(
+  owner: StructuredAgentSessionAdapter,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['compact']>>[0]
+) {
+  if (!owner.compact) {
+    throw new Error('Compaction is unavailable for this provider.')
+  }
+  return owner.compact(input)
+}
+
 export function routeInterruptTurn(
   adapter: StructuredAgentSessionAdapter | null,
   input: Parameters<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>>[0]
