@@ -1,40 +1,58 @@
-import { OrcaRuntimeWithWaitForLeafPtyId } from '../view/renderer-terminal-snapshot'
 import type { RuntimeTerminalFocus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   RuntimeTerminalReveal,
   TerminalPaneRevealTarget
 } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { PtyPaneOf } from '../surface/pty-pane-query'
-import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
 import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import type { PtyPaneOf } from '../surface/pty-pane-query'
+import type { TerminalHandleLeaf, TerminalHandlePty } from '../identity/terminal-handle-records'
+import { TerminalFocusNavigationCoalescer } from './terminal-focus-navigation-coalescer'
 
-export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitForLeafPtyId {
-  protected abstract getPtyManualTitle(
-    ...args: Parameters<PtyTerminalSummaryMethods['getPtyManualTitle']>
-  ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
+export type TerminalFocusHost = {
+  getLivePtyForHandle(handle: string): TerminalHandlePty | null
+  /** Throws when the handle no longer names a pane. */
+  getLiveLeafForHandle(handle: string): TerminalHandleLeaf
+  assertGraphReady(): void
+  paneOfPty: PtyPaneOf
+  /** The workspace whose tab list holds the terminal. */
+  tabWorkspaceOf(pty: RuntimePtyWorktreeRecord): string
+  titleOf(pty: RuntimePtyWorktreeRecord): string | null
+  getNotifier(): Pick<
+    RuntimeNotifier,
+    'focusTerminal' | 'revealTerminalPane' | 'revealTerminalSession'
+  > | null
+}
 
-  async focusTerminal(
+/** Moves the host's window to a terminal, or says where it is when nothing moves. */
+export class TerminalFocus {
+  // Concurrent focus requests share one host reveal; the latest pane wins.
+  private readonly navigations = new TerminalFocusNavigationCoalescer<RuntimeTerminalFocus>()
+
+  constructor(private readonly host: TerminalFocusHost) {}
+
+  async focus(
     handle: string,
     options: { navigateHost?: boolean } = {}
   ): Promise<RuntimeTerminalFocus> {
     const navigateHost = options.navigateHost !== false
     const livePtyIdentity = (): RuntimeTerminalFocus => {
-      const live = this.getLivePtyForHandle(handle)
+      const live = this.host.getLivePtyForHandle(handle)
       if (!live?.pty.connected) {
         throw new Error('terminal_exited')
       }
       return {
         handle,
-        tabId: this.paneOfPty(live.pty).tabId ?? live.record.tabId,
+        tabId: this.host.paneOfPty(live.pty).tabId ?? live.record.tabId,
         worktreeId: live.pty.worktreeId,
         navigated: false
       }
     }
     const liveLeafIdentity = (): RuntimeTerminalFocus => {
-      this.assertGraphReady()
-      const { leaf: current } = this.getLiveLeafForHandle(handle)
+      this.host.assertGraphReady()
+      const { leaf: current } = this.host.getLiveLeafForHandle(handle)
       return {
         handle,
         tabId: current.tabId,
@@ -43,66 +61,67 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
       }
     }
 
-    const pty = this.getLivePtyForHandle(handle)
+    const pty = this.host.getLivePtyForHandle(handle)
     if (pty) {
       if (!pty.pty.connected) {
         throw new Error('terminal_exited')
       }
-      if (!navigateHost || !this.notifier?.revealTerminalSession) {
+      if (!navigateHost || !this.host.getNotifier()?.revealTerminalSession) {
         return {
           handle,
-          tabId: this.paneOfPty(pty.pty).tabId ?? pty.record.tabId,
+          tabId: this.host.paneOfPty(pty.pty).tabId ?? pty.record.tabId,
           worktreeId: pty.pty.worktreeId,
           navigated: false
         }
       }
       // Coalesce concurrent host navigations: only the latest full reveal claims navigated.
-      return this.terminalFocusNavigationCoalescer.run({
+      return this.navigations.run({
         key: handle,
         resolveSuperseded: (completed) =>
           completed ? { ...completed, navigated: false } : livePtyIdentity(),
         run: async (ctx) => {
-          const live = this.getLivePtyForHandle(handle)
+          const live = this.host.getLivePtyForHandle(handle)
           if (!live?.pty.connected) {
             throw new Error('terminal_exited')
           }
           if (!ctx.isCurrent()) {
             return {
               handle,
-              tabId: this.paneOfPty(live.pty).tabId ?? live.record.tabId,
+              tabId: this.host.paneOfPty(live.pty).tabId ?? live.record.tabId,
               worktreeId: live.pty.worktreeId,
               navigated: false
             }
           }
-          const notifier = this.notifier
+          const notifier = this.host.getNotifier()
           if (!notifier?.revealTerminalSession) {
             return {
               handle,
-              tabId: this.paneOfPty(live.pty).tabId ?? live.record.tabId,
+              tabId: this.host.paneOfPty(live.pty).tabId ?? live.record.tabId,
               worktreeId: live.pty.worktreeId,
               navigated: false
             }
           }
-          const recorded = this.paneOfPty(live.pty)
+          const recorded = this.host.paneOfPty(live.pty)
           const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
-          const revealed = await notifier.revealTerminalSession(this.tabWorkspaceOf(live.pty), {
-            ptyId: live.pty.ptyId,
-            title:
-              this.getPtyManualTitle(live.pty) ??
-              getLatestPtyTitle(this.getPtyDisplayRecord(live.pty)),
-            ...(live.pty.launchConfig
-              ? { launchConfig: copyLaunchConfig(live.pty.launchConfig) }
-              : {}),
-            ...(live.pty.launchToken ? { launchToken: live.pty.launchToken } : {}),
-            ...(live.pty.launchAgent ? { launchAgent: live.pty.launchAgent } : {}),
-            ...(recorded.tabId !== null ? { tabId: recorded.tabId } : {}),
-            ...(parsedPaneKey ? { leafId: parsedPaneKey.leafId } : {})
-          })
+          const revealed = await notifier.revealTerminalSession(
+            this.host.tabWorkspaceOf(live.pty),
+            {
+              ptyId: live.pty.ptyId,
+              title: this.host.titleOf(live.pty),
+              ...(live.pty.launchConfig
+                ? { launchConfig: copyLaunchConfig(live.pty.launchConfig) }
+                : {}),
+              ...(live.pty.launchToken ? { launchToken: live.pty.launchToken } : {}),
+              ...(live.pty.launchAgent ? { launchAgent: live.pty.launchAgent } : {}),
+              ...(recorded.tabId !== null ? { tabId: recorded.tabId } : {}),
+              ...(parsedPaneKey ? { leafId: parsedPaneKey.leafId } : {})
+            }
+          )
           // A notifier that answers nothing is not a confirmed reveal, as with focusTerminal.
-          if (!revealed || !ctx.isCurrent() || this.notifier !== notifier) {
+          if (!revealed || !ctx.isCurrent() || this.host.getNotifier() !== notifier) {
             return {
               handle,
-              tabId: revealed?.tabId ?? this.paneOfPty(live.pty).tabId ?? live.record.tabId,
+              tabId: revealed?.tabId ?? this.host.paneOfPty(live.pty).tabId ?? live.record.tabId,
               worktreeId: live.pty.worktreeId,
               navigated: false
             }
@@ -116,8 +135,8 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
         }
       })
     }
-    this.assertGraphReady()
-    const { leaf } = this.getLiveLeafForHandle(handle)
+    this.host.assertGraphReady()
+    const { leaf } = this.host.getLiveLeafForHandle(handle)
     if (!navigateHost) {
       return {
         handle,
@@ -126,7 +145,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
         navigated: false
       }
     }
-    if (!this.notifier?.focusTerminal) {
+    if (!this.host.getNotifier()?.focusTerminal) {
       return {
         handle,
         tabId: leaf.tabId,
@@ -134,13 +153,13 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
         navigated: false
       }
     }
-    return this.terminalFocusNavigationCoalescer.run({
+    return this.navigations.run({
       key: handle,
       resolveSuperseded: (completed) =>
         completed ? { ...completed, navigated: false } : liveLeafIdentity(),
       run: async (ctx) => {
-        this.assertGraphReady()
-        const { leaf: liveLeaf } = this.getLiveLeafForHandle(handle)
+        this.host.assertGraphReady()
+        const { leaf: liveLeaf } = this.host.getLiveLeafForHandle(handle)
         if (!ctx.isCurrent()) {
           return {
             handle,
@@ -149,7 +168,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
             navigated: false
           }
         }
-        const notifier = this.notifier
+        const notifier = this.host.getNotifier()
         if (!notifier?.focusTerminal) {
           return {
             handle,
@@ -161,7 +180,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
         // Only a send the window took counts; a refused one, or a notifier that reports nothing,
         // is not a navigation, as with activateWorktree.
         const sent = notifier.focusTerminal(liveLeaf.tabId, liveLeaf.worktreeId, liveLeaf.leafId)
-        if (sent !== true || !ctx.isCurrent() || this.notifier !== notifier) {
+        if (sent !== true || !ctx.isCurrent() || this.host.getNotifier() !== notifier) {
           return {
             handle,
             tabId: liveLeaf.tabId,
@@ -179,45 +198,11 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     })
   }
 
-  async revealTerminalPane(target: TerminalPaneRevealTarget): Promise<RuntimeTerminalReveal> {
-    const notifier = this.notifier
+  async revealPane(target: TerminalPaneRevealTarget): Promise<RuntimeTerminalReveal> {
+    const notifier = this.host.getNotifier()
     if (!notifier?.revealTerminalPane) {
       throw new Error('renderer_unavailable')
     }
     return { ...target, navigated: await notifier.revealTerminalPane(target) }
-  }
-
-  protected getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[] {
-    return [...(this.getPtyIdsByTabForExplicitClose(worktreeId, tabId).get(tabId) ?? [])]
-  }
-
-  /** One pass over PTYs and leaves; `onlyTabId` keeps a single-tab close from grouping the rest. */
-  protected getPtyIdsByTabForExplicitClose(
-    worktreeId: string,
-    onlyTabId?: string
-  ): Map<string, Set<string>> {
-    const byTab = new Map<string, Set<string>>()
-    const add = (tabId: string | null | undefined, ptyId: string): void => {
-      if (!tabId || (onlyTabId !== undefined && tabId !== onlyTabId)) {
-        return
-      }
-      const ptyIds = byTab.get(tabId) ?? new Set<string>()
-      ptyIds.add(ptyId)
-      byTab.set(tabId, ptyIds)
-    }
-    // One lookup captured on first use: per-PTY `paneOfPty` would scan every main leaf for each PTY.
-    let paneOf: PtyPaneOf | undefined
-    for (const pty of this.ptysById.values()) {
-      if (pty.connected && this.tabWorkspaceOf(pty) === worktreeId) {
-        paneOf ??= this.captureTerminalPaneReader()
-        add(paneOf(pty).tabId, pty.ptyId)
-      }
-    }
-    for (const leaf of this.leaves.values()) {
-      if (leaf.worktreeId === worktreeId && leaf.ptyId) {
-        add(leaf.tabId, leaf.ptyId)
-      }
-    }
-    return byTab
   }
 }

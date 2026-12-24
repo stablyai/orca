@@ -1,7 +1,7 @@
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isTeammatePty } from '../records/pty-audience'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { OrcaRuntimeWithPtyControllerInventoryListing } from './pty-controller-inventory-listing'
+import { OrcaRuntimeWithRecordPtyWorktree } from '../identity/pty-worktree-record'
 
 import type * as PtyControllerContract from './runtime-pty-controller-contract'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
@@ -32,7 +32,23 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { exitingPtyIdsOf } from '../adoption/unshown-live-terminal-placement'
 import { awaitReattachedTerminalPaint } from '../input/terminal-command-paint-record'
 
-export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory extends OrcaRuntimeWithPtyControllerInventoryListing {
+export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInventory extends OrcaRuntimeWithRecordPtyWorktree {
+  protected abstract refreshFloatingWorkspacePtyLiveness(): Set<string> | null
+
+  /** Synchronizes PTY tracking records with running daemon sessions, querying their foreground agent states. */
+  protected async refreshPtyWorktreeRecordsFromController(
+    resolvedWorktrees: ResolvedWorktree[],
+    targetWorktreeId: string | null = null,
+    deadline?: number
+  ): Promise<Set<string> | null> {
+    const inventory = await this.refreshPtyWorktreeRecordsWithControllerInventory(
+      resolvedWorktrees,
+      targetWorktreeId,
+      deadline
+    )
+    return inventory ? new Set(inventory.livePtyIds) : null
+  }
+
   protected async refreshPtyWorktreeRecordsWithControllerInventory(
     resolvedWorktrees: ResolvedWorktree[],
     targetWorktreeId: string | null = null,
@@ -53,7 +69,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       }
     }
     const livenessObservationAtStart = this.ptyLivenessObservationSequence
-    const listing = await this.listPtyControllerInventory(
+    const listing = await this.ptyControllerInventory.list(
       targetWorktreeId !== null,
       deadline,
       connectionId,

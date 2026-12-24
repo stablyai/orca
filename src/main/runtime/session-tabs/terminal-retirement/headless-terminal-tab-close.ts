@@ -1,3 +1,4 @@
+import type { TerminalTabPtys } from './terminal-tab-ptys'
 import type { RuntimeHeadlessTabProperties as HeadlessTabPropertiesMethods } from '../layout/headless-tab-properties'
 import type { RuntimeHeadlessTabGroups as HeadlessTabGroupsMethods } from '../layout/headless-tab-group-moves'
 import {
@@ -44,7 +45,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
     ...args: Parameters<HeadlessTabPropertiesMethods['persistHeadlessTerminalPaneLayout']>
   ): ReturnType<HeadlessTabPropertiesMethods['persistHeadlessTerminalPaneLayout']>
 
-  protected abstract getPtyIdsForExplicitTabClose(worktreeId: string, tabId: string): string[]
+  protected abstract readonly terminalTabPtys: TerminalTabPtys
 
   abstract renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename>
 
@@ -91,7 +92,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
     this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, closedParentTabId)
     if (options.authorizedPty) {
       options.authorizedPty.runtimeSessionOwned = false
-      this.setPairedRendererSessionOwnership(options.authorizedPty.ptyId, false)
+      this.pairedRendererTerminals.setOwned(options.authorizedPty.ptyId, false)
     }
     // Persisted local provider ids may be reused after restart; only dormant SSH relay ids remain exact stop authority.
     const ptyIdsToKill = new Set(projectedPtyIds.filter((ptyId) => parseAppSshPtyId(ptyId)))

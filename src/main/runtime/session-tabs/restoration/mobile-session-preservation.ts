@@ -191,7 +191,7 @@ export abstract class OrcaRuntimeWithMergePreservedHeadlessMobileSessionTabs ext
           terminalIsOfTab(this.paneOfPty(pty).tabId, tab.parentTabId)
         ) {
           pty.runtimeSessionOwned = false
-          this.setPairedRendererSessionOwnership(ptyId, false)
+          this.pairedRendererTerminals.setOwned(ptyId, false)
         }
       }
     }

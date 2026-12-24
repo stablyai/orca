@@ -147,8 +147,6 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected readonly mobileNotifications = new RuntimeMobileNotificationController()
 
-  protected readonly pairedRendererSessionOwnedPtyIds = new Set<string>()
-
   protected wslDistroByPtyId = new Map<string, string>()
 
   protected titleObservationSequence = 0

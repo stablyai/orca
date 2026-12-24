@@ -1,6 +1,11 @@
+import { TerminalFocus } from '../../terminal/focus/terminal-focus'
+import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
+import type {
+  RuntimePtyTabCloseAuthority,
+  RuntimePtyWorktreeRecord
+} from '../../terminal/records/runtime-terminal-state-records'
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
@@ -14,6 +19,7 @@ import {
 import { closePairedHostLeafFirst } from './paired-host-terminal-close'
 
 export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRuntimeWithExplicitCloseTabPtyStops {
+  protected abstract getPtyManualTitle(pty: RuntimePtyWorktreeRecord): string | null
   protected abstract getResolvedWorktreeMap(): Promise<Map<string, ResolvedWorktree>>
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   protected abstract refreshPtyWorktreeRecordsFromController(
@@ -28,10 +34,6 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     hostFence?: WorktreePtyHostFence
   ): Set<string>
   protected abstract getTerminalHandlesForPtyId(ptyId: string): string[]
-  protected abstract getRecordedTerminalSleepHandles(
-    ptyIds: Iterable<string>,
-    terminalHandlesByPtyId: Readonly<Record<string, readonly string[]>>
-  ): string[]
   protected abstract commitWorktreeTerminalSleepPtys(args: {
     worktreeId: string
     generation: number
@@ -40,6 +42,17 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
     committedPtyIds: Set<string>
     terminalHandlesByPtyId: Readonly<Record<string, readonly string[]>>
   }): void
+
+  readonly terminalFocus = new TerminalFocus({
+    getLivePtyForHandle: (handle) => this.getLivePtyForHandle(handle),
+    getLiveLeafForHandle: (handle) => this.getLiveLeafForHandle(handle),
+    assertGraphReady: () => this.assertGraphReady(),
+    paneOfPty: (pty) => this.paneOfPty(pty),
+    tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),
+    titleOf: (pty) =>
+      this.getPtyManualTitle(pty) ?? getLatestPtyTitle(this.getPtyDisplayRecord(pty)),
+    getNotifier: () => this.notifier
+  })
 
   /** null when this machine owns the PTY; see `closePairedHostLeafFirst` otherwise. */
   private closeOnOwningPairedHost(
@@ -117,7 +130,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
           list,
           tabId,
           pty: pty.pty,
-          ptyIdsToKill: this.getPtyIdsForExplicitTabClose(list, tabId),
+          ptyIdsToKill: this.terminalTabPtys.ofTab(list, tabId),
           closeOptions: { localPtyTeardownOwnedExternally: true }
         })
       }
@@ -145,7 +158,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
         this.tabs.has(tabId) &&
         this.notifier?.closeTerminalTab
       ) {
-        const ptyIdsToKill = this.getPtyIdsForExplicitTabClose(list, tabId)
+        const ptyIdsToKill = this.terminalTabPtys.ofTab(list, tabId)
         const owed = this.captureOwedPtyStops(ptyIdsToKill)
         let tabClosed = true
         try {

@@ -4,7 +4,7 @@ import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileS
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../../terminal/launch/terminal-workspace-scope'
 import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession as HydrateHeadlessMobileSessionTabsFromWorkspaceSessionMethods } from '../restoration/mobile-session-hydration'
 import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BuildHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobileTerminals as RestoreLivePairedRendererSessionOwnedMobileTerminalsMethods } from '../restoration/renderer-session-terminal-rescue'
+import type { PairedRendererTerminals } from '../restoration/paired-renderer-terminals'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -68,13 +68,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     >
   ): ReturnType<BuildHeadlessMobileSessionBrowserTabsMethods['refreshMobileSessionPtyRecords']>
 
-  protected abstract restoreLivePairedRendererSessionOwnedMobileTerminals(
-    ...args: Parameters<
-      RestoreLivePairedRendererSessionOwnedMobileTerminalsMethods['restoreLivePairedRendererSessionOwnedMobileTerminals']
-    >
-  ): ReturnType<
-    RestoreLivePairedRendererSessionOwnedMobileTerminalsMethods['restoreLivePairedRendererSessionOwnedMobileTerminals']
-  >
+  protected abstract readonly pairedRendererTerminals: PairedRendererTerminals
 
   protected abstract toMobileSessionTabsFrame(
     ...args: Parameters<PruneMobileSessionTabGroupLayoutMethods['toMobileSessionTabsFrame']>
@@ -126,7 +120,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
       // Refresh may find surviving PTYs under the host's original path spelling.
       const resolvedId =
         this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ?? explicitWorktreeId
-      this.restoreLivePairedRendererSessionOwnedMobileTerminals(resolvedId)
+      this.pairedRendererTerminals.restoreLive(resolvedId)
       return await this.getMobileSessionTabsForWorktree(resolvedId, clientNavigationId, options)
     }
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
@@ -138,7 +132,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
       this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktree.id)
     })
     await this.refreshMobileSessionPtyRecords()
-    this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktree.id)
+    this.pairedRendererTerminals.restoreLive(worktree.id)
     return await this.getMobileSessionTabsForWorktree(worktree.id, clientNavigationId, options)
   }
 
@@ -182,7 +176,7 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
       this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession()
     })
     const ptyInventory = await this.refreshMobileSessionPtyInventory()
-    this.restoreLivePairedRendererSessionOwnedMobileTerminals(null)
+    this.pairedRendererTerminals.restoreLive(null)
     const { snapshots, changeSequence, provenCurrent } = await this.collectMobileSessionTabsFrames(
       () => this.mobileSessionTabsByWorktree.values(),
       options?.includeAgentSenders,

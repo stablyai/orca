@@ -1,3 +1,5 @@
+import { TerminalPaneWaits } from '../view/terminal-pane-waits'
+import { ClaudeAgentTeamsTerminals } from './claude-agent-teams-terminals'
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
@@ -29,7 +31,32 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     opts: SplitPaneInMainOptions
   ): Promise<RuntimeTerminalSplit>
 
-  protected abstract waitForLeafInTab(tabId: string, leafId: string): Promise<string>
+  readonly paneWaits = new TerminalPaneWaits(this.graphSyncCallbacks, {
+    getLeaves: () => this.leaves.values(),
+    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
+    issueHandle: (leaf) => this.issueHandle(leaf),
+    resolveLeafForHandle: (handle) => this.resolveLeafForHandle(handle),
+    getHandleRecord: (handle) => this.handles.get(handle)
+  })
+
+  readonly agentTeamsTerminals = new ClaudeAgentTeamsTerminals(this.claudeAgentTeams, {
+    terminalApi: {
+      splitTerminal: (handle, opts) => this.splitTerminal(handle, opts),
+      allocateTerminalHandle: () => this.createPreAllocatedTerminalHandle(),
+      readTerminal: (handle, opts) => this.readTerminal(handle, opts),
+      sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
+      focusTerminal: (handle) => this.terminalFocus.focus(handle),
+      closeTerminal: (handle) => this.closeTerminal(handle),
+      showTerminal: (handle) => this.showTerminal(handle)
+    },
+    getTerminalHandleForPaneKey: (paneKey) => this.getTerminalHandleForPaneKey(paneKey),
+    getLivePtyForHandle: (handle) => this.getLivePtyForHandle(handle),
+    getLiveLeafForHandle: (handle) => this.getLiveLeafForHandle(handle),
+    getRetainedPtyId: (handle) => this.handles.get(handle)?.ptyId,
+    getPtyIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,
+    getPtyLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
+    getPrepareAuth: () => this.prepareClaudeAuth
+  })
 
   private readonly rendererSplits = new RendererSplitLedger()
 
@@ -120,7 +147,7 @@ export abstract class OrcaRuntimeWithSplitTerminal extends OrcaRuntimeWithStopEx
     split: RendererSplit,
     leafId: string
   ): Promise<RuntimeTerminalSplit> {
-    const handle = await this.waitForLeafInTab(split.tabId, leafId)
+    const handle = await this.paneWaits.waitForPaneHandle(split.tabId, leafId)
     return { handle, tabId: split.tabId, paneRuntimeId: split.paneRuntimeId, leafId }
   }
 }

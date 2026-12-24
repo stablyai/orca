@@ -1,5 +1,11 @@
+import { PairedRendererTerminals } from '../../session-tabs/restoration/paired-renderer-terminals'
+import { TerminalTabPtys } from '../../session-tabs/terminal-retirement/terminal-tab-ptys'
+import { TerminalPaneEvidence } from '../surface/terminal-pane-evidence'
+import { HeadlessTerminalRecovery } from './headless-terminal-recovery'
+import { isReadyMobileTerminalSurface } from './mobile-terminal-surface-readiness'
+import { RendererTabShells } from './renderer-tab-shells'
+import { RendererTerminalSerializer } from './renderer-terminal-serializer'
 import { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal } from '../launch/mobile-terminal-owned-create'
-import type { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from './terminal-surface-deadlines'
@@ -12,13 +18,56 @@ import type {
 } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal {
-  protected abstract resolveTerminalSplitSourceAuthority(
-    ...args: Parameters<
-      OrcaRuntimeWithResolveTerminalSplitSourceAuthority['resolveTerminalSplitSourceAuthority']
-    >
-  ): ReturnType<
-    OrcaRuntimeWithResolveTerminalSplitSourceAuthority['resolveTerminalSplitSourceAuthority']
-  >
+  readonly paneEvidence = new TerminalPaneEvidence({
+    getTab: (tabId) => this.tabs.get(tabId),
+    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
+    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    getPtyIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,
+    getMobileSnapshots: () => this.mobileSessionTabsByWorktree.entries()
+  })
+
+  readonly rendererTerminalSerializer = new RendererTerminalSerializer({
+    getHandleRecord: (handle) => this.handles.get(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+    getPtyController: () => this.ptyController
+  })
+
+  readonly headlessTerminalRecovery = new HeadlessTerminalRecovery({
+    preferProviderSnapshot: (ptyId) => this.providerSnapshotPreferredPtys.add(ptyId),
+    dispose: (ptyId) => this.disposeHeadlessTerminal(ptyId),
+    seed: (ptyId, data, size, metadata) => this.seedHeadlessTerminal(ptyId, data, size, metadata),
+    getTerminalSize: (ptyId) => this.getTerminalSize(ptyId),
+    resize: (ptyId, cols, rows) => this.resizeHeadlessTerminal(ptyId, cols, rows),
+    track: (ptyId, data, seq) => this.trackHeadlessTerminalData(ptyId, data, seq),
+    markHydrated: (ptyId) => this.headlessHydrationState.set(ptyId, 'done')
+  })
+
+  protected readonly pairedRendererTerminals = new PairedRendererTerminals({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    paneOfPty: (pty) => this.paneOfPty(pty),
+    getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    storeSnapshot: (worktreeId, snapshot) => this.storeMobileSessionSnapshot(worktreeId, snapshot),
+    publishTerminal: (worktreeId, pty, options) =>
+      this.publishPtyBackedMobileSessionTerminal(worktreeId, pty, options)
+  })
+
+  protected readonly rendererTabShells = new RendererTabShells({
+    getPtys: () => this.ptysById.values(),
+    paneOfPty: (pty) => this.paneOfPty(pty),
+    getPendingStartupCommand: (worktreeId, tabId) =>
+      this.pendingMobileTerminalCreatesByKey.get(`${worktreeId}::${tabId}`)?.startupCommand,
+    hasSpawnCommand: (ptyId) => this.terminalSpawnCommandsByPtyId.has(ptyId),
+    noteSpawnCommand: (ptyId, command) => this.noteTerminalSpawnCommand(ptyId, command),
+    getPtyController: () => this.ptyController
+  })
+
+  protected readonly terminalTabPtys = new TerminalTabPtys({
+    getPtys: () => this.ptysById.values(),
+    getLeaves: () => this.leaves.values(),
+    tabWorkspaceOf: (pty) => this.tabWorkspaceOf(pty),
+    captureTerminalPaneReader: () => this.captureTerminalPaneReader()
+  })
 
   protected waitForMobileTerminalSurface(
     worktreeId: string,
@@ -88,7 +137,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       publicationEpoch: result.publicationEpoch,
       snapshotVersion: result.snapshotVersion
     }
-    if (options.requireReady === true && !this.isReadyMobileTerminalSurface(surface)) {
+    if (options.requireReady === true && !isReadyMobileTerminalSurface(surface)) {
       return null
     }
     return surface
@@ -162,7 +211,7 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       return null
     }
     if (
-      !this.resolveTerminalSplitSourceAuthority(
+      !this.paneEvidence.resolveSplitSource(
         list,
         surface.tab.parentTabId,
         surface.tab.leafId,
@@ -184,16 +233,16 @@ export abstract class OrcaRuntimeWithWaitForMobileTerminalSurface extends OrcaRu
       return null
     }
     const existing = this.findMobileTerminalSurface(worktreeId, tabId)
-    const pty = this.findLiveRegisteredPtyForRendererTab(worktreeId, tabId)
+    const pty = this.rendererTabShells.findRegisteredPty(worktreeId, tabId)
     if (pty) {
       pty.runtimeSessionOwned = true
       if (pending.paired) {
-        this.setPairedRendererSessionOwnership(pty.ptyId, true)
+        this.pairedRendererTerminals.setOwned(pty.ptyId, true)
       }
     }
     if (
       existing &&
-      this.isReadyMobileTerminalSurface(existing) &&
+      isReadyMobileTerminalSurface(existing) &&
       (pending.viewMode === undefined || existing.tab.viewMode === pending.viewMode)
     ) {
       // Why: the renderer's ready publication already landed with the intended mode; only a pending shell needs the main-side rescue.

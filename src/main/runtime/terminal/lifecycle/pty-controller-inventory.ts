@@ -1,14 +1,15 @@
-import { OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController } from './pty-worktree-refresh'
 import type * as PtyControllerContract from './runtime-pty-controller-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import {
   type ExecutionHostId,
-  getConnectionExecutionHostId
+  getConnectionExecutionHostId,
+  parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import {
   PTY_CONTROLLER_LIST_PROVIDER_MARGIN_MS,
   PTY_CONTROLLER_LIST_TIMEOUT_MS
 } from './pty-controller-inventory-budget'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 
 function pruneOldestMapEntry<K, V>(map: Map<K, V>, maxEntries: number): void {
@@ -25,26 +26,35 @@ type HostScopedPtyProcesses = { processes: PtyProcessInfo[]; hostIds: ExecutionH
 
 export type PtyInventoryListing = HostScopedPtyProcesses & { stale: boolean }
 
-export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaRuntimeWithRefreshPtyWorktreeRecordsFromController {
+/** The controller's running terminals, refusing a listing that a newer one or a lifecycle change outdated. */
+export class PtyControllerInventory {
+  private sequence = 0
+  private aggregateGeneration = 0
+  private readonly generationByProvider = new Map<string, number>()
+
   /** The newest aggregate listing, which a superseded targeted read can join. */
-  private latestAggregatePtyInventoryListing: {
+  private latestAggregateListing: {
     generation: number
     processes: Promise<HostScopedPtyProcesses>
     opts: { deadlineMs: number; includeForegroundProcessEvidence?: boolean }
   } | null = null
 
+  constructor(
+    private readonly getController: () => PtyControllerContract.RuntimePtyController | null
+  ) {}
+
   /** Pending polls cannot invalidate an answer; newer accepted answers and lifecycle changes can. */
-  protected async listPtyControllerInventory(
+  async list(
     targeted: boolean,
     deadline: number | undefined,
     connectionId: string | null | undefined,
     inventoryOptions: PtyControllerContract.PtyInventoryRefreshOptions | undefined
   ): Promise<PtyInventoryListing | null> {
-    const controller = this.ptyController
+    const controller = this.getController()
     if (!controller?.listProcesses) {
       return null
     }
-    let generation = ++this.ptyControllerInventorySequence
+    let generation = ++this.sequence
     const providerKey = getConnectionExecutionHostId(connectionId)
     // Why one deadline: joining newer listings must not extend a deadline-free read without end.
     const overallDeadline = deadline ?? Date.now() + PTY_CONTROLLER_LIST_TIMEOUT_MS
@@ -64,20 +74,18 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
             .listProcesses(connectionId === undefined ? undefined : providerKey, providerListOpts)
             .then((listed) => ({ processes: listed, hostIds: [providerKey] }))
     if (connectionId === undefined) {
-      this.latestAggregatePtyInventoryListing = { generation, processes, opts: providerListOpts }
+      this.latestAggregateListing = { generation, processes, opts: providerListOpts }
     }
     const isCurrent = () =>
       connectionId === undefined
-        ? this.ptyControllerAggregateInventoryGeneration <= generation &&
-          ![...this.ptyControllerInventoryGenerationByProvider.values()].some(
-            (provider) => provider > generation
-          )
-        : (this.ptyControllerInventoryGenerationByProvider.get(providerKey) ?? 0) <= generation &&
-          this.ptyControllerAggregateInventoryGeneration <= generation
+        ? this.aggregateGeneration <= generation &&
+          ![...this.generationByProvider.values()].some((provider) => provider > generation)
+        : (this.generationByProvider.get(providerKey) ?? 0) <= generation &&
+          this.aggregateGeneration <= generation
     let result = await withTimeoutResult(processes, listBudgetMs)
     // A newer census can satisfy a superseded read without another provider request.
     while (result.ok && targeted && connectionId === undefined && !isCurrent()) {
-      const newer = this.latestAggregatePtyInventoryListing
+      const newer = this.latestAggregateListing
       // Never another read's question: same evidence asked, and as long to wait for slow hosts.
       if (
         !newer ||
@@ -97,12 +105,25 @@ export abstract class OrcaRuntimeWithPtyControllerInventoryListing extends OrcaR
     const stale = !isCurrent()
     if (!stale && inventoryOptions?.supersedesPendingListings !== false) {
       if (connectionId === undefined) {
-        this.ptyControllerAggregateInventoryGeneration = generation
+        this.aggregateGeneration = generation
       } else {
-        this.ptyControllerInventoryGenerationByProvider.set(providerKey, generation)
-        pruneOldestMapEntry(this.ptyControllerInventoryGenerationByProvider, 512)
+        this.generationByProvider.set(providerKey, generation)
+        pruneOldestMapEntry(this.generationByProvider, 512)
       }
     }
     return { ...result.value, stale }
+  }
+
+  /** The PTY was admitted or exited: a pending census of its host predates that. */
+  invalidateForPty(ptyId: string, connectionId: string | null | undefined): void {
+    const generation = ++this.sequence
+    const hostId = getPtyExecutionHost(ptyId)
+    if (hostId === 'foreign' || (hostId && parseExecutionHostId(hostId)?.kind === 'runtime')) {
+      this.aggregateGeneration = generation
+      return
+    }
+    const providerKey = hostId ?? getConnectionExecutionHostId(connectionId)
+    // A pending census predates this admission or exit, including legacy IDs without an incarnation.
+    this.generationByProvider.set(providerKey, generation)
   }
 }

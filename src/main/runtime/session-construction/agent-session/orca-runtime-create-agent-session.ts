@@ -1,3 +1,4 @@
+import type { TerminalPaneWaits } from '../../terminal/view/terminal-pane-waits'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { OrcaRuntimeWithGetAgentSessionExecutionNamespace } from './get-agent-session-execution-namespace'
 import {
@@ -35,7 +36,7 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
 
   abstract getAuthoritativeWindowId(missingWindowMessage?: string): number
 
-  abstract waitForTerminalHandle(tabId: string, timeoutMs?: number): Promise<string>
+  abstract readonly paneWaits: TerminalPaneWaits
 
   protected abstract reconcileRemoteTerminalCreate(
     worktreeId: string,

@@ -104,7 +104,7 @@ export abstract class RuntimeHeadlessTabProperties extends OrcaRuntimeWithHeadle
     const liveHandles =
       customTitle === undefined
         ? []
-        : this.getPtyIdsForExplicitTabClose(worktreeId, hostTabId).flatMap((ptyId) => {
+        : this.terminalTabPtys.ofTab(worktreeId, hostTabId).flatMap((ptyId) => {
             const handle = this.handleByPtyId.get(ptyId)
             return handle ? [handle] : []
           })

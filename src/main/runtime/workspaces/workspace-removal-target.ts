@@ -236,10 +236,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
         : undefined
     if (!preservesSameIdOwner) {
       // Do not rescue surviving paired PTYs into a recreated occupant of the same path-derived id.
-      for (const ptyId of this.pairedRendererSessionOwnedPtyIds) {
+      for (const ptyId of this.pairedRendererTerminals.ptyIds) {
         const ptyWorktreeId = this.ptysById.get(ptyId)?.worktreeId
         if (ptyWorktreeId && worktreeIdsEqual(ptyWorktreeId, worktreeId)) {
-          this.pairedRendererSessionOwnedPtyIds.delete(ptyId)
+          this.pairedRendererTerminals.setOwned(ptyId, false)
         }
       }
       const removedPublicationEpoch =

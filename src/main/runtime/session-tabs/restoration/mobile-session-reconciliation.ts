@@ -145,14 +145,14 @@ export abstract class OrcaRuntimeWithSyncMobileSessionTabs extends OrcaRuntimeWi
         rendererGeneration
       })
     const tracker = new syncTracker.MobileSessionSyncTracker(this.mobileSessionTabsByWorktree)
-    if (this.pairedRendererSessionOwnedPtyIds.size > 0) {
-      for (const ptyId of this.pairedRendererSessionOwnedPtyIds) {
+    if (this.pairedRendererTerminals.ptyIds.size > 0) {
+      for (const ptyId of this.pairedRendererTerminals.ptyIds) {
         const pty = this.ptysById.get(ptyId)
         if (pty) {
           tracker.recordBefore(pty.worktreeId)
         }
       }
-      this.restoreLivePairedRendererSessionOwnedMobileTerminals(null, {
+      this.pairedRendererTerminals.restoreLive(null, {
         missingSnapshotOnly: true,
         notify: false
       })

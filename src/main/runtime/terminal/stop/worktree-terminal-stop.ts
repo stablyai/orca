@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithResolveTerminalSplitSourceAuthority } from '../launch/terminal-split-source-authority'
+import { OrcaRuntimeWithSplitPaneInMain } from '../launch/terminal-split-in-main'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { worktreeIdentityKey } from '../../../../shared/worktree/id'
@@ -31,7 +31,7 @@ import {
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import type { ChatWorkerRelease, PtyList } from '../records/runtime-terminal-state-records'
 
-export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntimeWithResolveTerminalSplitSourceAuthority {
+export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntimeWithSplitPaneInMain {
   protected abstract sleepResolvedWorktreeTerminals(
     worktree: ResolvedWorktree,
     scope: WorktreeSleepScope,
