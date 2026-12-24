@@ -40,3 +40,8 @@ export type SshEditableTargetAddResult = {
   target: SshEditableTarget
   repoReadoptions: SshRepoReadoption[]
 }
+
+export type SshTargetEnsureResult = {
+  target: Pick<SshTargetSummary, 'id' | 'label'>
+  created: boolean
+}
