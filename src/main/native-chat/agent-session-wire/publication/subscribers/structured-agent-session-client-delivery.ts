@@ -13,6 +13,7 @@ import type { AgentChildWorkView } from '../../../../../shared/agent-status/chil
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
 import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
+import { notifyPromptSuggestionInterest as onSuggestionInterest } from '../../../prompt-suggestions/structured-prompt-suggestion-wiring'
 import {
   structuredQueueSendGate,
   tryReadQueuePublication
@@ -46,7 +47,7 @@ export class StructuredAgentSessionClientDelivery {
   private readonly savedStatus
   private readonly statusFeed
   readonly backgroundWork
-  private readonly turnCompletionFeed
+  readonly turnCompletionFeed
   readonly requestFailures
   private readonly sendSettlement
   private readonly commandReads = createStructuredAgentSessionCommandReads(() => this.deps())
@@ -85,6 +86,7 @@ export class StructuredAgentSessionClientDelivery {
       onPublished: this.savedStatus.observe,
       sessions,
       starting,
+      compacting: (id) => this.subscribers?.compacting(id) === true,
       now,
       currentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       deps,
@@ -112,7 +114,8 @@ export class StructuredAgentSessionClientDelivery {
       readForkJournal: (id) => this.sessions.get(id)?.journal,
       readSessionJournal: (id) => this.sessions.get(id)?.journal,
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
-      readCommands: (id, onReq) => this.readCommands(id, onReq),
+      commandsPending: (id) => this.deps().adapter.commandsPending?.(id) ?? false,
+      readCommands: this.commandReads.read,
       readQueuePublication: (sessionId, work, inLane) =>
         tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
@@ -126,8 +129,7 @@ export class StructuredAgentSessionClientDelivery {
       readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
-      onPromptSuggestionInterest: (sessionId, wanted) =>
-        this.deps().adapter.promptSuggestionInterestChanged?.(sessionId, wanted)
+      onPromptSuggestionInterest: (id, wanted) => onSuggestionInterest(this.deps(), id, wanted)
     })
   }
 
@@ -145,7 +147,6 @@ export class StructuredAgentSessionClientDelivery {
       ) ?? (() => undefined)
   }
 
-  readCommands = this.commandReads.read
   readCommandsSettled = this.commandReads.settled
   readUsageLimitCut = (id: string, sweep = false) =>
     Promise.resolve(this.journalProjection(id)).then(
@@ -270,8 +271,7 @@ export class StructuredAgentSessionClientDelivery {
 
   readStatusSummary = (id: string) => this.statusFeed.readPublished(id)
   readPublishedWork = (id: string) => this.statusFeed.readPublishedWork(id)
-  subscribeTurnCompletions = (sub: TurnCompletionSubscriber) =>
-    this.turnCompletionFeed.subscribe(sub)
+  subscribeTurnCompletions = (s: TurnCompletionSubscriber) => this.turnCompletionFeed.subscribe(s)
 
   /** Closing handles retains session-list rows; agent-status retains them only while tabs need them. */
   closeSession(sessionId: string, options: { listed: boolean }): void {

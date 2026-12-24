@@ -23,6 +23,7 @@ import {
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { setFrameDrawnServerWorkspaces } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { useAppStore } from '@/store/index'
+import { beginPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { ensureSimulatorTab } from '@/lib/simulator/tabs/ensure-simulator-tab'
 import {
@@ -170,6 +171,72 @@ describe('buildLayoutFrameStorePatch', () => {
   })
 })
 
+describe('buildLayoutFrameStorePatch: a pending open main already replaced', () => {
+  const editorTab = (id: string, entityId: string): Tab => ({
+    id,
+    entityId,
+    groupId: 'g',
+    worktreeId: 'w',
+    contentType: 'editor',
+    label: entityId,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0,
+    isPreview: true
+  })
+  const file = (id: string, isDirty: boolean) => ({
+    id,
+    filePath: id,
+    relativePath: id,
+    worktreeId: 'w',
+    language: 'plaintext',
+    isDirty,
+    isPreview: true,
+    mode: 'edit' as const
+  })
+  const settles: ((outcome: string | null) => void)[] = []
+  afterEach(() => {
+    for (const settle of settles.splice(0)) {
+      settle(null)
+    }
+  })
+
+  // A paired server answers c's open after the frame where d's preview replaced c's tab.
+  it.each([
+    { case: 'drops a clean record', expected: ['/d'] },
+    { case: 'keeps a dirty record', isDirty: true, expected: ['/c', '/d'] },
+    // isDirty lags a debounced edit; the draft is the unsaved text.
+    { case: 'keeps a record holding a draft', draft: 'x', expected: ['/c', '/d'] },
+    {
+      case: 'keeps a record another pending open still needs',
+      otherOpen: true,
+      expected: ['/c', '/d']
+    }
+  ])('$case whose drawn tab the frame removes', ({ isDirty, draft, otherOpen, expected }) => {
+    settles.push(
+      beginPendingTab('intent-c', 'w', '/c', { kind: 'open', wrapsTab: true }),
+      beginPendingTab('tab-c', 'w', '/c', { kind: 'open', groupId: 'g' }),
+      beginPendingTab('tab-d', 'w', '/d', { kind: 'open', groupId: 'g' })
+    )
+    if (otherOpen) {
+      settles.push(beginPendingTab('tab-c2', 'w', '/c', { kind: 'open', groupId: 'g' }))
+    }
+    const state = {
+      ...storeState({}),
+      openFiles: [file('/c', isDirty === true), file('/d', false)],
+      editorDrafts: Object.fromEntries(draft ? [['/c', draft]] : []),
+      unifiedTabsByWorktree: { w: [editorTab('tab-c', '/c')] }
+    }
+    const built = {
+      ...frame({}),
+      unifiedTabsByWorktree: { w: [editorTab('tab-d', '/d')] }
+    }
+    const patch = buildLayoutFrameStorePatch(state, built, ['w'])
+    expect((patch.openFiles ?? state.openFiles).map((entry) => entry.id)).toEqual(expected)
+  })
+})
+
 describe('buildLayoutFrameSlices group fallback selection', () => {
   const layoutWithTwoSurvivingTabs = (worktreeId: string): PublishedWorkspaceLayout => ({
     worktreeId,
@@ -310,6 +377,98 @@ describe('buildLayoutFrameSlices group fallback selection', () => {
     })
     const groupA = slices.groupsByWorktree[wt]?.find((group) => group.id === 'group-a')
     expect(groupA?.activeTabId).toBe('tab-chat')
+  })
+})
+
+describe('buildLayoutFrameStorePatch focus after main closes the focused split', () => {
+  const wt = 'repo::/wt'
+  const leaf = (groupId: string) => ({ type: 'leaf' as const, groupId })
+  const terminalTab = (id: string, createdAt: number) => {
+    const leafId = `00000000-0000-4000-8000-00000000000${createdAt}`
+    return {
+      id,
+      kind: 'terminal' as const,
+      entityId: id,
+      executionHostId: 'local' as const,
+      createdAt,
+      customTitle: null,
+      color: null,
+      isPinned: false,
+      isPreview: false,
+      terminal: { root: { type: 'leaf' as const, leafId }, panes: [{ leafId }] }
+    }
+  }
+
+  // [A | N | B] as ((A | N) | B), focus in B; main closed B's last tab, so its frame drops B.
+  it('focuses the group beside the closed one, as a window close does', () => {
+    const aAndN = {
+      type: 'split' as const,
+      direction: 'horizontal' as const,
+      first: leaf('group-a'),
+      second: leaf('group-n')
+    }
+    const afterClose: PublishedWorkspaceLayout = {
+      worktreeId: wt,
+      groups: [
+        { id: 'group-a', tabIds: ['tab-a'] },
+        { id: 'group-n', tabIds: ['tab-n'] }
+      ],
+      groupLayout: aAndN,
+      tabs: [terminalTab('tab-a', 1), terminalTab('tab-n', 2)],
+      editorFiles: [],
+      browserTabs: []
+    }
+    const slices = buildLayoutFrameSlices({
+      layouts: { [wt]: afterClose },
+      facts: {
+        tabLabels: {},
+        terminalRows: {},
+        scrollback: {},
+        browserTabs: {},
+        browserPagesByWorkspace: {},
+        localOnlyScrollbackByTabId: {}
+      },
+      view: {
+        activeRepoId: null,
+        activeWorktreeId: wt,
+        activeTabId: null,
+        activeTabIdByWorktree: {},
+        activeGroupIdByWorktree: { [wt]: 'group-b' },
+        activeFileIdByWorktree: {},
+        activeBrowserTabIdByWorktree: {},
+        activeTabTypeByWorktree: {},
+        markdownFrontmatterVisible: {},
+        groups: {},
+        lastFocusedAt: {},
+        panes: {},
+        editorDrafts: {}
+      }
+    })
+    const group = (id: string, tabId: string) => ({
+      id,
+      worktreeId: wt,
+      activeTabId: tabId,
+      tabOrder: [tabId]
+    })
+    const state = {
+      ...storeState({}),
+      groupsByWorktree: {
+        [wt]: [group('group-a', 'tab-a'), group('group-b', 'tab-b'), group('group-n', 'tab-n')]
+      },
+      layoutByWorktree: {
+        [wt]: {
+          type: 'split' as const,
+          direction: 'horizontal' as const,
+          first: aAndN,
+          second: leaf('group-b')
+        }
+      },
+      activeGroupIdByWorktree: { [wt]: 'group-b' }
+    }
+
+    const patch = buildLayoutFrameStorePatch(state, slices, [wt])
+
+    expect(patch.activeGroupIdByWorktree?.[wt]).toBe('group-n')
   })
 })
 

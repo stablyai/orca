@@ -51,6 +51,18 @@
     // Edge-native director endpoints (src/director-config.ts) are dark: unset in every environment.
     // Example only, for a test hostname:
     //   "DIRECTOR_HOSTNAME": "director-next.relay.example",
-    //   "DIRECTOR_EDGE_URL": "https://edge.relay.example"
+    //   "DIRECTOR_EDGE_URL": "https://edge.relay.example",
+    //   "DIRECTOR_HOSTNAME_ALIASES": "director-alias.relay.example",
+    //   "DIRECTOR_FRONT_DOOR_URL": "https://cn.director-next.relay.example",
+    //   "DIRECTOR_ALTERNATES": "listed"
+    // DIRECTOR_ALTERNATES: 'off' (default), 'listed' or 'country'; which hosts get
+    // alternateCellUrls on an assign carrying origin-alternates-v1. Anything else is treated as off.
+    // DIRECTOR_FRONT_DOOR_HOSTS is a secret, never a var here (host ids are not committed):
+    //   wrangler secret put DIRECTOR_FRONT_DOOR_HOSTS   (e.g. "AAAAAAAAAAAAAAAA,BBBBBBBBBBBBBBBB")
+    // Host ids (comma, semicolon or whitespace separated, or a JSON array of strings; each 16 of
+    // [A-Za-z0-9_-]; at most 300, as the 5 KB secret size bounds it) answered the front door
+    // whatever their country; a bad entry is reported and left out.
+    // With DIRECTOR_FRONT_DOOR_URL set, DIRECTOR_FRONT_DOOR_COUNTRIES defaults to "CN": set it
+    // explicitly to match the live flags' countries ("" maps no country, only the listed hosts).
   }
 }

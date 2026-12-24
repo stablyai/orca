@@ -6,7 +6,10 @@ import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
 import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  hasReachedAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import { readGrokModelCatalog } from '../acp-dialects/grok-model-catalog'
 import {
@@ -16,6 +19,7 @@ import {
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
 import {
   deliverGrokInstructions,
@@ -68,13 +72,16 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   loginCommand: agentSessionSetupFor('grok')?.loginCommand ?? [],
   // Prefer the launch environment's API key, then cached sign-in; never prompt interactively.
   authMethod: ({ advertised, env }) =>
-    env.XAI_API_KEY?.trim() && advertised.includes('xai.api_key')
+    readEnvironmentVariable(env, 'XAI_API_KEY')?.trim() && advertised.includes('xai.api_key')
       ? 'xai.api_key'
       : advertised.includes('cached_token')
         ? 'cached_token'
         : undefined,
   account: directoryAccountBinding('GROK_HOME', (homePath) => join(homePath, '.grok')),
-  installDirectories: ({ env }) => (env.GROK_HOME ? [join(env.GROK_HOME, 'bin')] : []),
+  installDirectories: ({ env }) => {
+    const grokHome = readEnvironmentVariable(env, 'GROK_HOME')
+    return grokHome ? [join(grokHome, 'bin')] : []
+  },
   // initialize's currentModelId is the user-level default every new session opens on.
   modelDiscovery: {
     kind: 'initialize',
@@ -173,10 +180,13 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   // First release verified to serve ACP.
   minimumVersions: ['17.0.5'],
   // CLI listings include disabled models; use a disposable session (OMP cannot delete sessions).
+  // OMP applies config.yml and workspace settings in session/new and reports them in configOptions.
   modelDiscovery: {
     kind: 'session',
-    listingNamesConfiguredModel: false,
-    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
+    listingNamesConfiguredModel: true,
+    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder],
+    // Earlier releases answer session/new while provider discovery still runs.
+    waitsForEveryProvider: (version) => hasReachedAppVersion(version, '19.3.0')
   },
   // Custom providers live in models.yml; enabledModels and disabledProviders in config.yml.
   // The account binding always sets PI_CODING_AGENT_DIR.

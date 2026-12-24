@@ -86,7 +86,7 @@ function formatWait(seconds: number): string {
 }
 
 function withSentenceEnd(text: string): string {
-  return /[.!?…]$/.test(text) ? text : `${text}.`
+  return /[.!?\u2026]$/.test(text) ? text : `${text}.`
 }
 
 export type ArtifactRateLimitResponse = {
