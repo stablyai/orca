@@ -33,9 +33,11 @@ import {
   SlackConnectOnly,
   SlackOrcaStep,
   SlackPickStep,
+  SlackPrepareStep,
   SlackProblemStep,
   SlackUncertainStep
 } from './MobileSlackSetupSteps'
+import { SlackAdminStep } from './MobileSlackAdminStep'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import { usePhoneSlackSetup } from './use-phone-slack-setup'
 
@@ -197,31 +199,25 @@ export function MobileBotSlackSetup(props: {
             onOnly={() => setup.connectOnly(step.teamId)}
           />
         )
+      case 'admin':
+        return (
+          <SlackAdminStep
+            step={step}
+            botName={props.botName}
+            online={props.online}
+            onAsk={() => setup.askAdmin(step.teamId)}
+            onRetry={() => setup.setUp(step.teamId)}
+            onOwn={() => setup.connectOnly(step.teamId)}
+          />
+        )
       case 'prepare':
         return (
-          <>
-            <SettingsNote>
-              {step.ownApproval
-                ? `${t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', { name: props.botName })} `
-                : null}
-              {t(
-                'bots.slack.setup.prepare',
-                'Continue to set up this bot’s Slack app, then approve it in Slack.'
-              )}
-            </SettingsNote>
-            <SettingsSection>
-              <ListRow
-                title={
-                  step.update
-                    ? t('bots.slack.connection.update', 'Update in Slack')
-                    : t('bots.slack.setup.continue', 'Continue setup')
-                }
-                accent
-                disabled={!props.online}
-                onPress={() => setup.setUp(step.teamId)}
-              />
-            </SettingsSection>
-          </>
+          <SlackPrepareStep
+            ownApproval={step.ownApproval ? props.botName : undefined}
+            update={step.update}
+            online={props.online}
+            onContinue={() => setup.setUp(step.teamId)}
+          />
         )
       case 'token':
         return (

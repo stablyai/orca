@@ -103,6 +103,42 @@ export function SlackPickStep(props: {
   )
 }
 
+/** Before Slack's page of the bot's own app. */
+export function SlackPrepareStep(props: {
+  /** The bot Slack wants approved by itself, though Orca is allowed. */
+  ownApproval?: string
+  update: boolean
+  online: boolean
+  onContinue: () => void
+}) {
+  const t = useMobileTranslation()
+  return (
+    <>
+      <SettingsNote>
+        {props.ownApproval
+          ? `${t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', { name: props.ownApproval })} `
+          : null}
+        {t(
+          'bots.slack.setup.prepare',
+          'Continue to set up this bot’s Slack app, then approve it in Slack.'
+        )}
+      </SettingsNote>
+      <SettingsSection>
+        <ListRow
+          title={
+            props.update
+              ? t('bots.slack.connection.update', 'Update in Slack')
+              : t('bots.slack.setup.continue', 'Continue setup')
+          }
+          accent
+          disabled={!props.online}
+          onPress={props.onContinue}
+        />
+      </SettingsSection>
+    </>
+  )
+}
+
 /** Today's way for this bot alone. */
 export function SlackConnectOnly(props: {
   botName: string

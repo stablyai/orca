@@ -1,10 +1,11 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
+import { useMemo } from 'react'
 import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { slackOrcaShown } from '../../../../../shared/bots/slack-orca-setup'
 import type { ConnectorBotSlackStateResponse } from '../../../../../shared/connector-bot-slack-contract'
-import { slackInstallState } from './slack-install-link'
+import { slackInstallState, useSlackLinkExpired } from './slack-install-link'
 import type { BotSlackSetupStep } from './slack-setup-step'
 
 export function slackSetupShownStep(
@@ -12,7 +13,7 @@ export function slackSetupShownStep(
   outcome: { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean },
   slack: ConnectorBotSlackStateResponse | null
 ): BotSlackSetupStep {
-  if (step.kind === 'prepare') {
+  if (step.kind === 'prepare' || step.kind === 'admin') {
     if (outcome.installed) {
       return { kind: 'installed', teamId: step.teamId }
     }
@@ -78,4 +79,30 @@ export function useSlackApprovalOutcome(
     ? slackApprovalOutcome(view, teamId)
     : { installed: false, otherUser: false, uncertain: false }
   return { ...outcome, view }
+}
+
+/** The step to draw, from the one the setup is at and how Slack's approval went. */
+export function useShownSlackStep(
+  bot: Bot,
+  step: BotSlackSetupStep
+): { shown: BotSlackSetupStep; view: BotSlackView } {
+  const linkStep = step.kind === 'waiting' || step.kind === 'ready' ? step : null
+  const expired = useSlackLinkExpired(linkStep?.link?.expiresAt ?? null)
+  const { installed, otherUser, uncertain, view } = useSlackApprovalOutcome(
+    bot,
+    step.kind === 'prepare' || step.kind === 'orca' || step.kind === 'admin'
+      ? step.teamId
+      : (linkStep?.teamId ?? null),
+    (linkStep !== null && !expired) || step.kind === 'orca',
+    step.kind === 'waiting' ? step.returnUrl : null,
+    step.kind === 'orca' ? step : null
+  )
+  // Only a wait for Orca's approval reads more of the state than the outcome.
+  const slack = step.kind === 'orca' && view.status === 'ready' ? view.slack : null
+  // One object per outcome: callers keep the shown step across renders (the outage hook's state).
+  const shown = useMemo(
+    () => slackSetupShownStep(step, { installed, otherUser, uncertain, expired }, slack),
+    [step, installed, otherUser, uncertain, expired, slack]
+  )
+  return { shown, view }
 }

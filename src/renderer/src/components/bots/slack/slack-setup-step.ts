@@ -7,12 +7,14 @@ import {
   slackOrcaWorkspace,
   slackSetupTeamIds,
   type SlackAddingStep,
+  type SlackAdminStep,
   type SlackOrcaStep
 } from '../../../../../shared/bots/slack-orca-setup'
 import { otherSlackTeams } from '../../../../../shared/bots/bot-slack-setup-teams'
 import {
   slackTeamState,
   type BotSlackResult,
+  type SlackAdminRequest,
   type ConnectorBotSlackStateResponse
 } from '../../../../../shared/connector-bot-slack-contract'
 import type { SlackInstallLink } from './slack-install-link'
@@ -50,6 +52,7 @@ export type BotSlackSetupStep =
   | { kind: 'setting-up'; handOff?: boolean }
   | SlackAddingStep
   | SlackOrcaStep
+  | SlackAdminStep
   /** A paired computer's bot: its app is made; Slack's page opens only on Approve in Slack. */
   | { kind: 'ready'; teamId: string; link: SlackInstallLink }
   /** `returnUrl`: where Slack's page sends the browser back, read at once on landing. */
@@ -81,6 +84,17 @@ export type BotSlackSetupStep =
       limit?: { teamId: string; sharedAccountId?: string }
     }
 
+/** The install ended, or needs the owner. */
+export const slackSetupSettled = ({ kind }: BotSlackSetupStep): boolean =>
+  kind === 'installed' ||
+  kind === 'uncertain' ||
+  kind === 'failed' ||
+  kind === 'token' ||
+  kind === 'prepare' ||
+  kind === 'admin' ||
+  kind === 'expired' ||
+  kind === 'other-user'
+
 /** How one setup is sent. */
 export type SlackSetUpOptions = {
   sharedAccountId?: string
@@ -88,6 +102,10 @@ export type SlackSetUpOptions = {
   unasked?: true
   /** The waiting step whose Continue in Slack was pressed: a paired computer's opens at once too. */
   orca?: SlackOrcaStep
+  /** From the admin step, which stays until the answer. */
+  admin?: SlackAdminRequest
+  /** Nothing shows until the answer. */
+  quiet?: true
 }
 
 export async function initialSlackSetupStep(

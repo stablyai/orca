@@ -5,7 +5,8 @@ import {
   type BotSlackResult,
   type ConnectorBotSlackAppResponse,
   type ConnectorBotSlackStateResponse,
-  type ConnectorBotSlackViaOrcaResponse
+  type ConnectorBotSlackViaOrcaResponse,
+  type SlackAdminRequest
 } from '../connector-bot-slack-contract'
 
 type SlackOrcaWorkspace = NonNullable<ConnectorBotSlackStateResponse['viaOrca']>[number]
@@ -28,6 +29,14 @@ export type SlackAddingStep = { kind: 'adding'; teamId: string }
 type LostStep = { kind: 'uncertain'; teamId: string }
 /** Orca is allowed there, yet Slack wants this bot approved by itself, as today. */
 type OwnApprovalStep = { kind: 'prepare'; teamId: string; update: false; ownApproval: true }
+/** Orca is allowed there, and Slack lets it ask the admin for this bot, or did. */
+export type SlackAdminStep = {
+  kind: 'admin'
+  teamId: string
+  approval: 'needed' | 'requested' | 'denied'
+  /** Asking them. */
+  busy?: true
+}
 
 const ADDING_POLL_MS = 3_000
 // Longer than the cloud takes to add a bot, even one whose adding broke off.
@@ -106,6 +115,29 @@ export function slackOrcaLimit(reason: string | undefined): boolean {
   return reason === 'too_many_new_bots' || reason === 'too_many_bots'
 }
 
+/** What a setup asks of the cloud. `only`: today's way, for this bot alone. */
+export const slackSetUpParams = (
+  botId: string,
+  teamId: string,
+  { only, admin = 'offer' }: { only?: true; admin?: SlackAdminRequest }
+) => ({
+  botId,
+  teamId,
+  ...(only ? {} : { viaOrca: true as const, adminRequest: admin })
+})
+
+/** Bots whose admin was asked since the app started: their setup, opened again, goes on by itself. */
+const adminAsked = new Set<string>()
+const adminAskedKey = (botId: string, teamId: string): string => `${botId}\0${teamId}`
+export const slackAdminAsked = (botId: string, teamId: string): boolean =>
+  adminAsked.has(adminAskedKey(botId, teamId))
+export function rememberSlackAdmin(botId: string, { teamId, approval }: SlackAdminStep): void {
+  adminAsked.delete(adminAskedKey(botId, teamId))
+  if (approval === 'requested') {
+    adminAsked.add(adminAskedKey(botId, teamId))
+  }
+}
+
 /** Sends a setup until it settles: again while Orca adds this bot, or another one before it. The next
  *  step, or today's link to open; null once `current` says nobody waits for it. */
 export async function settleSlackSetup(
@@ -114,7 +146,9 @@ export async function settleSlackSetup(
   /** `unasked`: nobody pressed, so a link is not opened. */
   options: { current: () => boolean; onAdding: () => void; unasked?: true }
 ): Promise<
-  | { step: SlackOrcaStep | OwnApprovalStep | { kind: 'installed'; teamId: string } }
+  | {
+      step: SlackOrcaStep | SlackAdminStep | OwnApprovalStep | { kind: 'installed'; teamId: string }
+    }
   | { app: ConnectorBotSlackAppResponse }
   | Extract<BotSlackResult<never>, { ok: false }>
   | null
@@ -130,6 +164,9 @@ export async function settleSlackSetup(
     }
     const { value } = result
     if (!('state' in value)) {
+      if (value.adminApproval) {
+        return { step: { kind: 'admin', teamId, approval: value.adminApproval } }
+      }
       return options.unasked ? { step: ownApproval(teamId) } : { app: value }
     }
     if (value.state === 'installed') {

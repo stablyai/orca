@@ -7566,6 +7566,12 @@
         "continue": "Slack’te devam et",
         "adding": "{{name}} Slack’e ekleniyor…",
         "ownApproval": "Slack, {{name}} için ayrı onay istiyor."
+      },
+      "admin": {
+        "isMe": "Yönetici benim",
+        "ask": "Yöneticinize sorun",
+        "denied": "Slack yöneticiniz reddetti. Bunu yalnızca yönetici değiştirebilir.",
+        "waiting": "Slack yöneticiniz bekleniyor…"
       }
     },
     "cloudSignIn": {

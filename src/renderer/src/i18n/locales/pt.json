@@ -33607,6 +33607,12 @@
         "continue": "Continuar no Slack",
         "adding": "Adicionando {{name}} ao Slack…",
         "ownApproval": "O Slack exige uma aprovação separada para {{name}}."
+      },
+      "admin": {
+        "isMe": "Eu sou o admin",
+        "ask": "Pedir ao admin",
+        "denied": "Seu admin do Slack recusou. Só o admin pode mudar isso.",
+        "waiting": "Aguardando seu admin do Slack…"
       }
     },
     "groups": {

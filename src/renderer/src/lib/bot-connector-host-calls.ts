@@ -48,13 +48,14 @@ import type {
   ConnectorLinkKey,
   ConnectorLinksResponse
 } from '../../../shared/connectors/connector-links-contract'
+import type { slackSetUpParams } from '../../../shared/bots/slack-orca-setup'
 import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '../../../shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 import { CONNECT_UPDATE_HOST } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 
-type SlackSetUpArgs = { botId: string; teamId: string; viaOrca?: true }
+type SlackSetUpArgs = ReturnType<typeof slackSetUpParams>
 
 /** A trip's end: the linked account, or null when it ends at "Open Orca" and its deep link redeems. */
 export type ConnectorTripResult = BotSlackResult<ConnectorConnectRedeem | null>

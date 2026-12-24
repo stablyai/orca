@@ -9606,6 +9606,12 @@
         "continue": "In Slack fortfahren",
         "adding": "{{name}} wird zu Slack hinzugefügt…",
         "ownApproval": "Slack verlangt für {{name}} eine eigene Genehmigung."
+      },
+      "admin": {
+        "isMe": "Ich bin der Admin",
+        "ask": "Admin fragen",
+        "denied": "Dein Slack-Admin hat abgelehnt. Nur der Admin kann das ändern.",
+        "waiting": "Warten auf deinen Slack-Admin…"
       }
     },
     "cloudSignIn": {

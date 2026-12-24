@@ -107,6 +107,20 @@ it('ends every answer in a step, today’s link, or a refusal the screens know',
   }
 })
 
+it('names the admin step only when the cloud does, else goes today’s way', async () => {
+  for (const approval of ['needed', 'requested', 'denied']) {
+    const step = { kind: 'admin', teamId: 'T1', approval }
+    const answer: Answer = [200, { ...today, adminApproval: approval }]
+    expect((await settle([answer])).settled).toEqual({ step })
+    expect((await settle([answer], true)).settled).toEqual({ step })
+  }
+  const later: Answer = [200, { ...today, adminApproval: 'a later word' }]
+  expect((await settle([later])).settled).toEqual({ app: today })
+  expect((await settle([later], true)).settled).toMatchObject({
+    step: { kind: 'prepare', ownApproval: true }
+  })
+})
+
 it('asks again while Orca adds this bot or another one, until it is in', async () => {
   const busy: Answer = [200, { state: 'busy' }]
   const adding: Answer = [200, { state: 'adding' }]

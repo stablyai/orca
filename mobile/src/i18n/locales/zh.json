@@ -9035,6 +9035,12 @@
         "continue": "在 Slack 中继续",
         "adding": "正在将 {{name}} 添加到 Slack…",
         "ownApproval": "Slack 要求单独批准 {{name}}。"
+      },
+      "admin": {
+        "isMe": "我是管理员",
+        "ask": "请求管理员批准",
+        "denied": "你的 Slack 管理员拒绝了。只有管理员才能更改。",
+        "waiting": "正在等待你的 Slack 管理员…"
       }
     },
     "cloudSignIn": {

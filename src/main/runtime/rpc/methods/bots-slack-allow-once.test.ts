@@ -108,6 +108,18 @@ it('asks as today without viaOrca, and never spends the owner’s approval for a
   ])
 })
 
+it('asks the admin for the owner, never for a teammate', async () => {
+  const ask = { viaOrca: true, adminRequest: 'send' }
+  const requested = { ...TODAY, adminApproval: 'requested' }
+  answers.push({ status: 200, body: requested }, { status: 200, body: TODAY })
+  expect(await setUp(ask)).toEqual({ ok: true, value: requested })
+  await setUp(ask, { kind: 'bot-share', botId: 'scout', accountId: 'lee' })
+  expect(sent).toEqual([
+    ['POST', '{"v":1,"teamId":"T1","viaOrca":true,"adminRequest":"send"}'],
+    ['POST', '{"v":1,"teamId":"T1"}']
+  ])
+})
+
 it('shows a teammate nothing of the owner’s approval', async () => {
   answers.push({ status: 200, body: waiting })
   const teammate = { kind: 'bot-share', botId: 'scout', accountId: 'lee' }

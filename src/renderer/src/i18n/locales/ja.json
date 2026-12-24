@@ -33188,6 +33188,12 @@
         "continue": "Slack で続ける",
         "adding": "{{name}} を Slack に追加中…",
         "ownApproval": "Slack では {{name}} を個別に承認する必要があります。"
+      },
+      "admin": {
+        "isMe": "自分が管理者です",
+        "ask": "管理者に依頼",
+        "denied": "Slack の管理者が承認しませんでした。変更できるのは管理者だけです。",
+        "waiting": "Slack の管理者の承認を待っています…"
       }
     },
     "whoCanAsk": {
