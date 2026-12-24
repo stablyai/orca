@@ -167,6 +167,27 @@ describe('nativeChatRangeMarkdown', () => {
     expect(copy(root, 'graph', 'B')).toBe(source)
   })
 
+  it('gives the source of a diagram selected from inside a label', () => {
+    const root = draw('Before\n\nAfter')
+    const diagram = document.createElement('div')
+    diagram.setAttribute('data-mermaid-source', 'graph TD\n  A --> B')
+    diagram.innerHTML = '<svg><text>Label</text></svg>'
+    root.querySelector('p')!.after(diagram)
+    const source = '```mermaid\ngraph TD\n  A --> B\n```'
+    expect(copy(root, 'Label')).toBe(source)
+    expect(copy(root, 'Label', 'After')).toBe(`${source}\n\nAfter`)
+    diagram.setAttribute('aria-hidden', 'true')
+    expect(copy(root, 'Label')).toBeNull()
+  })
+
+  it('leaves out text directly inside a closed disclosure', () => {
+    const root = draw('before\n\n<details><summary>Closed</summary>hidden body</details>\n\nafter')
+    expect(copy(root, 'before', 'after')).toContain('Closed')
+    expect(copy(root, 'before', 'after')).not.toContain('hidden body')
+    root.querySelector('details')!.open = true
+    expect(copy(root, 'before', 'after')).toContain('hidden body')
+  })
+
   it('restores callouts and authored file links', () => {
     expect(copyAll(draw('> [!NOTE]\n> Careful'))).toBe('> [!NOTE]\n> Careful')
     expect(copyAll(draw('See [config](file:///repo/a.ts#L3)'))).toContain('](/repo/a.ts:3)')

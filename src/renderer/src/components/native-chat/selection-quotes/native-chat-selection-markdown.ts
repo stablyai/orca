@@ -55,7 +55,9 @@ export function nativeChatRangeMarkdown(sourceRange: Range, root: Element): stri
   if (formula && root.contains(formula)) {
     return formula.getAttribute('data-math-source')
   }
-  if (!common || common.closest(HIDDEN_SELECTOR)) {
+  // From the block for a diagram, whose labels are selectable though its svg is not prose.
+  const visible = common?.closest('[data-mermaid-source]') ?? common
+  if (!common || visible?.closest(HIDDEN_SELECTOR)) {
     return null
   }
   if (

@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/markdown/markdown-math-selection'
 import {
   createStyleCaches,
+  enclosingClosedDetailsBody,
   isHiddenLeaf,
   isSelectableElement,
   type StyleCaches
@@ -156,7 +157,13 @@ export function selectedChildren(parent: Node, { range }: SelectionWalk): Node[]
 
 export function selectedText(node: Text, { range, caches }: SelectionWalk): string {
   const parent = node.parentElement
-  if (!parent || isHiddenLeaf(parent, caches) || !isSelectableElement(parent, caches)) {
+  if (
+    !parent ||
+    isHiddenLeaf(parent, caches) ||
+    !isSelectableElement(parent, caches) ||
+    // Text directly in a closed disclosure has no hidden element of its own.
+    enclosingClosedDetailsBody(node, caches)
+  ) {
     return ''
   }
   return node.data.slice(
