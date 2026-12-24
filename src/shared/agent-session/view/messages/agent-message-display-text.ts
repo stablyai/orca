@@ -2,16 +2,22 @@ import type {
   AgentMessageSource,
   OrchestrationMailMessage
 } from '../../journal/agent-session-message-source'
-import { mailMessageSender, mailSenderKey } from './mail-message-sender'
+import { createMailSenderLookup, mailSenderKey } from './mail-message-sender'
 import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
 import type { NativeChatBlock } from '../../../native-chat/native-chat-types'
 import { nativeChatProseToMarkdown } from '../../../native-chat/transcript/row-content/native-chat-prose'
 import { orcaDispatchTaskBodyOffset } from '../../../orchestration/workers/orca-dispatch-status-prompt'
 
 const taskBodies = new WeakMap<readonly NativeChatBlock[], string | undefined>()
+// The same blocks can be shown with updated sender names. Keep only weak links to the inputs.
 const mailBodies = new WeakMap<
   readonly NativeChatBlock[],
-  { key: string; text: string | undefined }
+  {
+    messages: WeakRef<readonly OrchestrationMailMessage[]>
+    senders: WeakRef<AgentMessageSource['senders']>
+    shortened: boolean
+    text: string | undefined
+  }
 >()
 
 function soleTextBlockText(blocks: readonly NativeChatBlock[]): string | undefined {
@@ -36,25 +42,25 @@ export function agentMessageDisplayText(
 ): string | undefined {
   if (from?.orchestration?.message === 'mail-notice') {
     const mail = from.orchestration.messages
+    const cached = mailBodies.get(blocks)
+    if (
+      cached?.shortened === shortened &&
+      cached.messages.deref() === mail &&
+      cached.senders.deref() === from.senders
+    ) {
+      return cached.text
+    }
     const rawText = mail.length === 0 ? undefined : soleTextBlockText(blocks)
     if (rawText === undefined) {
       return undefined
     }
-    const key = JSON.stringify([
-      mail.map(({ messageId, from: sender, senderIndex, content }) => [
-        messageId,
-        sender,
-        senderIndex,
-        content
-      ]),
-      shortened
-    ])
-    const cached = mailBodies.get(blocks)
-    if (cached?.key === key) {
-      return cached.text
-    }
     const text = foldedMailDisplayText(rawText, mail, from.senders, shortened)
-    mailBodies.set(blocks, { key, text })
+    mailBodies.set(blocks, {
+      messages: new WeakRef(mail),
+      senders: new WeakRef(from.senders),
+      shortened,
+      text
+    })
     return text
   }
   if (from?.orchestration?.message !== 'task') {
@@ -82,10 +88,15 @@ function foldedMailDisplayText(
     return orchestrationMailDisplayText(text, mail[0], shortened)
   }
   // Several senders on one card: each message says whose it is.
-  const mailSenders = mail.map((member) => mailMessageSender(senders, member))
-  const named =
-    new Set(mail.map(({ from }, i) => (mailSenders[i] ? mailSenderKey(mailSenders[i]) : from)))
-      .size > 1
+  const mailSenders = mail.map(createMailSenderLookup(senders))
+  const first = mailSenders[0]
+  const firstKey = first ? mailSenderKey(first) : mail[0]!.from
+  const named = mailSenders.some((sender, index) => {
+    if (!sender) {
+      return mail[index]!.from !== firstKey
+    }
+    return sender !== first && mailSenderKey(sender) !== firstKey
+  })
   const parts: string[] = []
   for (const [index, member] of mail.entries()) {
     const body = orchestrationMailDisplayText(text, member, false)
