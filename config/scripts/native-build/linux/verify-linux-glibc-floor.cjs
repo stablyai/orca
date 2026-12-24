@@ -242,10 +242,8 @@ function collectNativeBinaries(rootDir) {
       }
       // Inspect .node/.so and ELF-magic executables; skip asar/assets without invoking objdump.
       const looksNative = entry.name.endsWith('.node') || /\.so(\.\d+)*$/.test(entry.name)
-      if (looksNative || !entry.name.includes('.')) {
-        if (isElfFile(fullPath)) {
-          binaries.push(fullPath)
-        }
+      if ((looksNative || !entry.name.includes('.')) && isElfFile(fullPath)) {
+        binaries.push(fullPath)
       }
     }
   }

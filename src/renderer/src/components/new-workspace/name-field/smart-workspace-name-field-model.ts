@@ -5,7 +5,6 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { BaseRefSearchResult } from '../../../../../shared/repository/repo-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type {
   SmartNameMode,
@@ -72,16 +71,6 @@ export type CrossRepoPrompt = {
 export type RepoSlugTarget = {
   repo: RepoOption
   sourceContext: TaskSourceContext | null | undefined
-}
-
-export type SmartWorkspaceNameFieldSearchState = {
-  debouncedQuery: string
-  githubItems: GitHubWorkItem[]
-  gitlabItems: GitLabWorkItem[]
-  branches: BaseRefSearchResult[]
-  branchResultsSource: { repoId: string; query: string } | null
-  linearIssues: LinearIssue[]
-  jiraIssues: JiraIssue[]
 }
 
 export const EMPTY_REPO_SEARCH_REPOS: readonly RepoOption[] = []
