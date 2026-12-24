@@ -1,5 +1,5 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { Folder, FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
@@ -128,6 +128,13 @@ export function BotSidebarOptionsMenu({
         choices={choices}
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
+      />
+      <FilterToggleRow
+        icon={<Folder className="size-3.5" />}
+        label={t('bots.options.showProjectIcon', 'Show project icon')}
+        ariaLabel={t('bots.options.showProjectIconAria', 'Show project icon on worker rows')}
+        checked={view.showWorkerProjectIcon}
+        onChange={(showWorkerProjectIcon) => setView({ showWorkerProjectIcon })}
       />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />

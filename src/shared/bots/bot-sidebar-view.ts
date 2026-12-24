@@ -27,6 +27,8 @@ export type BotSidebarView = {
   hidePoppedOutBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  /** Worker lines show their project's icon; a display choice, not a filter. */
+  showWorkerProjectIcon: boolean
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -35,7 +37,8 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hideSleepingBots: false,
   hideSharedBots: false,
   hidePoppedOutBots: false,
-  hideSleepingWorkers: false
+  hideSleepingWorkers: false,
+  showWorkerProjectIcon: false
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -49,11 +52,12 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
     hidePoppedOutBots: saved.hidePoppedOutBots === true,
-    hideSleepingWorkers: saved.hideSleepingWorkers === true
+    hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    showWorkerProjectIcon: saved.showWorkerProjectIcon === true
   }
 }
 
-/** How many options differ from the default, for the button's badge. */
+/** How many filters are on, for the button's badge. */
 export function countActiveBotSidebarFilters(view: BotSidebarView): number {
   return (
     Number(view.hidePausedBots) +

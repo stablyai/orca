@@ -32646,6 +32646,8 @@
       "sortSmartDescription": "Primero los bots que te necesitan, luego los de actividad más reciente.",
       "manualSortSwitchDescription": "Con el orden «Manual», los bots se quedan donde los sueltas.",
       "hidePaused": "Ocultar bots en pausa",
+      "showProjectIcon": "Mostrar icono del proyecto",
+      "showProjectIconAria": "Mostrar icono del proyecto en las filas de trabajadores",
       "hideSleepingWorkers": "Ocultar trabajadores inactivos",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
       "hideShared": "Ocultar agentes compartidos",

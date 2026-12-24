@@ -76,7 +76,8 @@ describe('Bot options saved and relayed values', () => {
       ...old,
       hideSleepingBots: false,
       hideSharedBots: false,
-      hidePoppedOutBots: false
+      hidePoppedOutBots: false,
+      showWorkerProjectIcon: false
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
@@ -84,6 +85,17 @@ describe('Bot options saved and relayed values', () => {
     expect(normalizeBotSidebarView(undefined)).toEqual(DEFAULT_BOT_SIDEBAR_VIEW)
     // A client from before the field still writes its options.
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
+  })
+
+  it('Show project icon is off until turned on, survives a round trip and is not a filter', () => {
+    expect(DEFAULT_BOT_SIDEBAR_VIEW.showWorkerProjectIcon).toBe(false)
+    expect(normalizeBotSidebarView({ showWorkerProjectIcon: 'yes' })).toEqual(
+      DEFAULT_BOT_SIDEBAR_VIEW
+    )
+    const shown = { ...DEFAULT_BOT_SIDEBAR_VIEW, showWorkerProjectIcon: true }
+    expect(normalizeBotSidebarView(BotSidebarViewParam.parse(shown))).toEqual(shown)
+    expect(countActiveBotSidebarFilters(shown)).toBe(0)
+    expect(countActiveBotSidebarFilters({ ...shown, hidePausedBots: true })).toBe(1)
   })
 
   it('Hide sleeping bots drops asleep bots only, and an old value hides none', () => {

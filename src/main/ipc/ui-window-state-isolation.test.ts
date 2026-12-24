@@ -288,6 +288,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: false,
         hideSharedBots: false,
         hidePoppedOutBots: false,
+        showWorkerProjectIcon: false,
         hideSleepingWorkers: false
       },
       nextValue: {
@@ -296,6 +297,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
+        showWorkerProjectIcon: false,
         hideSleepingWorkers: true
       }
     },
@@ -362,6 +364,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: false,
         hideSharedBots: false,
         hidePoppedOutBots: false,
+        showWorkerProjectIcon: false,
         hideSleepingWorkers: true
       }
     })
@@ -392,6 +395,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hideSleepingBots: false,
       hideSharedBots: false,
       hidePoppedOutBots: false,
+      showWorkerProjectIcon: false,
       hideSleepingWorkers: true
     })
 
@@ -422,6 +426,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
+        showWorkerProjectIcon: false,
         hideSleepingWorkers: false
       },
       botsVisibleHostIds: ['local']
@@ -468,6 +473,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hideSleepingBots: true,
       hideSharedBots: false,
       hidePoppedOutBots: false,
+      showWorkerProjectIcon: false,
       hideSleepingWorkers: false
     })
     expect(bPush.botsVisibleHostIds).toEqual(['local'])

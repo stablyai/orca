@@ -4,7 +4,7 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
 import {
@@ -314,6 +314,7 @@ function BotSidebarChat({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
+  const projectIcons = useAppStoreKey('botSidebarView', (v) => v.showWorkerProjectIcon)
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useBotChatLabel(chat, title)
@@ -413,7 +414,8 @@ function BotSidebarChat({
                 : []
             }
             onFewer={steps > 0 ? () => onStep(0) : null}
-            className="pr-2 pb-1 pl-8.75"
+            // Starts under the names, which the project icon moves.
+            className={cn('pr-2 pb-1', projectIcons ? 'pl-13.75' : 'pl-8.75')}
           />
         </div>
       ) : null}

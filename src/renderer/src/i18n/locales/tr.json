@@ -34229,6 +34229,8 @@
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
       "manualSortSwitchDescription": "“Elle” sıralamada botlar bıraktığınız yerde kalır.",
       "hidePaused": "Duraklatılan botları gizle",
+      "showProjectIcon": "Proje simgesini göster",
+      "showProjectIconAria": "Alt ajan satırlarında proje simgesini göster",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
       "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
       "hideShared": "Paylaşılan ajanları gizle",

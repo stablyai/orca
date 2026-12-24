@@ -44,6 +44,7 @@ import {
   useWorktreeCardTitleStatus
 } from '../surface/worktree-card-title-status'
 import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
+import { WorktreeCardLineProject } from '../surface/WorktreeCardLineProject'
 import { WorktreeCardLineEnd, worktreeLineMark } from '../surface/WorktreeCardLineEnd'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
@@ -265,6 +266,7 @@ export const CARD_IDENTITY_PARTS = {
     </>
   )),
   LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
+  LineProject: part([], (_props, _children, card) => <WorktreeCardLineProject repo={card.repo} />),
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? (
       <CardLineEnd card={card} />
