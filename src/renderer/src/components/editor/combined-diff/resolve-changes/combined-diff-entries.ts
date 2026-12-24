@@ -1,6 +1,6 @@
-import type { OpenFile } from '@/store/slices/editor'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { CombinedDiffFileTreeMode } from './combined-diff-section-identity'
 
 /** Filter legacy tabs lacking snapshots; snapshot callers use their captured list after excluding unresolved conflicts. */
@@ -82,6 +82,18 @@ export function resolveCombinedUncommittedSnapshotEntries(
   }
 
   return resolvedEntries
+}
+
+export function appendMissingUncommittedEntries(
+  entries: GitStatusEntry[],
+  required: readonly GitStatusEntry[]
+): GitStatusEntry[] {
+  if (required.length === 0) {
+    return entries
+  }
+  const keys = new Set(entries.map(getUncommittedAreaPathKey))
+  const missing = required.filter((entry) => !keys.has(getUncommittedAreaPathKey(entry)))
+  return missing.length > 0 ? [...entries, ...missing] : entries
 }
 
 function getGitStatusEntriesByPath(

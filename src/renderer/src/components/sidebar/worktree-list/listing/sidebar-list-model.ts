@@ -1,19 +1,20 @@
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
-import type { ProjectGroupingModel } from '../../../../../../shared/project-section-grouping'
-import type { Repo } from '../../../../../../shared/repo-types'
-import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome-types'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
-import type { SortBy } from '../../../../../../shared/sidebar-list/smart-sort'
+import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
+import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import type { SidebarWorktreeFilters } from './use-filters'
 import type { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import type { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -40,6 +41,7 @@ export type SidebarListModelArgs = {
   detectedWorktreesByRepo: AppState['detectedWorktreesByRepo']
   prCache: AppState['prCache'] | null
   agentSendTargetWorktreeId: string | null
+  projectWindowScope?: ProjectWindowScope
 }
 
 export type SidebarListModel = {
@@ -52,6 +54,7 @@ export type SidebarListModel = {
 export type SectionRowsArgs = {
   agentSendTargetWorktreeId?: string | null
   groupBy: WorktreeGroupBy
+  sortBy: SortBy
   projectOrderBy: ProjectOrderBy
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   defaultHostId: ExecutionHostId
@@ -73,4 +76,5 @@ export type SectionRowsArgs = {
   filterRepoIds: readonly string[]
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceHostScope: AppState['workspaceHostScope']
+  ignoreHiddenProjects?: boolean
 }

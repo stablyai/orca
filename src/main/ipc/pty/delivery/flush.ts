@@ -1,7 +1,5 @@
-import {
-  recordHiddenRendererPtyDataDrop,
-  shouldDropHiddenRendererPtyData
-} from './pty-hidden-delivery-gate'
+import { shouldDropHiddenRendererPtyData } from './pty-hidden-delivery-gate'
+import { advanceEscapeBoundary } from './pty-escape-boundary'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import { activeRendererPtys } from './visibility-state'
 import {
@@ -10,10 +8,12 @@ import {
   PTY_BATCH_FLUSH_MAX_WRITES,
   PTY_DISPATCHER_READY_WATCHDOG_MS
 } from './constants'
-import { getDroppedMode2031RendererData, getDroppedSynchronizedOutputRendererData } from './pending'
-import { resolveSynchronizedOutputSafeSplit } from '../../../../shared/terminal-synchronized-output-scan'
+import { makeDroppedOutputPayload } from './pending'
+import { pendingPtyDataLength, takePendingPtyFlushSlice } from './pending-pty-chunks'
 import { makePtyDataPayload, sendModelRestoreNeededMarker, sendPtyDataToRenderer } from './payload'
+import { dropHiddenPendingPtyData } from './hidden-transition'
 import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
+import { isPtyWindowSlotLive, type PtyWindowDeliverySlot } from './pty-window-holder'
 import type { PtyIpcSession } from '../session'
 
 export function schedulePendingDataFlush(session: PtyIpcSession, delayMs: number): void {
@@ -37,34 +37,44 @@ export function invalidatePendingPtyDrainClassification(
   }
 }
 
-export function clearDispatcherReadyWatchdog(session: PtyIpcSession): void {
-  if (session.dispatcherReadyWatchdogTimer) {
-    clearTimeout(session.dispatcherReadyWatchdogTimer)
-    session.dispatcherReadyWatchdogTimer = null
+export function clearDispatcherReadyWatchdogForSlot(slot: PtyWindowDeliverySlot): void {
+  if (slot.dispatcherReadyWatchdogTimer) {
+    clearTimeout(slot.dispatcherReadyWatchdogTimer)
+    slot.dispatcherReadyWatchdogTimer = null
   }
 }
 
-export function armDispatcherReadyWatchdog(session: PtyIpcSession): void {
-  clearDispatcherReadyWatchdog(session)
-  if (!session.mainWindow || session.mainWindow.isDestroyed()) {
+export function clearDispatcherReadyWatchdog(
+  session: PtyIpcSession,
+  slot?: PtyWindowDeliverySlot | null
+): void {
+  if (slot) {
+    clearDispatcherReadyWatchdogForSlot(slot)
+    return
+  }
+  session.ptyWindowHolders.forEachSlot(clearDispatcherReadyWatchdogForSlot)
+}
+
+export function armDispatcherReadyWatchdog(
+  session: PtyIpcSession,
+  slot: PtyWindowDeliverySlot
+): void {
+  clearDispatcherReadyWatchdogForSlot(slot)
+  if (!isPtyWindowSlotLive(slot)) {
     return
   }
   // A lost readiness handshake must not hold output forever; unref the recovery watchdog.
-  session.dispatcherReadyWatchdogTimer = setTimeout(() => {
-    session.dispatcherReadyWatchdogTimer = null
-    if (
-      session.rendererPtyDispatcherReady ||
-      !session.mainWindow ||
-      session.mainWindow.isDestroyed()
-    ) {
+  slot.dispatcherReadyWatchdogTimer = setTimeout(() => {
+    slot.dispatcherReadyWatchdogTimer = null
+    if (slot.dispatcherReady || !isPtyWindowSlotLive(slot)) {
       return
     }
-    session.rendererPtyDispatcherReady = true
+    slot.dispatcherReady = true
     session.rendererDispatcherReadyForcedCount += 1
     session.pendingData.reactivateBlocked()
     schedulePendingDataFlush(session, 0)
   }, PTY_DISPATCHER_READY_WATCHDOG_MS)
-  session.dispatcherReadyWatchdogTimer.unref?.()
+  slot.dispatcherReadyWatchdogTimer.unref?.()
 }
 
 export function clearFlushTimerIfIdle(session: PtyIpcSession): void {
@@ -77,13 +87,16 @@ export function clearFlushTimerIfIdle(session: PtyIpcSession): void {
 
 export function flushPendingData(session: PtyIpcSession): void {
   session.flushTimer = null
-  if (!session.mainWindow || session.mainWindow.isDestroyed()) {
+  if (!session.ptyWindowHolders.hasAnyLiveWindow()) {
     // Resume before wiping bookkeeping; no later drain can release these producers.
     session.producerFlowControl.releaseAll()
     session.clearDeliveryResyncProbe()
     session.clearPendingPtyData()
     session.pendingOverflowMarkedPtys.clear()
-    session.rendererDeliveryAccountingByPty.clear()
+    session.ptyWindowHolders.forEachSlot((slot) => {
+      slot.deliveryAccountingByPty.clear()
+      slot.inFlightTotalChars = 0
+    })
     session.rendererInFlightTotalChars = 0
     session.clearDispatcherReadyWatchdog()
     return
@@ -103,25 +116,40 @@ export function flushPendingData(session: PtyIpcSession): void {
         break
       }
       const { id, pending } = selection
+      const slot = session.ptyWindowHolders.resolveLiveSlot(id)
+      if (!slot) {
+        session.pendingData.remove(selection)
+        session.pendingOverflowMarkedPtys.delete(id)
+        session.producerFlowControl.release(id)
+        continue
+      }
       // The model already owns hidden bytes; discard delivery and restore from its snapshot on reveal.
-      if (shouldDropHiddenRendererPtyData(id, settings)) {
+      if (
+        shouldDropHiddenRendererPtyData(id, settings) &&
+        !(pending.droppedOutput === true && pending.data)
+      ) {
         session.pendingData.remove(selection)
         session.pendingOverflowMarkedPtys.delete(id)
         session.updateProducerFlowControl(id)
-        const drop = recordHiddenRendererPtyDataDrop(id, pending.data.length)
-        warnIfDroppingHiddenBytesForVisiblePty(session, id, pending.data.length)
+        const drop = dropHiddenPendingPtyData(session, id, pending)
+        warnIfDroppingHiddenBytesForVisiblePty(session, id, pendingPtyDataLength(pending))
         if (drop.shouldEmitRestoreMarker) {
           sendModelRestoreNeededMarker(
             session,
             id,
             'hidden-drop',
             session.runtime?.getPtyOutputSequence(id),
-            drop.hiddenDropEpisode
+            drop.hiddenDropEpisode,
+            undefined,
+            slot
           )
         }
         continue
       }
-      if (!session.canSendPtyDataToRenderer(id, { interactive: activeRendererPtys.has(id) })) {
+      if (
+        !slot.dispatcherReady ||
+        !session.canSendPtyDataToRenderer(id, { interactive: activeRendererPtys.has(id) }, slot)
+      ) {
         session.pendingData.block(selection)
         continue
       }
@@ -129,38 +157,34 @@ export function flushPendingData(session: PtyIpcSession): void {
         session.pendingData.remove(selection)
         session.updateProducerFlowControl(id)
         // A pending-cap gap requires snapshot repaint; only salvaged query bytes remain in data.
-        if (
-          !sendPtyDataToRenderer(session, id, {
-            id,
-            // Release DEC 2026 before salvaged partial mode-2031 CSI so a later ESC cannot abort it.
-            data:
-              pending.data +
-              getDroppedSynchronizedOutputRendererData(pending) +
-              getDroppedMode2031RendererData(pending),
-            droppedOutput: true
-          })
-        ) {
+        if (!sendPtyDataToRenderer(session, id, makeDroppedOutputPayload(id, pending), slot)) {
           sendFailed = true
           break
         }
         writes++
         continue
       }
-      const { data } = pending
       const indivisible = pending.transformed === true
       // Keep synchronized frames intact or xterm holds painting until the closing escape or its timeout.
-      const splitAt = indivisible
-        ? data.length
-        : resolveSynchronizedOutputSafeSplit(data, PTY_BATCH_FLUSH_CHUNK_CHARS)
-      const chunk = indivisible ? data : data.slice(0, splitAt)
-      const remaining = indivisible ? '' : data.slice(splitAt)
-      if (remaining) {
-        const nextPending: PendingPtyData = { data: remaining }
+      const { chunk, remainder } = takePendingPtyFlushSlice(
+        pending,
+        PTY_BATCH_FLUSH_CHUNK_CHARS,
+        indivisible
+      )
+      if (remainder) {
+        const nextPending: PendingPtyData = remainder
         if (typeof pending.startSeq === 'number') {
           nextPending.startSeq = pending.startSeq + chunk.length
         }
         if (pending.containsBackgroundOutput === true) {
           nextPending.containsBackgroundOutput = true
+        }
+        const remainderEscapeBoundary = advanceEscapeBoundary(
+          pending.startEscapeBoundary === undefined ? '' : pending.startEscapeBoundary,
+          chunk
+        )
+        if (remainderEscapeBoundary !== '') {
+          nextPending.startEscapeBoundary = remainderEscapeBoundary
         }
         session.pendingData.replaceWithRemainder(selection, nextPending)
       } else {
@@ -178,8 +202,9 @@ export function flushPendingData(session: PtyIpcSession): void {
           pending.containsBackgroundOutput,
           pending.rawLength,
           pending.transformed,
-          pending.gapEscapeState
-        )
+          pending.startEscapeBoundary
+        ),
+        slot
       )
       if (!sent) {
         sendFailed = true
@@ -194,7 +219,7 @@ export function flushPendingData(session: PtyIpcSession): void {
     session.pendingData.endRound(round)
   }
   if (
-    session.rendererPtyDispatcherReady &&
+    session.ptyWindowHolders.hasAnyReadyWindow() &&
     session.pendingData.size > 0 &&
     writes === 0 &&
     !sendFailed

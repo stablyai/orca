@@ -1,11 +1,12 @@
 import React, { useCallback, useState } from 'react'
 import { CircleCheck, CircleDashed, LoaderCircle } from 'lucide-react'
-import type { PtyManagementFolderAccessMismatch } from '../../../../preload/api-types'
-import { isMacTccFolderClass } from '../../../../shared/daemon-adoption-telemetry'
+import type { PtyManagementFolderAccessMismatch } from '../../../../preload/api/terminal/pty-management-api'
+import { isMacTccFolderClass } from '../../../../shared/telemetry/daemon-adoption-telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
-import { track } from '@/lib/telemetry'
-import { useMacFolderAccessFixStore } from '@/store/mac-folder-access-fix'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { track } from '@/diagnostics/telemetry/telemetry'
+import { useMacFolderAccessFixStore } from '@/store/terminals/folder-access/mac-folder-access-fix'
 import { Button } from '../ui/button'
 import {
   Dialog,
@@ -15,11 +16,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
+import { DaemonActionDialog, useDaemonActions, type DaemonActionsApi } from './useDaemonActions'
 import { macFolderAccessFolderName } from './mac-folder-access-folder-name'
 
 const FILES_AND_FOLDERS_PANE = { id: 'files-and-folders' } as const
 
-type RestartState = 'idle' | 'busy' | 'done' | 'failed'
+type RestartState = 'idle' | 'busy' | 'done' | 'failed' | 'stale'
 /** 'probed': the reset ran and a fresh probe answered; the verdict itself is on the mismatch. */
 type ResetState = 'idle' | 'busy' | 'probed' | 'failed'
 
@@ -52,17 +54,20 @@ function canResetPermission(mismatch: PtyManagementFolderAccessMismatch): boolea
   return mismatch.freshDaemonAccess === 'denied' && isMacTccFolderClass(mismatch.cwdClass)
 }
 
-function allowStepHelper(mismatch: PtyManagementFolderAccessMismatch): string | undefined {
+function allowStepHelper(
+  mismatch: PtyManagementFolderAccessMismatch,
+  t: Translate = translate
+): string | undefined {
   // An unanswered probe cannot establish a missing grant.
   if (mismatch.freshDaemonAccess === 'unknown') {
-    return translate(
+    return t(
       'auto.components.shared.MacFolderAccessFixDialog.stepAllowUnknown',
       'Couldn’t verify. Skip if already allowed.'
     )
   }
   // The toggle is already on; explain the reset only when one is available.
   if (canResetPermission(mismatch)) {
-    return translate(
+    return t(
       'auto.components.shared.MacFolderAccessFixDialog.stepAllowDenied',
       'Orca is already allowed, but macOS isn’t applying it to the terminal service. Reset asks macOS for the permission again. Click Allow when it prompts.'
     )
@@ -81,6 +86,7 @@ function FixSteps({
   resetState: ResetState
   folder: string
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <>
       <ol className="flex flex-col gap-3">
@@ -88,37 +94,45 @@ function FixSteps({
           done={mismatch.freshDaemonAccess === 'allowed' || restartState === 'done'}
           label={
             canResetPermission(mismatch)
-              ? translate(
+              ? t(
                   'auto.components.shared.MacFolderAccessFixDialog.stepReallow',
                   'Re-allow Orca for your {{folder}}',
                   { folder }
                 )
-              : translate(
+              : t(
                   'auto.components.shared.MacFolderAccessFixDialog.stepAllow',
                   'Allow Orca under Files and Folders'
                 )
           }
-          helper={restartState === 'done' ? undefined : allowStepHelper(mismatch)}
+          helper={restartState === 'done' ? undefined : allowStepHelper(mismatch, t)}
         />
         <Step
           done={restartState === 'done'}
-          label={translate(
+          label={t(
             'auto.components.shared.MacFolderAccessFixDialog.stepRestart',
             'Restart Orca’s terminal service'
           )}
           helper={
             restartState === 'done'
               ? undefined
-              : translate(
+              : t(
                   'auto.components.shared.MacFolderAccessFixDialog.restartConsequence',
                   'Open terminals and agents will restart.'
                 )
           }
         />
       </ol>
+      {restartState === 'stale' ? (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'components.shared.useDaemonActions.serviceChanged',
+            'The terminal service changed. Review the restart again.'
+          )}
+        </p>
+      ) : null}
       {restartState === 'failed' ? (
         <p className="text-sm text-destructive">
-          {translate(
+          {t(
             'auto.components.shared.MacFolderAccessFixDialog.restartFailed',
             'Restart failed. Try again from Settings → Terminal → Manage Sessions.'
           )}
@@ -126,7 +140,7 @@ function FixSteps({
       ) : null}
       {resetState === 'failed' && mismatch.freshDaemonAccess !== 'allowed' ? (
         <p className="text-sm text-destructive">
-          {translate(
+          {t(
             'auto.components.shared.MacFolderAccessFixDialog.resetFailed',
             'Couldn’t reset the permission. Use System Settings instead.'
           )}
@@ -134,7 +148,7 @@ function FixSteps({
       ) : null}
       {resetState === 'probed' && mismatch.freshDaemonAccess === 'denied' ? (
         <p className="text-sm text-muted-foreground">
-          {translate(
+          {t(
             'auto.components.shared.MacFolderAccessFixDialog.resetStillBlocked',
             'Still blocked after the reset.'
           )}
@@ -161,15 +175,16 @@ function FixFooter({
   onReset: () => void
   onRestart: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const busy = restartState === 'busy' || resetState === 'busy'
-  const openSettingsLabel = translate(
+  const openSettingsLabel = t(
     'auto.components.shared.MacFolderAccessFixDialog.openSystemSettings',
     'Open System Settings'
   )
   if (restartState === 'done') {
     return (
       <Button size="sm" onClick={onCancel}>
-        {translate('auto.components.shared.MacFolderAccessFixDialog.done', 'Done')}
+        {t('auto.components.shared.MacFolderAccessFixDialog.done', 'Done')}
       </Button>
     )
   }
@@ -185,17 +200,14 @@ function FixFooter({
           </Button>
         ) : (
           <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-            {translate('auto.components.shared.MacFolderAccessFixDialog.cancel', 'Cancel')}
+            {t('auto.components.shared.MacFolderAccessFixDialog.cancel', 'Cancel')}
           </Button>
         )}
         <Button size="sm" onClick={onReset} disabled={busy}>
           {resetState === 'busy' ? <LoaderCircle className="size-4 animate-spin" /> : null}
           {resetState === 'busy'
-            ? translate('auto.components.shared.MacFolderAccessFixDialog.resetting', 'Resetting…')
-            : translate(
-                'auto.components.shared.MacFolderAccessFixDialog.reset',
-                'Reset permission'
-              )}
+            ? t('auto.components.shared.MacFolderAccessFixDialog.resetting', 'Resetting…')
+            : t('auto.components.shared.MacFolderAccessFixDialog.reset', 'Reset permission')}
         </Button>
       </>
     )
@@ -205,7 +217,7 @@ function FixFooter({
     return (
       <>
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-          {translate('auto.components.shared.MacFolderAccessFixDialog.cancel', 'Cancel')}
+          {t('auto.components.shared.MacFolderAccessFixDialog.cancel', 'Cancel')}
         </Button>
         <Button size="sm" onClick={onOpenSettings} disabled={busy}>
           {openSettingsLabel}
@@ -221,14 +233,14 @@ function FixFooter({
         </Button>
       ) : (
         <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-          {translate('auto.components.shared.MacFolderAccessFixDialog.cancel', 'Cancel')}
+          {t('auto.components.shared.MacFolderAccessFixDialog.cancel', 'Cancel')}
         </Button>
       )}
       <Button size="sm" onClick={onRestart} disabled={busy}>
         {restartState === 'busy' ? <LoaderCircle className="size-4 animate-spin" /> : null}
         {restartState === 'busy'
-          ? translate('auto.components.shared.MacFolderAccessFixDialog.restarting', 'Restarting…')
-          : translate('auto.components.shared.MacFolderAccessFixDialog.restart', 'Restart')}
+          ? t('auto.components.shared.MacFolderAccessFixDialog.restarting', 'Restarting…')
+          : t('auto.components.shared.MacFolderAccessFixDialog.restart', 'Restart')}
       </Button>
     </>
   )
@@ -236,14 +248,18 @@ function FixFooter({
 
 /** Grant access before restarting; focus-time probes detect when the first step succeeds. */
 function FolderAccessFix({
-  mismatch
+  mismatch,
+  setPending
 }: {
+  setPending: DaemonActionsApi['setPending']
   mismatch: PtyManagementFolderAccessMismatch
 }): React.JSX.Element {
+  const t = useTranslate()
   const close = useMacFolderAccessFixStore((s) => s.close)
   const applyVerdict = useMacFolderAccessFixStore((s) => s.applyVerdict)
   const retireNotice = useMacFolderAccessFixStore((s) => s.retireNotice)
   const [restartState, setRestartState] = useState<RestartState>('idle')
+  const [adoptedNonce, setAdoptedNonce] = useState<string>()
   const [resetState, setResetState] = useState<ResetState>('idle')
   const mountedRef = useMountedRef()
   const { cwdClass, daemonScope } = mismatch
@@ -279,12 +295,31 @@ function FolderAccessFix({
     track('daemon_folder_access_notice', { action: 'restart_clicked', cwd_class: cwdClass })
     setRestartState('busy')
     try {
-      const { success } = await window.api.pty.management.restart()
+      const result = await window.api.pty.management.restart(adoptedNonce)
+      if (!result.success && result.reason === 'relay-failed') {
+        setPending({ adoptedNonce: result.relayNonce, relay: 'review' })
+        retireNotice(daemonScope)
+        if (mountedRef.current) {
+          close()
+        }
+        return
+      }
       if (!mountedRef.current) {
         return
       }
-      setRestartState(success ? 'done' : 'failed')
-      if (success) {
+      if (!result.success && result.reason === 'stale') {
+        setAdoptedNonce(undefined)
+        setRestartState('stale')
+        return
+      }
+      if (!result.success && result.reason === 'confirmation-required') {
+        setAdoptedNonce(result.adoptedNonce)
+        setRestartState('idle')
+        return
+      }
+      setRestartState(result.success ? 'done' : 'failed')
+      if (result.success) {
+        setAdoptedNonce(undefined)
         // The replaced daemon will never be polled again; retire its toast without counting dismissal.
         retireNotice(daemonScope)
       }
@@ -293,9 +328,9 @@ function FolderAccessFix({
         setRestartState('failed')
       }
     }
-  }, [cwdClass, daemonScope, mountedRef, retireNotice])
+  }, [adoptedNonce, close, cwdClass, daemonScope, mountedRef, retireNotice, setPending])
 
-  const folder = macFolderAccessFolderName(cwdClass)
+  const folder = macFolderAccessFolderName(cwdClass, t)
   const busy = restartState === 'busy' || resetState === 'busy'
   return (
     <Dialog
@@ -322,17 +357,22 @@ function FolderAccessFix({
       >
         <DialogHeader>
           <DialogTitle>
-            {translate(
+            {t(
               'auto.components.shared.MacFolderAccessFixDialog.title',
               'Fix access to your {{folder}}',
               { folder }
             )}
           </DialogTitle>
           <DialogDescription>
-            {translate(
-              'auto.components.shared.MacFolderAccessFixDialog.lead',
-              'macOS is blocking Orca’s terminal service from this folder.'
-            )}
+            {adoptedNonce
+              ? t(
+                  'components.shared.useDaemonActions.adoptedDescription',
+                  'Orca connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
+                )
+              : t(
+                  'auto.components.shared.MacFolderAccessFixDialog.lead',
+                  'macOS is blocking Orca’s terminal service from this folder.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <FixSteps
@@ -361,8 +401,14 @@ function FolderAccessFix({
 export function MacFolderAccessFixDialog(): React.JSX.Element | null {
   const mismatch = useMacFolderAccessFixStore((s) => s.mismatch)
   const openScope = useMacFolderAccessFixStore((s) => s.openScope)
+  const relayActions = useDaemonActions()
+  if (relayActions.pending) {
+    return <DaemonActionDialog api={relayActions} />
+  }
   if (!mismatch || !openScope) {
     return null
   }
-  return <FolderAccessFix mismatch={mismatch} />
+  return (
+    <FolderAccessFix key={openScope} mismatch={mismatch} setPending={relayActions.setPending} />
+  )
 }

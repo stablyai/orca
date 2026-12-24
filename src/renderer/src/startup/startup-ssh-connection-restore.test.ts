@@ -1,167 +1,155 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { SshConnectionState, SshProviderEpoch, SshTarget } from '../../../shared/ssh-types'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SshConnectionState, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { restoreSshConnectionsForStartup } from './startup-ssh-connection-restore'
+import { buildActiveConnectionIdsAtShutdown } from '../lib/workspace/persistence/workspace-session-reconnect-targets'
 
-function connectedState(targetId: string): SshConnectionState {
-  return {
-    targetId,
-    status: 'connected',
-    error: null,
-    reconnectAttempt: 0,
-    providerEpoch: 'epoch' as SshProviderEpoch,
-    connectionGeneration: 1,
-    remotePlatform: 'linux'
-  }
-}
-
-function target(id: string, lastRequiredPassphrase = false): SshTarget {
+function sshTarget(id: string, extra: Partial<SshTarget> = {}): SshTarget {
   return {
     id,
     label: id,
-    host: `${id}.example`,
+    host: `${id}.example.invalid`,
     port: 22,
-    username: 'orca',
-    lastRequiredPassphrase
+    username: 'user',
+    ...extra
   }
 }
 
-type Harness = {
-  connect: Mock<(targetId: string) => Promise<SshConnectionState | null>>
-  getState: Mock<(targetId: string) => Promise<SshConnectionState | null>>
-  setDeferredSshReconnectTargets: Mock<(targetIds: string[]) => void>
-  removeDeferredSshReconnectTarget: Mock<(targetId: string) => void>
-  publishSshConnectionState: Mock<(targetId: string, state: SshConnectionState) => void>
-}
+describe('migrated SSH-to-managed-orcad startup reconnect & shutdown persistence (#71865)', () => {
+  const originalWindow = globalThis.window
+  const connectSpy = vi.fn()
+  const getStateSpy = vi.fn()
+  const listTargetsSpy = vi.fn()
 
-let harness: Harness
-
-function installWindowApi(targets: SshTarget[]): void {
-  harness = {
-    connect: vi.fn(),
-    getState: vi.fn().mockResolvedValue(null),
-    setDeferredSshReconnectTargets: vi.fn(),
-    removeDeferredSshReconnectTarget: vi.fn(),
-    publishSshConnectionState: vi.fn()
-  }
-  vi.stubGlobal('window', {
-    api: {
-      app: { startupDiagnostic: undefined },
-      ssh: {
-        listTargets: vi.fn().mockResolvedValue(targets),
-        connect: (args: { targetId: string }) => harness.connect(args.targetId),
-        getState: (args: { targetId: string }) => harness.getState(args.targetId)
+  beforeEach(() => {
+    connectSpy.mockReset().mockResolvedValue({ status: 'connected', reconnectAttempt: 0 })
+    getStateSpy.mockReset().mockResolvedValue({ status: 'connected', reconnectAttempt: 0 })
+    listTargetsSpy.mockReset()
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: {
+        api: {
+          ssh: {
+            listTargets: listTargetsSpy,
+            connect: connectSpy,
+            getState: getStateSpy
+          }
+        }
       }
-    }
-  })
-}
-
-beforeEach(() => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-})
-
-afterEach(() => {
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-  vi.restoreAllMocks()
-})
-
-describe('restoreSshConnectionsForStartup', () => {
-  it('does not wait on a target that owns no immediately-mounted pane', async () => {
-    vi.useFakeTimers()
-    installWindowApi([target('ssh-active'), target('ssh-asleep')])
-    // The asleep host never answers — the old code awaited it for the full timeout.
-    harness.connect.mockImplementation((targetId: string) =>
-      targetId === 'ssh-active'
-        ? Promise.resolve(connectedState(targetId))
-        : new Promise<SshConnectionState>(() => {})
-    )
-
-    let settled = false
-    const restore = restoreSshConnectionsForStartup({
-      connectionIds: ['ssh-active', 'ssh-asleep'],
-      blockingConnectionIds: ['ssh-active'],
-      setDeferredSshReconnectTargets: harness.setDeferredSshReconnectTargets,
-      removeDeferredSshReconnectTarget: harness.removeDeferredSshReconnectTarget,
-      publishSshConnectionState: harness.publishSshConnectionState
-    }).then(() => {
-      settled = true
     })
-
-    await vi.advanceTimersByTimeAsync(0)
-    await restore
-    expect(settled).toBe(true)
-    // Both were dialled; only the active one gated restoration.
-    expect(harness.connect).toHaveBeenCalledWith('ssh-active')
-    expect(harness.connect).toHaveBeenCalledWith('ssh-asleep')
-    expect(harness.publishSshConnectionState).toHaveBeenCalledWith(
-      'ssh-active',
-      connectedState('ssh-active')
-    )
-    // The unreachable host is deferred, so its panes reattach on tab focus.
-    expect(harness.setDeferredSshReconnectTargets).toHaveBeenCalledWith(['ssh-asleep'])
   })
 
-  it('does not push a connected background target back into the deferred list', async () => {
-    vi.useFakeTimers()
-    installWindowApi([target('ssh-active'), target('ssh-bg')])
-    // The active host never answers and times out; the background host connects first.
-    harness.connect.mockImplementation((targetId: string) =>
-      targetId === 'ssh-bg'
-        ? Promise.resolve(connectedState(targetId))
-        : new Promise<SshConnectionState>(() => {})
-    )
-
-    const restore = restoreSshConnectionsForStartup({
-      connectionIds: ['ssh-active', 'ssh-bg'],
-      blockingConnectionIds: ['ssh-active'],
-      setDeferredSshReconnectTargets: harness.setDeferredSshReconnectTargets,
-      removeDeferredSshReconnectTarget: harness.removeDeferredSshReconnectTarget,
-      publishSshConnectionState: harness.publishSshConnectionState
+  afterEach(() => {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: originalWindow
     })
-
-    await vi.advanceTimersByTimeAsync(15_000)
-    await restore
-
-    expect(harness.removeDeferredSshReconnectTarget).toHaveBeenCalledWith('ssh-bg')
-    // Timeout rewrite must not redefer already connected background hosts or fresh panes take the cold-restore path.
-    expect(harness.setDeferredSshReconnectTargets).toHaveBeenLastCalledWith(['ssh-active'])
   })
 
-  it('keeps passphrase targets deferred and never dials them', async () => {
-    installWindowApi([target('ssh-key', true), target('ssh-bg')])
-    harness.connect.mockResolvedValue(connectedState('ssh-bg'))
+  it('skips dialing fenced managed-orcad, provisioning, opted-out, and deleted SSH targets on startup while still dialing direct and diverged targets', async () => {
+    listTargetsSpy.mockResolvedValue([
+      sshTarget('direct-ssh'),
+      sshTarget('migrated-fenced', { orcadFence: { environmentId: 'env-1' } }),
+      sshTarget('migrated-empty-changed', {
+        orcadFence: { environmentId: 'env-empty', sourceChangedAt: '' }
+      }),
+      sshTarget('interrupted-unregistered', {
+        orcadFence: { environmentId: 'env-unregistered' }
+      }),
+      sshTarget('migrated-diverged', {
+        orcadFence: { environmentId: 'env-2', sourceChangedAt: '2026-12-01T00:00:00.000Z' }
+      }),
+      sshTarget('provisioning', {
+        orcadFence: { environmentId: 'env-3' },
+        orcadProvisioning: { requestId: 'env-3', name: 'prov' }
+      }),
+      sshTarget('opted-out', { reconnectOnLaunch: false })
+    ])
 
     await restoreSshConnectionsForStartup({
-      connectionIds: ['ssh-key', 'ssh-bg'],
-      blockingConnectionIds: [],
-      setDeferredSshReconnectTargets: harness.setDeferredSshReconnectTargets,
-      removeDeferredSshReconnectTarget: harness.removeDeferredSshReconnectTarget,
-      publishSshConnectionState: harness.publishSshConnectionState
+      connectionIds: [
+        'direct-ssh',
+        'migrated-fenced',
+        'migrated-empty-changed',
+        'interrupted-unregistered',
+        'migrated-diverged',
+        'provisioning',
+        'opted-out',
+        'deleted-target'
+      ],
+      registeredEnvironmentIds: new Set(['env-1', 'env-empty']),
+      setDeferredSshReconnectTargets: vi.fn(),
+      removeDeferredSshReconnectTarget: vi.fn(),
+      publishSshConnectionState: vi.fn()
     })
 
-    expect(harness.connect).not.toHaveBeenCalledWith('ssh-key')
-    expect(harness.setDeferredSshReconnectTargets).toHaveBeenCalledWith(['ssh-key', 'ssh-bg'])
+    const dialedIds = connectSpy.mock.calls.flatMap((call) => {
+      const arg: unknown = call[0]
+      if (arg && typeof arg === 'object' && 'targetId' in arg && typeof arg.targetId === 'string') {
+        return [arg.targetId]
+      }
+      return []
+    })
+    expect(dialedIds.toSorted()).toEqual([
+      'direct-ssh',
+      'interrupted-unregistered',
+      'migrated-diverged'
+    ])
   })
 
-  it('awaits every target when no blocking set is supplied', async () => {
-    vi.useFakeTimers()
-    installWindowApi([target('ssh-a'), target('ssh-b')])
-    harness.connect.mockReturnValue(new Promise<SshConnectionState>(() => {}))
+  it('omits managed-orcad SSH targets from activeConnectionIdsAtShutdown across connected and durable-PTY branches', () => {
+    const states = new Map<string, SshConnectionState>([
+      [
+        'direct-ssh',
+        { targetId: 'direct-ssh', status: 'connected', error: null, reconnectAttempt: 0 }
+      ],
+      [
+        'direct-reconnecting',
+        {
+          targetId: 'direct-reconnecting',
+          status: 'reconnecting',
+          error: null,
+          reconnectAttempt: 1
+        }
+      ],
+      [
+        'migrated-fenced',
+        {
+          targetId: 'migrated-fenced',
+          status: 'connected',
+          error: null,
+          reconnectAttempt: 0,
+          managedServer: { kind: 'managed', environmentId: 'env-1' }
+        }
+      ],
+      [
+        'migrated-reconnecting',
+        {
+          targetId: 'migrated-reconnecting',
+          status: 'reconnecting',
+          error: null,
+          reconnectAttempt: 1,
+          managedServer: { kind: 'managed', environmentId: 'env-2' }
+        }
+      ],
+      [
+        'setting-up',
+        {
+          targetId: 'setting-up',
+          status: 'connected',
+          error: null,
+          reconnectAttempt: 0,
+          managedServer: { kind: 'setting-up', phase: 'connecting' }
+        }
+      ]
+    ])
 
-    let settled = false
-    const restore = restoreSshConnectionsForStartup({
-      connectionIds: ['ssh-a', 'ssh-b'],
-      setDeferredSshReconnectTargets: harness.setDeferredSshReconnectTargets,
-      removeDeferredSshReconnectTarget: harness.removeDeferredSshReconnectTarget,
-      publishSshConnectionState: harness.publishSshConnectionState
-    }).then(() => {
-      settled = true
-    })
-
-    await vi.advanceTimersByTimeAsync(14_000)
-    expect(settled).toBe(false)
-    await vi.advanceTimersByTimeAsync(1_000)
-    await restore
-    expect(harness.setDeferredSshReconnectTargets).toHaveBeenLastCalledWith(['ssh-a', 'ssh-b'])
+    const ids = buildActiveConnectionIdsAtShutdown(
+      { sshConnectionStates: states },
+      {
+        'tab-managed': 'ssh:migrated-reconnecting@@pty-1',
+        'tab-direct': 'ssh:direct-reconnecting@@pty-2'
+      }
+    )
+    expect(ids).toEqual(['direct-ssh', 'direct-reconnecting'])
   })
 })

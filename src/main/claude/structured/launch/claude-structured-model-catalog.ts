@@ -1,9 +1,11 @@
-import type {
-  AgentSessionModelOption,
-  AgentSessionOptionChoice
-} from '../../../../shared/agent-session/agent-session-wire'
-import { CLAUDE_SESSION_OPTION_CATALOG } from '../../../../shared/agent-session/options/agent-session-option-catalog-claude-codex'
-import type { CatalogModel } from '../../../../shared/agent-session/options/agent-session-option-catalog-types'
+import type { AgentSessionOptionChoice } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { CLAUDE_SESSION_OPTION_CATALOG } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
+import type { CatalogModel } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import {
+  claudeCliModelLabel,
+  claudeListingRows
+} from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
 
 export type ListedModel = AgentSessionModelOption & { resolvedModel: string | null }
 
@@ -39,45 +41,48 @@ export function isCompleteClaudeModelListing(value: unknown): boolean {
   )
 }
 
+function cliLabel(row: Record<string, unknown>, fallback: string): string {
+  const displayName = text(row.displayName)
+  return displayName ? claudeCliModelLabel(displayName) : fallback
+}
+
+function listedRow(row: Record<string, unknown>, id: string, label: string): ListedModel {
+  const description = text(row.description)
+  const supportsFastMode =
+    typeof row.supportsFastMode === 'boolean' ? row.supportsFastMode : undefined
+  const supportsAutoMode =
+    typeof row.supportsAutoMode === 'boolean' ? row.supportsAutoMode : undefined
+  return {
+    id,
+    label,
+    ...(description ? { description } : {}),
+    isDefault: false,
+    efforts: listedEfforts(row),
+    ...(row.supportsEffort !== false &&
+    (row.supportsEffort !== true ||
+      !Array.isArray(row.supportedEffortLevels) ||
+      row.supportedEffortLevels.some((value) => text(value) === null))
+      ? { effortsKnown: false as const }
+      : {}),
+    ...(supportsFastMode !== undefined ? { supportsFastMode } : {}),
+    ...(supportsAutoMode !== undefined ? { supportsAutoMode } : {}),
+    resolvedModel: text(row.resolvedModel)
+  }
+}
+
 export function listedModels(value: unknown): ListedModel[] {
   const response = record(value)
-  const rows = Array.isArray(response?.models)
-    ? response.models.map(record).filter((row): row is Record<string, unknown> => row !== null)
-    : []
-  const defaultRow = rows.find((row) => text(row.value) === 'default')
-  const defaultResolvedModel = text(defaultRow?.resolvedModel)
-  const seen = new Set<string>()
-  return rows.flatMap((row) => {
-    const id = text(row.value)
-    if (!id || id === 'default' || row.disabled === true || seen.has(id)) {
-      return []
-    }
-    seen.add(id)
-    const resolvedModel = text(row.resolvedModel)
-    const description = text(row.description)
-    const supportsFastMode =
-      typeof row.supportsFastMode === 'boolean' ? row.supportsFastMode : undefined
-    const supportsAutoMode =
-      typeof row.supportsAutoMode === 'boolean' ? row.supportsAutoMode : undefined
-    return [
-      {
-        id,
-        label: text(row.displayName) ?? id,
-        ...(description ? { description } : {}),
-        isDefault: resolvedModel !== null && resolvedModel === defaultResolvedModel,
-        efforts: listedEfforts(row),
-        ...(row.supportsEffort !== false &&
-        (row.supportsEffort !== true ||
-          !Array.isArray(row.supportedEffortLevels) ||
-          row.supportedEffortLevels.some((value) => text(value) === null))
-          ? { effortsKnown: false as const }
-          : {}),
-        ...(supportsFastMode !== undefined ? { supportsFastMode } : {}),
-        ...(supportsAutoMode !== undefined ? { supportsAutoMode } : {}),
-        resolvedModel
-      }
-    ]
+  const entries = (Array.isArray(response?.models) ? response.models : []).flatMap((item) => {
+    const row = record(item)
+    const id = text(row?.value)
+    return row && id && row.disabled !== true ? [listedRow(row, id, cliLabel(row, id))] : []
   })
+  return claudeListingRows(entries).map(({ entry, id, label, isDefault }) => ({
+    ...entry,
+    id,
+    label,
+    isDefault
+  }))
 }
 
 export function matchListedModel(

@@ -1,130 +1,95 @@
-// @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { registerAppCommandDispatcher } from '@/lib/app-command-dispatch'
-import { handlePluginViewRequest } from './plugin-view-request-handler'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
+import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { openFolderWorkspace } from './plugin-view-host-actions'
 
-const initialState = useAppStore.getState()
+const REPO = 'repo-1'
+const WORKTREE_A = `${REPO}::/work/a`
+const WORKTREE_B = `${REPO}::/work/b`
+const FOLDER = 'folder-f'
 
-afterEach(() => {
-  useAppStore.setState(initialState, true)
-})
-
-function seedWorkspaces(
-  openFile: ReturnType<typeof vi.fn>,
-  setActiveFolderWorkspace: ReturnType<typeof vi.fn> = vi.fn()
-): void {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only id and path of worktrees and id and folderPath of folders.
+function seedVisitedWorktrees(): void {
+  useAppStore.setState(useAppStore.getInitialState(), true)
   useAppStore.setState({
-    openFile,
+    activeView: 'terminal',
     worktreesByRepo: {
-      r1: [{ id: 'r1::/repo', path: '/repo', identity: { key: 'wt2:local:i1' } }]
+      [REPO]: [
+        makeWorktree({ id: WORKTREE_A, repoId: REPO, path: '/work/a' }),
+        makeWorktree({ id: WORKTREE_B, repoId: REPO, path: '/work/b' })
+      ]
     },
-    setActiveFolderWorkspace,
-    folderWorkspaces: [{ id: 'f1', folderPath: 'C:\\notes' }]
-  } as unknown as Partial<ReturnType<typeof useAppStore.getState>>)
+    folderWorkspaces: [makeFolderWorkspace({ id: FOLDER, folderPath: '/work/f' })]
+  })
+  for (const worktreeId of [WORKTREE_A, WORKTREE_B]) {
+    useAppStore.getState().setActiveWorktree(worktreeId)
+    useAppStore.getState().recordWorktreeVisit(worktreeId)
+  }
 }
 
-describe('open-file', () => {
-  it('opens a workspace file by its path inside the workspace, folders included', async () => {
-    const openFile = vi.fn().mockReturnValue('file-1')
-    seedWorkspaces(openFile)
-    await expect(
-      handlePluginViewRequest({
-        requestId: 'r',
-        kind: 'open-file',
-        worktreeId: 'r1::/repo',
-        relativePath: 'src/main.ts'
-      })
-    ).resolves.toEqual({ requestId: 'r', ok: true })
-    expect(openFile).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        filePath: '/repo/src/main.ts',
-        relativePath: 'src/main.ts',
-        worktreeId: 'r1::/repo',
-        mode: 'edit'
-      }),
-      { preview: false }
-    )
-    await handlePluginViewRequest({
-      requestId: 'f',
-      kind: 'open-file',
-      worktreeId: 'folder:f1',
-      relativePath: 'todo/today.md'
+function openFolder() {
+  return openFolderWorkspace({
+    kind: 'open-folder-workspace',
+    requestId: 'request-1',
+    folderWorkspaceId: FOLDER
+  })
+}
+
+describe('openFolderWorkspace', () => {
+  beforeEach(seedVisitedWorktrees)
+  afterEach(() => publishBots([]))
+
+  it('records the folder in back/forward history so Back returns to the previous workspace', () => {
+    expect(openFolder()).toEqual({ requestId: 'request-1', ok: true })
+
+    const opened = useAppStore.getState()
+    expect(opened.activeWorktreeId).toBe(folderWorkspaceKey(FOLDER))
+    expect(opened.worktreeNavHistory.at(-1)).toBe(folderWorkspaceKey(FOLDER))
+
+    opened.goBackWorktree()
+
+    const back = useAppStore.getState()
+    expect(back.activeWorktreeId).toBe(WORKTREE_B)
+    expect(back.worktreeNavHistory[back.worktreeNavHistoryIndex]).toBe(WORKTREE_B)
+  })
+
+  it('fails the call when the folder path is blocked', async () => {
+    vi.stubGlobal('window', {
+      api: {
+        folderWorkspaces: {
+          getPathStatus: async () => ({ path: '/work/f', exists: false, reason: 'missing' })
+        }
+      }
     })
-    expect(openFile).toHaveBeenLastCalledWith(
-      expect.objectContaining({ filePath: 'C:\\notes\\todo\\today.md', worktreeId: 'folder:f1' }),
-      { preview: false }
-    )
-  })
-
-  it('takes the host-naming identity id workspace.list returns', async () => {
-    const openFile = vi.fn().mockReturnValue('file-1')
-    seedWorkspaces(openFile)
-    await handlePluginViewRequest({
-      requestId: 'i',
-      kind: 'open-file',
-      worktreeId: 'identity:wt2:local:i1',
-      relativePath: 'a.ts'
-    })
-    expect(openFile).toHaveBeenLastCalledWith(
-      expect.objectContaining({ filePath: '/repo/a.ts', worktreeId: 'r1::/repo' }),
-      { preview: false }
-    )
-  })
-
-  it('shows a folder workspace for workspace.open', async () => {
-    const setActiveFolderWorkspace = vi.fn()
-    seedWorkspaces(vi.fn(), setActiveFolderWorkspace)
-    await expect(
-      handlePluginViewRequest({
-        requestId: 'o',
-        kind: 'open-folder-workspace',
-        folderWorkspaceId: 'f1'
-      })
-    ).resolves.toEqual({ requestId: 'o', ok: true })
-    expect(setActiveFolderWorkspace).toHaveBeenCalledWith('f1')
-    await expect(
-      handlePluginViewRequest({
-        requestId: 'p',
-        kind: 'open-folder-workspace',
-        folderWorkspaceId: 'zz'
-      })
-    ).resolves.toMatchObject({ ok: false, code: 'workspace_not_found' })
-  })
-
-  it('refuses a workspace this window does not list', async () => {
-    seedWorkspaces(vi.fn())
-    await expect(
-      handlePluginViewRequest({
-        requestId: 'x',
-        kind: 'open-file',
-        worktreeId: 'gone',
-        relativePath: 'a.ts'
-      })
-    ).resolves.toMatchObject({ ok: false, code: 'workspace_not_found' })
-  })
-})
-
-describe('run-action', () => {
-  it("runs the window's own handler for the built-in action", async () => {
-    const dispatcher = vi.fn().mockReturnValue(true)
-    const unregister = registerAppCommandDispatcher(dispatcher)
     try {
-      await expect(
-        handlePluginViewRequest({
-          requestId: 'a',
-          kind: 'run-action',
-          action: 'sidebar.left.toggle'
-        })
-      ).resolves.toEqual({ requestId: 'a', ok: true })
-      expect(dispatcher).toHaveBeenCalledWith('sidebar.left.toggle', 'plugin-host')
-      dispatcher.mockReturnValue(false)
-      await expect(
-        handlePluginViewRequest({ requestId: 'b', kind: 'run-action', action: 'view.tasks' })
-      ).resolves.toMatchObject({ ok: false, code: 'action_unavailable' })
+      await useAppStore
+        .getState()
+        .fetchFolderWorkspacePathStatus(
+          { scope: 'folder-workspace', folderWorkspaceId: FOLDER },
+          { runtimeEnvironmentId: null }
+        )
+
+      expect(openFolder()).toMatchObject({
+        requestId: 'request-1',
+        ok: false,
+        code: 'action_failed'
+      })
+      expect(useAppStore.getState().activeWorktreeId).toBe(WORKTREE_B)
     } finally {
-      unregister()
+      vi.unstubAllGlobals()
     }
+  })
+
+  it("opens a bot's empty Home as the bot's page, without seeding a terminal", () => {
+    publishBots([makeTestBot({ folderWorkspaceId: FOLDER })])
+
+    expect(openFolder()).toEqual({ requestId: 'request-1', ok: true })
+
+    const opened = useAppStore.getState()
+    expect(opened.activeWorktreeId).toBe(folderWorkspaceKey(FOLDER))
+    expect(opened.unifiedTabsByWorktree[folderWorkspaceKey(FOLDER)] ?? []).toHaveLength(0)
   })
 })

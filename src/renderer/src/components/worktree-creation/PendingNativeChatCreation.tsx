@@ -1,45 +1,52 @@
 import React from 'react'
-import { useAppStore } from '@/store'
-import { cn } from '@/lib/utils'
-import { translate } from '@/i18n/i18n'
-import { retryBackgroundWorktreeCreation } from '@/lib/worktree-creation-flow'
-import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { useAppStore } from '@/store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { cn } from '@/lib/class-names'
 import {
+  normalizeSyntaxColorScheme,
+  SyntaxColorSchemeContext
+} from '@/lib/syntax-highlighting/syntax-color-scheme'
+import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { retryBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree-creation-flow'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { holdNativeChatStagedInput } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
+import {
+  pendingCreationChatAgent,
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,
   type PendingWorktreeCreation
-} from '@/lib/pending-worktree-creation'
-import { shouldPreserveEditableFocus } from '@/components/terminal-pane/pane-helpers'
-import {
-  NativeChatComposer,
-  type NativeChatComposerHandle
-} from '@/components/native-chat/NativeChatComposer'
-import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/native-chat-composer-types'
-import { deleteNativeChatComposerDraft } from '@/components/native-chat/native-chat-composer-draft-store'
-import { useNativeChatComposerError } from '@/components/native-chat/use-native-chat-composer-notice'
-import type { NativeChatComposerNotice } from '@/components/native-chat/native-chat-composer-notice'
-import { NativeChatEmptyState } from '@/components/native-chat/NativeChatEmptyState'
-import { NativeChatUserMessageRow } from '@/components/native-chat/NativeChatUserMessageRow'
+} from '@/lib/workspace/creation/pending-worktree-creation'
+import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
+import { NativeChatComposer } from '@/components/native-chat/composer/NativeChatComposer'
+import type { NativeChatComposerHandle } from '@/components/native-chat/composer/native-chat-composer-types'
+import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
+import { useNativeChatComposerError } from '@/components/native-chat/composer/controls/use-native-chat-composer-notice'
+import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
+import { NativeChatEmptyState } from '@/components/native-chat/host-access/NativeChatEmptyState'
+import { NativeChatPaneFileDropSurface } from '@/components/native-chat/attachments/intake/NativeChatPaneFileDropSurface'
+import { NativeChatUserMessageRow } from '@/components/native-chat/messages/rows/NativeChatUserMessageRow'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS,
   nativeChatTranscriptOuterClass
-} from '@/components/native-chat/native-chat-appearance-style'
-import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/use-native-chat-store-appearance-style'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/native-chat-row-content'
-import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '@/components/native-chat/appearance/native-chat-appearance-style'
+import { useNativeChatStoreAppearanceStyle } from '@/components/native-chat/appearance/use-native-chat-store-appearance-style'
+import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import WorktreeCreationTabStrip from './WorktreeCreationTabStrip'
+import { PendingCreationQueuedMessages } from './PendingCreationQueuedMessages'
+import { PendingCreationStatusLine } from './PendingCreationStatusLine'
+import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { WorktreeSetupSteps } from './WorktreeSetupSteps'
+import { useFailedSetupRepair } from '../runtime-access/rejected-host-repair'
 import { deriveWorktreeSetupSteps } from './worktree-setup-steps'
 import { useWorktreeCreationClock } from './worktree-creation-clock'
+import { pendingChatAccountOwner } from '@/lib/workspace/ownership/visible-account-surface'
+import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import { usePendingNativeChatOptions } from './use-pending-native-chat-options'
+import { PaneCard } from '@/components/tab-group/panel/PaneCard'
+import { pendingNativeChatHeldMessage } from './pending-native-chat-held-message'
 
-const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
-  getSnapshot: () => [],
-  setOption: async () => ({ snapshot: [] }),
-  invokeAction: async () => ({ snapshot: [] }),
-  subscribe: () => () => {}
-}
 const NO_COMMAND_CAUSES = {
   working: false,
   prompt: false,
@@ -48,10 +55,10 @@ const NO_COMMAND_CAUSES = {
   retry: false
 } as const
 
-function failureText(entry: PendingWorktreeCreation): string {
+function failureText(entry: PendingWorktreeCreation, t: Translate = translate): string {
   return (
     entry.error ??
-    translate(
+    t(
       'auto.components.worktree.creation.WorktreeCreationPanel.767951265d',
       'Something went wrong while creating the worktree.'
     )
@@ -66,7 +73,15 @@ export default function PendingNativeChatCreation({
   creationId: string
   reserveCollapsedSidebarHeaderSpace?: boolean
 }): React.JSX.Element | null {
-  const entry = useAppStore((s) => s.pendingWorktreeCreations[creationId])
+  const t = useTranslate()
+  const entry = useAppStoreEntry('pendingWorktreeCreations', creationId)
+  const sourceWorktreeId = useAppStore(
+    (s) => pendingChatAccountOwner(s, creationId).sourceWorktreeId
+  )
+  const executionHostId = useAppStore(
+    (s) => pendingChatAccountOwner(s, creationId).hostId ?? undefined
+  )
+  const options = usePendingNativeChatOptions(entry, executionHostId, sourceWorktreeId)
   const appearanceStyle = useNativeChatStoreAppearanceStyle()
   const composerRef = React.useRef<NativeChatComposerHandle>(null)
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
@@ -74,55 +89,92 @@ export default function PendingNativeChatCreation({
   const handedOff = entry?.chatInputHandedOff === true
   const heldMessage = entry ? pendingCreationHeldChatMessage(entry) : null
   const held = heldMessage !== null
-  // Like t3code, progress shows only in the steps card after a send, never above the composer.
+  // After a send the steps card owns progress; before it, the empty state's loader line does.
   const now = useWorktreeCreationClock(status === 'creating' && held)
   const suppressFocus = entry?.request.suppressTerminalFocusOnCompletion === true
+  const repair = useFailedSetupRepair(
+    creationId,
+    entry?.request.workspaceRunContext?.hostId ?? entry?.request.executionHostId,
+    status === 'error',
+    t
+  )
 
   const transport = React.useMemo((): NativeChatStructuredComposerTransport => {
-    const sendBlockedReason = handedOff
-      ? translate(
-          'auto.components.worktree.creation.PendingNativeChatCreation.openingChat',
-          'Opening chat…'
-        )
-      : status === 'error'
-        ? translate(
-            'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedFailed',
-            'Retry creating the worktree to send'
+    const sendBlockedReason =
+      handedOff && status !== 'error'
+        ? t(
+            'auto.components.worktree.creation.PendingNativeChatCreation.openingChat',
+            'Opening chat…'
           )
-        : held
-          ? translate(
-              'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedHeld',
-              'Sends when the worktree is ready'
+        : status === 'error'
+          ? t(
+              'auto.components.worktree.creation.PendingNativeChatCreation.sendBlockedFailed',
+              'Retry creating the worktree to send'
             )
           : undefined
     return {
       capturePresentation: () => () => true,
       // Commands go to the agent as the first message, so nothing is handled here.
       dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
-      send: (text) => {
+      send: (text, attachments, request) => {
         const store = useAppStore.getState()
         const current = store.pendingWorktreeCreations[creationId]
-        if (
-          !current ||
-          current.status !== 'creating' ||
-          current.chatInputHandedOff ||
-          pendingCreationHeldChatMessage(current) !== null
-        ) {
+        if (!current || current.status !== 'creating' || current.chatInputHandedOff) {
           return false
         }
-        store.updatePendingWorktreeCreation(creationId, { heldChatMessage: text })
+        const images = attachments.map(({ id, path, connectionId }) => ({
+          id,
+          path,
+          ...(connectionId ? { connectionId } : {})
+        }))
+        const scope = pendingCreationChatDraftScopeKey(creationId)
+        // The first message opens the chat; later ones wait here and join its first turn once it opens.
+        if (pendingCreationHeldChatMessage(current) !== null) {
+          holdNativeChatStagedInput(scope, { text, attachments }, { keepEarlier: true })
+          store.updatePendingWorktreeCreation(creationId, {
+            queuedChatMessages: [
+              ...(current.queuedChatMessages ?? []),
+              {
+                id: createNonSecureContextUuid(),
+                text,
+                ...(images.length ? { attachments: images } : {}),
+                ...(request?.skills?.length ? { skills: request.skills } : {})
+              }
+            ]
+          })
+          return 'queued'
+        }
+        holdNativeChatStagedInput(scope, { text, attachments })
+        store.updatePendingWorktreeCreation(creationId, {
+          heldChatMessage: text,
+          heldChatAttachments: images,
+          heldChatSkills: request?.skills
+        })
         return true
       },
       ...(sendBlockedReason ? { sendBlockedReason } : {}),
-      optionsSurface: NO_OPTIONS_SURFACE,
-      optionSnapshot: [],
-      acceptsImages: false,
+      optionsSurface: options.surface,
+      optionSnapshot: options.snapshot,
+      harnessSwitch: options.harnessSwitch,
+      pendingCreationId: creationId,
+      worktreeId: sourceWorktreeId,
+      attachmentStagingScope: pendingCreationChatDraftScopeKey(creationId),
       onError: reportComposerError,
       runtime: 'local',
       sessionId: pendingCreationChatDraftScopeKey(creationId),
       runtimeEnvironmentId: null
     }
-  }, [creationId, handedOff, held, reportComposerError, status])
+  }, [
+    creationId,
+    handedOff,
+    options.harnessSwitch,
+    options.snapshot,
+    options.surface,
+    reportComposerError,
+    sourceWorktreeId,
+    status,
+    t
+  ])
 
   const notices = React.useMemo(
     (): NativeChatComposerNotice[] =>
@@ -143,92 +195,126 @@ export default function PendingNativeChatCreation({
     return () => cancelAnimationFrame(frame)
   }, [suppressFocus])
 
-  if (!entry || entry.request.agent === null) {
+  const agent = pendingCreationChatAgent(entry)
+  if (!entry || agent === null) {
     return null
   }
-  const agent = entry.request.agent
   const agentLabel = structuredAgentLabel(agent)
   const isError = entry.status === 'error'
   const tabId = `${pendingCreationChatDraftScopeKey(creationId)}:tab`
   // Explicit back-outs drop the unsent draft; completion leaves it for the launch to move.
   const dismiss = (): void => {
     useAppStore.getState().removePendingWorktreeCreation(creationId)
-    deleteNativeChatComposerDraft(pendingCreationChatDraftScopeKey(creationId))
   }
   const steps =
     held || isError ? (
       <WorktreeSetupSteps
         steps={deriveWorktreeSetupSteps(entry, now)}
         agentLabel={agentLabel}
-        error={isError ? failureText(entry) : null}
+        error={isError ? (repair.message ?? failureText(entry, t)) : null}
+        errorHelp={repair.state ? undefined : entry.errorHelp}
         onRetry={() => retryBackgroundWorktreeCreation(creationId)}
+        onRepair={repair.state === 'rejected' ? repair.openRepair : undefined}
         onDismiss={dismiss}
       />
     ) : null
 
+  const syntaxColorScheme = normalizeSyntaxColorScheme(appearanceStyle.colorScheme)
+
   return (
-    <div className="absolute inset-0 flex flex-col bg-background">
+    // data-creation-surface: the app-rail shell paints this with the frame, like a real tab group's canvas (main.css).
+    <div data-creation-surface="" className="absolute inset-0 flex flex-col bg-background">
       <WorktreeCreationTabStrip
         title={entry.request.displayName || entry.request.name}
         isError={isError}
         reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
         onCancel={dismiss}
       />
-      <div
-        data-native-chat-root="true"
-        className={cn(NATIVE_CHAT_APPEARANCE_ROOT_CLASS, 'flex min-h-0 w-full flex-1 flex-col')}
-        style={appearanceStyle}
-        data-native-chat-scheme={appearanceStyle.colorScheme}
-      >
-        <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
-          {steps ? (
-            <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]">
-              <div className={nativeChatTranscriptOuterClass(false)}>
-                <div className={NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS}>
-                  {heldMessage !== null ? (
-                    <HeldMessageRow creationId={creationId} text={heldMessage} />
-                  ) : null}
-                  {steps}
-                </div>
+      <PaneCard>
+        {/* Like a started chat's pane: without this owner the composer's file-drop claim has nowhere to register. */}
+        <NativeChatPaneFileDropSurface className="relative flex min-h-0 w-full flex-1 flex-col">
+          <div
+            data-native-chat-root="true"
+            className={cn(
+              NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+              appearanceStyle.colorScheme === 'dark'
+                ? 'nc-d'
+                : appearanceStyle.colorScheme === 'light'
+                  ? 'nc-l'
+                  : undefined,
+              'flex min-h-0 w-full flex-1 flex-col [container-type:size]'
+            )}
+            style={appearanceStyle}
+            data-native-chat-scheme={appearanceStyle.colorScheme}
+          >
+            <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
+              <div className="relative flex min-h-0 flex-1 flex-col bg-chat-canvas">
+                {steps ? (
+                  <div
+                    data-native-chat-scroll=""
+                    className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]"
+                  >
+                    <div className={nativeChatTranscriptOuterClass()}>
+                      <div className={NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS}>
+                        {heldMessage !== null ? (
+                          <HeldMessageRow
+                            creationId={creationId}
+                            text={heldMessage}
+                            images={entry.heldChatAttachments}
+                          />
+                        ) : null}
+                        {steps}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  // Before the first message the steps card is absent, so the empty chat carries the workspace loader.
+                  <NativeChatEmptyState
+                    kind="empty"
+                    agent={agent}
+                    status={<PendingCreationStatusLine entry={entry} />}
+                  />
+                )}
               </div>
-            </div>
-          ) : (
-            <NativeChatEmptyState kind="empty" agent={agent} />
-          )}
-        </div>
-        <NativeChatComposer
-          ref={composerRef}
-          terminalTabId={tabId}
-          paneKey={`${tabId}:composer`}
-          draftScopeKey={pendingCreationChatDraftScopeKey(creationId)}
-          targetPtyId={null}
-          agent={agent}
-          structuredTransport={transport}
-          notices={notices}
-          workspacePending
-        />
-      </div>
+              <PendingCreationQueuedMessages
+                creationId={creationId}
+                messages={entry.queuedChatMessages}
+                locked={handedOff}
+                onRemoved={() => composerRef.current?.focus()}
+              />
+              <NativeChatComposer
+                ref={composerRef}
+                terminalTabId={tabId}
+                paneKey={`${tabId}:composer`}
+                draftScopeKey={pendingCreationChatDraftScopeKey(creationId)}
+                targetPtyId={null}
+                agent={agent}
+                structuredTransport={transport}
+                notices={notices}
+                workspacePending
+              />
+            </SyntaxColorSchemeContext.Provider>
+          </div>
+        </NativeChatPaneFileDropSurface>
+      </PaneCard>
+      {repair.dialog}
     </div>
   )
 }
 
 function HeldMessageRow({
   creationId,
-  text
+  text,
+  images
 }: {
   creationId: string
   text: string
+  images?: readonly NativeChatComposerDraftImage[]
 }): React.JSX.Element {
   const rowRef = React.useRef<HTMLDivElement | null>(null)
   const message = React.useMemo(
-    (): NativeChatMessage => ({
-      id: `${pendingCreationChatDraftScopeKey(creationId)}:first-message`,
-      role: 'user',
-      blocks: [{ type: 'text', text }],
-      timestamp: null,
-      source: 'transcript'
-    }),
-    [creationId, text]
+    () => pendingNativeChatHeldMessage(creationId, text, images),
+    [creationId, images, text]
   )
   const { markdown, prose } = deriveNativeChatRowContent(message.blocks)
   return (
@@ -238,7 +324,6 @@ function HeldMessageRow({
       prose={prose}
       rowRef={rowRef}
       onRefolded={() => {}}
-      allowFileUriLinks={false}
     />
   )
 }

@@ -1,7 +1,14 @@
-import { agentPromptObservationSignal } from './agent-prompt-signals'
-import type { RuntimeAgentPromptWriteOptions } from '../../runtime-terminal-contracts'
-import type { RuntimeTerminalSend } from '../../../../shared/runtime-types'
-import type { AgentTransitionDetector } from '../../../agent-hooks/agent-transition-detector'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import {
+  agentPromptObservationSignal,
+  assertAgentPromptRequestActive
+} from './agent-prompt-signals'
+import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
+import type {
+  RuntimeTerminalPromptDelivery,
+  RuntimeTerminalSend
+} from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
 import { OrcaRuntimeWithWriteTerminalAgentPrompt } from './terminal-agent-prompt'
 import {
   AgentPromptPermissionReturnedError,
@@ -9,7 +16,48 @@ import {
 } from './agent-prompt-permission-hold'
 
 export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRuntimeWithWriteTerminalAgentPrompt {
+  private readonly agentPromptSubmissionQueues = new Map<string, PrioritySemaphore>()
+
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
+
+  /** Every prompt write judges a restored permission wait on the screen as it is now (#35962). */
+  protected override writeTerminalAgentPrompt(
+    handle: string,
+    ptyId: string,
+    generation: number,
+    pastePayload: string,
+    options: RuntimeAgentPromptWriteOptions
+  ): Promise<{ submits: number; bytesWritten: number; prompt?: RuntimeTerminalPromptDelivery }> {
+    const write = () =>
+      super.writeTerminalAgentPrompt(handle, ptyId, generation, pastePayload, options)
+    return this.refreshRestoredWait(handle, ptyId)?.then(write) ?? write()
+  }
+
+  protected async serializeAgentPromptSubmission<T>(
+    ptyId: string,
+    generation: number,
+    signal: AbortSignal | undefined,
+    submit: () => Promise<T>
+  ): Promise<T> {
+    assertAgentPromptRequestActive(signal)
+    const queueKey = `${ptyId}\u0000${generation}`
+    const queue = this.agentPromptSubmissionQueues.get(queueKey) ?? new PrioritySemaphore(1)
+    this.agentPromptSubmissionQueues.set(queueKey, queue)
+    const release = await queue.acquire(0, signal).catch((error: unknown) => {
+      assertAgentPromptRequestActive(signal)
+      throw error
+    })
+    try {
+      // A disconnect can withdraw a waiter, but must never release an in-flight paste.
+      assertAgentPromptRequestActive(signal)
+      return await submit()
+    } finally {
+      if (queue.pendingCount === 0) {
+        this.agentPromptSubmissionQueues.delete(queueKey)
+      }
+      release()
+    }
+  }
 
   protected async submitTerminalAgentPrompt(
     handle: string,
@@ -19,25 +67,30 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     options: RuntimeAgentPromptWriteOptions
   ): Promise<RuntimeTerminalSend> {
     const generation = this.getPtyLifecycleGeneration(ptyId)
+    const signal = agentPromptObservationSignal(options)
     for (;;) {
       if (options.onPermission === 'wait') {
-        await this.waitWhileTerminalAgentPromptBlocked(handle, ptyId, generation, options)
+        await this.waitWhileTerminalAgentPromptBlocked(handle, ptyId, generation, options, signal)
       }
       try {
-        const delivery = await this.serializeAgentPromptSubmission(ptyId, generation, async () => {
-          this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
-          this.assertAgentPromptGeneration(ptyId, generation)
-          this.assertAgentPromptExpectedBinding(handle, options.expectedBinding)
-          return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
-            ...options,
-            promptForSchedule: prompt
-          })
-        })
-        const bytesWritten = Buffer.byteLength(payload, 'utf8') + delivery.submits
+        const delivery = await this.serializeAgentPromptSubmission(
+          ptyId,
+          generation,
+          signal,
+          async () => {
+            this.assertLiveTerminalHandleTargetsPty(handle, ptyId)
+            this.assertAgentPromptGeneration(ptyId, generation)
+            this.assertAgentPromptExpectedBinding(handle, options.expectedBinding)
+            return await this.writeTerminalAgentPrompt(handle, ptyId, generation, payload, {
+              ...options,
+              promptForSchedule: prompt
+            })
+          }
+        )
         return {
           handle,
           accepted: true,
-          bytesWritten,
+          bytesWritten: delivery.bytesWritten,
           ...(delivery.prompt ? { prompt: delivery.prompt } : {})
         }
       } catch (error) {
@@ -54,7 +107,8 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
     handle: string,
     ptyId: string,
     generation: number,
-    options: RuntimeAgentPromptWriteOptions
+    options: RuntimeAgentPromptWriteOptions,
+    signal: AbortSignal | undefined
   ): Promise<void> {
     const paneKey = this.getPaneKeyForTerminalHandle(handle)
     return waitWhileAgentPromptBlocked({
@@ -64,6 +118,7 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
         const activity = this.getAgentPromptActivity(handle, ptyId)
         return this.isAgentPromptPermissionBlocked(activity, activity)
       },
+      refresh: () => this.refreshRestoredWait(handle, ptyId),
       ...(paneKey
         ? {
             subscribeStatus: (wake: () => void) =>
@@ -75,7 +130,7 @@ export abstract class OrcaRuntimeWithSubmitTerminalAgentPrompt extends OrcaRunti
           }
         : {}),
       subscribeExit: (exited) => this.subscribeToPtyExit(ptyId, exited),
-      signal: agentPromptObservationSignal(options)
+      signal
     })
   }
 }

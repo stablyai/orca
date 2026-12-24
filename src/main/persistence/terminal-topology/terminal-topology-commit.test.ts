@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { TerminalSurfaceCloseTarget } from '../../../shared/terminal-surface-close-target'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session-state-types'
-import { _resetTracerForTests, setActiveSink } from '../../observability/tracer'
-import type { TerminalSurfaceCloseCommit } from '../../runtime/terminal-surface-close'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { setActiveSink } from '../../observability/tracer'
+import type { TerminalSurfaceCloseCommit } from '../../runtime/terminal/surface/terminal-surface-close'
 import { closeLeafOrTab } from './terminal-topology-commit'
 
-// Host/path-bearing fixtures expose accidental trace metadata leaks.
+// An ssh: partition, so a leaked host id or worktree path would show in the span.
 const HOST_ID: ExecutionHostId = 'ssh:target-1'
 const WORKTREE_ID = 'ssh-repo::/srv/app'
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
@@ -94,7 +94,7 @@ describe('persistence.terminal-topology span', () => {
   })
   afterEach(() => {
     vi.useRealTimers()
-    _resetTracerForTests()
+    setActiveSink(null)
   })
 
   function attributesAfter(commit: TerminalSurfaceCloseCommit): Record<string, unknown> {
