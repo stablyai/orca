@@ -23,7 +23,7 @@ export type AgentBrowserNetworkOutput = {
 }
 
 /** Falsy leaves request headers out; `capture` supplies the headers the network stack sent. */
-export type NetworkLogRequestHeaders = { capture?: CdpRequestHeaderCapture } | false
+type NetworkLogRequestHeaders = { capture?: CdpRequestHeaderCapture } | false
 
 function keepLast<T, U>(
   items: T[],

@@ -6,7 +6,7 @@ type RequestHop = { url?: string; headers?: Record<string, string> | null }
 const REQUEST_HOP_LIMIT = 1000
 
 /** Lookup of the headers the network stack sent for one row of a request log, or undefined when unsure. */
-export type SentRequestHeaderLookup = (
+type SentRequestHeaderLookup = (
   requestId: string | undefined,
   url: string
 ) => Record<string, string> | undefined
