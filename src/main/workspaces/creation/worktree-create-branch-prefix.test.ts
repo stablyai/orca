@@ -2,10 +2,10 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { resolveLocalGitUsername } from '../../../git/repositories/git-username'
-import { resolveCreateBranchName } from './runtime-worktree-create-git'
+import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
+import { resolveLocalGitUsername } from '../../git/repositories/git-username'
+import { resolveCreateBranchName } from './worktree-create-branch'
 
 it.runIf(process.platform !== 'win32')(
   'keeps the trailing dot of a configured Git username in a generated branch prefix',
