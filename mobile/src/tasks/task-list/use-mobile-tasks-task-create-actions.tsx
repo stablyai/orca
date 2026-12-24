@@ -2,7 +2,6 @@ import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { describeLoadError } from '../../components/feedback/load-error-description'
 import { ISSUE_CREATE_REPLAY_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
-import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import {
   isWriteUnconfirmed,
   sendReplayableWrite,
@@ -10,7 +9,7 @@ import {
 } from '../../transport/rpc/replayable-write'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
@@ -55,8 +54,6 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
   } = model
   // Not the list's `error`: a reload clears that one, and the sheet covers it.
   const [createNotice, setCreateNotice] = useState('')
-  // Creating the same issue again after a lost reply reuses its id, so the host answers with the first one.
-  const unconfirmedCreateRef = useRef<{ request: string; mutationId: string } | null>(null)
   const createTask = useCallback(async (): Promise<void> => {
     if (!client || !tasksSupported || !taskStateHydrated || creatingTask) {
       return
@@ -72,23 +69,15 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         await loadTasks({ silent: true, joinStreams: true })
       }
     }
-    const sendCreate = async <Params extends object>(
+    const sendCreate = <Params extends object>(
       params: Params,
       send: (params: Params & ReplayableWriteFields) => Promise<RpcResponse>
-    ): Promise<RpcResponse> => {
-      const request = JSON.stringify([createSource, params])
-      const mutationId =
-        unconfirmedCreateRef.current?.request === request
-          ? unconfirmedCreateRef.current.mutationId
-          : randomV4Uuid()
-      unconfirmedCreateRef.current = { request, mutationId }
-      const write = { mutationId, params, capability: ISSUE_CREATE_REPLAY_RUNTIME_CAPABILITY }
-      const response = await sendReplayableWrite(client, write, (fields) =>
-        send({ ...params, ...fields })
+    ): Promise<RpcResponse> =>
+      sendReplayableWrite(
+        client,
+        { params, capability: ISSUE_CREATE_REPLAY_RUNTIME_CAPABILITY },
+        (fields) => send({ ...params, ...fields })
       )
-      unconfirmedCreateRef.current = null
-      return response
-    }
     setCreatingTask(true)
     setCreateNotice('')
     try {

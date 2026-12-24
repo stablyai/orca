@@ -1,10 +1,14 @@
 import { sendReplayingAmbiguousDelivery } from '../../new-workspace/creation/replay-on-ambiguous-delivery'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'
+import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { readHostStatusReply } from '../../query/host-status-query'
 import { readProbedHostCapabilities } from '../connection/host-status-probe-operations'
 import type { RpcClient } from './rpc-client-contract'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
 import type { RpcResponse } from './rpc-wire-types'
+
+// Longer than a tunnel or a locked phone, and inside the 20 minutes a host remembers an answer.
+const RECONNECT_WAIT_MS = 15 * 60_000
 
 export type ReplayableWriteFields = {
   clientMutationId: string
@@ -36,9 +40,10 @@ async function hostRemembersWrite(
  */
 export async function sendReplayableWrite(
   client: RpcClient,
-  write: { mutationId: string; params: unknown; capability: string },
+  write: { params: unknown; capability: string },
   send: (fields: ReplayableWriteFields) => Promise<RpcResponse>
 ): Promise<RpcResponse> {
+  const clientMutationId = randomV4Uuid()
   let lost: unknown
   const { response, replayed } = await sendReplayingAmbiguousDelivery(
     client,
@@ -51,7 +56,7 @@ export async function sendReplayableWrite(
       }
       try {
         return await send({
-          clientMutationId: write.mutationId,
+          clientMutationId,
           ...(replayOnly ? { clientMutationReplayOnly: true } : {})
         })
       } catch (error) {
@@ -59,7 +64,7 @@ export async function sendReplayableWrite(
         throw error
       }
     },
-    { kind: 'durable' }
+    { kind: 'durable', reconnectWaitMs: RECONNECT_WAIT_MS }
   )
   // A refused retry says nothing about what the first send did.
   if (replayed && !response.ok) {

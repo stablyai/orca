@@ -52,11 +52,7 @@ function writeWithLostReply(host: { capabilities: string[]; restarts: boolean })
   return {
     lost,
     runs: () => runs,
-    reply: sendReplayableWrite(
-      client,
-      { mutationId: 'mutation-1', params: {}, capability: CAPABILITY },
-      send
-    )
+    reply: sendReplayableWrite(client, { params: {}, capability: CAPABILITY }, send)
   }
 }
 
