@@ -51,6 +51,7 @@ vi.mock('electron', () => ({
   }
 }))
 
+import { ipcMain } from 'electron'
 import { registerSessionHandlers } from '../../ipc/session'
 
 beforeEach(() => {
@@ -567,7 +568,7 @@ describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only 
       windowOwnership: undefined
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test store/runtime stub for registerSessionHandlers.
-    registerSessionHandlers(store as never, runtime as never)
+    registerSessionHandlers(store as never, runtime as never, ipcMain)
 
     const fakeEvent = { sender: { id: 1, isDestroyed: () => false } }
     // Freeze via IPC channel (as renderer does after handover settles).

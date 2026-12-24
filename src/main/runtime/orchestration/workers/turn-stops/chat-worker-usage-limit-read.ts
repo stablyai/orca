@@ -13,6 +13,7 @@ export type ChatWorkerUsageLimit = {
 
 /** What a report carries of a limit. `stalledSince`: Orca's promised continue never came; when it stopped. */
 export type UsageLimitFacts = Partial<ChatWorkerUsageLimit> & {
+  mayContinue?: true
   stalledSince?: number
   /** When the first escalation said Orca would continue it. */
   promisedAt?: number

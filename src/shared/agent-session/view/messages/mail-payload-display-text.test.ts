@@ -3,6 +3,7 @@ import type {
   AgentMessageSource,
   OrchestrationMailMessage
 } from '../../journal/agent-session-message-source'
+import { agentMessageTranscriptText } from './agent-message-display-text'
 import { foldedMailCard } from './folded-mail-card'
 import { orchestrationMailDisplayText } from './orchestration-mail-display-text'
 
@@ -105,5 +106,24 @@ describe('mail payload on a message card', () => {
     expect(orchestrationMailDisplayText(cut, mail, true)).toBe(
       `Where is the guide\n\nPlease answer.\n\n${fenced(AGENT_REQUEST.slice(0, 30))}\n\n…`
     )
+  })
+
+  it('formats a mail notice that carries an image attachment', () => {
+    const built = banner('msg_img_mail', AGENT_REQUEST)
+    const from: AgentMessageSource = {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'orca_session_id:11111111-1111-4111-8111-111111111111',
+        dispatchId: null,
+        messages: [built.mail]
+      }
+    }
+    const blocks = [
+      { type: 'text' as const, text: built.text },
+      { type: 'image-ref' as const, path: '/store/shot.png' }
+    ]
+    expect(agentMessageTranscriptText(blocks, from)).toBe('Where is the guide\n\nPlease answer.')
   })
 })
