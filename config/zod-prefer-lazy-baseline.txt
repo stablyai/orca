@@ -17,7 +17,7 @@
 1 src/shared/plugins/capabilities/plugin-capabilities.ts
 1 src/shared/plugins/catalog/plugin-catalog-release.ts
 8 src/shared/plugins/catalog/plugin-detail-fields.ts
-17 src/shared/plugins/catalog/plugin-marketplace.ts
+16 src/shared/plugins/catalog/plugin-marketplace.ts
 1 src/shared/plugins/contributions/plugin-command-contribution.ts
 1 src/shared/plugins/contributions/plugin-contribution-summary.ts
 1 src/shared/plugins/contributions/plugin-custom-editor-contribution.ts

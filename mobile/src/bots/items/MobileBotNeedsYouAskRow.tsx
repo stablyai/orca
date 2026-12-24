@@ -13,7 +13,7 @@ import { useMobileStructuredAsyncQuestions } from '../../session/native-chat/age
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { MobileBotItemOwnerLine, MobileBotRowAge } from './MobileBotItemRow'
 import { ChatAskAnswers, resolveChatAsk } from './MobileBotNeedsYouAnswers'
 import { useWorkerApprovalPrompt, WorkerApprovalAnswers } from './MobileBotWorkerApprovalAnswers'

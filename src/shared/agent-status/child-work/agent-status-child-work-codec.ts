@@ -137,7 +137,7 @@ function parseOptionalLabel(
   return value === undefined ? '' : isChildWorkText(value, maxLength) ? value : null
 }
 
-/** Strict host-store integrity gate, never a cross-version decoder: unknown keys/arms or malformed facts reject the record as a writer bug. Admission drops bad provider facts first. Foreign records/views need permissive decoding or negotiation (remote-wire-compatibility.md, Rules 1/4). */
+/** Strict host-store integrity gate, never a cross-version decoder: unknown keys/arms or malformed facts reject the record as a writer bug. Admission drops bad provider facts first. Foreign records/views need permissive decoding or negotiation. */
 export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | null {
   if (
     !isPlainRecord(value) ||
@@ -168,6 +168,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
         'providerTiming',
         'parentChildWorkId',
         'residency',
+        'startUnsaved',
         'operation',
         'lastMessage',
         'workflow',
@@ -183,6 +184,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     (value.outcome !== undefined && !isOutcome(value.outcome)) ||
     (value.outcomeBasis !== undefined &&
       (value.outcomeBasis !== 'stop-acknowledged' || value.membership !== 'settled')) ||
+    (value.startUnsaved !== undefined && value.startUnsaved !== true) ||
     (value.settledAt !== undefined && !isTimestamp(value.settledAt)) ||
     !isTimestamp(value.firstObservedAt) ||
     !isTimestamp(value.observedAt) ||
@@ -280,6 +282,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     ...(timing ? { providerTiming: timing } : {}),
     ...activity,
     ...(workflow ? { workflow } : {}),
+    ...(value.startUnsaved === true ? { startUnsaved: true } : {}),
     firstObservedAt: value.firstObservedAt,
     observedAt: value.observedAt,
     ...(settledAt !== undefined ? { settledAt } : {}),

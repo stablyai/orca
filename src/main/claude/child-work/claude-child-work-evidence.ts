@@ -49,6 +49,8 @@ export type DecodedClaudeTask = {
   uncertain?: true
   /** The tool call that started it has had its result: a foreground command must have ended by then. */
   answered?: true
+  /** Restated after a restart, before the journal had its start. */
+  startUnsaved?: true
 }
 
 export function claudeChildWorkObservation(
@@ -77,6 +79,7 @@ export function claudeChildWorkObservation(
     ...(task.parentTaskId ? { ownerId: task.parentTaskId } : {}),
     kind: task.kind,
     residency: task.backgrounded ? 'background' : 'foreground',
+    ...(task.startUnsaved ? { startUnsaved: true } : {}),
     state: waiting
       ? 'waiting'
       : task.uncertain

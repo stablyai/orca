@@ -104,6 +104,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     options?: { immediate?: boolean; statusPaneKeys?: readonly string[]; terminalOnly?: boolean }
   ): void
   protected abstract readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
+  protected abstract releaseScreenIdle(ptyId: string, inFront: TerminalAgent | null): void
   protected abstract repointPendingMessagesForHandle(handle: string): void
   protected abstract getPtyWriteHostPlatform(ptyId: string): NodeJS.Platform
   protected abstract getPtyAgent(ptyId: string): TerminalAgent | null
@@ -118,7 +119,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
   protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
-  protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
+  protected abstract readScreenClearingBlockedTailForPty(ptyId: string, tail: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
   abstract getPtyOutputSequence(ptyId: string): number
@@ -130,7 +131,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     ptyId: string
   ): Promise<RuntimeVisibleTerminalState | null>
   protected abstract getLeafKey(tabId: string, leafId: string): string
-  /** L80: sole reader of a PTY record's tab/pane copies. */
+  /** Sole reader of a PTY record's tab/pane copies. */
   protected abstract captureTerminalPaneReader(): (pty: PtyPaneSource) => PtyPane
   protected abstract paneOfPty(pty: PtyPaneSource | null | undefined): PtyPane
   protected abstract getLivePtyForHandle(
@@ -209,15 +210,6 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     worktreesById: Map<string, ResolvedWorktree>
   ): RuntimeTerminalSummary
   protected abstract getTerminalTopologyRevision(worktreeId: string): number
-  protected abstract buildTerminalListHostScope(
-    targetWorktreeId: string | null,
-    terminals: readonly RuntimeTerminalSummary[],
-    worktrees: Iterable<ResolvedWorktree>,
-    queriedHostIds: ReadonlySet<ExecutionHostId>
-  ): {
-    hostIds: ExecutionHostId[]
-    omittedHostIds: ExecutionHostId[]
-  }
   protected abstract resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
   protected abstract selectReposBySelector(selector: string): Repo[]
   protected abstract listRepoWorktreesForListing(
@@ -225,10 +217,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     projectRuntimeByRepoId?: ReadonlyMap<string, ProjectExecutionRuntimeResolution>,
     options?: { claimsHygiene?: boolean }
   ): Promise<RuntimeWorktreeScanResult>
-  protected abstract listKnownExecutionHostIds(
-    additionalHostIds?: Iterable<ExecutionHostId>,
-    includeConfiguredHosts?: boolean
-  ): Set<ExecutionHostId>
+  protected abstract tryGetExecutionHostIdForWorktree(worktreeId: string): ExecutionHostId | null
   protected abstract touchMobileSessionSnapshotsForPty(
     ptyId: string,
     options?: {

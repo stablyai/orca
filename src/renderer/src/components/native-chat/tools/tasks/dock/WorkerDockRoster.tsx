@@ -232,6 +232,8 @@ export function WorkerDockRoster(props: {
   })
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
   const named = chip.named
+  // The panel lists delegated chats' workers among its rows too.
+  const workers = named.workers + elsewhere.lines
   const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
     <div
@@ -301,7 +303,7 @@ export function WorkerDockRoster(props: {
             label={chip.label}
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
-            mark={workerDockChipMark(named)}
+            mark={workerDockChipMark({ ...named, workers })}
             latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
             total={named.total}
             expanded={props.expanded}
@@ -342,7 +344,7 @@ export function WorkerDockRoster(props: {
               <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
                 <WorkerDockHeadActions
                   stopAll={props.stopAll}
-                  stopAllScope={workerDockStopAllScope(items, props.rows)}
+                  stopAllScope={workerDockStopAllScope(items, props.rows, elsewhere.lines > 0)}
                   clearable={clearable}
                   namesWorkers={workerDockClearNamesWorkers(items, isCommand)}
                   clearing={clearing}
@@ -366,7 +368,7 @@ export function WorkerDockRoster(props: {
                 role="region"
                 aria-label={workerDockRegionLabel(
                   t,
-                  itemCounts.workers,
+                  itemCounts.workers + elsewhere.lines,
                   itemCounts.subagents,
                   itemCounts.commands,
                   itemCounts.workflows

@@ -23,11 +23,6 @@ export type PersistedServerOverlay = {
   byWindow: Record<string, WindowOverlayBucket>
 }
 
-export type PersistedOverlayFile = {
-  readonly version: typeof OVERLAY_VERSION
-  readonly servers: Record<string, PersistedServerOverlay>
-}
-
 export function emptyOverlayBucket(): WindowOverlayBucket {
   return { browserPages: {}, browserTabMeta: {}, drafts: {} }
 }

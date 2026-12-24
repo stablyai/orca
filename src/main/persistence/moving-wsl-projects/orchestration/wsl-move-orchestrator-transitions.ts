@@ -1,6 +1,6 @@
 /**
  * The orchestrator's pure state machine: which trigger may start a distro's move, and what each
- * preview, move result, distro check (R38) or user action leaves the distro in.
+ * preview, move result, distro check or user action leaves the distro in.
  */
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type {

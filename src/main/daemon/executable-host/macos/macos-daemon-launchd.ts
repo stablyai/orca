@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { NODE_RUNTIME_DARWIN_MINIMUM_OS } from '../../../../shared/node-runtime/node-runtime-pin'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { compareDottedVersions } from '../../../orcad/native-runtime/native-host-abi'
@@ -143,7 +144,7 @@ export async function launchMacDaemonFromStableBundle(
     // The readiness wait already gave a never-run job its time to spawn.
     const neverRunWaitMs = reason === 'deadline' ? 0 : undefined
     if (!(await jobState.releaseMacDaemonJob(service, undefined, undefined, neverRunWaitMs))) {
-      const base = error instanceof Error ? error.message : String(error)
+      const base = errorMessage(error)
       throw new Error(`macOS launchd abandon failed (${reason}): ${base}`, { cause: error })
     }
     void bundleRetire.retireUnusedMacDaemonCopy(bundle.directory)
@@ -212,7 +213,7 @@ export async function launchMacDaemonFromStableBundle(
     throw error
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
-  const healthProbe = startDaemonHealthProbe({ forkEntryPath: options.entryFileName ?? '' }, false)
+  const healthProbe = startDaemonHealthProbe({ forkEntryPath: options.entryFileName ?? '' }, null)
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
