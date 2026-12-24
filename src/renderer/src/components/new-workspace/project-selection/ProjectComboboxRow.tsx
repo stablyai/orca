@@ -126,6 +126,7 @@ export function ProjectOptionRow({
       onClick={onCommit}
       className={cn(
         COMBOBOX_MENU_ROW,
+        'min-h-8 py-2',
         showDetail && 'items-start',
         armed && 'bg-accent text-accent-foreground',
         current && !armed && 'bg-accent/60'

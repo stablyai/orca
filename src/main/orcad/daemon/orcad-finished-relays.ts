@@ -1,134 +1,56 @@
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelayInfo,
+  ProviderRelayListResult
+} from '../../daemon/protocol/daemon-provider-relay-protocol'
+import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import { captureProviderRelayInventory } from '../../provider-relay/provider-relay-ownership'
+import { remainingDaemonRequestTimeoutMs } from '../../daemon/launch/daemon-request-deadline'
 
-/**
- * A daemon keeps an ended agent's record (a shared server that idle-stopped) for a day; only a
- * chat agent still running or holding output for its chat is work to wait for.
- */
-async function listRelaysByStart(): Promise<
-  | {
-      close: (relayId: string) => Promise<unknown>
-      relays: ProviderRelayInfo[]
-      protocolVersion: number
-      /** Its exited relays say when their output has all reached the spool. */
-      reportsOutputEnded: boolean
-      /** A newer Orca's daemon: its agents may be ones this build can't judge. */
-      newer: boolean
-    }[]
-  | null
-> {
-  const [{ providerRelayRoute }, { providerRelayChannel }, { isNewerDaemonRelayClient }] =
-    await Promise.all([
-      import('../../provider-relay/provider-relay-route'),
-      import('../../provider-relay/provider-relay-channel'),
-      import('../../daemon/providers/routing/daemon-newer-protocol-relay-clients')
-    ])
-  const route = providerRelayRoute()
-  if (!route) {
-    // No relay route (native Windows): this host keeps no chat agents.
-    return []
+export function isSameRelayStart(client: DaemonClient, instance: string): boolean {
+  return client.isConnected() && client.getDaemonIdentity()?.launchNonce === instance
+}
+
+export async function listOrcadRelays(
+  client: DaemonClient,
+  instance: string,
+  deadlineMs: number,
+  signal: AbortSignal
+): Promise<ProviderRelayListResult> {
+  signal.throwIfAborted()
+  const supportsRelay = client.getDaemonIdentity()?.providerRelay === true
+  if (!supportsRelay || Date.now() >= deadlineMs || !isSameRelayStart(client, instance)) {
+    throw new Error('Relay daemon identity unavailable')
   }
-  // Every daemon start the host can reach, a newer Orca's included; one that can't answer is unknown.
-  const listings = await Promise.all(
-    (await route.all()).map(async (client) => {
-      const channel = providerRelayChannel(client)
-      const listed = await channel.list().catch(() => null)
-      return (
-        listed && {
-          close: (id: string) => channel.close(id),
-          relays: listed.relays,
-          protocolVersion: client.protocolVersion,
-          reportsOutputEnded: listed.reportsOutputEnded === true,
-          newer: isNewerDaemonRelayClient(client)
-        }
-      )
-    })
+  const settle = captureProviderRelayInventory(instance)
+  const budget = remainingDaemonRequestTimeoutMs(deadlineMs)
+  const listing = await client.request<ProviderRelayListResult>('relayList', {}, budget, signal)
+  if (
+    !Array.isArray(listing.relays) ||
+    listing.daemonInstance !== instance ||
+    !isSameRelayStart(client, instance)
+  ) {
+    throw new Error('Relay daemon changed during inventory')
+  }
+  settle?.(new Set(listing.relays.map(({ relayId }) => relayId)))
+  return listing
+}
+
+function relayReadyToReclaim(relay: ProviderRelayInfo): boolean {
+  return (
+    relay.attached === false &&
+    relay.exit != null &&
+    relay.outputEnded === true &&
+    relay.exitDelivered === true &&
+    relay.treeCloseUnproven !== true &&
+    relay.pendingCount === 0 &&
+    Number.isSafeInteger(relay.nextSeq) &&
+    Number.isSafeInteger(relay.ackedSeq) &&
+    relay.ackedSeq >= relay.nextSeq - 1
   )
-  return listings.every((listing) => listing !== null) ? listings : null
 }
 
-async function outstanding(): Promise<(info: ProviderRelayInfo) => boolean> {
-  const [
-    { keptProviderRelayOutstanding, providerRelayAgentReattachable },
-    { keptProviderRelayUnread }
-  ] = await Promise.all([
-    import('../../provider-relay/provider-relay-launch-inventory'),
-    import('../../provider-relay/provider-relay-launch-listing')
-  ])
-  // An agent no integration registered this run (its chats failed to load) may still own unread
-  // output a repaired start would replay, so it's kept, never judged finished.
-  return (info) =>
-    keptProviderRelayOutstanding(info) ||
-    // Exited, but its last output may still be reaching the spool (or the daemon can't say).
-    info.outputEnded !== true ||
-    (keptProviderRelayUnread(info) &&
-      (info.agent === null || !providerRelayAgentReattachable(info.agent)))
-}
-
-/**
- * Chat agents still running or holding output, by the protocol of the daemon keeping them (a newer
- * Orca's daemon among them); null if one can't say. `settled`: none of this build's daemons' agents
- * still runs or is still draining output, so the answer stands until a record or request changes.
- */
-async function tallyOutstandingRelays(): Promise<{
-  byProtocol: Map<number, number>
-  settled: boolean
-} | null> {
-  const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
-  if (!starts) {
-    return null
-  }
-  const byProtocol = new Map<number, number>()
-  let settled = true
-  for (const start of starts) {
-    const count = start.newer ? start.relays.length : start.relays.filter(isOutstanding).length
-    if (count > 0) {
-      byProtocol.set(start.protocolVersion, (byProtocol.get(start.protocolVersion) ?? 0) + count)
-    }
-    // A daemon that can't say when output ends changes its records only by expiring them.
-    settled &&=
-      start.newer ||
-      start.relays.every(
-        (info) => info.exit !== null && (info.outputEnded === true || !start.reportsOutputEnded)
-      )
-  }
-  return { byProtocol, settled }
-}
-
-export async function outstandingRelaysByProtocol(): Promise<Map<number, number> | null> {
-  return (await tallyOutstandingRelays())?.byProtocol ?? null
-}
-
-const total = (byProtocol: ReadonlyMap<number, number>): number =>
-  [...byProtocol.values()].reduce((sum, count) => sum + count, 0)
-
-/** Chat agents still running or holding output, across every daemon start; null if one can't say. */
-export async function countOutstandingRelays(): Promise<number | null> {
-  const byProtocol = await outstandingRelaysByProtocol()
-  return byProtocol ? total(byProtocol) : null
-}
-
-/** The same count, and whether it can only change with a record or a relay request. */
-export async function countSettledOutstandingRelays(): Promise<{
-  count: number
-  settled: boolean
-} | null> {
-  const tally = await tallyOutstandingRelays()
-  return tally && { count: total(tally.byProtocol), settled: tally.settled }
-}
-
-/** Closes admitted at once; each also frees its record's files in the daemon. */
-const CLOSE_CONCURRENCY = 8
-
-/** Ends the records of agents that are done (nothing running, no output for a chat). */
-export async function closeFinishedRelays(): Promise<void> {
-  const [starts, isOutstanding] = await Promise.all([listRelaysByStart(), outstanding()])
-  const finished = (starts ?? [])
-    .filter((start) => !start.newer)
-    .flatMap((start) =>
-      start.relays.filter((info) => !isOutstanding(info)).map((info) => ({ start, info }))
-    )
-  await mapWithConcurrency(finished, CLOSE_CONCURRENCY, ({ start, info }) =>
-    start.close(info.relayId).catch(() => {})
-  )
+export function countOutstandingOrcadRelays(listing: ProviderRelayListResult): number {
+  return listing.closesFinishedRelays === true
+    ? listing.relays.reduce((count, relay) => count + Number(!relayReadyToReclaim(relay)), 0)
+    : listing.relays.length
 }

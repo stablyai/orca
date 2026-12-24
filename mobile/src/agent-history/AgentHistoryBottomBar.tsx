@@ -12,30 +12,36 @@ import {
   AI_VAULT_AGENTS,
   aiVaultAgentLabel,
   type AiVaultAgent,
+  type AiVaultScope,
   type AiVaultSession,
   type AiVaultSort
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 
-// Desktop History's defaults: every agent, most recently updated first.
+// Desktop History's defaults: this workspace, every agent, most recently updated first.
 export const AGENT_HISTORY_DEFAULT_SORT: AiVaultSort = 'updated'
+const AGENT_HISTORY_DEFAULT_SCOPE: AiVaultScope = 'workspace'
 
 export function agentHistoryShowsEveryAgent(agents: readonly AiVaultAgent[]): boolean {
   return AI_VAULT_AGENTS.every((agent) => agents.includes(agent))
 }
 
-/** How many settings differ from the defaults; the bottom bar's filter button shows it. */
-function agentHistoryFilterCount(agents: readonly AiVaultAgent[], sort: AiVaultSort): number {
-  return (
-    (agentHistoryShowsEveryAgent(agents) ? 0 : 1) + (sort === AGENT_HISTORY_DEFAULT_SORT ? 0 : 1)
-  )
-}
-
 type FilterProps = {
   sessions: readonly AiVaultSession[]
+  scope: AiVaultScope
   agents: readonly AiVaultAgent[]
   sort: AiVaultSort
+  onScopeChange: (scope: AiVaultScope) => void
   onAgentsChange: (agents: readonly AiVaultAgent[]) => void
   onSortChange: (sort: AiVaultSort) => void
+}
+
+/** How many settings differ from the defaults; the bottom bar's filter button shows it. */
+function agentHistoryFilterCount({ scope, agents, sort }: FilterProps): number {
+  return (
+    (scope === AGENT_HISTORY_DEFAULT_SCOPE ? 0 : 1) +
+    (agentHistoryShowsEveryAgent(agents) ? 0 : 1) +
+    (sort === AGENT_HISTORY_DEFAULT_SORT ? 0 : 1)
+  )
 }
 
 /** History's bar under the thumb, like the workspace list's: Filter & sort beside search. */
@@ -53,13 +59,13 @@ export function AgentHistoryBottomBar({
 }) {
   const t = useMobileTranslation()
   const [showFilters, setShowFilters] = useState(false)
-  const count = agentHistoryFilterCount(filters.agents, filters.sort)
+  const count = agentHistoryFilterCount(filters)
   return (
     <>
       <BottomSearchBar
         value={query}
         onChangeText={onQueryChange}
-        placeholder={t('agentHistory.panel.placeholder', 'Search sessions, repo:, path:')}
+        placeholder={t('agentHistory.panel.placeholder', 'Search')}
         bottomInset={bottomInset}
         leading={{
           icon: SlidersHorizontal,
@@ -87,18 +93,20 @@ export function AgentHistoryBottomBar({
 function AgentHistoryFilterSheet({
   visible,
   onClose,
-  sessions,
-  agents,
-  sort,
-  onAgentsChange,
-  onSortChange
+  ...filters
 }: FilterProps & { visible: boolean; onClose: () => void }) {
+  const { sessions, scope, agents, sort, onScopeChange, onAgentsChange, onSortChange } = filters
   const t = useMobileTranslation()
   // Only agents with history here: desktop's full list is two dozen rows, most of them empty.
   const listedAgents = useMemo(() => {
     const present = new Set<AiVaultAgent>(sessions.map((session) => session.agent))
     return AI_VAULT_AGENTS.filter((agent) => present.has(agent) || !agents.includes(agent))
   }, [sessions, agents])
+  const scopeOptions: { value: AiVaultScope; label: string }[] = [
+    { value: 'workspace', label: t('agentHistory.panel.workspace', 'Workspace') },
+    { value: 'project', label: t('agentHistory.panel.project', 'Project') },
+    { value: 'all', label: t('agentHistory.panel.all', 'All') }
+  ]
   const sortOptions: { value: AiVaultSort; label: string }[] = [
     { value: 'updated', label: t('agentHistory.viewControls.lastUpdated', 'Last updated') },
     { value: 'created', label: t('agentHistory.viewControls.created', 'Created') }
@@ -111,15 +119,27 @@ function AgentHistoryFilterSheet({
           leading={{
             label: t('agentHistory.filterSheet.reset', 'Reset'),
             onPress: () => {
+              onScopeChange(AGENT_HISTORY_DEFAULT_SCOPE)
               onAgentsChange(AI_VAULT_AGENTS)
               onSortChange(AGENT_HISTORY_DEFAULT_SORT)
             },
-            disabled: agentHistoryFilterCount(agents, sort) === 0
+            disabled: agentHistoryFilterCount(filters) === 0
           }}
           trailing={{ label: t('agentHistory.filterSheet.done', 'Done'), onPress: onClose }}
         />
       </View>
-      <SectionHeader title={t('agentHistory.filterSheet.sortBy', 'Sort by')} first />
+      <SectionHeader title={t('agentHistory.filterSheet.scope', 'Sessions from')} first />
+      <ListGroup>
+        {scopeOptions.map((option) => (
+          <ListRow
+            key={option.value}
+            title={option.label}
+            selected={option.value === scope}
+            onPress={() => onScopeChange(option.value)}
+          />
+        ))}
+      </ListGroup>
+      <SectionHeader title={t('agentHistory.filterSheet.sortBy', 'Sort by')} />
       <ListGroup>
         {sortOptions.map((option) => (
           <ListRow

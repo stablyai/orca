@@ -2,9 +2,8 @@
 // the items the bot set to Needs you. Five rows, then Show N more; approvals never fold. Rows leave as
 // soon as their need clears where Orca reads it, and only focus that leaves with a row moves.
 import { memo, useContext, useLayoutEffect, useMemo, useState } from 'react'
-import { toast } from 'sonner'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { reviewAccessRequest } from '@/lib/bot-access-requests'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
@@ -12,28 +11,24 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import type { BotSessionActivityRow } from '../../../../shared/bots/bot-activity-model'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
-import { approvalDetailPreview } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { manageConnectors } from './bot-connector-descriptions'
 import { openBotAutomation } from './bot-automation-open'
 import { botWorkerRowOpener } from './bot-worker-open'
 import { botActivityRowTitle } from './bot-activity-row-title'
-import { botErrorMessage } from './bot-presentation'
 import { botConnectorTitleText } from './bot-connector-titles'
 import { openBotSession } from './bot-session-open'
 import { useBotHostLabel } from './use-bot-host-label'
-import { useBotSessionPrompt } from './use-bot-session-prompt'
-import { useStructuredAgentSessionAsyncQuestionSkip } from '../native-chat/prompts/use-structured-agent-session-async-question-skip'
 import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '../../../../shared/bots/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
-import { NeedRow, NeedRowBot, StoppedForSignInRow, type StoppedForSignIn } from './BotNeedRow'
+import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
+import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
+import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
 import { connectorNeed } from './bot-connector-need'
 import { BotGroupFacePicturesContext, BotItemFaceFolded } from './items/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../shared/bots/bot-item-status-name'
-
-type ReportApproval = (key: string, approval: boolean) => void
 
 /** Orca's asks as the group lists them, beside the items. */
 export type BotNeedsYouAsks = {
@@ -43,94 +38,19 @@ export type BotNeedsYouAsks = {
   stoppedForSignIn: readonly StoppedForSignIn[]
   /** The item a worker's Dispatch is linked to, whose title its ask takes. */
   itemOf: (dispatchId: string) => BotItem | null
-}
-
-/** A chat waiting on the owner, said as its prompt reads: an approval, a question, else waiting. */
-function SessionNeedRow({
-  bot,
-  needKey,
-  title,
-  sessionId,
-  onOpen,
-  onApproval
-}: {
-  bot: BotOnHost
-  needKey: string
-  title: string
-  sessionId: string
-  onOpen: () => void
-  onApproval: ReportApproval
-}): React.JSX.Element {
-  const t = useTranslate()
-  const { prompt } = useBotSessionPrompt(bot, sessionId)
-  const { awaiting, save } = useStructuredAgentSessionAsyncQuestionSkip(botTarget(bot), sessionId)
-  const approval = prompt?.body.kind === 'approval'
-  // Before paint, so an approval sorts first without showing in its old place.
-  useLayoutEffect(() => {
-    if (!approval) {
-      return undefined
-    }
-    onApproval(needKey, true)
-    return () => onApproval(needKey, false)
-  }, [approval, needKey, onApproval])
-  const action = { label: t('bots.needs.open', 'Open'), onOpen }
-  if (prompt?.body.kind === 'approval') {
-    const { body } = prompt
-    return (
-      <NeedRow
-        kind="approval"
-        title={title}
-        detail={permission(t, body.title || null)}
-        code={body.detail ? approvalDetailPreview(body.detail).split('\n')[0] : null}
-        action={action}
-      />
-    )
-  }
-  // The question the chat waits on without stopping, as its host publishes it; Skip settles it here.
-  const asked = prompt ? null : awaiting
-  return (
-    <NeedRow
-      kind="question"
-      title={title}
-      detail={
-        prompt?.body.kind === 'question'
-          ? prompt.body.question
-          : asked?.text || t('bots.needs.waiting', 'Waiting for you')
-      }
-      action={action}
-      skip={
-        asked && save
-          ? {
-              label: t('components.native-chat.question.skip', 'Skip'),
-              onOpen: () =>
-                void save(asked.itemId).catch((error: unknown) =>
-                  toast.error(botErrorMessage(error))
-                )
-            }
-          : null
-      }
-    />
-  )
-}
-
-/** "Permission · Bash" when the tool is known, else what any approval says. */
-function permission(t: Translate, tool: string | null): string {
-  return tool
-    ? t('bots.needs.permissionTool', 'Permission · {{tool}}', { tool })
-    : t('bots.needs.permission', 'Permission needed')
+  /** Outside source label for an ask in a group's Everything view; null for this group's own asks. */
+  placeOf?: ((need: BotNeedView) => string | null) | null
+  /** Source label for stopped-for-sign-in rows under a group's Everything view. */
+  stoppedPlace?: string | null
 }
 
 /** A worker's terminal or a terminal run asks in its own pane. */
-function paneOpener(row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null {
-  switch (row.kind) {
-    case 'worker':
-      return botWorkerRowOpener(row, botTarget(bot))
-    case 'run':
-      return () => openBotAutomation(bot.hostId, row.automationId, row.runId)
-    case 'thread':
-      return null
-  }
-}
+const paneOpener = (row: BotSessionActivityRow, bot: BotOnHost): (() => void) | null =>
+  row.kind === 'worker'
+    ? botWorkerRowOpener(row, botTarget(bot))
+    : row.kind === 'run'
+      ? () => openBotAutomation(bot.hostId, row.automationId, row.runId)
+      : null
 
 function SessionRowNeed({
   bot,
@@ -167,7 +87,7 @@ function SessionRowNeed({
   const tool = row.kind === 'worker' ? (row.tool ?? null) : null
   const asks =
     row.dot === 'permission'
-      ? permission(t, tool?.name ?? null)
+      ? permissionNeedText(t, tool?.name ?? null)
       : t('bots.needs.waiting', 'Waiting for you')
   return (
     <NeedRow
@@ -279,10 +199,14 @@ const NeedItem = memo(function NeedItem({
 })
 
 /** A group member's ask: its rows show the member's face. */
-function MemberNeedItem(props: React.ComponentProps<typeof NeedItem>): React.JSX.Element {
+function MemberNeedItem(
+  props: React.ComponentProps<typeof NeedItem> & { place: string | null }
+): React.JSX.Element {
   return (
     <NeedRowBot.Provider value={props.bot}>
-      <NeedItem {...props} />
+      <NeedRowPlace.Provider value={props.place}>
+        <NeedItem {...props} />
+      </NeedRowPlace.Provider>
     </NeedRowBot.Provider>
   )
 }
@@ -294,13 +218,9 @@ type GroupRow =
 
 /** A worker's own dot says it waits on a permission; a chat's prompt says so once read; a paired
  *  server's card always asks for one. */
-function knownApproval(need: BotNeedView): boolean {
-  return (
-    need.kind === 'paired-ask' ||
-    (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
-  )
-}
-
+const knownApproval = (need: BotNeedView): boolean =>
+  need.kind === 'paired-ask' ||
+  (need.kind === 'session' && need.row.kind === 'worker' && need.row.dot === 'permission')
 const itemKey = (item: BotItem): string => `item:${item.uid}`
 const NO_ITEMS: readonly BotItem[] = []
 
@@ -311,6 +231,7 @@ export function BotNeedsYouSection({
   renderItem,
   revealUid = null,
   offline = false,
+  expansion,
   focusFallback,
   backRow = null
 }: {
@@ -324,17 +245,21 @@ export function BotNeedsYouSection({
   revealUid?: string | null
   /** The host is offline: the panel's controls are off, the footer too, so every row shows. */
   offline?: boolean
+  /** Controlled expansion state so a parent can keep it across unmounts (e.g. active search). */
+  expansion?: { open: boolean; onOpenChange: (open: boolean) => void }
   /** Takes focus when the focused row leaves and no other row has a control. */
   focusFallback?: React.RefObject<HTMLElement | null>
   /** Back's item row, focused as it mounts. */
   backRow?: { uid: string; ref: (node: HTMLElement | null) => void } | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { needs, stoppedForSignIn, itemOf } = asks
-  const [expanded, setExpanded] = useState(() => {
+  const { needs, stoppedForSignIn, itemOf, placeOf, stoppedPlace = null } = asks
+  const [uncontrolledExpanded, setUncontrolledExpanded] = useState(() => {
     const at = revealUid ? items.findIndex((item) => item.uid === revealUid) : -1
     return at >= 0 && needs.length + stoppedForSignIn.length + at >= NEEDS_YOU_CAP
   })
+  const expanded = expansion ? expansion.open : uncontrolledExpanded
+  const setExpanded = expansion?.onOpenChange ?? setUncontrolledExpanded
   const { approvals, report: onApproval } = useApprovalReports()
   const rows = useMemo<GroupRow[]>(
     () => [
@@ -343,10 +268,10 @@ export function BotNeedsYouSection({
         approval: approvals.has(need.key) || knownApproval(need),
         need
       })),
-      ...stoppedForSignIn.map((row) => ({
-        key: `stopped:${row.key}`,
+      ...stoppedForSignIn.map((s) => ({
+        key: `stopped:${s.key}`,
         approval: false as const,
-        stopped: row
+        stopped: s
       })),
       ...items.map((item) => ({ key: itemKey(item), approval: false as const, item }))
     ],
@@ -357,16 +282,15 @@ export function BotNeedsYouSection({
   // Only a group panel's row faces read whether their row is folded.
   const faces = useContext(BotGroupFacePicturesContext) !== null
   const fold = needsYouFold(rows, { expanded, focusedKey: focus.focusedKey, showAll: offline })
-  const rowCommitted = useNeedsYouRefocus(
-    focus,
-    fold.ordered.map((row) => row.key),
-    focusFallback
-  )
-  if (!fold.folds && expanded && !offline) {
-    // Too few rows to fold: when they grow back, the group starts folded again. Offline shows
-    // every row for now, so an opened group stays open for when the host is back.
-    setExpanded(false)
-  }
+  const rowKeys = fold.ordered.map((r) => r.key)
+  const rowCommitted = useNeedsYouRefocus(focus, rowKeys, focusFallback)
+  const resetExpanded = !fold.folds && expanded && !offline
+  // Too few rows to fold (including approval-adjusted cap): when they grow back, start folded again.
+  useLayoutEffect(() => {
+    if (resetExpanded) {
+      setExpanded(false)
+    }
+  }, [resetExpanded, setExpanded])
   if (rows.length === 0) {
     return null
   }
@@ -377,6 +301,11 @@ export function BotNeedsYouSection({
         <div role="list" aria-label={botItemGroupName('needs_you', t)} className="contents">
           {fold.ordered.map((row) => {
             const folded = !shown.has(row.key)
+            const isBackRow = 'item' in row && row.item.uid === backRow?.uid
+            // Only asks can turn into an approval while folded; items and stopped rows never do.
+            if (folded && !('need' in row) && !isBackRow) {
+              return null
+            }
             const body =
               'need' in row ? (
                 typeof bot === 'function' ? (
@@ -385,12 +314,15 @@ export function BotNeedsYouSection({
                     need={row.need}
                     itemOf={itemOf}
                     onApproval={onApproval}
+                    place={placeOf?.(row.need) ?? null}
                   />
                 ) : (
                   <NeedItem bot={bot} need={row.need} itemOf={itemOf} onApproval={onApproval} />
                 )
               ) : 'stopped' in row ? (
-                <StoppedForSignInRow row={row.stopped} />
+                <NeedRowPlace.Provider value={stoppedPlace}>
+                  <StoppedForSignInRow row={row.stopped} />
+                </NeedRowPlace.Provider>
               ) : (
                 renderItem?.(row.item)
               )
@@ -398,8 +330,8 @@ export function BotNeedsYouSection({
               <div
                 key={row.key}
                 data-need-key={row.key}
-                ref={'item' in row && row.item.uid === backRow?.uid ? backRow.ref : undefined}
-                // Folded rows stay mounted, so a chat that turns into an approval still sorts first.
+                ref={isBackRow ? backRow?.ref : undefined}
+                // Folded asks stay mounted so a chat turning into an approval still sorts first.
                 hidden={folded}
               >
                 {faces ? (

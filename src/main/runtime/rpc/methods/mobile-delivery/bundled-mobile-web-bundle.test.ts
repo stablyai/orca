@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  ensureBundledMobileWebBundleCheckedAsync,
   hasValidBundledMobileWebBundle,
   loadBundledMobileWebBundle
 } from './bundled-mobile-web-bundle'
@@ -25,40 +26,36 @@ afterEach(() => {
 })
 
 describe('hasValidBundledMobileWebBundle', () => {
-  it('returns false when out/mobile-web/manifest.json does not exist', () => {
+  it.each([
+    ['truncated JSON', '{"schemaVersion":1,'],
+    ['an unsupported schema', '{"schemaVersion":999}']
+  ])('only advertises an async validation and revokes it on %s', async (_, invalid) => {
+    const root = join(scratch, 'out', 'mobile-web')
+    writeSyntheticMobileWebBundle(root, 1)
     expect(hasValidBundledMobileWebBundle()).toBe(false)
-  })
-
-  it('returns false when manifest.json is truncated or invalid JSON', () => {
-    const bundleRoot = join(scratch, 'out', 'mobile-web')
-    mkdirSync(bundleRoot, { recursive: true })
-    writeFileSync(join(bundleRoot, 'manifest.json'), '{"schemaVersion":1,', 'utf8')
-
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-  })
-
-  it('returns false when manifest.json does not match the manifest contract', () => {
-    const bundleRoot = join(scratch, 'out', 'mobile-web')
-    mkdirSync(bundleRoot, { recursive: true })
-    writeFileSync(join(bundleRoot, 'manifest.json'), JSON.stringify({ schemaVersion: 999 }), 'utf8')
-
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-  })
-
-  it('caches a validated manifest to avoid repeated sync reads and clears cache when async load sees it gone', async () => {
-    const bundleRoot = join(scratch, 'out', 'mobile-web')
-    mkdirSync(bundleRoot, { recursive: true })
-    writeFileSync(join(bundleRoot, 'manifest.json'), 'not-json', 'utf8')
-    expect(hasValidBundledMobileWebBundle()).toBe(false)
-
-    writeSyntheticMobileWebBundle(bundleRoot, 1)
+    await ensureBundledMobileWebBundleCheckedAsync()
     expect(hasValidBundledMobileWebBundle()).toBe(true)
 
-    // Removing the file does not trigger a repeated sync read while the validated root is cached.
-    rmSync(join(bundleRoot, 'manifest.json'))
+    writeFileSync(join(root, 'manifest.json'), invalid)
     expect(hasValidBundledMobileWebBundle()).toBe(true)
+    expect(await loadBundledMobileWebBundle()).toBeNull()
+    expect(hasValidBundledMobileWebBundle()).toBe(false)
+  })
 
-    // An async load observes the missing file and invalidates the cached verdict.
+  it('leaves an expired miss to the next async status check', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(0)
+    await ensureBundledMobileWebBundleCheckedAsync()
+
+    const root = join(scratch, 'out', 'mobile-web')
+    writeSyntheticMobileWebBundle(root, 2)
+    now.mockReturnValue(4_999)
+    await ensureBundledMobileWebBundleCheckedAsync()
+    now.mockReturnValue(5_000)
+    expect(hasValidBundledMobileWebBundle()).toBe(false)
+
+    await ensureBundledMobileWebBundleCheckedAsync()
+    expect(hasValidBundledMobileWebBundle()).toBe(true)
+    rmSync(join(root, 'manifest.json'))
     expect(await loadBundledMobileWebBundle()).toBeNull()
     expect(hasValidBundledMobileWebBundle()).toBe(false)
   })

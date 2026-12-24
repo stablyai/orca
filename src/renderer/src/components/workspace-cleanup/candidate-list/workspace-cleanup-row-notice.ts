@@ -6,9 +6,11 @@ import {
   formatUnpushedCommitCount,
   formatWorkspaceCleanupIgnoredFilesLabel,
   getUncommittedChangesLabel,
-  getUnpushedCommitsLabel
+  getUnpushedCommitsLabel,
+  getWorkspaceCleanupBlockerLabel
 } from './workspace-cleanup-candidate-labels'
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
+import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
 
 export type WorkspaceCleanupRowNotice = {
   /** Warning for local files at risk; plain for why a row cannot be deleted. */
@@ -16,18 +18,41 @@ export type WorkspaceCleanupRowNotice = {
   text: string
 }
 
-function getCannotDeleteText(candidate: WorkspaceCleanupCandidate, t: Translate): string {
+function getCannotDeleteText(
+  candidate: WorkspaceCleanupCandidate,
+  t: Translate,
+  canForgetLocally: boolean
+): string {
   if (candidate.blockers.includes('folder-repo')) {
     return t(
       'components.workspace.cleanup.row.notGit',
       'Not a git workspace. Remove the project from Orca instead.'
     )
   }
+  if (candidate.blockers.includes('wsl-stopped')) {
+    return t(
+      'components.workspace.cleanup.row.wslStopped',
+      "Can't check its Git state while its WSL distro is unavailable."
+    )
+  }
   if (candidate.blockers.includes('ssh-disconnected')) {
+    if (!canForgetLocally) {
+      return t(
+        'components.workspace.cleanup.row.unreachableReconnectOnly',
+        "Can't reach {{host}}. Reconnect to delete.",
+        { host: getWorkspaceCleanupCandidateHostLabel(candidate, t) }
+      )
+    }
     return t(
       'components.workspace.cleanup.row.unreachable',
       "Can't reach {{host}}. Reconnect to delete, or remove it from Orca.",
       { host: getWorkspaceCleanupCandidateHostLabel(candidate, t) }
+    )
+  }
+  if (candidate.blockers.includes('locked-by-git')) {
+    return t(
+      'worktree.delete.lockedNoReason',
+      'Locked by Git. Run git worktree unlock <worktree-path>, then retry.'
     )
   }
   return t(
@@ -54,6 +79,9 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
         : getUncommittedChangesLabel(t)
     )
   }
+  if (blockers.includes('dirty-editor-buffer')) {
+    parts.push(getWorkspaceCleanupBlockerLabel('dirty-editor-buffer'))
+  }
   if (blockers.includes('ignored-files')) {
     parts.push(formatWorkspaceCleanupIgnoredFilesLabel(git.atRiskLocalFiles, t))
   }
@@ -70,15 +98,28 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
   return parts
 }
 
+const BOT_HOLD_NOTICE_BLOCKERS = [
+  'bot-work-active',
+  'bot-workspace-shared',
+  'bot-storage-unverified'
+] as const
+
+function getBotHoldParts(candidate: WorkspaceCleanupCandidate): string[] {
+  return BOT_HOLD_NOTICE_BLOCKERS.filter((blocker) => candidate.blockers.includes(blocker)).map(
+    (blocker) => getWorkspaceCleanupBlockerLabel(blocker)
+  )
+}
+
 /** The row's one optional second line; null when nothing needs saying. */
 export function getWorkspaceCleanupRowNotice(
   candidate: WorkspaceCleanupCandidate,
   group: WorkspaceCleanupGroup,
-  t: Translate = translate
+  t: Translate = translate,
+  canForgetLocally = canForgetWorkspaceCleanupCandidateLocally(candidate)
 ): WorkspaceCleanupRowNotice | null {
   if (group === 'cannot-delete') {
-    return { tone: 'plain', text: getCannotDeleteText(candidate, t) }
+    return { tone: 'plain', text: getCannotDeleteText(candidate, t, canForgetLocally) }
   }
-  const parts = getLocalFileParts(candidate, t)
+  const parts = [...getLocalFileParts(candidate, t), ...getBotHoldParts(candidate)]
   return parts.length > 0 ? { tone: 'warning', text: parts.join(' · ') } : null
 }

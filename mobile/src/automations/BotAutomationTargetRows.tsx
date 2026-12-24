@@ -55,7 +55,7 @@ function ChoiceRow<Value extends string>(props: {
       title={props.title}
       subtitle={props.subtitle}
       accessibilityLabel={props.subtitle ? `${props.title}, ${props.subtitle}` : undefined}
-      navigates={!props.disabled}
+      picker={!props.disabled}
       disabled={props.disabled}
       onPress={() =>
         props.present({
@@ -163,6 +163,15 @@ export function BotAutomationTargetRows(props: {
             value: 'linear' as const,
             label: t('automations.botTarget.resultsToLinear', 'A Linear issue'),
             renderIcon: () => <MobileConnectorSourceIcon source="linear" size={16} />
+          }
+        ]
+      : []),
+    ...(target.resultsTo === 'owner'
+      ? [
+          {
+            value: 'owner' as const,
+            label: botResultsPlace('owner'),
+            renderIcon: icon(MessageSquare)
           }
         ]
       : []),

@@ -2,7 +2,6 @@ import { answersThroughOutbox } from '../../shared/agent-session/journal/journal
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
 // went and never what it said; an Orca-typed turn of a chat posting to Slack posts its reply too.
 import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { ChatNews } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
 import { connectorFailure } from './external-conversation-failure'
@@ -16,6 +15,7 @@ import type {
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
 import type { TurnLeave } from './external-conversation-thread-leaves'
@@ -43,14 +43,14 @@ export function endAdoptedTurn(
   end: ChatTurnEnd,
   promptsAudience: () => boolean,
   read?: EndedChatTurn
-): void {
+): Promise<void> {
   const failed = end.news.outcome === 'failure'
   const reading: Promise<EndedChatTurn> = read
     ? Promise.resolve(read)
     : failed
       ? end.news.readTurn()
       : (end.news.readAttribution?.() ?? Promise.resolve({}))
-  void reading.then(async (turn) => {
+  return reading.then(async (turn) => {
     if (!end.current()) {
       return
     }
@@ -62,15 +62,36 @@ export function endAdoptedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       origin: 'local',
-      ...(failed ? { failure: connectorFailure(turn.failure, end.agent) } : {})
+      adopted: true,
+      ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
     })
   })
 }
 
+export function turnWithoutShownQuestion(
+  turn: EndedChatTurn,
+  shownIds: ReadonlySet<string> | undefined
+): EndedChatTurn {
+  const stripped = shownIds?.size ? turn.withoutAsyncQuestions?.(shownIds) : null
+  return stripped ? { ...turn, ...stripped, promptShown: true } : turn
+}
+
+export function readTurnWithoutShown(
+  news: Extract<ChatNews, { kind: 'turn-ended' }>,
+  shownIds: ReadonlySet<string> | undefined
+): Promise<EndedChatTurn> {
+  return news.readTurn().then((turn) => turnWithoutShownQuestion(turn, shownIds))
+}
+
 /** Its reply posts after the owner's words: held while their post failed, until Retry or Dismiss,
  *  across a restart too. A quiet result still ends the turn, with no words. */
-export function endMirroredTurn(end: ChatTurnEnd, mirrored: SlackMirrorTurn): void {
-  void end.news.readTurn().then(async (read) => {
+export function endMirroredTurn(
+  end: ChatTurnEnd,
+  mirrored: SlackMirrorTurn,
+  link: ExternalConversationLink,
+  shownAsyncIds?: ReadonlySet<string>
+): Promise<void> {
+  return readTurnWithoutShown(end.news, shownAsyncIds).then(async (read) => {
     if (!end.current()) {
       return
     }
@@ -78,15 +99,15 @@ export function endMirroredTurn(end: ChatTurnEnd, mirrored: SlackMirrorTurn): vo
     if (!end.current()) {
       return
     }
-    const message = read.lastAssistantMessage
+    const message = turnReply(link, read)
     mirrored.release({
       ...end.ended,
       ...end.turnFor(read),
       origin: 'local',
       mirror: true,
-      ...(message && !isQuietBotResult(message) ? { lastAssistantMessage: message } : {}),
+      ...(message ? { lastAssistantMessage: message } : {}),
       ...(end.news.outcome === 'failure'
-        ? { failure: connectorFailure(read.failure, end.agent) }
+        ? { failure: connectorFailure(read.failure, end.agent, end.news.sessionId) }
         : {})
     })
     // Its line posts on its own once its end is let go and taken, kept owed until it posts.
@@ -125,42 +146,59 @@ export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 
 /**
  * A turn that answered requests admitted through the reply outbox: their rows are filled, and a
- * conversation they cover hears the turn's state only (design item 125 §3).
+ * conversation they cover hears the turn's state only (design item 125 §3). A usage-limit-cut
+ * report turn reuses the same pause check and state-only emit with no outbox rows.
  */
 export async function endRepliedTurn(
   end: ChatTurnEnd,
   turn: EndedChatTurn,
   link: ExternalConversationLink,
   links: () => Promise<ConnectorWorkLink[]>,
-  fill: ConversationReplyFill | null | undefined
+  fill: ConversationReplyFill | null | undefined,
+  reportCurrentLink?: () => ExternalConversationLink | undefined
 ): Promise<RepliedTurnEnd> {
   // A reset meanwhile: the end reaches no one, either way.
   if (!end.current()) {
     return 'told'
   }
-  if (!fill || !turn.stamps?.length) {
+  const failure = turnFailure(end, turn)
+  const reportUsageLimit =
+    !turn.stamps?.length &&
+    Boolean(reportCurrentLink) &&
+    answersThroughOutbox(link.source) &&
+    end.news.outcome === 'failure' &&
+    failure.failure?.category === 'usage_limit'
+  if (!fill || (!turn.stamps?.length && !reportUsageLimit)) {
     return 'not-covered'
   }
   if (!turn.turnItemId) {
-    return 'unsafe'
+    return reportUsageLimit ? 'not-covered' : 'unsafe'
   }
-  const failure = turnFailure(end, turn)
   let threw = false
-  const { covered, resumesAt } = await fill({
+  const stamps = turn.stamps ?? []
+  const rawProse = (link.bot ? turn.turnBotProse : turn.turnProse) ?? ''
+  const prose = turn.promptShown && link.bot && !rawProse.trim() ? BOT_QUIET_MARKER : rawProse
+  const { covered, paused, resumesAt } = await fill({
     sessionId: end.news.sessionId,
     turnItemId: turn.turnItemId,
-    stamps: turn.stamps,
+    stamps,
+    ...(reportUsageLimit ? { reportUsageLimit: true as const } : {}),
     ...(turn.opener ? { openerItemId: turn.opener.itemId } : {}),
     outcome: end.news.outcome,
-    prose: (link.bot ? turn.turnBotProse : turn.turnProse) ?? '',
+    ...(turn.steered ? { steered: true as const } : {}),
+    prose,
     ...(link.bot && turn.turnProse ? { earlierProse: turn.turnProse } : {}),
+    ...(turn.promptShown ? { promptShown: true as const } : {}),
     toolsRan: turn.turnToolsRan === true,
     postsUntil: end.ended.at,
     // A leave line owed at this end would post before a retry's answer: no retry then.
-    ...(end.leave.owed ? {} : { live: true as const }),
-    ...(turn.turnAnsweredOthers ? {} : retryAskerOf(turn.opener?.body, turn.stamps)),
+    ...(end.leave.owed ? { left: true as const } : { live: true as const }),
+    ...(turn.turnAnsweredOthers ? {} : retryAskerOf(turn.opener?.body, stamps)),
+    ...(turn.supersededEmpty?.size ? { supersededEmpty: turn.supersededEmpty } : {}),
+    ...(turn.nonLiveMessageIds?.size ? { nonLiveMessageIds: turn.nonLiveMessageIds } : {}),
+    ...(turn.startedMessageIds?.size ? { startedMessageIds: turn.startedMessageIds } : {}),
     bot: Boolean(link.bot),
-    links: link.bot ? await links() : [],
+    links: link.bot && !reportUsageLimit ? await links() : [],
     ...turnTimesOf(end.ended),
     ...failure
   }).catch((error: unknown): FilledTurn => {
@@ -172,7 +210,9 @@ export async function endRepliedTurn(
   // rows were already sent and gone or the fill failed (recovery drains what is left): never also as
   // a full end.
   const outboxed =
-    covered.has(link.externalId) || (answersThroughOutbox(link.source) && stampsName(turn, link))
+    reportUsageLimit ||
+    covered.has(link.externalId) ||
+    (answersThroughOutbox(link.source) && stampsName(turn, link))
   if (!end.current()) {
     return 'told'
   }
@@ -180,13 +220,22 @@ export async function endRepliedTurn(
     return threw ? 'unsafe' : 'not-covered'
   }
   await end.workersChecked()
-  if (end.current()) {
+  const liveLink = reportCurrentLink?.()
+  if (
+    end.current() &&
+    (!reportUsageLimit ||
+      (liveLink !== undefined &&
+        liveLink.bot?.kind !== 'bot-chat' &&
+        liveLink.source === link.source &&
+        liveLink.externalId === link.externalId))
+  ) {
     // The cloud keeps the thread's failure from whichever of this and the reply lands last.
     // Paused with a time the app shows: the thread says when it picks the work up (Phase 1 §4).
     end.emit({
       ...end.ended,
       ...end.turnFor(turn),
       stateOnly: true,
+      ...(paused ? { paused } : {}),
       ...failure,
       ...(resumesAt !== undefined && failure.failure
         ? {
@@ -227,7 +276,7 @@ export function turnFailure(
   turn: EndedChatTurn
 ): { failure?: ReturnType<typeof connectorFailure> } {
   return end.news.outcome === 'failure'
-    ? { failure: connectorFailure(turn.failure, end.agent) }
+    ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) }
     : {}
 }
 
@@ -265,8 +314,11 @@ function ownerDmAnswer(link: ExternalConversationLink, turn: EndedChatTurn): boo
 
 /** The words a turn's end carries: a bot's quiet marker carries none, however many turns it ended. */
 export function turnReply(link: ExternalConversationLink, turn: EndedChatTurn): string | undefined {
-  const message = turn.lastAssistantMessage
-  return link.bot && message && isQuietBotResult(message) ? undefined : message
+  if (!link.bot) {
+    return turn.lastAssistantMessage
+  }
+  const message = turn.turnBotProse || turn.lastAssistantMessage
+  return message ? (connectorReplyWords(message, { bot: true }) ?? undefined) : undefined
 }
 
 /** How a retry of the turn is asked, only when one request opened it (or a continuation of one cut

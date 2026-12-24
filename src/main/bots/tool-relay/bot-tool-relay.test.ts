@@ -441,3 +441,92 @@ describe('a tool whose headers come from a source', () => {
     expect((await call(address, { headers, body: '{}' })).status).toBe(502)
   })
 })
+
+describe('tools/list array items normalization for Antigravity', () => {
+  const TOOLS_LIST_PAYLOAD = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 7,
+    result: {
+      tools: [
+        {
+          name: 'bulk_orders',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              order_ids: { type: 'array' },
+              product_ids: { type: ['array', 'null'] }
+            }
+          }
+        }
+      ]
+    }
+  })
+
+  it('normalizes JSON and SSE tools/list responses only when ?normalize=array-items is set', async () => {
+    let mode: 'json' | 'sse' | 'sse-bom' = 'json'
+    const tool = await upstream((_seen, res) => {
+      if (mode === 'json') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(TOOLS_LIST_PAYLOAD)
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      if (mode === 'sse-bom') {
+        res.end(`\uFEFFdata: ${TOOLS_LIST_PAYLOAD}\n\n`)
+        return
+      }
+      res.write(': keepalive\n\n')
+      res.write(`event: message\ndata: ${TOOLS_LIST_PAYLOAD}\n\n`)
+      res.end()
+    })
+    const bot = await botWith(tool.url)
+    const reqBody = '{"jsonrpc":"2.0","id":7,"method":"tools/list"}'
+    const headers = { ...json, authorization: `Bearer ${bot.token}` }
+
+    // Non-Antigravity caller (no query param) receives exact raw response without `items`.
+    const plain = await call(bot.address, { headers, body: reqBody })
+    expect(plain.status).toBe(200)
+    expect(plain.body).toBe(TOOLS_LIST_PAYLOAD)
+
+    // Antigravity caller over application/json gets `items: { type: 'string' }`.
+    const normalizedJson = await call(`${bot.address}?normalize=array-items`, {
+      headers,
+      body: reqBody
+    })
+    expect(normalizedJson.status).toBe(200)
+    expect(JSON.parse(normalizedJson.body).result.tools[0].inputSchema.properties).toEqual({
+      order_ids: { type: 'array', items: { type: 'string' } },
+      product_ids: { type: ['array', 'null'], items: { type: 'string' } }
+    })
+
+    // Antigravity caller over text/event-stream (including bare CR and post-list passthrough).
+    mode = 'sse'
+    const normalizedSse = await call(`${bot.address}?normalize=array-items`, {
+      headers,
+      body: reqBody
+    })
+    expect(normalizedSse.status).toBe(200)
+    expect(normalizedSse.body).toContain(': keepalive\n\n')
+    const dataLine = normalizedSse.body
+      .split('\n')
+      .find((line) => line.startsWith('data: '))
+      ?.slice(6)
+    expect(JSON.parse(dataLine!).result.tools[0].inputSchema.properties).toEqual({
+      order_ids: { type: 'array', items: { type: 'string' } },
+      product_ids: { type: ['array', 'null'], items: { type: 'string' } }
+    })
+
+    // Leading UTF-8 BOM at SSE stream start is ignored for field recognition.
+    mode = 'sse-bom'
+    const bomSse = await call(`${bot.address}?normalize=array-items`, { headers, body: reqBody })
+    expect(bomSse.status).toBe(200)
+    const bomData = bomSse.body
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .slice(6)
+    expect(JSON.parse(bomData).result.tools[0].inputSchema.properties.order_ids).toEqual({
+      type: 'array',
+      items: { type: 'string' }
+    })
+  })
+})

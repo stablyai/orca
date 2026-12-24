@@ -1,8 +1,9 @@
 /** Own per-tab park clocks, deadlines, and watcher reconciliation so the overlay consumes only the final render verdict. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   findActivityTerminalPortal,
   type ActivityTerminalPortalTarget
@@ -63,8 +64,8 @@ export function useTerminalTabColdParking(args: {
   /** Keep hidden startup probes mounted for their first xterm fit. */
   shouldMeasureHiddenWorktree: boolean
   activityTerminalPortals: ActivityTerminalPortalTarget[]
-  /** Activation-deferred tabs need parked watchers; targeted restrictions stay bounded. */
-  activationDeferredMountTabIds?: ReadonlySet<string> | null
+  /** Tabs with no pane in this mount, so parked watchers observe them at once. */
+  parkedEquivalentMountTabIds?: ReadonlySet<string> | null
 }): ReadonlySet<string> {
   const {
     worktreeId,
@@ -76,7 +77,7 @@ export function useTerminalTabColdParking(args: {
     isForceParked = false,
     shouldMeasureHiddenWorktree,
     activityTerminalPortals,
-    activationDeferredMountTabIds
+    parkedEquivalentMountTabIds
   } = args
   const parkingInputs = useTerminalParkingWorkspaceInputs(worktreeId)
   const parkingInputRevision = parkingInputs.revision
@@ -86,11 +87,13 @@ export function useTerminalTabColdParking(args: {
     ? parkingInputRevision
     : assignments
   const pendingStartupByTabId = usePendingStartupParkPresence(terminalTabs)
-  const terminalParkingEnabled = useAppStore(
-    (state) => state.settings?.terminalHiddenViewParking !== false
+  const terminalParkingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalHiddenViewParking !== false
   )
-  const terminalSshParkingEnabled = useAppStore(
-    (state) => state.settings?.terminalSshViewParking !== false
+  const terminalSshParkingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalSshViewParking !== false
   )
   const terminalPaneSplitMountLeaseTabIds = useSyncExternalStore(
     subscribeTerminalPaneSplitMountLeases,
@@ -283,9 +286,9 @@ export function useTerminalTabColdParking(args: {
       ) {
         parked.add(terminalTab.id)
       }
-      // Activation deferral removes panes immediately, so start their watchers now; targeted restrictions must not expand eager coverage.
+      // Unmounted parked-equivalent tabs have no pane, so watchers must observe them now rather than after the park delay.
       if (
-        activationDeferredMountTabIds?.has(terminalTab.id) &&
+        parkedEquivalentMountTabIds?.has(terminalTab.id) &&
         !hasActivityTerminalPortal &&
         canWatcherCoverParkedTerminalTab(parkingInputs.worktreeId, terminalTab)
       ) {
@@ -298,7 +301,7 @@ export function useTerminalTabColdParking(args: {
     assignments,
     coldParkTerminalPanes,
     coldParkedTerminalTabIds,
-    activationDeferredMountTabIds,
+    parkedEquivalentMountTabIds,
     evictionExemptTerminalTabIds,
     isWorktreeActive,
     shouldMeasureHiddenWorktree,

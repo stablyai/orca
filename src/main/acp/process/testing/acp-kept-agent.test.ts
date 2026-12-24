@@ -7,7 +7,11 @@ import { RelayedProviderChild } from '../../../provider-relay/relayed-provider-c
 import { relayedManagedProcess } from '../../../provider-relay/relayed-managed-process'
 import { createAcpAgentConnection } from '../acp-agent-connection'
 import type { AcpSessionEvent } from '../../protocol/acp-session-events'
+import { ProviderRelayKeptState } from '../../../daemon/provider-relay/provider-relay-kept-state'
+import { jsonRpcResultOf } from '../../../provider-relay/relayed-json-rpc-lines'
+import { ANTIGRAVITY_ACP_DIALECT } from '../../acp-dialects/antigravity-dialect'
 import { acpKeptAgent, restorableAcpSession } from '../acp-kept-agent'
+import { acpRelayKeep } from '../acp-kept-agent-state'
 import { AcpRelayTurns } from '../acp-relay-turns'
 
 const policy = () => ({ idleStopMs: null, markers: [] })
@@ -150,4 +154,126 @@ describe('kept ACP agent reattach', () => {
     // A kept agent running another session than the chat's can't carry it on either.
     expect(restorableAcpSession(acpKeptAgent(live), 's2')).toBeNull()
   })
+
+  it('checks the kept reopen request session id when answer and request share a seq', async () => {
+    let sink: ProviderRelaySink | null = null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relayed child calls only these channel members.
+    const channel = {
+      bind: (_relayId: string, bound: ProviderRelaySink) => {
+        sink = bound
+        return () => {}
+      },
+      attach: async () => {
+        sink?.line('relayInitialize', 0, line({ id: 1, result: { protocolVersion: 1 } }))
+        sink?.line('relayKept', 2, line({ id: 2, result: { configOptions: [] } }))
+        sink?.line(
+          'relayKept',
+          2,
+          line({ id: 2, method: 'session/load', params: { sessionId: 's1', cwd: '/tmp' } })
+        )
+        return {
+          replayThroughSeq: 2,
+          pending: [],
+          maxClientRequestId: 2,
+          initializeResultSent: true,
+          stderrTail: '',
+          exit: null,
+          kept: [
+            { seq: 2, name: 'a:session/load' },
+            { seq: 2, name: 'q:session/load' }
+          ]
+        }
+      },
+      write: async () => ({}),
+      ack: async () => ({}),
+      scheduleAck: () => () => {},
+      close: async () => ({}),
+      detach: async () => ({})
+    } as unknown as ProviderRelayChannel
+    const child = new RelayedProviderChild({
+      channel,
+      relayId: 'r-reopen',
+      pid: 43,
+      policy,
+      passWhileHeld: () => false
+    })
+    await child.start(1)
+    expect(restorableAcpSession(acpKeptAgent(child), 's1')).toMatchObject({
+      kind: 'resume',
+      sessionId: 's1'
+    })
+    expect(restorableAcpSession(acpKeptAgent(child), 's2')).toBeNull()
+  })
+
+  it.each(['session/load', 'session/resume'] as const)(
+    'keeps %s reopen request on a distinct seq so legacy single-line readers never lose the answer',
+    async (method) => {
+      const keptState = new ProviderRelayKeptState()
+      keptState.configure(acpRelayKeep(ANTIGRAVITY_ACP_DIALECT))
+      keptState.sendOnAttach = true
+      const requestLine = line({ id: 2, method, params: { sessionId: 's1', cwd: '/tmp' } })
+      const answerLine = line({ id: 2, result: { configOptions: [] } })
+      keptState.observeRequest('n:2', 2, method, requestLine)
+      keptState.observeAnswer('n:2', true, { seq: 2, line: answerLine })
+      const { records, lines } = keptState.snapshot()
+
+      // Legacy pre-#53558 RelayedProviderKeptLines stored one line per seq in arrival order.
+      const legacyLines = new Map<number, string>()
+      for (const record of records) {
+        legacyLines.set(record.seq, record.line)
+      }
+      const answerEntry = lines.find((entry) => entry.name === `a:${method}`)
+      const requestEntry = lines.find((entry) => entry.name === `q:${method}`)
+      expect(answerEntry).toBeDefined()
+      expect(requestEntry).toBeDefined()
+      expect(requestEntry?.seq).not.toBe(answerEntry?.seq)
+      expect(
+        jsonRpcResultOf(answerEntry ? (legacyLines.get(answerEntry.seq) ?? null) : null)
+      ).toEqual({
+        configOptions: []
+      })
+
+      let sink: ProviderRelaySink | null = null
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the relayed child calls only these channel members.
+      const channel = {
+        bind: (_relayId: string, bound: ProviderRelaySink) => {
+          sink = bound
+          return () => {}
+        },
+        attach: async () => {
+          sink?.line('relayInitialize', 0, line({ id: 1, result: { protocolVersion: 1 } }))
+          for (const record of records) {
+            sink?.line('relayKept', record.seq, record.line)
+          }
+          return {
+            replayThroughSeq: 2,
+            pending: [],
+            maxClientRequestId: 2,
+            initializeResultSent: true,
+            stderrTail: '',
+            exit: null,
+            kept: lines
+          }
+        },
+        write: async () => ({}),
+        ack: async () => ({}),
+        scheduleAck: () => () => {},
+        close: async () => ({}),
+        detach: async () => ({})
+      } as unknown as ProviderRelayChannel
+      const child = new RelayedProviderChild({
+        channel,
+        relayId: `r-${method}`,
+        pid: 44,
+        policy,
+        passWhileHeld: () => false
+      })
+      await child.start(1)
+      expect(restorableAcpSession(acpKeptAgent(child), 's1')).toMatchObject({
+        kind: 'resume',
+        sessionId: 's1'
+      })
+      expect(restorableAcpSession(acpKeptAgent(child), 's2')).toBeNull()
+    }
+  )
 })

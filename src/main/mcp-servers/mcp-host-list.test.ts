@@ -111,7 +111,8 @@ describe("a host's MCP server list", () => {
     expect((await readMcpHostList(folder)).agentFiles).toEqual({
       grok: false,
       cursor: true,
-      droid: false
+      droid: false,
+      antigravity: false
     })
     const [entry] = stored(folder).servers
     expect(JSON.stringify(stored(folder))).not.toContain(SECRET)

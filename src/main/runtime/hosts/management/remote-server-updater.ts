@@ -1,7 +1,9 @@
 import type {
   RemoteServerUpdateInstallMode,
+  RemoteServerUpdateInstallOptions,
   RemoteServerUpdateInstallResult,
-  RemoteServerUpdaterSnapshot
+  RemoteServerUpdaterSnapshot,
+  RemoteServerUpdateSupport
 } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { UpdateCheckOptions } from '../../../../shared/updater/update-status-types'
 
@@ -14,10 +16,18 @@ type RemoteServerUpdaterAdapter = {
     options?: UpdateCheckOptions
   ) => MaybePromise<RemoteServerUpdaterSnapshot>
   download: (runtimeId: string) => MaybePromise<RemoteServerUpdaterSnapshot>
-  install: (runtimeId: string) => MaybePromise<RemoteServerUpdateInstallResult>
+  install: (
+    runtimeId: string,
+    options?: RemoteServerUpdateInstallOptions
+  ) => MaybePromise<RemoteServerUpdateInstallResult>
+  /** Stops admitting operations, cancels the one in flight and resolves once its work has settled. */
+  close?: () => Promise<void>
 }
 
 let configuredInstallMode: RemoteServerUpdateInstallMode = 'unsupported-headless-serve'
+let unavailableReason: Exclude<RemoteServerUpdateSupport['reason'], 'available'> =
+  'updater-unavailable'
+let unavailableManualOnly = false
 
 const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => ({
   appVersion: process.env.ORCA_APP_VERSION ?? '0.0.0-dev',
@@ -25,14 +35,13 @@ const unavailableSnapshot = (runtimeId: string): RemoteServerUpdaterSnapshot => 
   support: {
     installMode: configuredInstallMode,
     automatic: false,
-    reason: 'updater-unavailable'
+    reason: unavailableReason,
+    ...(unavailableManualOnly ? { manualOnly: true as const } : {})
   },
   status: { state: 'idle' }
 })
 
-let configured = false
-let warnedSnapshotUnavailable = false
-let adapter: RemoteServerUpdaterAdapter = {
+const unconfiguredAdapter: RemoteServerUpdaterAdapter = {
   getSnapshot: unavailableSnapshot,
   check: () => {
     throw new Error('remote_update_manual_required')
@@ -45,16 +54,44 @@ let adapter: RemoteServerUpdaterAdapter = {
   }
 }
 
+let configured = false
+let warnedSnapshotUnavailable = false
+let adapter: RemoteServerUpdaterAdapter = unconfiguredAdapter
+
+// Why: shared-worker test files reuse this module, so a launch gate's unavailable reason leaked into later files.
+export function resetRemoteServerUpdaterForTests(): void {
+  configuredInstallMode = 'unsupported-headless-serve'
+  unavailableReason = 'updater-unavailable'
+  unavailableManualOnly = false
+  configured = false
+  warnedSnapshotUnavailable = false
+  adapter = unconfiguredAdapter
+}
+
+export function setRemoteServerUpdaterUnavailable(
+  reason: Exclude<RemoteServerUpdateSupport['reason'], 'available'>,
+  options?: { manualOnly?: true }
+): void {
+  unavailableReason = reason
+  unavailableManualOnly = options?.manualOnly === true
+}
+
 export function configureRemoteServerUpdater(
   next: RemoteServerUpdaterAdapter,
-  installMode: RemoteServerUpdateInstallMode
+  installMode: RemoteServerUpdateInstallMode,
+  advertisesCapability = true
 ): void {
   adapter = next
   configuredInstallMode = installMode
-  configured = true
+  configured = advertisesCapability
 }
 
-// Why: orcad never wires an updater, so it must not advertise updater.remote-control.v1.
+/** Host shutdown joins the updater's in-flight work here; a host whose updater owns none resolves at once. */
+export async function closeRemoteServerUpdater(): Promise<void> {
+  await adapter.close?.()
+}
+
+// Why: a host without an enabled updater must not advertise updater.remote-control.v1 or updater.pinned-version.v1.
 export function isRemoteServerUpdaterConfigured(): boolean {
   return configured
 }
@@ -89,7 +126,8 @@ export async function downloadRemoteServerUpdater(
 }
 
 export async function installRemoteServerUpdater(
-  runtimeId: string
+  runtimeId: string,
+  options?: RemoteServerUpdateInstallOptions
 ): Promise<RemoteServerUpdateInstallResult> {
-  return await adapter.install(runtimeId)
+  return options ? await adapter.install(runtimeId, options) : await adapter.install(runtimeId)
 }

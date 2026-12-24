@@ -111,10 +111,12 @@ export function agentSessionAdmissionWriteRefusal(
   if (isAgentSessionAttachmentExpiredError(error)) {
     return agentSessionAttachmentExpiredRefusal(error)
   }
-  // Preserve typed refusals, corrupt-database errors and newer-version guards; never retry writes past them.
+  // Preserve typed refusals, corrupt-database or full-disk errors and newer-version guards; never retry writes past them.
+  const openFailure = classifyJournalOpenFailure(error)
   if (
     isAgentSessionRefusalError(error) ||
-    classifyJournalOpenFailure(error) === 'journalCorrupt' ||
+    openFailure === 'journalCorrupt' ||
+    openFailure === 'journalStorageFull' ||
     isJournalWrittenByNewerOrca(error)
   ) {
     return { ok: false, refusal: journalOpenRefusal(error) }

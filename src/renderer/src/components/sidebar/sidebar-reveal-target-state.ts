@@ -11,28 +11,36 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import {
+  selectLineageStoreInstallationId,
+  selectSidebarChildrenByParentIdentity
+} from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import {
   getIndexedAllWorktrees,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import {
-  readBotHostIds,
-  readBotHostState,
-  readBots,
-  subscribeToBotChanges
-} from '@/lib/bot-catalog-snapshot'
+import { readBotHostIds, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { isBotHostDown } from '@/lib/bot-host-views'
 import { readBotGroups, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
 import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { selectBotsListed, selectProjectsListed } from './sidebar-section-visibility'
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-entry-keys'
 import { getKnownSidebarWorktreeById } from '@/components/sidebar/worktree-list/navigation/folder-reveal'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { lineageStoreKeyOfRow } from '../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import {
+  folderWorkspaceKey,
+  getActiveSidebarWorkspaceId
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   buildBotWorkerOwners,
   resolveSidebarRevealTarget,
@@ -49,6 +57,7 @@ type OwnerEntry = {
   kind: 'bot' | 'group'
   entryKey: string
   home: FolderWorkspace
+  botId?: string
   paused: boolean
   hostId: ExecutionHostId
 }
@@ -82,11 +91,12 @@ function ownerEntries(
       : getHostKeyedBotSidebarEntries(
           bots,
           groups,
-          withKeptBotHomes(folderWorkspaces, hostIds)
+          withKeptBotHomes(folderWorkspaces, hostIds, bots)
         ).map((entry) => ({
           kind: entry.kind,
           entryKey: entry.id,
           home: entry.home,
+          ...(entry.kind === 'bot' ? { botId: entry.bot.id } : {}),
           paused: entry.kind === 'bot' && entry.bot.paused,
           hostId: entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
         }))
@@ -95,7 +105,7 @@ function ownerEntries(
 }
 
 // The sidebar's lineage is read only while a bot could list a worker: some bot, bots on, and
-// Hide bot workspaces on (the Projects list's own rule, useBotListedWorktreeIdentities).
+// Hide bot workspaces on (the Projects list's own rule, useBotHiddenWorktreeIdentities).
 function workerOwners(
   state: AppState,
   statuses: RuntimeStatuses,
@@ -106,14 +116,31 @@ function workerOwners(
     return NO_WORKER_OWNERS
   }
   const childrenByParent = selectSidebarChildrenByParentIdentity(state, statuses)
-  const inputs = [entries, childrenByParent]
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const folders = selectFolderWorkspaces(state) ?? []
+  const installationIds = entries.map((entry) => {
+    const storeKey = lineageStoreKeyOfRow({ id: '', hostId: entry.hostId })
+    return storeKey !== undefined
+      ? selectLineageStoreInstallationId(state, statuses, storeKey)
+      : undefined
+  })
+  const installationKey = installationIds.map((id) => id ?? '').join('\n')
+  const inputs = [entries, childrenByParent, worktreesByRepo, folders, installationKey]
   if (lastWorkerOwners && sameInputs(lastWorkerOwners.inputs, inputs)) {
     return lastWorkerOwners.owners
   }
-  const owners = buildBotWorkerOwners(
-    entries.map((entry) => ({ ...entry, hidden: false, hostDown: false })),
-    childrenByParent
-  )
+  const rows = [
+    ...getIndexedAllWorktrees(worktreesByRepo),
+    ...folders.map((folder) => getFolderWorkspaceWorktree(folder))
+  ]
+  const bots: SidebarRevealOwner[] = []
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i]!
+    if (entry.kind === 'bot') {
+      bots.push({ ...entry, installationId: installationIds[i], hidden: false, hostDown: false })
+    }
+  }
+  const owners = buildBotWorkerOwners(bots, childrenByParent, rows)
   lastWorkerOwners = { inputs, owners }
   return owners
 }
@@ -125,15 +152,24 @@ function ownerInputs(
   groups: readonly BotGroup[]
 ): SidebarWorkspaceOwnerInputs {
   const entries = ownerEntries(bots, groups, selectFolderWorkspaces(state) ?? [], readBotHostIds())
-  const botsEnabled = selectBotsEnabled(state)
-  const hideBotCreatedWorkspaces = state.hideBotCreatedWorkspaces !== false
+  const botsEnabled = selectBotsListed(state)
+  const hideBotCreatedWorkspaces =
+    state.hideBotCreatedWorkspaces !== false || !selectProjectsListed(state)
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
+  const hideShared = state.botSidebarView?.hideSharedBots === true
+  const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
+  const visibleHostIds = state.botsVisibleHostIds ?? null
   const owners: SidebarRevealOwner[] = entries.map((entry) => ({
     kind: entry.kind,
     entryKey: entry.entryKey,
     home: entry.home,
-    hidden: hidePausedBots && entry.paused,
-    hostDown: readBotHostState(entry.hostId) === 'offline'
+    hidden:
+      (hidePausedBots && entry.paused) ||
+      (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
+      (hidePoppedOut &&
+        getWorkspaceMarkerWindowKey(folderWorkspaceKey(entry.home.id), entry.hostId) !== null) ||
+      !botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost),
+    hostDown: isBotHostDown(entry.hostId)
   }))
   return {
     botsEnabled,
@@ -166,7 +202,7 @@ function targetFrom(
     state.activeWorkspaceKey,
     state.activeWorktreeId
   )
-  return resolveSidebarRevealTarget({
+  const target = resolveSidebarRevealTarget({
     ...ownerInputs(state, statuses, bots, groups),
     activeView: state.activeView,
     activeWorkspaceId,
@@ -174,6 +210,9 @@ function targetFrom(
     frontTab: selectFrontTab(state),
     activeIsArchived: activeWorkspaceId ? activeIsArchived(state, activeWorkspaceId) : false
   })
+  return target.section === 'projects' && !selectProjectsListed(state)
+    ? { section: 'none', reason: 'projects-hidden' }
+    : target
 }
 
 /** What "Reveal current" points at right now, for a click or a command. */

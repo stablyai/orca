@@ -10,6 +10,7 @@ import type {
 } from '../../../../../../shared/jira/jira-types'
 import { applyJiraIssueKeyCasing } from '../../../../../../shared/workspace/naming/workspace-name'
 import type { WorkspaceSeedNameOptions } from '../../../../../../shared/workspace/naming/workspace-name'
+import { foldLatinAccents } from '../../../../../../shared/text/latin-accent-folding'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import { buildJiraIssuePrompt } from '../creation/jira-prompt-templates'
 import {
@@ -72,11 +73,12 @@ export function buildJiraBranchName(
   issue: Pick<JiraIssue, 'key' | 'title'>,
   options: WorkspaceSeedNameOptions = {}
 ): string {
-  const slug = issue.title
+  const slug = foldLatinAccents(issue.title)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 52)
+    .replace(/-+$/, '')
   return applyJiraIssueKeyCasing(
     `${issue.key.toLowerCase()}${slug ? `-${slug}` : ''}`,
     issue.key,

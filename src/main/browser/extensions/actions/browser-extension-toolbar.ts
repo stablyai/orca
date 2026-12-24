@@ -47,6 +47,7 @@ import {
 import { openBrowserExtensionTab } from '../tabs-and-windows/browser-extension-tab-open'
 import { getPinnedBrowserExtensionIds } from './browser-extension-toolbar-pins'
 import { getBrowserExtensionMainWindow } from '../tabs-and-windows/browser-extension-window-model'
+import { sendToAllFullWindowsOrFallback } from '../../../window/app-window-routing'
 import {
   parseChromeExtensionUrl,
   resolveBrowserExtensionRequestedUrl
@@ -82,10 +83,11 @@ async function describeToolbarAction(
 ): Promise<BrowserExtensionToolbarAction> {
   const installed = getBrowserExtensionInstallStore().get(extension.id)
   const details = getBrowserExtensionActionState(page.profileId, extension).get(page.contents.id)
+  const name = installed?.name ?? extension.name
   return {
     extensionId: extension.id,
-    name: installed?.name ?? extension.name,
-    title: details.title,
+    name,
+    title: details.title || name,
     iconDataUrl: await resolveActionIconDataUrl(extension.path, details.icon),
     badgeText: details.badgeText,
     badgeBackgroundColor: browserExtensionColorToCss(details.badgeBackgroundColor),
@@ -269,7 +271,7 @@ export function installBrowserExtensionToolbarNotifications(): void {
       changedTimer = null
       const mainWindow = getBrowserExtensionMainWindow()
       for (const changed of changedProfiles) {
-        mainWindow?.webContents.send(BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
+        sendToAllFullWindowsOrFallback(mainWindow, BROWSER_EXTENSION_TOOLBAR_CHANGED_CHANNEL, {
           profileId: changed
         })
       }

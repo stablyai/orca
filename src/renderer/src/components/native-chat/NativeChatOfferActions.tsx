@@ -168,7 +168,7 @@ export function NativeChatOfferActions({
   offer: Pick<NativeChatOffer, 'dismissed' | 'dismiss'>
   /** Quiet controls on the left, such as Edit. */
   start?: ReactNode
-  children: ReactNode
+  children?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   return (
