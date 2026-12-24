@@ -1,5 +1,24 @@
-import { expect, it } from 'vitest'
+import { rmSync } from 'node:fs'
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  createBoundRun,
+  createDatabase,
+  createRuntime,
+  insertDirectRunMessage,
+  isMailboxPointer,
+  pointerCount,
+  PTY_ID,
+  temporaryDirectories,
+  TERMINAL_HANDLE
+} from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { startHeldPromptPane } from './held-agent-prompt-pane.test-support'
+
+afterEach(() => {
+  vi.useRealTimers()
+  for (const directory of temporaryDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
 
 const RULE = '─'.repeat(80)
 const claude = (text: string): string =>
@@ -81,3 +100,47 @@ it.each<{
     }
   }
 )
+
+it('dispatches while the composer holds a mail notice that still waits for its Enter', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-dispatch-over-mail-notice-')
+  const { runtime, write } = await createRuntime(db, {
+    launchAgent: 'claude',
+    foregroundProcess: 'claude',
+    size: { cols: 240, rows: 40 }
+  })
+  try {
+    await runtime.listTerminals()
+    let seq = 1
+    write.mockImplementation((_ptyId: string, data: string) => {
+      if (isMailboxPointer(data)) {
+        runtime.onPtyData(PTY_ID, claude(data.trim()), ++seq)
+      }
+      return true
+    })
+    runtime.onPtyData(PTY_ID, `\x1b]0;✳ Claude Code\x07${claude('')}`, seq)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    insertDirectRunMessage(db, createBoundRun(db, 'Mail, then a dispatch').id, 'Incoming update')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    expect(pointerCount(write)).toBe(1)
+
+    const cancel = new AbortController()
+    const sent = runtime.sendTerminalAgentPrompt(TERMINAL_HANDLE, 'Carry out the task.', {
+      inputKind: 'orchestration',
+      refuseComposerDraft: true,
+      signal: cancel.signal
+    })
+    const settled = sent.catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(100)
+
+    const written = write.mock.calls.map(([, data]) => String(data))
+    expect(written).not.toContain('\r')
+    expect(written.at(-1)).toContain('Carry out the task.')
+    cancel.abort()
+    await settled
+  } finally {
+    db.close()
+  }
+})

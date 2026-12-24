@@ -130,7 +130,11 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
         this.throwIfAgentPromptPermissionReturned(baseline, current)
       }
       this.assertAgentPromptPermissionSafe(baseline, current)
-      if (options.refuseComposerDraft) {
+      // Orca's own mail notice may sit in the box until its Enter; the sender can't clear it.
+      if (
+        options.refuseComposerDraft &&
+        !this.orchestrationMailboxPointerDelivery.hasFlight(ptyId)
+      ) {
         assertAgentComposerEmpty(
           handle,
           this.readWholeScreenModel(ptyId),
