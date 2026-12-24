@@ -92,6 +92,7 @@ import {
 } from '../../../../runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { runtimeTerminalErrorMessage } from '../../../../runtime/hosted-terminals/streams/runtime-terminal-error-message'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { getRemoteRuntimeTerminalMultiplexer } from '../../../../runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry'
 import { REMOTE_TERMINAL_SNAPSHOT_TOO_LARGE } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-policy'
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
@@ -1440,12 +1441,26 @@ export function createRemoteRuntimePtyTransport(
     } satisfies PtyConnectResult
   }
 
+  // Why relayed only: this computer's own WSL hosts wake just for calls tagged `wake`, and a background call can't wait on one.
+  function unaskedOnRelayedHost(): boolean {
+    return (
+      !userWakeRequested &&
+      !userAskedReconnect &&
+      parseRelayedWslHostEnvironmentId(currentRuntimeEnvironmentId) !== null
+    )
+  }
+
+  // The first open is the user's; once it fails, every repeat is the pane's own until they ask again.
+  function retriesUnaskedOnRelayedHost(): boolean {
+    return recovery.currentPhase !== 'idle' && unaskedOnRelayedHost()
+  }
+
   async function callRuntimeForEnvironment<TResult>(
     environmentId: string,
     method: string,
     params?: unknown,
     timeoutMs = 15_000,
-    background = false
+    background = retriesUnaskedOnRelayedHost()
   ): Promise<TResult> {
     const response = await window.api.runtimeEnvironments.call({
       selector: environmentId,
@@ -1479,13 +1494,12 @@ export function createRemoteRuntimePtyTransport(
     params?: unknown,
     timeoutMs?: number
   ): Promise<TResult> {
-    const background = !userWakeRequested && !userAskedReconnect
     return callRuntimeForEnvironment(
       currentRuntimeEnvironmentId,
       method,
       params,
       timeoutMs,
-      background
+      unaskedOnRelayedHost()
     )
   }
 
@@ -1574,6 +1588,7 @@ export function createRemoteRuntimePtyTransport(
             throw statusError
           }
           setAwaitingSshSignIn(false)
+          clearUserWake()
           const startsRecovery = recoveryDeadlineAt === null
           recoveryDeadlineAt ??= Date.now() + REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS
           if (startsRecovery && !recovery.isActive) {
@@ -1619,6 +1634,8 @@ export function createRemoteRuntimePtyTransport(
           throw error
         }
         setAwaitingSshSignIn(false)
+        // This loop repeats without a phase change, so the user's wake ends here with its attempt.
+        clearUserWake()
         if (kind === 'agent-session') {
           agentSessionRequiresHostAuthorityReplay = true
         } else {
@@ -1956,7 +1973,13 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     try {
-      await callRuntimeForEnvironment(environmentId, 'terminal.close', { terminal: targetHandle })
+      await callRuntimeForEnvironment(
+        environmentId,
+        'terminal.close',
+        { terminal: targetHandle },
+        undefined,
+        false
+      )
     } catch {
       // Best-effort parity with local disconnect/kill.
     }
@@ -3789,6 +3812,8 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<PtyConnectResult | undefined> {
     if (!replay) {
       settleSignInConnectWait()
+      // Why: a new open (Restart on a parked pane) is the user's, unlike the parked retry it replaces.
+      userAskedReconnect ||= recovery.currentPhase !== 'idle'
     }
     // Why: a brand-new pane shows no old screen, so its typing belongs to the terminal it creates.
     const newTerminal =
@@ -3870,6 +3895,14 @@ export function createRemoteRuntimePtyTransport(
           undefined,
           connectLifecycleEpoch
         )
+      }
+
+      if (retriesUnaskedOnRelayedHost()) {
+        // Why: the launch's own capability probes are untagged, so prove the host is up before any runs.
+        await callRuntime('status.get', undefined, 5_000)
+        if (destroyed || lifecycleEpoch !== connectLifecycleEpoch) {
+          return
+        }
       }
 
       // Why: every path below subscribes after its host RPCs; opening the stream alongside saves a round trip.

@@ -84,6 +84,28 @@ it('lets only the user, not its own reattach, wake an idle-stopped host', async 
   await vi.waitFor(() => expect(wakes).toContain(true))
 })
 
+it.each(['web-terminal-host-tab-1', 'tab-1'])(
+  'lets a failed first open of %s wake an idle-stopped host only when the user asks again',
+  async (tabId) => {
+    const { transport } = await createPane(wsl, true, tabId)
+    onTestFinished(() => transport.destroy?.())
+    const wakes: boolean[] = []
+    bridge.runtimeCall.mockImplementation(async ({ background }) => {
+      wakes.push(background !== true)
+      return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'asleep' } }
+    })
+    void transport.connect({ url: '', callbacks: {} })
+    await vi.waitFor(() => expect(wakes).toContain(false), 5_000)
+    expect(wakes[0]).toBe(true)
+    expect(wakes.lastIndexOf(true)).toBeLessThan(wakes.indexOf(false))
+
+    wakes.length = 0
+    transport.wakeForUse?.()
+    transport.retryRecovery?.(true)
+    await vi.waitFor(() => expect(wakes).toContain(true), 5_000)
+  }
+)
+
 it.each([
   ['destroyed', 7],
   ['destroyed then rotated', 8],
