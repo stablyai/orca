@@ -8,6 +8,7 @@ import {
   type PushCoverageResult,
   NotificationRegisterPushParams,
   NotificationReportDesktopPresenceParams,
+  NotificationUnregisterPushParams,
   NotificationUnsubscribeParams,
   NotificationsSubscribeParams
 } from '../../../../../shared/rpc-contract/notifications/notifications-params'
@@ -155,13 +156,13 @@ export const NOTIFICATION_METHODS = [
     name: 'notifications.unregisterPush',
     permission: 'pairing-admin',
     share: 'not-shared',
-    params: null,
+    params: NotificationUnregisterPushParams,
     // Durable gateway deletion lets unregister succeed even while the gateway is offline.
-    handler: async (_params, { runtime, clientKind, pairedDeviceId }) => {
+    handler: async (params, { runtime, clientKind, pairedDeviceId }) => {
       if (clientKind !== 'mobile' || !pairedDeviceId) {
         return { unregistered: false }
       }
-      return await runtime.unregisterMobilePushDevice(pairedDeviceId)
+      return await runtime.unregisterMobilePushDevice(pairedDeviceId, params.tokenDigest)
     }
   })
 ]

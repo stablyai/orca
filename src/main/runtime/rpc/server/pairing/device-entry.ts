@@ -38,8 +38,6 @@ export type DeviceEntry = {
   pairingReach?: RuntimePairingReach
   // Persist push across desktop restart; older registries have none.
   pushRegistration?: MobilePushRegistration
-  // True once a forked mobile row stored its own push registration; stops repeated opt-outs from clearing a distinct-token anchor.
-  hasRegisteredOwnPush?: true
   // Relayed phones lose access with their parent desktop grant.
   parentDeviceId?: string
   // The Orca account a paired desktop says it is signed in to (a plain claim, set on each connect);
@@ -258,11 +256,5 @@ export function withPushRegistration(
   registration: MobilePushRegistration | null
 ): DeviceEntry {
   const { pushRegistration: _dropped, ...rest } = device
-  return registration
-    ? {
-        ...rest,
-        pushRegistration: registration,
-        ...(device.forkedFrom !== undefined ? { hasRegisteredOwnPush: true as const } : {})
-      }
-    : rest
+  return registration ? { ...rest, pushRegistration: registration } : rest
 }

@@ -31,11 +31,11 @@ import {
   getDevicePushToken,
   type MobilePushToken
 } from './push-registration/push-token'
+import { pushTokenOrTimeout } from './push-registration/push-token-timeout'
 import { clearAppIconBadge } from './push-registration/app-icon-badge'
 
 const REQUEST_TIMEOUT_MS = 5_000
 const REMOVAL_TIMEOUT_MS = 2_000
-const TOKEN_TIMEOUT_MS = 2_000
 
 type RegistrationRecords = { registered: Set<string>; pending: Set<string> }
 
@@ -108,6 +108,15 @@ async function currentToken(): Promise<MobilePushToken | null> {
   return tokenPromise
 }
 
+// Several phones can share one pairing, so an opt-out names the phone it is for.
+async function unregisterThisPhone(
+  client: UnvalidatedRpcRequestPort,
+  timeoutMs: number
+): Promise<boolean> {
+  const token = await pushTokenOrTimeout(currentToken()).catch(() => null)
+  return sendUnregister(client, token, timeoutMs)
+}
+
 async function reconcileHost(hostId: string): Promise<void> {
   const state = hostsById.get(hostId)
   const client = state?.connection.client
@@ -119,7 +128,7 @@ async function reconcileHost(hostId: string): Promise<void> {
   const value = await readRecords()
   // Unregister intent takes priority even before the capability probe answers.
   if (value.pending.has(hostId)) {
-    if (state.supported === false || !(await sendUnregister(client, REQUEST_TIMEOUT_MS))) {
+    if (state.supported === false || !(await unregisterThisPhone(client, REQUEST_TIMEOUT_MS))) {
       return
     }
     await mutateRecords((current) => {
@@ -150,7 +159,7 @@ async function reconcileHost(hostId: string): Promise<void> {
   }
   if (!(await loadPushNotificationsEnabled())) {
     // Saved consent recovers a disable even if its pending-record write failed.
-    if (await sendUnregister(client, REQUEST_TIMEOUT_MS)) {
+    if (await unregisterThisPhone(client, REQUEST_TIMEOUT_MS)) {
       await mutateRecords((current) => {
         current.pending.delete(hostId)
         current.registered.delete(hostId)
@@ -161,13 +170,7 @@ async function reconcileHost(hostId: string): Promise<void> {
   if (AppState.currentState !== 'active') {
     return
   }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const token = await Promise.race([
-    currentToken(),
-    new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), TOKEN_TIMEOUT_MS)
-    })
-  ]).finally(() => clearTimeout(timer))
+  const token = await pushTokenOrTimeout(currentToken())
   const filter = notificationPreferencesFilter(await loadNotificationDeliveryPreferences())
   if (
     !token ||
@@ -276,7 +279,7 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
   }
   await state?.chain
   if (state?.connection.client && state.supported !== false) {
-    await sendUnregister(state.connection.client, REMOVAL_TIMEOUT_MS)
+    await unregisterThisPhone(state.connection.client, REMOVAL_TIMEOUT_MS)
   }
   await mutateRecords((current) => {
     current.registered.delete(hostId)

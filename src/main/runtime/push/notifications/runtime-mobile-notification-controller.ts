@@ -76,7 +76,7 @@ export type MobileNotificationEvent =
 export type MobilePushRegistrar = {
   test(deviceId: string): Promise<MobilePushTestResult>
   register(input: MobilePushRegisterInput): Promise<MobilePushRegisterResult>
-  unregister(deviceId: string): Promise<{ unregistered: boolean }>
+  unregister(deviceId: string, tokenDigest?: string): Promise<{ unregistered: boolean }>
   coveredTokenDigests(request: Rpc.PushCoverageRequest): Promise<Rpc.PushCoverageResult>
 }
 
@@ -149,8 +149,11 @@ export class RuntimeMobileNotificationController {
     return (await this.pushRegistrar?.test(deviceId)) ?? { accepted: false, reason: 'unavailable' }
   }
 
-  async unregisterPushDevice(deviceId: string): Promise<{ unregistered: boolean }> {
-    return (await this.pushRegistrar?.unregister(deviceId)) ?? { unregistered: false }
+  async unregisterPushDevice(
+    deviceId: string,
+    tokenDigest?: string
+  ): Promise<{ unregistered: boolean }> {
+    return (await this.pushRegistrar?.unregister(deviceId, tokenDigest)) ?? { unregistered: false }
   }
 
   /** The subset of these phones this host pushes itself; empty when it pushes none. */
