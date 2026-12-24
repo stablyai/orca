@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 import { linearAddIssueComment } from '@/runtime/linear/runtime-linear-issue-client'
 import { LinearIssueCommentFooter } from './linear-item-drawer-comment-footer'
@@ -57,4 +58,37 @@ it('keeps edits typed while a send is in flight after it succeeds', async () => 
 
   await act(async () => finishSend())
   expect(textarea).toHaveProperty('value', 'Follow-up question')
+})
+
+it('reports a comment refused after the issue was left and keeps its text for that issue', async () => {
+  const showError = vi.spyOn(toast, 'error')
+  let refuse: () => void = () => {}
+  vi.mocked(linearAddIssueComment).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        refuse = () => resolve({ ok: false, error: 'No permission' })
+      })
+  )
+  const openIssue = (issueId: string) => {
+    const { unmount } = render(
+      <LinearIssueCommentFooter issueId={issueId} onCommentAdded={vi.fn()} />
+    )
+    return { unmount, box: screen.getByPlaceholderText<HTMLTextAreaElement>('Add a comment…') }
+  }
+  const first = openIssue('issue-left')
+  fireEvent.change(first.box, { target: { value: 'Long answer' } })
+  await act(async () => {
+    fireEvent.keyDown(first.box, { key: 'Enter', metaKey: true })
+  })
+  first.unmount()
+
+  const whileSending = openIssue('issue-left')
+  expect(whileSending.box.value).toBe('')
+  whileSending.unmount()
+  await act(async () => refuse())
+
+  expect(showError).toHaveBeenCalledWith('Failed to add comment', { description: 'No permission' })
+  expect(openIssue('issue-left').box.value).toBe('Long answer')
+  cleanup()
+  expect(openIssue('another-issue').box.value).toBe('')
 })
