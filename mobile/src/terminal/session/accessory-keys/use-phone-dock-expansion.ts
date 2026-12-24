@@ -2,13 +2,31 @@ import { useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { useBackClaim } from '../../../navigation/use-back-claim'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
-import { sessionCommandDockShown } from '../../../session/mobile-session-command-dock-shown'
+import {
+  sessionCommandDockShown,
+  type SessionCommandDockVisibilityState
+} from '../../../session/mobile-session-command-dock-shown'
 import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
 import { PHONE_DOCK_MIN_WIDTH, phoneDockHeight } from './phone-dock-geometry'
 
 // Let the shell report the keyboard's dismissal, then expire the tap if it never does.
 const KEYBOARD_DISMISS_TIMEOUT_MS = 750
 type MoreRequest = { scope: string; mode: 'inline' | 'await-keyboard' | 'sheet' }
+
+export type PhoneDockExpansionController = Pick<
+  MobileSessionController,
+  | 'activeHandle'
+  | 'activeSessionTab'
+  | 'hostId'
+  | 'worktreeId'
+  | 'selectModeActive'
+  | 'showCustomKeyModal'
+  | 'deleteKeyTarget'
+  | 'terminalKeyboardMetrics'
+  | 'cancelPendingInlineAttachment'
+  | 'dismissSoftwareKeyboard'
+> &
+  SessionCommandDockVisibilityState
 
 export function usePhoneDockExpansion({
   controller,
@@ -17,7 +35,7 @@ export function usePhoneDockExpansion({
   width,
   keyboardLift
 }: {
-  controller: MobileSessionController
+  controller: PhoneDockExpansionController
   enabled: boolean
   terminalHeight: number
   width: number

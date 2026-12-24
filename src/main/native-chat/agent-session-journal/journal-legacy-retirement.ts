@@ -30,6 +30,7 @@ import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalSqlConversions } from './journal-sql-conversions'
 import { JournalLegacyProof, type LegacyProofObservation } from './journal-legacy-proof'
 import * as legacy from './journal-legacy-retirement-held'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type DeleteAttempt = { step: NonNullable<LegacyJournalRetirementOutcome['delete_step']> }
 
@@ -123,7 +124,7 @@ export class JournalLegacyRetirement {
         await this.outcome(failed).catch(() => {})
       }
       this.later()
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       if (this.diagnosed !== message) {
         this.diagnosed = message
         this.report(error)

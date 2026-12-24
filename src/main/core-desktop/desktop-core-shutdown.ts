@@ -4,7 +4,7 @@ import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
 import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
-import { killAllPty } from '../ipc/pty/provider/kill-all'
+import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -21,6 +21,7 @@ import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metad
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
 import { settleGoogleSetupRuns } from '../google/google-setup-runs'
+import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
@@ -226,7 +227,8 @@ export function beginDesktopCoreShutdown(
     paintLedgerSave,
     removalQuiescence,
     pendingDisabledAutomationPersistence?.catch(() => {}),
-    profileCheckpoint.catch(() => {})
+    profileCheckpoint.catch(() => {}),
+    finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)
   const storeFlush = finalSaves.then((saves) => saves.storeFlush)

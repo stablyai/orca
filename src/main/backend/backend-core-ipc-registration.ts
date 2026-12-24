@@ -23,7 +23,7 @@ import {
   registerAgentHookHandlers,
   type AgentHookIpcRegistrar
 } from '../ipc/agent-hooks/agent-hooks'
-import { getPtyIdForPaneKey } from '../ipc/pty/pane/key-state'
+import { getPtyIdForPaneKey } from '../pty/pane/key-state'
 import type { Store } from '../persistence/loading-store/store'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'

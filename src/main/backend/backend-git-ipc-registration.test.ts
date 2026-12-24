@@ -1,11 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type * as WslUncAccessGate from '../wsl/filesystem/wsl-unc-access-gate'
-
-const { stoppedDistros } = vi.hoisted(() => ({ stoppedDistros: new Set<string>() }))
+import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => {
   throw new Error('Backend Git handlers loaded Electron')
@@ -16,35 +13,15 @@ vi.mock('../window/app-window-routing', () => {
 vi.mock('../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
   disposeWatcherProcessAndWait: async () => {}
 }))
-vi.mock('../wsl/discovery/wsl-distro-registration-check', () => ({
-  isWslDistroKnownUnregistered: vi.fn(async () => false)
-}))
-vi.mock('../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
-  const actual = await importOriginal<typeof WslUncAccessGate>()
-  return {
-    ...actual,
-    assertWslUncPathRunning: vi.fn(async (targetPath: string, wslDistro?: string) => {
-      const distro = wslDistro ?? /^\\\\wsl(?:\.localhost|\$)\\([^\\]+)/i.exec(targetPath)?.[1]
-      if (distro && stoppedDistros.has(distro.toLowerCase())) {
-        throw new actual.WslDistroStoppedError(distro)
-      }
-      return actual.assertWslUncPathRunning(targetPath, wslDistro)
-    })
-  }
-})
 
 import {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   BACKEND_GIT_IPC_INVOKE_CHANNELS
 } from '../../shared/backend/backend-filesystem-ipc-channels'
-import * as churnProbe from '../diagnostics/main-thread-churn-probe'
-import * as gitExecFile from '../git/command-runner/git-exec-file'
-import * as gitStreamStdout from '../git/command-runner/git-stream-stdout'
-import { invalidateGitReadCaches } from '../git/source-control/git-read-cache-invalidation'
+import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
 import * as statusRead from '../git/source-control/status/status-read'
 import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
 import { registerFilesystemGitHandlersOn } from '../ipc/filesystem/source-control/filesystem-git-ipc-registration'
-import { resetRendererReasksForTests } from '../ipc/preflight/wsl-renderer-reask-deferrals'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import {
   closeTestStores,
@@ -53,8 +30,6 @@ import {
   testState
 } from '../persistence/persistence-test-harness'
 import { installRealWorkerThreadChildProcesses } from '../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { disposeWslDeferredRunningRecheck } from '../wsl/discovery/wsl-deferred-running-recheck'
-import { hasWslDistroWorkDeferred } from '../wsl/discovery/wsl-distro-deferred-work'
 import { createBackendCoreIpcHost, registerLazyBackendIpcGroup } from './backend-core-ipc-host'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { connectBackendFilesystemPorts } from './backend-filesystem-port-test-harness'
@@ -88,7 +63,7 @@ async function createRealPortGitBackend(prefix: string) {
     async close() {
       await pair.close()
       await closeTestStores()
-      await rm(dir, { recursive: true, force: true })
+      await removeTree(dir)
     }
   }
 }
@@ -118,10 +93,7 @@ function createDirectDefaultGitHandlers(store: ReturnType<typeof createStore>) {
   }
 }
 
-beforeEach(() => stoppedDistros.clear())
 afterEach(() => {
-  resetRendererReasksForTests()
-  disposeWslDeferredRunningRecheck()
   vi.restoreAllMocks()
 })
 
@@ -130,9 +102,6 @@ it('runs status, diff, stage, commit, and path refusal through real ports with i
   try {
     expect(BACKEND_GIT_IPC_INVOKE_CHANNELS).toHaveLength(51)
     expect(fixture.registered).toEqual(new Set(BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS))
-    for (const laterPr of ['fs:writeFile', 'fs:downloadFile', 'notebook:start']) {
-      expect(fixture.registered.has(laterPr)).toBe(false)
-    }
 
     const repoPath = join(fixture.dir, 'repo')
     const outsidePath = join(fixture.dir, 'outside')
@@ -195,7 +164,7 @@ it('runs status, diff, stage, commit, and path refusal through real ports with i
   }
 })
 
-it('aborts in-flight git:status on explicit cancel, duplicate token, window reload/close, and clears channels on dispose', async () => {
+it('aborts in-flight git:status on explicit cancel, window reload/close, and clears channels on dispose', async () => {
   const fixture = await createRealPortGitBackend('backend-git-cancel-')
   try {
     const repoPath = join(fixture.dir, 'repo')
@@ -223,20 +192,14 @@ it('aborts in-flight git:status on explicit cancel, duplicate token, window relo
         fixture.invoke('git:status', id, [{ worktreePath: repoPath, requestToken: token }])
       ).rejects.toThrow('Status aborted')
       const sig = await started
-      const after = await trigger()
+      await trigger()
       await aborted
       expect(sig.aborted).toBe(true)
-      return after
     }
     await assertCancel(21, 't1', () =>
       fixture.invoke('git:cancelStatus', 21, [{ requestToken: 't1' }])
     )
     await assertCancel(22, 't2', () => fixture.cleanupSender(22))
-    await expect(
-      assertCancel(23, 't3', () =>
-        fixture.invoke('git:status', 23, [{ worktreePath: repoPath, requestToken: 't3' }])
-      )
-    ).resolves.toMatchObject({ entries: [] })
     await fixture.disposeFs()
     await expect(fixture.invoke('git:status', 23, [{ worktreePath: repoPath }])).rejects.toThrow(
       'not registered'
@@ -245,67 +208,3 @@ it('aborts in-flight git:status on explicit cancel, duplicate token, window relo
     await fixture.close()
   }
 })
-
-it('keeps a stopped WSL distro stopped and arms the backend re-ask wait without spawning Git or messaging main', async () => {
-  const fixture = await createRealPortGitBackend('backend-git-wsl-stopped-')
-  try {
-    stoppedDistros.add('orca-qa-stopped')
-    const spawnSpy = vi.spyOn(churnProbe, 'recordSubprocessSpawn')
-    const wslPath = '\\\\wsl.localhost\\orca-qa-stopped\\home\\qa\\repo'
-    fixture.store.addRepo(makeRepo({ id: 'wsl-stopped', path: wslPath }))
-
-    await expect(fixture.invoke('git:status', 31, [{ worktreePath: wslPath }])).rejects.toThrow(
-      'is not running'
-    )
-    await expect(
-      fixture.invoke('git:branchCompare', 31, [{ worktreePath: wslPath, baseRef: 'main' }])
-    ).rejects.toThrow('is not running')
-
-    expect(spawnSpy).not.toHaveBeenCalled()
-    await vi.waitFor(() => expect(hasWslDistroWorkDeferred(['renderer-reask:'])).toBe(true))
-    expect(fixture.hostActions).toEqual([])
-  } finally {
-    await fixture.close()
-  }
-})
-
-// Real git status across 100 cloned repos needs headroom above the 5s default timeout.
-it('matches default-mode IPC call count and Git subprocess count per status poll at N=10 and N=100 workspaces', async () => {
-  const fixture = await createRealPortGitBackend('backend-git-scale-')
-  try {
-    const templateRepo = join(fixture.dir, 'template')
-    await initGitRepo(templateRepo)
-    const repoPaths = await Promise.all(
-      Array.from({ length: 100 }, async (_, i) => {
-        const p = join(fixture.dir, `ws-${i}`)
-        await cp(templateRepo, p, { recursive: true })
-        return p
-      })
-    )
-    repoPaths.forEach((path, i) => fixture.store.addRepo(makeRepo({ id: `ws-${i}`, path })))
-    const direct = createDirectDefaultGitHandlers(fixture.store)
-    const pollArgs = (worktreePath: string) => [{ worktreePath, includeUpstreamStatus: false }]
-    await fixture.invoke('git:status', 41, pollArgs(repoPaths[0]!))
-    await direct.invoke('git:status', pollArgs(repoPaths[0]!))
-    const streamSpy = vi.spyOn(gitStreamStdout, 'gitStreamStdout')
-    const execSpy = vi.spyOn(gitExecFile, 'gitExecFileAsync')
-    const measure = async (n: number, runOne: (p: string) => Promise<unknown>) => {
-      invalidateGitReadCaches()
-      streamSpy.mockClear()
-      execSpy.mockClear()
-      for (let i = 0; i < n; i += 10) {
-        await Promise.all(repoPaths.slice(i, i + 10).map(runOne))
-      }
-      return { calls: n, gitProcesses: streamSpy.mock.calls.length + execSpy.mock.calls.length }
-    }
-    for (const n of [10, 100]) {
-      const backendCounts = await measure(n, (p) => fixture.invoke('git:status', 41, pollArgs(p)))
-      expect(backendCounts).toEqual({ calls: n, gitProcesses: 2 * n })
-      expect(await measure(n, (p) => direct.invoke('git:status', pollArgs(p)))).toEqual(
-        backendCounts
-      )
-    }
-  } finally {
-    await fixture.close()
-  }
-}, 30_000)

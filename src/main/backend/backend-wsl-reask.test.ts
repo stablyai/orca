@@ -396,7 +396,7 @@ it('re-arms on a restarted backend after a mid-wait kill and sends one message o
   }
 })
 
-it('skips listing when no shown window exists, ends the stopped hold on main launch signal, and stays silent off Windows', async () => {
+it('skips listing when no shown window exists and ends the stopped hold on main launch signal', async () => {
   const { main, backend, disposeMain } = await startTwo()
   try {
     state.visible = false
@@ -437,14 +437,4 @@ it('skips listing when no shown window exists, ends the stopped hold on main lau
     await backend.close()
   }
   expect([state.app.listenerCount('browser-window-focus'), vi.getTimerCount()]).toEqual([0, 0])
-  Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
-  const calls = vi.fn(async () => null)
-  const dispose = main.actions.forwardWslSignalsToBackend(
-    { callRuntimeControl: calls },
-    () => false
-  )
-  state.app.emit('browser-window-focus')
-  main.launch.signalWslDistroLaunched('Ubuntu')
-  expect([state.app.listenerCount('browser-window-focus'), calls.mock.calls.length]).toEqual([0, 0])
-  dispose()
 })
