@@ -21,10 +21,6 @@ import type {
   SessionTitleAuthority
 } from '../session-tabs/publication/session-title-publisher'
 import { isDirectSshReconnectTarget } from '../../ssh/host-server/ssh-host-server-status'
-import {
-  changedRelayKeys,
-  forgetDesktopRelayKeys
-} from '../../../shared/workspace-session/desktop-relay-ownership'
 
 export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifySshStateChanged {
   protected abstract captureSessionTitleAuthority(): SessionTitleAuthority
@@ -324,15 +320,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
         }
       }
 
-      const { activeConnectionIdsAtShutdown: _prevConnections, ...baseSession } =
-        forgetDesktopRelayKeys(
-          session,
-          changedRelayKeys(
-            session.remoteSessionIdsByTabId,
-            remoteSessionIdsByTabId,
-            ptys.flatMap(({ tabId }) => (tabId ? [tabId] : []))
-          )
-        )
+      const { activeConnectionIdsAtShutdown: _prevConnections, ...baseSession } = session
       this.store.setWorkspaceSession(
         {
           ...baseSession,
