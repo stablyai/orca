@@ -150,21 +150,15 @@ export class CopilotHookService {
       const current = Array.isArray(nextHooks[configKey]) ? nextHooks[configKey] : []
       const command = getManagedCommand(scriptPath, eventName)
       const slashCommand = getManagedCommand(scriptPath, eventName, true)
-      if (
+      const keepSlash =
         slashCommand !== command &&
         current.some((definition) => definitionHasCurrentCommand(definition, slashCommand)) &&
         (preserveSlash ??= hasDisabledCopilotHooks())
-      ) {
-        const isOtherManaged = Object.assign(
-          (candidate: string | undefined) =>
-            candidate !== slashCommand && isManagedCommand(candidate),
-          { execForm: isManagedCommand.execForm }
-        )
-        nextHooks[configKey] = removeManagedCommands(current, isOtherManaged)
-        continue
-      }
       const cleaned = removeManagedCommands(current, isManagedCommand)
-      nextHooks[configKey] = [...cleaned, getManagedHookDefinition(command)]
+      nextHooks[configKey] = [
+        ...cleaned,
+        getManagedHookDefinition(keepSlash ? slashCommand : command)
+      ]
     }
 
     config.version = 1

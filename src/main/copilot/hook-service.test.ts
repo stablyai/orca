@@ -219,6 +219,25 @@ it('preserves slash-form Windows entries when .copilot/settings.json lists disab
     expect(readHooksJson(configPath)?.hooks).toEqual(priorEntries)
     expect(readFileSync(settingsPath, 'utf8')).toBe(disabledSettings)
 
+    // Duplicate slash-form entries collapse to one unchanged slash-form entry, keeping user hooks.
+    writeHooksJson(configPath, {
+      version: 1,
+      hooks: {
+        ...priorEntries,
+        sessionStart: [
+          USER_HOOK,
+          priorEntries.sessionStart[0],
+          priorEntries.sessionStart[0],
+          getManagedHookDefinition(getManagedCommand(scriptPath, 'SessionStart'))
+        ]
+      }
+    })
+    expect(service.install().state).toBe('installed')
+    expect(readHooksJson(configPath)?.hooks?.sessionStart).toEqual([
+      USER_HOOK,
+      priorEntries.sessionStart[0]
+    ])
+
     // Missing events still get new backslash paths while existing slash-form entries stay untouched.
     const { notification: _omitted, ...partialPriorEntries } = priorEntries
     writeHooksJson(configPath, { version: 1, hooks: partialPriorEntries })
