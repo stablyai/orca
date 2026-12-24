@@ -8,7 +8,10 @@ import {
 } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AgentSessionRecordStore } from '../agent-session/records/agent-session-record-store'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import {
+  isPaneSleepRecord,
+  type SleepingAgentSessionRecord
+} from '../../../shared/agent-session/lifecycle/agent-session-resume'
 
 type NativeIdRow = {
   kind: AgentConversationKind
@@ -54,7 +57,12 @@ export async function terminalSavedNativeSessionId(
   readSleeping: () => Readonly<Record<string, SleepingAgentSessionRecord>>
 ): Promise<string | null> {
   // Metadata only: the transcript lookup refuses WSL keys on Windows, a correlation id needs no path.
-  return agentHookServer.terminalAgentProviderSessionId(orcaSessionId, readSleeping)
+  // Only a slept pane's record counts, as in `agent list`: a live or quit checkpoint is recovery.
+  const sleptPanes = () =>
+    Object.fromEntries(
+      Object.entries(readSleeping()).filter(([, record]) => isPaneSleepRecord(record))
+    )
+  return agentHookServer.terminalAgentProviderSessionId(orcaSessionId, sleptPanes)
 }
 
 /** Reads records only, as resolution does; it never starts or wakes an agent. */

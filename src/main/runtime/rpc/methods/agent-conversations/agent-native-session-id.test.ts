@@ -186,6 +186,23 @@ describe('agent.show native session ids', () => {
     expect(shown).toMatchObject({ kind: 'terminal', nativeSessionId: CLAUDE_SESSION })
   })
 
+  it.each(['quit', 'live'] as const)(
+    'never takes the id of a %s checkpoint, which agent.list does not count as a slept pane',
+    async (origin) => {
+      sleptAgentLinkedTo(CLAUDE_SESSION)
+
+      const shown = await dispatch<AgentShowResult>(
+        runtimeWithSleptPane({ origin }),
+        'agent.show',
+        {
+          id: `orca_session_id:${TERMINAL_AGENT}`
+        }
+      )
+
+      expect(shown).toMatchObject({ kind: 'terminal', nativeSessionId: null })
+    }
+  )
+
   it("never takes the id of a saved record its persisted provider key doesn't name", async () => {
     sleptAgentLinkedTo('77777777-7777-4777-8777-777777777777')
 
