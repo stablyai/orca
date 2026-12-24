@@ -97,9 +97,11 @@ export function useStructuredNativeChatSubagents({
         ),
       waiting: prompt === undefined ? undefined : (prompt.agentId ?? null),
       // After a reconnect nobody is known to wait until the host confirms its prompts.
-      waitingAgentIds: controller.awaitingPromptAuthority
-        ? []
-        : controller.prompts.flatMap((item) => item.agentId ?? [])
+      // Undefined, not a new empty list, so streaming with nobody waiting never reaches the store.
+      waitingAgentIds:
+        controller.awaitingPromptAuthority || !controller.prompts.some((item) => item.agentId)
+          ? undefined
+          : controller.prompts.flatMap((item) => item.agentId ?? [])
     },
     /** Draws the chat's prompt card in the open subagent's sheet when that subagent is the one waiting. */
     promptSlot: (card: React.ReactNode) => (
