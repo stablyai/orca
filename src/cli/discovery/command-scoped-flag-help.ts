@@ -154,6 +154,18 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     force:
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
+  'emulator attach': {
+    split: '--split                Open the emulator tab in its own split'
+  },
+  'emulator kill': {
+    'close-tab': '--close-tab            Also close the emulator tab'
+  },
+  'emulator shutdown': {
+    'close-tab': '--close-tab            Also close the emulator tab'
+  },
+  'emulator close-tab': {
+    tab: '--tab <id>             Emulator tab id, from `orca emulator tabs`'
+  },
   'file open': {
     line: '--line <n>             Cursor line (1-based)',
     column: '--column <n>           Cursor column (1-based; requires --line)',

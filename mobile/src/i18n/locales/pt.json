@@ -1029,11 +1029,6 @@
       "switchAccount": "Trocar conta",
       "accounts": "Contas",
       "accountUnavailable": "Este chat não pode ser transferido para outra conta. Passe-o para outro agente.",
-      "title": "Limite de uso",
-      "titleSession": "Limite da sessão",
-      "titleWeekly": "Limite semanal",
-      "titleWeeklyModel": "Limite semanal do modelo",
-      "titleCredits": "Limite de uso extra",
       "metaReset": "Limite redefinido",
       "metaResets": "Redefinição: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -9829,7 +9824,8 @@
         "ask": "Pedir ao admin",
         "asked": "Seu admin do Slack foi notificado.",
         "check": "Verificar novamente",
-        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso."
+        "denied": "O Slack não permitiu isso. Só o seu admin do Slack pode mudar isso.",
+        "noAnswer": "Seu admin do Slack ainda não respondeu."
       }
     },
     "cloudSignIn": {
