@@ -3,8 +3,10 @@
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalRunFactsRegister } from './terminal-run-facts'
 import {
+  isDeliberateTerminalExit,
   isProvenProcessExit,
-  UNVERIFIED_PROCESS_EXIT_CODE
+  UNVERIFIED_PROCESS_EXIT_CODE,
+  type TerminalExitCause
 } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { shouldKeepProvenExitedPane } from '../../../../shared/workspace-layout/commands/exited-pane-retention'
 
@@ -54,7 +56,7 @@ export function exitedSplitPaneFacts(
     | undefined,
   ptyId: string,
   exitCode: number,
-  options: { viewShown?: boolean; stopRequested: boolean }
+  options: { viewShown?: boolean; stopRequested: boolean; cause?: TerminalExitCause }
 ): ExitedSplitPaneFacts {
   const run = runs.read(ptyId, pty?.incarnationId)
   const clientInputSeen =
@@ -67,7 +69,10 @@ export function exitedSplitPaneFacts(
     // Excludes Orca's own 'launch' writes so untouched startup failures stay visible for diagnostics.
     clientInputSeen,
     orchestrationInputSeen: !clientInputSeen && run.firstUserInputAt !== null,
-    stopRequested: options.stopRequested,
+    // A kill sent straight to the daemon (Manage sessions) marks no request; only its cause tells.
+    stopRequested:
+      options.stopRequested ||
+      (options.cause !== undefined && isDeliberateTerminalExit(options.cause)),
     outputSeen: pty?.lastOutputAt != null,
     shown: options.viewShown === true
   }
