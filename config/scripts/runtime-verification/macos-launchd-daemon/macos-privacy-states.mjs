@@ -141,6 +141,7 @@ export async function provePrivacyAcrossUpdates({ scratch, proof, released, next
     const reportPath = join(scratch, `privacy-${name}.json`)
     const report = await openAsItsOwnApp(installed, [proof, installed, phase], reportPath, {
       ORCA_PRIVACY_PROBE: probe,
+      ORCA_PROOF_ASSETS: process.env.ORCA_PROOF_ASSETS,
       RUNNER_TEMP: scratch,
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin'
     })
