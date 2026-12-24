@@ -116,11 +116,7 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
             : computers
       }
     >
-      <SlackWorkspacesSettings
-        hostId={account.hostId}
-        botHostIds={account.hostIds}
-        account={account.email}
-      />
+      <SlackWorkspacesSettings hostIds={account.hostIds} account={account.email} />
       <LinearAccountSettings hostId={account.hostId} hostName={account.hostName} />
       <DiscordAccountSettings
         hostId={account.hostId}
