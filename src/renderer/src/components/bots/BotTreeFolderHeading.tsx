@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, CircleAlert, Folder } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { FolderGlyph } from './BotFolderMenu'
 import { useFolderAttention, type FolderReview } from './bot-folder-attention'
 import { botFolderSizeLabel } from './bot-folder-size-label'
@@ -17,7 +18,8 @@ export function BotTreeFolderHeading({
   unread,
   permissions,
   onReview,
-  menu
+  menu,
+  dragMemberCount
 }: {
   row: FolderRow<Entry>
   tree: BotSidebarTree
@@ -25,6 +27,7 @@ export function BotTreeFolderHeading({
   permissions: ReadonlySet<string>
   onReview: (review: FolderReview) => void
   menu: ReactNode
+  dragMemberCount?: number
 }) {
   const t = useTranslate()
   const locale = useIntlLocale()
@@ -32,6 +35,8 @@ export function BotTreeFolderHeading({
   const { folder, members } = row
   const Chevron = folder.folded ? ChevronRight : ChevronDown
   const countLabel = botFolderSizeLabel(members, t)
+  const hideInDragPreview =
+    dragMemberCount === undefined ? undefined : 'in-data-[worktree-sidebar-drag-preview]:hidden'
   const iconStyle: CSSProperties & { '--bot-tree-folder-color': string | undefined } = {
     '--bot-tree-folder-color': folder.color
   }
@@ -70,10 +75,10 @@ export function BotTreeFolderHeading({
         )}
       </button>
       {folder.folded && (
-        <>
+        <div className={cn('contents', hideInDragPreview)}>
           <TreeFolderAttention members={members} permissions={permissions} onReview={onReview} />
           <BotTreeFolderFaces members={members} tree={tree} />
-        </>
+        </div>
       )}
       <div className="shrink-0 can-hover:w-0 can-hover:overflow-hidden can-hover:group-hover/bot-tree-folder:w-auto can-hover:focus-within:w-auto can-hover:has-[[data-state=open]]:w-auto">
         {menu}
@@ -83,7 +88,14 @@ export function BotTreeFolderHeading({
         title={countLabel}
         data-bot-tree-folder-count=""
       >
-        <span aria-hidden>{members.length.toLocaleString(locale)}</span>
+        <span aria-hidden className={hideInDragPreview}>
+          {members.length.toLocaleString(locale)}
+        </span>
+        {dragMemberCount !== undefined && (
+          <span aria-hidden className="hidden in-data-[worktree-sidebar-drag-preview]:inline">
+            {dragMemberCount.toLocaleString(locale)}
+          </span>
+        )}
         <span id={countLabelId} className="sr-only">
           {countLabel}
         </span>

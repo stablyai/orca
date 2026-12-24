@@ -23,6 +23,10 @@ import {
   type StructuredAgentSessionMovePauseVerdict
 } from './structured-agent-session-move-pause-verdict'
 import type { StructuredAgentSessionCloseWork } from './structured-agent-session-close-work'
+import {
+  readStructuredAgentSessionMoveBlockingChats,
+  structuredAgentSessionMoveBlock
+} from './structured-agent-session-move-chat-work'
 
 /** A caller's last word on stopping one of the workspace's chats, given in that chat's session lane. */
 export type WorkspaceChatStopAdmission = (
@@ -41,6 +45,10 @@ type WorkspaceSleepHost = {
   deliveryRunning: (sessionId: string) => boolean
   childWorkIncomplete: (sessionId: string) => boolean
   publishRecordNotes: (sessionId: string) => void
+  moveBlock: (
+    sessionId: string,
+    work: StructuredAgentSessionCloseWork
+  ) => ReturnType<typeof structuredAgentSessionMoveBlock>
   judgeMovePause: (sessionId: string) => Promise<StructuredAgentSessionMovePauseVerdict>
 }
 
@@ -51,7 +59,10 @@ export function createStructuredAgentSessionWorkspaceSleeper(
       'childWorkIncomplete' | 'publishRecordNotes'
     >
     conversationDelivery: Pick<StructuredAgentSessionConversationDelivery, 'loop'>
-    runtimeState: Pick<StructuredAgentSessionHostRuntimeState, 'startFlights' | 'probeRecord'>
+    runtimeState: Pick<
+      StructuredAgentSessionHostRuntimeState,
+      'startFlights' | 'probeRecord' | 'hasDeliveryWork' | 'acquireAborts'
+    >
   }
 ) {
   const sleep = (
@@ -74,6 +85,7 @@ export function createStructuredAgentSessionWorkspaceSleeper(
           host.conversationDelivery.loop.isRunning(id) || host.runtimeState.startFlights.has(id),
         childWorkIncomplete: host.clientDelivery.childWorkIncomplete,
         publishRecordNotes: host.clientDelivery.publishRecordNotes,
+        moveBlock: (id, work) => structuredAgentSessionMoveBlock(host, id, work.state),
         judgeMovePause: (id) =>
           judgeStructuredAgentSessionMovePause(
             {
@@ -96,7 +108,10 @@ export function createStructuredAgentSessionWorkspaceSleeper(
   /** Chats still being created in a local workspace, which this Sleep would stop too. */
   const pendingChats = (workspaceId: string): string[] =>
     readHost().tasks.pendingMembers(workspaceId, LOCAL_EXECUTION_HOST_ID)
-  return Object.assign(sleep, { pendingChats })
+  /** Chats of these workspaces a project move must wait for, as its pause would judge them. */
+  const moveBlockingChats = (workspaceIds: readonly string[]) =>
+    readStructuredAgentSessionMoveBlockingChats(readHost(), workspaceIds)
+  return Object.assign(sleep, { pendingChats, moveBlockingChats })
 }
 
 type WorkspaceSleepVerdict =
@@ -106,7 +121,8 @@ type WorkspaceSleepVerdict =
 
 /** Return only this call’s current proven stops; markAsleep marks exactly those receipts. `member`
  *  keeps the sleep to one tab list's chats (a teammate's own in a shared agent's Home).
- *  `projectMove` also takes a chat whose agent an earlier app run left without proof. */
+ *  `projectMove` also takes a chat whose agent an earlier app run left without proof, and never
+ *  stops one that is working. */
 export async function sleepStructuredAgentSessionWorkspace(
   host: WorkspaceSleepHost,
   workspaceId: string,
@@ -133,14 +149,30 @@ export async function sleepStructuredAgentSessionWorkspace(
     ...host.tasks.pendingMembers(workspaceId, LOCAL_EXECUTION_HOST_ID)
   ])
   const sessionIds = [...candidates].filter(member)
+  const moveRefused = new Map<string, AgentSessionMovePauseRefusal>()
+  // The last word before the stop, in the chat's lane: a turn can start after the move's own check.
+  const admitStop: WorkspaceChatStopAdmission | undefined = projectMove
+    ? (sessionId, work) => {
+        const block = host.moveBlock(sessionId, work)
+        if (block) {
+          moveRefused.set(sessionId, block === 'working' ? 'chat_running' : 'chat_unverifiable')
+        }
+        return !block && (admit?.(sessionId, work) ?? true)
+      }
+    : admit
   // async converts synchronous close failures to rejections while admitting every close immediately.
   const stops = await Promise.allSettled(
     sessionIds.map(async (sessionId): Promise<WorkspaceSleepVerdict> => {
+      // A start holds the chat's lane, so refuse it here instead of waiting it out.
+      if (projectMove && host.moveBlock(sessionId, { sessionId, state: 'idle' })) {
+        moveRefused.set(sessionId, 'chat_running')
+        return null
+      }
       const stop = await host.lifetime.closeForWorkspaceSleep(
         sessionId,
         workspaceId,
         LOCAL_EXECUTION_HOST_ID,
-        admit && ((work) => admit(sessionId, work))
+        admitStop && ((work) => admitStop(sessionId, work))
       )
       return host.tasks.serialize(sessionId, async () => {
         const record = host.deps.store.getConversation(sessionId)
@@ -180,7 +212,10 @@ export async function sleepStructuredAgentSessionWorkspace(
   const failures: NonNullable<AgentSessionWorkspaceSleepResult['failures']> = []
   for (const [index, stop] of stops.entries()) {
     const sessionId = sessionIds[index]
-    if (stop.status === 'rejected') {
+    const moveRefusal = moveRefused.get(sessionId)
+    if (moveRefusal) {
+      failures.push({ sessionId, reason: 'stop-unverifiable', moveRefusal })
+    } else if (stop.status === 'rejected') {
       host.deps.logger.warn('workspace chat stop receipt could not be decided', {
         scope: 'workspace-chat-receipt',
         sessionId,
