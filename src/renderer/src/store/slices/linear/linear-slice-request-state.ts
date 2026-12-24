@@ -1,9 +1,5 @@
 import './linear-issue-read'
-import {
-  abandonLinearIssueReads,
-  invalidateLinearIssueReads,
-  type LinearIssueRequest
-} from './linear-issue-read-lifecycle'
+import { invalidateLinearIssueReads, type LinearIssueRequest } from './linear-issue-read-lifecycle'
 import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
 import { taskSourceCacheScopeHostId } from '../../../../../shared/work-items/task-source-context'
 import type { LinearSlice } from './linear-slice-contract'
@@ -87,11 +83,6 @@ export const inflightCustomViewRequests = linearRequestState.customViewRequests
 export const inflightCustomViewDetailRequests = linearRequestState.customViewDetailRequests
 export const inflightCustomViewIssueRequests = linearRequestState.customViewIssueRequests
 export const inflightCustomViewProjectRequests = linearRequestState.customViewProjectRequests
-
-export function clearLinearRequestMaps(): void {
-  abandonLinearIssueReads()
-  clearLinearMetadataRequests()
-}
 
 function clearLinearMetadataRequests(): void {
   linearRequestState.teamRequests.clear()

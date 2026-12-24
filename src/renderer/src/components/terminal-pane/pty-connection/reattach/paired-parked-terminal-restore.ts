@@ -12,7 +12,7 @@ export function canRestorePairedParkedTerminal(ptyId: string): boolean {
   if (environmentId === null) {
     return false
   }
-  // Retain last-verified capability across contact loss so reattach cannot cold-resume a duplicate (docs/reference/ssh-execution-boundary.md).
+  // Retain last-verified capability across contact loss so reattach cannot cold-resume a duplicate (docs/agents-md-refs/ssh-execution-boundary.md).
   const entry = readRuntimeStatuses().get(environmentId)
   if (isRuntimeHostContactRevoked(entry)) {
     return false

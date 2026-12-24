@@ -19,29 +19,12 @@ import { linearIssueAttributeFilterSignature } from '../../../../../shared/linea
 
 export const CACHE_TTL = 60_000 // 60s — same as GitHub work-items revalidation TTL
 export const TEAM_CACHE_TTL = 10 * 60_000 // Teams change rarely and block visible Linear rows.
-export const MAX_CACHE_ENTRIES = 150
 
 export function isFresh<T>(
   entry: CacheEntry<T> | undefined,
   ttl = CACHE_TTL
 ): entry is CacheEntry<T> {
   return entry !== undefined && Date.now() - entry.fetchedAt < ttl
-}
-
-export function evictStaleEntries<T>(
-  cache: Record<string, CacheEntry<T>>,
-  maxEntries = MAX_CACHE_ENTRIES
-): Record<string, CacheEntry<T>> {
-  const keys = Object.keys(cache)
-  if (keys.length <= maxEntries) {
-    return cache
-  }
-  const sorted = keys.sort((a, b) => (cache[a]?.fetchedAt ?? 0) - (cache[b]?.fetchedAt ?? 0))
-  const pruned: Record<string, CacheEntry<T>> = {}
-  for (const key of sorted.slice(sorted.length - maxEntries)) {
-    pruned[key] = cache[key]
-  }
-  return pruned
 }
 
 export function withoutLinearAccountWorkspaces(

@@ -2,6 +2,7 @@ import { elementScroll, type Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { MARKDOWN_PREVIEW_HTML_ID_PREFIX } from '../render-tree/markdown-preview-plugins'
+import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
 
 export function getMarkdownPreviewAnchorScrollTop(
   container: Pick<HTMLElement, 'getBoundingClientRect' | 'scrollTop'>,
@@ -14,17 +15,9 @@ export function getMarkdownPreviewAnchorScrollTop(
   return Math.max(0, bounds.top - viewport.top + container.scrollTop - offset)
 }
 
-function decodeMarkdownPreviewAnchor(rawAnchor: string): string {
-  try {
-    return decodeURIComponent(rawAnchor)
-  } catch {
-    return rawAnchor
-  }
-}
-
 // Heading slugs beat sanitizer-prefixed ids; the raw spelling finds percent-encoded footnote ids.
 function getMarkdownPreviewAnchorCandidates(rawAnchor: string): string[] {
-  const spellings = [...new Set([decodeMarkdownPreviewAnchor(rawAnchor), rawAnchor])]
+  const spellings = [...new Set([decodeURIComponentOrOriginal(rawAnchor), rawAnchor])]
   // The sanitizer always adds one prefix, including when the authored id already has it.
   return [...spellings, ...spellings.map((id) => `${MARKDOWN_PREVIEW_HTML_ID_PREFIX}${id}`)]
 }
@@ -38,7 +31,7 @@ export function resolveMarkdownPreviewAnchorId(
 
 // HTML scrolls to the document top for "#", and for "#top" when no element has that id.
 export function isMarkdownPreviewTopAnchor(rawAnchor: string): boolean {
-  return rawAnchor === '' || decodeMarkdownPreviewAnchor(rawAnchor).toLowerCase() === 'top'
+  return rawAnchor === '' || decodeURIComponentOrOriginal(rawAnchor).toLowerCase() === 'top'
 }
 
 export function scrollMarkdownPreviewToTopAnchor(
