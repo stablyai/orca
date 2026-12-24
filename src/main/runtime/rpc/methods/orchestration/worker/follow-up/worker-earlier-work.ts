@@ -5,7 +5,6 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
 import { parseRecordedWorkerLaunchOptions } from '../start/launch/worker-launch-preferences'
-import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
 
 const EARLIER_WORK_CLIP = 2_000
 
@@ -32,10 +31,8 @@ export function parseStartOptions(raw: string): {
   effort?: string
 } {
   const parsed = parseRecordedWorkerLaunchOptions(raw)
-  // A follow-up into an open chat launches nothing, so only its effective launch names the agent.
-  const agent = parsed.agent ?? workerStartOptionsAgent(raw)
   return {
-    agent: isTuiAgent(agent) ? agent : undefined,
+    agent: isTuiAgent(parsed.agent) ? parsed.agent : undefined,
     model: parsed.model,
     effort: parsed.effort
   }
