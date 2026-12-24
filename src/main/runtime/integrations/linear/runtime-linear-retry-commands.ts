@@ -52,7 +52,11 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
               : []),
             ...(verb === 'attach' ? ['--url URL_HERE', '--title TITLE_HERE'] : [])
           ].join(' ')
-    const retryPrefix = extra.bodyRequired || verb === 'comment' ? 'Pipe the same body and r' : 'R'
+    const carriesBody = extra.bodyRequired || verb === 'comment'
+    const retryPrefix = carriesBody ? 'Pipe the same body and r' : 'R'
+    const bodyNote = carriesBody
+      ? ' If the body is in a UTF-8 file, pass its path instead of `-`.'
+      : ''
     const payloadNote =
       verb === 'attach'
         ? ' Replace TITLE_HERE/URL_HERE with the exact original payload values before running.'
@@ -71,7 +75,7 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
         parentIdentifier: extra.parent?.issue.identifier,
         createFields: extra.createFields,
         nextSteps: [
-          `${retryPrefix}etry once with the pinned command: \`${pinned}\`.${payloadNote}`
+          `${retryPrefix}etry once with the pinned command: \`${pinned}\`.${payloadNote}${bodyNote}`
         ],
         ...(extra.cause ? { cause: sanitizeLinearErrorMessage(extra.cause) } : {})
       }
