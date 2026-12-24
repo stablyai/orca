@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { TERMINAL_INPUT_MAX_BYTES } from '../../terminal/input/terminal-input'
+import { AGENT_TURN_OUTCOMES } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { PluginHookName } from '../contributions/plugin-hook-contribution'
 import { PLUGIN_TERMINAL_ID_MAX_LENGTH } from '../workers/plugin-host-api'
 
@@ -129,6 +130,28 @@ export const agentToolAfterHookPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+export const agentTurnAfterHookPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    /** The agent CLI whose hook reported the turn, e.g. `claude` or `codex`. */
+    agent: z.string().min(1).max(64),
+    workspaceId: z.string().min(1).max(2048).nullable(),
+    paneKey: z.string().min(1).max(2048),
+    /** The pane's terminal, as `agent.tool.after` names it; absent when Orca cannot tie the pane to one. */
+    terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH).optional(),
+    /** The agent's own session id; absent when Orca has none. */
+    sessionId: z.string().min(1).max(256).optional(),
+    /** The turn's prompt, cut to 4096 characters; absent when Orca never saw it. */
+    prompt: z.string().max(4096).optional(),
+    /** The verdict on the turn, the provider's or else the host-observed end. */
+    outcome: z.enum(AGENT_TURN_OUTCOMES).optional(),
+    /** Epoch ms stamped by the host the agent runs on. */
+    startedAt: z.number().finite().optional(),
+    endedAt: z.number().finite().optional(),
+    /** The provider model for the session, when the status row has it. */
+    model: z.string().min(1).max(256).optional()
+  })
+)
+
 export const editorSaveBeforeHookPayloadSchema = lazyZodSchema(() =>
   z.object({
     /** The editor tab's workspace; null for a file outside any workspace. */
@@ -200,6 +223,14 @@ export const PLUGIN_HOOK_SPECS = {
     deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
     summary:
       'An agent in an Orca terminal finished a tool call (successfully or not). Observe only: Orca does not wait for it.'
+  },
+  'agent.turn.after': {
+    payload: agentTurnAfterHookPayloadSchema,
+    result: null,
+    mutable: [],
+    deadlineMs: PLUGIN_HOOK_DEFAULT_DEADLINE_MS,
+    summary:
+      'An agent in an Orca terminal finished a turn, once per turn, with the prompt that started it and how it ended. Observe only: Orca does not wait for it. Replayed and restored statuses are not reported. Agents on SSH or WSL hosts are not hooked yet.'
   },
   'editor.save.before': {
     payload: editorSaveBeforeHookPayloadSchema,

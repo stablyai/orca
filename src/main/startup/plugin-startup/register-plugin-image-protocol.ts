@@ -9,6 +9,7 @@ import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentToolHookTerminalResolver } from '../../agent-hooks/tool-events/agent-tool-call-reader'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
+import { notifyAgentTurnAfter } from '../../plugins/events/plugin-agent-turn-after-hook'
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import { setPluginFrameGuestLogSink } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
 import {
@@ -102,6 +103,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
   registerRollback(
     agentHookServer.subscribeEnrichedStatus((enriched) => {
+      notifyAgentTurnAfter(enriched)
       forwardAgentStatus(
         () => projectPluginAgentStatusChangedPayload(enriched, store),
         enriched.terminalHandle

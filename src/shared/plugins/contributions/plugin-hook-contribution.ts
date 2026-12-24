@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
-import { pluginFieldDoc, PLUGIN_HOOKS_SINCE } from '../manifest/plugin-schema-field-docs'
+import {
+  pluginFieldDoc,
+  PLUGIN_AGENT_TURN_HOOK_SINCE,
+  PLUGIN_HOOKS_SINCE
+} from '../manifest/plugin-schema-field-docs'
 
 /** Points where a worker can change or stop what Orca is about to do. Closed set: Orca waits
  *  only on plugins whose manifest lists the hook. */
@@ -12,6 +16,7 @@ export const PLUGIN_HOOK_NAMES = [
   'agent.prompt.before',
   'agent.tool.before',
   'agent.tool.after',
+  'agent.turn.after',
   'editor.save.before'
 ] as const
 export const PLUGIN_HOOK_LIMIT = PLUGIN_HOOK_NAMES.length
@@ -27,6 +32,7 @@ export const PLUGIN_HOOK_SINCE: Record<PluginHookName, string> = {
   'agent.prompt.before': PLUGIN_HOOKS_SINCE,
   'agent.tool.before': PLUGIN_HOOKS_SINCE,
   'agent.tool.after': PLUGIN_HOOKS_SINCE,
+  'agent.turn.after': PLUGIN_AGENT_TURN_HOOK_SINCE,
   'editor.save.before': PLUGIN_HOOKS_SINCE
 }
 

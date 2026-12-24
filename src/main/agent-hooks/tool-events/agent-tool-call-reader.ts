@@ -64,6 +64,11 @@ export function setAgentToolHookTerminalResolver(
   terminalForPaneKey = resolve
 }
 
+/** The terminal id tool events carry for a pane, when the runtime knows it. */
+export function agentToolHookTerminalId(paneKey: string): string | undefined {
+  return terminalForPaneKey?.(paneKey) ?? undefined
+}
+
 function record(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value))
