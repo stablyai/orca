@@ -11,7 +11,8 @@ import { gitSpawnAfterWindowsEnvironmentReady } from '../../git/command-runner/g
 import { promptGuardGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { reuseSavedCloneTarget } from '../../git/repositories/cloning/saved-clone-target'
 import { checkCloneTarget } from '../../git/repositories/cloning/clone-target-check'
-import type { CloneTargetArgs } from '../../../shared/git/clone/clone-target-check'
+import type { CloneTargetArgs, RepoCloneArgs } from '../../../shared/git/clone/clone-target-check'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 
@@ -20,7 +21,6 @@ import {
   cleanupClaimedCloneTarget,
   claimCloneTarget,
   deriveValidatedClonePath,
-  ensureCloneDestination,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
 } from '../../git/repositories/cloning/repo-clone-path'
@@ -83,7 +83,7 @@ export function registerRepoCloneHandlers(
     checkCloneTarget(args, findLocalSaved, LOCAL_EXECUTION_HOST_ID)
   )
 
-  ipc.handle('repos:clone', async (event, args: CloneTargetArgs): Promise<Repo> => {
+  ipc.handle('repos:clone', async (event, args: RepoCloneArgs): Promise<Repo> => {
     const clonePath = deriveValidatedClonePath(args)
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
@@ -114,7 +114,7 @@ export function registerRepoCloneHandlers(
                 return reused
               }
               throwIfSignalAborted(pendingController.signal)
-              await ensureCloneDestination(resolvedDestination)
+              await ensureDirectory(resolvedDestination)
               throwIfSignalAborted(pendingController.signal)
               claimedTarget = await claimCloneTarget(resolvedClonePath)
               // Stream progress to avoid execFile buffer limits; --progress also works without a TTY.
@@ -244,7 +244,7 @@ export function registerRepoCloneHandlers(
             const repo: Repo = {
               id: randomUUID(),
               path: repoPath,
-              displayName: getRepoName(clonePath),
+              displayName: args.displayName?.trim() || getRepoName(clonePath),
               badgeColor: DEFAULT_REPO_BADGE_COLOR,
               ...detected,
               addedAt: Date.now(),

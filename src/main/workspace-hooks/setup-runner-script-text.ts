@@ -344,15 +344,14 @@ function keywordEnd(line: string, from: number, keyword: string): number {
 }
 
 export function buildPosixRunnerScript(script: string, steps?: DevcontainerSetup): string {
-  // bash <path> ignores shebang flags; replay them explicitly.
+  // bash <path> ignores shebang variables and flags; replay them explicitly.
   const shebang = parseSetupScriptShebang(script)
+  const declaredEnv = shebang?.envAssignments.length
+    ? `export ${shebang.envAssignments.join(' ')}\n`
+    : ''
   const declaredOptions = shebang?.shellOptions.length
     ? `set ${shebang.shellOptions.join(' ')}\n`
     : ''
-  const body = steps
-    ? posixDevcontainerSetup(steps)
-    : shebang
-      ? stripLeadingShebangLine(script)
-      : script
-  return `#!/usr/bin/env bash\nset -e\n${declaredOptions}${normalizeCrlfScriptLineEndings(body)}\n`
+  const body = steps ? posixDevcontainerSetup(steps) : stripLeadingShebangLine(script)
+  return `#!/usr/bin/env bash\nset -e\n${declaredEnv}${declaredOptions}${normalizeCrlfScriptLineEndings(body)}\n`
 }

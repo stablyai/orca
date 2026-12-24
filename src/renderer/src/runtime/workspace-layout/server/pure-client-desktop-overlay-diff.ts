@@ -8,6 +8,7 @@ import {
   type PureClientDesktopOverlayPatch
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { areDesktopPages } from './desktop-own-browser-tab'
@@ -60,7 +61,8 @@ export function diffDraftOverlayEntries(
       continue
     }
     const tabKey = pureClientDraftTabKey(file.worktreeId, file.filePath)
-    const draft = file.isDirty ? state.editorDrafts[file.id] : undefined
+    const draft =
+      file.isDirty && !isEditDroppedOnClose(file.id) ? state.editorDrafts[file.id] : undefined
     if (draft === undefined) {
       if (isInitialSync) {
         cleanKeysOnInit.push(tabKey)

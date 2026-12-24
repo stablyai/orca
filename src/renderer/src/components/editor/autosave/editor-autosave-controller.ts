@@ -10,6 +10,7 @@ import {
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
 import {
   autosaveSubscriberInputsEqual,
   getAutosaveSubscriberInputs
@@ -57,7 +58,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, tabId, onNotClosed }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail = event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -78,6 +79,13 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         onNotClosed?.('not-saved')
         return
       }
+    } else if (onSavedOpen) {
+      // The unsaved text is only on the host, so the file stays dirty here; don't ask again.
+      dropEditsOnClose(fileId)
+    }
+    if (onSavedOpen) {
+      onSavedOpen()
+      return
     }
     if (tabId) {
       store.getState().closeUnifiedTab(tabId)
