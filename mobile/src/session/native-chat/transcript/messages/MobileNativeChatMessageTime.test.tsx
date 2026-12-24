@@ -28,9 +28,9 @@ const cases = [
   ['es', 'Ayer', 'ayer'],
   ['fr', 'Hier', 'hier'],
   ['pt', 'Ontem', 'ontem'],
-  ['en', 'Yesterday', 'Yesterday'],
-  ['ru', 'Вчера', 'Вчера'],
-  ['tr', 'Dün', 'Dün']
+  ['en', 'Yesterday', 'yesterday'],
+  ['ru', 'Вчера', 'вчера'],
+  ['tr', 'Dün', 'dün']
 ] as const
 
 it.each(cases)('uses the %s sentence form only after since', async (locale, day, word) => {

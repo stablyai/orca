@@ -21,9 +21,9 @@ export type MobileMessageTime = {
  *  Re-renders only when the day changes. */
 export function useMobileMessageTime(enabled = true): MobileMessageTime {
   const t = useMobileTranslation()
-  const locale = useMobileUiLocale()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const today = useSharedNowSnapshot(30_000, getNativeChatMessageDay, enabled)
-  const formatter = getNativeChatMessageTimeFormatter(intlLocaleFor(locale), today)
+  const formatter = getNativeChatMessageTimeFormatter(locale, today)
   // An Invalid Date reads as no time: Intl throws on it.
   const valid = (at: number): Date | null => {
     const date = new Date(at)
@@ -51,10 +51,9 @@ export function useMobileMessageTime(enabled = true): MobileMessageTime {
       if (!date) {
         return ''
       }
-      const yesterday =
-        since && (locale === 'de' || locale === 'es' || locale === 'fr' || locale === 'pt')
-          ? t('bots.settingsPage.yesterday', 'yesterday')
-          : t('settings.bots.memoryHistory.yesterday', 'Yesterday')
+      const yesterday = since
+        ? t('bots.settingsPage.yesterday', 'yesterday')
+        : t('settings.bots.memoryHistory.yesterday', 'Yesterday')
       return formatter.formatCompact(date, today.date, yesterday)
     },
     full: (at) => {
