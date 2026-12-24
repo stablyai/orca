@@ -11,6 +11,7 @@ import { validateGitPushTarget } from '../../../git/remotes/push-target-validati
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/git-push-target-resolution'
 import { runTaskFolderPush } from './task-folder-push-command'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { submodulePushMode } from './task-folder-submodule-push'
 import { buildComparePrUrl } from './companion-compare-url'
 import { assertSafeGitArg, runTaskFolderGit } from './task-folder-git'
@@ -279,7 +280,7 @@ export async function pushFoundCompanionMember(
       }
     } catch (error) {
       throw new Error(
-        `${PUSH_TRACKING_FAILURE_PREFIX} Check the tracking settings for "${branch}" before pushing again. ${error instanceof Error ? error.message : String(error)}`,
+        `${PUSH_TRACKING_FAILURE_PREFIX} Check the tracking settings for "${branch}" before pushing again. ${errorMessage(error)}`,
         { cause: error }
       )
     }

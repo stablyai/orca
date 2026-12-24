@@ -39,6 +39,7 @@ import {
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { parseCliAgent, readCliAgentLaunch } from '../agents/agent-launch-request'
 import { createWorktreeWithAgent } from './worktree-create-agent-launch'
+import { memberResolutionError } from './worktree-create-capabilities'
 import { printLineageSummary, printSetParentLine } from './worktree-lineage-summary'
 import { resolveCreateParentFields, resolveSetParentFields } from './worktree-parent-fields'
 import { runWorktreePs } from './worktree-ps'
@@ -49,8 +50,7 @@ import { findCallerInRemovalTarget } from './worktree-removal-caller-in-target'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
-  getCreateRepoTarget,
-  type CliRepoTarget
+  getCreateRepoTarget
 } from './worktree-project-target'
 import {
   assertWorktreeParentFlagsCompatible,
@@ -157,9 +157,13 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue')
     const activate = flags.get('activate') === true || flags.get('run-hooks') === true
     const name = getRequiredStringFlag(flags, 'name')
-    const repoTarget: CliRepoTarget = cwdContext.repoId
+    const { selectedGitMemberIds, ...repoTarget } = cwdContext.repoId
       ? { repo: `id:${cwdContext.repoId}` }
-      : await getCreateRepoTarget(flags, undefined, client, explicitParentWorkspace)
+      : await getCreateRepoTarget(flags, undefined, client, explicitParentWorkspace).catch(
+          (error: unknown) => {
+            throw memberResolutionError(error, flags, retryRequestId, agentLaunch?.operationId)
+          }
+        )
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
     const linkedItems = referenceInputs
       ? await resolveReferenceInputs(context, referenceInputs)
@@ -170,6 +174,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const create = {
       // Older hosts drop `repoHostId` and keep refusing an id on several hosts, as before.
       ...repoTarget,
+      ...(selectedGitMemberIds ? { selectedGitMemberIds } : {}),
       name,
       displayName: name,
       displayNameKind: 'user',

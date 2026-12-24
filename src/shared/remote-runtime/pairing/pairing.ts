@@ -8,6 +8,7 @@ import {
   PAIRING_CODE_MAX_CHARACTERS,
   PAIRING_INPUT_MAX_CHARACTERS
 } from './mobile-pairing-protocol-limits'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export type PairingCodeParseFailureReason =
   | 'empty'
@@ -185,12 +186,8 @@ function hasSurroundingQuotesOrExtraText(trimmed: string): boolean {
   return false
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 function classifyInvalidPairingPayload(raw: unknown): PairingCodeParseFailureReason {
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     return 'invalid-input'
   }
   if (raw.scope === 'mobile') {
@@ -199,7 +196,7 @@ function classifyInvalidPairingPayload(raw: unknown): PairingCodeParseFailureRea
   if (typeof raw.v === 'number' && raw.v !== PAIRING_OFFER_VERSION) {
     return 'unsupported-version'
   }
-  if (isRecord(raw.relay)) {
+  if (isPlainRecord(raw.relay)) {
     const inviteExpiresAt = raw.relay.inviteExpiresAt
     if (typeof inviteExpiresAt === 'number' && inviteExpiresAt <= Date.now()) {
       return 'expired-link'

@@ -12,6 +12,7 @@ import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-fl
 import type { RuntimeClient } from '../runtime/client'
 import { isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { readStatusCapabilities, withMemberSelectionCheck } from './worktree-create-capabilities'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 
@@ -21,22 +22,6 @@ const AMBIGUOUS_WORKTREE_CREATE_CODES = new Set([
   'remote_runtime_unavailable',
   'invalid_runtime_response'
 ])
-
-function readStatusCapabilities(raw: unknown): readonly string[] | null {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    return null
-  }
-  if (!('capabilities' in raw) || raw.capabilities === undefined) {
-    return []
-  }
-  if (
-    !Array.isArray(raw.capabilities) ||
-    !raw.capabilities.every((item): item is string => typeof item === 'string')
-  ) {
-    return null
-  }
-  return raw.capabilities
-}
 
 export function readWorktreeCreateRetryRequestFlag(
   flags: Map<string, string | boolean>,
@@ -122,7 +107,7 @@ export async function createWorktreeIdempotently(args: {
       args.client,
       'worktree.create',
       payload,
-      callOptions
+      withMemberSelectionCheck(args.create, payload, callOptions, args.retryRequestId)
     ).catch((error: unknown) => {
       if (!dispatched) {
         throw error
