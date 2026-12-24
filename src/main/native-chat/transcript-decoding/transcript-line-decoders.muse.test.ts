@@ -148,7 +148,7 @@ describe('decodeMuseTranscriptLine', () => {
     )
     expect(decoded).toMatchObject({
       role: 'system',
-      blocks: [{ type: 'text', text: 'Subscription quota exhausted.' }]
+      blocks: [{ type: 'text', text: 'Subscription quota exhausted.', tone: 'error' }]
     })
   })
 

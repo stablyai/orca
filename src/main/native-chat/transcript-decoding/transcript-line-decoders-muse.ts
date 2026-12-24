@@ -77,7 +77,8 @@ function runEndBlocks(event: Record<string, unknown>): NativeChatBlock[] {
   }
   // The log records API errors, such as an exhausted usage limit, only as the run's failure reason.
   const reason = event.terminal === 'failed' ? extractString(event.reason) : null
-  return reason ? [{ type: 'text', text: reason }] : []
+  // Without the error tone, the settled turn folds the reason out of sight.
+  return reason ? [{ type: 'text', text: reason, tone: 'error' }] : []
 }
 
 function textBlocks(value: unknown): NativeChatBlock[] {
