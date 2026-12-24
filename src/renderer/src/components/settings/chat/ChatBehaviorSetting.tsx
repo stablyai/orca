@@ -85,7 +85,6 @@ export function ChatBehaviorSetting({
   if (!forceVisible && !matchesSettingsSearch(query, rows)) {
     return null
   }
-  const resumeOnRestartEnabled = settings.nativeChatResumeWorkOnRestart === true
   const sendShortcut = nativeChatSendShortcut(settings)
   const queueFollowUps = nativeChatQueueFollowUps(settings)
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
@@ -108,17 +107,16 @@ export function ChatBehaviorSetting({
         forceVisible={forceVisible}
         className="max-w-none"
       >
-        <SettingsSwitchRow
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatResumeWorkOnRestart"
           label={entries.resumeOnRestart.title}
           description={entries.resumeOnRestart.description}
-          checked={resumeOnRestartEnabled}
           ariaLabel={t(
             'auto.components.settings.ExperimentalPane.nativeChat.resumeToggleLabel',
             'Toggle automatic resume after a restart'
           )}
-          onChange={() =>
-            updateSettings({ nativeChatResumeWorkOnRestart: !resumeOnRestartEnabled })
-          }
         />
       </SearchableSetting>
       <SearchableSetting

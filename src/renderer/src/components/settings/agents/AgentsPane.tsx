@@ -146,6 +146,7 @@ export function AgentsPane({
             <CodexTerminalServerIsolationSetting
               settings={settings}
               updateSettings={updateSettings}
+              hostScope={hostScope}
             />
           </>
         ) : null}

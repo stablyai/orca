@@ -39,6 +39,7 @@ afterEach(async () => {
 })
 
 const before = {
+  codexTerminalServerIsolation: true,
   terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
@@ -47,6 +48,7 @@ const before = {
   orchestrationCoordinatorApprovalsEnabled: false
 }
 const after = {
+  codexTerminalServerIsolation: false,
   terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
@@ -267,6 +269,26 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     result: { settings: { giteaApiBaseUrl: null } }
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
+})
+
+it('persists host-executed Codex and native-chat preferences on the selected host', async () => {
+  const dataFile = join(directory, 'state.json')
+  const store = createSqliteTestStore(Store, { dataFile })
+  store.updateSettings({ codexTerminalServerIsolation: true, nativeChatResumeWorkOnRestart: true })
+  const runtime = new OrcaRuntimeService(store)
+  const patch = { codexTerminalServerIsolation: false, nativeChatResumeWorkOnRestart: false }
+  const reply = await new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+    { id: 'settings', authToken: 'test', method: 'settings.update', params: patch },
+    { callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person }
+  )
+  expect(reply).toMatchObject({
+    ok: true,
+    result: {
+      settings: { ...patch, hostSettingWrites: expect.arrayContaining(Object.keys(patch)) }
+    }
+  })
+  store.flushOrThrow()
+  expect(readPersistedState(dataFile).settings).toMatchObject(patch)
 })
 
 it('reports workspaceDir as a host-owned setting and lets only a person update it', async () => {
