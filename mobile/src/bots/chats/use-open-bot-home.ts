@@ -1,3 +1,4 @@
+import { LogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
 import { useCallback } from 'react'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import {
@@ -16,6 +17,7 @@ import {
   botHomeWorktreeId,
   ensureBotHomeChat,
   hostBotsKey,
+  type BotHomeSource,
   type HostBot
 } from '../core/host-bots-read'
 import { Alert } from 'react-native'
@@ -36,6 +38,7 @@ export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClien
 }
 
 type OpenBotHomeOptions = {
+  source?: BotHomeSource
   homeDraft?: string
   current?: () => boolean
   item?: number
@@ -67,6 +70,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
       const {
         homeDraft,
+        source,
         current,
         item,
         accessRequestId,
@@ -78,6 +82,8 @@ export function useOpenBotHome({ standalone = false } = {}): (
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
+          expectedBotRuntimeId: source?.runtimeId,
+          expectedBotSourceId: source?.sourceId,
           worktreeId: botHomeWorktreeId(home),
           name: home.name,
           ...(itemUid
@@ -103,12 +109,10 @@ export function useOpenBotHome({ standalone = false } = {}): (
         }
         return
       }
-      const client = clients
-        .getAllClients()
-        .find((entry) => entry.hostId === place.pairedHostId)?.client
+      const client = clients.getExistingClient(place.pairedHostId)
       if (!client) {
         // An item is read on its computer; Home Chat would be the wrong place to land.
-        if (item !== undefined) {
+        if (item !== undefined || source) {
           Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
           return
         }
@@ -133,8 +137,24 @@ export function useOpenBotHome({ standalone = false } = {}): (
         )
         return
       }
-      void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
+      const connected = () =>
+        clients.getExistingClient(place.pairedHostId) === client &&
+        client.getState() === 'connected'
+      const guarded = source && {
+        source,
+        failWhenDisconnected: true,
+        beforeSend: () => {
+          if (!connected() || current?.() === false) {
+            throw new LogicalClientCutoverError()
+          }
+        }
+      }
+      void ensureBotHomeChat(scoped, bot.id, guarded).then(({ sessionId, unverified }) => {
         if (current?.() !== false) {
+          if (source && (unverified || !connected())) {
+            Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
+            return
+          }
           openHome(sessionId ? chatPaneKey(sessionId) : null)
         }
       })
