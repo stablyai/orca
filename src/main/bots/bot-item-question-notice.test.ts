@@ -5,7 +5,11 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { makeTestBotItem } from '../../shared/bots/bot-item.test-fixture'
 import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
 import { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
-import { notifyBotItemQuestion, withdrawBotItemQuestion } from './bot-item-question-notice'
+import {
+  notifyBotItemQuestion,
+  withdrawBotItemQuestion,
+  retireAnsweredBotItemQuestions
+} from './bot-item-question-notice'
 import { BotItemsStore } from './bot-items-store'
 import { makeTestBot } from './bot.test-fixture'
 
@@ -26,6 +30,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await phones.closeDismissals()
+  store.dispose()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -74,4 +79,46 @@ it('keeps only the newest ask of an item announced while it stays Needs you', ()
 
   ask(item!, 'Ship it at all?', muted)
   expect(live()).toEqual([otherAsk])
+  ask(item!, 'Try again?')
+  ask(item!, 'Paused?', { ...bot, paused: true })
+  expect(live()).toEqual([otherAsk])
+})
+
+it('retires only committed answers after restart and rejects delayed asks past a page of comments', async () => {
+  const { uid } = store.add(
+    {
+      ownerBotId: bot.id,
+      chatId: actor.chatId,
+      source: { kind: 'home', title: null },
+      title: 'Question',
+      status: 'working',
+      links: []
+    },
+    actor
+  )
+  const id = ask(uid, 'Proceed?')
+  const status = store.get(uid)!.lastEventId
+  const owner = { kind: 'owner' } as const
+  store.ownerComment(uid, 'Context', owner, [], undefined, undefined, undefined, true)
+  for (let i = 0; i < 17; i++) {
+    store.comment(uid, 'More context', actor)
+  }
+  expect(store.takeAnsweredQuestions()).toBeUndefined()
+  expect(store.hasStatusAfter(uid, status)).toBe(false)
+  expect(() => store.ownerStatus({ uids: [uid, 'missing'], to: 'canceled' }, owner)).toThrow()
+  expect(store.takeAnsweredQuestions()).toBeUndefined()
+  expect(store.getStatus(uid)).toBe('needs_you')
+  await phones.closeDismissals()
+  phones = new RuntimeMobileNotificationController()
+  phones.configureDismissalStore(dir)
+  expect(phones.liveDeliveries().map((d) => d.notificationId)).toEqual([id])
+  store.ownerComment(uid, 'Yes', owner)
+  expect(store.hasStatusAfter(uid, status)).toBe(true)
+  const answered = store.takeAnsweredQuestions()
+  expect(answered).toEqual([uid])
+  retireAnsweredBotItemQuestions(phones, answered!)
+  expect(phones.liveDeliveries()).toEqual([])
+  ask(uid, 'Next?')
+  store.forgetBot(bot.id)
+  expect(store.takeAnsweredQuestions()).toEqual([uid])
 })

@@ -15,7 +15,8 @@ import {
 import type { BotPrWatchPatch } from './bot-pr-watch-triggers'
 import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { eventRecordOf } from './bot-items-rows'
+import type { BotItemStatus } from '../../shared/bots/bot-items'
+import { eventRecordOf, statusOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import type { BotItemListQuery } from './bot-items-reads'
@@ -61,6 +62,30 @@ export class BotItemsStore extends BotItemsOwner {
   /** Updates the live host toggle for creating new Slack item-question intents without reopening. */
   setSlackIntentsEnabled(enabled: boolean): void {
     this.slackIntentsEnabled = enabled
+  }
+
+  takeAnsweredQuestions(): string[] | undefined {
+    const answered = this.answeredQuestions
+    this.answeredQuestions = undefined
+    return answered
+  }
+
+  hasStatusAfter(uid: string, eventId: number): boolean {
+    return !!this.db
+      .prepare(
+        "SELECT 1 FROM item_events WHERE item_uid = ? AND id > ? AND kind = 'status' LIMIT 1"
+      )
+      .get(uid, eventId)
+  }
+
+  getStatus(uid: string): BotItemStatus | null {
+    const row = this.db.prepare('SELECT status FROM items WHERE uid = ?').get(uid)
+    return row ? statusOf(row.status) : null
+  }
+
+  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
+  newestNumber(): number {
+    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
   }
 
   private hasSlackIntents = (): boolean =>
@@ -202,6 +227,12 @@ export class BotItemsStore extends BotItemsOwner {
           .prepare(`UPDATE item_events SET mail = NULL WHERE mail = 'owed' AND ${byOwner}`)
           .run(botId).changes
       )
+      const questions = this.db
+        .prepare("SELECT uid FROM items WHERE owner_bot_id = ? AND status = 'needs_you'")
+        .all(botId)
+      if (questions.length) {
+        this.answeredQuestions = questions.map(({ uid }) => String(uid))
+      }
       const closedItems = Number(
         this.db
           .prepare(

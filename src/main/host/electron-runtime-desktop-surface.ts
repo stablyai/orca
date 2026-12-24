@@ -31,6 +31,7 @@ import { screencastHostDisplay } from '../browser/cdp/screencast/browser-screenc
 import { routeBotOpenInMain } from '../window/ownership/bot-open-routing'
 
 // Shown banners about a bot's item: once it is answered they are closed here.
+const pendingItemBanners = new Map<string, Promise<ChosenNotificationSound>>()
 const itemBanners = new Map<Notification, { paneKey: string; release: () => void }>()
 
 function openOnClick(notification: Notification, target: OwnerNoticeClickTarget): () => void {
@@ -78,13 +79,24 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     }
     const chosen = resolveChosenNotificationSound(sound)
     if (chosen instanceof Promise) {
-      void chosen.then(show)
+      if (paneKey && botItemUidOfPaneKey(paneKey)) {
+        pendingItemBanners.set(paneKey, chosen)
+        void chosen.then((sound) => {
+          if (pendingItemBanners.get(paneKey) === chosen) {
+            pendingItemBanners.delete(paneKey)
+            show(sound)
+          }
+        })
+      } else {
+        void chosen.then(show)
+      }
     } else {
       show(chosen)
     }
     return true
   },
   removeNotifications: (paneKey, ids) => {
+    pendingItemBanners.delete(paneKey)
     for (const [notification, banner] of itemBanners) {
       if (banner.paneKey === paneKey) {
         closeDesktopNotification(notification)
