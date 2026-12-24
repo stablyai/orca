@@ -43,6 +43,7 @@ import type { CatalogOwner } from '../model-catalog/structured-agent-model-catal
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
+import { createHostSidecarPromptSuggestions } from '../../../native-chat/prompt-suggestions/structured-prompt-suggestion-host-factory'
 
 export async function installOnJournal(
   deps: StructuredAgentSessionRuntimeDeps,
@@ -95,6 +96,7 @@ export async function installOnJournal(
   host = new StructuredAgentSessionHost({
     store,
     adapter,
+    sidecarPromptSuggestions: createHostSidecarPromptSuggestions(deps, store, adapter, () => host),
     nameProviderConversation: (record) => {
       if (!isReadOnly(record.sessionId)) {
         void providerNaming.push(record, true)
@@ -108,6 +110,7 @@ export async function installOnJournal(
     ...(deps.assertQueuedMessageAllowed
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
+    ...(deps.restartContinued ? { restartContinued: deps.restartContinued } : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
@@ -141,11 +144,10 @@ export async function installOnJournal(
     },
     observeCommittedRows: observePRWatchCommittedRows,
     onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
+    onSessionAtRest: deps.onSessionAtRest,
     bindWorkerRuntime: deps.bindWorkerRuntime,
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
-    ...(deps.sessionMembershipCurrent
-      ? { sessionMembershipCurrent: deps.sessionMembershipCurrent }
-      : {}),
+    sessionMembershipCurrent: deps.sessionMembershipCurrent,
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming
       ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
@@ -227,6 +229,7 @@ export async function installOnJournal(
     stopChatFileSweep?.()
     deps.turnContext?.dispose?.()
     deps.attentionDelivery?.clear()
+    host?.deps.sidecarPromptSuggestions?.dispose()
     return namingStopped
   }
   try {

@@ -4,7 +4,7 @@ import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { sameAgentStatusTerminalOwner } from '../../../shared/agent-status/identity/agent-status-terminal-owner'
 import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { pickParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { EnrichedAgentHookEventPayload } from './server-types'
+import { isServerRow, type EnrichedAgentHookEventPayload } from './server-types'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import { AgentHookServerModelWait } from './server-model-wait'
 
@@ -16,7 +16,11 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
     if (!parsedPaneKey || paneKey.length > MAX_PANE_KEY_LEN) {
       return
     }
-    const worktreeId = this.filedHookWorkspace(paneKey, event.worktreeId?.trim() || undefined, null)
+    const worktreeId = this.rowFiling.workspaceFor(
+      paneKey,
+      event.worktreeId?.trim() || undefined,
+      null
+    )
     if (worktreeId === null) {
       return
     }
@@ -36,6 +40,15 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
           typeof previous.receivedAt === 'number' &&
           previous.receivedAt >= event.launchedAt))
     ) {
+      if (
+        sameConversation &&
+        previous.restoredUnconfirmed &&
+        isServerRow(previous) &&
+        // A retried launch (time zero) may have joined a process that survived.
+        previous.receivedAt < event.launchedAt
+      ) {
+        this.writeLegacyStatusRow({ ...previous, relaunched: true })
+      }
       return
     }
     if (

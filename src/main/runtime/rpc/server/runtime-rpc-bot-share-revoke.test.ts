@@ -163,6 +163,8 @@ describe('revoking a teammate’s share devices', () => {
       getE2EEPublicKey: vi.fn(),
       createAccountPhoneOffer: vi.fn(),
       endAccountPhones: vi.fn(),
+      endTeammatePhones: vi.fn(),
+      forgetAccountPhones: vi.fn(),
       discardPendingMobilePairingDevice: vi.fn(),
       deliverBotShareHeldMessage: vi.fn(),
       provisionBotSharePhone: vi.fn(),

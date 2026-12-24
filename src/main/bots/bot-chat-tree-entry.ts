@@ -8,6 +8,7 @@ import {
   type SessionTabPlace
 } from '../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { BotHomeRecords, RecordWorkspaceChange } from './bot-home-records'
+import { changedChatOrigins, setBotBaseChat } from './bot-chat-automation-origin'
 import {
   botChatBaseChat,
   type BotChatBaseBuild,
@@ -149,6 +150,7 @@ export function refreshBotChatTreeSessions(
   reader: AgentSessionRecordReader,
   home: Pick<BotHomeRecords, 'stampOf'>
 ): boolean {
+  const origins = changedChatOrigins(ctx, entry.build, entry.dirtySessions)
   let place: ((sessionId: string) => SessionTabPlace) | undefined
   for (const sessionId of entry.dirtySessions) {
     const record = reader.getRecord(sessionId)
@@ -156,7 +158,7 @@ export function refreshBotChatTreeSessions(
       return false
     }
     const before = entry.chatOfRecord.get(sessionId) ?? null
-    const chat = botChatBaseChat(ctx, reader, bot, record, entry.build)
+    const chat = botChatBaseChat(ctx, reader, bot, record, entry.build, origins)
     // Became a chat, stopped being one, or lists under another root: the chats themselves changed.
     if ((chat?.chatId ?? null) !== before) {
       return false
@@ -165,7 +167,7 @@ export function refreshBotChatTreeSessions(
       return false
     }
     if (chat) {
-      entry.build.chats.set(chat.chatId, chat)
+      setBotBaseChat(entry.build, chat)
     }
     entry.stamps.set(sessionId, home.stampOf(reader, sessionId))
     entry.shown.set(sessionId, botChatRecordShown(record))

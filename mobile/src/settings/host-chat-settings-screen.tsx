@@ -232,6 +232,7 @@ export default function HostChatSettingsScreen({
     connected: client !== null,
     saving,
     hostName: host?.name,
+    hostPlatform: host?.lastKnownHostPlatform ?? null,
     t
   })
   const idleStop = settings?.nativeChatIdleStopMinutes

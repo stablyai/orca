@@ -1,10 +1,15 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo, useOptimistic } from 'react'
 import { usePublishedPendingBots } from './bot-needs-you-published'
 import { useShallow } from '@/store/shallow'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotFolders } from './bot-folder-storage'
+import {
+  canHidePoppedOut,
+  isSecondaryAppWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { folderLayoutHere, withoutFoldersElsewhere } from './bot-folder-partial-view'
 import { arrangeFolders } from './bot-sidebar-folders'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import {
@@ -31,11 +36,14 @@ export function useBotSidebarList(
 ) {
   // Compute home & worker statuses once and share across sorting and folded preview.
   const ownershipIndex = useWindowOwnershipIndex()
-  const poppedOutEntryKeys = poppedOutBotEntryKeys(savedEntries, ownershipIndex)
+  const poppedOutEntryKeys = useMemo(
+    () => poppedOutBotEntryKeys(savedEntries, ownershipIndex),
+    [savedEntries, ownershipIndex]
+  )
   let botCount = 0
   const savedHomeBots: BotHomeWorkerInput[] = []
   for (const entry of savedEntries) {
-    const bot = entry.kind === 'bot' && !poppedOutEntryKeys.has(entry.id) ? entry.bot : null
+    const bot = entry.kind === 'bot' ? entry.bot : null
     if (bot) {
       botCount++
     }
@@ -49,7 +57,19 @@ export function useBotSidebarList(
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
   const sortSignals = new Map<string, BotPreviewSignal>()
   const factById = new Map<string, (typeof savedFacts)[number]>()
-  const layout = useBotFolders(foldersEnabled)
+  const sharedLayout = useBotFolders(foldersEnabled)
+  const ownFolds = useAppStoreKey('collapsedGroups', (s) => (isSecondaryAppWindow() ? s : null))
+  const layout = useMemo(
+    () => (ownFolds ? folderLayoutHere(sharedLayout, savedEntries, ownFolds) : sharedLayout),
+    [ownFolds, sharedLayout, savedEntries]
+  )
+  const hidesPoppedOut =
+    useAppStoreKey('botSidebarView', (s) => s.hidePoppedOutBots) && canHidePoppedOut()
+  const shownLayout = useMemo(
+    () =>
+      hidesPoppedOut ? withoutFoldersElsewhere(layout, savedEntries, poppedOutEntryKeys) : layout,
+    [hidesPoppedOut, layout, savedEntries, poppedOutEntryKeys]
+  )
   const sortBy = useAppStoreKey('botSidebarView', (s) => s.sortBy)
   const manual = sortBy === 'manual'
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
@@ -82,7 +102,7 @@ export function useBotSidebarList(
       asleepIds.add(key)
     }
   }
-  const arranged = useBotSidebarArrangement(
+  const sorted = useBotSidebarArrangement(
     savedEntries,
     homeWorkers,
     asleepIds,
@@ -90,12 +110,27 @@ export function useBotSidebarList(
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
+  const [preview, setPreview] = useOptimistic<{
+    ids: readonly string[]
+    sortBy: typeof sortBy
+  } | null>(null)
+  const showOrder = useCallback(
+    (ids: readonly string[]) => setPreview({ ids, sortBy }),
+    [setPreview, sortBy]
+  )
+  const arranged = useMemo(() => {
+    if (!preview || preview.sortBy !== sortBy) {
+      return sorted
+    }
+    const rank = new Map(preview.ids.map((id, index) => [id, index]))
+    return sorted.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+  }, [preview, sorted, sortBy])
   const grouped = useMemo(
     () =>
       layout.folders.length || layout.loose.length
-        ? arrangeFolders(arranged, layout, manual)
+        ? arrangeFolders(arranged, shownLayout, manual)
         : null,
-    [arranged, layout, manual]
+    [arranged, layout, shownLayout, manual]
   )
   const all = grouped?.all ?? arranged
   const entries = grouped?.visible ?? arranged
@@ -108,7 +143,9 @@ export function useBotSidebarList(
   return {
     homeWorkers,
     arranged: all,
-    layout,
+    showOrder,
+    layout: shownLayout,
+    sharedLayout,
     entries,
     rows,
     grouped,

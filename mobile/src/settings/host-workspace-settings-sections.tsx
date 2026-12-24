@@ -170,6 +170,7 @@ export function useHostWorkspaceSettingsSections({
   connected,
   saving,
   hostName,
+  hostPlatform,
   t
 }: {
   settings: HostChatSettings | null
@@ -179,6 +180,8 @@ export function useHostWorkspaceSettingsSections({
   /** Rows stay disabled while a write is pending. */
   saving: boolean
   hostName: string | undefined
+  /** Null applies the strictest (Windows) prefix rule. */
+  hostPlatform: NodeJS.Platform | null
   t: Translate
 }): { hasRows: boolean; sections: ReactNode; overlays: ReactNode } {
   const [prefixPickerOpen, setPrefixPickerOpen] = useState(false)
@@ -348,7 +351,7 @@ export function useHostWorkspaceSettingsSections({
         allowEmpty
         onSubmit={(value) => {
           setCustomPrefixOpen(false)
-          const invalid = getBranchPrefixIssue(value) !== null
+          const invalid = getBranchPrefixIssue(value, hostPlatform) !== null
           setInvalidPrefix(invalid)
           if (invalid || (customPrefixOpen === 'choose' && !normalizeBranchPrefix(value))) {
             return

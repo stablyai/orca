@@ -24,8 +24,7 @@ import {
   isOpenCodeSharedServerPost
 } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { EnrichedAgentHookEventPayload, NormalizedLocalHook } from './server-types'
-import type { AgentHookServerTmuxStatus } from './server-tmux-status'
-import { AgentHookServerHookRowFiling } from './server-hook-row-filing'
+import { AgentHookServerTmuxStatus } from './server-tmux-status'
 import { getClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 import {
@@ -33,7 +32,7 @@ import {
   type PrefetchedHookScope
 } from './server-hook-transcript-prefetch'
 
-export abstract class AgentHookServerIngestNormalization extends AgentHookServerHookRowFiling {
+export abstract class AgentHookServerIngestNormalization extends AgentHookServerTmuxStatus {
   protected readonly hookTranscriptPrefetch = new ServerHookTranscriptPrefetch()
 
   protected readonly attributionDiagnostics = new AgentHookAttributionDiagnostics()
@@ -108,7 +107,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
 
   protected setClaudeBackgroundEvidence(
     paneKey: string,
-    runningTasks: readonly string[] | undefined,
+    runningTasks: ReturnType<typeof this.state.claudeRunningNonAgentTasksByPaneKey.get>,
     hasActiveCron: boolean
   ): void {
     if (runningTasks) {
@@ -160,7 +159,7 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       })
       retainOpenCodeWriterTopology(event, source, body)
       if (event?.hookEventName === 'SessionStart' && isOpenCodeSharedServerPost(source, body)) {
-        this.kickOpenCodeBinder(source)
+        this.openCodeSessionBinding.kick(source)
       }
       return {
         event,
@@ -210,10 +209,9 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       ? this.resolveLocalHookStatusDisposition(
           source,
           normalized.event,
-          this.readHookRootEvidence === undefined
+          this.readHookRootEvidence !== undefined
         )
       : { disposition: 'suppress' as const, liftRestartTokenFence: undefined }
-    let toolCallOwner: NormalizedLocalHook['event'] = null
     if (normalized.event && statusDisposition !== 'suppress') {
       const restartedAuthority =
         statusDisposition === 'restart' && source === 'omp'
@@ -237,7 +235,6 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
         this.observations.rebind(event.paneKey)
       }
       this.recordCurrentAuthorityObservation(event)
-      toolCallOwner = event
       const enriched = this.applyLocalHookAndReply(
         source,
         aliasedBody,
@@ -247,9 +244,11 @@ export abstract class AgentHookServerIngestNormalization extends AgentHookServer
       if (enriched) {
         this.checkAgentPresenceAfterHook(event, enriched)
         this.scheduleTranscriptPoll(source, aliasedBody, enriched)
+        this.firstLocalHook?.(enriched.paneKey)
       }
+      return event
     }
-    return toolCallOwner
+    return null
   }
 
   // Spool records are durable replay evidence, not a live observation.

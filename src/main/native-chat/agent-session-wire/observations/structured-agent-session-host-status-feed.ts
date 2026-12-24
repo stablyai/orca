@@ -24,6 +24,7 @@ import type { StructuredAgentSessionAdapter } from '../providers/structured-agen
 export function createStructuredAgentSessionHostStatusFeed(args: {
   sessions: ReadonlyMap<string, StatusFeedSession & { journal: AgentSessionJournal }>
   starting?: (sessionId: string) => boolean
+  compacting?: (sessionId: string) => boolean
   readUsageLimitContinue?: StructuredAgentSessionStatusFeedDeps['readUsageLimitContinue']
   switchHoldsEnd?: StructuredAgentSessionStatusFeedDeps['switchHoldsEnd']
   now: () => number
@@ -71,6 +72,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   })
   const backgroundWork = new LiveBackgroundWorkSignal(
     (sessionId) => feed.readChildWorkRecords(sessionId),
+    (sessionId) => args.sessions.get(sessionId)?.journal.cursor(),
     (sessionId, error) =>
       args.deps().logger.warn('background work listener failed', {
         scope: 'background-work-listener',
@@ -81,6 +83,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   const feed = new StructuredAgentSessionStatusFeed({
     sessions: args.sessions,
     starting: args.starting,
+    compacting: args.compacting,
     readUsageLimitContinue: args.readUsageLimitContinue,
     switchHoldsEnd: args.switchHoldsEnd,
     runningPermissionMode: (sessionId) => args.deps().adapter?.runningPermissionMode?.(sessionId),

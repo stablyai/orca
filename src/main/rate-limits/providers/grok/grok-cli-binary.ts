@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import {
   resolveHiddenProbeCwdAsync,
   withHiddenProbeCwdRecovery
@@ -27,7 +28,7 @@ export type GrokCliCommandOptions = {
   platform?: NodeJS.Platform
 }
 
-export type GrokCapabilities = { usage: boolean; sessions: boolean }
+export type GrokCapabilities = { usage: boolean; sessions: boolean; models: boolean }
 
 type CachedGrokBinary = {
   program: string
@@ -80,6 +81,7 @@ export function runGrokSubprocess(
       cwd = nextCwd ?? cwd
       return run({
         ...params,
+        env: { ...params.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV },
         cwd,
         maxOutputBytes: GROK_MAX_OUTPUT_BYTES,
         terminationBarrier: true,
@@ -163,7 +165,8 @@ export async function resolveGrokBinary(
   const helpOutput = `${help.stdout}\n${help.stderr}`
   const capabilities: GrokCapabilities = {
     usage: grokHelpListsSubcommand(helpOutput, 'usage'),
-    sessions: grokHelpListsSubcommand(helpOutput, 'sessions')
+    sessions: grokHelpListsSubcommand(helpOutput, 'sessions'),
+    models: grokHelpListsSubcommand(helpOutput, 'models')
   }
   if (!custom) {
     const info = await stat(program).catch(() => null)

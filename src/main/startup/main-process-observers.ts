@@ -34,6 +34,7 @@ import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-g
 import {
   dedupeCodexSharedServerProblemTelemetry,
   setCodexServerLaunchTelemetry,
+  setCodexServerStartedTelemetry,
   setCodexSharedServerProblemTelemetry
 } from '../codex/app-server/codex-server-launch-telemetry'
 import { initObservability } from '../observability/index'
@@ -74,7 +75,7 @@ export function initializeMainProcessObservers(store: Store): void {
       : holdPowerSaveBlocker('prevent-app-suspension')
   })
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
-    readAway: () => readDesktopAwayState(powerMonitor),
+    readAway: (recentInputSeconds) => readDesktopAwayState(powerMonitor, recentInputSeconds),
     listTargets: listCapableSharedControlSockets,
     subscribePowerEvents: ({ away, back }) => {
       powerMonitor.on('suspend', away)
@@ -171,6 +172,9 @@ export function initializeMainProcessObservers(store: Store): void {
       codexModesTracked.add(key)
     }
   })
+  setCodexServerStartedTelemetry((mode, relayed) =>
+    track('codex_server_started', { mode, relayed })
+  )
   setCodexSharedServerProblemTelemetry(
     dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
       track('codex_shared_server_problem', props)

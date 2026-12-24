@@ -7,15 +7,17 @@ import {
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
 import { readFortranColumnSuffix } from './terminal-file-link-line-suffix'
-import { createLsListingTokenChecker } from './terminal-ls-listing-line'
+import { createLsListingMarkClassifier } from './terminal-ls-listing-line'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
 const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 
-const BARE_FILENAME_PATTERN = /^\.?[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
+const BARE_FILENAME_PATTERN = /^\.*[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
 const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
+// pytest names a test by node id (`test_x.py::TestA::test_b`); the part before `::` is its file.
+const BARE_TEST_NODE_ID_FILE = /^([^:]+)::[A-Za-z_]/
 const GNU_PROGRAM_BEFORE_LOCATION = /^[A-Za-z][\w-]+:(?=[^:]+:\d+(?::\d+)?$)/
 const LS_MARK_AFTER_FILENAME = /[\p{L}\p{N}\p{M}][*@]$/u
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
@@ -65,7 +67,8 @@ function readBareLocationPrefix(
   const token = range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
   const location =
     BARE_LOCATION_BEFORE_CONTENT.exec(token)?.[1] ??
-    readBareFortranLinePrefix(token, lineText, range.startIndex)
+    readBareFortranLinePrefix(token, lineText, range.startIndex) ??
+    BARE_TEST_NODE_ID_FILE.exec(token)?.[1]
   return location
     ? { text: location, startIndex: range.startIndex, endIndex: range.startIndex + location.length }
     : null
@@ -109,7 +112,7 @@ export function detectBareFilenameLinks(
 ): Pick<TerminalFileLinkReadings, 'links' | 'guesses'> {
   const links: ParsedTerminalFileLink[] = []
   const guesses: ParsedTerminalFileLink[] = []
-  const isLsListingToken = allowLsExtensionless ? createLsListingTokenChecker(sourceLineText) : null
+  const classifyLsMark = createLsListingMarkClassifier(sourceLineText, allowLsExtensionless)
   for (const range of detectTerminalFileLinkRanges(lineText, WORD_TOKEN_REGEX)) {
     const claimed = terminalFileLinkRangesOverlap(range, claimedRanges)
     // A claim from the token's first character also covers any grep location prefix.
@@ -123,12 +126,11 @@ export function detectBareFilenameLinks(
     if (!claimed && range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH) {
       const unglued = trimGluedNonAsciiProse(range)
       const marked = unglued ? null : withoutLsMark(range)
+      const markStatus = marked ? classifyLsMark(range) : 'allow-known'
+      const candidate = unglued ?? (markStatus === 'reject' ? null : marked) ?? range
       const link = readBareFilenameLink(
-        unglued ?? marked ?? range,
-        marked !== null &&
-          !marked.text.includes('.') &&
-          isLsListingToken !== null &&
-          isLsListingToken(range)
+        candidate,
+        marked !== null && !marked.text.includes('.') && markStatus === 'allow-extensionless'
       )
       if (link) {
         // `console.log를` and `$` names are ambiguous; only the host's existence check may make them links.
@@ -143,7 +145,8 @@ export function detectBareFilenameLinks(
       continue
     }
     const link = readBareFilenameLink(prefix)
-    if (link && link.line !== null) {
+    // A grep or gfortran prefix counts only with a line; a node id's file prefix has no location.
+    if (link && (link.line !== null || link.displayText === link.pathText)) {
       const readings = link.pathText.includes('$') ? guesses : links
       readings.push(link)
     }

@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithWslMoveTerminalFacts } from '../../workspaces/metadata/runtime-wsl-move-terminal-facts'
+import { OrcaRuntimeWithMigrationCatalog } from '../../hosts/migration/runtime-migration-catalog'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -22,12 +22,13 @@ import {
   wslMoveProjectRefForWorkspace
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { isOwnerPty } from '../../terminal/records/pty-audience'
+import { captureDesktopBrowserBridgeRequesterPin } from '../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
-type Runtime = OrcaRuntimeWithWslMoveTerminalFacts
+type Runtime = OrcaRuntimeWithMigrationCatalog
 
 /** A window stamps Recent when a terminal starts or exits; on a headless host main does, so its
  *  phones still sort by it. */
-export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRuntimeWithWslMoveTerminalFacts {
+export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRuntimeWithMigrationCatalog {
   // Coalesce bursts (a fleet's terminal starts, streaming titles) into one re-list notice; store writes already landed.
   protected readonly sortStampNotices = createKeyedTrailingEdgeCoalescer(
     (worktreeId) => this.notifySortStampsChanged(worktreeId),
@@ -37,8 +38,16 @@ export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRunt
   override async createTerminal(
     ...args: Parameters<Runtime['createTerminal']>
   ): ReturnType<Runtime['createTerminal']> {
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this)
     const created = await super.createTerminal(...args)
     const opts = args[1]
+    if (
+      !created.isReattach &&
+      opts?.resumeOrigin !== 'saved' &&
+      !isRestoreSpawnIntent(opts?.spawnIntent)
+    ) {
+      pinBridge({ kind: 'terminal', id: created.handle })
+    }
     // A reattach, a saved session's resume, or a pane started again is no new work in the workspace;
     // a teammate's own terminal is none of the owner's Recent.
     if (
@@ -60,13 +69,19 @@ export abstract class OrcaRuntimeWithWindowlessTerminalActivity extends OrcaRunt
   override async splitTerminal(
     ...args: Parameters<Runtime['splitTerminal']>
   ): ReturnType<Runtime['splitTerminal']> {
-    return this.stampSplit(await super.splitTerminal(...args))
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this)
+    const split = this.stampSplit(await super.splitTerminal(...args))
+    pinBridge({ kind: 'terminal', id: split.handle }, args[0])
+    return split
   }
 
   override async splitTerminalPane(
     ...args: Parameters<Runtime['splitTerminalPane']>
   ): ReturnType<Runtime['splitTerminalPane']> {
-    return this.stampSplit(await super.splitTerminalPane(...args))
+    const pinBridge = captureDesktopBrowserBridgeRequesterPin(this)
+    const split = this.stampSplit(await super.splitTerminalPane(...args))
+    pinBridge({ kind: 'terminal', id: split.handle })
+    return split
   }
 
   protected override notePtyEndedOnItsOwn(pty: RuntimePtyWorktreeRecord): void {

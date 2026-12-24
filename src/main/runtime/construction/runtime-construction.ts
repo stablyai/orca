@@ -287,7 +287,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
         getAdditionalCodexHomePaths: deps.getAdditionalAiVaultCodexHomePaths
       })
     }
-    // Resolve lazily: attachMainWindowServices replaces the initial provider with the daemon adapter later (§4.3).
+    // Resolve lazily: attachMainWindowServices replaces the initial provider with the daemon adapter later.
     this.getLocalProviderFn = deps?.getLocalProvider ?? null
     this.onPtyStopped = deps?.onPtyStopped ?? null
     this.onTerminalAgentStatus = deps?.onTerminalAgentStatus ?? null
@@ -304,7 +304,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.agentSessionClaimSigner =
       deps?.agentSessionClaimSigner ?? createEphemeralAgentSessionClaimSigner(this.runtimeId)
     this.onTerminalSideEffects = deps?.onTerminalSideEffects ?? null
-    // ConPTY spawn marks can follow emulator creation; retrofit DA1 (terminal-query-authority.md).
+    // ConPTY spawn marks can follow emulator creation; retrofit DA1.
     registerConptyDa1OverrideInstaller((ptyId) => this.ensureNativeWindowsConptyDa1Override(ptyId))
     // Apply renderer changes to live emulators too: cursor query parity and per-PTY OSC color reset.
     installRuntimeTerminalViewAttributes(() => this.headlessTerminals.values())

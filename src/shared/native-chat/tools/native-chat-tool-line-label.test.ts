@@ -58,6 +58,57 @@ describe('Antigravity task rows', () => {
     ).toMatchObject({ verb: 'scheduled', target: 'capture the settled shot' })
   })
 
+  it('reads a wrapped call by what it says about itself', () => {
+    expect(
+      row('execute', {
+        Arguments: {
+          current_step: 'GENERATE_STITCH_SCREEN_1',
+          thought: 'Generate Screen 1 in Google Stitch.',
+          toolSummary: 'Generate stitch screen'
+        }
+      })
+    ).toMatchObject({
+      target: 'Generate stitch screen',
+      title: 'Generate stitch screen',
+      described: true
+    })
+    expect(
+      row('mcp_composio_COMPOSIO_MULTI_EXECUTE_TOOL', {
+        current_step: 'RETRY_DOWNLOAD_SCREENSHOT',
+        toolSummary: 'Retry downloading Stitch screenshot'
+      }).target
+    ).toBe('Retry downloading Stitch screenshot')
+    expect(
+      row(
+        'mcp_composio_COMPOSIO_MULTI_EXECUTE_TOOL',
+        JSON.stringify({ toolSummary: 'Download screenshot' })
+      )
+    ).toMatchObject({ target: 'Download screenshot', title: 'Download screenshot' })
+    expect(
+      row('execute', JSON.stringify({ Arguments: { toolSummary: 'Generate stitch screen' } }))
+    ).toMatchObject({ target: 'Generate stitch screen', title: 'Generate stitch screen' })
+    expect(
+      row('execute', {
+        Arguments: {
+          toolSummary: "bash -c ''",
+          thought: 'Fallback thought when summary unwraps empty'
+        }
+      })
+    ).toMatchObject({ target: 'Fallback thought when summary unwraps empty' })
+    expect(row('execute', { command: 'echo hi', toolSummary: 'Check status' })).toMatchObject({
+      verb: 'ran',
+      target: 'echo hi',
+      title: 'echo hi'
+    })
+    expect(row('grep_search', { query: 'TODO', toolSummary: 'Search TODOs' })).toMatchObject({
+      verb: 'searched',
+      target: 'TODO'
+    })
+    expect(
+      row('read_file', { file_path: '/repo/src/foo.ts', toolSummary: 'Read foo' })
+    ).toMatchObject({ verb: 'read', target: 'foo.ts', title: '/repo/src/foo.ts' })
+  })
+
   it('names the plan a review hands back by its first line', () => {
     expect(
       row('exit_plan_mode', { plan: '\n# Plan: rename the helper\n\n1. Update callers' })
@@ -266,6 +317,16 @@ describe('Antigravity file reads', () => {
 })
 
 describe('command rows', () => {
+  it('opens to the command behind a description, a cut cd, or a wrapper', () => {
+    for (const [input, target, commandDetail] of [
+      [{ command: 'ls -la', description: 'List files' }, 'List files', 'ls -la'],
+      [{ command: 'cd /repo && make' }, 'make', 'cd /repo && make'],
+      [{ command: `zsh -lc 'cd /repo && make'` }, 'make', 'cd /repo && make']
+    ] as const) {
+      expect(row('Bash', input)).toMatchObject({ target, commandDetail })
+    }
+  })
+
   const long = `curl -s https://api.example.com/v1/items?page=1 | jq '.items[] | {id, name, owner}' | head -n 40`
 
   it('opens a shortened command whose input carries fields beside it', () => {
@@ -275,12 +336,11 @@ describe('command rows', () => {
       ['exec_command', { cmd: long, workdir: '/repo', timeout_ms: 1000, yield_time_ms: 500 }]
     ] as const) {
       const label = row(name, input)
-      expect(label.target).not.toBe(long)
       expect(label.commandDetail).toBe(long)
     }
   })
 
   it('does not repeat a command the row already shows whole', () => {
-    expect(row('Bash', { command: 'ls -la', description: 'List files' }).commandDetail).toBeNull()
+    expect(row('Bash', { command: 'ls -la' }).commandDetail).toBeNull()
   })
 })
