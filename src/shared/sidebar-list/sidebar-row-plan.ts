@@ -8,7 +8,6 @@ import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import {
   NO_HIDDEN_PROJECTS,
-  fullyHiddenProjectGroupIds,
   withoutHiddenFilterRepoIds,
   type HiddenProjects
 } from '../project/catalog/hidden-projects'
@@ -36,6 +35,7 @@ import {
   getProjectGroupOccurrencePaths
 } from './sections/project-group-sections'
 import { getSidebarLineageChildren } from './lineage/pinned-section-worktrees'
+import { projectGroupIdsHiddenWhenEmpty } from './sections/empty-project-group-twins'
 import { emitPinnedGroup } from './sections/pinned-group-rows'
 import {
   appendWorktreeRows,
@@ -96,6 +96,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** The rows go under host sections, where every host lists its own groups. */
+  hostScoped?: boolean
 }
 
 const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
@@ -133,7 +135,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS
   )
   const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
-  const hiddenGroupIds = fullyHiddenProjectGroupIds(projectGroups, repos)
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).
@@ -199,6 +200,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       orderedGroups.push([section.key, section.group])
     }
   }
+  const hiddenGroupIds = projectGroupIdsHiddenWhenEmpty(inputs, orderedGroups, projectIndex)
   const render = (collapsedGroups: Set<string>): Row[] => {
     const result: Row[] = []
     if (groupBy !== 'repo') {
