@@ -24,9 +24,16 @@ export function whenDictationSettles(
     if (busy()) {
       return
     }
-    unsubscribe()
+    clearTimeout(timer)
     // After the host's own render, so the new start sees it idle.
-    timer = setTimeout(settle)
+    timer = setTimeout(() => {
+      // A Retry may have started since; its words belong to the draft, so keep waiting.
+      if (busy()) {
+        return
+      }
+      unsubscribe()
+      settle()
+    })
   })
   const { isStarting, isRecording } = host.getDictation()
   // Already finishing: a second stop would finish it twice.

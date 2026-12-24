@@ -44,6 +44,13 @@ function runningDictation() {
       Object.assign(state, { isProcessing: false, failure })
       listeners.forEach((listener) => listener())
       vi.runAllTimers()
+    },
+    retryBeforeCallback: () => {
+      Object.assign(state, { isProcessing: false, failure: { message: 'offline' } })
+      listeners.forEach((listener) => listener())
+      Object.assign(state, { isProcessing: true, failure: null })
+      listeners.forEach((listener) => listener())
+      vi.runAllTimers()
     }
   }
 }
@@ -79,4 +86,12 @@ it('does not start over a recording kept for Retry', () => {
   dictation.settle({ message: 'offline' })
   expect(dictation.ready).not.toHaveBeenCalled()
   expect(dictation.failed).toHaveBeenCalledOnce()
+})
+
+it('keeps waiting for a Retry that starts before the call does', () => {
+  const dictation = runningDictation()
+  dictation.retryBeforeCallback()
+  expect(dictation.ready).not.toHaveBeenCalled()
+  dictation.settle(null)
+  expect(dictation.ready).toHaveBeenCalledOnce()
 })
